@@ -5,12 +5,20 @@
 // (the row text is the JNI's format), so each case here starts from what the parser hands the
 // rule: listed or not, the listed height (0 = unreadable), and whether the listing is full.
 //
-// Built twice by run.sh:
-//   -DSTRANDED_SEND_UNFIXED  the sweep before the rule; every RED case fails
-//   (default)                the shipped rule; every case passes
+// The plan_* cases are the ancestors-first rule (TX-QUEUE): what one sweep publishes and in what
+// order, from each re-published send's ancestry as the wallet gives it (BRWalletUnconfirmedAncestry;
+// the walk itself is unconfirmed_ancestry_kat). The sweep is modelled as Android runs it: the sends in
+// txid order, one BRStrandedPlanAddGroup per send whose decision is REPUBLISH.
+//
+// Built three times by run.sh:
+//   -DSTRANDED_SEND_UNFIXED       the sweep before the rule; every RED case fails
+//   -DSTRANDED_ANCESTORS_UNFIXED  the sweep before ancestors-first (each send alone, in txid order,
+//                                 a wait each); every ANCESTOR_RED case fails
+//   (default)                     the shipped rule; every case passes
 
 #include "BRStrandedSend.h"
 #include <stdio.h>
+#include <string.h>
 
 static int g_failed = 0;
 
@@ -44,10 +52,159 @@ static const char *name(BRStrandedAction a)
 #define KT_MAX_ATTEMPTS   3u            // MAX_ATTEMPTS = 3
 #define KT_HOLD_MS        3600000LL     // HOLD_MS = 60 * 60 * 1000L
 
+// A txid whose every byte is tag: the sweep's txid order is then the order of the tags.
+static UInt256 id(uint8_t tag)
+{
+    UInt256 h;
+    memset(h.u8, tag, sizeof(h.u8));
+    return h;
+}
+
+// Whether the plan is exactly the transactions tagged tags[0..n-1], in that order, and takes its
+// waits after exactly the steps flagged in waits[].
+static int planIs(const BRStrandedPublishStep *plan, size_t count, const uint8_t *tags, const int *waits, size_t n)
+{
+    if (count != n) return 0;
+    for (size_t i = 0; i < n; i++) {
+        if (! UInt256Eq(plan[i].txHash, id(tags[i])) || (plan[i].waitAfter != 0) != (waits[i] != 0)) return 0;
+    }
+    return 1;
+}
+
+static const char *planText(const BRStrandedPublishStep *plan, size_t count, char *buf, size_t len)
+{
+    size_t at = 0;
+    buf[0] = 0;
+    for (size_t i = 0; i < count && at + 8 < len; i++) {
+        at += (size_t)snprintf(buf + at, len - at, "%s%02x%s", i ? " " : "", plan[i].txHash.u8[0], plan[i].waitAfter ? "+wait" : "");
+    }
+    return buf;
+}
+
+static void planCases(void)
+{
+    char why[300], txt[200];
+    BRStrandedPublishStep plan[32];
+    size_t n;
+
+    // The sweep's buffer for one group, as a literal: a send and the 24 ancestors a node takes.
+    result("plan_group_max_is_25", BR_STRANDED_GROUP_MAX == 25u, NULL);
+
+    // A child whose txid sorts before its parent's, both due this sweep. Txid order publishes the
+    // child first, and a node that lacks the parent holds it as an orphan. The plan: the parent,
+    // then the child, one wait after the pair; the parent's own turn then adds nothing and no wait.
+    {
+        UInt256 child[2] = { id(0x22), id(0x11) };   // the ancestry of 0x11: its parent 0x22, then itself
+        UInt256 parent[1] = { id(0x22) };
+        uint8_t want[2] = { 0x22, 0x11 }; int waits[2] = { 0, 1 };
+        n = BRStrandedPlanAddGroup(plan, 0, 32, child, 2);     // txid 0x11 first
+        n = BRStrandedPlanAddGroup(plan, n, 32, parent, 1);    // then txid 0x22
+        snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
+        result("plan_parent_before_child_whatever_the_txid_order",
+               planIs(plan, n, want, waits, 2) && BRStrandedPlanWaits(plan, n) == 1, why);
+    }
+
+    // A parent on its hourly hold (three tries made, the last ten minutes ago) is not among the
+    // sends this sweep re-publishes; its child is. The parent still goes out, first. A parent with
+    // no record at all (a send made on another device) reaches the plan the same way.
+    {
+        BRStrandedAction held = BRStrandedSendDecide(1, TX_UNCONFIRMED, 0, KT_MAX_ATTEMPTS, NOW - 600000, NOW);
+        BRStrandedAction due = BRStrandedSendDecide(1, TX_UNCONFIRMED, 0, 0, 0, NOW);
+        UInt256 child[2] = { id(0x11), id(0x22) };   // parent 0x11 (held), the child 0x22
+        uint8_t want[2] = { 0x11, 0x22 }; int waits[2] = { 0, 1 };
+        n = 0;
+        if (held == BRStrandedRepublish) { UInt256 p[1] = { id(0x11) }; n = BRStrandedPlanAddGroup(plan, n, 32, p, 1); }
+        if (due == BRStrandedRepublish) n = BRStrandedPlanAddGroup(plan, n, 32, child, 2);
+        snprintf(why, sizeof(why), "parent %s, child %s, plan: %s", name(held), name(due), planText(plan, n, txt, sizeof(txt)));
+        result("plan_parent_on_its_hourly_hold_still_goes_first",
+               held == BRStrandedHold && due == BRStrandedRepublish && planIs(plan, n, want, waits, 2), why);
+    }
+
+    // A train of four, all due, whose txids run against their order: one group, one wait.
+    {
+        // the train is 0x44 <- 0x33 <- 0x22 <- 0x11 (0x44 the oldest); the sweep takes 0x11 first
+        UInt256 a11[4] = { id(0x44), id(0x33), id(0x22), id(0x11) };
+        UInt256 a22[3] = { id(0x44), id(0x33), id(0x22) };
+        UInt256 a33[2] = { id(0x44), id(0x33) };
+        UInt256 a44[1] = { id(0x44) };
+        uint8_t want[4] = { 0x44, 0x33, 0x22, 0x11 }; int waits[4] = { 0, 0, 0, 1 };
+        n = BRStrandedPlanAddGroup(plan, 0, 32, a11, 4);
+        n = BRStrandedPlanAddGroup(plan, n, 32, a22, 3);
+        n = BRStrandedPlanAddGroup(plan, n, 32, a33, 2);
+        n = BRStrandedPlanAddGroup(plan, n, 32, a44, 1);
+        snprintf(why, sizeof(why), "plan: %s (%zu waits)", planText(plan, n, txt, sizeof(txt)), BRStrandedPlanWaits(plan, n));
+        result("plan_one_wait_for_the_group", planIs(plan, n, want, waits, 4) && BRStrandedPlanWaits(plan, n) == 1, why);
+    }
+
+    // Two sends on one unconfirmed parent: the parent is published once, before both; each group
+    // that published something takes its wait.
+    {
+        UInt256 c1[2] = { id(0x33), id(0x11) };
+        UInt256 c2[2] = { id(0x33), id(0x22) };
+        UInt256 p[1] = { id(0x33) };
+        uint8_t want[3] = { 0x33, 0x11, 0x22 }; int waits[3] = { 0, 1, 1 };
+        n = BRStrandedPlanAddGroup(plan, 0, 32, c1, 2);
+        n = BRStrandedPlanAddGroup(plan, n, 32, c2, 2);
+        n = BRStrandedPlanAddGroup(plan, n, 32, p, 1);
+        snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
+        result("plan_shared_parent_published_once", planIs(plan, n, want, waits, 3), why);
+    }
+
+    // An ancestry the wallet could not give whole (a train longer than a node takes): its members
+    // are the older part of the chain and are published as they are; the send is not among them.
+    {
+        UInt256 part[2] = { id(0x33), id(0x22) };   // the send, 0x11, is missing: not complete
+        uint8_t want[2] = { 0x33, 0x22 }; int waits[2] = { 0, 1 };
+        n = BRStrandedPlanAddGroup(plan, 0, 32, part, 2);
+        snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
+        result("plan_incomplete_ancestry_published_as_given", planIs(plan, n, want, waits, 2), why);
+    }
+
+    // A group that does not fit the plan adds nothing: never a part of it.
+    {
+        UInt256 first[1] = { id(0x55) };
+        UInt256 pair[2] = { id(0x22), id(0x11) };
+        uint8_t want[1] = { 0x55 }; int waits[1] = { 1 };
+        n = BRStrandedPlanAddGroup(plan, 0, 2, first, 1);
+        n = BRStrandedPlanAddGroup(plan, n, 2, pair, 2);
+        snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
+        result("plan_group_that_does_not_fit_adds_nothing", planIs(plan, n, want, waits, 1), why);
+    }
+
+    // A transaction named twice in one ancestry is published once.
+    {
+        UInt256 twice[3] = { id(0x22), id(0x22), id(0x11) };
+        uint8_t want[2] = { 0x22, 0x11 }; int waits[2] = { 0, 1 };
+        n = BRStrandedPlanAddGroup(plan, 0, 32, twice, 3);
+        snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
+        result("plan_duplicate_in_a_group_published_once", planIs(plan, n, want, waits, 2), why);
+    }
+
+    // Nothing to add: an empty group, a missing buffer, a count above the capacity. The plan is
+    // left as it was.
+    {
+        UInt256 one[1] = { id(0x11) };
+        uint8_t want[1] = { 0x11 }; int waits[1] = { 1 };
+        size_t before;
+        n = BRStrandedPlanAddGroup(plan, 0, 32, one, 1);
+        before = n;
+        n = BRStrandedPlanAddGroup(plan, n, 32, one, 0);
+        n = BRStrandedPlanAddGroup(plan, n, 32, NULL, 1);
+        snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
+        result("plan_nothing_to_add_leaves_the_plan",
+               before == 1 && planIs(plan, n, want, waits, 1) && BRStrandedPlanAddGroup(NULL, 0, 32, one, 1) == 0 &&
+               BRStrandedPlanAddGroup(plan, 5, 4, one, 1) == 5 && BRStrandedPlanContains(plan, n, id(0x11)) &&
+               ! BRStrandedPlanContains(plan, n, id(0x12)) && ! BRStrandedPlanContains(NULL, 3, id(0x11)) &&
+               BRStrandedPlanWaits(NULL, 3) == 0, why);
+    }
+}
+
 int main(void)
 {
     char why[200];
     BRStrandedAction a, b, c;
+
+    planCases();
 
     // The heights of the Kotlin tests' rows: a confirmed asset send (24,082,399), the sentinel.
     // "the exact confirmed asset-send row parses as confirmed at its height"
