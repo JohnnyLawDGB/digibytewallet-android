@@ -13,6 +13,36 @@
 > **Closed for build, subject to the one question in section 9.1 and any veto of the list in
 > section 9.2.**
 >
+> **As built, 2026-11-30 (PR 1, core `0f233fc`, JohnnyLawDGB/digibytewallet-core#105). Where
+> this text and the code differ, the code and this note are right:**
+>
+> - **The gate is inert until a platform states a wallet's history.** A wallet object enforces
+>   nothing until `BRWalletSetHistoryComplete` or `BRWalletClearHistoryComplete` is first called
+>   on it. This was done so the core could be pinned before the app is wired. It must not
+>   survive the wiring PR (PR 4): by then the gate is closed by default (or history state is an
+>   argument of wallet creation), and section 8.5's "an unwired platform finds the gate closed"
+>   holds again.
+> - **A rescan DOES make sending wait (owner decision, 2026-11-30: "go with your
+>   recommendation").** Item K of section 9.2 and the rescan sentences of section 5.2 are
+>   replaced. The review of PR 1 showed that a mark kept across a rescan could stand above the
+>   chain the wallet now follows, so the gate could open at one confirmation. The mark is
+>   therefore lowered wherever the manager gives up blocks: when a manager starts on a wallet
+>   object, and on a rescan. After a manual rescan, every send above the rescan floor reads 0
+>   confirmations until the wallet's HEADERS have climbed back past it by 2; only headers must
+>   be re-fetched, not the filter scan. An ordinary restart starts near the top of the saved
+>   block window, so it affects only a send within 3 blocks of that top. The app shows a
+>   "catching up" state for a send that has a height and reads 0 (PR 4 and PR 7). The saved
+>   mark and `BRWalletSeedVerifiedMark` matter only until a manager exists.
+> - **A height written through `BRWalletUpdateTransactionsUnproven` does not count** for the
+>   gate, and a value at or above `TX_UNCONFIRMED` is never taken as the mark.
+> - **The Android bridge registers sends in the trusted mode today, which the gate does not
+>   see.** PR 4 switches it to the own-send mode; arming alone would not gate Android.
+> - **The gate's publish refusal (`BR_SEND_GATE_EPUBLISH`) has no row in `BRPublishOutcome.h`
+>   yet** and reads as "retry". PR 4 gives it its own outcome, with the Kotlin parity table.
+> - **Still open for the wiring PR:** heights from an abandoned branch survive a rescan or a
+>   manager rebuilt from a stale saved tip (a wallet-wide question, not only the gate's); the
+>   mark trusts the heights the platform loads.
+>
 > The owner decided, all on 2026-11-22, in his words:
 >
 > - **D1, first:** *"we can queue as deep as we want, but we can't initiate until we have at
@@ -455,7 +485,9 @@ signer.
 - At load the mark starts at the higher of two numbers: the highest height among the loaded
   transactions (what `_BRWalletSeedBlockHeight` does today, `core:BRWallet.c:626-637`), and the
   mark saved with the transaction checkpoint. Without the saved one, a restart in the middle of
-  a rescan would read the newest send as 1 confirmation until the scan passed it.
+  a rescan would read the newest send as 1 confirmation until the scan passed it. (As built,
+  the manager's start lowers the mark to the block it stands on, so the saved mark matters only
+  until a manager exists: see the "As built" note at the top.)
 - If the mark is below a height, the count is 0. By the rules above that cannot happen. It is
   guarded anyway, because heights are unsigned and the subtraction would wrap.
 - "Proven" needs no new bit. Since 4.1.3 the wallet writes a height only when it matched the
@@ -558,7 +590,9 @@ send, and the gate would then close on it.
   that sets the flag refuses while `g_isRescanning` is set and the flag is off. A wallet that
   synced before skips that rescan (`jni:jni_peer.c:1549-1555`†).
 - **A rescan of a wallet whose flag is on leaves it on.** A rescan keeps the transactions and
-  their heights. That is item K of section 9.2.
+  their heights. The confirmation COUNT is another matter: as built, a rescan lowers the mark,
+  so sends above the rescan floor read 0 until the headers climb back (item K of section 9.2,
+  replaced 2026-11-30, and the "As built" note at the top).
 - The saved value is a new key, `send_history_complete`, in `dgb_sync_data`. It is written in
   the same commit as `has_synced` (`app:service/SyncService.kt:4035-4038`).
 - It is turned off, on disk and in memory, wherever the saved transactions are cleared:
@@ -2397,10 +2431,14 @@ Each can be vetoed in one line, by its letter.
   them from PR 1 either way. (Was question 11.)
 - **J. iOS gets the core rules with the pin. The iOS screens come when that work is
   scheduled.** (Was question 12.)
-- **K. A rescan does not stop sending.** Confirmations are counted against the highest tip the
-  wallet has verified, and that number is saved with the transaction checkpoint. The other
-  choice is simpler and costs more: count against the current tip, and no send starts for the
-  whole of every rescan. (New, critique point 6.)
+- **K. REPLACED 2026-11-30 (owner: "go with your recommendation"): after a rescan, sending
+  waits until the wallet's headers have climbed back past the newest send.** The first form of
+  this item said a rescan does not stop sending, by counting against a mark kept across the
+  rescan. The review of PR 1 showed that such a mark can stand above the chain the wallet now
+  follows and open the gate early, so the mark is lowered on a rescan and at a manager's start.
+  Only headers must be re-fetched (minutes from a recent checkpoint, longer from a deep one);
+  the app shows "catching up". See the "As built" note at the top. (First form: critique
+  point 6.)
 - **L. When the endpoint has already reported a send as confirmed, Cancel and Try again are
   hidden for that send and Rescan is offered.** It uses the answer the existing check already
   fetches. It adds no query and does not open the gate. The answer is kept whatever the core
