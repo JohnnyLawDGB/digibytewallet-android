@@ -462,12 +462,17 @@ finds Coinomi's coins.
 2. PIN or biometric (question 4).
 3. End this wallet's Hub session: revoke on the server (best effort), close the socket, erase this
    wallet's token store and read it back empty. If the erase does not read back, stop.
-4. One `commit()` of the pair and `previousSiteKeyRoot`. If it does not land, the setting is as it
-   was and the screen says so; the user is signed out of the Hub and nothing else moved.
-5. If the root changed and question 9 is "yes": end this wallet's Market web session.
+4. If the root will change and question 9 is "yes": end this wallet's Market web session (clear
+   the Market view's cookies and storage for both DigiStamp hosts) and check that it is gone. If
+   it cannot be cleared or checked, stop: nothing is committed.
+5. One `commit()` of the pair and `previousSiteKeyRoot`. If it does not land, the setting is as it
+   was and the screen says so; the user is signed out of the Hub (and of the Market, if step 4
+   ran) and nothing else moved.
 
-Signing out before the commit is the safe order: the other order can leave the old account's token
-live while the wallet signs posts with the new key.
+Every sign-out comes before the commit. That is the safe order for the Hub and for the Market
+alike: the other order can leave the old account's session live while the wallet already signs
+with the new key, if a clear fails or the process stops in between. (The Market step stood after
+the commit until 2026-11-30; a review comment on this plan caught it.)
 
 | Key | English |
 |---|---|

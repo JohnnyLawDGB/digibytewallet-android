@@ -117,7 +117,10 @@ are the C core (`native/src/main/jni/digibytewallet-core/`). Paths under `kt:` a
 - Off by one, confirmed by the first critique (point 12): DigiByte Core refuses a transaction when
   `ancestors + 1 > 25`, so a transaction counts itself and may have at most 24 unconfirmed
   ancestors. The walk starts at depth 25 on the coin's transaction (`core:BRWallet.c:1783`), so
-  it accepts a coin with 24 ancestors and the new send then has 25. One too many.
+  it accepts a coin whose transaction has 24 unconfirmed ancestors. The new send then has those
+  24 plus that transaction: 25 ancestors, and it is the 26th transaction of the chain counting
+  itself. One too many. The fix (walk depth 24) admits a coin whose transaction has at most 23
+  ancestors, so the new send has at most 24 ancestors and is at most the 25th transaction.
 - The limit is by generation, not by count or size. A send that merges several unconfirmed
   coins can pass the walk and still exceed 25 ancestors or 101 kvB.
 
