@@ -11,13 +11,17 @@ package app.aroundtheblock.wallet.service
 internal object SeederPools {
 
     /**
-     * [pool] with the entries of [fresh] it does not hold yet appended (same [key] = same entry;
-     * an entry repeated inside [fresh] is added once), after dropping as many of the pool's OLDEST
-     * entries (its front) as [poolDrop] says are needed to make room.
+     * [pool] after a fresh answer: the first [maxAdd] distinct entries of [fresh] become the pool's
+     * NEWEST entries (its end), and as many of its OLDEST (its front) are dropped as [poolDrop]
+     * says are needed to make room.
+     *
+     * Same [key] = same peer. A peer the answer lists again is not kept twice: its old entry is
+     * removed and the answer's entry goes to the end, so a peer the seeder still serves is never
+     * the one dropped for being old, and it carries the answer's services.
      *
      * [poolDrop] is `NativeBridge::seederPoolDrop`: (pooled, adding) -> how many to drop, at most
-     * `pooled`. An answer beyond what it can make room for is cut to fit the same way: by never
-     * adding more than [maxAdd], which is `NativeBridge.seederPeersAccepted(fresh.size)`.
+     * `pooled`. [maxAdd] is `NativeBridge.seederPeersAccepted(fresh.size)`; below 1 nothing is
+     * added and an oversized pool is still brought back to the limit.
      */
     fun <T> merged(
         pool: List<T>,
@@ -26,13 +30,13 @@ internal object SeederPools {
         key: (T) -> Any,
         poolDrop: (pooled: Int, adding: Int) -> Int,
     ): List<T> {
-        val seen = pool.mapTo(HashSet()) { key(it) }
-        val unseen = ArrayList<T>()
+        val taken = LinkedHashMap<Any, T>()
         for (p in fresh) {
-            if (unseen.size >= maxAdd.coerceAtLeast(0)) break
-            if (seen.add(key(p))) unseen.add(p)
+            if (taken.size >= maxAdd.coerceAtLeast(0)) break
+            taken.putIfAbsent(key(p), p)
         }
-        val drop = poolDrop(pool.size, unseen.size).coerceIn(0, pool.size)
-        return pool.drop(drop) + unseen
+        val kept = pool.filter { key(it) !in taken }
+        val drop = poolDrop(kept.size, taken.size).coerceIn(0, kept.size)
+        return kept.drop(drop) + taken.values
     }
 }

@@ -40,9 +40,21 @@ class SeederPoolsTest {
     }
 
     @Test
-    fun `services are not part of what makes two entries the same peer`() {
+    fun `services are not part of what makes two entries the same peer, and the answer's are kept`() {
         val pool = listOf(Triple("10.0.0.1", 12024, 0x40dL))
-        assertEquals(pool, merge(pool, listOf(Triple("10.0.0.1", 12024, 0x44dL))))
+        assertEquals(listOf(Triple("10.0.0.1", 12024, 0x44dL)), merge(pool, listOf(Triple("10.0.0.1", 12024, 0x44dL))))
+    }
+
+    @Test
+    fun `a peer the answer lists again moves to the newest end and is not the one dropped`() {
+        // The pool is full and its OLDEST entry is one the seeder still serves.
+        val pool = peers(0, poolMax)
+        val still = pool.first()
+        val out = merge(pool, listOf(still) + peers(100_000, 200))
+        assertEquals(poolMax, out.size)
+        assertTrue("the peer still served is kept", still in out)
+        assertEquals("at the newest end, in the answer's order", listOf(still) + peers(100_000, 200), out.takeLast(201))
+        assertEquals("the 200 oldest that were NOT listed again went", pool.drop(201), out.take(poolMax - 201))
     }
 
     @Test

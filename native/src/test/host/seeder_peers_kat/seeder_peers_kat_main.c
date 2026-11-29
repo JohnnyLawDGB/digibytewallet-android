@@ -8,7 +8,7 @@
 // BRPeerManagerAddPeer is replaced by a recording stub: the KAT checks what is handed to the
 // manager, not the manager.
 //
-// Built four times by run.sh:
+// Built five times by run.sh:
 //   -DSEEDER_PEERS_RED    the "0x" prefix is not removed and unknown services are not defaulted;
 //                         the service cases fail, the refresh cases hold
 //   -DSEEDER_SERVICES_RED the Kotlin parse's ASCII leniencies (a sign, leading zeros past 16
@@ -18,7 +18,7 @@
 //   -DSEEDER_CAP_RED -DSEEDER_CAP_UNFIXED
 //                         no bound on an answer, on a cached pool or on the bridge's saved-peer
 //                         array (BRSeederPeersAccepted, BRSeederPoolDrop,
-//                         saved_peers_prepend_bounded); the four "bounded" cases fail
+//                         saved_peers_prepend_bounded); the three "bounded" cases fail
 //   (default)             the shipped rule; every case passes
 
 #include "BRSeederPeers.h"
