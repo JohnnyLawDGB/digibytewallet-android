@@ -40,9 +40,10 @@ android {
     // (BoundedEndpointsTest: a 32 MiB reconcile batch). Holding one as bytes, as text and as a
     // parsed tree takes a few hundred megabytes for a moment. On Gradle's default 512 MB worker
     // heap that fit or did not fit depending on what earlier tests had left behind, so the case
-    // failed about one full run in three with no code cause (TEST-FLAKE-RECONCILE-CAP: measured
-    // 2026-11-25, the parse threw OutOfMemoryError with 140 MB free of 512). The heap is set, not
-    // left to the default.
+    // failed about one full run in three with no code cause (TEST-FLAKE-RECONCILE-CAP). Measured
+    // 2026-11-25: an allocation on this path threw OutOfMemoryError, in the JSON parse with 140 MB
+    // free of 512 in one run, and in the test's own fixture at lower heaps in the reviewer's. The
+    // heap is set, not left to the default.
     testOptions {
         unitTests.all { it.maxHeapSize = "1536m" }
     }
