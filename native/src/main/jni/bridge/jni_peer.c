@@ -42,7 +42,8 @@ static void _applyPendingBip158State(void);
  * existed to close. All relaxed: these are independent scalar samples, not a
  * lock-ordered snapshot; the staleness stamp (below) is the only cross-field
  * invariant a consumer relies on. */
-static _Atomic int      g_mirrorPeerCount;
+static _Atomic int      g_mirrorPeerCount;            /* connecting or handshaken: recovery decisions */
+static _Atomic int      g_mirrorHandshakedPeerCount;  /* handshaken only: the count a screen shows */
 static _Atomic uint32_t g_mirrorLastHeight;
 static _Atomic uint32_t g_mirrorEstimatedHeight;
 static _Atomic uint32_t g_mirrorCFTip;
@@ -77,6 +78,7 @@ static void _refreshBridgeStatusMirror(void) {
     BRPeerManager *m = g_peerManager;
     if (m) {
         atomic_store_explicit(&g_mirrorPeerCount,       (int)BRPeerManagerPeerCount(m),           memory_order_relaxed);
+        atomic_store_explicit(&g_mirrorHandshakedPeerCount, (int)BRPeerManagerHandshakedPeerCount(m), memory_order_relaxed);
         atomic_store_explicit(&g_mirrorLastHeight,      BRPeerManagerLastBlockHeight(m),          memory_order_relaxed);
         atomic_store_explicit(&g_mirrorEstimatedHeight, BRPeerManagerEstimatedBlockHeight(m),     memory_order_relaxed);
         atomic_store_explicit(&g_mirrorCFTip,           BRPeerManagerCFChainTipHeight(m),         memory_order_relaxed);
@@ -685,34 +687,10 @@ static int _resolveHostToAddr(const char *hostname, UInt128 *out) {
  * existing entry so a previously handshake-upgraded / filter-tagged peer is
  * never downgraded by a later injection that happens to lack the bit. */
 static void _prependSavedPeerAddr(UInt128 addr, uint16_t port, uint64_t services) {
-    /* Check if already present in saved peers */
-    for (size_t i = 0; i < g_savedPeersCount; i++) {
-        if (UInt128Eq(g_savedPeers[i].address, addr)) {
-            /* Already there — just bump its timestamp to the top */
-            g_savedPeers[i].timestamp = (uint64_t)time(NULL);
-            g_savedPeers[i].services |= services;   /* union — never downgrade */
-            return;
-        }
-    }
-
-    /* Prepend: allocate new array with +1 slot */
-    size_t newCount = g_savedPeersCount + 1;
-    BRPeer *newPeers = malloc(newCount * sizeof(BRPeer));
-    if (!newPeers) return;
-
-    /* Priority peer at index 0 */
-    newPeers[0] = (BRPeer){ addr, port,
-        services,
-        (uint64_t)time(NULL), 0 };
-
-    /* Copy existing peers after it */
-    if (g_savedPeers && g_savedPeersCount > 0) {
-        memcpy(newPeers + 1, g_savedPeers, g_savedPeersCount * sizeof(BRPeer));
-    }
-
-    free(g_savedPeers);
-    g_savedPeers = newPeers;
-    g_savedPeersCount = newCount;
+    /* The rule (dedup, services union, newest first, never more than SAVED_PEERS_MAX_COUNT) is
+     * saved_peers_prepend_bounded in saved_peers_deserialize.h, where seeder_peers_kat drives it. */
+    saved_peers_prepend_bounded(&g_savedPeers, &g_savedPeersCount, addr, port, services,
+                                (uint64_t)time(NULL));
 }
 
 /* ---------- injectPeerByIp ---------- */
@@ -1233,6 +1211,19 @@ NativeBridge_getPeerCount(JNIEnv *env, jobject thiz) {
     (void)env;
     (void)thiz;
     return (jint)atomic_load_explicit(&g_mirrorPeerCount, memory_order_relaxed);
+}
+
+/* ---------- getHandshakedPeerCount ---------- */
+
+/* PEER-COUNT-HANDSHAKED. The peers whose version/verack handshake has completed: the count a
+ * screen shows. getPeerCount above also counts a peer that is still connecting, which is right for
+ * a recovery decision (a manager with a dial in flight is not dead) and wrong on a screen. Same
+ * lock-free mirror read as getPeerCount. */
+jint JNICALL
+NativeBridge_getHandshakedPeerCount(JNIEnv *env, jobject thiz) {
+    (void)env;
+    (void)thiz;
+    return (jint)atomic_load_explicit(&g_mirrorHandshakedPeerCount, memory_order_relaxed);
 }
 
 /* ---------- serializePeerPenalties / loadPeerPenalties ---------- */

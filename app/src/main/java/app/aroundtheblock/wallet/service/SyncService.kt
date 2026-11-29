@@ -1474,7 +1474,7 @@ class SyncService : Service() {
                         }
                     }
                 }
-                updateNotification(currentSyncProgress(), peers)
+                updateNotification(currentSyncProgress())
                 } catch (t: Throwable) {
                     // Swallow and continue. Losing a single 10s tick is fine;
                     // killing the poll forever is not. Log with stack so the
@@ -2975,8 +2975,7 @@ class SyncService : Service() {
             if (hasReachedSynced) return
 
             walletManager.updateSyncState(SyncState.Syncing(progress, blockHeight))
-            val peers = NativeBridge.getPeerCount()
-            updateNotification(progress, peers)
+            updateNotification(progress)
         }
 
         override fun onTransactionReceived(txHash: String, amount: Long, isReceive: Boolean) {
@@ -3023,7 +3022,7 @@ class SyncService : Service() {
 
         override fun onPeerConnected(peerCount: Int) {
             if (stoodDownForWipe) return
-            updateNotification(currentSyncProgress(), peerCount)
+            updateNotification(currentSyncProgress())
 
             // Persist newly connected peer address from the native side.
             // NativeBridge doesn't currently expose the address directly, so
@@ -3036,7 +3035,7 @@ class SyncService : Service() {
 
         override fun onPeerDisconnected(peerCount: Int) {
             if (stoodDownForWipe) return
-            updateNotification(currentSyncProgress(), peerCount)
+            updateNotification(currentSyncProgress())
             // Don't show failure if we already reached the chain tip —
             // peer drops are normal, the polling loop will reconnect.
         }
@@ -3094,8 +3093,7 @@ class SyncService : Service() {
                 // Do NOT call stopForeground — Android kills the service without
                 // the notification, which triggers onDestroy → stopSync → peers drop.
                 // Update the notification to show connected status instead.
-                val peers = NativeBridge.getPeerCount()
-                updateNotification(1f, peers)
+                updateNotification(1f)
 
                 // Sovereign asset-detection sweep: walk every known tx through
                 // the Kotlin DigiAssetDecoder now that the wallet is fully
@@ -3281,10 +3279,13 @@ class SyncService : Service() {
             return
         }
 
-        for ((ip, port, services) in pool) {
+        // SEEDER-PEER-CAP: a pool stored by an older build from an over-long answer is injected
+        // only up to the core's limit; the next refresh stores a bounded one.
+        val bounded = pool.take(NativeBridge.seederPeersAccepted(pool.size))
+        for ((ip, port, services) in bounded) {
             NativeBridge.injectPeerByIp(ip, port, services)
         }
-        android.util.Log.i("SyncService", "Injected ${pool.size} filter peers (primary CF set)")
+        android.util.Log.i("SyncService", "Injected ${bounded.size} filter peers (primary CF set)")
     }
 
     /** Read + validate a stored sync blob; return its bytes, or null if absent or
@@ -3534,11 +3535,13 @@ class SyncService : Service() {
             android.util.Log.i("SyncService", "Dandelion: no capable peers advertised — sends will flood")
             return
         }
-        for ((ip, port, services) in pool) {
+        // SEEDER-PEER-CAP: as for the filter pool, an older oversized list is used only up to the limit.
+        val bounded = pool.take(NativeBridge.seederPeersAccepted(pool.size))
+        for ((ip, port, services) in bounded) {
             NativeBridge.injectPeerByIp(ip, port, services)  // connect it (so it joins the pool)
             NativeBridge.addDandelionPeer(ip)                // mark it Dandelion-capable
         }
-        android.util.Log.i("SyncService", "Dandelion: injected + marked ${pool.size} capable peer(s)")
+        android.util.Log.i("SyncService", "Dandelion: injected + marked ${bounded.size} capable peer(s)")
     }
 
     /** One background seeder refresh at a time ([requestSeederRefresh]). */
@@ -3592,9 +3595,16 @@ class SyncService : Service() {
                 .apply()
             // The general pool merges: add any peer not seen before (dedup on ip:port, ignoring
             // services so a re-fetch doesn't duplicate an entry whose capability bits changed).
-            val pool = generalPrefs.getString("peer_pool", null)?.let { parsePool(it) } ?: mutableListOf()
-            val seen = pool.mapTo(HashSet()) { it.first to it.second }
-            for (p in fresh) if (seen.add(p.first to p.second)) pool.add(p)
+            // The pool is bounded (SEEDER-PEER-CAP): its oldest entries make room for new ones, by
+            // the core's rule (BRSeederPoolDrop). It used to grow for ever. A peer the answer lists
+            // again moves to the newest end with the answer's services (same ip:port = same peer).
+            val pool = SeederPools.merged(
+                pool = generalPrefs.getString("peer_pool", null)?.let { parsePool(it) } ?: mutableListOf(),
+                fresh = fresh,
+                maxAdd = NativeBridge.seederPeersAccepted(fresh.size),
+                key = { it.first to it.second },
+                poolDrop = NativeBridge::seederPoolDrop,
+            )
             generalPrefs.edit()
                 .putString("peer_pool", serializePool(pool))
                 .putLong("last_fetch", now)
@@ -3643,10 +3653,14 @@ class SyncService : Service() {
             val root = org.json.JSONObject(json)
             val capability = root.optString("capability", "unknown")
             val arr = root.getJSONArray("peers")
+            // SEEDER-PEER-CAP: only the first BR_SEEDER_MAX_PEERS entries of an answer are read,
+            // stored and added (the core's BRSeederPeersAccepted; iOS takes the same number). The
+            // answer's byte size was the only bound before, room for some 14,000 minimal entries.
+            val taken = NativeBridge.seederPeersAccepted(arr.length())
             android.util.Log.i("SyncService",
-                "Seeder response: capability=${LogSafe.text(capability, 32)}, ${arr.length()} peer(s)")
-            val out = ArrayList<Triple<String, Int, Long>>(arr.length())
-            for (i in 0 until arr.length()) {
+                "Seeder response: capability=${LogSafe.text(capability, 32)}, ${arr.length()} peer(s) listed, $taken taken")
+            val out = ArrayList<Triple<String, Int, Long>>(taken)
+            for (i in 0 until taken) {
                 val peer = arr.getJSONObject(i)
                 val services = NativeBridge.seederServicesParse(peer.optString("services_hex", ""))
                 out.add(Triple(peer.getString("ip"), peer.optInt("port", 12024), services))
@@ -4172,7 +4186,13 @@ class SyncService : Service() {
         return appName
     }
 
-    private fun updateNotification(progress: Float, peerCount: Int) {
+    /**
+     * The notification shows handshaken peers only (PEER-COUNT-HANDSHAKED), read here so no caller
+     * can hand it the count that includes connecting peers, which the recovery paths around the
+     * call sites hold. A lock-free read, safe on any thread.
+     */
+    private fun updateNotification(progress: Float) {
+        val peerCount = runCatching { NativeBridge.getHandshakedPeerCount() }.getOrDefault(0)
         val notification = buildNotification(progress, peerCount)
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, notification)

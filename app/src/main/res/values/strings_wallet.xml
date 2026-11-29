@@ -61,6 +61,9 @@
     <!-- ── Recover ──────────────────────────────────────────────────────────────── -->
     <string name="recover_title">Recover Wallet</string>
     <string name="recover_body">Enter your seed phrase to restore your wallet.</string>
+    <!-- RESTORE-WARN-SIGMA (owner 2026-11-23). A safety warning: a native speaker should review each translation. -->
+    <string name="recover_sigma_warning_title">Phrase from “DigiByte Wallet” by Sigma Systems? Do not restore it.</string>
+    <string name="recover_sigma_warning_body">We believe recovery phrases and keys from that app may be known to others. A wallet restored from one stays at risk in any app. Create a new wallet here instead, then move your coins into it with “%1$s” in Settings.</string>
     <string name="recover_continue">Continue</string>
 
     <!-- ── Seed display / verification ──────────────────────────────────────────── -->
@@ -395,6 +398,12 @@
     <string name="ad_balance">Balance</string>
     <string name="ad_info">Asset Info</string>
     <string name="ad_description">Description</string>
+    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <string name="ad_media">Media</string>
+    <string name="ad_media_audio">Audio</string>
+    <string name="ad_media_video">Video</string>
+    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Total Supply</string>
     <string name="ad_unknown">Unknown</string>
     <string name="ad_identical_metadata">Identical metadata</string>
@@ -519,6 +528,7 @@
     <string name="ab_licenses">Licenses</string>
     <string name="ab_licenses_sub">MIT License: open source</string>
     <string name="ab_community">DigiByte network info</string>
+    <string name="ab_privacy">Privacy Policy</string>
     <string name="ab_report_bug">Report a Bug</string>
 
     <!-- ── Security settings ────────────────────────────────────────────────────── -->
@@ -979,4 +989,48 @@
     <string name="quickstart_unverified_sub">Not spendable and not in your balance until the sync proves it.</string>
     <string name="quickstart_running_skip">Continue without waiting</string>
     <string name="quickstart_incomplete">The lookup could not finish, so no figure is shown. The wallet will still find its balance as it syncs.</string>
+    <!-- RECONCILE-SCREEN-I18N: the rest of the Scan for missing funds screen. A stuck-send result is one
+         sentence from up to four parts; each part after the first starts with its own separator. -->
+    <string name="reconcile_what_title">What this does</string>
+    <string name="reconcile_trust_notice">This queries an external node. The default endpoint is api.digiscope.me (cert-pinned). For full sovereignty, point it at your own node below — no keys or transaction credentials ever leave your device, we only send public addresses.</string>
+    <string name="reconcile_endpoint_title">Node endpoint</string>
+    <string name="reconcile_endpoint_reset">Reset to default</string>
+    <string name="reconcile_scanning">Scanning…</string>
+    <string name="reconcile_stuck_title">Stuck unconfirmed sends</string>
+    <string name="reconcile_stuck_body">If sends never confirm, they may be spending change from an earlier send that never landed on-chain — so they can never be mined. This drops those un-mineable transactions and restores the coins they tied up. Confirmed sends are never touched.</string>
+    <string name="reconcile_stuck_none">No stuck sends to clear.</string>
+    <string name="reconcile_stuck_button">Clear stuck sends</string>
+    <string name="reconcile_rebuild_title">Full rebuild from chain</string>
+    <string name="reconcile_done_title">Scan complete</string>
+    <string name="reconcile_addresses_scanned">Addresses scanned</string>
+    <string name="reconcile_txs_imported">Transactions imported</string>
+    <string name="reconcile_history_recovered">Recovered from history</string>
+    <string name="reconcile_balance_updates">Your balance should update shortly.</string>
+    <string name="reconcile_failed_title">Scan failed</string>
+    <string name="reconcile_fail_no_addresses">No addresses available (wallet not loaded?)</string>
+    <string name="reconcile_fail_node">Node request failed — check network or endpoint</string>
+    <string name="reconcile_fail_error">The scan stopped on an error: %1$s</string>
+    <string name="reconcile_stage_pending">Checking pending transactions…</string>
+    <string name="reconcile_stage_history">Scanning address history…</string>
+    <string name="reconcile_stage_reading_history">Reading address history…</string>
+    <string name="reconcile_stage_recovering">Recovering transaction %1$d/%2$d…</string>
+    <string name="reconcile_stage_addresses">Listing wallet addresses…</string>
+    <string name="reconcile_stage_assets">Tidying asset holdings…</string>
+    <string name="reconcile_stage_importing">Importing transaction %1$d/%2$d</string>
+    <plurals name="reconcile_stuck_cleared">
+        <item quantity="one">Cleared %1$d stuck send</item>
+        <item quantity="other">Cleared %1$d stuck sends</item>
+    </plurals>
+    <plurals name="reconcile_stuck_orphans">
+        <item quantity="one">, %1$d of them orphaned (spending a parent this wallet no longer has)</item>
+        <item quantity="other">, %1$d of them orphaned (spending a parent this wallet no longer has)</item>
+    </plurals>
+    <plurals name="reconcile_stuck_asset_rows">
+        <item quantity="one">; corrected %1$d asset row. Balance updates shortly.</item>
+        <item quantity="other">; corrected %1$d asset rows. Balance updates shortly.</item>
+    </plurals>
+    <plurals name="reconcile_stage_querying">
+        <item quantity="one">Querying node for UTXOs on %1$d address…</item>
+        <item quantity="other">Querying node for UTXOs on %1$d addresses…</item>
+    </plurals>
 </resources>

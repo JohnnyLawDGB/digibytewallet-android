@@ -260,6 +260,15 @@ object NativeBridge {
      *  of the rule; iOS calls the same function. Pass the result to [injectPeerByIp]. */
     external fun seederServicesParse(servicesHex: String?): Long
 
+    /** BRSeederPeersAccepted: how many of a seeder answer's [listed] peers are read, stored and
+     *  added: the first BR_SEEDER_MAX_PEERS (1024) at most. The one copy of the rule; iOS calls
+     *  the same function. Read no more than this many entries of an answer. */
+    external fun seederPeersAccepted(listed: Int): Int
+
+    /** BRSeederPoolDrop: how many of its OLDEST entries a cached pool of [pooled] peers drops so
+     *  that [adding] new ones fit within BR_SEEDER_POOL_MAX_PEERS (4096). At most [pooled]. */
+    external fun seederPoolDrop(pooled: Int, adding: Int): Int
+
     /** BRStaleSendOldEnough: a send with [timestampS] (seconds; 0: none) is old enough at [nowS] to
      *  ask the node whether it ever relayed -- above 0 and one day (BR_STALE_SEND_MIN_AGE_S) old or
      *  more, the difference wrapping as a Long does. The one copy of the rule (4.1.3, R8); iOS calls
@@ -344,8 +353,20 @@ object NativeBridge {
      *  to find transactions matching the wallet's addresses. */
     external fun rescan()
 
-    /** Get number of currently connected peers. */
+    /**
+     * The peers that are not disconnected: handshaken ones AND ones still dialling or mid-handshake.
+     * For recovery decisions only ("0" = no socket open or opening; a manager with a dial in flight
+     * is not dead and must not be rebuilt as if it were). Never show this number: a screen shows
+     * [getHandshakedPeerCount].
+     */
     external fun getPeerCount(): Int
+
+    /**
+     * PEER-COUNT-HANDSHAKED: the peers whose version/verack handshake has completed. The count a
+     * screen or notification shows as "N peers", and the one that says a peer can be talked to.
+     * Never more than [getPeerCount]. Lock-free, safe on the main thread.
+     */
+    external fun getHandshakedPeerCount(): Int
 
     /** Send a keepalive ping to every connected peer so idle CF filter-peer connections aren't
      *  dropped by the remote node / NAT inactivity timeout. Call periodically (~every 10-20s). */
