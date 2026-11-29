@@ -470,18 +470,26 @@ signer.
 
 - A transaction with no height has 0 confirmations.
 - A transaction with a height has `mark - height + 1`, where the **mark** is the highest tip
-  this wallet has verified since a height was last taken away from any of its transactions.
-- Why a mark and not the current tip. A rescan moves the wallet's tip back to a checkpoint and
-  keeps every transaction's height (`core:BRPeerManager.c:9603-9631`). A peer manager built on
-  a floored block window does the same (`core:BRPeerManager.c:5533`). Counting against the
-  current tip would read every recent send as 0 for the whole rescan, which can be hours, and
-  Rescan is the cure this design sends users to. A height the wallet proved is still proven
-  when the tip moves back for a rescan.
+  this wallet has verified on the chain its peer manager now follows. With a manager attached
+  the mark is, in practice, the manager's verified tip; it differs only for a moment after a
+  reorg. A mark at or below a height gives 0 (the guard), never a wrapped number.
+- **A rescan lowers the mark (as built in PR 1; owner decision 2026-11-30).** A rescan moves
+  the wallet's tip back to a checkpoint and keeps every transaction's height
+  (`core:BRPeerManager.c:9603-9631`). A peer manager built on a floored block window does the
+  same (`core:BRPeerManager.c:5533`). The first form of this rule kept the mark across those,
+  so that a rescan would not read recent sends as unconfirmed. The review of PR 1 showed the
+  cost: a mark left above the chain the wallet now follows lets a send with one real
+  confirmation read as three, which opens the gate early. So the peer manager lowers the mark
+  to the block it stands on when it starts on a wallet object and when it rescans
+  (`BRWalletLowerVerifiedMark`; it only lowers). Every send above that block then reads 0 until
+  the HEADERS have climbed back past it by 2. Only headers must be re-fetched, not the filter
+  scan. That is the safe side, and Rescan remains the cure this design sends users to: it costs
+  a wait, never a second payment.
 - The mark is kept in the wallet beside `blockHeight`. `BRWalletSetBlockHeight`
-  (`core:BRWallet.c:3116`) raises it and never lowers it. A reorg lowers it:
-  `BRWalletSetTxUnconfirmedAfter` (`core:BRWallet.c:3084-3106`) already takes the heights away
-  from the transactions the reorg orphans, and it sets the mark to the join height in the same
-  hold of the lock.
+  (`core:BRWallet.c:3116`) raises it. Three things lower it: a reorg
+  (`BRWalletSetTxUnconfirmedAfter`, `core:BRWallet.c:3084-3106`, which takes the heights away
+  from the transactions the reorg orphans and sets the mark to the join height in the same hold
+  of the lock), a manager's start on the wallet object, and a rescan.
 - At load the mark starts at the higher of two numbers: the highest height among the loaded
   transactions (what `_BRWalletSeedBlockHeight` does today, `core:BRWallet.c:626-637`), and the
   mark saved with the transaction checkpoint. Without the saved one, a restart in the middle of
@@ -1645,8 +1653,8 @@ and none of them opens the gate without proof.
 | The last send was refused or beaten | Removed by today's rules after 10 minutes | None needed. A notice names it at the next review (6.5). |
 | A send from another device never confirms | The same states, from the wallet's transaction | Try again and Cancel work here too: this wallet holds the transaction and the keys. |
 | **A send that confirmed, but this wallet still holds it without a height** | "Reported confirmed, not verified" when the existing check has the endpoint's answer. Otherwise "Not confirmed yet" or "Cannot check yet". | Rescan. The wallet proves the height itself and the gate opens on that proof. Cancel is hidden when the endpoint's answer is known. If the user cancelled without it, the rescan also undoes that (6.4). |
-| **A rescan is running** | Sends that had 3 confirmations still have them: the count is taken against the verified mark (5.2). The gate is open for them. | None needed. A send that has no height yet waits until the scan reaches its block. |
-| **A rescan starts while the last send has 1 or 2 confirmations** | "Your wallet is rescanning. Your last send has 2 of 3 confirmations. You can send when the rescan has caught up." The count does not move during the rescan: the mark rises only when the wallet verifies a block above the tip it had before. The send has a height, so it is in none of the three states of 6.2. No Try again and no Cancel: it is in a block. | Wait. It is shorter than the whole rescan: the mark follows the verified header tip (`core:BRPeerManager.c:4428`), and the headers are back at the tip well before the scan is (`app:service/SyncService.kt:3058-3060`). One or two blocks after that the gate opens. A request can be stored meanwhile. A rescan the user starts says so first: "Your last send has 2 of 3 confirmations. If you rescan now, you cannot send until the rescan has caught up." **[Wait]** **[Rescan now]**. If the headers cannot get back to the tip, the cures are those of the stalled-tip row. None of this is an override: the gate still opens only on 3 proven confirmations. |
+| **A rescan is running** | "Your wallet is catching up. You can send when it has." The rescan lowered the mark to the rescan floor (5.2), so every send above the floor reads 0 confirmations until the headers have climbed back past it by 2. A send below the floor keeps its count, and if no send is above the floor the gate stays open. Such a send has a height, so it is in none of the three states of 6.2: no Try again and no Cancel. | Wait for the headers, not the whole rescan: the mark follows the verified header tip (`core:BRPeerManager.c:4428`), and the headers are back at the tip well before the scan is (`app:service/SyncService.kt:3058-3060`). A request can be stored meanwhile. If the headers cannot get back to the tip, the cures are those of the stalled-tip row. A send that has no height yet waits until the scan reaches its block. |
+| **A rescan starts while the last send has 1 or 2 confirmations** | "Your wallet is catching up. You can send when it has." The same as the row above: the rescan lowers the mark, so this send reads 0 until the headers have climbed back, then 1, 2 and 3 as before. The send has a height, so it is in none of the three states of 6.2. No Try again and no Cancel: it is in a block. | Wait. It is shorter than the whole rescan: the mark follows the verified header tip (`core:BRPeerManager.c:4428`), and the headers are back at the tip well before the scan is (`app:service/SyncService.kt:3058-3060`). One or two blocks after that the gate opens. A request can be stored meanwhile. A rescan the user starts says so first, whenever a send sits above the rescan floor (not only at 1 or 2 confirmations): "If you rescan now, you cannot send until your wallet has caught up." **[Wait]** **[Rescan now]**. If the headers cannot get back to the tip, the cures are those of the stalled-tip row. None of this is an override: the gate still opens only on 3 proven confirmations. |
 | **A wallet above the checkpoint limit** (more than 100,000 records) | It sends like any other, by option A (5.6, D7). After each launch: "Your wallet is rebuilding its history" until its launch scan is at the tip and its in-flight record, if it has one, has been placed. | Wait for the launch scan. |
 | **The scan gave up on a band of blocks and has not recovered it** | The home screen already shows the gap. Send says: "Your wallet has a gap in its history. You can send when it has been checked." | The existing backfill recovers the band as peers allow (5.2, condition 5). A reconcile recovers it. A rebuild from chain is the last resort. |
 | **A save failed while a send was being made** | "This send was not sent. Your wallet could not save that yet and keeps trying." (5.6) | None needed for the gate: the send was taken back and does not close it. The next send needs a save that lands, so it waits for the same thing. |
@@ -2040,8 +2048,10 @@ Every new gate is seen red on the unfixed code first, and the PR comment says ho
 - `send_gate_kat`:
   - closed at 0, 1 and 2 confirmations, open at 3;
   - a reorg closes it again and lowers the mark;
-  - **a rescan that lowers the tip leaves a send with 3 confirmations at 3**, and a send with
-    no height closed;
+  - **a rescan lowers the mark: a send above the rescan floor reads 0, then 2 and 3 as the
+    headers climb back, and a send with no height stays closed** (as built: scenarios `rescan`,
+    `stale_mark`, `manager_start_lowers`, `manager_rescan_lowers`; the first form of this arm
+    required 3 to stay 3 and was the behaviour the review of PR 1 found unsafe);
   - a confirmed send saved and loaded again, with the saved mark, leaves the gate open; with no
     saved mark it reads from the highest held height;
   - the mark below a height reads 0 (the guard);
@@ -2246,7 +2256,10 @@ Every new gate is seen red on the unfixed code first, and the PR comment says ho
     send can be approved.
 11. Send to an address, store a second send to the same address, let the first confirm.
     Expected: the same-address notice before the PIN.
-12. Start a rescan with a confirmed history. Expected: Send works during the rescan.
+12. Start a rescan with a send confirmed above the rescan floor. Expected: the rescan dialog
+    warns first; during the rescan Send says the wallet is catching up and does not send; once
+    the headers are back at the tip (before the scan finishes) Send works again. With no send
+    above the floor: Send works during the rescan.
 13. Rebuild from chain with a send unconfirmed and a request waiting. Expected: no send until
     the tip; then the notice naming the send, before the waiting send can be approved.
 14. A DigiDollar send and an asset send while a DGB send is confirming. Expected: each waits.
