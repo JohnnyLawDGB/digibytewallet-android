@@ -12,12 +12,20 @@
 # BRPeerManager.c. A -D that names nothing would build the shipped code, so each macro must be present there.
 # A 32-bit shipped arm runs every scenario too (AddressSanitizer; no leak checker on i386).
 #
+# PUBLISH_DEREF is red by AddressSanitizer (a read of a freed wallet record), not by a failed check. Every arm
+# is built with -DSEND_GATE_KAT_REFUSAL_HOOK, the hook that scenario uses to act where another thread could.
+#
 # Source gates (no scenario can show them):
 #   1. "history complete" is set and cleared by the platform only: no core source calls
 #      BRWalletSetHistoryComplete, BRWalletClearHistoryComplete or BRWalletSeedVerifiedMark outside their
 #      definitions in BRWallet.c.
 #   2. The asset send (BRAssetSend.c) passes its signed transaction through BRSignedSpendGate, which asks
 #      the gate (G1), before it hands the transaction out. No scenario here drives the asset builder.
+#   3. The peer manager lowers the mark at each place it moves its tip back or leaves a branch outside the
+#      reorg path: its start on a wallet object, BRPeerManagerRescan, and a fork adopted without its join point.
+#      (The third has no scenario: it needs a block window pruned under a live fork.)
+#   4. No production source calls BRWalletUpdateTransactionsUnproven: the gate's "a height is proven" rests on it.
+#   5. The two publish refusals free by the gate's own answer and do not look the transaction up again.
 set -uo pipefail   # NOT -e: a comparison arm's non-zero exit is captured
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,15 +41,17 @@ gate_fail() { echo "GATE FAILED: $*"; exit 1; }
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
 shopt -u nullglob
+GATE_INC=(-I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include")
 
 # arm -> where its seam must be present
 ARMS=(TWO_CONFIRMATIONS NO_GUARD UNCONFIRMED_RULE CURRENT_TIP HISTORY INVALID ANY_TX ALWAYS_ENFORCED ALL_MODES
-      REGISTER PROMOTE REORG MARK_PROVEN SIGNER PUBLISH REQUESTED HASTX_LISTED HASTX_RECORD)
+      REGISTER PROMOTE REORG MARK_PROVEN MARK_RANGE LOWER UNPROVEN SIGNER PUBLISH REQUESTED HASTX_LISTED HASTX_RECORD
+      MANAGER_MARK PUBLISH_DEREF)
 seam_file() {
     case "$1" in
         TWO_CONFIRMATIONS|NO_GUARD|UNCONFIRMED_RULE) echo BRSendGate.h ;;
         SIGNER) echo BRSpendGate.h ;;
-        PUBLISH|REQUESTED|HASTX_LISTED|HASTX_RECORD) echo BRPeerManager.c ;;
+        PUBLISH|REQUESTED|HASTX_LISTED|HASTX_RECORD|MANAGER_MARK|PUBLISH_DEREF) echo BRPeerManager.c ;;
         *) echo BRWallet.c ;;
     esac
 }
@@ -56,21 +66,26 @@ done
 # back (ALL_MODES) another device's conflicting send is refused in the scenarios that register one.
 expect() {
     case "$1" in
-        TWO_CONFIRMATIONS) echo "closed_012_open_3 count_three reorg" ;;
-        NO_GUARD)          echo "count_guard" ;;
+        TWO_CONFIRMATIONS) echo "closed_012_open_3 count_three reorg rescan stale_mark" ;;
+        NO_GUARD)          echo "count_guard manager_rescan_lowers rescan" ;;
         UNCONFIRMED_RULE)  echo "twenty" ;;
-        CURRENT_TIP)       echo "reload rescan" ;;
+        CURRENT_TIP)       echo "mark_range reload" ;;
         HISTORY)           echo "core_never_sets_history history unarmed_inert" ;;
         INVALID)           echo "invalid_open legacy_order" ;;
-        ANY_TX)            echo "receive_open sweep_foreign" ;;
+        ANY_TX)            echo "mark_range receive_open sweep_foreign" ;;
         ALWAYS_ENFORCED)   echo "unarmed_inert unarmed_inert_publish" ;;
-        ALL_MODES)         echo "hastx_record_promoted invalid_open legacy_order other_device" ;;
-        REGISTER)          echo "g2_refuses hastx_listed_refused history publish_refused requested_refused sweep_wallet_coin two_at_once" ;;
+        ALL_MODES)         echo "hastx_record_promoted invalid_open legacy_order other_device publish_own_record_removed" ;;
+        REGISTER)          echo "g2_refuses hastx_listed_refused history publish_refused requested_refused rescan sweep_wallet_coin two_at_once unproven_height" ;;
         PROMOTE)           echo "own_send_promote_refused" ;;
         REORG)             echo "reorg" ;;
-        MARK_PROVEN)       echo "closed_012_open_3 mark server_then_p2p" ;;
+        MARK_PROVEN)       echo "closed_012_open_3 manager_start_lowers mark mark_range server_then_p2p stale_mark" ;;
+        MARK_RANGE)        echo "mark_range" ;;
+        LOWER)             echo "manager_rescan_lowers manager_start_lowers rescan stale_mark" ;;
+        UNPROVEN)          echo "unproven_height" ;;
+        MANAGER_MARK)      echo "manager_rescan_lowers manager_start_lowers" ;;
+        PUBLISH_DEREF)     echo "publish_own_record_removed" ;;
         SIGNER)            echo "history signer" ;;
-        PUBLISH)           echo "publish_refused" ;;
+        PUBLISH)           echo "publish_own_record_removed publish_refused" ;;
         REQUESTED)         echo "requested_refused" ;;
         HASTX_LISTED)      echo "hastx_listed_refused" ;;
         HASTX_RECORD)      echo "hastx_record_promoted" ;;
@@ -105,6 +120,50 @@ GATED="${POST%%\*txOut = tx;*}"
 grep -qF "if (wallet && ! BRWalletSendGateSignerAllows(wallet, tx)) return 0;" "$CORE_DIR/BRSpendGate.h" ||
     gate_fail "BRSignedSpendGate no longer asks BRWalletSendGateSignerAllows."
 echo "  [gate] the asset send passes its signed transaction through BRSignedSpendGate, which asks the gate"
+
+# ---- source gate 3: the three places the peer manager lowers the mark ----
+PM="$CORE_DIR/BRPeerManager.c"
+[ "$(grep -c "BRWalletLowerVerifiedMark(manager->wallet, " "$PM")" -eq 3 ] ||
+    gate_fail "BRPeerManager.c must lower the mark at exactly three places (start, rescan, a fork without its join point)."
+grep -A6 "BRWalletSetBlockHeight(manager->wallet, manager->lastBlock->height);   // the initial verified tip" "$PM" |
+    grep -F "BRWalletLowerVerifiedMark(manager->wallet, manager->lastBlock->height);" > /dev/null ||
+    gate_fail "the manager's start no longer lowers the mark to its start block."
+grep -A6 "BRWalletSetBlockHeight(manager->wallet, manager->lastBlock->height);   // the tip moved back; the wallet follows" "$PM" |
+    grep -F "BRWalletLowerVerifiedMark(manager->wallet, manager->lastBlock->height);" > /dev/null ||
+    gate_fail "BRPeerManagerRescan no longer lowers the mark with the tip."
+grep -A6 "without a confirmation roll-back\", block->height);" "$PM" |
+    grep -F "BRWalletLowerVerifiedMark(manager->wallet, block->height);" > /dev/null ||
+    gate_fail "the fork adopted without its join point no longer lowers the mark."
+# every place the manager's tip is moved to a block that is not the one just verified must be one of those
+MOVES="$(grep -c "manager->lastBlock = manager->startSyncFrom;\|manager->lastBlock = temp;\|manager->lastBlock = startSyncFrom;" "$PM")"
+[ "$MOVES" -eq 4 ] || gate_fail "BRPeerManager.c moves its tip to a start block or a checkpoint in $MOVES places, not the 4 this gate knows (2 at start, 2 in the rescan). A new one must lower the mark too."
+echo "  [gate] the peer manager lowers the mark at its start, in a rescan and for a fork adopted without its join point"
+
+# ---- source gate 4: nothing in a production build calls the unproven height update ----
+UNP="BRWalletUpdateTransactionsUnproven *("
+if clang -E -w -include stdint.h "${GATE_INC[@]}" "$PM" 2>/dev/null > "$BUILD_DIR/pm.i"; then :; else gate_fail "BRPeerManager.c did not preprocess"; fi
+[ -s "$BUILD_DIR/pm.i" ] || gate_fail "the preprocessed BRPeerManager.c is empty"
+grep -q "BRWalletUpdateTransactions *(" "$BUILD_DIR/pm.i" || gate_fail "the preprocessed BRPeerManager.c has no proven update either: the gate would see nothing"
+grep -q "^void BRWalletUpdateTransactionsUnproven(" "$BUILD_DIR/pm.i" || gate_fail "the preprocessed BRPeerManager.c lacks the declaration this gate sets aside. Re-anchor the gate."
+# the declaration (from BRWallet.h) is the one mention a production build may keep
+if grep -n "$UNP" "$BUILD_DIR/pm.i" | grep -v ":void BRWalletUpdateTransactionsUnproven("; then
+    gate_fail "a production build of BRPeerManager.c calls BRWalletUpdateTransactionsUnproven (it may only be reached in a comparison arm)."
+fi
+grep -q "$UNP" "$PM" || gate_fail "BRPeerManager.c no longer names the unproven update at all. Re-anchor the gate."
+OTHERS="$(grep -ln "$UNP" "$CORE_DIR"/*.c "$CORE_DIR"/*.h "$REPO_ROOT"/native/src/main/jni/bridge/*.c "$REPO_ROOT"/native/src/main/jni/bridge/*.h 2>/dev/null |
+          grep -v "^$CORE_DIR/BRWallet\.[ch]\$" | grep -v "^$PM\$" || true)"
+if [ -n "$OTHERS" ]; then
+    echo "$OTHERS" | sed 's/^/   | /'
+    gate_fail "a core or bridge source other than BRWallet.c and BRPeerManager.c names BRWalletUpdateTransactionsUnproven."
+fi
+echo "  [gate] no production source calls BRWalletUpdateTransactionsUnproven"
+
+# ---- source gate 5: a refused publish frees by the gate's answer ----
+[ "$(grep -c "BRWalletSendGatePublishAllows(manager->wallet, tx, &gateOwn)" "$PM")" -eq 2 ] ||
+    gate_fail "both publish entries must take the gate's own answer on who owns tx."
+[ "$(grep -c "^        if (! gateOwn) BRTransactionFree(tx);\$" "$PM")" -eq 2 ] ||
+    gate_fail "both publish refusals must free by the gate's answer alone."
+echo "  [gate] both publish refusals free by the gate's own answer"
 
 # Two kinds of source. The seams are read only by send_gate_kat_main.c (which #includes BRPeer.c,
 # BRPeerManager.c, BRSpendGate.h and BRWalletSend.h) and by BRWallet.c, so those two are compiled per arm.
@@ -151,7 +210,7 @@ build_common() {
 build() {
     local out="$1" bits="$2"; shift 2
     # shellcheck disable=SC2046
-    clang -w -include stdint.h $(flags "$bits") "$@" -fno-omit-frame-pointer -g "${INC[@]}" \
+    clang -w -include stdint.h $(flags "$bits") "$@" -DSEND_GATE_KAT_REFUSAL_HOOK -fno-omit-frame-pointer -g "${INC[@]}" \
         "${PER_ARM[@]}" "$BUILD_DIR/common$bits"/*.o -lm -lpthread -o "$out"
 }
 

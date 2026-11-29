@@ -44,6 +44,22 @@ int __asan_address_is_poisoned(void const volatile *addr);
 #undef _dummyThreadCleanup
 #include "BRPeerManager.c"
 
+/* The refusal hook (run.sh builds every arm with -DSEND_GATE_KAT_REFUSAL_HOOK): called by the two publish
+ * entries right after they release the manager lock on a refusal, where another thread could act. When armed
+ * by a scenario it removes one transaction from the wallet, once. */
+static BRWallet *g_hookWallet = NULL;
+static UInt256 g_hookHash;
+static int g_hookRan = 0;
+void send_gate_kat_refusal_hook(BRPeerManager *manager)
+{
+    (void)manager;
+    if (! g_hookWallet) return;
+    BRWallet *w = g_hookWallet;
+    g_hookWallet = NULL;
+    g_hookRan++;
+    BRWalletRemoveTransaction(w, g_hookHash);
+}
+
 static int g_fail = 0;
 static void check(int cond, const char *what)
 {
@@ -207,6 +223,7 @@ static void scenario_count_guard(void)
     check(BRSendGateConfirmations(100, 0) == 0, "a mark of 0 below a height reads 0");
     check(! BRSendGateSettled(100, 98), "a mark below the height is not settled");
     check(BRSendGateConfirmations(0, UINT32_MAX) == UINT32_MAX, "the + 1 does not wrap to 0 either");
+    check(BRSendGateConfirmations(0xFFFFFFF0u, UINT32_MAX) == 0, "a value above the unconfirmed stamp is not a height: 0");
 }
 
 /* ---- count_three: 3 is the number ------------------------------------------------------------ */
@@ -340,7 +357,15 @@ static void scenario_reorg(void)
     BRWalletFree(w);
 }
 
-/* ---- rescan: a rescan that lowers the tip keeps proven confirmations --------------------------- */
+/* What the peer manager does to the wallet when it moves its tip back (BRPeerManagerRescan, a manager
+ * started on this wallet object): the tip, and the mark down with it. */
+static void tipMovedBack(BRWallet *w, uint32_t height)
+{
+    BRWalletSetBlockHeight(w, height);
+    BRWalletLowerVerifiedMark(w, height);
+}
+
+/* ---- rescan: after the tip moves back, a confirmation counts only once the headers are back -------- */
 static void scenario_rescan(void)
 {
     BRTransaction *c[2];
@@ -350,20 +375,77 @@ static void scenario_rescan(void)
 
     reg(w, S, BR_WALLET_REGISTER_OWN_SEND);
     confirmAt(w, s, H0 + 100);
-    BRWalletSetBlockHeight(w, H0 + 102);
-    check(gateIs(w, BR_SEND_GATE_OPEN), "3 confirmations: open");
+    BRWalletSetBlockHeight(w, H0 + 110);
+    check(gateIs(w, BR_SEND_GATE_OPEN), "11 confirmations: open");
 
-    BRWalletSetBlockHeight(w, H0 - 5000);   /* a rescan: the tip moves back to a checkpoint, heights are kept */
-    check(BRWalletVerifiedMark(w) == H0 + 102, "the rescan does not lower the mark");
-    check(gateIs(w, BR_SEND_GATE_OPEN), "the send with 3 confirmations still has 3 during the rescan: open");
-    check(BRWalletSendGateForTx(w, S).heldValid, "and it is still held as valid");
+    tipMovedBack(w, H0 - 5000);   /* a rescan: the tip goes back to a checkpoint, the send keeps its height */
+    check(BRWalletVerifiedMark(w) == H0 - 5000, "the mark follows the tip down");
+    check(BRWalletTransactionForHash(w, s)->blockHeight == H0 + 100, "the send keeps its height");
+    check(gateWaitsFor(w, s, 0), "its height is above everything verified on the chain followed now: 0, closed");
+    BRWalletSetBlockHeight(w, H0 + 99);
+    check(gateWaitsFor(w, s, 0), "the headers one below it: still 0");
+    BRWalletSetBlockHeight(w, H0 + 101);
+    check(gateWaitsFor(w, s, 2), "the headers one past it: 2, closed");
+    BRWalletSetBlockHeight(w, H0 + 102);
+    check(gateIs(w, BR_SEND_GATE_OPEN), "the headers two past it: 3, open -- headers, not the filter scan");
 
     U = mkSend(c[1], 98000000ULL);
     u = U->txHash;
-    check(reg(w, U, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_KEPT, "a new send starts during the rescan");
-    check(gateWaitsFor(w, u, 0), "a send with no height closes the gate during the rescan");
-    BRWalletSetBlockHeight(w, H0 - 4000);   /* the headers climb back, still far below */
-    check(gateWaitsFor(w, u, 0), "and it stays closed while the tip climbs");
+    tipMovedBack(w, H0 - 5000);
+    check(reg(w, U, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_GATE_CLOSED, "a second rescan: a new send is refused while the first reads 0");
+    check(! isHeld(w, u), "and not held");
+    BRWalletFree(w);
+}
+
+/* ---- stale_mark: a tip the wallet once stood on, on a branch it left, opens nothing ---------------- */
+static void scenario_stale_mark(void)
+{
+    BRTransaction *c[1];
+    BRWallet *w = armedWallet(c, 1);   /* its coin is at 700000 */
+    BRTransaction *S = mkSend(c[0], 99000000ULL);
+    UInt256 s = S->txHash;
+
+    BRWalletSetBlockHeight(w, 700110);
+    check(BRWalletVerifiedMark(w) == 700110, "the wallet stood on a tip at 700110");
+    tipMovedBack(w, 700100);           /* that branch is given up; the chain is followed again from 700100 */
+    check(BRWalletVerifiedMark(w) == 700100, "the mark is lowered to the height the manager stands on");
+    BRWalletLowerVerifiedMark(w, 700105);
+    check(BRWalletVerifiedMark(w) == 700100, "lowering never raises it");
+    check(reg(w, S, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_KEPT, "a send starts (nothing else is in flight)");
+    confirmAt(w, s, 700108);           /* confirmed in the followed chain's newest block; the tip is 700108 */
+    check(BRWalletVerifiedMark(w) == 700108, "the mark is the followed tip, 700108");
+    check(gateWaitsFor(w, s, 1), "the send reads 1 confirmation and the gate is closed");
+    BRWalletSetBlockHeight(w, 700109);
+    check(gateWaitsFor(w, s, 2), "2 at 700109: closed");
+    BRWalletSetBlockHeight(w, 700110);
+    check(gateIs(w, BR_SEND_GATE_OPEN), "3 at 700110, on the chain followed now: open");
+    BRWalletFree(w);
+}
+
+/* ---- unproven_height: a height a server reported is no confirmation -------------------------------- */
+static void scenario_unproven_height(void)
+{
+    BRTransaction *c[2];
+    BRWallet *w = armedWallet(c, 2);   /* mark at H0 + 50 */
+    BRTransaction *S = mkSend(c[0], 99000000ULL), *T = mkSend(c[1], 98000000ULL);
+    UInt256 s = S->txHash, t = T->txHash;
+
+    reg(w, S, BR_WALLET_REGISTER_OWN_SEND);
+    BRWalletUpdateTransactionsUnproven(w, &s, 1, H0 + 40, g_ts++);   /* 10 below the mark */
+    check(BRWalletTransactionForHash(w, s)->blockHeight == H0 + 40, "the unproven update wrote a height");
+    check(BRWalletVerifiedMark(w) == H0 + 50, "it did not move the mark");
+    check(gateWaitsFor(w, s, 0), "the gate counts that height as no confirmation: closed at 0");
+    check(reg(w, BRTransactionCopy(T), BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_GATE_CLOSED && ! isHeld(w, t),
+          "a second send is refused");
+    BRWalletUpdateTransactions(w, &s, 1, H0 + 40, BRWalletTransactionForHash(w, s)->timestamp);   /* the same height and time, proven */
+    check(gateIs(w, BR_SEND_GATE_OPEN), "once the wallet proves the same height itself, it counts: open");
+    check(reg(w, T, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_KEPT, "and the second send starts");
+    BRWalletUpdateTransactionsUnproven(w, &t, 1, H0 + 45, g_ts++);
+    check(gateWaitsFor(w, t, 0), "the second send, given a server's height: closed at 0");
+    BRWalletSetTxUnconfirmedAfter(w, H0 + 44);                        /* a reorg takes that height away */
+    confirmAt(w, t, H0 + 45);
+    BRWalletSetBlockHeight(w, H0 + 47);
+    check(gateIs(w, BR_SEND_GATE_OPEN), "after a reorg and a proven height, it counts by that height");
     BRWalletFree(w);
 }
 
@@ -420,6 +502,28 @@ static void scenario_mark(void)
     check(BRWalletVerifiedMark(w) == H0 + 7, "a height the wallet proved raises it");
     BRWalletUpdateTransactions(w, &h, 1, TX_UNCONFIRMED, 0);
     check(BRWalletVerifiedMark(w) == H0 + 7, "the unconfirmed stamp is not a height");
+    BRWalletFree(w);
+}
+
+/* ---- mark_range: a value at or above the unconfirmed stamp never becomes the mark ------------------ */
+static void scenario_mark_range(void)
+{
+    BRTransaction *c[1];
+    BRWallet *w = armedWallet(c, 1);   /* mark at H0 + 50 */
+    BRTransaction *S = mkSend(c[0], 99000000ULL);
+    UInt256 s = S->txHash, h = c[0]->txHash;
+
+    reg(w, S, BR_WALLET_REGISTER_OWN_SEND);
+    confirmAt(w, s, H0 + 60);
+    check(gateWaitsFor(w, s, 1), "a send with 1 confirmation: closed");
+    BRWalletSetBlockHeight(w, 0xFFFFFFF0u);
+    check(BRWalletVerifiedMark(w) == H0 + 60, "a tip above the unconfirmed stamp does not become the mark");
+    check(gateWaitsFor(w, s, 1), "and the gate stays closed");
+    BRWalletSetBlockHeight(w, TX_UNCONFIRMED);
+    check(BRWalletVerifiedMark(w) == H0 + 60, "nor does the stamp itself");
+    BRWalletUpdateTransactions(w, &h, 1, 0xFFFFFFF0u, g_ts++);
+    check(BRWalletVerifiedMark(w) == H0 + 60, "nor a proven update carrying such a value");
+    check(gateWaitsFor(w, s, 1), "the gate is still closed at 1");
     BRWalletFree(w);
 }
 
@@ -607,14 +711,14 @@ static void scenario_history(void)
     check(! BRWalletSendGateSignerAllows(w, T) && ! BRWalletSendGateSignerAllows(w, W0), "the signer's check refuses both");
     BRCoinReservationClear();
     check(! BRSignedSpendGate(w, W0, 100.0), "the signer gate refuses the sweep whatever it spends");
-    check(! BRWalletSendGatePublishAllows(w, T) && ! BRWalletSendGatePublishAllows(w, W0), "the publish check refuses both");
+    check(! BRWalletSendGatePublishAllows(w, T, NULL) && ! BRWalletSendGatePublishAllows(w, W0, NULL), "the publish check refuses both");
     cp = BRTransactionCopy(T);
     check(reg(w, cp, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_GATE_CLOSED, "the send registered as an own send: GATE_CLOSED");
     cp = BRTransactionCopy(W0);
     check(reg(w, cp, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_GATE_CLOSED, "the sweep registered as an own send: GATE_CLOSED");
     check(! isHeld(w, t) && ! isHeld(w, w0), "the wallet holds neither");
     check(BRWalletSendGateForTx(w, BRWalletTransactionForHash(w, hh)).verdict == BR_SEND_GATE_TX_MAY_START &&
-          BRWalletSendGatePublishAllows(w, BRWalletTransactionForHash(w, hh)), "a send the wallet already holds may be published again");
+          BRWalletSendGatePublishAllows(w, BRWalletTransactionForHash(w, hh), NULL), "a send the wallet already holds may be published again");
 
     BRWalletSetHistoryComplete(w);              /* the platform: the scan reached the tip */
     check(BRWalletHistoryComplete(w) == 1 && gateIs(w, BR_SEND_GATE_OPEN), "the platform's call opens the gate");
@@ -684,7 +788,7 @@ static void scenario_unarmed_inert(void)
     check(BRWalletRegisterOwnSend(w, S) == BR_OWN_SEND_HELD && isWalletTx(w, s), "BRWalletRegisterOwnSend takes the first send, as before");
     check(BRWalletRegisterOwnSend(w, T) == BR_OWN_SEND_HELD && isWalletTx(w, t), "and a second one right behind it, as before");
     check(reg(w, U, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_KEPT && isWalletTx(w, u), "the own-send mode is the trusted mode");
-    check(BRWalletSendGatePublishAllows(w, S) && BRWalletSendGateSignerAllows(w, T), "the publish and signer checks allow everything");
+    check(BRWalletSendGatePublishAllows(w, S, NULL) && BRWalletSendGateSignerAllows(w, T), "the publish and signer checks allow everything");
     BRCoinReservationClear();
     BRTransactionFree(S); BRTransactionFree(T);
     BRWalletFree(w);
@@ -978,7 +1082,7 @@ static void scenario_own_send_promote_refused(void)
     r = BRWalletRegisterTransactionOutcome(w, rec, BR_WALLET_REGISTER_OWN_SEND, &held);
     check(r == 0 && held == BR_WALLET_REGISTER_KEPT_FOREIGN, "the record itself passed back: refused, and the outcome still says the wallet owns it");
     check(! isWalletTx(w, x), "and it is not promoted");
-    check(! BRWalletSendGatePublishAllows(w, rec), "the publish check refuses it: it spends a wallet coin and is not held as the wallet's");
+    check(! BRWalletSendGatePublishAllows(w, rec, NULL), "the publish check refuses it: it spends a wallet coin and is not held as the wallet's");
     BRWalletFree(w);
 }
 
@@ -1042,6 +1146,95 @@ static void scenario_unarmed_inert_publish(void)
     teardown(m, w);
 }
 
+/* ---- manager_start_lowers: a manager rebuilt on the same wallet object starts the mark from its block */
+static void scenario_manager_start_lowers(void)
+{
+    BRTransaction *c[1];
+    BRWallet *w;
+    BRPeerManager *m = mkManager(&w, c, 1, 1), *m2;
+    uint32_t T = BRPeerManagerLastBlockHeight(m);
+    BRTransaction *S = mkSend(c[0], 99000000ULL);
+    UInt256 s = S->txHash;
+
+    BRWalletSetBlockHeight(w, T + 10);           /* the first manager followed a branch 10 blocks further */
+    check(BRWalletVerifiedMark(w) == T + 10, "the wallet stood on a tip 10 above the manager's start");
+    drainAllPongs(m);
+    BRPeerManagerFree(m);                        /* a recovery path tears the manager down ... */
+    m2 = BRPeerManagerNew(&BRMainNetParams, w, (uint32_t)time(NULL), NULL, 0, NULL, 0);   /* ... and rebuilds it */
+    check(BRPeerManagerLastBlockHeight(m2) == T, "the rebuilt manager starts at the same block, below that tip");
+    check(BRWalletVerifiedMark(w) == T, "the mark is lowered to the block the manager stands on");
+    check(reg(w, S, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_KEPT, "a send starts");
+    confirmAt(w, s, T + 8);                      /* confirmed in the followed chain's newest block */
+    check(gateWaitsFor(w, s, 1), "it reads 1 confirmation and the gate is closed");
+    BRWalletSetBlockHeight(w, T + 10);
+    check(gateIs(w, BR_SEND_GATE_OPEN), "3 on the chain followed now: open");
+    teardown(m2, w);
+}
+
+/* ---- manager_rescan_lowers: BRPeerManagerRescan moves the mark down with the tip ------------------- */
+static void scenario_manager_rescan_lowers(void)
+{
+    BRTransaction *c[1];
+    BRWallet *w;
+    BRPeerManager *m = mkManager(&w, c, 1, 1);
+    uint32_t T = BRPeerManagerLastBlockHeight(m);
+    BRTransaction *S = mkSend(c[0], 99000000ULL);
+    UInt256 s = S->txHash;
+
+    check(reg(w, S, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_KEPT, "a send starts");
+    confirmAt(w, s, T + 5);
+    BRWalletSetBlockHeight(w, T + 10);
+    check(gateIs(w, BR_SEND_GATE_OPEN) && BRWalletVerifiedMark(w) == T + 10, "6 confirmations: open, the mark at the tip");
+
+    MGR_LOCK(m);
+    m->maxConnectCount = 0;                      /* the fixture dials nobody */
+    MGR_UNLOCK(m);
+    BRPeerManagerRescan(m);
+    check(BRPeerManagerLastBlockHeight(m) == T, "the rescan moved the manager's tip back");
+    check(BRWalletVerifiedMark(w) == T, "and the mark down with it");
+    check(BRWalletTransactionForHash(w, s)->blockHeight == T + 5, "the send keeps its height");
+    check(gateWaitsFor(w, s, 0), "the gate is closed until the headers pass the send again");
+    BRWalletSetBlockHeight(w, T + 7);
+    check(gateIs(w, BR_SEND_GATE_OPEN), "the headers two past it: open");
+    teardown(m, w);
+}
+
+/* ---- publish_own_record_removed: a refused publish does not read the wallet's record after the unlock */
+static void scenario_publish_own_record_removed(void)
+{
+    BRTransaction *c[1];
+    BRWallet *w;
+    BRPeerManager *m = mkManager(&w, c, 1, 1);
+    BRTransaction *S = mkSend(c[0], 99000000ULL), *X = mkSend(c[0], 97000000ULL), *Y = mkSend(c[0], 96000000ULL);
+    UInt256 x = X->txHash, y = Y->txHash;
+    int stemmed;
+
+    BRWalletRegisterOwnSend(w, S);
+    BRTransactionFree(S);
+    reg(w, X, BR_WALLET_REGISTER_CHECKED);       /* two conflicts from another device: held, invalid */
+    reg(w, Y, BR_WALLET_REGISTER_CHECKED);
+    check(isWalletTx(w, x) && isWalletTx(w, y) && ! BRWalletTransactionIsValid(w, BRWalletTransactionForHash(w, x)),
+          "setup: the wallet holds two records as invalid; each spends a wallet coin");
+
+    /* A caller hands the flood entry the wallet's OWN record; another thread removes it right after the unlock. */
+    resetCounter();
+    g_hookRan = 0; g_hookHash = x; g_hookWallet = w;
+    BRPeerManagerPublishTx(m, BRWalletTransactionForHash(w, x), newCtx(), countingResult);
+    check(g_hookRan == 1, "the publish was refused and the record was removed in the window after the unlock");
+    check(g_cbCount == 1 && g_lastError == BR_SEND_GATE_EPUBLISH, "answered once, with the gate's code");
+    check(! isHeld(w, x) && listedCount(m, x) == 0, "the record is gone from the wallet and was never listed");
+
+    /* The same through the stem entry. */
+    resetCounter();
+    g_hookRan = 0; g_hookHash = y; g_hookWallet = w;
+    stemmed = BRPeerManagerStemPublishTx(m, BRWalletTransactionForHash(w, y), newCtx(), countingResult);
+    check(stemmed == 1 && g_hookRan == 1, "the stem entry refused it and the record was removed in the same window");
+    check(g_cbCount == 1 && g_lastError == BR_SEND_GATE_EPUBLISH, "answered once, with the gate's code");
+    check(! isHeld(w, y) && listedCount(m, y) == 0, "the record is gone from the wallet and was never listed");
+    g_hookWallet = NULL;
+    teardown(m, w);
+}
+
 /* ---- core_never_sets_history: nothing in the core turns "history complete" on ------------------ */
 static void scenario_core_never_sets_history(void)
 {
@@ -1081,6 +1274,9 @@ static const Scenario kScenarios[] = {
     { "rescan", scenario_rescan },
     { "reload", scenario_reload },
     { "mark", scenario_mark },
+    { "mark_range", scenario_mark_range },
+    { "stale_mark", scenario_stale_mark },
+    { "unproven_height", scenario_unproven_height },
     { "receive_open", scenario_receive_open },
     { "invalid_open", scenario_invalid_open },
     { "legacy_order", scenario_legacy_order },
@@ -1100,6 +1296,9 @@ static const Scenario kScenarios[] = {
     { "own_send_promote_refused", scenario_own_send_promote_refused },
     { "republish", scenario_republish },
     { "unarmed_inert_publish", scenario_unarmed_inert_publish },
+    { "manager_start_lowers", scenario_manager_start_lowers },
+    { "manager_rescan_lowers", scenario_manager_rescan_lowers },
+    { "publish_own_record_removed", scenario_publish_own_record_removed },
     { "core_never_sets_history", scenario_core_never_sets_history },
 };
 
