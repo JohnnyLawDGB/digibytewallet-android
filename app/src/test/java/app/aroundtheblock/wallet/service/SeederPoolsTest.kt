@@ -120,6 +120,16 @@ class SeederPoolsTest {
     }
 
     @Test
+    fun `a stored filter or Dandelion pool is injected only up to the core's limit`() {
+        for (fn in listOf("private fun injectFilterPeers(", "private fun injectDandelionPeers(")) {
+            val body = service.substringAfter(fn).substringBefore("\n    }\n")
+            assertTrue("$fn bounds the stored pool", body.contains("pool.take(NativeBridge.seederPeersAccepted(pool.size))"))
+            assertTrue("$fn injects the bounded list", body.contains("in bounded)"))
+            assertTrue("$fn has no loop over the whole stored pool", !body.contains("in pool)"))
+        }
+    }
+
+    @Test
     fun `SyncWorker injects only as many entries as the core accepts`() {
         val inject = worker.substringAfter("private fun injectPeersJson(").substringBefore("\n    }\n")
         assertTrue(inject.contains("0 until NativeBridge.seederPeersAccepted(peers.length())"))

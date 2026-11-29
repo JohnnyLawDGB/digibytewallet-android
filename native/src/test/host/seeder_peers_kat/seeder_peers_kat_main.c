@@ -8,7 +8,7 @@
 // BRPeerManagerAddPeer is replaced by a recording stub: the KAT checks what is handed to the
 // manager, not the manager.
 //
-// Built five times by run.sh:
+// Built six times by run.sh:
 //   -DSEEDER_PEERS_RED    the "0x" prefix is not removed and unknown services are not defaulted;
 //                         the service cases fail, the refresh cases hold
 //   -DSEEDER_SERVICES_RED the Kotlin parse's ASCII leniencies (a sign, leading zeros past 16
@@ -19,6 +19,10 @@
 //                         no bound on an answer, on a cached pool or on the bridge's saved-peer
 //                         array (BRSeederPeersAccepted, BRSeederPoolDrop,
 //                         saved_peers_prepend_bounded); the three "bounded" cases fail
+//   -DSEEDER_REFRESH_IN_PLACE_RED
+//                         a peer injected again is refreshed where it sits in the saved-peer
+//                         array, so at the limit it can be the next one dropped; the two
+//                         "injected again" cases fail
 //   (default)             the shipped rule; every case passes
 
 #include "BRSeederPeers.h"
@@ -207,8 +211,16 @@ int main(void)
         ok = ok && added == 1 && n == 2 && arr[0].port == 12025 && arr[1].port == 12024;
         a.u32[3] = 1;
         added = saved_peers_prepend_bounded(&arr, &n, a, 12024, 0x40, 102);
-        ok = ok && added == 0 && n == 2 && arr[1].services == 0x49 && arr[1].timestamp == 102 && arr[0].port == 12025;
+        // (Where the refreshed entry sits is the next case's; this one holds in either place.)
+        ok = ok && added == 0 && n == 2;
+        for (i = 0; ok && i < n; i++) {
+            if (arr[i].port == 12024) ok = arr[i].services == 0x49 && arr[i].timestamp == 102;
+        }
         result("a_known_address_is_not_added_twice", ok, NULL);
+
+        // A peer injected again moves to the front, so at the limit it is not the next one dropped.
+        ok = n == 2 && arr[0].port == 12024 && arr[1].port == 12025;
+        result("a_peer_injected_again_moves_to_the_front", ok, NULL);
 
         // 14,000 distinct addresses, as one long answer could carry: the array stops at its
         // limit, the newest is at the front, and the first ones added are the ones that went.
@@ -220,6 +232,31 @@ int main(void)
              arr[n - 1].address.u32[3] == 1000 + 14000 - (uint32_t)SAVED_PEERS_MAX_COUNT;
         snprintf(why, sizeof(why), "array holds %zu after 14002 distinct addresses (limit %d)", n, SAVED_PEERS_MAX_COUNT);
         result("the_saved_peer_array_is_bounded", ok, why);
+
+        // A full array of its own (exactly the limit, so the same in every build of this KAT).
+        // Its LAST entry is injected again, as startSync does for a canon peer and the own node;
+        // the next new address must then drop some other entry, not that one.
+        {
+            BRPeer *full = NULL;
+            size_t m = 0;
+            UInt128 last, fresh = UINT128_ZERO;
+            int found = 0;
+
+            for (i = 0; i < (size_t)SAVED_PEERS_MAX_COUNT; i++) {
+                a.u32[3] = (uint32_t)(500000 + i);
+                saved_peers_prepend_bounded(&full, &m, a, 12024, 0x40, 300 + i);
+            }
+            last = full[m - 1].address;
+            saved_peers_prepend_bounded(&full, &m, last, 12024, 0x40, 99990);
+            fresh.u16[5] = 0xffff; fresh.u32[3] = 0x7f000001;
+            added = saved_peers_prepend_bounded(&full, &m, fresh, 12024, 0x40, 99991);
+            for (i = 0; i < m; i++) if (UInt128Eq(full[i].address, last)) found = 1;
+            ok = added == 1 && found && UInt128Eq(full[0].address, fresh);
+            snprintf(why, sizeof(why), "re-injected last entry %s after one new address (%zu held)",
+                     found ? "kept" : "DROPPED", m);
+            free(full);
+        }
+        result("a_peer_injected_again_is_not_the_next_dropped", ok, why);
         free(arr);
     }
 
