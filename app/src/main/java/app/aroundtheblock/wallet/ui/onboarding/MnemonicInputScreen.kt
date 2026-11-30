@@ -11,8 +11,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -309,31 +313,53 @@ private val KEYBOARD_GAP = 16.dp
  * alike, before any word is typed. The wallet cannot tell which app a phrase came from, so the
  * warning is unconditional. It names the safe path: a new wallet, then "Recover funds from another
  * wallet", which moves the coins off the old phrase instead of adopting it.
+ *
+ * Compact (owner 2026-11-30): only the title is always shown; the explanation opens on a tap.
+ * Shown in full it took about a quarter of a small screen from every restoring user and pushed
+ * word fields 11 and 12 below the fold (the pre-publish suite caught it on API 28). The title
+ * alone carries the message: the app's name, its maker, and "do not restore it".
  */
 @Composable
 private fun CompromisedSourceWarning() {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val toggleLabel = stringResource(
+        if (expanded) R.string.recover_sigma_warning_less else R.string.recover_sigma_warning_more
+    )
     Surface(
         color = DigiByteRed.copy(alpha = 0.12f),
         shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, DigiByteRed.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = toggleLabel) { expanded = !expanded }
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(
-                text = stringResource(R.string.recover_sigma_warning_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(
-                    R.string.recover_sigma_warning_body,
-                    stringResource(R.string.rf_title)
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFE0E0E0)
-            )
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.recover_sigma_warning_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = toggleLabel,
+                    tint = Color.White
+                )
+            }
+            if (expanded) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        R.string.recover_sigma_warning_body,
+                        stringResource(R.string.rf_title)
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE0E0E0)
+                )
+            }
         }
     }
 }

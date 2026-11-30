@@ -57,6 +57,18 @@ class RestoreSourceWarningTest {
     }
 
     @Test
+    fun `every language names the two toggle actions`() {
+        for (dir in valuesDirs()) {
+            for (key in listOf("recover_sigma_warning_more", "recover_sigma_warning_less")) {
+                val v = string(dir, key)
+                assertTrue("${dir.name}: $key missing or empty", !v.isNullOrBlank())
+            }
+            assertTrue("${dir.name}: the two labels differ",
+                string(dir, "recover_sigma_warning_more") != string(dir, "recover_sigma_warning_less"))
+        }
+    }
+
+    @Test
     fun `the phrase-entry screen draws the warning above the word fields with the recover-funds name`() {
         val src = screen.readText()
         val column = src.substringAfter("R.string.recover_body")
@@ -64,8 +76,17 @@ class RestoreSourceWarningTest {
         val words = column.indexOf("// Word count selector")
         assertTrue("the warning is drawn on the screen", call >= 0)
         assertTrue("and before the word fields", words >= 0 && call < words)
-        val body = src.substringAfter("private fun CompromisedSourceWarning()")
+        val body = src.substringAfter("private fun CompromisedSourceWarning()").substringBefore("\n}\n")
         assertTrue("title shown", body.contains("R.string.recover_sigma_warning_title"))
+        // Compact: the title is always drawn; the explanation only when opened, and it starts closed.
+        assertTrue("starts closed", body.contains("rememberSaveable { mutableStateOf(false) }"))
+        val opened = body.substringAfter("if (expanded) {", "")
+        assertTrue("the explanation is drawn only when opened", opened.contains("R.string.recover_sigma_warning_body"))
+        assertTrue(
+            "the title is not inside the opened part",
+            body.indexOf("R.string.recover_sigma_warning_title") < body.indexOf("if (expanded) {")
+        )
+        assertTrue("the whole notice toggles on a tap", body.contains(".clickable(onClickLabel = toggleLabel) { expanded = !expanded }"))
         assertTrue(
             "body filled with the localised Recover funds name",
             Regex("""R\.string\.recover_sigma_warning_body,\s*stringResource\(R\.string\.rf_title\)""").containsMatchIn(body)
