@@ -130,7 +130,7 @@ interface WalletDataEraser {
      * Clear the per-wallet state no other step owns: the filter-peer and Dandelion peer caches
      * (`dgb_filter_peers<net>`, `dgb_dandelion_peers<net>`), the asset history bookkeeping
      * (`dgb_asset_backfill`, `dgb_asset_heal`), the quick-start choice (`dgb_quickstart`), the
-     * dismissal of the restored-but-empty card (`dgb_restore_nudge`), the
+     * dismissal of the restored-but-empty card (`dgb_restore_nudge<net>`), the
      * reconcile bookkeeping (`dgb_reconcile<net>`)
      * with the one-time history rebuild state (`dgb_history_rebuild<net>`),
      * and the compact-filter scan floor (`cf_birth_height` in `dgb_settings`). The scan floor
@@ -535,7 +535,7 @@ class AndroidWalletDataEraser internal constructor(
         // The quick-start choice and what it showed: this wallet's.
         val quickstart = clearPrefs(WalletStores.prefsName("dgb_quickstart", WalletScope.legacy(false)))
         // The "restored, but no funds found?" card's dismissal: this wallet's (RestoreNudgeStore).
-        val restoreNudge = clearPrefs(WalletStores.prefsName("dgb_restore_nudge", WalletScope.legacy(false)))
+        val restoreNudge = clearPrefsOnEveryNetwork("dgb_restore_nudge")
         // The auto-lock timeout is app-wide lock policy: it goes with the PIN store the wipe releases.
         // It went with the wallet database while it lived there, so a wipe resets it as it always did.
         val autoLock = clearPrefs(AutoLockPrefs.PREFS)

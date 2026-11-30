@@ -10,7 +10,7 @@ class LegacyStoreNameParityTest {
 
     @Test
     fun `every legacy name is the 4-1-4 name`() {
-        val perNetwork = listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile")
+        val perNetwork = listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge")
         assertEquals(perNetwork, WalletStores.WALLET_AND_NETWORK_PREFS)
         perNetwork.forEach {
             assertEquals(it, WalletStores.prefsName(it, main))
@@ -19,7 +19,6 @@ class LegacyStoreNameParityTest {
         val unsuffixed = listOf(
             "dgb_wallet_seed", "dgb_watched_addrs", "dgb_outgoing_tx", "dgb_asset_backfill",
             "dgb_asset_heal", "dgb_diag", "dgb_quickstart", "dgb_digiscope", "dgb_hub_session",
-            "dgb_restore_nudge",
         )
         assertEquals(unsuffixed, WalletStores.WALLET_PREFS)
         unsuffixed.forEach {

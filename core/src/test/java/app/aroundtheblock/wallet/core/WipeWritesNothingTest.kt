@@ -269,12 +269,12 @@ class WipeWritesNothingTest {
         val d = Device().apply { populateLegacy() }
         val nets = listOf("", "_testnet")
         val perNetwork = listOf(
-            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile",
+            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge",
             "dgb_bloom_peers", "dgb_filter_peers", "dgb_dandelion_peers",
         ).flatMap { base -> nets.map { base + it } }
         val single = listOf(
             "dgb_watched_addrs", "dgb_outgoing_tx", "dgb_asset_backfill", "dgb_asset_heal", "dgb_diag",
-            "dgb_quickstart", "dgb_restore_nudge", "dgb_db_key", "dgb_auto_lock", HubTokenStore.LEGACY_PREFS_NAME, HubTokenStore.SECURE_PREFS_NAME,
+            "dgb_quickstart", "dgb_db_key", "dgb_auto_lock", HubTokenStore.LEGACY_PREFS_NAME, HubTokenStore.SECURE_PREFS_NAME,
         )
         (perNetwork + single).forEach { d.prefs.prefsFor(it).seed("held", "x") }
         val before = d.listing()
@@ -686,11 +686,11 @@ class WipeWritesNothingTest {
         val d = Device().apply { populateLegacy() }
         val nets = listOf("", "_testnet")
         val emptied = listOf(
-            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile",
+            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge",
             "dgb_bloom_peers", "dgb_filter_peers", "dgb_dandelion_peers",
         ).flatMap { base -> nets.map { base + it } } + listOf(
             "dgb_watched_addrs", "dgb_outgoing_tx", "dgb_asset_backfill", "dgb_asset_heal", "dgb_diag",
-            "dgb_quickstart", "dgb_restore_nudge", "dgb_db_key", "dgb_auto_lock", LogTag.PREFS,
+            "dgb_quickstart", "dgb_db_key", "dgb_auto_lock", LogTag.PREFS,
         )
         emptied.forEach { d.prefs.prefsFor(it).seed("held", "x") }
         d.prefs.prefsFor(HubTokenStore.LEGACY_PREFS_NAME).seed(HubTokenStore.KEY_JWT, "plain")

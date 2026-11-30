@@ -32,15 +32,18 @@ class RestoreNudgeStoreTest {
         assertTrue(RestoreNudgeStore.isClosed(ctx, b))
     }
 
-    @Test fun `the store is on the per-wallet erase list under its own name`() {
-        assertTrue("dgb_restore_nudge" in WalletStores.WALLET_PREFS)
+    @Test fun `the store is on the per-wallet, per-network erase list under its own name`() {
+        assertTrue("dgb_restore_nudge" in WalletStores.WALLET_AND_NETWORK_PREFS)
         assertEquals("dgb_restore_nudge", WalletStores.prefsName("dgb_restore_nudge", legacy))
+        assertEquals("dgb_restore_nudge_testnet", WalletStores.prefsName("dgb_restore_nudge", WalletScope.legacy(testnet = true)))
         assertEquals("dgb_restore_nudge_0123456789abcdef", WalletStores.prefsName("dgb_restore_nudge", b))
-        // One wallet, both networks: not network-suffixed.
-        assertEquals(
-            WalletStores.prefsName("dgb_restore_nudge", b),
-            WalletStores.prefsName("dgb_restore_nudge", WalletScope(b.walletId, testnet = true)),
-        )
+    }
+
+    /** Legacy's one seed serves both networks: a testnet transaction must not close its mainnet card. */
+    @Test fun `closing the card on testnet leaves the same wallet's mainnet card open`() {
+        assertTrue(RestoreNudgeStore.close(ctx, WalletScope.legacy(testnet = true)))
+        assertTrue(RestoreNudgeStore.isClosed(ctx, WalletScope.legacy(testnet = true)))
+        assertFalse(RestoreNudgeStore.isClosed(ctx, legacy))
     }
 
     @Test fun `a write that does not land says so`() {

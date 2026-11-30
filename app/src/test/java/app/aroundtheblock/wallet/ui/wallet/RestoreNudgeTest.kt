@@ -58,11 +58,12 @@ class RestoreNudgeTest {
         assertEquals(RestoreNudge.CLOSED, decide(digiDollarCents = 100L))
     }
 
-    @Test fun `once closed, an empty wallet does not bring it back`() {
-        // The ViewModel stores CLOSED; the next decision reads it back as closed.
-        val afterFunds = decide(transactionCount = 1)
-        assertEquals(RestoreNudge.CLOSED, afterFunds)
-        assertEquals(RestoreNudge.CLOSED, decide(transactionCount = 0, closed = afterFunds == RestoreNudge.CLOSED))
+    /** Closed outranks everything: no later state of the wallet reopens the card. */
+    @Test fun `once closed, no state of the wallet brings it back`() {
+        for (synced in listOf(false, true)) for (loaded in listOf(false, true)) for (txs in listOf(0, 3)) for (sat in listOf(0L, 5L)) {
+            val decision = decide(synced = synced, walletLoaded = loaded, transactionCount = txs, balanceSat = sat, closed = true)
+            assertEquals("synced=$synced loaded=$loaded txs=$txs sat=$sat", RestoreNudge.CLOSED, decision)
+        }
     }
 
     // ── Wiring and the privacy rule (source gates: no Compose harness in this repo) ──
@@ -77,6 +78,46 @@ class RestoreNudgeTest {
         val banner = screen.calls("RestoreNudgeBanner").single()
         assertEquals("onNavigateRecoverFunds", banner.named["onCheck"])
         assertEquals("viewModel::dismissRestoreNudge", banner.named["onDismiss"])
+    }
+
+    /**
+     * A wallet that finishes loading or syncing while a poll runs must not have that poll's zeros
+     * judged as its own: "loaded" and "synced" are read before the poll's balance and rows.
+     */
+    @Test fun `loaded and synced are read before the counts they qualify`() {
+        val code = viewModel.code
+        val poll = code.indexOf("private fun pollNativeBalance(")
+        assertTrue(poll >= 0)
+        fun at(what: String) = code.indexOf(what, poll).also { assertTrue("the poll has no $what", it >= 0) }
+        val loaded = at("val loadedBeforePoll")
+        val synced = at("val syncedBeforePoll")
+        val counts = listOf("NativeBridge.getBalance(", "NativeBridge.getDigiDollarBalance(", "NativeBridge.getTransactionRows(").map(::at)
+        assertTrue("loaded is read after a count", counts.all { loaded < it })
+        assertTrue("synced is read after a count", counts.all { synced < it })
+        val decided = viewModel.calls("updateRestoreNudge").single { it.range.first > poll }
+        assertEquals(listOf("syncedBeforePoll", "loadedBeforePoll"), decided.arguments.take(2))
+        assertTrue("the decision is taken before the counts are read", decided.range.first > counts.max())
+        // And the values the names promise.
+        assertTrue(Regex("""val loadedBeforePoll = nudgeOpen && nativeWalletLoaded\(\)""").containsMatchIn(code))
+        assertTrue(Regex("""val syncedBeforePoll = nudgeOpen && prefs\.getBoolean\(""").containsMatchIn(code))
+    }
+
+    /** A dismissal is under the same lock as a poll's answer, and closed always hides the card. */
+    @Test fun `a dismissal cannot be overwritten by a poll that was already running`() {
+        val code = viewModel.code
+        val dismiss = code.substring(code.indexOf("fun dismissRestoreNudge("), code.indexOf("/** Live balance").takeIf { it >= 0 } ?: code.length)
+        assertTrue(Regex("""synchronized\(restoreNudgeLock\)""").containsMatchIn(dismiss))
+        val update = code.substring(code.indexOf("private fun updateRestoreNudge("), code.indexOf("fun dismissRestoreNudge("))
+        // Every write of the flow in a poll is inside the lock, after the closed check.
+        val lock = update.lastIndexOf("synchronized(restoreNudgeLock)")
+        assertTrue(lock >= 0)
+        assertEquals("a poll writes the card outside the lock", -1, update.substring(0, lock).indexOf("_restoreNudge.value"))
+        assertTrue(update.indexOf("val wasClosed = restoreNudgeClosed == true", lock) in lock until update.indexOf("_restoreNudge.value", lock))
+    }
+
+    @Test fun `a double tap opens the Recover funds screen once`() {
+        val nav = File(main, "ui/navigation/AppNavigation.kt").readText()
+        assertTrue(Regex("""onNavigateRecoverFunds\s*=\s*\{\s*navController\.navigate\("recover_funds"\)\s*\{\s*launchSingleTop\s*=\s*true\s*\}\s*\}""").containsMatchIn(nav))
     }
 
     /** The check sends the phrase's derived addresses to the lookup service: only the user starts it. */
