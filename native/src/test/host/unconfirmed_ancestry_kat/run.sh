@@ -31,7 +31,8 @@ DEPTH_GUARD=(depth_23_ancestors_selectable depth_24_ancestors_balance_still_coun
 ANCESTRY_RED=(ancestry_train_parents_first ancestry_small_buffer_oldest_part
               ancestry_confirmed_ancestor_left_out ancestry_merge_each_once_parents_first
               ancestry_unconfirmed_receive_goes_first ancestry_train_of_25_whole
-              ancestry_train_of_26_oldest_25 ancestry_walk_bounded_at_100_generations)
+              ancestry_train_of_26_oldest_25 ancestry_walk_bounded_at_100_generations
+              ancestry_visit_budget_spent_lists_nothing)
 ANCESTRY_GUARD=(ancestry_confirmed_parent_send_alone ancestry_no_buffer_nothing ancestry_unknown_hash_nothing
                 ancestry_confirmed_send_nothing ancestry_invalid_send_nothing)
 ALL_CASES=("${DEPTH_RED[@]}" "${DEPTH_GUARD[@]}" "${ANCESTRY_RED[@]}" "${ANCESTRY_GUARD[@]}")

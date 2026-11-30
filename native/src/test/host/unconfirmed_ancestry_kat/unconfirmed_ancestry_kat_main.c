@@ -11,7 +11,9 @@
 //   ancestry_*  REPUBLISH-ANCESTRY. BRWalletUnconfirmedAncestry lists the unconfirmed wallet
 //               transactions a send spends from, each after its own parents and once, then the send;
 //               nothing for a send the wallet holds at a height, as invalid, or not at all; a buffer too
-//               small holds the oldest part and says it is not complete; the walk is bounded.
+//               small holds the oldest part and says it is not complete; the walk is bounded, in
+//               generations (100) and in input visits (10,000), and past either it lists nothing
+//               for a send that is still held, valid and unconfirmed.
 //
 // Every send is built by hand (inputs named, signed with the wallet's keys, registered), so the chains
 // are the same in every arm whatever selection would have taken. The limits are spelled as literals
@@ -80,6 +82,33 @@ static BRTransaction *receive(BRWallet *w, uint8_t tag, uint64_t amt, uint32_t h
     fin(tx);
     tx->blockHeight = height; tx->timestamp = (height == TX_UNCONFIRMED) ? 0 : g_ts++;
     if (! BRWalletRegisterTransaction(w, tx)) { BRTransactionFree(tx); need(0, "a receive was not registered"); return NULL; }
+    return tx;
+}
+
+// An unconfirmed receive with `inCount` inputs, none of them the wallet's (so nothing is signed): a
+// transaction the wallet holds, valid and unconfirmed, whose walk reads that many inputs.
+static BRTransaction *wideReceive(BRWallet *w, uint8_t tag, size_t inCount)
+{
+    BRAddress a; BRWalletUnusedAddrs(w, &a, 1, 0, 1);
+    uint8_t spk[64]; size_t l = BRAddressScriptPubKey(spk, sizeof(spk), a.s);
+    BRTransaction *tx = BRTransactionNew(), *t;
+    uint8_t in[25] = {0x76,0xa9,0x14}; in[23] = 0x88; in[24] = 0xac;
+    UInt256 h; memset(h.u8, tag, 32);
+    size_t len;
+    uint8_t *d;
+
+    for (size_t i = 0; i < inCount; i++) {
+        BRTransactionAddInput(tx, h, (uint32_t)i, 0, in, sizeof(in), kSig, sizeof(kSig), kSig, 0, 0xffffffff);
+    }
+    BRTransactionAddOutput(tx, 100 * 100000000ULL, spk, l);
+    len = BRTransactionSerialize(tx, NULL, 0);
+    d = malloc(len);
+    len = BRTransactionSerialize(tx, d, len);
+    t = BRTransactionParse(d, len);
+    free(d);
+    if (t) { tx->txHash = t->txHash; tx->wtxHash = t->wtxHash; BRTransactionFree(t); }
+    tx->blockHeight = TX_UNCONFIRMED; tx->timestamp = 0;
+    if (! BRWalletRegisterTransaction(w, tx)) { BRTransactionFree(tx); need(0, "a wide receive was not registered"); return NULL; }
     return tx;
 }
 
@@ -382,6 +411,28 @@ int main(void)
         result("ancestry_walk_bounded_at_100_generations", n == 100 && ok && complete == 1 && n2 == 0 && c2 == 0);
     }
     BRWalletFree(w);
+
+    // The other bound: 10,000 input visits, and every input read is one, whoever owns the coin it
+    // spends. A transaction with 10,000 inputs is listed; one with 10,001 uses the visits up before
+    // anything is written, so the answer is nothing, not complete -- for a transaction the wallet
+    // holds, valid and unconfirmed. The contract (BRWallet.h) names that answer and what the platform
+    // does with it: it publishes the transaction alone.
+    {
+        BRTransaction *fits, *over;
+        int c1 = -1, c2 = -1;
+        size_t n1, n2;
+        w = newWallet();
+        fits = wideReceive(w, 0x71, 10000);
+        over = wideReceive(w, 0x72, 10001);
+        need(fits && over, "the two wide receives"); if (g_setupFailed) return 1;
+        n1 = BRWalletUnconfirmedAncestry(w, fits->txHash, out, 25, &c1);
+        n2 = BRWalletUnconfirmedAncestry(w, over->txHash, out, 25, &c2);
+        result("ancestry_visit_budget_spent_lists_nothing",
+               n1 == 1 && isAt(out, 0, fits) && c1 == 1 && n2 == 0 && c2 == 0 &&
+               BRWalletTransactionForHash(w, over->txHash) == over && over->blockHeight == TX_UNCONFIRMED &&
+               BRWalletTransactionIsValid(w, over));
+        BRWalletFree(w);
+    }
 
     printf(g_failed == 0 ? "ALL PASS\n" : "SOME FAILED\n");
     return g_failed ? 1 : 0;

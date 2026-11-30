@@ -10,8 +10,10 @@
 // the walk itself is unconfirmed_ancestry_kat). The sweep is modelled as Android runs it: the sends in
 // txid order, one BRStrandedPlanAddGroup per send whose decision is REPUBLISH.
 //
-// Built three times by run.sh:
+// Built four times by run.sh:
 //   -DSTRANDED_SEND_UNFIXED       the sweep before the rule; every RED case fails
+//   -DSTRANDED_PLAN_FIT_UNFIXED   a group left out for room answered like one already in the plan,
+//                                 so its attempt is counted; every FIT_RED case fails
 //   -DSTRANDED_ANCESTORS_UNFIXED  the sweep before ancestors-first (each send alone, in txid order,
 //                                 a wait each); every ANCESTOR_RED case fails
 //   (default)                     the shipped rule; every case passes
@@ -81,6 +83,24 @@ static const char *planText(const BRStrandedPublishStep *plan, size_t count, cha
     return buf;
 }
 
+// One group offered to the plan; the plan's count afterwards, as the sweep carries it.
+static size_t add(BRStrandedPublishStep *plan, size_t count, size_t cap, const UInt256 *ancestry, size_t n)
+{
+    (void)BRStrandedPlanAddGroup(plan, &count, cap, ancestry, n);
+    return count;
+}
+
+static const char *groupName(BRStrandedGroupResult r)
+{
+    switch (r) {
+    case BRStrandedGroupAdded: return "ADDED";
+    case BRStrandedGroupAlreadyThere: return "ALREADY_THERE";
+    case BRStrandedGroupDidNotFit: return "DID_NOT_FIT";
+    case BRStrandedGroupEmpty: return "EMPTY";
+    }
+    return "?";
+}
+
 static void planCases(void)
 {
     char why[300], txt[200];
@@ -97,8 +117,8 @@ static void planCases(void)
         UInt256 child[2] = { id(0x22), id(0x11) };   // the ancestry of 0x11: its parent 0x22, then itself
         UInt256 parent[1] = { id(0x22) };
         uint8_t want[2] = { 0x22, 0x11 }; int waits[2] = { 0, 1 };
-        n = BRStrandedPlanAddGroup(plan, 0, 32, child, 2);     // txid 0x11 first
-        n = BRStrandedPlanAddGroup(plan, n, 32, parent, 1);    // then txid 0x22
+        n = add(plan, 0, 32, child, 2);     // txid 0x11 first
+        n = add(plan, n, 32, parent, 1);    // then txid 0x22
         snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
         result("plan_parent_before_child_whatever_the_txid_order",
                planIs(plan, n, want, waits, 2) && BRStrandedPlanWaits(plan, n) == 1, why);
@@ -113,8 +133,8 @@ static void planCases(void)
         UInt256 child[2] = { id(0x11), id(0x22) };   // parent 0x11 (held), the child 0x22
         uint8_t want[2] = { 0x11, 0x22 }; int waits[2] = { 0, 1 };
         n = 0;
-        if (held == BRStrandedRepublish) { UInt256 p[1] = { id(0x11) }; n = BRStrandedPlanAddGroup(plan, n, 32, p, 1); }
-        if (due == BRStrandedRepublish) n = BRStrandedPlanAddGroup(plan, n, 32, child, 2);
+        if (held == BRStrandedRepublish) { UInt256 p[1] = { id(0x11) }; n = add(plan, n, 32, p, 1); }
+        if (due == BRStrandedRepublish) n = add(plan, n, 32, child, 2);
         snprintf(why, sizeof(why), "parent %s, child %s, plan: %s", name(held), name(due), planText(plan, n, txt, sizeof(txt)));
         result("plan_parent_on_its_hourly_hold_still_goes_first",
                held == BRStrandedHold && due == BRStrandedRepublish && planIs(plan, n, want, waits, 2), why);
@@ -128,10 +148,10 @@ static void planCases(void)
         UInt256 a33[2] = { id(0x44), id(0x33) };
         UInt256 a44[1] = { id(0x44) };
         uint8_t want[4] = { 0x44, 0x33, 0x22, 0x11 }; int waits[4] = { 0, 0, 0, 1 };
-        n = BRStrandedPlanAddGroup(plan, 0, 32, a11, 4);
-        n = BRStrandedPlanAddGroup(plan, n, 32, a22, 3);
-        n = BRStrandedPlanAddGroup(plan, n, 32, a33, 2);
-        n = BRStrandedPlanAddGroup(plan, n, 32, a44, 1);
+        n = add(plan, 0, 32, a11, 4);
+        n = add(plan, n, 32, a22, 3);
+        n = add(plan, n, 32, a33, 2);
+        n = add(plan, n, 32, a44, 1);
         snprintf(why, sizeof(why), "plan: %s (%zu waits)", planText(plan, n, txt, sizeof(txt)), BRStrandedPlanWaits(plan, n));
         result("plan_one_wait_for_the_group", planIs(plan, n, want, waits, 4) && BRStrandedPlanWaits(plan, n) == 1, why);
     }
@@ -143,9 +163,9 @@ static void planCases(void)
         UInt256 c2[2] = { id(0x33), id(0x22) };
         UInt256 p[1] = { id(0x33) };
         uint8_t want[3] = { 0x33, 0x11, 0x22 }; int waits[3] = { 0, 1, 1 };
-        n = BRStrandedPlanAddGroup(plan, 0, 32, c1, 2);
-        n = BRStrandedPlanAddGroup(plan, n, 32, c2, 2);
-        n = BRStrandedPlanAddGroup(plan, n, 32, p, 1);
+        n = add(plan, 0, 32, c1, 2);
+        n = add(plan, n, 32, c2, 2);
+        n = add(plan, n, 32, p, 1);
         snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
         result("plan_shared_parent_published_once", planIs(plan, n, want, waits, 3), why);
     }
@@ -155,7 +175,7 @@ static void planCases(void)
     {
         UInt256 part[2] = { id(0x33), id(0x22) };   // the send, 0x11, is missing: not complete
         uint8_t want[2] = { 0x33, 0x22 }; int waits[2] = { 0, 1 };
-        n = BRStrandedPlanAddGroup(plan, 0, 32, part, 2);
+        n = add(plan, 0, 32, part, 2);
         snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
         result("plan_incomplete_ancestry_published_as_given", planIs(plan, n, want, waits, 2), why);
     }
@@ -165,8 +185,8 @@ static void planCases(void)
         UInt256 first[1] = { id(0x55) };
         UInt256 pair[2] = { id(0x22), id(0x11) };
         uint8_t want[1] = { 0x55 }; int waits[1] = { 1 };
-        n = BRStrandedPlanAddGroup(plan, 0, 2, first, 1);
-        n = BRStrandedPlanAddGroup(plan, n, 2, pair, 2);
+        n = add(plan, 0, 2, first, 1);
+        n = add(plan, n, 2, pair, 2);
         snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
         result("plan_group_that_does_not_fit_adds_nothing", planIs(plan, n, want, waits, 1), why);
     }
@@ -175,27 +195,76 @@ static void planCases(void)
     {
         UInt256 twice[3] = { id(0x22), id(0x22), id(0x11) };
         uint8_t want[2] = { 0x22, 0x11 }; int waits[2] = { 0, 1 };
-        n = BRStrandedPlanAddGroup(plan, 0, 32, twice, 3);
+        n = add(plan, 0, 32, twice, 3);
         snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
         result("plan_duplicate_in_a_group_published_once", planIs(plan, n, want, waits, 2), why);
     }
 
-    // Nothing to add: an empty group, a missing buffer, a count above the capacity. The plan is
-    // left as it was.
+    // Nothing to add: an empty group or a missing one. The plan is left as it was, and the answer is
+    // EMPTY: not an attempt.
     {
         UInt256 one[1] = { id(0x11) };
         uint8_t want[1] = { 0x11 }; int waits[1] = { 1 };
         size_t before;
-        n = BRStrandedPlanAddGroup(plan, 0, 32, one, 1);
+        BRStrandedGroupResult r1, r2;
+        n = add(plan, 0, 32, one, 1);
         before = n;
-        n = BRStrandedPlanAddGroup(plan, n, 32, one, 0);
-        n = BRStrandedPlanAddGroup(plan, n, 32, NULL, 1);
-        snprintf(why, sizeof(why), "plan: %s", planText(plan, n, txt, sizeof(txt)));
+        r1 = BRStrandedPlanAddGroup(plan, &n, 32, one, 0);
+        r2 = BRStrandedPlanAddGroup(plan, &n, 32, NULL, 1);
+        snprintf(why, sizeof(why), "plan: %s, empty %s, missing %s", planText(plan, n, txt, sizeof(txt)), groupName(r1), groupName(r2));
         result("plan_nothing_to_add_leaves_the_plan",
-               before == 1 && planIs(plan, n, want, waits, 1) && BRStrandedPlanAddGroup(NULL, 0, 32, one, 1) == 0 &&
-               BRStrandedPlanAddGroup(plan, 5, 4, one, 1) == 5 && BRStrandedPlanContains(plan, n, id(0x11)) &&
+               before == 1 && planIs(plan, n, want, waits, 1) && r1 == BRStrandedGroupEmpty && r2 == BRStrandedGroupEmpty &&
+               ! BRStrandedGroupCountsAttempt(BRStrandedGroupEmpty) && BRStrandedPlanContains(plan, n, id(0x11)) &&
                ! BRStrandedPlanContains(plan, n, id(0x12)) && ! BRStrandedPlanContains(NULL, 3, id(0x11)) &&
                BRStrandedPlanWaits(NULL, 3) == 0, why);
+    }
+
+    // The answers that count an attempt: a group that was taken, and a group whose every
+    // transaction was already in the plan (it goes out this sweep behind another send's group).
+    {
+        UInt256 child[2] = { id(0x22), id(0x11) };
+        UInt256 parent[1] = { id(0x22) };
+        BRStrandedGroupResult r1, r2;
+        n = 0;
+        r1 = BRStrandedPlanAddGroup(plan, &n, 32, child, 2);
+        r2 = BRStrandedPlanAddGroup(plan, &n, 32, parent, 1);
+        snprintf(why, sizeof(why), "child %s, parent %s, plan: %s", groupName(r1), groupName(r2), planText(plan, n, txt, sizeof(txt)));
+        result("plan_taken_and_already_there_count_the_attempt",
+               r1 == BRStrandedGroupAdded && BRStrandedGroupCountsAttempt(r1) && n == 2 &&
+               BRStrandedGroupCountsAttempt(BRStrandedGroupAlreadyThere) && ! BRStrandedGroupCountsAttempt(BRStrandedGroupDidNotFit), why);
+    }
+
+    // A group left out for room is reported as such, the plan is as it was, and its send's attempt
+    // is NOT counted: it was not published, and counting it would use up the turn of a send that,
+    // in a fixed order, is left out every sweep. Here the plan is full (one step, capacity one).
+    {
+        UInt256 first[1] = { id(0x55) };
+        UInt256 pair[2] = { id(0x22), id(0x11) };
+        uint8_t want[1] = { 0x55 }; int waits[1] = { 1 };
+        BRStrandedGroupResult r;
+        n = add(plan, 0, 1, first, 1);
+        r = BRStrandedPlanAddGroup(plan, &n, 1, pair, 2);
+        snprintf(why, sizeof(why), "answer %s, counts %d, plan: %s", groupName(r), BRStrandedGroupCountsAttempt(r),
+                 planText(plan, n, txt, sizeof(txt)));
+        result("plan_group_that_does_not_fit_is_reported_and_not_counted",
+               r == BRStrandedGroupDidNotFit && ! BRStrandedGroupCountsAttempt(r) && planIs(plan, n, want, waits, 1), why);
+    }
+
+    // A plan smaller than one group, with nothing in it: the answer is "did not fit", never "already
+    // there" (nothing is there). So is the answer of a plan that does not exist.
+    {
+        UInt256 pair[2] = { id(0x22), id(0x11) };
+        BRStrandedGroupResult r1, r2, r3;
+        size_t none = 0, over = 5;
+        n = 0;
+        r1 = BRStrandedPlanAddGroup(plan, &n, 0, pair, 2);
+        r2 = BRStrandedPlanAddGroup(NULL, &none, 32, pair, 2);
+        r3 = BRStrandedPlanAddGroup(plan, &over, 4, pair, 2);
+        snprintf(why, sizeof(why), "no room %s, no plan %s, count above capacity %s", groupName(r1), groupName(r2), groupName(r3));
+        result("plan_smaller_than_a_group_did_not_fit_not_already_there",
+               r1 == BRStrandedGroupDidNotFit && n == 0 && r2 == BRStrandedGroupDidNotFit && none == 0 &&
+               r3 == BRStrandedGroupDidNotFit && over == 5 &&
+               BRStrandedPlanAddGroup(plan, NULL, 32, pair, 2) == BRStrandedGroupDidNotFit, why);
     }
 }
 
