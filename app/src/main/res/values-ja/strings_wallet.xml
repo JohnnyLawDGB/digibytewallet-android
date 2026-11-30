@@ -681,8 +681,10 @@
     <string name="restore_scan_title">プライベートに復元</string>
     <string name="restore_scan_body">続行すると、このスマートフォン自身がウォレットの取引（ネイティブ (dgb1q…)、Legacy (D…)、Taproot、DigiDollar の各アドレス）を見つけます。アドレスを誰にも送信しません。</string>
     <string name="restore_other_title">別のウォレットアプリのフレーズですか？</string>
-    <string name="restore_other_body">Coinomi、Ledger、Trezor や一部の古いウォレットは、このウォレットが使わないアドレス形式でコインを保管しているため、同期では見つけられません。チェックを実行すると見つけられますが、その際、フレーズから導出したアドレスを DigiScope (api.digiscope.me) に送信し、DigiScope がそれらのアドレス上の資金を報告します。HoldFast Wallet または旧アプリ DigiByte のフレーズであれば不要です。後から「設定 → 別のウォレットから資金を復元」で実行することもできます。</string>
+    <string name="restore_other_body">Securus、Coinomi、Ledger、Trezor や一部の古いウォレットは、このウォレットが使わないアドレス形式でコインを保管しているため、同期では見つけられません。チェックを実行すると見つけられますが、その際、フレーズから導出したアドレスを DigiScope (api.digiscope.me) に送信し、DigiScope がそれらのアドレス上の資金を報告します。HoldFast Wallet または旧アプリ DigiByte のフレーズであれば不要です。後から「設定 → 別のウォレットから資金を復元」で実行することもできます。</string>
     <string name="restore_other_check">他の形式をチェック</string>
+    <string name="restore_nudge_title">復元したのに資金が見つかりませんか？</string>
+    <string name="restore_nudge_body">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。それらをチェックできます。チェックでは、フレーズから導出したアドレスを DigiScope (api.digiscope.me) に送信し、DigiScope がそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
     <string name="restore_scan_deriving">アドレスを導出しています…</string>
     <string name="restore_scan_duration">ノードによっては 30〜90 秒かかることがあります。</string>
     <string name="restore_scan_failed">スキャンに失敗しました</string>

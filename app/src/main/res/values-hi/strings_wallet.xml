@@ -684,8 +684,10 @@
     <string name="restore_scan_title">निजी रूप से पुनर्स्थापित करें</string>
     <string name="restore_scan_body">आगे बढ़ने के बाद, यह फ़ोन आपके वॉलेट के लेन-देन खुद ढूँढता है: नेटिव (dgb1q…), legacy (D…), Taproot और DigiDollar पते, आपके पते किसी को भेजे बिना।</string>
     <string name="restore_other_title">किसी दूसरे वॉलेट ऐप का वाक्यांश?</string>
-    <string name="restore_other_body">Coinomi, Ledger, Trezor और कुछ पुराने वॉलेट सिक्के ऐसे पता फ़ॉर्मैट पर रखते हैं जिनका यह वॉलेट उपयोग नहीं करता, इसलिए सिंक उन्हें नहीं देख सकता। एक जाँच उन्हें ढूँढ सकती है, लेकिन यह आपके वाक्यांश से बने पते DigiScope (api.digiscope.me) को भेजती है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। HoldFast Wallet या पुराने DigiByte ऐप के वाक्यांश के लिए ज़रूरी नहीं। आप इसे बाद में सेटिंग्स → दूसरे वॉलेट से फंड पुनर्प्राप्त करें से भी चला सकते हैं।</string>
+    <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor और कुछ पुराने वॉलेट सिक्के ऐसे पता फ़ॉर्मैट पर रखते हैं जिनका यह वॉलेट उपयोग नहीं करता, इसलिए सिंक उन्हें नहीं देख सकता। एक जाँच उन्हें ढूँढ सकती है, लेकिन यह आपके वाक्यांश से बने पते DigiScope (api.digiscope.me) को भेजती है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। HoldFast Wallet या पुराने DigiByte ऐप के वाक्यांश के लिए ज़रूरी नहीं। आप इसे बाद में सेटिंग्स → दूसरे वॉलेट से फंड पुनर्प्राप्त करें से भी चला सकते हैं।</string>
     <string name="restore_other_check">अन्य फ़ॉर्मैट जाँचें</string>
+    <string name="restore_nudge_title">पुनर्स्थापित हो गया, लेकिन कोई फंड नहीं मिला?</string>
+    <string name="restore_nudge_body">अगर यह वाक्यांश किसी दूसरे वॉलेट ऐप (Securus, Coinomi, Ledger, Trezor) से आया है, तो उसके सिक्के ऐसे पता फ़ॉर्मैट पर हो सकते हैं जिन्हें सामान्य पुनर्स्थापना नहीं देखती। आप उनकी जाँच कर सकते हैं। यह जाँच आपके वाक्यांश से बने पते DigiScope (api.digiscope.me) को भेजती है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। अगर आपने दूसरे ऐप में पासफ़्रेज़ सेट किया था, तो फिर से पुनर्स्थापित करें और उसे दर्ज करें।</string>
     <string name="restore_scan_deriving">पते बनाए जा रहे हैं…</string>
     <string name="restore_scan_duration">नोड के अनुसार इसमें 30-90 सेकंड लग सकते हैं।</string>
     <string name="restore_scan_failed">स्कैन विफल</string>

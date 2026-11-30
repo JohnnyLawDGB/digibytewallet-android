@@ -458,6 +458,7 @@ fun AppNavigation(
                     onNavigateReconcile = { navController.navigate("settings_reconcile?autostart=true") },
                     onNavigateAddWallet = { navController.navigate(onboardingRoute(OnboardingMode.ADD)) },
                     onNavigateManageWallets = { navController.navigate("manage_wallets") },
+                    onNavigateRecoverFunds = { navController.navigate("recover_funds") },
                 )
             }
 

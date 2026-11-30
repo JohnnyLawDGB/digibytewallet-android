@@ -1802,6 +1802,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
     }
 
     /**
+     * True when this wallet's record says it was made by a restore on this device. False for a
+     * created wallet and for a record written before 4.1.2, which does not say. Reads the one
+     * plain `wallet_origin` field: no key is asked and nothing is decrypted.
+     */
+    fun wasRestored(): Boolean = prefs.getString(KEY_ORIGIN, null) == ORIGIN_RESTORED
+
+    /**
      * Rewrite a record whose stored passphrase holds a NUL (see [openEnvelope]) to hold the part before it, the
      * wallet it has always opened. One checked write ([writeSeedRecord]); true only when it landed. False, and
      * nothing written, for any other record. Called after an unlock opened the wallet (4.1.3, review R13).

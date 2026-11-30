@@ -684,8 +684,10 @@
     <string name="restore_scan_title">Gizli şekilde geri yükle</string>
     <string name="restore_scan_body">Devam ettikten sonra bu telefon, cüzdanınızın işlemlerini kendisi bulur: yerel (dgb1q…), legacy (D…), Taproot ve DigiDollar adresleri, adreslerinizi kimseye göndermeden.</string>
     <string name="restore_other_title">Başka bir cüzdan uygulamasından bir ifade mi?</string>
-    <string name="restore_other_body">Coinomi, Ledger, Trezor ve bazı eski cüzdanlar coin\'leri bu cüzdanın kullanmadığı adres biçimlerinde tutar, bu yüzden eşitleme onları göremez. Bir kontrol onları bulabilir, ancak ifadenizden türetilen adresleri DigiScope\'a (api.digiscope.me) gönderir; DigiScope bu adreslerdeki bakiyeleri bildirir. HoldFast Wallet\'tan ya da eski DigiByte uygulamasından gelen bir ifade için gerekmez. Kontrolü daha sonra Ayarlar → Başka bir cüzdandan bakiye kurtar bölümünden de çalıştırabilirsiniz.</string>
+    <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor ve bazı eski cüzdanlar coin\'leri bu cüzdanın kullanmadığı adres biçimlerinde tutar, bu yüzden eşitleme onları göremez. Bir kontrol onları bulabilir, ancak ifadenizden türetilen adresleri DigiScope\'a (api.digiscope.me) gönderir; DigiScope bu adreslerdeki bakiyeleri bildirir. HoldFast Wallet\'tan ya da eski DigiByte uygulamasından gelen bir ifade için gerekmez. Kontrolü daha sonra Ayarlar → Başka bir cüzdandan bakiye kurtar bölümünden de çalıştırabilirsiniz.</string>
     <string name="restore_other_check">Diğer biçimleri kontrol et</string>
+    <string name="restore_nudge_title">Geri yüklendi ama bakiye bulunamadı mı?</string>
+    <string name="restore_nudge_body">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. Bunları kontrol edebilirsiniz. Kontrol, ifadenizden türetilen adresleri DigiScope\'a (api.digiscope.me) gönderir; DigiScope bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
     <string name="restore_scan_deriving">Adresler türetiliyor…</string>
     <string name="restore_scan_duration">Bu, düğüme bağlı olarak 30-90 saniye sürebilir.</string>
     <string name="restore_scan_failed">Tarama başarısız</string>

@@ -77,6 +77,51 @@ class WalletViewModel @Inject constructor(
         }.getOrNull()
     }
 
+    /**
+     * Whether the "restored, but no funds found?" card shows ([RestoreNudge]): this wallet was made
+     * by a restore, its own sync has finished, and it holds no transaction and no balance. The card
+     * only offers the other-formats check; nothing here runs it.
+     */
+    private val _restoreNudge = MutableStateFlow(false)
+    val restoreNudge: StateFlow<Boolean> = _restoreNudge.asStateFlow()
+
+    /** The card's answer is final for this wallet (stored, or not a restored wallet); null until first asked. */
+    @Volatile private var restoreNudgeClosed: Boolean? = null
+
+    /** One poll's decision. [synced] must have been read before the counts were (see [RestoreNudge.of]). */
+    private fun updateRestoreNudge(synced: Boolean, transactionCount: Int, balanceSat: Long, digiDollarCents: Long) {
+        val store = app.aroundtheblock.wallet.core.wallets.RestoreNudgeStore
+        val closed = restoreNudgeClosed ?: runCatching {
+            !walletManager.wasRestored() || store.isClosed(application, activeScope)
+        }.getOrDefault(true).also { restoreNudgeClosed = it }
+        if (closed) return
+        val decision = RestoreNudge.of(
+            restored = true,
+            synced = synced,
+            walletLoaded = runCatching { NativeBridge.isWalletLoaded() }.getOrDefault(false),
+            transactionCount = transactionCount,
+            balanceSat = balanceSat,
+            digiDollarCents = digiDollarCents,
+            closed = false,
+        )
+        // Dismissed while this poll was running: the dismissal stands.
+        if (restoreNudgeClosed == true) return
+        if (decision == RestoreNudge.CLOSED) closeRestoreNudge() else _restoreNudge.value = decision == RestoreNudge.SHOW
+    }
+
+    private fun closeRestoreNudge() {
+        restoreNudgeClosed = true
+        _restoreNudge.value = false
+        runCatching { app.aroundtheblock.wallet.core.wallets.RestoreNudgeStore.close(application, activeScope) }
+    }
+
+    /** The card's Dismiss: it does not come back for this wallet. */
+    fun dismissRestoreNudge() {
+        restoreNudgeClosed = true
+        _restoreNudge.value = false
+        viewModelScope.launch(Dispatchers.IO) { closeRestoreNudge() }
+    }
+
     /** Live balance in satoshis — polls C core every 5 seconds.
      *  Initialized from last-known snapshot so the UI isn't blank on restart. */
     private val _balance = MutableStateFlow(prefs.getLong("last_balance", 0L))
@@ -666,6 +711,9 @@ class WalletViewModel @Inject constructor(
                 // The quick start's line goes once this wallet's own sync has finished.
                 if (_unverified.value != null) refreshUnverified()
 
+                // Read before this poll's balance and rows: see updateRestoreNudge.
+                val syncedBeforePoll = restoreNudgeClosed != true && prefs.getBoolean("has_synced", false)
+
                 // Poll balance
                 val nativeBalance = NativeBridge.getBalance()
                 if (nativeBalance != _balance.value) {
@@ -882,6 +930,7 @@ class WalletViewModel @Inject constructor(
                 // One line, so LogRedactionSourceGateTest marks txRows as transaction data.
                 val nowSecs = System.currentTimeMillis() / 1000L
                 val txRows = TransactionRows.parse(NativeBridge.getTransactionRows(nowSecs, TransactionRows.LIMIT))
+                updateRestoreNudge(syncedBeforePoll, txRows.size, nativeBalance, ddCents)
                 // Log every ~60s for debugging. Heights and peers only: a transaction row (txid, amounts,
                 // addresses) never goes to logcat (4.1.2 row 7, K1).
                 if (System.currentTimeMillis() % 60000 < 5000) {

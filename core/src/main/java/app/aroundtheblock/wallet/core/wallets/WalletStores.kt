@@ -10,6 +10,7 @@ object WalletStores {
     val WALLET_PREFS: List<String> = listOf(
         "dgb_wallet_seed", "dgb_watched_addrs", "dgb_outgoing_tx", "dgb_asset_backfill",
         "dgb_asset_heal", "dgb_diag", "dgb_quickstart", "dgb_digiscope", "dgb_hub_session",
+        "dgb_restore_nudge",
     )
 
     /** File bases in filesDir, per network, each "<base><suffix>.bin" (+ ".bin.tmp"). */
