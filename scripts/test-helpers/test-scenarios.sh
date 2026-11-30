@@ -362,19 +362,35 @@ create_wallet() {
     WALLET_STATE="created"
 }
 
+# Where to press for word field N (1-based) on the phrase-entry screen in the current dump, or
+# nothing if that field is not on screen. The screen scrolls, so a field can be below the fold.
+phrase_field_xy() { python3 "$UIDUMP" field "$UI_DUMP_FILE" "$1"; }
+# How many word fields the phrase-entry screen holds, on screen or not.
+phrase_field_count() { python3 "$UIDUMP" field-count "$UI_DUMP_FILE"; }
+
 # Type the 12 words into the 12 separate fields. Each word goes in only while the app's own
-# window has focus.
+# window has focus. A field is found by its number label, and the screen is scrolled to it when
+# it is below the fold (a notice above the grid can push the last fields off a small screen).
 enter_phrase() {
-    local phrase="$1" i xy word
-    local -a words fields
+    local phrase="$1" i xy word tries total
+    local -a words
     read -r -a words <<< "$phrase"
+    hide_keyboard
+    ui_dump || { FLOW_ERROR="could not read the phrase-entry screen"; return 1; }
+    total="$(phrase_field_count)"
+    [[ "$total" -eq ${#words[@]} ]] || { FLOW_ERROR="expected ${#words[@]} word fields, the screen holds $total"; return 1; }
     for i in "${!words[@]}"; do
         word="${words[$i]}"
-        hide_keyboard
-        ui_dump || { FLOW_ERROR="could not read the phrase-entry screen"; return 1; }
-        mapfile -t fields < <(python3 "$UIDUMP" fields "$UI_DUMP_FILE")
-        [[ ${#fields[@]} -eq ${#words[@]} ]] || { FLOW_ERROR="expected ${#words[@]} word fields, the screen has ${#fields[@]}"; return 1; }
-        xy="${fields[$i]}"
+        xy=""
+        for ((tries = 0; tries < 4; tries++)); do
+            hide_keyboard
+            ui_dump || { FLOW_ERROR="could not read the phrase-entry screen"; return 1; }
+            xy="$(phrase_field_xy "$((i + 1))")" && [[ -n "$xy" ]] && break
+            xy=""
+            ui_scroll_down
+            sleep 1
+        done
+        [[ -n "$xy" ]] || { FLOW_ERROR="word field $((i + 1)) could not be brought on screen"; return 1; }
         # shellcheck disable=SC2086
         ui_press_xy $xy
         sleep 0.7
