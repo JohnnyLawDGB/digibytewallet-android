@@ -91,6 +91,14 @@ class WalletViewModel @Inject constructor(
     /** Guards [restoreNudgeClosed] with [_restoreNudge]: once closed, no poll's answer shows the card again. */
     private val restoreNudgeLock = Any()
 
+    /**
+     * The stored "closed": owed from the moment the card closes until its write has landed, and
+     * tried again on every poll until then, so a close whose write failed is not forgotten by a restart.
+     */
+    private val restoreNudgeCloseWrite = OwedWrite {
+        app.aroundtheblock.wallet.core.wallets.RestoreNudgeStore.close(application, activeScope)
+    }
+
     /** Whether the native wallet is loaded; false when it cannot be asked. */
     private fun nativeWalletLoaded(): Boolean = runCatching { NativeBridge.isWalletLoaded() }.getOrDefault(false)
 
@@ -102,6 +110,8 @@ class WalletViewModel @Inject constructor(
      */
     private fun updateRestoreNudge(syncedBefore: Boolean, loadedBefore: Boolean, transactionCount: Int, balanceSat: Long, digiDollarCents: Long) {
         val store = app.aroundtheblock.wallet.core.wallets.RestoreNudgeStore
+        // A close whose write has not landed yet: once more, whatever this poll decides.
+        restoreNudgeCloseWrite.attemptIfOwed()
         if (restoreNudgeClosed == null) {
             val stored = runCatching { !walletManager.wasRestored() || store.isClosed(application, activeScope) }.getOrDefault(true)
             synchronized(restoreNudgeLock) { if (restoreNudgeClosed == null) restoreNudgeClosed = stored }
@@ -115,18 +125,18 @@ class WalletViewModel @Inject constructor(
             digiDollarCents = digiDollarCents,
             closed = false,
         )
-        val newlyClosed = synchronized(restoreNudgeLock) {
+        synchronized(restoreNudgeLock) {
             // A Dismiss that landed while this poll ran stands: closed always leaves the card hidden.
             val wasClosed = restoreNudgeClosed == true
             if (wasClosed || decision == RestoreNudge.CLOSED) {
                 restoreNudgeClosed = true
                 _restoreNudge.value = false
+                if (!wasClosed) restoreNudgeCloseWrite.owe()
             } else {
                 _restoreNudge.value = decision == RestoreNudge.SHOW
             }
-            !wasClosed && decision == RestoreNudge.CLOSED
         }
-        if (newlyClosed) runCatching { store.close(application, activeScope) }
+        restoreNudgeCloseWrite.attemptIfOwed()
     }
 
     /** The card's Dismiss: it does not come back for this wallet. */
@@ -134,10 +144,10 @@ class WalletViewModel @Inject constructor(
         synchronized(restoreNudgeLock) {
             restoreNudgeClosed = true
             _restoreNudge.value = false
+            restoreNudgeCloseWrite.owe()
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { app.aroundtheblock.wallet.core.wallets.RestoreNudgeStore.close(application, activeScope) }
-        }
+        // Hidden for this session whatever the write does; a write that fails is retried by the poll.
+        viewModelScope.launch(Dispatchers.IO) { restoreNudgeCloseWrite.attemptIfOwed() }
     }
 
     /** Live balance in satoshis — polls C core every 5 seconds.

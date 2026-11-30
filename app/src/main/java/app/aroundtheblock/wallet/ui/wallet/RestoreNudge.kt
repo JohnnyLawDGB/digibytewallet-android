@@ -43,3 +43,27 @@ enum class RestoreNudge {
         }
     }
 }
+
+/**
+ * A write that must land once: owed from [owe] until one [attemptIfOwed] sees [write] answer true.
+ * A write that answers false or throws stays owed and is tried again by the next attempt. Nothing
+ * is written while nothing is owed. Attempts are serialised, so two callers never write at once.
+ */
+class OwedWrite(private val write: () -> Boolean) {
+    @Volatile private var owed = false
+
+    val isOwed: Boolean get() = owed
+
+    fun owe() {
+        owed = true
+    }
+
+    /** True when nothing is owed after this call. */
+    @Synchronized
+    fun attemptIfOwed(): Boolean {
+        if (!owed) return true
+        val landed = runCatching { write() }.getOrDefault(false)
+        if (landed) owed = false
+        return landed
+    }
+}

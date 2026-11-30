@@ -66,6 +66,54 @@ class RestoreNudgeTest {
         }
     }
 
+    // ── The stored "closed" is written until it lands ──
+
+    @Test fun `nothing is written while nothing is owed`() {
+        var writes = 0
+        val w = OwedWrite { writes++; true }
+        assertTrue(w.attemptIfOwed())
+        assertEquals(0, writes)
+    }
+
+    @Test fun `a write that does not land stays owed and is tried again until it lands, then never again`() {
+        val answers = ArrayDeque(listOf(false, false, true))
+        var writes = 0
+        val w = OwedWrite { writes++; answers.removeFirst() }
+        w.owe()
+        assertFalse(w.attemptIfOwed())
+        assertTrue(w.isOwed)
+        assertFalse(w.attemptIfOwed())
+        assertTrue(w.attemptIfOwed())
+        assertFalse(w.isOwed)
+        assertTrue(w.attemptIfOwed())
+        assertEquals("written again after it landed", 3, writes)
+    }
+
+    @Test fun `a write that throws stays owed`() {
+        var fail = true
+        val w = OwedWrite { if (fail) error("disk") else true }
+        w.owe()
+        assertFalse(w.attemptIfOwed())
+        assertTrue(w.isOwed)
+        fail = false
+        assertTrue(w.attemptIfOwed())
+    }
+
+    /** The close is owed in both ways the card closes, and every poll retries it, also once closed. */
+    @Test fun `a close whose write failed is retried by every later poll`() {
+        val code = viewModel.code
+        val update = code.substring(code.indexOf("private fun updateRestoreNudge("), code.indexOf("fun dismissRestoreNudge("))
+        val dismiss = code.substring(code.indexOf("fun dismissRestoreNudge("))
+        assertTrue("a poll that closes the card does not owe the write", update.contains("restoreNudgeCloseWrite.owe()"))
+        assertTrue("Dismiss does not owe the write", dismiss.substringBefore("private fun pollNativeBalance(").contains("restoreNudgeCloseWrite.owe()"))
+        // The retry is the poll's first act, before anything can return or decide.
+        val firstRetry = update.indexOf("restoreNudgeCloseWrite.attemptIfOwed()")
+        assertTrue(firstRetry >= 0 && firstRetry < update.indexOf("restoreNudgeClosed"))
+        assertFalse("a poll can leave before the retry", update.substring(0, firstRetry).contains("return"))
+        // The store is written nowhere else: no result is dropped.
+        assertEquals(1, viewModel.calls("app.aroundtheblock.wallet.core.wallets.RestoreNudgeStore.close").size)
+    }
+
     // ── Wiring and the privacy rule (source gates: no Compose harness in this repo) ──
 
     private val main = File("src/main/java/app/aroundtheblock/wallet")
