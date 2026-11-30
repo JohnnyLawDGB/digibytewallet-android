@@ -345,7 +345,7 @@ private fun CompromisedSourceWarning() {
                 Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = toggleLabel,
+                    contentDescription = null, // decorative: the click label says what a tap does, and a description here would replace the warning text for TalkBack
                     tint = Color.White
                 )
             }
