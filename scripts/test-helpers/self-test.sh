@@ -88,6 +88,16 @@ prints "the pinned address on screen compares equal" "$EXPECTED" screen_receive_
 use receive
 if [[ "$(screen_receive_address)" != "$EXPECTED" ]]; then ok "another wallet's address does NOT equal the pinned one"; else bad "a different address compared equal"; fi
 
+echo "E: the phrase-entry screen's word fields (a notice above the grid pushes two below the fold)"
+use restore-phrase-entry
+prints "the screen holds 12 word fields, on it or not" "12" phrase_field_count
+yes "field 1 is found by its number label" phrase_field_xy 1
+yes "field 10, the last one on screen, is found" phrase_field_xy 10
+no  "field 11 is below the fold and is NOT reported as on screen" phrase_field_xy 11
+no  "field 12 is below the fold and is NOT reported as on screen" phrase_field_xy 12
+if [[ "$(phrase_field_xy 2)" != "$(phrase_field_xy 1)" && "$(phrase_field_xy 3)" != "$(phrase_field_xy 1)" ]]; then ok "fields 1, 2 and 3 are different places"; else bad "two different fields were reported at one place"; fi
+use wallet-home; no "the wallet screen has no word field 1" phrase_field_xy 1
+
 echo "F: peers and block height"
 use wallet-home-syncing
 prints "peer count is read from the status line" "8" screen_peer_count

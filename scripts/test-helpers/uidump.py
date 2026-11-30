@@ -10,6 +10,10 @@ feed it canned dumps without an emulator.
   uidump.py after  FILE TEXT                                          -> the text that follows TEXT
   uidump.py match  FILE REGEX                                         -> first text matching REGEX
   uidump.py fields FILE                                               -> "x y" of each EditText
+  uidump.py field  FILE N                                             -> "x y" of the on-screen
+                                                                         EditText labelled N
+  uidump.py field-count FILE                                          -> how many EditTexts the
+                                                                         screen holds, on it or not
   uidump.py seed-words FILE                                           -> the numbered phrase words
   uidump.py redact FILE OUT                                           -> a copy safe to keep on disk
   uidump.py phrase-in-log FD                                          -> exit 0 if three words in
@@ -217,6 +221,30 @@ def main():
         for c in found:
             print(*c)
         return 0 if found else 1
+
+    if cmd == "field":
+        # The on-screen EditText whose bounds hold the number label N. The phrase-entry screen
+        # scrolls: a field below the fold is in the dump with empty bounds, and `fields` leaves
+        # it out, so an index into that list names the wrong field once anything pushes the
+        # grid down. The label is what says which field this is.
+        want = args[0]
+        for n in nodes:
+            if "EditText" not in n.get("class", "") or not center(n):
+                continue
+            m = BOUNDS.match(n.get("bounds", ""))
+            x1, y1, x2, y2 = map(int, m.groups())
+            for label in nodes:
+                if label.get("text", "") != want or "EditText" in label.get("class", ""):
+                    continue
+                c = center(label)
+                if c and x1 <= c[0] <= x2 and y1 <= c[1] <= y2:
+                    print(*center(n))
+                    return 0
+        return 1
+
+    if cmd == "field-count":
+        print(sum(1 for n in nodes if "EditText" in n.get("class", "")))
+        return 0
 
     if cmd == "seed-words":
         words = seed_words(nodes)
