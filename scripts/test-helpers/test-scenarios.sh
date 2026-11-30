@@ -372,13 +372,13 @@ phrase_field_count() { python3 "$UIDUMP" field-count "$UI_DUMP_FILE"; }
 # window has focus. A field is found by its number label, and the screen is scrolled to it when
 # it is below the fold (a notice above the grid can push the last fields off a small screen).
 enter_phrase() {
-    local phrase="$1" i xy word tries total
+    local phrase="$1" i xy word tries
     local -a words
     read -r -a words <<< "$phrase"
     hide_keyboard
     ui_dump || { FLOW_ERROR="could not read the phrase-entry screen"; return 1; }
-    total="$(phrase_field_count)"
-    [[ "$total" -eq ${#words[@]} ]] || { FLOW_ERROR="expected ${#words[@]} word fields, the screen holds $total"; return 1; }
+    # No count check up front: a dump holds only the fields on screen and a few just below it
+    # (a 24-word screen reports 14), so each field is looked for, and scrolled to, on its own.
     for i in "${!words[@]}"; do
         word="${words[$i]}"
         xy=""
