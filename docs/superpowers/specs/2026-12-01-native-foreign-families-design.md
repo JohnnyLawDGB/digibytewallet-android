@@ -744,9 +744,11 @@ text does not promise otherwise.
   load were not traced to the end; the KAT case decides it.
 - **Scan time from an early date.** One measured figure exists (CLAUDE.md). A scan from 2014
   was not timed.
-- **Securus.** The brief names it beside Coinomi, Ledger and Trezor. Its paths were not read
-  from its source; the claim that it uses `m/44'/20'/0'` or `m/49'/20'/0'` rests on the
-  owner's report and the recovery scan's hits.
+- **Securus.** Its paths were read from the compiled code of `io.securus.wallet` 1.3.9
+  (2026-11-30): `m/44'/20'/0'`, `m/49'/20'/0'` and `m/84'/20'/0'`, standard BIP39 with an
+  optional passphrase. They were not confirmed by running the app: its servers no longer
+  resolve, so it cannot show a DigiByte address. The address index layout after the account
+  level is assumed standard (`chain/index`).
 - **No KAT was built or run for this document.** Line numbers are from the tree at the commits
   named in the banner.
 
