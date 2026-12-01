@@ -458,6 +458,8 @@ fun AppNavigation(
                     onNavigateReconcile = { navController.navigate("settings_reconcile?autostart=true") },
                     onNavigateAddWallet = { navController.navigate(onboardingRoute(OnboardingMode.ADD)) },
                     onNavigateManageWallets = { navController.navigate("manage_wallets") },
+                    // Single top: a double tap on the card's button opens the screen (and its check) once.
+                    onNavigateRecoverFunds = { navController.navigate("recover_funds") { launchSingleTop = true } },
                 )
             }
 

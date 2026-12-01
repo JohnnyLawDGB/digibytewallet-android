@@ -683,8 +683,10 @@
     <string name="restore_scan_title">Khôi phục riêng tư</string>
     <string name="restore_scan_body">Sau khi bạn tiếp tục, điện thoại này tự tìm các giao dịch của ví: địa chỉ native (dgb1q…), legacy (D…), Taproot và DigiDollar, mà không gửi địa chỉ của bạn cho bất kỳ ai.</string>
     <string name="restore_other_title">Cụm từ từ một ứng dụng ví khác?</string>
-    <string name="restore_other_body">Coinomi, Ledger, Trezor và một số ví cũ giữ coin trên các định dạng địa chỉ mà ví này không dùng, nên đồng bộ không thấy được. Một lần kiểm tra có thể tìm ra chúng, nhưng nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến DigiScope (api.digiscope.me), nơi sẽ báo cáo số tiền trên các địa chỉ đó. Không cần thiết cho cụm từ từ HoldFast Wallet hoặc ứng dụng DigiByte cũ. Bạn cũng có thể chạy sau trong Cài đặt → Khôi phục tiền từ ví khác.</string>
+    <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor và một số ví cũ giữ coin trên các định dạng địa chỉ mà ví này không dùng, nên đồng bộ không thấy được. Một lần kiểm tra có thể tìm ra chúng, nhưng nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến DigiScope (api.digiscope.me), nơi sẽ báo cáo số tiền trên các địa chỉ đó. Không cần thiết cho cụm từ từ HoldFast Wallet hoặc ứng dụng DigiByte cũ. Bạn cũng có thể chạy sau trong Cài đặt → Khôi phục tiền từ ví khác.</string>
     <string name="restore_other_check">Kiểm tra các định dạng khác</string>
+    <string name="restore_nudge_title">Đã khôi phục nhưng không thấy tiền?</string>
+    <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. Bạn có thể kiểm tra chúng. Việc kiểm tra gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến DigiScope (api.digiscope.me), nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
     <string name="restore_scan_deriving">Đang dẫn xuất địa chỉ…</string>
     <string name="restore_scan_duration">Việc này có thể mất 30-90 giây tùy vào node.</string>
     <string name="restore_scan_failed">Quét thất bại</string>

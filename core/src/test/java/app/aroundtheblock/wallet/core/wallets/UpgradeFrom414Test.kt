@@ -57,7 +57,7 @@ class UpgradeFrom414Test {
     }
 
     /** Stores of [WalletStores] that 4.1.4 never had: absent from the fixture, and a launch creating one is a write. */
-    private val NEW_SINCE_414 = setOf("dgb_quickstart")
+    private val NEW_SINCE_414 = setOf("dgb_quickstart", "dgb_restore_nudge")
 
     private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 

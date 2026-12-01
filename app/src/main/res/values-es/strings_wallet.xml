@@ -691,8 +691,10 @@
     <string name="restore_scan_title">Restaurar de forma privada</string>
     <string name="restore_scan_body">Cuando continúes, este teléfono encontrará por sí mismo las transacciones de tu billetera: direcciones nativas (dgb1q…), legacy (D…), Taproot y DigiDollar, sin enviar tus direcciones a nadie.</string>
     <string name="restore_other_title">¿Frase de otra app de billetera?</string>
-    <string name="restore_other_body">Coinomi, Ledger, Trezor y algunas billeteras antiguas guardan monedas en formatos de dirección que esta billetera no usa, así que la sincronización no puede verlas. Una comprobación puede encontrarlas, pero envía las direcciones que derivan de tu frase a DigiScope (api.digiscope.me), que informa de los fondos que tengan. No es necesaria para una frase de HoldFast Wallet o de la antigua app DigiByte. También puedes ejecutarla más tarde desde Ajustes → Recuperar fondos de otra billetera.</string>
+    <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor y algunas billeteras antiguas guardan monedas en formatos de dirección que esta billetera no usa, así que la sincronización no puede verlas. Una comprobación puede encontrarlas, pero envía las direcciones que derivan de tu frase a DigiScope (api.digiscope.me), que informa de los fondos que tengan. No es necesaria para una frase de HoldFast Wallet o de la antigua app DigiByte. También puedes ejecutarla más tarde desde Ajustes → Recuperar fondos de otra billetera.</string>
     <string name="restore_other_check">Comprobar otros formatos</string>
+    <string name="restore_nudge_title">¿Restaurada, pero sin fondos?</string>
+    <string name="restore_nudge_body">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. Puedes buscarlas. La comprobación envía las direcciones que derivan de tu frase a DigiScope (api.digiscope.me), que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
     <string name="restore_scan_deriving">Derivando direcciones…</string>
     <string name="restore_scan_duration">Esto puede tardar entre 30 y 90 segundos según el nodo.</string>
     <string name="restore_scan_failed">Falló el escaneo</string>

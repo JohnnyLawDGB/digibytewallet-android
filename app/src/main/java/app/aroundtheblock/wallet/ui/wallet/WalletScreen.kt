@@ -58,6 +58,8 @@ fun WalletScreen(
     /** The switcher sheet's Add wallet and Manage. */
     onNavigateAddWallet: () -> Unit = {},
     onNavigateManageWallets: () -> Unit = {},
+    /** The restored-but-empty card's "Check other formats": the Recover funds screen. */
+    onNavigateRecoverFunds: () -> Unit = {},
     viewModel: WalletViewModel = hiltViewModel(),
     walletsViewModel: app.aroundtheblock.wallet.ui.wallets.WalletsViewModel = hiltViewModel(),
 ) {
@@ -69,6 +71,7 @@ fun WalletScreen(
     val balanceHidden by viewModel.balanceHidden.collectAsStateWithLifecycle()
     // A restored wallet's quick start: shown beneath the balance, never in it, until sync proves it.
     val unverified by viewModel.unverified.collectAsStateWithLifecycle()
+    val restoreNudge by viewModel.restoreNudge.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val fiatBalance by viewModel.fiatBalance.collectAsStateWithLifecycle()
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
@@ -211,6 +214,20 @@ fun WalletScreen(
                 HistoryRebuildNoticeBanner(
                     notice = notice,
                     onDismiss = { HistoryRebuildNoticeDismissals.dismiss(notice.kind) },
+                )
+            }
+        }
+
+        // Restored, synced and empty: offer the other-formats check (RestoreNudge). An offer only:
+        // the check sends this wallet's derived addresses to the lookup service, the card says so,
+        // and it starts nowhere but from the user's tap.
+        if (restoreNudge) {
+            item {
+                RestoreNudgeBanner(
+                    // Stays until dismissed or until the wallet shows funds: a check that could
+                    // not reach the service must not take the offer away with it.
+                    onCheck = onNavigateRecoverFunds,
+                    onDismiss = viewModel::dismissRestoreNudge,
                 )
             }
         }
@@ -1006,6 +1023,67 @@ private fun AbandonedBandBanner(
                     containerColor = DigiByteAccent,
                 ),
             ) { Text(stringResource(R.string.wallet_scan_missing)) }
+        }
+    }
+}
+
+/** The restored-but-empty card ([RestoreNudge]): title, body with the privacy disclosure, two actions. */
+@androidx.compose.runtime.Composable
+private fun RestoreNudgeBanner(
+    onCheck: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = DigiByteAccent.copy(alpha = 0.15f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = DigiByteAccent,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.restore_nudge_title),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.restore_nudge_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
+            )
+            Row(modifier = Modifier.align(Alignment.End)) {
+                androidx.compose.material3.TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.common_dismiss),
+                        color = DigiByteAccent,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                androidx.compose.material3.TextButton(onClick = onCheck) {
+                    Text(
+                        text = stringResource(R.string.restore_other_check),
+                        color = DigiByteAccent,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
         }
     }
 }

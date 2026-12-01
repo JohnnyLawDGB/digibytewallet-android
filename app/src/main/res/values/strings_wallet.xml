@@ -825,8 +825,14 @@
     <string name="restore_scan_title">Restore privately</string>
     <string name="restore_scan_body">After you continue, this phone finds your wallet\'s transactions itself: native (dgb1q…), legacy (D…), Taproot and DigiDollar addresses, without sending your addresses to anyone.</string>
     <string name="restore_other_title">Phrase from a different wallet app?</string>
-    <string name="restore_other_body">Coinomi, Ledger, Trezor and some older wallets keep coins on address formats this wallet does not use, so sync cannot see them. A check can find them, but it sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. Not needed for a phrase from HoldFast Wallet or the older DigiByte app. You can also run it later from Settings → Recover funds.</string>
+    <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor and some older wallets keep coins on address formats this wallet does not use, so sync cannot see them. A check can find them, but it sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. Not needed for a phrase from HoldFast Wallet or the older DigiByte app. You can also run it later from Settings → Recover funds.</string>
     <string name="restore_other_check">Check other formats</string>
+    <!-- The wallet screen's card for a restored wallet that synced and holds nothing (RestoreNudge).
+         WARNING: restore_nudge_body is a privacy disclosure, as restore_other_body is: its button
+         starts the check, so it must keep saying that the check SENDS the addresses the phrase
+         derives to DigiScope (api.digiscope.me). Translate faithfully; never soften it. -->
+    <string name="restore_nudge_title">Restored, but no funds found?</string>
+    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. You can check for them. The check sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_scan_deriving">Deriving addresses…</string>
     <string name="restore_scan_duration">This can take 30-90 seconds depending on the node.</string>
     <string name="restore_scan_failed">Scan failed</string>

@@ -4,7 +4,7 @@ package app.aroundtheblock.wallet.core.wallets
 object WalletStores {
     /** Prefs files owned by one wallet, per network. */
     val WALLET_AND_NETWORK_PREFS: List<String> =
-        listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile")
+        listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge")
 
     /** Prefs files owned by one wallet, not network-suffixed in 4.1.4. */
     val WALLET_PREFS: List<String> = listOf(
