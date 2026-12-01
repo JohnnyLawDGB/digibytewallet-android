@@ -5,8 +5,11 @@
 > `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`. Its section numbers
 > are cited as "D 3.2".
 >
-> The owner's answers to design questions Q1 to Q6 are recorded here when given. Until then
-> each task is built to the default the design states.
+> **Owner, 2026-12-01: "go with your defaults".** Design questions Q1 to Q6 are answered with
+> the default each states: add-only (Q1); "Coinomi" and "Another wallet" both turn the families
+> on when the Coinomi restore question is built (Q2); no spend-first rule (Q3); DigiAsset change
+> stays on its source address (Q4); windows of 50 receive and 30 change (Q5); the empty-wallet
+> card's first button becomes "Look in this wallet" (Q6).
 
 **Row invariant.** A restored wallet that says its phrase came from another wallet app counts,
 spends and watches the coins on `m/44'/20'/0'` and `m/49'/20'/0'` as its own, with nothing sent

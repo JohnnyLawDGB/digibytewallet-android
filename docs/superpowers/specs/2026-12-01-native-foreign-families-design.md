@@ -754,7 +754,7 @@ text does not promise otherwise.
 
 ## 15. Questions for the owner
 
-Work proceeds on the defaults.
+**Answered 2026-12-01: the owner took every default below ("go with your defaults").**
 
 - **Q1. Is add-only acceptable, with no way to turn the families off short of the wipe?**
   Default: yes (7.3). It is the rule already approved for `watchedAccounts`.
