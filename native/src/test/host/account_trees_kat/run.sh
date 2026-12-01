@@ -51,7 +51,10 @@ red_cases_for() {
         SIGN_KEYS_MISSING)      echo "coin_on_44_credited_selected_signed_verified coin_on_49_credited_selected_signed_verified coin_on_44_change_chain_signed_verified coin_on_49_change_chain_signed_verified mixed_tree_transaction_signs_in_one_call" ;;
         # the account chains drop out of the address set the first time an account array moves.
         # payment_60_past_window_is_seen is red here too: reaching 60 past the window moves the array.
-        CHAINS_NOT_IN_ALLADDRS) echo "chain_grown_past_first_allocation_still_credited saved_account_txs_credited_at_open payment_60_past_window_is_seen" ;;
+        # So is pinned_account_address_listed_once: its last step pins another wallet's address, the
+        # resolve grows every chain looking for it, and the account addresses pinned before it then
+        # read as not derived.
+        CHAINS_NOT_IN_ALLADDRS) echo "chain_grown_past_first_allocation_still_credited saved_account_txs_credited_at_open payment_60_past_window_is_seen pinned_account_address_listed_once" ;;
         KEYS_NO_ADDRGEN_BUMP)   echo "append_bumps_addr_gen" ;;
         WINDOW_NOT_EXTENDED)    echo "payment_60_past_window_is_seen" ;;
         OFF_INSTALLS_CHAINS)    echo "accounts_off_equals_open_with_keys" ;;

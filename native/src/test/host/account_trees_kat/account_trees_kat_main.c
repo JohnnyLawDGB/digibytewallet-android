@@ -1160,6 +1160,74 @@ static void asset_on_account_address_held_once(void)
     BRWalletFree(w);
 }
 
+static int cmp_addr(const void *a, const void *b) { return strcmp(((const BRAddress *)a)->s, ((const BRAddress *)b)->s); }
+
+// With account trees installed every address is listed exactly once, also when a watched pin IS an
+// account address inside the window: the pin is emitted by its chain and not again in the watched
+// tail, so there is no duplicate compact-filter element either.
+static void pinned_account_address_listed_once(void)
+{
+    BRWallet *w = open_accounts(&g_seed, ALL, NULL, 0);
+    BRWalletAddrOrigins before = { 0, 0 }, after = { 0, 0 };
+    size_t nb = 0, na = 0;
+
+    ck(w != NULL, "the wallet did not open");
+    if (! w) return;
+    free(BRWalletCopyAllAddrs(w, &nb, &before));
+    BRWalletAddWatchedAddress(w, g_list.a[0][0][3].s);    // BIP44 receive 3, inside the window
+    BRWalletAddWatchedAddress(w, g_list.a[1][1][2].s);    // BIP49 change 2, inside the window
+    BRWalletAddWatchedAddress(w, g_list.a[1][0][0].s);
+    BRWalletAddWatchedAddress(w, g_list.a[0][0][3].s);    // again
+
+    BRAddress *addrs = BRWalletCopyAllAddrs(w, &na, &after);
+
+    ck(addrs != NULL, "no snapshot");
+    if (addrs) {
+        size_t hits = 0, dups = 0;
+
+        ck(na == nb && after.derived == before.derived && after.watched == 0,
+           "pinning account addresses inside the window changed the list: %zu addresses (%zu watched), %zu before", na,
+           after.watched, nb);
+        for (size_t i = 0; i < na; i++) if (strcmp(addrs[i].s, g_list.a[0][0][3].s) == 0) hits++;
+        ck(hits == 1, "the pinned BIP44 address is listed %zu times", hits);
+        qsort(addrs, na, sizeof(*addrs), cmp_addr);
+        for (size_t i = 1; i < na; i++) if (strcmp(addrs[i].s, addrs[i - 1].s) == 0) dups++;
+        ck(dups == 0, "%zu addresses are listed more than once with account trees installed", dups);
+        ck(BRWalletAllAddrsCount(w) == na, "the count and the snapshot disagree");
+
+        BRWalletFilterElements *fe = BRWalletGetFilterElements(w);
+        size_t same = 0;
+
+        ck(fe != NULL && fe->count == na, "filter elements %zu, addresses %zu", fe ? fe->count : 0, na);
+        if (fe) {   // no element twice: compare every pair of equal length (1205 elements)
+            for (size_t i = 0; i < fe->count; i++) for (size_t j = i + 1; j < fe->count; j++) {
+                if (fe->elementLens[i] == fe->elementLens[j] &&
+                    memcmp(fe->elements[i], fe->elements[j], fe->elementLens[i]) == 0) same++;
+            }
+            ck(same == 0, "%zu compact-filter elements are duplicates", same);
+        }
+        BRWalletFilterElementsFree(fe);
+        free(addrs);
+    }
+    // a pin that is NOT derived (another wallet's address) is listed once too, in the watched tail
+    BRWalletAddWatchedAddress(w, g_otherAddr);
+    free(BRWalletCopyAllAddrs(w, &na, &after));
+    ck(after.watched == 1 && BRWalletContainsAddress(w, g_otherAddr), "a pin that is not derived is not in the watched tail once");
+    BRWalletFree(w);
+}
+
+// Account trees are a second argument, not more bits in the tree set: the constant every platform
+// asserts is still the three trees.
+static void open_trees_constant_is_seven(void)
+{
+    ck(BR_WALLET_OPEN_TREES == 0x7u, "BR_WALLET_OPEN_TREES is 0x%x", BR_WALLET_OPEN_TREES);
+    ck(BR_WALLET_OPEN_TREES == (BR_WALLET_TREE_BIP84 | BR_WALLET_TREE_LEGACY | BR_WALLET_TREE_BIP86),
+       "BR_WALLET_OPEN_TREES is not the three trees");
+    ck(BR_WALLET_ACCOUNT_COINOMI_44 == 0x1u && BR_WALLET_ACCOUNT_COINOMI_49 == 0x2u && BR_WALLET_ACCOUNTS_ALL == 0x3u,
+       "the account bits are not 1 and 2");
+    ck(sizeof(BRWalletMasterKeys) == 3*sizeof(BRMasterPubKey), "BRWalletMasterKeys is not three keys");
+}
+
 // ---- main --------------------------------------------------------------------------------------
 
 static const struct { const char *name; void (*run)(void); } CASES[] = {
@@ -1187,6 +1255,8 @@ static const struct { const char *name; void (*run)(void); } CASES[] = {
     { "empty_key_with_dirty_padding_is_no_key", empty_key_with_dirty_padding_is_no_key },
     { "gates_see_account_spend", gates_see_account_spend },
     { "asset_on_account_address_held_once", asset_on_account_address_held_once },
+    { "pinned_account_address_listed_once", pinned_account_address_listed_once },
+    { "open_trees_constant_is_seven", open_trees_constant_is_seven },
 };
 #define N_CASES (sizeof(CASES)/sizeof(*CASES))
 
