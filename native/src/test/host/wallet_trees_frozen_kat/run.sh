@@ -54,6 +54,10 @@ red_cases_for() {   # $1 = arm; prints one case per line
         SIGNED_BYTES) kinds="signed_bytes live.signed_bytes" ;;
         SELECTION)    kinds="selection live.selection" ;;
         LIVE_PROBE)   kinds="live.steps" ;;
+        # the core-side arm: account chains nobody asked for. More addresses and elements, and the
+        # live script's payments to the two account addresses are kept, so its steps and coins differ.
+        OFF_INSTALLS) kinds="addr_list.empty addr_list.loaded filter_elements.empty filter_elements.loaded live.steps live.addr_list live.filter_elements live.selection live.pregen"
+                      extra="no_line_outside_a_section" ;;
     esac
     for s in "${SEEDS[@]}"; do for k in $kinds; do echo "$s.$k"; done; done
     [ -n "$extra" ] && echo "$extra"
@@ -226,7 +230,7 @@ if grep -q "BRWalletOpenWithAccounts" "$CORE_DIR/BRWalletOpen.h"; then
     out="$("$BUILD_DIR/zero_red" "$GOLDEN" 2>&1)"; rc=$?
     if <<<"$out" grep -Eq "$SAN_RE"; then echo "  [zero OFF_INSTALLS_CHAINS] GATE FAILURE: sanitizer report (rc=$rc)"; FAIL=1; fi
     if [ $rc -eq 0 ]; then echo "  [zero OFF_INSTALLS_CHAINS] GATE FAILURE: the comparison arm exited 0; it proves nothing"; FAIL=1; fi
-    RED="$(red_cases_for EXTRA_CHAIN)"   # the same cases as a chain grown after open: more addresses, more elements
+    RED="$(red_cases_for OFF_INSTALLS)"
     nred=0; nguard=0
     for c in "${ALL_CASES[@]}"; do
         if <<<"$RED" grep -qx "$c"; then
