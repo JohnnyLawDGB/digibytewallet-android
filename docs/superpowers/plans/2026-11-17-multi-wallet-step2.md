@@ -1422,6 +1422,10 @@ BRSyncCatchUp BRSyncCatchUpFor(const BRSyncFrontier *f, int anyWalletSyncedBefor
 
 ### Task C15: Coinomi's BIP44 and BIP49 accounts as derived chains (Coinomi step 4, engine)
 
+> **2026-12-01: pulled forward to 4.1.6** as `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`
+> (tasks P1-1 to P1-4), without the dependencies on C5, C7, C8 and C13. When that lands, what is
+> left of this task is the band-side pregen and the stored account keys (B9, U3).
+
 **Rulings:** G44
 
 **Landing:** core landing; `BRWallet.c` track (after C13) and `BRPeerManager.c` (after C8). Not R8 itself: it stores nothing. The account keys at rest are B9 and U3.
