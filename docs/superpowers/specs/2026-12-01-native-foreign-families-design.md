@@ -427,8 +427,11 @@ The steps of "Also look for coins from another wallet app":
 3. One `commit()` writes `watched_accounts` (section 8.1). If it fails, nothing else happens.
 4. `rebuildFromChainRescanFrom(h)`, where `h` is the checkpoint floor for the chosen date
    (`core:BRRecoveryDate.h:58`) when that is below the wallet's own birth height. If it
-   returns false, nothing was cleared: the screen says the scan did not start and offers the
-   action again. The setting stays written and the scan stays owed (section 8.2).
+   returns false, no chain data was cleared, but the setting **was** written in step 3 and
+   cannot be taken back. The screen says so: the older address types are now on for this
+   wallet, the search has not run yet, sending waits until it has, and the app will try again
+   at its next start. The scan is owed (section 8.2). The chosen floor was stored before step
+   3, so the retry needs no answer from the user.
 5. On true the app restarts, as the Reconcile screen does. The wallet opens with five trees
    and scans from the floor.
 
@@ -500,9 +503,38 @@ this network's stored history was scanned with from a floor.
   has cleared the cache; and when a network's first sync starts from the wallet's birth with
   nothing stored.
 - Rule, one pure function: a scan is **owed** when this network has stored sync state and
-  `watched_accounts` is not a subset of `accounts_covered`. While owed, the home screen and
-  Settings say so and offer the scan. Nothing runs it without the user: it restarts the app
-  and can take hours.
+  `watched_accounts` is not a subset of `accounts_covered`. It is computed, not stored, so a
+  process that dies between the setting's commit and the rebuild finds it owed at the next
+  start with nothing more written.
+- A third value in the same prefs, **`accounts_scan_floor`**, is the height chosen in step 1 of
+  7.2. It is written before the setting, in its own commit: alone it changes nothing.
+- **An owed scan is "history not complete".** That is TX-QUEUE's approved rule D5: no send
+  starts while the history is not complete
+  (`docs/superpowers/specs/2026-11-22-tx-queue-design.md:572`, `:829-831`, `:1866`). While
+  owed, the wallet has the trees on and still reads as synced, so its balance and its coin set
+  may lack the older coins. Every spend-class action is refused with the existing wait wording,
+  not just told about it.
+- **What refuses, in each order of landing.** The core's gate is inert until a platform first
+  states a wallet's history (`core:BRWallet.h:555-557`; the as-built note of the TX-QUEUE
+  design, `:16-23`), and no bridge or Kotlin code calls it today. The only refusal in the tree
+  is the plain-send screen's `canSend = hasPeers && isFullySynced`
+  (`app:ui/wallet/SendScreen.kt:92-93`), which an owed wallet passes. So this feature carries
+  its own platform refusal and does not depend on TX-QUEUE's app PR 4:
+  - `AccountScanPolicy.sendAllowed(owed)` is asked at the one Kotlin entry every spend-class
+    action passes before its PIN prompt (DGB, DigiDollar and asset sends, sweep, recovery
+    moves). Owed means refused.
+  - When TX-QUEUE's app PR 4 lands, whichever is second wires the same fact into the core: an
+    owed wallet is opened with `BRWalletClearHistoryComplete` and is never given
+    `BRWalletSetHistoryComplete`, so G1 refuses at the signer as well. The Kotlin refusal
+    stays.
+- **An owed scan is retried at the next start**, by the start-up rebuild runner, before
+  anything loads the transaction cache, from `accounts_scan_floor`. That is the armed-rerun
+  mechanism the manual rebuild already uses (`kt-core:WalletManager.kt:870-880`). It asks the
+  user nothing. Settings also offers it.
+- Owed ends when the rebuild has cleared the cache and written `accounts_covered`. From there
+  the wallet is in an ordinary rebuild: `has_synced` is gone
+  (`kt-core:sync/HistoryRebuildOnUpgrade.kt:542`), the wallet reads as not synced, and sending
+  waits for the tip by the rules that already exist.
 
 ### 8.3 Saved transactions, saved blocks, downgrade
 
@@ -553,7 +585,8 @@ entry), shown only when `wasRestored()`:
 - Not on: a row "Also look for coins from another wallet app", opening the flow of 7.2.
 - On: a status row "Counting coins from another wallet app", with the amount still on old
   addresses (`BRWalletAccountsBalance`) and "Scan again".
-- Scan owed: the row says the scan has not run and offers it.
+- Scan owed: the row says the search has not run, that sending waits until it has, and offers
+  it. The send screens show the wait line of 8.2.
 
 A created wallet never sees the row.
 
@@ -673,7 +706,7 @@ On the Note 8 mule, release-signed on the Ultra. Each is a named run in
 | N5 | A later deposit to an old `D…` address, made from another wallet while HoldFast is at the tip, appears without any scan |
 | N6 | Settings enable on a wallet synced for days: date picker, restart, scan, coins appear; sending waits and then works |
 | N7 | A DigiAsset on a `D…` account address: counted once; a full send moves it; a partial send leaves the remainder on the same address and still counted |
-| N8 | Kill the app between the setting's write and the rebuild: the next start says the scan is owed |
+| N8 | Kill the app between the setting's write and the rebuild: on reopening, a send is refused with the wait line; the next start runs the scan from the stored floor without asking |
 | N9 | Lock, unlock, force-stop and reopen with the families on: same balance, no rescan |
 
 ## 12. PR plan
@@ -719,7 +752,7 @@ except for what depends on bands; B9 and U3 remain. PR 5 adds that note to the p
 | 3 | Account chains drop out of `allAddrs` on a realloc and the balance vanishes | the rebuild lists them; `ACCOUNT_CHAINS_NOT_IN_ALLADDRS_UNFIXED` |
 | 4 | Wrong derivation: wrong root, wrong coin type, wrong version byte | vectors from three sources: the core's independent file, the Python model, the mainnet runs; `ACCOUNT_KEYS_DIGIBYTE_ROOT_UNFIXED`, `ACCOUNT_P2SH_MAINNET_ONLY_UNFIXED` |
 | 5 | Change or a Receive address lands on an account chain, where a later three-tree open would not see it | no code path derives a type 3 or 4 address for output; KAT cases on change and Receive |
-| 6 | The setting is on but old blocks were never matched: coins missing with no sign of it | `accounts_covered` and the owed notice (8.2); N8 |
+| 6 | The setting is on but old blocks were never matched (the rebuild returned false, or the process died after the setting's commit): the wallet reads as synced with coins missing, and a send is built on an incomplete coin set | owed is computed from `accounts_covered`, so it survives a crash; owed is "history not complete" and every spend-class action is refused; the rebuild is retried at the next start (8.2); N8 |
 | 7 | A wallet with accounts off behaves differently after the pin | PR 0's golden file; the off path is the same call as 4.1.5 |
 | 8 | A spend of an account coin made by the other wallet is judged "unsigned", so the coin is counted twice | `BRTransactionVerifyInput` handles all three forms (`core:BRTransaction.c:1266`); the `unconfirmed_spend_sig_kat` case; N5 |
 | 9 | The seed-record rewrite drops `watched_accounts`: coins vanish at the next migration | rewrite tests; an unreadable value is not treated as empty |

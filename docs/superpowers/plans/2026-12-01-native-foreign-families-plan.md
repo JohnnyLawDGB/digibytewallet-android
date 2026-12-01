@@ -273,7 +273,8 @@ fail and every guard case to pass in each arm.
 ### Task P3-3: the owed rule [gated]
 
 **Files**
-- Create `kt-core:sync/AccountScanPolicy.kt`: `owed(hasStoredSyncState, watched, covered)`
+- Create `kt-core:sync/AccountScanPolicy.kt`: `owed(hasStoredSyncState, watched, covered)`,
+  `sendAllowed(owed)` (false while owed), `historyComplete(owed, …)` (never true while owed),
   and `coveredAfter(event, watched)` for the three events of D 8.2.
 - `kt-core:sync/HistoryRebuildOnUpgrade.kt`: the key `accounts_covered` in its existing
   per-wallet, per-network prefs, read and written through its existing accessors. The clears
@@ -284,11 +285,34 @@ fail and every guard case to pass in each arm.
   the write as a step to keep iOS in line, that is a core comment change and rides P1.
 - `app:service/SyncService.kt`: at a network's first sync from birth with nothing stored,
   write covered. Read-only use of owed for the notice.
+- The key `accounts_scan_floor` beside `accounts_covered` (D 8.2), written by the enable flow
+  before the setting.
+- **The send refusal (D 8.2).** Step 1 of this task lists every spend-class entry (DGB,
+  DigiDollar and asset sends, sweep, recovery moves, the node-pairing and Digi-ID paths are
+  not sends and are not refused) and the one Kotlin function they share before the PIN prompt.
+  `AccountScanPolicy.sendAllowed` is asked there. The refusal shows `send_wait_accounts_scan`.
+- **The retry at start.** The start-up rebuild runner
+  (`kt-core:sync/HistoryRebuildOnUpgrade.kt`) treats "owed and a floor stored" as an armed
+  rerun: lower the floor, clear, write covered, before anything loads the cache.
+- **TX-QUEUE.** This PR does not wait for TX-QUEUE app PR 4. If PR 4 has merged, the place it
+  calls `BRWalletSetHistoryComplete` asks `historyComplete(owed, …)` in this PR. If it has
+  not, PR 4's description gains the line "an owed account scan is history not complete
+  (`AccountScanPolicy`)", and its test covers it. Nothing changes in the core.
 
 **Tests first**
 - `kt-core-test:sync/AccountScanPolicyTest.kt`: every row: nothing watched; watched and
   covered; watched, not covered, no stored state (not owed: the first sync covers it);
   watched, not covered, stored state (owed); one account covered and two watched (owed).
+  `sendAllowed` is false exactly when owed.
+- `kt-core-test:sync/AccountScanSendRefusalTest.kt`: with the setting written and no rebuild
+  (the state a `false` return or a killed process leaves), each spend-class entry is refused
+  before any PIN prompt, builds nothing and reserves nothing; after `rebuildForAccounts`
+  returns true the refusal is the ordinary not-synced one. Red arm: the policy returning true
+  while owed lets a send through. A source gate asserts each listed entry calls the policy.
+- `kt-core-test:sync/AccountScanRetryAtStartTest.kt`: owed with a floor at start runs the
+  rebuild once, before the cache is loaded; owed with no floor (should not happen) is refused
+  for sends and offered in Settings, never scanned from a guessed height; a second start after
+  a successful run does nothing.
 - `kt-core-test:sync/HistoryRebuildAccountsCoveredTest.kt`: a rebuild that returns false
   writes nothing; one that returns true writes the set; the manual rebuild from the Reconcile
   screen with accounts on also writes it; the wipe leaves no trace.
@@ -326,7 +350,9 @@ mode, choice on and off, give the record the expected set; a changed phrase clea
   does. `withTimeout` is not used to bound it.
 
 **Tests first:** `app-test:ui/settings/WatchAccountsFlowTest.kt`: the commit failing stops
-before the rebuild; the rebuild returning false leaves the setting written and the scan owed;
+before the rebuild and shows `watch_accounts_not_started`; the floor is written before the
+setting; the rebuild returning false leaves the setting written and the scan owed, shows
+`watch_accounts_on_scan_pending` and never the "nothing was changed" text;
 a created wallet cannot reach the route; the floor passed is the lower of the chosen date's
 floor and the wallet's birth.
 
@@ -387,7 +413,9 @@ separate banner.
 | `watch_accounts_cost` | `The wallet checks every block since then on this phone. This can take hours. You cannot send until it finishes. Nothing is sent to any server.` |
 | `watch_accounts_cannot_undo` | `This cannot be turned off later.` |
 | `watch_accounts_start` | `Start` |
-| `watch_accounts_not_started` | `The search did not start. Nothing was changed. Try again.` |
+| `watch_accounts_not_started` | `The search did not start. Nothing was changed. Try again.` (only when the setting's own write failed) |
+| `watch_accounts_on_scan_pending` | `Older address types are now on for this wallet, but the search has not run yet. You cannot send until it has. The app will try again the next time it starts, or tap Scan again.` |
+| `send_wait_accounts_scan` | `Your wallet is rebuilding its history. You can send when it has finished.` |
 | `watch_accounts_scan_again` | `Scan again` |
 | `watch_accounts_running` | `Looking for coins from another wallet app` |
 | `restore_nudge_look_here` | `Look in this wallet` |
