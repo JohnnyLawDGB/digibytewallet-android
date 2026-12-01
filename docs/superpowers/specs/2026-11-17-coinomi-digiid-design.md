@@ -290,6 +290,12 @@ wallet.
 Watching extra account chains per wallet is engine work. It lands **with multi-wallet step 2**, which
 rebuilds the watch set per wallet anyway, not before.
 
+> **2026-12-01: moved ahead of step 2 for 4.1.6.** The owner asked for this to ship in 4.1.6, on
+> today's one-wallet engine. The design is
+> `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`. It keeps the names and the
+> add-only rule above, turns the accounts on for "another wallet" as well as "Coinomi" (its Q2),
+> and uses a whole-wallet rebuild where this section says back-scan.
+
 ## Order of work
 
 1. Core: characterization KAT, then the master-key argument and the `STANDARD` vectors.
