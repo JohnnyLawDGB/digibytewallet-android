@@ -25,6 +25,15 @@
 //       path) spends C while confirmed; once a reorg takes it back to unconfirmed (BRWalletSetTxUnconfirmedAfter
 //       or BRWalletUpdateTransactions to TX_UNCONFIRMED) it no longer spends C. A validly signed one still
 //       does. A trusted junk spend registered before its coin is known does not spend the coin once it arrives.
+//  [11] ACCOUNT TREES: a spend of an account coin made by ANOTHER wallet app on the same phrase (it signs
+//       with the same m/44' or m/49' key and sends its change to its own change chain). Relayed
+//       unconfirmed, it is checked like any spend of a wallet coin and registers; delivered in a block
+//       it registers; a junk-signature one is refused. Then THE RELOAD: a second wallet opened from the
+//       first one's transactions, as the bridge does at every unlock, judges none of those spends
+//       unsigned and counts no coin twice: the same balance, the same account balance, the same spent
+//       outpoints. At open the saved records are loaded BEFORE the account chains exist
+//       (BRWalletOpenWithKeys, then BRWalletSetAccountKeys re-runs the balance), which is the order
+//       this case exists for. A held case: no defect was found, so there is no comparison arm.
 // Recorded red against core b2ba065 (trust was a standing exemption): the [10] reorg and late-coin checks fail.
 // Recorded red against core 887cc82: [2] registers the junk-signature spend, C is spent and the send
 // fails or spends the forged change; [5] registers the tampered copy; [8] visits ~900x more.
@@ -40,6 +49,7 @@
 #include "BRBIP39Mnemonic.h"
 #include "BRAddress.h"
 #include "BRDigiDollar.h"
+#include "BRWalletOpen.h"
 
 static int g_fail = 0;
 static void ck(int c, const char *what) { printf(c ? "  ok   %s\n" : "  FAIL %s\n", what); if (!c) g_fail++; }
@@ -378,6 +388,101 @@ int main(void) {
         ck(BRWalletOutpointSpent(wr, C7->txHash, 0) == 0 && BRWalletBalance(wr) == 100000000ULL,
            "once the coin arrives the trusted junk spend does not spend it");
         BRWalletFree(wr);
+    }
+
+    printf("[11] account coins spent by another wallet app, and the reload\n");
+    {
+        BRWalletMasterKeys trees = BRWalletMasterKeysFromSeed(g_seed, sizeof(g_seed));
+        BRMasterPubKey k44, k49;
+        BRWalletAccountKeysFromSeed(g_seed, sizeof(g_seed), BR_WALLET_ACCOUNTS_ALL, &k44, &k49);
+        BRWallet *w = BRWalletOpenWithAccounts(NULL, 0, trees, BR_WALLET_ACCOUNTS_ALL, &k44, &k49);
+        BRWallet *o = BRWalletOpenWithAccounts(NULL, 0, trees, BR_WALLET_ACCOUNTS_ALL, &k44, &k49);   // the other app
+        const uint64_t D = 100000000ULL;
+        uint8_t other[22] = { OP_0, 20 }; memset(&other[2], 0x66, 20);
+
+        // the same three coins in both wallets: BIP44 receive, BIP49 receive, BIP84
+        BRTransaction *c44 = receive(w, 3, 5*D, 0xA1, 700000), *c49 = receive(w, 4, 7*D, 0xA2, 700001),
+                      *c84 = receive(w, 1, 3*D, 0xA3, 700002), *cj = receive(w, 3, 2*D, 0xA4, 700003);
+        ck(regChecked(w, c44) && regChecked(w, c49) && regChecked(w, c84), "setup: the wallet holds a BIP44, a BIP49 and a BIP84 coin");
+        ck(regChecked(o, receive(o, 3, 5*D, 0xA1, 700000)) && regChecked(o, receive(o, 4, 7*D, 0xA2, 700001)),
+           "setup: the other app holds the same two account coins");
+        ck(c44->outputs[0].scriptLen == 25 && c49->outputs[0].scriptLen == 23, "setup: they are P2PKH and P2SH-P2WPKH");
+        ck(BRWalletBalance(w) == 15*D && BRWalletAccountsBalance(w) == 12*D, "setup: 15 DGB, 12 of it on account chains");
+
+        // the other app spends the BIP44 coin: 2 DGB away, 2.9 DGB change to ITS change chain (m/44'/20'/0'/1/0)
+        BRAddress chg; BRWalletUnusedAddrs(o, &chg, 1, 1, 3);
+        uint8_t cspk[64]; size_t cl = BRAddressScriptPubKey(cspk, sizeof(cspk), chg.s);
+        BRTransaction *s = BRTransactionNew();
+        BRTransactionAddInput(s, c44->txHash, 0, 5*D, c44->outputs[0].script, c44->outputs[0].scriptLen, NULL, 0, NULL, 0, TXIN_SEQUENCE);
+        BRTransactionAddOutput(s, 2*D, other, sizeof(other));
+        BRTransactionAddOutput(s, 29*D/10, cspk, cl);
+        ck(BRWalletSignTransaction(o, s, 0, g_seed, sizeof(g_seed)) == 1, "setup: the other app signs its spend of the BIP44 coin");
+        BRTransaction *s44 = wire(s); BRTransactionFree(s);
+        UInt256 h44 = s44->txHash;
+        ck(regChecked(w, s44), "relayed unconfirmed, the other app's spend of the BIP44 coin registers (its signature verifies)");
+        ck(BRWalletOutpointSpent(w, c44->txHash, 0) == 1, "the BIP44 coin is spent");
+        ck(BRWalletBalance(w) == 129*D/10 && BRWalletAccountsBalance(w) == 99*D/10,
+           "the balance is 12.9 DGB: the coin gone, the other app's change on the BIP44 change chain credited");
+
+        // the other app spends the BIP49 coin; this wallet sees it in a block
+        s = BRTransactionNew();
+        BRTransactionAddInput(s, c49->txHash, 0, 7*D, c49->outputs[0].script, c49->outputs[0].scriptLen, NULL, 0, NULL, 0, TXIN_SEQUENCE);
+        BRTransactionAddOutput(s, 69*D/10, other, sizeof(other));
+        ck(BRWalletSignTransaction(o, s, 0, g_seed, sizeof(g_seed)) == 1, "setup: the other app signs its spend of the BIP49 coin");
+        BRTransaction *s49 = wire(s); BRTransactionFree(s);
+        UInt256 h49 = s49->txHash;
+        s49->blockHeight = 700010; s49->timestamp = g_ts++;
+        ck(BRWalletRegisterTransactionTrusted(w, s49) == 1, "delivered in a block, the other app's spend of the BIP49 coin registers");
+        ck(BRWalletOutpointSpent(w, c49->txHash, 0) == 1 && BRWalletBalance(w) == 59*D/10, "the BIP49 coin is spent: 5.9 DGB");
+
+        // a junk-signature spend of an account coin, unconfirmed: refused like any other
+        ck(regChecked(w, cj), "setup: a second BIP44 coin");
+        ck(! regChecked(w, junkSpend(w, cj->txHash, 0, 19*D/10, TX_UNCONFIRMED)), "a junk-signature spend of an account coin is refused");
+        ck(BRWalletOutpointSpent(w, cj->txHash, 0) == 0 && BRWalletBalance(w) == 79*D/10, "that coin is unspent: 7.9 DGB");
+
+        // THE RELOAD: a second wallet from this one's transactions, account chains installed after the load
+        size_t n = BRWalletTransactions(w, NULL, 0);
+        BRTransaction **live = calloc(n, sizeof(*live)), **saved = calloc(n, sizeof(*saved));
+        n = BRWalletTransactions(w, live, n);
+        for (size_t i = 0; i < n; i++) {
+            saved[i] = wire(live[i]);
+            saved[i]->blockHeight = live[i]->blockHeight; saved[i]->timestamp = live[i]->timestamp;
+        }
+        ck(n == 6, "setup: six transactions to save (four coins, two spends)");
+        BRWallet *r = BRWalletOpenWithAccounts(saved, n, trees, BR_WALLET_ACCOUNTS_ALL, &k44, &k49);
+        ck(r != NULL, "the wallet reopens from its saved transactions");
+        if (r) {
+            BRTransaction *r44 = BRWalletTransactionForHash(r, h44), *r49 = BRWalletTransactionForHash(r, h49);
+            ck(r44 && r49 && BRWalletTransactionIsValid(r, r44) && BRWalletTransactionIsValid(r, r49),
+               "CRUX: after the reload neither of the other app's spends is judged unsigned (both valid)");
+            ck(r44 && r44->blockHeight == TX_UNCONFIRMED, "the relayed one is still unconfirmed after the reload");
+            ck(BRWalletOutpointSpent(r, c44->txHash, 0) == 1 && BRWalletOutpointSpent(r, c49->txHash, 0) == 1,
+               "CRUX: after the reload both account coins are still spent");
+            ck(BRWalletBalance(r) == BRWalletBalance(w) && BRWalletBalance(r) == 79*D/10,
+               "CRUX: after the reload the balance is the same 7.9 DGB: nothing counted twice");
+            ck(BRWalletAccountsBalance(r) == BRWalletAccountsBalance(w) && BRWalletAccountsBalance(r) == 49*D/10,
+               "after the reload the account chains hold the same 4.9 DGB (the change and the second coin)");
+            ck(BRWalletUTXOs(r, NULL, 0) == 3 && BRWalletUTXOs(w, NULL, 0) == 3, "three coins before and after");
+            for (size_t i = 0; i < n; i++) if (BRWalletTransactionForHash(r, saved[i]->txHash) != saved[i]) BRTransactionFree(saved[i]);
+            BRWalletFree(r);
+        }
+        else for (size_t i = 0; i < n; i++) BRTransactionFree(saved[i]);
+
+        // the same saved set opened with NO account tree: the account coins and their spends are not this wallet's
+        for (size_t i = 0; i < n; i++) {
+            saved[i] = wire(live[i]);
+            saved[i]->blockHeight = live[i]->blockHeight; saved[i]->timestamp = live[i]->timestamp;
+        }
+        r = BRWalletOpenWithKeys(saved, n, trees);
+        ck(r && BRWalletBalance(r) == 3*D && BRWalletAccountsBalance(r) == 0,
+           "opened with no account tree, the same records give the BIP84 coin alone");
+        if (r) {
+            for (size_t i = 0; i < n; i++) if (BRWalletTransactionForHash(r, saved[i]->txHash) != saved[i]) BRTransactionFree(saved[i]);
+            BRWalletFree(r);
+        }
+        free(live); free(saved);
+        BRWalletFree(o);
+        BRWalletFree(w);
     }
 
     printf(g_fail == 0 ? "\nALL PASS\n" : "\n%d FAIL\n", g_fail);

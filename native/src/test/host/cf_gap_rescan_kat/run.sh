@@ -35,9 +35,18 @@ RED_CASES=(
     completed_height_rescanned
     top_height_rescanned
     below_start_clamped
+    account44_beyond_window_found
+    account49_beyond_window_found
+    account_use_inside_window_rescans
 )
 RED2_CASES=(
     out_of_order_found
+)
+# the core's ACCOUNT_WINDOW_NOT_EXTENDED_UNFIXED: an account chain that never grows on use
+RED3_CASES=(
+    account44_beyond_window_found
+    account49_beyond_window_found
+    account_use_inside_window_rescans
 )
 GUARD_CASES=(
     in_window_no_rescan
@@ -113,6 +122,11 @@ if [ "$(grep -c 'CF_GAP_RESCAN_FROM_HEIGHT_UNFIXED' "$CORE_DIR/BRPeerManager.c")
     exit 1
 fi
 
+if [ "$(grep -c '^#ifndef ACCOUNT_WINDOW_NOT_EXTENDED_UNFIXED$' "$CORE_DIR/BRWallet.c")" -ne 1 ]; then
+    echo "GATE FAILURE: BRWallet.c does not test ACCOUNT_WINDOW_NOT_EXTENDED_UNFIXED exactly once; -D would be inert."
+    exit 1
+fi
+
 echo "levels: proof of work $POW_LEVEL, difficulty target $DIFF_LEVEL (shipped, from native/build.gradle.kts)"
 
 FAIL=0
@@ -166,6 +180,10 @@ run_bits() {
         echo "GATE FAILURE: ${bits}-bit red2 arm did not compile (a build error is not evidence)."
         FAIL=1; return
     fi
+    if ! build "$BUILD_DIR/red3${bits}" "$bits" -DACCOUNT_WINDOW_NOT_EXTENDED_UNFIXED; then
+        echo "GATE FAILURE: ${bits}-bit red3 arm did not compile (a build error is not evidence)."
+        FAIL=1; return
+    fi
     if ! build "$BUILD_DIR/green${bits}" "$bits"; then
         echo "GATE FAILURE: ${bits}-bit green arm did not compile."
         FAIL=1; return
@@ -181,6 +199,7 @@ run_bits() {
 
     comparison_arm "red" "$bits" "-DCF_GAP_RESCAN_UNFIXED" "${RED_CASES[*]}"
     comparison_arm "red2" "$bits" "-DCF_GAP_RESCAN_FROM_HEIGHT_UNFIXED" "${RED2_CASES[*]}"
+    comparison_arm "red3" "$bits" "-DACCOUNT_WINDOW_NOT_EXTENDED_UNFIXED" "${RED3_CASES[*]}"
 
     echo "--- GREEN ARM (shipped): every case MUST pass, no sanitizer report ---"
     for c in "${ALL_CASES[@]}"; do
@@ -205,7 +224,7 @@ run_bits 32
 
 echo
 if [ "$FAIL" -eq 0 ]; then
-    echo "PASS: cf_gap_rescan_kat (${#RED_CASES[@]} red-then-green, ${#RED2_CASES[@]} red2-then-green, ${#GUARD_CASES[@]} guards; levels $POW_LEVEL/$DIFF_LEVEL; 64-bit and 32-bit, ASan)"
+    echo "PASS: cf_gap_rescan_kat (${#RED_CASES[@]} red-then-green, ${#RED2_CASES[@]} red2-then-green, ${#RED3_CASES[@]} red3-then-green, ${#GUARD_CASES[@]} guards; levels $POW_LEVEL/$DIFF_LEVEL; 64-bit and 32-bit, ASan)"
     exit 0
 else
     echo "FAIL: cf_gap_rescan_kat"
