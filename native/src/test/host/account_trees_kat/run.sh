@@ -37,7 +37,7 @@ export ASAN_OPTIONS="halt_on_error=1 abort_on_error=1 symbolize=0"
 SAN_RE='ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:'
 
 ARMS=(KEYS_DIGIBYTE_ROOT P2SH_MAINNET_ONLY SIGN_KEYS_MISSING CHAINS_NOT_IN_ALLADDRS
-      KEYS_NO_ADDRGEN_BUMP WINDOW_NOT_EXTENDED OFF_INSTALLS_CHAINS)
+      KEYS_NO_ADDRGEN_BUMP WINDOW_NOT_EXTENDED OFF_INSTALLS_CHAINS RECEIVE_UNCLAMPED)
 SAN_ARM=COLLECT_TEN_SLOTS
 
 # The cases each arm must turn red. Every case not listed for an arm is a guard in that arm.
@@ -48,13 +48,15 @@ red_cases_for() {
         # version 63 on testnet: the chain address is not the one an output is read as
         P2SH_MAINNET_ONLY)      echo "testnet_addresses_match_independent_vectors testnet_p2sh_form_matches_output_address" ;;
         # credited and selected, but the wallet's signer has no key for it
-        SIGN_KEYS_MISSING)      echo "coin_on_44_credited_selected_signed_verified coin_on_49_credited_selected_signed_verified mixed_tree_transaction_signs_in_one_call" ;;
+        SIGN_KEYS_MISSING)      echo "coin_on_44_credited_selected_signed_verified coin_on_49_credited_selected_signed_verified coin_on_44_change_chain_signed_verified coin_on_49_change_chain_signed_verified mixed_tree_transaction_signs_in_one_call" ;;
         # the account chains drop out of the address set the first time an account array moves.
         # payment_60_past_window_is_seen is red here too: reaching 60 past the window moves the array.
         CHAINS_NOT_IN_ALLADDRS) echo "chain_grown_past_first_allocation_still_credited saved_account_txs_credited_at_open payment_60_past_window_is_seen" ;;
         KEYS_NO_ADDRGEN_BUMP)   echo "append_bumps_addr_gen" ;;
         WINDOW_NOT_EXTENDED)    echo "payment_60_past_window_is_seen" ;;
         OFF_INSTALLS_CHAINS)    echo "accounts_off_equals_open_with_keys" ;;
+        # Receive asked for script type 3 or 4 hands out a D... or S... account address
+        RECEIVE_UNCLAMPED)      echo "receive_is_never_an_account_address" ;;
     esac
 }
 

@@ -46,6 +46,12 @@
 //   -DACCOUNT_KEYS_NO_ADDRGEN_BUMP_UNFIXED     an account chain grows without the stamp moving
 //   -DACCOUNT_WINDOW_NOT_EXTENDED_UNFIXED      no register-time extension of the account window
 //   -DACCOUNT_OFF_INSTALLS_CHAINS_UNFIXED      accounts == 0 still installs the chains
+//   -DACCOUNT_RECEIVE_UNCLAMPED_UNFIXED        BRWalletReceiveAddress passes types 3 and 4 through
+//
+// A CONVENTION, NOT A FINDING: the testnet version bytes here, 0x6f (P2PKH) and 0xc4 (P2SH), are
+// the core's existing internal ones (BRAddress.h, BITCOIN_PUBKEY_ADDRESS_TEST and
+// BITCOIN_SCRIPT_ADDRESS_TEST). The account chains follow them because an output's address is
+// read with them; whether they are DigiByte testnet's real bytes is not this KAT's question.
 //
 // usage: account_trees_kat <bip_utils_vectors.txt> <core independent.txt> [--case <name>]
 
@@ -468,17 +474,17 @@ static void p2sh_encoder_equals_scan_encoder_on_mainnet(void)
 
 // A coin on one account chain: credited, selected, signed by the wallet, every input verified, and
 // the signed spend accepted by the wallet's own checked registration.
-static void coin_case(int type, size_t scriptLen)
+static void coin_case(int type, int internal, size_t scriptLen)
 {
     BRWallet *w = open_accounts(&g_seed, ALL, NULL, 0);
     char change[96];
 
     ck(w != NULL, "the wallet did not open");
     if (! w) return;
-    BRTransaction *c = coin(w, g_list.a[type - 3][0][2].s, 5*DGB, H0);
+    BRTransaction *c = coin(w, g_list.a[type - 3][internal][2].s, 5*DGB, H0);
 
     BRWalletSetBlockHeight(w, H0 + 50);
-    ck(c != NULL, "a payment to account address %s was not kept", g_list.a[type - 3][0][2].s);
+    ck(c != NULL, "a payment to account address %s was not kept", g_list.a[type - 3][internal][2].s);
     if (c) {
         ck(c->outputs[0].scriptLen == scriptLen, "the coin's script is %zu bytes, %zu expected", c->outputs[0].scriptLen,
            scriptLen);
@@ -515,15 +521,18 @@ static void coin_case(int type, size_t scriptLen)
     BRWalletFree(w);
 }
 
-static void coin_on_44_credited_selected_signed_verified(void) { coin_case(3, 25); }
-static void coin_on_49_credited_selected_signed_verified(void) { coin_case(4, 23); }
+static void coin_on_44_credited_selected_signed_verified(void) { coin_case(3, 0, 25); }
+static void coin_on_49_credited_selected_signed_verified(void) { coin_case(4, 0, 23); }
+// the same on the CHANGE chains (m/purpose'/20'/0'/1/2): the signer's internal key lists
+static void coin_on_44_change_chain_signed_verified(void) { coin_case(3, 1, 25); }
+static void coin_on_49_change_chain_signed_verified(void) { coin_case(4, 1, 23); }
 
-// One transaction with a P2WPKH, a P2PKH (BIP44), a P2SH-P2WPKH (BIP49) and a P2TR input signs in
-// one BRWalletSignTransaction call.
+// One transaction with a P2WPKH, a P2TR and a coin on each of the four account chains (BIP44 and
+// BIP49, receive and change) signs in one BRWalletSignTransaction call.
 static void mixed_tree_transaction_signs_in_one_call(void)
 {
     BRWallet *w = open_accounts(&g_seed, ALL, NULL, 0);
-    BRTransaction *c[4];
+    BRTransaction *c[6];
     BRAddress a84, a86;
 
     ck(w != NULL, "the wallet did not open");
@@ -534,17 +543,20 @@ static void mixed_tree_transaction_signs_in_one_call(void)
     c[1] = coin(w, g_list.a[0][0][1].s, 2*DGB, H0 + 1);   // BIP44 receive 1
     c[2] = coin(w, g_list.a[1][1][3].s, 3*DGB, H0 + 2);   // BIP49 change 3
     c[3] = coin(w, a86.s, 4*DGB, H0 + 3);
-    ck(c[0] && c[1] && c[2] && c[3], "a coin was not kept");
-    if (c[0] && c[1] && c[2] && c[3]) {
+    c[4] = coin(w, g_list.a[0][1][4].s, 5*DGB, H0 + 4);   // BIP44 change 4
+    c[5] = coin(w, g_list.a[1][0][6].s, 6*DGB, H0 + 5);   // BIP49 receive 6
+    ck(c[0] && c[1] && c[2] && c[3] && c[4] && c[5], "a coin was not kept");
+    if (c[0] && c[1] && c[2] && c[3] && c[4] && c[5]) {
         ck(c[0]->outputs[0].scriptLen == 22 && c[1]->outputs[0].scriptLen == 25 && c[2]->outputs[0].scriptLen == 23 &&
-           c[3]->outputs[0].scriptLen == 34, "the four coins are not the four script forms");
-        ck(BRWalletBalance(w) == 10*DGB && BRWalletAccountsBalance(w) == 5*DGB, "balance %llu (accounts %llu)",
+           c[3]->outputs[0].scriptLen == 34 && c[4]->outputs[0].scriptLen == 25 && c[5]->outputs[0].scriptLen == 23,
+           "the coins are not the four script forms");
+        ck(BRWalletBalance(w) == 21*DGB && BRWalletAccountsBalance(w) == 16*DGB, "balance %llu (accounts %llu)",
            (unsigned long long)BRWalletBalance(w), (unsigned long long)BRWalletAccountsBalance(w));
 
-        BRTransaction *tx = spend_of(c, 4, 100000);
+        BRTransaction *tx = spend_of(c, 6, 100000);
 
         ck(BRWalletSignTransaction(w, tx, 0, g_seed.u8, sizeof(g_seed)) == 1 && BRTransactionIsSigned(tx),
-           "BRWalletSignTransaction did not sign all four inputs");
+           "BRWalletSignTransaction did not sign all six inputs");
         ck(inputs_verify(w, tx), "a signed input does not verify");
         BRTransactionFree(tx);
     }
@@ -736,6 +748,21 @@ static void receive_is_never_an_account_address(void)
         ck(r.s[0] != '\0' && ! on_account_lists(r.s), "Receive type %d handed out an account address (%s)", type, r.s);
         if (type == 1) ck(strcmp(r.s, first84) == 0, "Receive is %s, not m/84'/20'/0'/0/0 (%s)", r.s, first84);
         if (type == 2) ck(strncmp(r.s, "dgb1p", 5) == 0, "Receive type 2 is not a Taproot address (%s)", r.s);
+    }
+    // Types 3 and 4 are the account trees' in BRWalletUnusedAddrs. Receive must hand out nothing
+    // for them, with the trees installed: the empty address, as for any value outside 0..2.
+    for (int type = 3; type <= 4; type++) {
+        BRAddress r = BRWalletReceiveAddress(w, type);
+
+        ck(r.s[0] == '\0', "Receive type %d handed out %s%s", type, r.s,
+           on_account_lists(r.s) ? ", an account address" : "");
+    }
+    if (! g_caseFailed) {   // (past this point an unclamped Receive would trip BRWalletUnusedAddrs' assert)
+        static const int outside[] = { 5, 7, -1, 1000 };
+
+        for (size_t i = 0; i < sizeof(outside)/sizeof(*outside); i++) {
+            ck(BRWalletReceiveAddress(w, outside[i]).s[0] == '\0', "Receive type %d handed out an address", outside[i]);
+        }
     }
     BRWalletFree(w);
 }
@@ -997,6 +1024,42 @@ static void one_bit_only(void)
     ck(memcmp(&k44, &k49, sizeof(k44)) != 0 && memcmp(&k44, &trees.bip84, sizeof(k44)) != 0, "two trees share a key");
 }
 
+// An empty key is empty whatever its struct's padding bytes hold. BRMasterPubKey has padding, so
+// a caller's "no key" built field by field does not compare equal to BR_MASTER_PUBKEY_NONE; read
+// as a real key it would set the tree's bit over a zero key.
+static void empty_key_with_dirty_padding_is_no_key(void)
+{
+    BRWalletMasterKeys trees = BRWalletMasterKeysFromSeed(g_seed.u8, sizeof(g_seed));
+    BRMasterPubKey none = BR_MASTER_PUBKEY_NONE, dirty, k44, k49;
+
+    memset(&dirty, 0xA5, sizeof(dirty));   // every byte, padding included
+    dirty.fingerPrint = 0;
+    dirty.chainCode = UINT256_ZERO;
+    memset(dirty.pubKey, 0, sizeof(dirty.pubKey));
+    BRWalletAccountKeysFromSeed(g_seed.u8, sizeof(g_seed), ALL, &k44, &k49);
+
+    ck(sizeof(BRMasterPubKey) > sizeof(uint32_t) + sizeof(UInt256) + 33, "BRMasterPubKey has no padding: this case shows nothing");
+    ck(memcmp(&dirty, &none, sizeof(none)) != 0, "the fixture's padding is not dirty");
+    ck(BRMasterPubKeyIsNone(&dirty) && BRMasterPubKeyIsNone(&none) && BRMasterPubKeyIsNone(NULL) &&
+       ! BRMasterPubKeyIsNone(&k44) && ! BRMasterPubKeyIsNone(&k49), "BRMasterPubKeyIsNone misreads a key");
+    ck(BRWalletOpenWithAccounts(NULL, 0, trees, A44, &dirty, &k49) == NULL, "an empty BIP44 key with dirty padding opened a wallet");
+    ck(BRWalletOpenWithAccounts(NULL, 0, trees, A49, &k44, &dirty) == NULL, "an empty BIP49 key with dirty padding opened a wallet");
+
+    BRWallet *w = BRWalletOpenWithKeys(NULL, 0, trees);
+
+    ck(w != NULL, "the wallet did not open");
+    if (w) {
+        size_t base = BRWalletAllAddrsCount(w);
+
+        BRWalletSetAccountKeys(w, ALL, &dirty, &dirty);
+        ck(BRWalletAccounts(w) == 0 && BRWalletAllAddrsCount(w) == base, "an empty key with dirty padding installed a tree (bits %u)",
+           BRWalletAccounts(w));
+        BRWalletSetAccountKeys(w, ALL, &k44, &dirty);
+        ck(BRWalletAccounts(w) == A44, "bits %u after a real BIP44 key and an empty BIP49 key", BRWalletAccounts(w));
+        BRWalletFree(w);
+    }
+}
+
 // A send that spends an account coin closes the send gate like any send: the signer's question
 // (G1), the registration (G2) and the publish question (G3) all refuse the next one.
 static void gates_see_account_spend(void)
@@ -1107,6 +1170,8 @@ static const struct { const char *name; void (*run)(void); } CASES[] = {
     { "p2sh_encoder_equals_scan_encoder_on_mainnet", p2sh_encoder_equals_scan_encoder_on_mainnet },
     { "coin_on_44_credited_selected_signed_verified", coin_on_44_credited_selected_signed_verified },
     { "coin_on_49_credited_selected_signed_verified", coin_on_49_credited_selected_signed_verified },
+    { "coin_on_44_change_chain_signed_verified", coin_on_44_change_chain_signed_verified },
+    { "coin_on_49_change_chain_signed_verified", coin_on_49_change_chain_signed_verified },
     { "mixed_tree_transaction_signs_in_one_call", mixed_tree_transaction_signs_in_one_call },
     { "chain_grown_past_first_allocation_still_credited", chain_grown_past_first_allocation_still_credited },
     { "collector_lists_fourteen_chains", collector_lists_fourteen_chains },
@@ -1119,6 +1184,7 @@ static const struct { const char *name; void (*run)(void); } CASES[] = {
     { "accounts_off_equals_open_with_keys", accounts_off_equals_open_with_keys },
     { "saved_account_txs_credited_at_open", saved_account_txs_credited_at_open },
     { "one_bit_only", one_bit_only },
+    { "empty_key_with_dirty_padding_is_no_key", empty_key_with_dirty_padding_is_no_key },
     { "gates_see_account_spend", gates_see_account_spend },
     { "asset_on_account_address_held_once", asset_on_account_address_held_once },
 };

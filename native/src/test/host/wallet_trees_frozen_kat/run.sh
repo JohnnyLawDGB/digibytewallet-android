@@ -10,7 +10,8 @@
 #   SHIPPED       built with AddressSanitizer and built again without it. Each binary is run twice.
 #                 All four documents must be byte-identical, every case must pass against
 #                 golden.txt, and there must be no sanitizer report.
-#   COMPARISON    four builds, each with one deliberate change (-DFROZEN_SABOTAGE_*). In each, the
+#   COMPARISON    five builds, each with one deliberate change to the HARNESS (-DFROZEN_SABOTAGE_*;
+#                 they show the comparison is live, not that a core defect is caught). In each, the
 #                 cases named for it MUST fail against the same golden.txt and every other case
 #                 must still pass, so a failure is that change and not a broken build.
 #
@@ -38,7 +39,8 @@ export ASAN_OPTIONS="halt_on_error=1 abort_on_error=1 symbolize=0"
 SAN_RE='ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:'
 
 SEEDS=(s0 s1 s2 s3)
-KINDS=(addr_list.empty filter_elements.empty addr_list.loaded filter_elements.loaded signed_bytes selection)
+KINDS=(addr_list.empty filter_elements.empty addr_list.loaded filter_elements.loaded signed_bytes selection
+       live.steps live.addr_list live.filter_elements live.signed_bytes live.selection live.pregen)
 ALL_CASES=(document_built signatures_repeat_in_process no_line_outside_a_section)
 for s in "${SEEDS[@]}"; do for k in "${KINDS[@]}"; do ALL_CASES+=("$s.$k"); done; done
 
@@ -46,11 +48,16 @@ for s in "${SEEDS[@]}"; do for k in "${KINDS[@]}"; do ALL_CASES+=("$s.$k"); done
 red_cases_for() {   # $1 = arm; prints one case per line
     local kinds extra="" s k
     case "$1" in
-        ADDR_ORDER)   kinds="addr_list.empty addr_list.loaded" ;;
-        EXTRA_CHAIN)  kinds="addr_list.empty addr_list.loaded filter_elements.empty filter_elements.loaded"
+        ADDR_ORDER)   kinds="addr_list.empty addr_list.loaded live.addr_list live.pregen" ;;
+        EXTRA_CHAIN)  kinds="addr_list.empty addr_list.loaded filter_elements.empty filter_elements.loaded live.addr_list live.filter_elements live.pregen"
                       extra="no_line_outside_a_section" ;;
-        SIGNED_BYTES) kinds="signed_bytes" ;;
-        SELECTION)    kinds="selection" ;;
+        SIGNED_BYTES) kinds="signed_bytes live.signed_bytes" ;;
+        SELECTION)    kinds="selection live.selection" ;;
+        LIVE_PROBE)   kinds="live.steps" ;;
+        # the core-side arm: account chains nobody asked for. More addresses and elements, and the
+        # live script's payments to the two account addresses are kept, so its steps and coins differ.
+        OFF_INSTALLS) kinds="addr_list.empty addr_list.loaded filter_elements.empty filter_elements.loaded live.steps live.addr_list live.filter_elements live.selection live.pregen"
+                      extra="no_line_outside_a_section" ;;
     esac
     for s in "${SEEDS[@]}"; do for k in $kinds; do echo "$s.$k"; done; done
     [ -n "$extra" ] && echo "$extra"
@@ -64,6 +71,10 @@ shopt -u nullglob
 UNITS=(
     "$CORE_DIR/BRWallet.c"
     "$CORE_DIR/BRWalletFilterElements.c"
+    "$CORE_DIR/BRMerkleBlock.c"
+    "$CORE_DIR/BRCompactFilterChain.c"
+    "$CORE_DIR/BRGCSFilter.c"
+    "$CORE_DIR/BRCFScanLedger.c"
     "$CORE_DIR/BRTransaction.c"
     "$CORE_DIR/BRDigiDollar.c"
     "$CORE_DIR/BRKey.c"
@@ -99,7 +110,7 @@ if [ ! -s "$GOLDEN" ]; then
     exit 1
 fi
 # The sabotage macros must exist in the source, or -D would be inert and the arm would prove nothing.
-for arm in ADDR_ORDER EXTRA_CHAIN SIGNED_BYTES SELECTION; do
+for arm in ADDR_ORDER EXTRA_CHAIN SIGNED_BYTES SELECTION LIVE_PROBE; do
     if [ "$(grep -c "^#ifdef FROZEN_SABOTAGE_$arm\$" "$SCRIPT_DIR/wallet_trees_frozen_kat_main.c")" -ne 1 ]; then
         echo "GATE FAILURE: wallet_trees_frozen_kat_main.c does not test FROZEN_SABOTAGE_$arm exactly once."
         exit 1
@@ -159,7 +170,7 @@ for b in green_asan green_plain; do
     echo "  [$b] $npass of ${#ALL_CASES[@]} cases passed"
 done
 
-for arm in ADDR_ORDER EXTRA_CHAIN SIGNED_BYTES SELECTION; do
+for arm in ADDR_ORDER EXTRA_CHAIN SIGNED_BYTES SELECTION LIVE_PROBE; do
     echo "--- COMPARISON ARM (-DFROZEN_SABOTAGE_$arm): its cases MUST fail, every other case pass ---"
     if ! build "$BUILD_DIR/red_$arm" -fsanitize=address "-DFROZEN_SABOTAGE_$arm"; then
         echo "GATE FAILURE: the comparison arm $arm did not compile (a build error is not evidence)."
@@ -219,7 +230,7 @@ if grep -q "BRWalletOpenWithAccounts" "$CORE_DIR/BRWalletOpen.h"; then
     out="$("$BUILD_DIR/zero_red" "$GOLDEN" 2>&1)"; rc=$?
     if <<<"$out" grep -Eq "$SAN_RE"; then echo "  [zero OFF_INSTALLS_CHAINS] GATE FAILURE: sanitizer report (rc=$rc)"; FAIL=1; fi
     if [ $rc -eq 0 ]; then echo "  [zero OFF_INSTALLS_CHAINS] GATE FAILURE: the comparison arm exited 0; it proves nothing"; FAIL=1; fi
-    RED="$(red_cases_for EXTRA_CHAIN)"   # the same cases as a chain grown after open: more addresses, more elements
+    RED="$(red_cases_for OFF_INSTALLS)"
     nred=0; nguard=0
     for c in "${ALL_CASES[@]}"; do
         if <<<"$RED" grep -qx "$c"; then
