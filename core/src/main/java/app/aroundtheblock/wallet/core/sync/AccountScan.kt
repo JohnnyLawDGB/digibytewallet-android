@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.sync
 
 import android.content.Context
 import app.aroundtheblock.wallet.core.SpendPreflight
+import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
@@ -32,7 +33,13 @@ object AccountScan {
         /** False when `watched_accounts` is there and cannot be read: never taken for "none". */
         val settingReadable: Boolean get() = watched !is WatchedAccounts.Read.Unreadable
 
-        val sendAllowed: Boolean get() = AccountScanPolicy.sendAllowed(owed, settingReadable)
+        val allCovered: Boolean get() = covered.containsAll(watchedKnown)
+
+        /** [loadedBits]: the `BR_WALLET_ACCOUNT_*` bits the wallet in memory was opened with; asked only when something is watched. */
+        fun sendAllowed(loadedBits: () -> Int): Boolean = AccountScanPolicy.sendAllowed(
+            owed, settingReadable, allCovered,
+            treesLoaded = watchedKnown.isEmpty() || WatchedAccount.bits(watchedKnown).let { (loadedBits() and it) == it },
+        )
 
         val rescanCover: AccountScanPolicy.RescanCover
             get() = AccountScanPolicy.rescanCover(hasStoredSyncState, watchedKnown, covered, scanFloor)
@@ -75,12 +82,19 @@ object AccountScan {
     /**
      * Whether a spend-class action (DGB, DigiDollar and DigiAsset sends, the sweep, recovery moves) may
      * start for this wallet on this network: [AccountScanPolicy.sendAllowed]. Refused while a scan is
-     * owed, while the setting is there and cannot be read, and when the state cannot be read at all. Asked before the credential prompt (the app's `SpendAuth.authorizeSpend`) and before
-     * anything is built from the wallet's coins ([SpendPreflight.completed]).
+     * owed, while the setting is there and cannot be read, while a watched account is not recorded as
+     * scanned, while the wallet in memory was opened without one of the account trees the setting names,
+     * and when any of that cannot be read. Asked before the credential prompt (the app's
+     * `SpendAuth.authorizeSpend`) and before anything is built from the wallet's coins
+     * ([SpendPreflight.completed]).
      */
-    fun sendAllowed(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean = try {
-        state(context, scope).sendAllowed
-    } catch (e: Exception) {
+    fun sendAllowed(
+        context: Context,
+        scope: WalletScope = ActiveWallet.scope(context),
+        loadedBits: () -> Int = { NativeBridge.walletAccounts() },
+    ): Boolean = try {
+        state(context, scope).sendAllowed(loadedBits)
+    } catch (e: Throwable) {   // a native library that cannot answer is an Error, and a refusal too
         runCatching { android.util.Log.w(TAG, "account scan state could not be read; no send starts", e) }
         false
     }
@@ -89,53 +103,87 @@ object AccountScan {
      * Put [sendAllowed] for the process's active wallet in front of every spend built from the wallet's
      * coins ([SpendPreflight]). Called once at process start, before anything can send.
      */
-    fun installSendGate(context: Context) {
+    fun installSendGate(context: Context, loadedBits: () -> Int = { NativeBridge.walletAccounts() }) {
         val app = context.applicationContext ?: context
-        SpendPreflight.installSendGate { sendAllowed(app) }
+        SpendPreflight.installSendGate { sendAllowed(app, loadedBits = loadedBits) }
     }
 
     /**
      * Called by a rebuild BEFORE it clears anything: the accounts (stored names) the scan it starts
-     * covers. [lowerFloorTo] carries the rebuild's floor down to the given height and answers whether
-     * that landed; when a floor is stored for the accounts and it does not land, nothing is covered.
+     * covers, or null when the rebuild must not start. [lowerFloorTo] carries the rebuild's floor down
+     * to the given height and answers whether the scan then reaches it.
+     *
+     * A missing floor is reached only from genesis. The clears would remove the evidence that a scan is
+     * owed (the stored state), so [AccountScanPolicy.GENESIS_FLOOR] is stored first; when that does not
+     * land the rebuild must not start. A floor that is stored but could not be carried down covers
+     * nothing: it stays stored, and a later start scans from it.
      */
-    fun coveredByRebuild(context: Context, scope: WalletScope, lowerFloorTo: (Long) -> Boolean): Set<String> {
+    fun coveredByRebuild(context: Context, scope: WalletScope, lowerFloorTo: (Long) -> Boolean): Set<String>? {
         val scan = state(context, scope)
         val names = WatchedAccount.storedNames(scan.watchedKnown)
         return when (scan.rescanCover) {
-            AccountScanPolicy.RescanCover.NOTHING_WATCHED, AccountScanPolicy.RescanCover.NOT_COVERED -> emptySet()
-            AccountScanPolicy.RescanCover.ALREADY_COVERED, AccountScanPolicy.RescanCover.FROM_BIRTH -> names
+            AccountScanPolicy.RescanCover.NOTHING_WATCHED -> emptySet()
+            AccountScanPolicy.RescanCover.ALREADY_COVERED -> names
             AccountScanPolicy.RescanCover.NEEDS_FLOOR -> if (lowerFloorTo(scan.scanFloor)) names else emptySet()
+            AccountScanPolicy.RescanCover.FROM_BIRTH, AccountScanPolicy.RescanCover.NOT_COVERED -> when {
+                !HistoryRebuildOnUpgrade.setAccountsScanFloor(context, AccountScanPolicy.GENESIS_FLOOR, scope) -> null
+                lowerFloorTo(AccountScanPolicy.GENESIS_FLOOR) -> names
+                else -> emptySet()
+            }
         }
     }
 
     /**
-     * A sync is starting. When it is this network's first, from the wallet's birth with nothing stored
-     * ([wasSynced] false, no saved tip), the scan it starts matches every tree the wallet opened with:
-     * record them covered, carrying a stored account floor into the scan floor first. Call it before
-     * the sync start reads the pending floor. Returns what was covered. Never throws.
+     * A sync is starting. When it is this network's first with nothing stored, carry a stored account
+     * floor into the pending floor, so the sync start's own floor step can apply it. Call it before that
+     * step. Returns whether a floor was carried. Never throws.
+     */
+    fun carryFloorAtFirstSync(
+        context: Context,
+        wasSynced: Boolean,
+        savedTip: Long,
+        scope: WalletScope = ActiveWallet.scope(context),
+        lowerFloorTo: (Long) -> Boolean = { HistoryRebuildOnUpgrade.lowerFloorReaching(context, it, scope) },
+    ): Boolean = try {
+        val scan = if (wasSynced || savedTip > 0L) null else state(context, scope)
+        scan != null && scan.rescanCover == AccountScanPolicy.RescanCover.NEEDS_FLOOR &&
+            !scan.hasStoredSyncState && lowerFloorTo(scan.scanFloor)
+    } catch (e: Throwable) {
+        runCatching { android.util.Log.w(TAG, "first sync: the account floor was not carried", e) }
+        false
+    }
+
+    /**
+     * Record the account trees a network's first sync covers. Call it once the sync start has settled
+     * where the scan begins ([scanStart], and [walletBirth] the loaded wallet's header anchor). An
+     * account is covered only when all of this holds; otherwise nothing is written for it, sends stay
+     * refused, and the next start scans from the stored floor:
+     *  - nothing is stored for this network ([wasSynced] false, no saved tip, no store);
+     *  - the wallet in memory was opened with its tree ([loadedBits]). The setting alone proves nothing:
+     *    it can be added while a wallet with three trees is loaded;
+     *  - the scan really begins at or below its floor ([AccountScanPolicy.firstSyncReaches]).
+     * Returns what was covered. Never throws.
      */
     fun coverAtFirstSync(
         context: Context,
         wasSynced: Boolean,
         savedTip: Long,
+        scanStart: Long,
+        walletBirth: Long,
         scope: WalletScope = ActiveWallet.scope(context),
-        lowerFloorTo: (Long) -> Boolean = { HistoryRebuildOnUpgrade.lowerFloorTo(context, it, scope) },
+        loadedBits: () -> Int = { NativeBridge.walletAccounts() },
     ): Set<String> = try {
-        if (wasSynced || savedTip > 0L) {
+        val scan = if (wasSynced || savedTip > 0L) null else state(context, scope)
+        val firstSync = scan != null && !scan.hasStoredSyncState && !scan.allCovered &&
+            AccountScanPolicy.firstSyncReaches(scanStart, walletBirth, scan.scanFloor)
+        if (scan == null || !firstSync) {
             emptySet()
         } else {
-            val scan = state(context, scope)
-            val names = WatchedAccount.storedNames(scan.watchedKnown)
-            val covers = when (scan.rescanCover) {
-                AccountScanPolicy.RescanCover.FROM_BIRTH -> true
-                // Stored state can only be a store the sync has not read yet; the floor still has to land.
-                AccountScanPolicy.RescanCover.NEEDS_FLOOR -> !scan.hasStoredSyncState && lowerFloorTo(scan.scanFloor)
-                else -> false
-            }
-            if (covers && HistoryRebuildOnUpgrade.coverAccounts(context, names, scope)) names else emptySet()
+            val bits = loadedBits()
+            val names = WatchedAccount.storedNames(scan.watchedKnown.filterTo(LinkedHashSet()) { (bits and it.bit) != 0 })
+            if (names.isNotEmpty() && HistoryRebuildOnUpgrade.coverAccounts(context, names, scope)) names else emptySet()
         }
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         runCatching { android.util.Log.w(TAG, "first sync: the account scan record was not written", e) }
         emptySet()
     }

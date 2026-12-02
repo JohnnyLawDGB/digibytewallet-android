@@ -85,12 +85,14 @@ object WatchedAccounts {
      * then holds them (also when it already did, with nothing written). False, and this process put
      * back to what the store held, when the write did not land.
      *
+     * Internal: `WalletManager.addWatchedAccounts` is the way in, because the scan floor must be stored first.
+     *
      * Refused, with nothing written:
      *  - for a record that does not say it was made by a restore (a created wallet can never have the
      *    setting, and a record from before the origin field does not say);
      *  - for a value that is there and cannot be read ([Read.Unreadable]): it is not overwritten.
      */
-    fun add(prefs: SharedPreferences, accounts: Set<WatchedAccount>): Boolean {
+    internal fun add(prefs: SharedPreferences, accounts: Set<WatchedAccount>): Boolean {
         if (accounts.isEmpty()) return true
         if (prefs.getString(ORIGIN_KEY, null) != ORIGIN_RESTORED) return false
         val current = (read(prefs) as? Read.Known)?.accounts ?: return false

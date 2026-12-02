@@ -158,7 +158,7 @@ class SeedRecordWatchedAccountsTest {
 
         assertEquals(listOf("restore:0"), h.opens)
         assertEquals(WatchedAccounts.Read.Unreadable, wm.watchedAccounts())
-        assertFalse("an unreadable value was overwritten", wm.addWatchedAccounts(both))
+        assertFalse("an unreadable value was overwritten", wm.addWatchedAccounts(both, 20_000_000L))
         assertEquals(unreadable, onDisk.durable[WatchedAccounts.KEY])
     }
 
@@ -185,13 +185,13 @@ class SeedRecordWatchedAccountsTest {
         assertEquals(listOf("restore:0"), h.opens)
         assertFalse("history stored with three trees is still recorded as scanned with the accounts",
             h.prefs.prefsFor("dgb_history_rebuild").durable.containsKey("accounts_covered"))
-        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope))
+        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope) { 3 })
 
         // The sync runs and stores state; then the value reads again.
         h.prefs.prefsFor("dgb_sync_data").edit().putBoolean("has_synced", true).commit()
         onDisk.seed(WatchedAccounts.KEY, mutableSetOf("coinomi_bip44", "coinomi_bip49"))
         assertTrue(app.aroundtheblock.wallet.core.sync.AccountScan.owed(ctx, scope))
-        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope))
+        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope) { 3 })
     }
 
     @Test fun `when that drop does not land the wallet is not opened, and no send starts`() {
@@ -214,9 +214,28 @@ class SeedRecordWatchedAccountsTest {
         assertEquals(bothNames, disk.prefsFor("dgb_history_rebuild").durable["accounts_covered"])
         val ctx = keyTestContext(disk, h.root, reopened(onDisk))
         val scope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)
-        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope))
+        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope) { 3 })
         assertFalse("sync state was stored by a wallet that was never opened",
             app.aroundtheblock.wallet.core.sync.AccountScan.hasStoredSyncState(ctx, scope))
+    }
+
+    @Test fun `a changed seed drops the other wallet's coverage before the open, and is not opened when that fails`() {
+        for (refuse in listOf(true, false)) {
+            val h = Harness()
+            assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, passphrase, both))
+            val onDisk = reopened(h.seedStore.inner)
+            onDisk.seed("seed_fingerprint_v2", "another wallet's")
+            onDisk.seed("seed_fingerprint", "another wallet's")
+            h.opens.clear()
+            if (refuse) h.prefs.refuseWritesTo("dgb_history_rebuild")
+            var native = false
+
+            assertEquals(!refuse, h.walletManager(onDisk).restoreFromDisk { native = true })
+
+            assertEquals("a refusal must not arm the crash bracket", !refuse, native)
+            assertEquals(if (refuse) emptyList() else listOf("restore:3"), h.opens)
+            assertEquals(refuse, h.prefs.prefsFor("dgb_history_rebuild").durable.containsKey("accounts_covered"))
+        }
     }
 
     // ── rewrites of the same wallet's record keep the key ─────────────────
@@ -305,7 +324,7 @@ class SeedRecordWatchedAccountsTest {
         val wm = h.walletManager()
         assertTrue(wm.createWallet(phrase))
 
-        assertFalse(wm.addWatchedAccounts(both))
+        assertFalse(wm.addWatchedAccounts(both, 20_000_000L))
 
         assertFalse(h.durable.containsKey(WatchedAccounts.KEY))
         assertEquals(WatchedAccounts.Read.Known(emptySet()), wm.watchedAccounts())
@@ -317,7 +336,7 @@ class SeedRecordWatchedAccountsTest {
         assertTrue(wm.createWallet(phrase))
         val before412 = reopened(h.seedStore.inner).also { it.edit().remove("wallet_origin").commit() }
 
-        assertFalse(h.walletManager(before412).addWatchedAccounts(both))
+        assertFalse(h.walletManager(before412).addWatchedAccounts(both, 20_000_000L))
         assertFalse(before412.durable.containsKey(WatchedAccounts.KEY))
     }
 
@@ -327,8 +346,8 @@ class SeedRecordWatchedAccountsTest {
         assertTrue(wm.recoverWallet(phrase, 1_600_000_000L, null))
         val before = h.seedStore.inner.durable.filterKeys { it != WatchedAccounts.KEY }
 
-        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44)))
-        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49)))
+        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 20_000_000L))
+        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), 20_000_000L))
 
         assertEquals(bothNames, h.durable[WatchedAccounts.KEY])
         assertEquals("adding the setting changed another field of the record", before, h.durable.filterKeys { it != WatchedAccounts.KEY })

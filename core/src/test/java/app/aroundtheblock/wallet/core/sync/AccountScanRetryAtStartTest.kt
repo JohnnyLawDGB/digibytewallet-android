@@ -57,7 +57,7 @@ class AccountScanRetryAtStartTest {
         assertFalse("the wallet still reads as synced", f.sync.contains("has_synced"))
         assertEquals(setOf("coinomi_bip44", "coinomi_bip49"), f.covered())
         assertFalse(AccountScan.owed(f.ctx, f.scope))
-        assertTrue(AccountScan.sendAllowed(f.ctx, f.scope))
+        assertTrue(AccountScan.sendAllowed(f.ctx, f.scope) { 3 })
         val state = HistoryRebuildOnUpgrade.readState(f.ctx, f.scope)
         assertTrue(state.done); assertFalse(state.inProgress)
         assertTrue("the scan floor was not carried down to the stored floor: ${state.floorHint}", state.floorHint in 1L..floor)
@@ -84,7 +84,7 @@ class AccountScanRetryAtStartTest {
     @Test fun `the runner retries before it asks whether its own one-time rebuild is done`() {
         val evaluate = File("src/main/java/app/aroundtheblock/wallet/core/sync/HistoryRebuildOnUpgrade.kt").readText()
             .substringAfter("private fun evaluate(").substringBefore("private fun accountsForThisRun(")
-        val retry = evaluate.indexOf("accountsForThisRun(context, scope, checkpointTimeAtOrBelow)")
+        val retry = evaluate.indexOf("accountsForThisRun(context, nowMs, scope, checkpointTimeAtOrBelow)")
         val done = evaluate.indexOf("if (state.done) return")
         assertTrue("scanner is blind", retry >= 0 && done >= 0)
         assertTrue("a wallet whose one-time rebuild is done would never be retried", retry < done)
@@ -102,7 +102,7 @@ class AccountScanRetryAtStartTest {
         assertEquals(emptySet<String>(), f.covered())
         assertEquals(0L, HistoryRebuildOnUpgrade.floorHint(f.ctx, f.scope))
         assertTrue(AccountScan.owed(f.ctx, f.scope))
-        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope))
+        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope) { 3 })
     }
 
     @Test fun `a second start after a successful run does nothing`() {
@@ -177,7 +177,74 @@ class AccountScanRetryAtStartTest {
         assertTrue(ctx.getSharedPreferences("dgb_sync_data", 0).getBoolean("has_synced", false))
         assertEquals(emptySet<String>(), HistoryRebuildOnUpgrade.accountsCovered(ctx, scope))
         assertTrue(AccountScan.owed(ctx, scope))
-        assertFalse(AccountScan.sendAllowed(ctx, scope))
+        assertFalse(AccountScan.sendAllowed(ctx, scope) { 3 })
         assertEquals(OutcomeKind.NOT_NEEDED, outcome.kind)
+    }
+
+    @Test fun `when arming is refused after the floor landed, the rerun and the floor are put back`() {
+        val ctx = mockk<Context>(relaxed = true)
+        val stores = HashMap<String, android.content.SharedPreferences>()
+        every { ctx.getSharedPreferences(any(), any()) } answers { stores.getOrPut(firstArg<String>()) { FakeSharedPreferences() } }
+        every { ctx.applicationContext } returns ctx
+        every { ctx.filesDir } returns tmp.newFolder()
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)
+        stores["dgb_wallet_seed"] = FakeSharedPreferences().apply {
+            edit().putString("wallet_origin", "restored").putStringSet("watched_accounts", mutableSetOf("coinomi_bip44")).commit()
+        }
+        stores["dgb_sync_data"] = FakeSharedPreferences().apply {
+            edit().putBoolean("has_synced", true).putString("saved_transactions", "01000000" + "02000000" + "406f4001" + "80e0b862" + "abcd").commit()
+        }
+        val inner = FakeSharedPreferences().apply { edit().putBoolean("done", true).putLong("accounts_scan_floor", floor).commit() }
+        val log = mutableListOf<String>()
+        // Only the arming commit is refused; its values stay in memory, as the platform's do.
+        stores["dgb_history_rebuild"] = object : android.content.SharedPreferences by inner {
+            override fun edit(): android.content.SharedPreferences.Editor {
+                val e = inner.edit()
+                var arms = false
+                return object : android.content.SharedPreferences.Editor by e {
+                    override fun putBoolean(key: String, value: Boolean) = apply { if (key == "in_progress" && value) arms = true; e.putBoolean(key, value) }
+                    override fun putLong(key: String, value: Long) = apply { e.putLong(key, value) }
+                    override fun putStringSet(key: String, values: MutableSet<String>?) = apply { e.putStringSet(key, values) }
+                    override fun remove(key: String) = apply { e.remove(key) }
+                    override fun commit(): Boolean { e.commit(); log += if (arms) "arm refused" else "landed"; return !arms }
+                }
+            }
+        }
+
+        val outcome = HistoryRebuildOnUpgrade.runAtProcessStart(ctx, 1L, scope, checkpointTime)
+
+        assertEquals("the case did not go floor, arm, disarm", listOf("landed", "arm refused", "landed"), log)
+        assertEquals("a rebuild ran on an arming the file never took", OutcomeKind.NOT_NEEDED, outcome.kind)
+        val state = HistoryRebuildOnUpgrade.readState(ctx, scope)
+        assertTrue(state.done); assertFalse(state.inProgress)
+        assertEquals(0L, state.floorHint); assertEquals(0L, state.floorTime); assertFalse(state.floorPending)
+        assertTrue(stores.getValue("dgb_sync_data").getBoolean("has_synced", false))
+        assertFalse(AccountScan.sendAllowed(ctx, scope) { 3 })
+    }
+
+    @Test fun `a send that is not settled defers the retry, up to the cap`() {
+        val f = owed().pendingSend()
+        val cap = HistoryRebuildOnUpgrade.DEFER_CAP_MS
+        for (now in listOf(1_000L, 1_000L + cap - 1)) {
+            HistoryRebuildOnUpgrade.resetProcessStateForTest()
+            assertEquals(OutcomeKind.DEFERRED, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, now, f.scope, checkpointTime).kind)
+            assertTrue("the saved copy of the send is gone", f.sync.contains("saved_transactions") || SavedTransactionsStore.exists(f.ctx, f.scope))
+            assertFalse(HistoryRebuildOnUpgrade.isInProgress(f.ctx, f.scope))
+            assertEquals(emptySet<String>(), f.covered())
+            assertFalse(f.sendAllowed())
+        }
+        HistoryRebuildOnUpgrade.resetProcessStateForTest()
+        assertEquals(OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1_000L + cap, f.scope, checkpointTime).kind)
+        assertTrue(f.sendAllowed())
+        assertEquals("the next deferral would start with an expired cap", 0L, HistoryRebuildOnUpgrade.readState(f.ctx, f.scope).deferredSinceMs)
+    }
+
+    @Test fun `a one-time rebuild due over an owed scan with no floor goes from genesis, and clears nothing it cannot floor`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44").also { it.writeCache() }
+        f.rebuild.edit().putBoolean("done", false).commit()
+        assertEquals(OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, f.scope, checkpointTime).kind)
+        assertEquals(1L, HistoryRebuildOnUpgrade.floorHint(f.ctx, f.scope))
+        assertEquals(checkpointTime(1L), HistoryRebuildOnUpgrade.floorTime(f.ctx, f.scope))
+        assertEquals(setOf("coinomi_bip44"), f.covered())
     }
 }

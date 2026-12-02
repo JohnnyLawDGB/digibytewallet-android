@@ -8,6 +8,7 @@ import app.aroundtheblock.wallet.core.RecordingSpendNative
 import app.aroundtheblock.wallet.core.SpendPreflight
 import app.aroundtheblock.wallet.core.TransactionBuilder
 import app.aroundtheblock.wallet.core.TxResult
+import app.aroundtheblock.wallet.core.WalletManager.AccountsRebuild
 import app.aroundtheblock.wallet.core.send.DigiDollarSendState
 import app.aroundtheblock.wallet.core.send.FeeRequest
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
@@ -86,14 +87,14 @@ class AccountScanSendRefusalTest {
     @Test fun `the setting written and no rebuild is owed, and a send is not allowed`() {
         val f = owedWallet()
         assertTrue(AccountScan.owed(f.ctx, f.scope))
-        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope))
+        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope) { 3 })
         assertTrue("precondition: the wallet still reads as synced, which is why the screens would let it send",
             f.sync.getBoolean("has_synced", false))
     }
 
     @Test fun `a DGB send is refused at review - nothing is built and the pass does not run`() = runTest {
         val f = owedWallet()
-        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { 3 } }
 
         val r = builder().prepareTransaction(ADDR, 150_000_000L, FeeRequest.Default)
 
@@ -104,7 +105,7 @@ class AccountScanSendRefusalTest {
 
     @Test fun `a DGB send reviewed before the scan became owed is not signed after`() = runTest {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
-        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { 3 } }
         val ready = builder().prepareTransaction(ADDR, 150_000_000L, FeeRequest.Default)
         assertTrue("precondition: with no account tree the review prepares a send: $ready", ready is PrepareResult.Ready)
         native.events.clear(); passRuns = 0
@@ -119,7 +120,7 @@ class AccountScanSendRefusalTest {
 
     @Test fun `a DigiDollar send is refused at review and after the prompt`() = runTest {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
-        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { 3 } }
         val ready = builder().prepareDigiDollar(TD, 500L)
         assertTrue("precondition: $ready", ready is DigiDollarPrepareResult.Ready)
         native.events.clear(); passRuns = 0
@@ -136,7 +137,7 @@ class AccountScanSendRefusalTest {
 
     @Test fun `an asset send's plan is refused in the same function, before its pass`() = runTest {
         val f = owedWallet()
-        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { 3 } }
         var assetPassRan = false
 
         // AssetManager.planAssetTransfer: `if (!SpendPreflight.completed(pass)) return notPlanned(...)`,
@@ -154,12 +155,12 @@ class AccountScanSendRefusalTest {
         // And a state that cannot be read is a refusal, not a pass.
         val broken = mockk<android.content.Context>()
         every { broken.getSharedPreferences(any(), any()) } throws IllegalStateException("no storage")
-        assertFalse(AccountScan.sendAllowed(broken, WalletScope.legacy(false)))
+        assertFalse(AccountScan.sendAllowed(broken, WalletScope.legacy(false)) { 3 })
     }
 
     @Test fun `the gate installed at process start asks for the active wallet`() = runTest {
         val f = owedWallet()
-        AccountScan.installSendGate(f.ctx)
+        AccountScan.installSendGate(f.ctx) { 3 }
         assertTrue(SpendPreflight.isSendGateInstalled)
         var ran = false
         assertFalse("the process's own gate let a send through while the scan is owed", SpendPreflight.completed { ran = true })
@@ -169,17 +170,17 @@ class AccountScanSendRefusalTest {
     @Test fun `another wallet's owed scan refuses nothing here, and this one's refuses on its own stores`() = runTest {
         val other = WalletScope("0123456789abcdef", false)
         val f = AccountScanFixture(tmp.newFolder(), other).restoredAndSynced().watch("coinomi_bip44").scanFloor(20_000_000L)
-        assertFalse(AccountScan.sendAllowed(f.ctx, other))
-        assertTrue("the legacy wallet on the same device is not owed anything", AccountScan.sendAllowed(f.ctx, WalletScope.legacy(false)))
-        assertTrue("its testnet history is another network's", AccountScan.sendAllowed(f.ctx, WalletScope("0123456789abcdef", true)))
+        assertFalse(AccountScan.sendAllowed(f.ctx, other) { 3 })
+        assertTrue("the legacy wallet on the same device is not owed anything", AccountScan.sendAllowed(f.ctx, WalletScope.legacy(false)) { 3 })
+        assertFalse("its testnet history was never scanned with the account", AccountScan.sendAllowed(f.ctx, WalletScope("0123456789abcdef", true)) { 3 })
     }
 
     @Test fun `after the rebuild returns true the scan is no longer owed and the wallet no longer reads as synced`() = runTest {
         val f = owedWallet()
-        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { 3 } }
         assertFalse(SpendPreflight.completed { })
 
-        assertTrue(f.walletManager().rebuildForAccounts(20_000_000L))
+        assertEquals(AccountsRebuild.STARTED, f.walletManager().rebuildForAccounts(20_000_000L))
 
         assertEquals(setOf("coinomi_bip44", "coinomi_bip49"), f.covered())
         assertFalse(AccountScan.owed(f.ctx, f.scope))
@@ -190,9 +191,9 @@ class AccountScanSendRefusalTest {
 
     @Test fun `a rebuild that returns false leaves the scan owed and the send refused`() = runTest {
         val f = owedWallet()
-        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+        SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { 3 } }
 
-        assertFalse(f.walletManager(stopSync = { error("the session did not stop") }).rebuildForAccounts(20_000_000L))
+        assertEquals(AccountsRebuild.NOT_STARTED, f.walletManager(stopSync = { error("the session did not stop") }).rebuildForAccounts(20_000_000L))
 
         assertTrue(AccountScan.owed(f.ctx, f.scope))
         assertEquals(emptySet<String>(), f.covered())
@@ -212,8 +213,8 @@ class AccountScanSendRefusalTest {
             assertFalse("precondition: with no account it can name, nothing reads as owed", state.owed)
             assertFalse(state.settingReadable)
 
-            assertFalse("a send is allowed while the wallet does not know whether trees are on", AccountScan.sendAllowed(f.ctx, f.scope))
-            SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+            assertFalse("a send is allowed while the wallet does not know whether trees are on", AccountScan.sendAllowed(f.ctx, f.scope) { 3 })
+            SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { 3 } }
             assertEquals(PrepareResult.Error(SpendPreflight.NOT_SENT), builder().prepareTransaction(ADDR, 150_000_000L, FeeRequest.Default))
             assertEquals(emptyList<String>(), spendSteps())
             assertEquals(0, passRuns)
@@ -273,10 +274,10 @@ class AccountScanSendRefusalTest {
     @Test fun `the gate is the policy's answer over the active wallet's stores`() {
         val scan = code("sync/AccountScan.kt")
         val allowed = scan.substringAfter("fun sendAllowed(").substringBefore("fun installSendGate(")
-        assertTrue(allowed.contains("state(context, scope).sendAllowed"))
-        assertTrue(scan.contains("val sendAllowed: Boolean get() = AccountScanPolicy.sendAllowed(owed, settingReadable)"))
+        assertTrue(allowed.contains("state(context, scope).sendAllowed(loadedBits)"))
+        assertTrue(scan.contains("owed, settingReadable, allCovered,"))
         val install = scan.substringAfter("fun installSendGate(").substringBefore("fun coveredByRebuild(")
-        assertTrue(install.contains("SpendPreflight.installSendGate { sendAllowed(app) }"))
+        assertTrue(install.contains("SpendPreflight.installSendGate { sendAllowed(app, loadedBits = loadedBits) }"))
         assertTrue("a store is named without the wallet's scope", !scan.contains("getSharedPreferences(\"dgb_"))
     }
 

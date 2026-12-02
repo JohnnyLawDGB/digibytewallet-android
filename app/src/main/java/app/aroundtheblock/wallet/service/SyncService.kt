@@ -2417,11 +2417,10 @@ class SyncService : Service() {
             // BRPeerManagerEnableAutoCompactFilterFetch will snap the value
             // up further if the in-memory window can't resolve it.
             val savedTip = NativeBridge.getSavedBlocksTip()
-            // NATIVE-FOREIGN-FAMILIES: a network's first sync, from the wallet's birth with nothing
-            // stored, matches every tree the wallet opened with; record its account trees as covered
-            // (carrying a stored account floor into the pending floor first, which the step below
-            // then applies). Nothing is written for a wallet with no account tree.
-            app.aroundtheblock.wallet.core.sync.AccountScan.coverAtFirstSync(
+            // NATIVE-FOREIGN-FAMILIES: at a network's first sync, carry a stored account floor into the
+            // pending floor, which the step below then applies. What the scan covers is recorded once
+            // its start is settled (coverAtFirstSync below). Nothing for a wallet with no account tree.
+            app.aroundtheblock.wallet.core.sync.AccountScan.carryFloorAtFirstSync(
                 this@SyncService, wasSynced = hasReachedSynced, savedTip = savedTip, scope = walletScope,
             )
             // A one-time history rebuild after an update may have left a floor: the oldest
@@ -2437,11 +2436,8 @@ class SyncService : Service() {
                     val anchor = if (loaded) NativeBridge.getWalletBirthCheckpointHeight() else 0L
                     val persisted = if (settings.contains(birthKey)) settings.getLong(birthKey, 0L) else null
                     val step = floorHintStep(loaded, anchor, persisted, floorHint, floorPending)
-                    when {
-                        step.setBirth != null -> settings.edit().putLong(birthKey, step.setBirth).commit()
-                        step.removeBirth -> settings.edit().remove(birthKey).commit()
-                    }
-                    if (step.clearHint) HistoryRebuildOnUpgrade.clearFloorHint(this@SyncService)
+                    val landed = applyFloorHintStep(settings, birthKey, step)
+                    if (step.clearHint && landed) HistoryRebuildOnUpgrade.clearFloorHint(this@SyncService)
                     if (step.anchorAboveHint) {
                         android.util.Log.w(
                             HistoryRebuildOnUpgrade.TAG,
@@ -2470,6 +2466,12 @@ class SyncService : Service() {
                 persistedBirth = if (settings.contains(birthKey)) {
                     settings.getLong(birthKey, 0L)
                 } else null,
+            )
+            // NATIVE-FOREIGN-FAMILIES: a first sync covers the account trees the wallet in memory was
+            // opened with, when its scan really begins at or below their floor.
+            app.aroundtheblock.wallet.core.sync.AccountScan.coverAtFirstSync(
+                this@SyncService, wasSynced = hasReachedSynced, savedTip = savedTip, scanStart = birthHeight,
+                walletBirth = NativeBridge.getWalletBirthCheckpointHeight(), scope = walletScope,
             )
 
             // Auto-fetch is armed UNCONDITIONALLY, at every depth. The old

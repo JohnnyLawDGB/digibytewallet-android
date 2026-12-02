@@ -139,14 +139,19 @@ class AccountScanSpendEntryTest {
         assertFalse("a failed install must not be swallowed: the gate would be silently absent", line.contains("runCatching"))
     }
 
-    @Test fun `the sync start records a first sync from birth before it reads the pending floor`() {
+    @Test fun `the sync start carries the account floor before its floor step, and covers once the scan start is settled`() {
         val service = gate("service/SyncService.kt").code
-        val cover = service.indexOf("AccountScan.coverAtFirstSync(")
+        val carry = service.indexOf("AccountScan.carryFloorAtFirstSync(")
         val floor = service.indexOf("HistoryRebuildOnUpgrade.floorHint(this@SyncService)")
-        val tip = service.indexOf("val savedTip = NativeBridge.getSavedBlocksTip()")
-        assertTrue("scanner is blind", cover >= 0 && floor >= 0 && tip >= 0)
-        assertTrue("the account floor is carried after the pending floor was already read", tip < cover && cover < floor)
-        val call = service.substring(cover, service.indexOf(")", cover))
-        assertTrue(call.contains("wasSynced = hasReachedSynced") && call.contains("savedTip = savedTip") && call.contains("scope = walletScope"))
+        val birth = service.indexOf("val birthHeight = compactFilterBirthHeight(")
+        val cover = service.indexOf("AccountScan.coverAtFirstSync(")
+        val arm = service.indexOf("NativeBridge.enableAutoCompactFilterFetch(birthHeight)")
+        assertTrue("scanner is blind", listOf(carry, floor, birth, cover, arm).all { it >= 0 })
+        assertEquals(listOf(carry, floor, birth, cover, arm), listOf(carry, floor, birth, cover, arm).sorted())
+        for (at in listOf(carry, cover)) {
+            val call = service.substring(at, service.indexOf("scope = walletScope", at))
+            assertTrue(call.contains("wasSynced = hasReachedSynced") && call.contains("savedTip = savedTip"))
+        }
+        assertTrue(service.substring(cover, arm).contains("scanStart = birthHeight"))
     }
 }

@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.sync
 
 import android.content.Context
+import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import io.mockk.every
@@ -30,6 +31,12 @@ internal class AccountScanFixture(filesDir: File, val scope: WalletScope = Walle
 
     fun scanFloor(height: Long) = apply { rebuild.edit().putLong("accounts_scan_floor", height).commit() }
 
+    /** A recorded send of the wallet's own that is not settled, as the send path leaves it. */
+    fun pendingSend() = apply { OutgoingTxStore(ctx, scope).record("aa".repeat(32), 1L, 1L, "dgb1qto") }
+
+    /** [AccountScan.sendAllowed] with a wallet in memory that was opened with [loaded]. */
+    fun sendAllowed(loaded: Int = 3): Boolean = AccountScan.sendAllowed(ctx, scope) { loaded }
+
     fun covered(): Set<String> = HistoryRebuildOnUpgrade.accountsCovered(ctx, scope)
 
     /** One confirmed record at height 21,000,000, framing only: a cache the wallet could load. */
@@ -37,7 +44,12 @@ internal class AccountScanFixture(filesDir: File, val scope: WalletScope = Walle
         sync.edit().putString("saved_transactions", "01000000" + "02000000" + "406f4001" + "80e0b862" + "abcd").commit()
     }
 
-    fun walletManager(stopSync: () -> Unit = { }) = WalletManager(
+    /** [checkpointTime]: the compiled table's lookup. [nowMs]: the clock. */
+    fun walletManager(
+        stopSync: () -> Unit = { },
+        checkpointTime: (Long) -> Long = { 1_400_000_000L + it },
+        nowMs: Long = 1L,
+    ) = WalletManager(
         context = ctx,
         keyStoreManager = mockk(relaxed = true),
         utxoManager = mockk(relaxed = true),
@@ -45,5 +57,7 @@ internal class AccountScanFixture(filesDir: File, val scope: WalletScope = Walle
         quiesceNative = { },
         stopSyncForRebuild = stopSync,
         scope = scope,
+        checkpointTimeNative = checkpointTime,
+        nowMs = { nowMs },
     )
 }

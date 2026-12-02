@@ -121,6 +121,20 @@ class HistoryRebuildWiringTest {
         assertTrue(start <= 19_500_000L)
     }
 
+    @Test fun aFloorWriteThatDidNotLandIsNotLanded_soTheHintIsKept() {
+        for (lands in listOf(true, false)) {
+            val editor = io.mockk.mockk<android.content.SharedPreferences.Editor>()
+            io.mockk.every { editor.putLong(any(), any()) } returns editor
+            io.mockk.every { editor.remove(any()) } returns editor
+            io.mockk.every { editor.commit() } returns lands
+            val settings = io.mockk.mockk<android.content.SharedPreferences>()
+            io.mockk.every { settings.edit() } returns editor
+            assertEquals(lands, applyFloorHintStep(settings, "cf_birth_height", FloorHintStep(setBirth = 5L, clearHint = true)))
+            assertEquals(lands, applyFloorHintStep(settings, "cf_birth_height", FloorHintStep(removeBirth = true, clearHint = true)))
+            assertTrue("nothing to write", applyFloorHintStep(settings, "cf_birth_height", FloorHintStep(clearHint = true)))
+        }
+    }
+
     // ── call sites ───────────────────────────────────────────────────────
 
     private val app: String by lazy { File("src/main/java/app/aroundtheblock/wallet/DigiByteApp.kt").readText() }
@@ -154,7 +168,7 @@ class HistoryRebuildWiringTest {
         assertTrue(between.contains("birthKey"))
         val clear = between.indexOf("HistoryRebuildOnUpgrade.clearFloorHint(")
         assertTrue(clear >= 0)
-        assertTrue("the hint is cleared only when the step says so", between.substring(0, clear).contains("if (step.clearHint)"))
+        assertTrue("the hint is cleared only when the step says so", between.substring(0, clear).contains("if (step.clearHint && landed)"))
     }
 
     private fun startSyncBody(): String {
