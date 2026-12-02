@@ -498,6 +498,26 @@ class WalletManager @Suppress("LongParameterList") constructor(
             seedBytes.fill(0)
             return false
         }
+        // The account trees the record names; none when it names none. A value that is there and cannot
+        // be read opens the three trees every wallet has and is left as it is, never taken for "none"
+        // by a writer ([watchedAccounts] says so to whoever asks). That open is safe only because
+        // nothing can be spent from it (AccountScan.sendAllowed refuses every send while the value
+        // cannot be read) AND because the history it will store is not recorded as scanned with any
+        // account tree: `accounts_covered` is dropped for this network FIRST, and the wallet is not
+        // opened until that write has landed. Otherwise the record would outlive history matched with
+        // three trees, and no scan would be owed once the value reads again.
+        val watched = WatchedAccounts.read(prefs)
+        if (watched is WatchedAccounts.Read.Unreadable) {
+            val dropped = runCatching { HistoryRebuildOnUpgrade.dropAccountsCovered(context, scope) }.getOrDefault(false)
+            if (!dropped) {
+                android.util.Log.w("WalletManager", "the record's account trees could not be read and the scan record could not be dropped; not opened")
+                identitySeed?.fill(0)
+                storedPass?.fill(0)
+                seedBytes.fill(0)
+                return false
+            }
+            android.util.Log.w("WalletManager", "the record's account trees could not be read; opened with the wallet's own three, and no send starts")
+        }
         try {
             // The restore's risky native window starts here, so the app's restore-crash bracket is
             // armed here — never for a restore that refused above: a refusal is not a crash.
@@ -629,16 +649,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
             // After a one-time history rebuild the anchor goes no later than the oldest record
             // the discarded cache held (creationTimeForRestore); otherwise unchanged.
             val restoreTime = creationTimeForRestore(creationTime, HistoryRebuildOnUpgrade.floorTime(context, scope = scope))
-            // The account trees the record names; none when it names none. A value that is there and
-            // cannot be read opens the three trees every wallet has and is left as it is, never taken for
-            // "none" by a writer ([watchedAccounts] says so to whoever asks). Opening with three trees is
-            // then safe because nothing can be spent from it: while the value cannot be read every send
-            // is refused (AccountScan.sendAllowed), and this sync's history is not recorded as covering
-            // any account tree (AccountScan.coverAtFirstSync).
-            val watched = WatchedAccounts.read(prefs)
-            if (watched is WatchedAccounts.Read.Unreadable) {
-                android.util.Log.w("WalletManager", "the record's account trees could not be read; opened with the wallet's own three")
-            }
             val success = restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched))
             if (success) {
                 _walletState.value = WalletState.Unlocked

@@ -162,6 +162,59 @@ class SeedRecordWatchedAccountsTest {
         assertEquals(unreadable, onDisk.durable[WatchedAccounts.KEY])
     }
 
+    // An unreadable value: `accounts_covered` is dropped for this network BEFORE the wallet is opened
+    // with three trees, and the wallet is not opened until that write has landed.
+
+    private fun Harness.unreadableRecordWithCovered(): InMemoryPrefs {
+        assertTrue(walletManager().recoverWallet(phrase, 1_600_000_000L, null, both))
+        assertEquals("precondition: the restore recorded the accounts as covered", bothNames, prefs.prefsFor("dgb_history_rebuild").durable["accounts_covered"])
+        val onDisk = reopened(seedStore.inner)
+        onDisk.seed(WatchedAccounts.KEY, mutableSetOf("coinomi_bip44", "a_later_account"))
+        opens.clear()
+        return onDisk
+    }
+
+    @Test fun `an unreadable value drops what was covered before the open, so a scan is owed once it reads again`() {
+        val h = Harness()
+        val onDisk = h.unreadableRecordWithCovered()
+        val ctx = keyTestContext(h.prefs, h.root, onDisk)
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)
+
+        assertTrue(h.walletManager(onDisk).restoreFromDisk())
+
+        assertEquals(listOf("restore:0"), h.opens)
+        assertFalse("history stored with three trees is still recorded as scanned with the accounts",
+            h.prefs.prefsFor("dgb_history_rebuild").durable.containsKey("accounts_covered"))
+        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope))
+
+        // The sync runs and stores state; then the value reads again.
+        h.prefs.prefsFor("dgb_sync_data").edit().putBoolean("has_synced", true).commit()
+        onDisk.seed(WatchedAccounts.KEY, mutableSetOf("coinomi_bip44", "coinomi_bip49"))
+        assertTrue(app.aroundtheblock.wallet.core.sync.AccountScan.owed(ctx, scope))
+        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope))
+    }
+
+    @Test fun `when that drop does not land the wallet is not opened, and no send starts`() {
+        val h = Harness()
+        val onDisk = h.unreadableRecordWithCovered()
+        h.prefs.refuseWritesTo("dgb_history_rebuild")
+
+        assertFalse("the wallet was opened with three trees over a scan record that says otherwise", h.walletManager(onDisk).restoreFromDisk())
+
+        assertTrue("a native open ran: ${h.opens}", h.opens.isEmpty())
+        // Re-read from disk, as the next process does: the record survived, the value is still
+        // unreadable, nothing was stored without the trees, and every send is refused.
+        val disk = InMemoryPrefsFactory()
+        h.prefs.prefsFor("dgb_history_rebuild").durable.forEach { (k, v) -> disk.prefsFor("dgb_history_rebuild").seed(k, v) }
+        h.prefs.prefsFor("dgb_sync_data").durable.forEach { (k, v) -> disk.prefsFor("dgb_sync_data").seed(k, v) }
+        assertEquals(bothNames, disk.prefsFor("dgb_history_rebuild").durable["accounts_covered"])
+        val ctx = keyTestContext(disk, h.root, reopened(onDisk))
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)
+        assertFalse(app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(ctx, scope))
+        assertFalse("sync state was stored by a wallet that was never opened",
+            app.aroundtheblock.wallet.core.sync.AccountScan.hasStoredSyncState(ctx, scope))
+    }
+
     // ── rewrites of the same wallet's record keep the key ─────────────────
 
     /** A restored record with the set, whose stored passphrase is then [stored] (as an old build could leave it). */

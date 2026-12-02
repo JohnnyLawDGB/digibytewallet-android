@@ -122,13 +122,7 @@ object AccountScan {
         scope: WalletScope = ActiveWallet.scope(context),
         lowerFloorTo: (Long) -> Boolean = { HistoryRebuildOnUpgrade.lowerFloorTo(context, it, scope) },
     ): Set<String> = try {
-        if (WatchedAccounts.read(context.getSharedPreferences(WalletStores.seedRecordPrefs(scope), Context.MODE_PRIVATE)) is WatchedAccounts.Read.Unreadable) {
-            // The wallet is open with its own three trees, so what this sync stores is matched without
-            // any account tree: the record that says otherwise is dropped. Once the value can be read
-            // again the scan is owed (and no send starts meanwhile, [State.sendAllowed]).
-            HistoryRebuildOnUpgrade.dropAccountsCovered(context, scope)
-            emptySet()
-        } else if (wasSynced || savedTip > 0L) {
+        if (wasSynced || savedTip > 0L) {
             emptySet()
         } else {
             val scan = state(context, scope)

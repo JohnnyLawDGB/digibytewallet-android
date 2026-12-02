@@ -440,9 +440,10 @@ object HistoryRebuildOnUpgrade {
     }
 
     /**
-     * Forget which account trees this network's history was scanned with: for a sync that starts while
-     * the wallet's setting cannot be read, and so stores history matched with none. Nothing is written
-     * when nothing is recorded. Returns whether the record is then empty on disk.
+     * Forget which account trees this network's history was scanned with: for a wallet about to be
+     * opened while its setting cannot be read, whose sync then stores history matched with none
+     * (`WalletManager.restoreFromDisk`, which does not open the wallet unless this answers true).
+     * Nothing is written when nothing is recorded. Returns whether the record is then gone on disk.
      */
     fun dropAccountsCovered(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
         val p = statePrefs(context, scope)

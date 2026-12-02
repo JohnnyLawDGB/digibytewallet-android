@@ -223,33 +223,6 @@ class AccountScanSendRefusalTest {
         assertTrue(AccountScanPolicy.sendAllowed(owed = false, settingReadable = true))
     }
 
-    @Test fun `a sync that starts while the setting cannot be read drops what was covered, so a scan is owed once it reads again`() {
-        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44")
-        assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, setOf("coinomi_bip44"), f.scope))
-        assertTrue("precondition: covered, so sends are allowed", AccountScan.sendAllowed(f.ctx, f.scope))
-
-        // The value becomes unreadable; the wallet opens with three trees and a sync starts.
-        f.record.edit().putStringSet("watched_accounts", mutableSetOf("coinomi_bip44", "a_later_account")).commit()
-        assertEquals(emptySet<String>(), AccountScan.coverAtFirstSync(f.ctx, wasSynced = true, savedTip = 24_000_000L, scope = f.scope))
-        assertEquals("history stored without the trees is still recorded as scanned with them", emptySet<String>(), f.covered())
-        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope))
-
-        // It reads again: the history stored meanwhile was matched without the tree.
-        f.watch("coinomi_bip44")
-        assertTrue(AccountScan.owed(f.ctx, f.scope))
-        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope))
-    }
-
-    @Test fun `a sync start with a readable setting drops nothing`() {
-        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44")
-        assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, setOf("coinomi_bip44"), f.scope))
-        AccountScan.coverAtFirstSync(f.ctx, wasSynced = true, savedTip = 24_000_000L, scope = f.scope)
-        assertEquals(setOf("coinomi_bip44"), f.covered())
-        val none = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
-        AccountScan.coverAtFirstSync(none.ctx, wasSynced = true, savedTip = 24_000_000L, scope = none.scope)
-        assertTrue("a wallet with no account tree had its rebuild record written", !none.rebuild.contains("accounts_covered"))
-    }
-
     // ── red arm ───────────────────────────────────────────────────────────
 
     @Test fun `a gate that answers yes while the scan is owed lets the send through`() = runTest {
