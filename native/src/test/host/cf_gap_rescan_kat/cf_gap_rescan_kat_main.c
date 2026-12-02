@@ -39,6 +39,24 @@
 //   below_start_clamped       (RED)  the scan starts at H2; B (H2) pays 112 and is judged first. A block below the
 //                             start (H1, paying 105) is then handed over and grows the set. The rescan starts at the
 //                             scan's start, which does not move, and B is found.
+//   account44_beyond_window_found, account49_beyond_window_found  (RED, RED3)  the same race on an ACCOUNT chain
+//                             (BRWallet.h BR_WALLET_ACCOUNT_*; the wallet is opened with both account trees). An
+//                             account window is 50 receive addresses past the last used one, with no look-ahead, so
+//                             a fresh one is indices 0..49. A (HA) pays index 45, B (HB > HA) pays index 60. Both
+//                             filters are judged before A's block arrives; B's misses. A's registration moves the
+//                             window through 95, the scan goes back below HB and B is found: a payment to a newly
+//                             derived account address in a block already judged is not missed. RED3 is the core's
+//                             -DACCOUNT_WINDOW_NOT_EXTENDED_UNFIXED (no register-time extension of the account
+//                             window): the set never grows, nothing is rescanned, B stays missed.
+//                             B's own registration grows the set again (see the next case), so HB is scanned a
+//                             second time before the scan completes; the second pass grows nothing.
+//   account_use_inside_window_rescans (RED, RED3)  AN ACCOUNT CHAIN HAS NO LOOK-AHEAD CUSHION, SO EVERY FIRST USE OF
+//                             ONE OF ITS ADDRESSES GROWS THE SET. Account indices 5 and 8, both inside the fresh
+//                             window, both found by the first pass. Unlike in_window_no_rescan on the wallet's own
+//                             chain, A's registration still moves the window (through 55) and the scan goes back to
+//                             the frontier; one more pass completes it and nothing is lost or counted twice. This
+//                             case holds that cost in view: each block that first pays an account address is
+//                             scanned again from the scan frontier.
 //   in_window_no_rescan       (GUARD, every build)  the same flow paying indices 5 and 8: the set does not grow,
 //                             nothing is rewound, and both payments are confirmed.
 //   unarmed_no_rescan         (GUARD, every build)  the set grows while the filter scan is not armed: the ledger and
@@ -74,6 +92,7 @@
 
 #include "BRBIP32Sequence.h"
 #include "BRBIP39Mnemonic.h"
+#include "BRWalletOpen.h"
 
 static int g_fail = 0;
 static void check(int c, const char *d) { printf(c ? "PASS: %s\n" : "FAIL: %s\n", d); if (! c) g_fail++; }
@@ -208,7 +227,12 @@ static BRTransaction *copyTx(const BRTransaction *tx)
     return p;
 }
 
-// the receive (external, BIP84 P2WPKH) address at `index` of the wallet's key, derived independently of the wallet
+// Which chain the fixture's payments go to: 0 the BIP84 receive chain (a wallet over that key alone), 44 or 49 the
+// receive chain of that account tree (a wallet opened with both account trees). Set by a case before fxInit.
+static int g_tree = 0;
+
+// the receive (external) address at `index` of the fixture's key, derived independently of the wallet: BIP84 P2WPKH,
+// or the account tree's own form (BIP44 P2PKH, BIP49 P2SH-P2WPKH)
 static void receiveAddrAt(BRMasterPubKey mpk, uint32_t index, BRAddress *out, uint8_t *spk, size_t *spkLen)
 {
     uint8_t pub[65];
@@ -217,7 +241,9 @@ static void receiveAddrAt(BRMasterPubKey mpk, uint32_t index, BRAddress *out, ui
 
     *out = BR_ADDRESS_NONE;
     assert(BRKeySetPubKey(&key, pub, pubLen));
-    assert(BRKeySegwitAddress(&key, out->s, sizeof(out->s), OP_0) > 0);
+    if (g_tree == 44) assert(BRKeyAddress(&key, out->s, sizeof(out->s)) > 0);
+    else if (g_tree == 49) assert(BRKeyP2SHSegwitAddress(&key, out->s, sizeof(out->s)) > 0);
+    else assert(BRKeySegwitAddress(&key, out->s, sizeof(out->s), OP_0) > 0);
     *spkLen = BRAddressScriptPubKey(spk, 64, out->s);
     assert(*spkLen > 0);
 }
@@ -277,8 +303,18 @@ static void fxInitAt(Fx *f, const BlkSpec *spec, size_t nblk, uint32_t scanStart
 
     uint8_t seed[64];
     BRBIP39DeriveKey(seed, kMnemonic, NULL);
-    f->mpk = BRBIP32MasterPubKeyBIP84(seed, sizeof(seed));
-    f->w = BRWalletNew(NULL, 0, f->mpk);   // fresh wallet: receive window is indices 0 .. gap + 100 - 1
+    if (g_tree == 0) {
+        f->mpk = BRBIP32MasterPubKeyBIP84(seed, sizeof(seed));
+        f->w = BRWalletNew(NULL, 0, f->mpk);   // fresh wallet: receive window is indices 0 .. gap + 100 - 1
+    }
+    else {   // the one recipe plus both account trees: an account receive window is indices 0 .. 49
+        BRMasterPubKey k44, k49;
+
+        assert(BRWalletAccountKeysFromSeed(seed, sizeof(seed), BR_WALLET_ACCOUNTS_ALL, &k44, &k49) == 1);
+        f->mpk = (g_tree == 44) ? k44 : k49;
+        f->w = BRWalletOpenWithAccounts(NULL, 0, BRWalletMasterKeysFromSeed(seed, sizeof(seed)), BR_WALLET_ACCOUNTS_ALL,
+                                        &k44, &k49);
+    }
     assert(f->w != NULL);
 
     uint8_t spk[MAX_BLK + 1][MAX_TX][64];
@@ -584,6 +620,97 @@ static int case_abandoned_floor_respected(void)
     return g_fail == 0;
 }
 
+// The race of beyond_window_found on the receive chain of account tree `tree` (44 or 49).
+static int accountBeyondWindow(int tree)
+{
+    Fx f;
+    const BlkSpec spec[] = { { 1, { 45 } }, { 1, { 60 } } };   // A at H0+1, B at H0+2
+    g_tree = tree;
+    fxInit(&f, spec, 2);
+    const uint32_t HB = H0 + 2;
+
+    check(BRWalletAccounts(f.w) == BR_WALLET_ACCOUNTS_ALL, "setup: both account trees are installed");
+    check(BRWalletContainsAddress(f.w, f.addr[1][0].s), "setup: account index 45 is inside the fresh window");
+    check(! BRWalletContainsAddress(f.w, f.addr[2][0].s), "setup: account index 60 is beyond the fresh window");
+    check(f.addr[1][0].s[0] == (tree == 44 ? 'D' : 'S'), "setup: the address is the account tree's form");
+
+    deliverFilter(&f, 1);
+    check(solicited(&f, 1), "setup: the filter for HA matched the account script and asked for HA's block");
+    deliverFilter(&f, 2);
+    check(! solicited(&f, 2), "setup: the filter for HB was judged against the old set and missed");
+
+    deliverBlock(&f, 1);
+    check(confirmedAt(&f, 1, 0), "payment A to the account address is confirmed at HA");
+    check(BRWalletContainsAddress(f.w, f.addr[2][0].s), "CRUX: A's registration brought account index 60 into the set");
+    noteState(&f, "after A's block");
+
+    check(BRCFScanLedgerScannedThrough(&f.m->cfLedger) < HB,
+          "CRUX: HB, judged against the set before the account chain grew, is not counted as scanned");
+    check(f.m->autoFetchCFiltersThrough < HB,
+          "CRUX: the forward-fetch cursor is back below HB, so its filter is fetched again");
+
+    driveForward(&f);
+
+    check(confirmedAt(&f, 2, 0), "CRUX: the payment to the newly derived account address is found and confirmed at HB");
+    check(BRWalletBalance(f.w) == paid(1, 0) + paid(2, 0), "CRUX: the balance holds both account payments");
+    check(BRWalletAccountsBalance(f.w) == paid(1, 0) + paid(2, 0), "both coins are counted on the account chains");
+    // B's registration moved the window too (60 used: through 110), so HB went back once more; that pass grows nothing
+    noteState(&f, "after the re-scan found B");
+    driveForward(&f);
+    check(BRCFScanLedgerScannedThrough(&f.m->cfLedger) == HB, "the scan completes through HB");
+    check(BRCFScanLedgerOutstandingCount(&f.m->cfLedger) == 0, "nothing is left outstanding");
+    check(BRWalletBalance(f.w) == paid(1, 0) + paid(2, 0), "the balance still holds each payment once");
+    check(driveForward(&f) > f.top, "a further forward drive has nothing to request");
+    // the window is 50 past the last used index, 60: through 110 and no further
+    BRAddress edge, past;
+    uint8_t spk[64];
+    size_t spkLen;
+    receiveAddrAt(f.mpk, 110, &edge, spk, &spkLen);
+    receiveAddrAt(f.mpk, 111, &past, spk, &spkLen);
+    check(BRWalletContainsAddress(f.w, edge.s) && ! BRWalletContainsAddress(f.w, past.s),
+          "the account window ends 50 past the last used address");
+
+    fxFree(&f);
+    return g_fail == 0;
+}
+
+static int case_account44_beyond_window_found(void) { return accountBeyondWindow(44); }
+static int case_account49_beyond_window_found(void) { return accountBeyondWindow(49); }
+
+static int case_account_use_inside_window_rescans(void)
+{
+    Fx f;
+    const BlkSpec spec[] = { { 1, { 5 } }, { 1, { 8 } } };
+    g_tree = 44;
+    fxInit(&f, spec, 2);
+    const uint32_t HB = H0 + 2;
+    size_t countBefore = 0, countAfter = 0;
+
+    BRWalletAddrSetKey(f.w, NULL, &countBefore);
+    check(BRWalletContainsAddress(f.w, f.addr[1][0].s) && BRWalletContainsAddress(f.w, f.addr[2][0].s),
+          "setup: account indices 5 and 8 are inside the fresh window");
+    deliverFilter(&f, 1);
+    deliverFilter(&f, 2);
+    check(solicited(&f, 1) && solicited(&f, 2), "setup: both filters matched and asked for their blocks");
+
+    deliverBlock(&f, 1);
+    BRWalletAddrSetKey(f.w, NULL, &countAfter);
+    check(countAfter == countBefore + 6, "CRUX: using account index 5 moved the window by six (through index 55)");
+    check(f.m->autoFetchCFiltersThrough < HB, "CRUX: the set grew, so the forward-fetch cursor went back below HB");
+    noteState(&f, "after A's block");
+
+    driveForward(&f);
+    driveForward(&f);   // B's use moves the window again; the pass after it grows nothing
+    check(confirmedAt(&f, 1, 0) && confirmedAt(&f, 2, 0), "both payments are confirmed");
+    check(BRWalletBalance(f.w) == paid(1, 0) + paid(2, 0), "the balance holds each payment once");
+    check(BRCFScanLedgerScannedThrough(&f.m->cfLedger) == HB, "the scan completes through HB");
+    check(BRCFScanLedgerOutstandingCount(&f.m->cfLedger) == 0, "nothing is left outstanding");
+    check(driveForward(&f) > f.top, "a further forward drive has nothing to request");
+
+    fxFree(&f);
+    return g_fail == 0;
+}
+
 static int case_in_window_no_rescan(void)
 {
     Fx f;
@@ -779,11 +906,13 @@ int main(int argc, char *argv[])
     const char *cases[] = { "beyond_window_found", "out_of_order_found", "delivering_block_rescanned",
                             "abandoned_floor_respected", "frontier_start", "completed_height_rescanned",
                             "top_height_rescanned", "below_start_clamped", "in_window_no_rescan",
-                            "unarmed_no_rescan" };
+                            "unarmed_no_rescan", "account44_beyond_window_found", "account49_beyond_window_found",
+                            "account_use_inside_window_rescans" };
     int (*fns[])(void) = { case_beyond_window_found, case_out_of_order_found, case_delivering_block_rescanned,
                            case_abandoned_floor_respected, case_frontier_start, case_completed_height_rescanned,
                            case_top_height_rescanned, case_below_start_clamped, case_in_window_no_rescan,
-                           case_unarmed_no_rescan };
+                           case_unarmed_no_rescan, case_account44_beyond_window_found,
+                           case_account49_beyond_window_found, case_account_use_inside_window_rescans };
     const size_t n = sizeof(cases)/sizeof(cases[0]);
 
     if (argc < 2) { fprintf(stderr, "usage: %s <case>|list\n", argv[0]); return 2; }
