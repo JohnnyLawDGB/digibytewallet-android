@@ -223,7 +223,7 @@ class AssetSendBindingWiringTest {
     @Test fun `the credential prompt and the transfer-rule check still come before the send`() {
         val ui = screenGate
         val confirmation = ui.theCall("AssetSendConfirmDialog")
-        val prompt = ui.theCall("spendAuth.authorize")
+        val prompt = ui.theCall("spendAuth.authorizeSpend")
         val handOff = ui.theCall("viewModel.sendAssetTransfer")
         assertTrue("the credential prompt is not the confirmation's", prompt.range.first in confirmation.range)
         val allowed = ui.guardedBy(prompt)

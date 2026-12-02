@@ -91,7 +91,7 @@ class SeedKeyBindAtCreationTest {
             dataEraser = mockk(relaxed = true),
             quiesceNative = { },
             createNative = { _, _ -> if (closeWindowDuringNative) authWindowOpen = false; true },
-            recoverNative = { _, _, _ -> if (closeWindowDuringNative) authWindowOpen = false; true },
+            recoverNative = { _, _, _, _ -> if (closeWindowDuringNative) authWindowOpen = false; true },
             seedNative = { m, p -> MessageDigest.getInstance("SHA-512").apply { update(m); p?.let { update(it) } }.digest() },
             rescanNative = { },
             birthHeightNative = { 21_500_000L },

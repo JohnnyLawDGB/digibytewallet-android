@@ -100,7 +100,7 @@ class TaprootReloadBalanceTest {
         val phraseBytes = mnemonic.toByteArray(Charsets.UTF_8)
         assertTrue(
             "restoreWalletFromBytes (the reload) should succeed",
-            NativeBridge.restoreWalletFromBytes(phraseBytes, blockTs, null),
+            NativeBridge.restoreWalletFromBytes(phraseBytes, blockTs, null, 0),
         )
 
         // LOAD-BEARING: after reload, the P2TR output must still be in the balance.

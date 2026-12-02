@@ -75,7 +75,7 @@ class SeedRecordWriteTest {
             dataEraser = mockk(relaxed = true),
             quiesceNative = { },
             createNative = { _, _ -> true },
-            recoverNative = { _, _, _ -> true },
+            recoverNative = { _, _, _, _ -> true },
             seedNative = { m, p ->
                 derivedWith += p?.copyOf()
                 MessageDigest.getInstance("SHA-512").apply { update(m); p?.let { update(it) } }.digest()

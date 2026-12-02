@@ -11,6 +11,26 @@
 > stays on its source address (Q4); windows of 50 receive and 30 change (Q5); the empty-wallet
 > card's first button becomes "Look in this wallet" (Q6).
 
+> **P3, 2026-12-02: built, on `feat/account-trees-bridge`, as ONE pull request** (the lead's brief;
+> "Landing P3" below says two). It waits for Mark like every gated PR. What the code decided where
+> this plan left it open, and where it differs:
+>
+> - **The one entry before the PIN prompt** is `SpendAuth.authorizeSpend` (app): DGB, DigiDollar and
+>   DigiAsset sends, the sweep and the recovery move pass it; Digi-ID, Hub sign-in, node pairing and
+>   wallet management keep `SpendAuth.authorize` and are not refused. The three sends build their
+>   transaction at Review, before that entry, so the same question is also asked in
+>   `SpendPreflight.completed` (core), ahead of the pre-spend pass: nothing is built for an owed
+>   wallet. The sweep and the recovery move build nothing before the prompt.
+> - **The refusal's text** is the existing `send_wait_for_sync` (design 8.2, "the existing wait
+>   wording"). `send_wait_accounts_scan` arrives with P4-7's 13 languages; P3 adds no string.
+> - **A scan covers the accounts only when its floor reaches theirs** (`AccountScanPolicy.rescanCover`):
+>   a manual rebuild or a one-time rebuild of an owed wallet first carries `accounts_scan_floor` into
+>   its floor, and writes `accounts_covered` only then.
+> - **Bridge KAT:** `saved_tx_array_kat` gained `accounts_argument` and the seam
+>   `BRIDGE_ACCOUNTS_ARG_UNFIXED`. Not named by P3-1; added so the argument has a red arm.
+> - **Not in P3:** the comment at `kt-core:recovery/DerivationProfile.kt:36-39` (P4-6 decides it);
+>   TX-QUEUE app PR 4 has not merged, so the line for its description is still owed there.
+
 **Row invariant.** A restored wallet that says its phrase came from another wallet app counts,
 spends and watches the coins on `m/44'/20'/0'` and `m/49'/20'/0'` as its own, with nothing sent
 to a server. A wallet that does not say so is byte for byte the wallet it is today.

@@ -29,6 +29,10 @@ import java.util.concurrent.ConcurrentHashMap
  *  - it is deferred while one of the wallet's own recorded sends is not settled (the scan cannot
  *    re-learn an unconfirmed transaction), for at most [DEFER_CAP_MS] from the first deferral.
  *
+ * NATIVE-FOREIGN-FAMILIES: the same runner retries an owed account scan at start
+ * ([KEY_ACCOUNTS_COVERED], [KEY_ACCOUNTS_SCAN_FLOOR], [AccountScanPolicy]): owed with a floor stored
+ * is an armed rerun, before anything loads the cache.
+ *
  * It runs to completion once per network. [KEY_IN_PROGRESS] is committed before anything is
  * cleared, so a process death part-way re-runs the clear rather than skipping it. It never runs for
  * a cache written by this build or later: an empty cache stamps [KEY_DONE], and [markNotNeeded] is
@@ -63,6 +67,22 @@ object HistoryRebuildOnUpgrade {
      *  time can exist without a floor height (the oldest records all unconfirmed). Also set by
      *  [requestFloorAtAnchor]. Cleared with the hint by [clearFloorHint] once SyncService applied it. */
     const val KEY_FLOOR_PENDING = "floor_pending"
+
+    /**
+     * NATIVE-FOREIGN-FAMILIES (design 8.2): the account trees (`WatchedAccount.storedName`s) this
+     * network's stored history was scanned with from a floor. A string set, only ever added to here.
+     * The clears of a rebuild keep it, and the commit that ends a rebuild's clears writes it. Dropped
+     * with the floors when the cache starts over for another wallet ([markNotNeeded] with forgetFloor),
+     * and erased with this file by the wipe and by wallet removal.
+     */
+    const val KEY_ACCOUNTS_COVERED = "accounts_covered"
+    /**
+     * The height the user chose when turning account trees on for a synced wallet: where the scan for
+     * them starts. Written before the setting, in its own commit (alone it changes nothing), so a
+     * process that dies between the setting and the rebuild can run the rebuild at its next start
+     * without asking again. Only ever lowered; 0 or absent = none.
+     */
+    const val KEY_ACCOUNTS_SCAN_FLOOR = "accounts_scan_floor"
 
     /** Matches the default mempool expiry: a send still unconfirmed after this is in no default
      *  mempool, so holding the cache for it any longer buys nothing. */
@@ -276,6 +296,10 @@ object HistoryRebuildOnUpgrade {
         runCatching { NativeBridge.getCheckpointTimeAtOrBelow(height) }.getOrDefault(0L)
 
     private fun evaluate(context: Context, nowMs: Long, scope: WalletScope, checkpointTimeAtOrBelow: (Long) -> Long): Outcome {
+        // NATIVE-FOREIGN-FAMILIES: an owed account scan with a stored floor is an armed rerun. Decided
+        // before the state is read, because arming changes it; and before anything is cleared, because
+        // "is anything stored" is asked of the stores the clears remove.
+        val accounts = accountsForThisRun(context, scope, checkpointTimeAtOrBelow)
         val state = readState(context, scope)
         if (state.done) return publish(Outcome(OutcomeKind.NOT_NEEDED))
 
@@ -313,10 +337,43 @@ object HistoryRebuildOnUpgrade {
                 publish(Outcome(OutcomeKind.DEFERRED))
             }
             Decision.RUN -> {
-                run(context, state, summary, scope, checkpointTimeAtOrBelow)
+                run(context, state, summary, scope, checkpointTimeAtOrBelow, accounts)
                 publish(Outcome(OutcomeKind.RAN, summary.records))
             }
         }
+    }
+
+    /**
+     * The accounts a run that starts now covers (their stored names; empty for none), arming the run
+     * first when an account scan is owed and its floor is stored: the floor is carried down
+     * ([lowerFloorTo]) and the rerun armed ([armRerun]), the mechanism the manual rebuild uses. When
+     * either write does not land nothing is armed and nothing is covered: the scan stays owed, sends
+     * stay refused, and the next start tries again. An owed scan with no stored floor is never run
+     * from a guessed height. Never throws.
+     */
+    private fun accountsForThisRun(context: Context, scope: WalletScope, checkpointTimeAtOrBelow: (Long) -> Long): Set<String> = try {
+        val scan = AccountScan.state(context, scope)
+        val cover = scan.rescanCover
+        val names = app.aroundtheblock.wallet.core.wallets.WatchedAccount.storedNames(scan.watchedKnown)
+        when {
+            cover == AccountScanPolicy.RescanCover.NEEDS_FLOOR && scan.owed -> {
+                val armed = lowerFloorTo(context, scan.scanFloor, scope, checkpointTimeAtOrBelow) && armRerun(context, scope)
+                log(if (armed) "account trees: the scan owed from height ${scan.scanFloor} runs now" else "account trees: the owed scan could not be armed; retried next start")
+                if (armed) names else emptySet()
+            }
+            // A run already due (the one-time rebuild, an armed manual one): it covers the accounts only
+            // when its floor reaches theirs.
+            cover == AccountScanPolicy.RescanCover.NEEDS_FLOOR ->
+                if (lowerFloorTo(context, scan.scanFloor, scope, checkpointTimeAtOrBelow)) names else emptySet()
+            cover == AccountScanPolicy.RescanCover.ALREADY_COVERED || cover == AccountScanPolicy.RescanCover.FROM_BIRTH -> names
+            else -> {
+                if (scan.owed) log("account trees: a scan is owed and no floor is stored; not run from a guessed height")
+                emptySet()
+            }
+        }
+    } catch (e: Exception) {
+        runCatching { android.util.Log.w(TAG, "account trees: the scan state could not be read; nothing covered", e) }
+        emptySet()
     }
 
     /**
@@ -335,6 +392,7 @@ object HistoryRebuildOnUpgrade {
         summary: CacheSummary,
         scope: WalletScope,
         checkpointTimeAtOrBelow: (Long) -> Long,
+        accountsCovered: Set<String> = emptySet(),
     ) {
         val floor = floorFromDiscardedCache(state, summary, checkpointTimeAtOrBelow)
         check(
@@ -351,13 +409,51 @@ object HistoryRebuildOnUpgrade {
                 "floor height ${floor.height}, floor time ${floor.time} (checkpoint time ${floor.checkpointTime})",
         )
         check(clearTransactionCacheForRebuild(context, scope)) { "transaction cache clear did not land; retried next start" }
-        check(
-            statePrefs(context, scope).edit()
-                .putBoolean(KEY_DONE, true)
-                .putBoolean(KEY_IN_PROGRESS, false)
-                .putLong(KEY_DEFERRED_SINCE_MS, 0L)
-                .commit(),
-        ) { "rebuild state not durable; runs again next start" }
+        // The step after the clears: done, and the accounts this scan covers, in ONE commit, so a
+        // process that dies here either runs the clear again or finds the scan covered.
+        val p = statePrefs(context, scope)
+        val end = p.edit()
+            .putBoolean(KEY_DONE, true)
+            .putBoolean(KEY_IN_PROGRESS, false)
+            .putLong(KEY_DEFERRED_SINCE_MS, 0L)
+        if (accountsCovered.isNotEmpty()) end.putStringSet(KEY_ACCOUNTS_COVERED, coveredNames(p) + accountsCovered)
+        check(end.commit()) { "rebuild state not durable; runs again next start" }
+    }
+
+    private fun coveredNames(p: SharedPreferences): Set<String> =
+        runCatching { (p.all[KEY_ACCOUNTS_COVERED] as? Set<*>)?.filterIsInstanceTo(LinkedHashSet<String>()) }.getOrNull() ?: emptySet()
+
+    /** The stored names of the account trees this network's stored history was scanned with; empty for none. */
+    fun accountsCovered(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Set<String> =
+        coveredNames(statePrefs(context, scope))
+
+    /**
+     * Record that this network's history is scanned with [names] from a floor: added to what is
+     * recorded, never replacing it. One commit; returns whether it landed (true with nothing to add).
+     */
+    fun coverAccounts(context: Context, names: Set<String>, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+        if (names.isEmpty()) return true
+        val p = statePrefs(context, scope)
+        val held = coveredNames(p)
+        if (held.containsAll(names)) return true
+        return p.edit().putStringSet(KEY_ACCOUNTS_COVERED, held + names).commit()
+    }
+
+    /** The height the scan for account trees starts from, 0 = none stored. */
+    fun accountsScanFloor(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Long =
+        statePrefs(context, scope).getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)
+
+    /**
+     * Store [height] as where the scan for account trees starts, in its own commit: only ever lowered.
+     * Written by the enable flow BEFORE the setting. Returns whether the stored floor is then at or
+     * below [height]; false, and nothing written, for a height of 0 or below.
+     */
+    fun setAccountsScanFloor(context: Context, height: Long, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+        if (height <= 0L) return false
+        val p = statePrefs(context, scope)
+        val lowered = lowerFloor(p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L), height)
+        if (p.contains(KEY_ACCOUNTS_SCAN_FLOOR) && lowered == p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)) return true
+        return p.edit().putLong(KEY_ACCOUNTS_SCAN_FLOOR, lowered).commit()
     }
 
     /**
@@ -370,7 +466,11 @@ object HistoryRebuildOnUpgrade {
             .putBoolean(KEY_DONE, true)
             .putBoolean(KEY_IN_PROGRESS, false)
             .putLong(KEY_DEFERRED_SINCE_MS, 0L)
-        if (forgetFloor) e.remove(KEY_FLOOR_HINT).remove(KEY_FLOOR_TIME).remove(KEY_FLOOR_PENDING).remove(KEY_ROOM_CLEAR_PENDING)
+        if (forgetFloor) {
+            e.remove(KEY_FLOOR_HINT).remove(KEY_FLOOR_TIME).remove(KEY_FLOOR_PENDING).remove(KEY_ROOM_CLEAR_PENDING)
+            // Another wallet's account scan record does not belong to this one either.
+            e.remove(KEY_ACCOUNTS_COVERED).remove(KEY_ACCOUNTS_SCAN_FLOOR)
+        }
         return e.commit()
     }
 

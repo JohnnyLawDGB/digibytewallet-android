@@ -415,4 +415,30 @@ class WalletRemovalTest {
         assertNull(d.registry.find(b))
         assertEquals(emptyList<String>(), d.namedFor(b))
     }
+
+    // NATIVE-FOREIGN-FAMILIES: the setting and its scan record live in stores a removal already
+    // erases (the seed record; dgb_history_rebuild). Pinned here so a later move to a store of their
+    // own cannot leave them behind.
+    @Test fun `removing a wallet erases its account-tree setting and scan record, and no other wallet's`() = runBlocking {
+        val d = Device()
+        d.installLegacy()
+        val b = d.addWallet(false)
+        val c = d.addWallet(false)
+        fun plant(scope: WalletScope) {
+            d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).seed("watched_accounts", mutableSetOf("coinomi_bip44", "coinomi_bip49"))
+            d.prefs.prefsFor(WalletStores.prefsName("dgb_history_rebuild", scope)).apply {
+                seed("accounts_covered", mutableSetOf("coinomi_bip44"))
+                seed("accounts_scan_floor", 20_000_000L)
+            }
+        }
+        listOf(legacyMain, WalletScope(b, false), WalletScope(c, false)).forEach(::plant)
+        fun holders(key: String) = d.prefs.names().filter { d.prefs.prefsFor(it).all.containsKey(key) }.sorted()
+
+        assertEquals(RemoveResult.Removed, d.removal(active = legacyMain).remove(b, "Wallet 2", "Wallet 2"))
+
+        assertEquals(emptyList<String>(), d.namedFor(b))
+        assertEquals(listOf("dgb_wallet_seed", "dgb_wallet_seed_$c"), holders("watched_accounts"))
+        assertEquals(listOf("dgb_history_rebuild", "dgb_history_rebuild_$c"), holders("accounts_covered"))
+        assertEquals(listOf("dgb_history_rebuild", "dgb_history_rebuild_$c"), holders("accounts_scan_floor"))
+    }
 }

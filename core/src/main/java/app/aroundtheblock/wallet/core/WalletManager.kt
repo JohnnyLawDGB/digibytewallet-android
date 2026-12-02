@@ -8,6 +8,7 @@ import app.aroundtheblock.wallet.core.asset.OrphanSendPredicate
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.model.SyncFrontierSession
 import app.aroundtheblock.wallet.core.model.SyncState
+import app.aroundtheblock.wallet.core.sync.AccountScan
 import app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade
 import app.aroundtheblock.wallet.core.sync.clearTransactionCacheForRebuild
 import app.aroundtheblock.wallet.core.sync.SavedBlockStore
@@ -31,6 +32,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
+import app.aroundtheblock.wallet.core.wallets.WatchedAccount
+import app.aroundtheblock.wallet.core.wallets.WatchedAccounts
 import app.aroundtheblock.wallet.core.wallets.WipeOwedStores
 import app.aroundtheblock.wallet.core.wallets.storageSuffix
 import kotlinx.coroutines.CoroutineScope
@@ -92,9 +95,9 @@ private const val KEY_FINGERPRINT_V1 = "seed_fingerprint"
 private const val KEY_FINGERPRINT_V2 = "seed_fingerprint_v2"
 /** How the wallet came to be on this device: [ORIGIN_CREATED] or [ORIGIN_RESTORED]; absent on a
  *  record written before 4.1.2, which may be either. */
-private const val KEY_ORIGIN = "wallet_origin"
+private const val KEY_ORIGIN = WatchedAccounts.ORIGIN_KEY
 private const val ORIGIN_CREATED = "created"
-private const val ORIGIN_RESTORED = "restored"
+private const val ORIGIN_RESTORED = WatchedAccounts.ORIGIN_RESTORED
 /** The network of a wallet other than `legacy` ([WalletStores.NETWORK_KEY]). */
 private const val KEY_NETWORK = WalletStores.NETWORK_KEY
 
@@ -104,6 +107,18 @@ private const val SEED_RECORD_VERSION = 1
 /** Ciphertext and IV keys of the seed and passphrase envelopes, under the auth-bound key and under the legacy one. */
 private val V2_ENVELOPE_FIELDS = listOf("encrypted_seed_v2", "encrypted_seed_iv_v2", "encrypted_pass_v2", "encrypted_pass_iv_v2")
 private val LEGACY_ENVELOPE_FIELDS = listOf("encrypted_seed", "encrypted_seed_iv", "encrypted_pass", "encrypted_pass_iv")
+
+/**
+ * What a write of the seed record does with `watched_accounts` ([WatchedAccounts.KEY]). The key is
+ * not one of [SEED_RECORD_FIELDS]: a record write never drops it by being "written whole".
+ */
+private sealed class WatchedWrite {
+    /** A rewrite of the same wallet (a migration): the key stays exactly as the store holds it, readable or not. */
+    data object Keep : WatchedWrite()
+
+    /** A new record: the key holds exactly [accounts], absent when empty. Nothing of an earlier record's survives. */
+    data class New(val accounts: Set<WatchedAccount>) : WatchedWrite()
+}
 
 /** Every field of the seed record. */
 private val SEED_RECORD_FIELDS = V2_ENVELOPE_FIELDS + LEGACY_ENVELOPE_FIELDS +
@@ -164,8 +179,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
     // NativeBridge only when invoked.
     private val createNative: (mnemonic: ByteArray, passphrase: ByteArray?) -> Boolean =
         { m, p -> NativeBridge.createWalletFromBytes(m, p) },
-    private val recoverNative: (mnemonic: ByteArray, creationTime: Long, passphrase: ByteArray?) -> Boolean =
-        { m, t, p -> NativeBridge.recoverWalletFromBytes(m, t, p) },
+    private val recoverNative: (mnemonic: ByteArray, creationTime: Long, passphrase: ByteArray?, accounts: Int) -> Boolean =
+        { m, t, p, a -> NativeBridge.recoverWalletFromBytes(m, t, p, a) },
     private val seedNative: (mnemonic: ByteArray, passphrase: ByteArray?) -> ByteArray? =
         { m, p -> NativeBridge.mnemonicToSeed(m, p) },
     private val rescanNative: () -> Unit = { NativeBridge.rescan() },
@@ -181,8 +196,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
     // back to the process's active wallet.
     private val scope: WalletScope = WalletScope.legacy(isTestnet(context)),
     // The native calls of restoreFromDisk and its waits, injectable for the same reason as the above.
-    private val restoreNative: (mnemonic: ByteArray, creationTime: Long, passphrase: ByteArray?) -> Boolean =
-        { m, t, p -> NativeBridge.restoreWalletFromBytes(m, t, p) },
+    private val restoreNative: (mnemonic: ByteArray, creationTime: Long, passphrase: ByteArray?, accounts: Int) -> Boolean =
+        { m, t, p, a -> NativeBridge.restoreWalletFromBytes(m, t, p, a) },
     private val stopSyncNative: () -> Unit = { NativeBridge.stopSync() },
     private val peerCountNative: () -> Int = { NativeBridge.getPeerCount() },
     private val loadTxNative: (records: ByteArray) -> Int = { NativeBridge.loadSerializedTransactions(it) },
@@ -308,7 +323,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
             // Persist creation time so restoreFromDisk uses the right sync checkpoint — in the record.
             val created = createNative(mnemonicBytes, passphrase) &&
-                storeSeedRecord(sealed, mnemonicBytes, passphrase, System.currentTimeMillis() / 1000, ORIGIN_CREATED)
+                // A created wallet never has account trees: the native create takes no such argument,
+                // and the record is written with none (a stale key in the file does not survive it).
+                storeSeedRecord(sealed, mnemonicBytes, passphrase, System.currentTimeMillis() / 1000, ORIGIN_CREATED, WatchedWrite.New(emptySet()))
             if (created) {
                 _walletState.value = WalletState.Unlocked
                 clearSyncData()
@@ -323,12 +340,17 @@ class WalletManager @Suppress("LongParameterList") constructor(
     /**
      * Recover wallet from mnemonic and creation timestamp, and store its record — one checked write,
      * as [createWallet]; a write that did not land answers false and leaves "wallet exists" false.
+     *
+     * [watchedAccounts] (NATIVE-FOREIGN-FAMILIES): the account trees the user said this phrase has
+     * coins on. They are written in the record's one commit, the wallet is opened with them, and this
+     * network's scan, which starts at the chosen date, is recorded as covering them.
      */
     fun recoverWallet(
         mnemonic: String,
         creationTimestamp: Long,
         /** NFKD UTF-8 bytes, or null. Caller owns and zeroes them; see [createWallet]. */
         passphrase: ByteArray? = null,
+        watchedAccounts: Set<WatchedAccount> = emptySet(),
     ): Boolean {
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
         val mnemonicBytes = mnemonic.toByteArray(Charsets.UTF_8)
@@ -343,11 +365,23 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 if (creationTimestamp > 0L) creationTimestamp else System.currentTimeMillis() / 1000
             // KS-BIND: sealed before the native restore's derivation, as in createWallet.
             val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
-            val recovered = recoverNative(mnemonicBytes, creationTimestamp, passphrase) &&
-                storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED)
+            val recovered = recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(watchedAccounts)) &&
+                storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, WatchedWrite.New(watchedAccounts))
             if (recovered) {
                 _walletState.value = WalletState.Unlocked
                 clearSyncData()
+                // Nothing is stored for this network now, and its first scan starts at the chosen date
+                // with every tree the wallet opened with (design 7.1). Not landing costs nothing: the
+                // first sync start records it too (AccountScan.coverAtFirstSync).
+                // Only when the clear above left nothing stored: state that survived it was matched
+                // without these trees, and is then owed a scan like any other.
+                if (watchedAccounts.isNotEmpty() && !(
+                        !AccountScan.hasStoredSyncState(context, scope) &&
+                            HistoryRebuildOnUpgrade.coverAccounts(context, WatchedAccount.storedNames(watchedAccounts), scope)
+                        )
+                ) {
+                    android.util.Log.w("WalletManager", "recoverWallet: the account scan record was not written here; the first sync writes it")
+                }
                 // PERSIST the compact-filter scan floor NOW, while native
                 // g_walletCreationTime still reflects the user's chosen recovery date
                 // (jni_wallet.c sets it from creationTimestamp). Without this the birth
@@ -385,10 +419,23 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * ([app.aroundtheblock.wallet.core.wallets.WalletStoreEraser.storesLeft]): a record is never
      * stored over a wallet's existing state. A leftover Keystore alias does not block it.
      *
+     * [watchedAccounts]: as for [recoverWallet], written in the record's one commit. False, and nothing
+     * written, when any is given for a wallet that is not [WalletOrigin.RESTORED].
+     *
      * @param passphrase NFKD UTF-8 bytes, or null. The CALLER owns and zeroes them; see [createWallet].
      */
-    fun storeRecordOnly(mnemonic: String, passphrase: ByteArray?, creationTimeSecs: Long, origin: WalletOrigin): Boolean {
+    fun storeRecordOnly(
+        mnemonic: String,
+        passphrase: ByteArray?,
+        creationTimeSecs: Long,
+        origin: WalletOrigin,
+        watchedAccounts: Set<WatchedAccount> = emptySet(),
+    ): Boolean {
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
+        if (watchedAccounts.isNotEmpty() && origin != WalletOrigin.RESTORED) {
+            android.util.Log.w("WalletManager", "wallet record not stored: account trees were given for a wallet that was not restored")
+            return false
+        }
         if (storesLeft(scope)) {
             android.util.Log.w("WalletManager", "wallet record not stored: its scope already holds state")
             return false
@@ -400,7 +447,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 WalletOrigin.CREATED -> ORIGIN_CREATED
                 WalletOrigin.RESTORED -> ORIGIN_RESTORED
             }
-            val stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, originValue)
+            val stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, originValue, WatchedWrite.New(watchedAccounts))
             // A stored wallet that is not loaded is a locked one, as [init] reads it on the next start.
             if (stored) _walletState.value = WalletState.Locked
             return stored
@@ -582,7 +629,14 @@ class WalletManager @Suppress("LongParameterList") constructor(
             // After a one-time history rebuild the anchor goes no later than the oldest record
             // the discarded cache held (creationTimeForRestore); otherwise unchanged.
             val restoreTime = creationTimeForRestore(creationTime, HistoryRebuildOnUpgrade.floorTime(context, scope = scope))
-            val success = restoreNative(seedBytes, restoreTime, storedPass)
+            // The account trees the record names; none when it names none. A value that is there and
+            // cannot be read opens the three trees every wallet has and is left as it is, never taken for
+            // "none" by a writer ([watchedAccounts] says so to whoever asks).
+            val watched = WatchedAccounts.read(prefs)
+            if (watched is WatchedAccounts.Read.Unreadable) {
+                android.util.Log.w("WalletManager", "the record's account trees could not be read; opened with the wallet's own three")
+            }
+            val success = restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched))
             if (success) {
                 _walletState.value = WalletState.Unlocked
                 // A passphrase stored with a NUL opened the wallet of the part before it; record that (R13).
@@ -861,6 +915,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * reloads clean and the rescan begins.
      */
     fun rebuildFromChainRescan(): Boolean {
+        // NATIVE-FOREIGN-FAMILIES: which account trees the scan this starts covers, asked BEFORE
+        // anything is cleared ("is anything stored" is asked of the stores the clears remove). A floor
+        // stored for them is carried into the rebuild's floor here; when that does not land they are
+        // not recorded as covered, and the next start runs the scan from that floor.
+        val accountsCovered = runCatching {
+            AccountScan.coveredByRebuild(context, scope) { HistoryRebuildOnUpgrade.lowerFloorTo(context, it, scope) }
+        }.getOrElse { emptySet() }
         // STOP_SYNC first, so the peer manager can't re-persist saved_blocks /
         // saved_transactions after we clear them (its final persist, if any, runs
         // before the clear below and is therefore overwritten). A live session that did
@@ -899,6 +960,12 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // clearTransactionCacheForRebuild for what it removes and why.
         if (!clearTransactionCacheForRebuild(context, scope)) {
             runCatching { android.util.Log.w(HistoryRebuildOnUpgrade.TAG, "manual rebuild: the clear did not fully land; the next start repeats it") }
+        }
+        // The step after the clears: this network's history is from here on scanned with the account
+        // trees the wallet watches. Not landing leaves nothing stored and nothing owed; the first sync
+        // start writes it (AccountScan.coverAtFirstSync), with the same floor rule.
+        if (!HistoryRebuildOnUpgrade.coverAccounts(context, accountsCovered, scope)) {
+            runCatching { android.util.Log.w(HistoryRebuildOnUpgrade.TAG, "manual rebuild: the account scan record did not land; the first sync writes it") }
         }
         OutgoingTxStore(context, scope).clearAll()
         // Floor the compact-filter rescan at the wallet's birth so old tx blocks are
@@ -943,6 +1010,26 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 )
             }
         }
+    }
+
+    /**
+     * The rebuild that scans this network's history for the wallet's account trees
+     * (NATIVE-FOREIGN-FAMILIES, design 7.2 step 4): [rebuildFromChainRescanFrom] from [height], the
+     * floor for the date the user chose. [height] is first stored as the account scan floor (only ever
+     * lowering it), so a process that dies part-way, or a rebuild that stops, is retried from it at the
+     * next start without asking again. The rebuild itself records the accounts as covered once its
+     * clears have run ([rebuildFromChainRescan]).
+     *
+     * False when nothing was cleared: the floor did not land, or the rebuild stopped. The setting, if
+     * it is written, stays written; the scan is then owed and no send starts until it has run. On true
+     * the caller restarts the app, as for every rebuild.
+     */
+    fun rebuildForAccounts(height: Long): Boolean {
+        if (!HistoryRebuildOnUpgrade.setAccountsScanFloor(context, height, scope)) {
+            logRebuildStopped("setAccountsScanFloor($height)", "the rerun was not armed")
+            return false
+        }
+        return rebuildFromChainRescanFrom(height)
     }
 
     /** The log line of a rebuild that stopped before it cleared anything (BRChainRebuild.h's stop rules). */
@@ -1509,7 +1596,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
      */
     private fun writeSeedRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, creationTimeSecs: Long, origin: String): Boolean {
         val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
-        return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin)
+        // Its one caller rewrites the record of the SAME wallet: every key the record does not own stays.
+        return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin, WatchedWrite.Keep)
     }
 
     /** The seal half of [writeSeedRecord]: null (logged) when nothing could seal the record. */
@@ -1527,7 +1615,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
         passphrase: ByteArray?,
         creationTimeSecs: Long,
         origin: String,
+        watched: WatchedWrite,
     ): Boolean {
+        // A created wallet can never have account trees, whatever asks.
+        if (watched is WatchedWrite.New && watched.accounts.isNotEmpty() && origin != ORIGIN_RESTORED) {
+            android.util.Log.e("WalletManager", "wallet record not stored: account trees were given for a wallet that was not restored")
+            return false
+        }
         val pass = passphrase?.takeIf { it.isNotEmpty() }
         val identity = identityOf(mnemonicBytes, pass)
         val fields = if (sealed.authBound) V2_ENVELOPE_FIELDS else LEGACY_ENVELOPE_FIELDS
@@ -1546,12 +1640,20 @@ class WalletManager @Suppress("LongParameterList") constructor(
             .putInt(KEY_RECORD_VERSION, SEED_RECORD_VERSION)
             .putString(KEY_ORIGIN, origin)
         if (!scope.isLegacy) edit.putString(KEY_NETWORK, if (scope.testnet) WalletStores.NETWORK_TESTNET else WalletStores.NETWORK_MAINNET)
+        // `watched_accounts`, in the record's one commit. A new record holds exactly what it was given,
+        // so a key left in the file by an earlier wallet does not reach this one; a rewrite of the same
+        // wallet does not touch the key at all.
+        if (watched is WatchedWrite.New) {
+            edit.remove(WatchedAccounts.KEY)
+            if (watched.accounts.isNotEmpty()) edit.putStringSet(WatchedAccounts.KEY, WatchedAccount.storedNames(watched.accounts).toMutableSet())
+        }
         val landed = edit.commit()
         val readsBack = landed &&
             prefs.getInt(KEY_RECORD_VERSION, 0) == SEED_RECORD_VERSION &&
             prefs.getString(seedCt, null) == seedHex &&
             prefs.contains(KEY_HAS_PASSPHRASE) && prefs.getBoolean(KEY_HAS_PASSPHRASE, false) == (sealed.passphrase != null) &&
-            prefs.getLong(KEY_CREATION_TIME, -1L) == creationTimeSecs
+            prefs.getLong(KEY_CREATION_TIME, -1L) == creationTimeSecs &&
+            (watched !is WatchedWrite.New || WatchedAccounts.read(prefs) == WatchedAccounts.Read.Known(watched.accounts))
         if (readsBack) return true
         android.util.Log.e("WalletManager", "wallet record not stored (landed=$landed); no wallet was made")
         putBack(held)
@@ -1807,6 +1909,28 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * plain `wallet_origin` field: no key is asked and nothing is decrypted.
      */
     fun wasRestored(): Boolean = prefs.getString(KEY_ORIGIN, null) == ORIGIN_RESTORED
+
+    /**
+     * The account trees this wallet's record names (NATIVE-FOREIGN-FAMILIES): [WatchedAccounts.Read.Known],
+     * empty for nearly every wallet, or [WatchedAccounts.Read.Unreadable] when the value is there and
+     * cannot be read. The wallet is then open with its own three trees, and the caller says the setting
+     * could not be read. A plain field: no key is asked and nothing is decrypted.
+     */
+    fun watchedAccounts(): WatchedAccounts.Read = WatchedAccounts.read(prefs)
+
+    /**
+     * Add account trees to this wallet's record: add-only, one checked commit ([WatchedAccounts.add]).
+     * Refused, with nothing written, unless the record says the wallet was made by a restore
+     * ([wasRestored]): a created wallet can never have the setting. It changes nothing in the loaded
+     * wallet; the caller follows it with [rebuildForAccounts] and the restart.
+     */
+    fun addWatchedAccounts(accounts: Set<WatchedAccount>): Boolean {
+        if (!wasRestored()) {
+            android.util.Log.w("WalletManager", "account trees not added: the wallet was not made by a restore")
+            return false
+        }
+        return WatchedAccounts.add(prefs, accounts)
+    }
 
     /**
      * Rewrite a record whose stored passphrase holds a NUL (see [openEnvelope]) to hold the part before it, the

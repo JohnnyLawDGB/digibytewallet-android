@@ -70,7 +70,7 @@ class ScopedSeedRecordTest {
 
         fun walletManager(
             createNative: (ByteArray, ByteArray?) -> Boolean = { _, _ -> fail("native create called"); false },
-            recoverNative: (ByteArray, Long, ByteArray?) -> Boolean = { _, _, _ -> fail("native recover called"); false },
+            recoverNative: (ByteArray, Long, ByteArray?, Int) -> Boolean = { _, _, _, _ -> fail("native recover called"); false },
             rescanNative: () -> Unit = { fail("rescan called") },
         ) = WalletManager(
             context = ctx,
@@ -86,7 +86,7 @@ class ScopedSeedRecordTest {
             releaseDatabaseKey = { true },
             stopSyncForRebuild = { },
             scope = scopeB,
-            restoreNative = { m, _, _ -> restoredWith = m; true },
+            restoreNative = { m, _, _, _ -> restoredWith = m; true },
             stopSyncNative = { },
             peerCountNative = { 0 },
             loadTxNative = { 0 },

@@ -415,4 +415,28 @@ class WalletWipeEveryWalletTest {
         assertEquals(setOf(legacy, idB, idC, idD, idE), ids.toSet())
         assertEquals("each id once", ids.size, ids.toSet().size)
     }
+
+    // NATIVE-FOREIGN-FAMILIES: the setting (`watched_accounts`, in each wallet's seed record) and its
+    // scan record (`accounts_covered`, `accounts_scan_floor`, in each wallet's dgb_history_rebuild on
+    // each network) are in stores every shipped wipe already erases. No trace of any is left.
+    @Test fun `a wipe leaves no trace of any wallet's account-tree setting or scan record`() = runTest {
+        val d = Device().apply { populateDevice() }
+        val accountKeys = setOf("watched_accounts", "accounts_covered", "accounts_scan_floor")
+        for (scope in listOf(WalletScope.legacy(false), WalletScope.legacy(true), scopeB, scopeC)) {
+            d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).seed("watched_accounts", mutableSetOf("coinomi_bip44", "coinomi_bip49"))
+            d.prefs.prefsFor(WalletStores.prefsName("dgb_history_rebuild", scope)).apply {
+                seed("accounts_covered", mutableSetOf("coinomi_bip44"))
+                seed("accounts_scan_floor", 20_000_000L)
+            }
+        }
+        fun holders() = d.prefs.names().filter { name -> d.prefs.prefsFor(name).all.keys.any { it in accountKeys } }
+        assertEquals("precondition: three records and four scan records hold them", 7, holders().size)
+
+        val report = d.walletManager().wipeThenReleasePin(d.pin)
+
+        assertTrue("$report", report.verified)
+        assertEquals("stores still holding an account-tree value", emptyList<String>(), holders())
+        assertEquals("on disk too", emptyList<String>(),
+            d.prefs.names().filter { name -> d.prefs.prefsFor(name).durable.keys.any { it in accountKeys } })
+    }
 }

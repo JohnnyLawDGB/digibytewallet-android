@@ -65,12 +65,37 @@ object SpendPreflight {
 
     @Volatile private var pass: (suspend () -> Unit)? = null
 
+    /**
+     * Whether a spend may start at all for the wallet this process runs (NATIVE-FOREIGN-FAMILIES: no
+     * send while an account scan is owed, [app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed]).
+     * Asked by [completed] before the pass, so a refusal reads no coin and builds nothing. Installed at
+     * process start ([app.aroundtheblock.wallet.core.sync.AccountScan.installSendGate]); with none
+     * installed there is nothing to ask, which is the state of a JVM test and of no production process.
+     */
+    @Volatile private var sendGate: (() -> Boolean)? = null
+
     internal val isInstalled: Boolean get() = pass != null
+
+    internal val isSendGateInstalled: Boolean get() = sendGate != null
 
     /** Internal: the pass is the asset layer's, and only `core` can put one here. */
     internal fun install(pass: suspend () -> Unit) { this.pass = pass }
 
-    internal fun clear() { pass = null }
+    internal fun installSendGate(gate: () -> Boolean) { sendGate = gate }
+
+    internal fun clearSendGate() { sendGate = null }
+
+    internal fun clear() { pass = null; sendGate = null }
+
+    /** True unless the installed gate refuses. A gate that throws refuses. */
+    private fun sendGateAllows(): Boolean {
+        val gate = sendGate ?: return true
+        return try {
+            gate()
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     /** Run the installed pass to completion. Throws when none is installed or it cannot finish. */
     suspend fun run() {
@@ -85,8 +110,15 @@ object SpendPreflight {
      */
     suspend fun completed(pass: suspend () -> Unit = { run() }): Boolean =
         try {
-            pass()
-            true
+            if (!sendGateAllows()) {
+                runCatching {
+                    android.util.Log.w("SpendPreflight", "no spend starts for this wallet now (its history is not complete); nothing is built")
+                }
+                false
+            } else {
+                pass()
+                true
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

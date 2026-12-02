@@ -125,6 +125,9 @@ class UpgradeFrom414Test {
             vault.events.clear()
         }
 
+        /** The `accounts` argument of each native open. */
+        val openedWith = mutableListOf<Int>()
+
         fun manager(scope: WalletScope = WalletScope.legacy(false)) = WalletManager(
             context = ctx,
             keyStoreManager = keyStoreManagerOver(vault),
@@ -134,7 +137,7 @@ class UpgradeFrom414Test {
             seedNative = { m, p -> derive(m, p) },
             releaseDatabaseKey = { true },
             scope = scope,
-            restoreNative = { _, _, _ -> true },
+            restoreNative = { _, _, _, accounts -> openedWith += accounts; true },
             stopSyncNative = { },
             peerCountNative = { 0 },
             loadTxNative = { 0 },
@@ -201,5 +204,46 @@ class UpgradeFrom414Test {
 
         assertEquals(true, install.prefs.prefsFor("dgb_sync_data").getBoolean("has_synced", false))
         assertTrue("the saved block window is gone", SavedBlockStore.file(install.ctx).exists())
+    }
+
+    // NATIVE-FOREIGN-FAMILIES: a record written by 4.1.4 or 4.1.5 names no account tree. Asking does
+    // not write, the wallet opens with accounts 0 (the open it always had), and no send is refused.
+    @Test fun `a 4_1_4 and a 4_1_5 record read as no account tree and stay byte-identical`() {
+        for (release in listOf("4.1.4", "4.1.5")) {
+            val install = Install()
+            if (release == "4.1.5") {
+                // What 4.1.5 writes beside 4.1.4's fields (a restored wallet's record).
+                install.prefs.prefsFor("dgb_wallet_seed").apply {
+                    seed("seed_record_version", 1); seed("seed_has_passphrase", false); seed("wallet_origin", "restored")
+                }
+            }
+            val scope = WalletScope.legacy(false)
+            val manager = install.manager(scope)
+            val prefsBefore = install.prefsSnapshot()
+            val filesBefore = install.fileSnapshot()
+
+            assertEquals(release, WatchedAccounts.Read.Known(emptySet()), manager.watchedAccounts())
+            for (s in listOf(scope, WalletScope.legacy(true))) {
+                val state = app.aroundtheblock.wallet.core.sync.AccountScan.state(install.ctx, s)
+                assertTrue("$release: an upgraded wallet is owed a scan", !state.owed)
+                assertTrue("$release: an upgraded wallet cannot send", app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(install.ctx, s))
+                assertEquals(emptySet<String>(), app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade.accountsCovered(install.ctx, s))
+                assertEquals(0L, app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade.accountsScanFloor(install.ctx, s))
+            }
+
+            val prefsAfter = install.prefsSnapshot()
+            for ((name, held) in prefsBefore) assertEquals("$release: prefs $name changed by asking", held, prefsAfter[name])
+            for (name in prefsAfter.keys - prefsBefore.keys) assertTrue("$release: a store $name was written", prefsAfter.getValue(name).isEmpty())
+            assertEquals("$release: a file changed by asking", filesBefore, install.fileSnapshot())
+
+            assertTrue(manager.restoreFromDisk())
+            assertEquals("$release: the upgraded wallet was not opened with accounts 0", listOf(0), install.openedWith)
+            val accountKeys = setOf("watched_accounts", "accounts_covered", "accounts_scan_floor")
+            assertEquals(
+                "$release: the open wrote an account-tree value",
+                emptyList<String>(),
+                install.prefs.names().filter { n -> install.prefs.prefsFor(n).all.keys.any { it in accountKeys } },
+            )
+        }
     }
 }

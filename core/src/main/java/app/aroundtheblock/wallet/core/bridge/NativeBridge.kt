@@ -32,21 +32,36 @@ object NativeBridge {
 
     /** Recover wallet from a mnemonic the user entered, as ByteArray (UTF-8). Avoids JVM String heap
      *  leak. Drops a pending [loadSerializedTransactions] load first and builds from no saved records;
-     *  the restore of the stored wallet is [restoreWalletFromBytes]. */
+     *  the restore of the stored wallet is [restoreWalletFromBytes]. [accounts]: as there. */
     external fun recoverWalletFromBytes(
         phraseBytes: ByteArray,
         creationTimestamp: Long,
         passphrase: ByteArray?,
+        accounts: Int,
     ): Boolean
 
     /** Restore the stored wallet from its mnemonic (UTF-8 ByteArray) and the records
      *  [loadSerializedTransactions] loaded for it — WalletManager.restoreFromDisk, its only caller. The
-     *  only native call that builds a wallet from loaded records. */
+     *  only native call that builds a wallet from loaded records.
+     *
+     *  [accounts] is the account trees to open beside the wallet's three, as `BR_WALLET_ACCOUNT_*` bits
+     *  ([app.aroundtheblock.wallet.core.wallets.WatchedAccount.bit]); its only source is the wallet's seed
+     *  record. 0 is the open every wallet had before account trees existed, call for call. A bit the
+     *  core does not know refuses the open and leaves the loaded wallet as it was.
+     *  [createWalletFromBytes] has no such argument: a created wallet cannot carry the bits. */
     external fun restoreWalletFromBytes(
         phraseBytes: ByteArray,
         creationTimestamp: Long,
         passphrase: ByteArray?,
+        accounts: Int,
     ): Boolean
+
+    /** The account trees the loaded wallet was opened with, as `BR_WALLET_ACCOUNT_*` bits; 0 with none
+     *  and with no wallet loaded. Read-only. */
+    external fun walletAccounts(): Int
+
+    /** Satoshis on the account chains. For display only: no spend reads it. 0 with no wallet loaded. */
+    external fun accountsBalance(): Long
 
     /** Lock the session — zeros all derived keys from C core memory. */
     external fun lockSession()
@@ -905,8 +920,8 @@ object NativeBridge {
      *
      *  Returns the signed tx as a hex string, or null on any failure
      *  (bad parse, sign mismatch, dust threshold, or unsupported script
-     *  type — notably BIP49 P2SH-P2WPKH inputs are NOT yet handled by the
-     *  underlying BRTransactionSign). */
+     *  type). P2PKH, P2WPKH and BIP49 P2SH-P2WPKH inputs are all signed by
+     *  the underlying BRTransactionSign (`bip49_sign_kat`). */
     /** Resolve a DigiByte address (legacy D... or bech32 dgb1q...) into its
      *  scriptPubKey bytes. Used by the asset-UTXO refresh path to populate
      *  UtxoEntity.scriptPubKey from listunspent responses that only carry

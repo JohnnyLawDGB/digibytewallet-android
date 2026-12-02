@@ -121,7 +121,7 @@ fun AssetSendScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val activity = context as? androidx.fragment.app.FragmentActivity
-                    if (spendAuth.authorize(activity, authTitle, authSubtitle)) {
+                    if (spendAuth.authorizeSpend(activity, authTitle, authSubtitle)) {
                         viewModel.sendAssetTransfer(approved)
                     } else {
                         viewModel.cancelConfirm()

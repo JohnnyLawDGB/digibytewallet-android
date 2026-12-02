@@ -2417,6 +2417,13 @@ class SyncService : Service() {
             // BRPeerManagerEnableAutoCompactFilterFetch will snap the value
             // up further if the in-memory window can't resolve it.
             val savedTip = NativeBridge.getSavedBlocksTip()
+            // NATIVE-FOREIGN-FAMILIES: a network's first sync, from the wallet's birth with nothing
+            // stored, matches every tree the wallet opened with; record its account trees as covered
+            // (carrying a stored account floor into the pending floor first, which the step below
+            // then applies). Nothing is written for a wallet with no account tree.
+            app.aroundtheblock.wallet.core.sync.AccountScan.coverAtFirstSync(
+                this@SyncService, wasSynced = hasReachedSynced, savedTip = savedTip, scope = walletScope,
+            )
             // A one-time history rebuild after an update may have left a floor: the oldest
             // confirmed height its discarded cache held. Carry it into cf_birth_height so the
             // scan starts at or below it (only ever lowering), then forget it, so the existing
