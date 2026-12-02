@@ -80,6 +80,7 @@ static uint8_t g_tag = 0x10;
 #define T_TR    2
 #define T_ACC44 3
 #define T_ACC49 4
+#define T_LEG0  5   /* the m/0' tree ("DigiByte seed"), P2PKH: not a BRWalletUnusedAddrs type, derived here */
 
 /* ---- the wallet ------------------------------------------------------------------------------- */
 
@@ -131,11 +132,21 @@ static BRTransaction *mkFunding(BRWallet *w, const Out outs[], size_t nOut, uint
     return tx;
 }
 
+static uint32_t g_leg0Next = 0;
 static size_t walletSpk(BRWallet *w, int type, int internal, uint8_t spk[64], BRAddress *addrOut)
 {
     BRAddress a = BR_ADDRESS_NONE;
 
-    BRWalletUnusedAddrs(w, &a, 1, internal, type);
+    if (type == T_LEG0) {   /* m/0'/chain/i, the next one this process has not used */
+        uint8_t pk[33];
+        BRKey key;
+
+        BRBIP32PubKey(pk, sizeof(pk), BRBIP32MasterPubKeyLegacy(g_seed, sizeof(g_seed)), (uint32_t)internal, g_leg0Next++);
+        BRKeySetPubKey(&key, pk, sizeof(pk));
+        BRKeyAddress(&key, a.s, sizeof(a.s));
+        if (! BRWalletContainsAddress(w, a.s)) check(0, "setup: the m/0' address is one of the wallet's");
+    }
+    else BRWalletUnusedAddrs(w, &a, 1, internal, type);
     if (addrOut) *addrOut = a;
     return BRAddressScriptPubKey(spk, 64, a.s);
 }
@@ -358,11 +369,32 @@ static size_t logCountOf(char kind) { size_t n = 0; for (size_t i = 0; i < g_log
 static double g_now = 1000.0;
 static int g_assetsDetected = 1;
 
+/* What the entry said left the wallet (the caller's list), from the last cancelWith. */
+static UInt256 g_removed[16];
+static size_t g_removedCount = 0;
+/* The later sends "the user was shown": by default the ones the plan names now; a scenario may fix the list. */
+static const UInt256 *g_shownLater = NULL;
+static size_t g_shownLaterCount = 0;
+static int g_shownLaterFixed = 0;
+
 static BRCancelSendResult cancelWith(BRPeerManager *m, UInt256 x, uint64_t fee, uint64_t amount, BRTransaction **out)
 {
     BRCancelSendPlatform p = { katClaim, katRelease, g_now, g_assetsDetected, NULL, cbCancelAdded };
+    UInt256 later[16], *removed = NULL;
+    size_t laterCount = 0, removedCount = 0;
+    BRCancelSendResult r;
 
-    return BRPeerManagerCancelSend(m, x, fee, amount, g_seed, sizeof(g_seed), &p, out);
+    if (g_shownLaterFixed) { laterCount = g_shownLaterCount; if (laterCount) memcpy(later, g_shownLater, sizeof(UInt256)*laterCount); }
+    else if (m && ! UInt256IsZero(x)) {
+        laterCount = BRWalletCancelPlan(m->wallet, x, g_assetsDetected, later, 16).laterCount;
+        if (laterCount > 16) laterCount = 16;
+    }
+    r = BRPeerManagerCancelSend(m, x, fee, amount, later, laterCount, g_seed, sizeof(g_seed), &p, out, &removed, &removedCount);
+    g_removedCount = 0;
+    for (size_t i = 0; removed && i < removedCount && i < 16; i++) g_removed[g_removedCount++] = removed[i];
+    if (r != BR_CANCEL_OK && removed) check(0, "a refused cancel handed out a list of removed transactions");
+    free(removed);
+    return r;
 }
 
 /* The entry, with the fee and the amount of the plan as the user would have approved them. */
@@ -564,6 +596,7 @@ static void scenario_plain(void)
     check(g_logCount == 3 && g_log[0].kind == 'D' && UInt256Eq(g_log[0].h, x) && g_log[1].kind == 'C' && UInt256Eq(g_log[1].h, c) &&
           g_log[2].kind == 'B' && g_log[2].v == 3*DGB + plan.amount, "the messages: removed (the send), added (the cancel), balance, in that order");
     check(g_log[0].notify == 0 && g_log[0].rescan == 0, "the removal is not reported as a lost send and asks for no rescan");
+    check(g_removedCount == 1 && UInt256Eq(g_removed[0], x), "the caller is handed the txid that left the wallet");
 
     /* a second cancel finds nothing to cancel; the cancel itself is not the oldest-send kind of refusal */
     {
@@ -613,7 +646,7 @@ static void accountCase(const char *what, const int types[], size_t n, size_t n8
         size_t len = coins[i]->outputs[0].scriptLen;
         if (types[i] == T_ACC44 && len != 25) scriptsOK = 0;   /* P2PKH */
         if (types[i] == T_ACC49 && len != 23) scriptsOK = 0;   /* P2SH-P2WPKH */
-        if (types[i] == T_P2PKH && len != 25) scriptsOK = 0;
+        if ((types[i] == T_P2PKH || types[i] == T_LEG0) && len != 25) scriptsOK = 0;
         if (types[i] == T_WPKH && len != 22) scriptsOK = 0;
         if (types[i] == T_TR && len != 34) scriptsOK = 0;
     }
@@ -694,22 +727,42 @@ static void scenario_account_mixed(void)
     accountCase("BIP84 + m/44' + Taproot + m/49' + BIP84 P2PKH", t, 5, 1, 1, 1, 2);
 }
 
+/* ---- the m/0' tree ("DigiByte seed"): an input there, alone and mixed ------------------------- */
+static void scenario_legacy_m0(void)
+{
+    const int t[] = { T_LEG0 };
+
+    check(expectVSize(0, 0, 0, 1) == 190, "one 148 byte input and one output is 190");
+    accountCase("m/0' P2PKH", t, 1, 0, 0, 0, 1);
+}
+
+static void scenario_legacy_m0_mixed(void)
+{
+    const int t[] = { T_LEG0, T_WPKH, T_ACC49, T_LEG0 };
+
+    accountCase("m/0' + BIP84 + m/49' + m/0'", t, 4, 1, 0, 1, 2);
+}
+
 /* A confirmed DigiAsset transfer paying this wallet: [0] the output its instruction names, [1] the carrier,
- * [2] a larger output no instruction names, where the protocol puts the unassigned remainder. */
+ * [2] an output no instruction names, in the middle, [3] the LAST output, which no instruction names either
+ * and where the protocol puts the unassigned remainder (implicit change). */
+#define F_NAMED  0
+#define F_MIDDLE 2
+#define F_LAST   3
 static BRTransaction *addAssetTx(BRWallet *w, uint32_t height)
 {
-    uint8_t a[64], b[64];
-    Out outs[3] = { { a, 0, 10000 }, { kDACarrier, sizeof(kDACarrier), 0 }, { b, 0, 5000000ULL } };
+    uint8_t a[64], b[64], c[64];
+    Out outs[4] = { { a, 0, 10000 }, { kDACarrier, sizeof(kDACarrier), 0 }, { b, 0, 3000000ULL }, { c, 0, 5000000ULL } };
     BRTransaction *f;
 
     outs[0].len = walletSpk(w, T_WPKH, 0, a, NULL);
-    f = mkFunding(w, outs, 1, 0, TX_UNCONFIRMED);   /* uses the address, so the next call hands out another */
-    if (f) BRWalletRemoveTransaction(w, f->txHash);
-    outs[2].len = walletSpk(w, T_WPKH, 1, b, NULL);
-    f = mkFunding(w, outs, 3, 0, height);
+    outs[2].len = walletSpk(w, T_P2PKH, 0, b, NULL);
+    outs[3].len = walletSpk(w, T_WPKH, 1, c, NULL);
+    f = mkFunding(w, outs, 4, 0, height);
     if (f) {
-        check(BRTxAssetCarrier(f, NULL) == DA_TX_CARRIER && BRTxOutputIsAsset(f, &f->outputs[0]) && ! BRTxOutputIsAsset(f, &f->outputs[2]),
-              "setup: the asset transfer names output 0 and not output 2");
+        check(BRTxAssetCarrier(f, NULL) == DA_TX_CARRIER && BRTxOutputIsAsset(f, &f->outputs[F_NAMED]) &&
+              ! BRTxOutputIsAsset(f, &f->outputs[F_MIDDLE]) && ! BRTxOutputIsAsset(f, &f->outputs[F_LAST]),
+              "setup: the asset transfer's instruction names output 0 and neither of the two after the carrier");
     }
     return f;
 }
@@ -721,7 +774,7 @@ static void scenario_asset_send(void)
     BRPeerManager *m = mkManager(&w, 1);
     BRTransaction *F = addAssetTx(w, COIN_H), *fee = addCoin(w, T_WPKH, DGB, COIN_H + 1), *X, *out = NULL;
     BRTransaction *from[2] = { F, fee };
-    uint32_t vout[2] = { 0, 0 };
+    uint32_t vout[2] = { F_NAMED, 0 };
     uint8_t spk[64];
     Out outs[3] = { { kOther, sizeof(kOther), 10000 }, { kDACarrier, sizeof(kDACarrier), 0 }, { spk, 0, 99000000ULL } };
     BRCancelPlan plan;
@@ -739,7 +792,7 @@ static void scenario_asset_send(void)
     check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_OK && out, "the cancel is made");
     if (out) {
         check(out->inCount == 1 && UInt256Eq(out->inputs[0].txHash, fee->txHash), "it spends the fee coin and not the asset output");
-        check(! BRWalletOutpointSpent(w, F->txHash, 0), "the asset output is unspent in the wallet again");
+        check(! BRWalletOutpointSpent(w, F->txHash, F_NAMED), "the asset output is unspent in the wallet again");
         check(isValid(w, out->txHash) && ! isHeld(w, x), "the cancel replaced the asset send");
         BRTransactionFree(out);
     }
@@ -855,30 +908,82 @@ static void scenario_implicit_change(void)
     BRWallet *w;
     BRPeerManager *m = mkManager(&w, 1);
     BRTransaction *F = addAssetTx(w, COIN_H), *fee = addCoin(w, T_WPKH, DGB, COIN_H + 1), *X, *out = NULL;
-    BRTransaction *from[2] = { F, fee };
-    uint32_t vout[2] = { 2, 0 };   /* F:2 holds the remainder as implicit change */
+    BRTransaction *from[3] = { F, F, fee };
+    uint32_t vout[3] = { F_LAST, F_MIDDLE, 0 };
     uint8_t spk[64];
-    Out outs[3] = { { kOther, sizeof(kOther), 10000 }, { kDACarrier, sizeof(kDACarrier), 0 }, { spk, 0, 104000000ULL } };
-    BRUTXO implicit;
+    Out outs[3] = { { kOther, sizeof(kOther), 10000 }, { kDACarrier, sizeof(kDACarrier), 0 }, { spk, 0, 107000000ULL } };
+    BRUTXO implicit, middle;
     BRCancelPlan plan;
     UInt256 x;
 
-    implicit.hash = F->txHash; implicit.n = 2;
-    check(! BRWalletUtxoIsAsset(w, &implicit), "setup: after a restart nothing in the core's lists names the implicit-change output");
+    implicit.hash = F->txHash; implicit.n = F_LAST;
+    middle.hash = F->txHash; middle.n = F_MIDDLE;
+    check(! BRWalletUtxoIsAsset(w, &implicit) && ! BRWalletUtxoIsAsset(w, &middle),
+          "setup: after a restart nothing in the core's lists names the implicit-change output or the one before it");
     outs[2].len = walletSpk(w, T_WPKH, 1, spk, NULL);
-    X = mkTx(w, from, vout, 2, outs, 3, 0);   /* an asset send that moves the remainder */
+    X = mkTx(w, from, vout, 3, outs, 3, 0);   /* an asset send that moves the remainder */
     x = X->txHash;
     check(BRWalletRegisterOwnSend(w, X) == BR_OWN_SEND_HELD && isValid(w, x), "setup: the asset send is held");
     BRTransactionFree(X);
 
     plan = BRWalletCancelPlan(w, x, 1, NULL, 0);
     check(plan.result == BR_CANCEL_OK && plan.inputCount == 1 && plan.inputTotal == DGB,
-          "the implicit-change output is not in the plan: only the plain fee coin is");
+          "no output of the asset transfer is in the plan of a cancelled asset send: only the plain fee coin is");
     check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_OK && out, "the cancel is made");
     if (out) {
         check(out->inCount == 1 && UInt256Eq(out->inputs[0].txHash, fee->txHash), "it spends the fee coin only: the asset units are not burned");
         BRTransactionFree(out);
     }
+    teardown(m, w);
+}
+
+/* ---- implicit_change_plain: a PLAIN send that took an implicit-change output as a coin ---------- */
+static void scenario_implicit_change_plain(void)
+{
+    BRWallet *w;
+    BRPeerManager *m = mkManager(&w, 1);
+    BRTransaction *F = addAssetTx(w, COIN_H), *fee = addCoin(w, T_WPKH, DGB, COIN_H + 1), *X, *Y, *out = NULL;
+    BRTransaction *from[2] = { F, fee };
+    uint32_t vout[2] = { F_LAST, 0 }, vLast = F_LAST;
+    Out outs[1] = { { kOther, sizeof(kOther), 104000000ULL } }, lone[1] = { { kOther, sizeof(kOther), 4900000ULL } };
+    BRUTXO implicit;
+    BRCancelPlan plan;
+    UInt256 x, y;
+    Snap before;
+
+    /* Built before asset detection reached the transfer: nothing named its last output, so selection took it.
+     * The send carries no asset data of its own and none of its inputs is in any list. */
+    implicit.hash = F->txHash; implicit.n = F_LAST;
+    check(! BRWalletUtxoIsAsset(w, &implicit) && BRWalletOutpointSelectable(w, F->txHash, F_LAST),
+          "setup: no list names the implicit-change output, and selection would take it as a coin");
+    X = mkTx(w, from, vout, 2, outs, 1, 0);
+    x = X->txHash;
+    check(BRTxAssetCarrier(X, NULL) == DA_TX_NONE, "setup: the stranded send is a plain one");
+    check(BRWalletRegisterOwnSend(w, X) == BR_OWN_SEND_HELD && isValid(w, x), "setup: and is held");
+    BRTransactionFree(X);
+
+    plan = BRWalletCancelPlan(w, x, 1, NULL, 0);
+    check(plan.result == BR_CANCEL_OK && plan.inputCount == 1 && plan.inputTotal == DGB,
+          "the last output of the asset transfer is not in the plan, whatever the lists say: only the plain coin is");
+    check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_OK && out, "the cancel is made");
+    if (out) {
+        check(out->inCount == 1 && UInt256Eq(out->inputs[0].txHash, fee->txHash),
+              "it does not re-spend the implicit-change output in a new broadcast: the asset units are not burned");
+        check(! BRWalletOutpointSpent(w, F->txHash, F_LAST), "that output is unspent in the wallet again");
+        BRPeerManagerRemoveTransaction(m, out->txHash);
+        BRTransactionFree(out);
+        out = NULL;
+    }
+
+    /* the same output as a plain send's ONLY coin: that send cannot be cancelled */
+    Y = mkTx(w, &F, &vLast, 1, lone, 1, 0);
+    y = Y->txHash;
+    reg(w, Y, BR_WALLET_REGISTER_TRUSTED);
+    plan = BRWalletCancelPlan(w, y, 1, NULL, 0);
+    check(plan.result == BR_CANCEL_NO_QUALIFYING_INPUT && plan.inputCount == 0, "a plain send whose only coin is that output: no qualifying input");
+    before = snap(m); watch(w); g_claims = g_releases = 0;
+    check(cancelWith(m, y, plan.fee, plan.amount, &out) == BR_CANCEL_NO_QUALIFYING_INPUT, "and the entry refuses it");
+    checkRefusedClean(m, &before, out, NULL, "implicit change only");
     teardown(m, w);
 }
 
@@ -955,10 +1060,18 @@ static void scenario_not_approved(void)
     check(g_claims == 0, "none of the three signed anything");
 
     /* the wallet's rate changes between the dialog and the PIN: the approved figures no longer hold */
-    BRWalletSetFeePerKb(w, 3*DEFAULT_FEE_PER_KB);
+    BRWalletSetFeePerKb(w, 3*DEFAULT_FEE_PER_KB);   /* what two peers' feefilters do (_peerSetFeePerKb) */
+    {
+        BRCancelPlan raised = BRWalletCancelPlan(w, x, 1, NULL, 0);
+
+        check(raised.result == BR_CANCEL_OK && raised.vsize == plan.vsize && raised.fee == 3*plan.fee && raised.amount == DGB - 3*plan.fee,
+              "THE FEE RULE: the cancel is priced at the wallet's rate, which follows the peers' feefilters, not at the fixed default");
+    }
     watch(w);
     check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_NOT_APPROVED, "the wallet's rate changed since the dialog: refused");
     checkRefusedClean(m, &before, out, X, "rate");
+    BRWalletSetFeePerKb(w, DEFAULT_FEE_PER_KB/2);
+    check(BRWalletCancelPlan(w, x, 1, NULL, 0).fee == plan.fee, "THE FEE RULE: and never below the relay minimum, whatever the wallet's rate");
     BRWalletSetFeePerKb(w, DEFAULT_FEE_PER_KB);
     BRPeerManagerRemoveTransaction(m, x);
 
@@ -1011,18 +1124,18 @@ static void scenario_refusals(void)
 
     plan = BRWalletCancelPlan(w, x, 1, NULL, 0);
     check(plan.result == BR_CANCEL_OK, "with both stated, the plan is there");
-    check(BRPeerManagerCancelSend(NULL, x, plan.fee, plan.amount, g_seed, sizeof(g_seed), &bad, &out) == BR_CANCEL_NO_MANAGER,
+    check(BRPeerManagerCancelSend(NULL, x, plan.fee, plan.amount, NULL, 0, g_seed, sizeof(g_seed), &bad, &out, NULL, NULL) == BR_CANCEL_NO_MANAGER,
           "no peer manager paired with the wallet: refused");
     checkRefusedClean(m, &before, out, X, "no manager");
-    check(BRPeerManagerCancelSend(m, x, plan.fee, plan.amount, g_seed, sizeof(g_seed), &bad, &out) == BR_CANCEL_ARGUMENTS,
+    check(BRPeerManagerCancelSend(m, x, plan.fee, plan.amount, NULL, 0, g_seed, sizeof(g_seed), &bad, &out, NULL, NULL) == BR_CANCEL_ARGUMENTS,
           "no coin reservation passed: refused");
-    check(BRPeerManagerCancelSend(m, x, plan.fee, plan.amount, g_seed, sizeof(g_seed), NULL, &out) == BR_CANCEL_ARGUMENTS, "no platform: refused");
+    check(BRPeerManagerCancelSend(m, x, plan.fee, plan.amount, NULL, 0, g_seed, sizeof(g_seed), NULL, &out, NULL, NULL) == BR_CANCEL_ARGUMENTS, "no platform: refused");
     check(cancelWith(m, zero, plan.fee, plan.amount, &out) == BR_CANCEL_ARGUMENTS, "no txid: refused");
     checkRefusedClean(m, &before, out, X, "arguments");
     {
         BRCancelSendPlatform p = { katClaim, katRelease, g_now, 1, NULL, cbCancelAdded };
 
-        check(BRPeerManagerCancelSend(m, x, plan.fee, plan.amount, NULL, 0, &p, &out) == BR_CANCEL_SIGN_FAILED, "no seed (the session locked): refused");
+        check(BRPeerManagerCancelSend(m, x, plan.fee, plan.amount, NULL, 0, NULL, 0, &p, &out, NULL, NULL) == BR_CANCEL_SIGN_FAILED, "no seed (the session locked): refused");
         checkRefusedClean(m, &before, out, X, "no seed");
     }
     check(cancelWith(m, missing, plan.fee, plan.amount, &out) == BR_CANCEL_NOT_HELD, "a txid the wallet does not hold: refused");
@@ -1133,8 +1246,57 @@ static void scenario_later_sends(void)
               g_log[2].kind == 'D' && UInt256Eq(g_log[2].h, x) && g_log[3].kind == 'C' && g_log[4].kind == 'B',
               "the messages: the later sends newest first, then the send, then the cancel, then the balance");
         check(logCountOf('A') == 0, "no \"transaction added\" call");
+        check(g_removedCount == 3 && UInt256Eq(g_removed[0], t2) && UInt256Eq(g_removed[1], t1) && UInt256Eq(g_removed[2], x),
+              "the caller is handed the three txids that left the wallet, the send itself last");
         BRTransactionFree(out);
     }
+    teardown(m, w);
+}
+
+/* ---- later_not_approved: the later sends must be exactly the ones the user was shown ------------ */
+static void scenario_later_not_approved(void)
+{
+    BRWallet *w;
+    BRPeerManager *m = mkManager(&w, 1);
+    BRTransaction *c0 = addCoin(w, T_WPKH, DGB, COIN_H), *X, *T1, *out = NULL;
+    uint32_t v1 = 1;
+    Out o1[1] = { { kOther, sizeof(kOther), 8900000ULL } };
+    UInt256 x, t1, wrong, two[2];
+    BRCancelPlan plan;
+    Snap before;
+
+    X = mkSend(w, c0, 90000000ULL, 9000000ULL);
+    x = X->txHash;
+    BRWalletRegisterOwnSend(w, X);
+    plan = BRWalletCancelPlan(w, x, 1, NULL, 0);
+    check(plan.result == BR_CANCEL_OK && plan.laterCount == 0, "the dialog is drawn: no later send to list");
+    /* a send built on X's change arrives (another device, a peer) between the dialog and the PIN */
+    T1 = mkTx(w, &X, &v1, 1, o1, 1, 0);
+    t1 = T1->txHash;
+    reg(w, T1, BR_WALLET_REGISTER_TRUSTED);
+    BRTransactionFree(X);
+    memset(wrong.u8, 0x3C, sizeof(wrong.u8));
+    before = snap(m); watch(w); g_claims = g_releases = 0;
+
+    g_shownLaterFixed = 1; g_shownLater = NULL; g_shownLaterCount = 0;
+    check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_NOT_APPROVED,
+          "the user approved cancelling one send; a second one is now built on it: refused, not approved");
+    checkRefusedClean(m, &before, out, NULL, "later send not shown");
+    check(isValid(w, x) && isValid(w, t1) && g_claims == 0, "both sends are held and nothing was signed");
+
+    g_shownLater = &wrong; g_shownLaterCount = 1;
+    check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_NOT_APPROVED, "shown one later send, but a different one: refused");
+    checkRefusedClean(m, &before, out, NULL, "wrong later send");
+    two[0] = t1; two[1] = wrong; g_shownLater = two; g_shownLaterCount = 2;
+    check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_NOT_APPROVED, "shown two, one of which is not there: refused");
+    checkRefusedClean(m, &before, out, NULL, "extra later send");
+
+    g_shownLater = &t1; g_shownLaterCount = 1;
+    check(cancelWith(m, x, plan.fee, plan.amount, &out) == BR_CANCEL_OK && out, "shown exactly the later send that is there: the cancel is made");
+    check(g_removedCount == 2 && UInt256Eq(g_removed[0], t1) && UInt256Eq(g_removed[1], x), "and the caller is handed both txids that left the wallet");
+    check(! isHeld(w, x) && ! isHeld(w, t1), "both left the wallet");
+    g_shownLaterFixed = 0;
+    if (out) BRTransactionFree(out);
     teardown(m, w);
 }
 
@@ -1292,7 +1454,7 @@ static void *cancelThread(void *p)
     BRCancelSendPlatform pf = { katClaim, katRelease, 1000.0, 1, NULL, NULL };
 
     pthread_barrier_wait(a->go);
-    a->r = BRPeerManagerCancelSend(a->m, a->x, a->fee, a->amount, g_seed, sizeof(g_seed), &pf, &a->out);
+    a->r = BRPeerManagerCancelSend(a->m, a->x, a->fee, a->amount, NULL, 0, g_seed, sizeof(g_seed), &pf, &a->out, NULL, NULL);
     return NULL;
 }
 
@@ -1627,15 +1789,19 @@ static const struct { const char *name; void (*fn)(void); } kScenarios[] = {
     { "account_p2sh", scenario_account_p2sh },
     { "account_both", scenario_account_both },
     { "account_mixed", scenario_account_mixed },
+    { "legacy_m0", scenario_legacy_m0 },
+    { "legacy_m0_mixed", scenario_legacy_m0_mixed },
     { "asset_send", scenario_asset_send },
     { "dd_send", scenario_dd_send },
     { "asset_input_refused", scenario_asset_input_refused },
     { "unclassified_refused", scenario_unclassified_refused },
     { "implicit_change", scenario_implicit_change },
+    { "implicit_change_plain", scenario_implicit_change_plain },
     { "foreign_output", scenario_foreign_output },
     { "not_approved", scenario_not_approved },
     { "refusals", scenario_refusals },
     { "later_sends", scenario_later_sends },
+    { "later_not_approved", scenario_later_not_approved },
     { "later_confirmed", scenario_later_confirmed },
     { "confirmed_before_swap", scenario_confirmed_before_swap },
     { "not_oldest_before_swap", scenario_not_oldest_before_swap },

@@ -50,7 +50,7 @@ shopt -u nullglob
 INC=(-I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include")
 
 # arm -> its -D, and where its seam must be present
-ARMS=(ASSET_INPUT TX_LOCAL FOREIGN_OUTPUT SECOND_CHECK NO_PURGE DIRECT_REMOVE)
+ARMS=(ASSET_INPUT TX_LOCAL LAST_OUTPUT LATER_APPROVAL FOREIGN_OUTPUT SECOND_CHECK NO_PURGE DIRECT_REMOVE)
 arm_define() {
     case "$1" in
         DIRECT_REMOVE) echo SERVER_TX_IMPORT_RED_DIRECT_REMOVE ;;
@@ -77,6 +77,8 @@ expect() {
     case "$1" in
         ASSET_INPUT)    echo "asset_input_refused unclassified_refused" ;;
         TX_LOCAL)       echo "dd_send implicit_change" ;;
+        LAST_OUTPUT)    echo "implicit_change_plain" ;;
+        LATER_APPROVAL) echo "later_not_approved" ;;
         FOREIGN_OUTPUT) echo "foreign_output" ;;
         SECOND_CHECK)   echo "child_before_swap confirmed_before_swap not_oldest_before_swap removed_before_swap two_cancels" ;;
         NO_PURGE)       echo "mem_own_copy mem_train mem_wallet_record" ;;
