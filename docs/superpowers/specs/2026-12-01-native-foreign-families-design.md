@@ -1,7 +1,27 @@
 # NATIVE-FOREIGN-FAMILIES: BIP44 and BIP49 coins as native trees of a restored wallet (4.1.6 design)
 
-> **Status 2026-12-01: DESIGN, nothing built.** Read at `origin/develop` `b72c93d1b`, core pin
-> `c8befcb`. The plan is `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`.
+> **Status 2026-12-02: PARTLY BUILT. Nothing a user can do turns the account trees on yet.**
+> Written as a design on 2026-12-01 at `origin/develop` `b72c93d1b`, core pin `c8befcb`; line
+> cites are from those trees. The plan is
+> `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`. Where this work sits in
+> the release: `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
+>
+> **Merged.** PR 0: `wallet_trees_frozen_kat` with `golden.txt`, generated at core `c8befcb`
+> (android #323, 2026-12-01). PR 1: account trees in the core (core #107, `98040bc7c`,
+> 2026-12-01). PR 2: the pin to `98040bc7c`, `account_trees_kat` and the extended suites
+> (android #324, 2026-12-02). A follow-up this design did not have: the account chains'
+> look-ahead cushion (core #108, `98551148b`, 2026-12-02); see the note in section 4.1.
+>
+> **Not merged.** The android pin of core #108 (prepared on branch
+> `feat/account-lookahead-kats`). PR 3 (bridge argument, the `watched_accounts` setting, the
+> owed-scan send refusal): no pull request on 2026-12-02. PR 4 (screens, strings in 13
+> languages, the enable flow) and PR 5 (pre-publish scenario J, documents, device runs N1 to
+> N9): not started. 4.1.6 is held until all of it is merged (owner, 2026-12-01).
+>
+> **As built, where this text and the code differ, the code is right:** the windows (sections
+> 4.1 and 4.2), the suites that were extended (section 11.1: #324 extended `cf_gap_rescan_kat`,
+> `watched_addr_kat` and `unconfirmed_spend_sig_kat`, and put the other planned cases in the new
+> `account_trees_kat`), and the order against Cancel (section 12).
 >
 > **This is not a new idea in this repo.** It is the engine half of "Coinomi step 4", already
 > approved on 2026-11-17 (`docs/superpowers/specs/2026-11-17-coinomi-digiid-design.md:71-72`,
@@ -293,7 +313,8 @@ Other wallets use a gap of 20 on both chains. The numbers here:
 | | Receive | Change |
 |---|---|---|
 | Other wallets' rule | 20 | 20 |
-| **Account window, at open and after every use** | **50** | **30** |
+| **Account window kept past the last used address (register-time extension)** | **50** | **30** |
+| **Derived at open (window plus `SEQUENCE_ACCOUNT_LOOKAHEAD` 100; core #108)** | **150** | **130** |
 
 Reasons:
 
@@ -303,6 +324,9 @@ Reasons:
 - BIP84's "+100 at open" exists for this wallet's own change addresses used after the last
   save (`core:BRWallet.c:711-720`). HoldFast never issues an account address, so that reason
   does not apply. The account window is the same size at open and after each use.
+  **Changed by core #108 (2026-12-02):** account chains now carry a +100 look-ahead like the
+  wallet's own chains, so they derive 150 receive and 130 change at open. The register-time
+  extension is unchanged at 50 and 30. The reason is in the body of core #108.
 - 50 and 30 leave room for a user who skipped addresses in the old app, and cost little.
 - Deeper holes stay reachable: the watched-address resolve derives up to 200 further
   (`core:BRWallet.c:1616`), and Recover funds still probes 200 and 100
@@ -311,11 +335,14 @@ Reasons:
 Two new constants in `core:BRBIP32Sequence.h`: `SEQUENCE_GAP_LIMIT_EXTERNAL_ACCOUNT` 50 and
 `SEQUENCE_GAP_LIMIT_INTERNAL_ACCOUNT` 30. They are used at install, at register time and in the
 peer manager's look-ahead, so the window is "50 unused past the last used" at all times.
+(As built: core #108 added a third, `SEQUENCE_ACCOUNT_LOOKAHEAD` 100, used at open.)
 
 ### 4.2 Cost
 
 Elements today, at open: BIP84 430 (two encodings of 110 and 105), legacy 400, Taproot 215:
-about 1,045. Two accounts add 160, about 15 percent. Matching cost grows with the element
+about 1,045. Two accounts add 160, about 15 percent. (That was the count before core #108.
+With its look-ahead each tree derives 150 + 130 at open, so the two add more; the body of core
+#108 has the figures.) Matching cost grows with the element
 count; there is no size limit to hit (section 2.5). Use extends a window by the number of
 addresses used, as for every other chain.
 
@@ -723,7 +750,8 @@ On the Note 8 mule, release-signed on the Ultra. Each is a named run in
 PR 5's device runs N1 to N9 are done on PR 4's build before PR 4 merges; PR 5 records them.
 
 **Against TX-QUEUE.** Core PRs 1 and 2 of TX-QUEUE are merged (`c8befcb`). Its PR 3, Cancel,
-is not built. **This design's core PR lands before Cancel.** Reasons:
+is not built. **This design's core PR lands before Cancel.** (State 2026-12-02: it did. Core
+#107 merged on 2026-12-01; Cancel merged after it as core #109 on 2026-12-02.) Reasons:
 
 - This PR adds entries at the sites that list chains and adds key lists to the signer. It does
   not change selection, the gates or the own-unconfirmed walk. Cancel adds a plan, a signer

@@ -1,4 +1,4 @@
-# Releasing DigiByte Mobile
+# Releasing HoldFast Wallet
 
 The one written procedure for shipping a release. Before 2026-10-11 there was none: the steps
 lived in a private evidence file, in session memory and in people's heads, and that is how a
@@ -14,7 +14,7 @@ If this file and anything else disagree, this file wins — then fix the other o
 | **HoldFast Wallet** (named DigiByte Mobile, then ATB Wallet, before 4.1.1) | `app.aroundtheblock.wallet` | **Ships.** Play (open testing) and sideload. |
 | DigiByte Wallet | `io.digibyte` | **Retired at v4.0.87.2 (2026-10-10).** Receives nothing, not even security fixes. |
 
-> **`develop` builds DigiByte Mobile** since 2026-10-11. Before that it still built
+> **`develop` builds HoldFast Wallet** (`app.aroundtheblock.wallet`, then named DigiByte Mobile) since 2026-10-11. Before that it still built
 > `io.digibyte`, while the shipping product and all of its release machinery lived only on
 > `release/digibyte-mobile-*` branches — so a PR merged to `develop` never reached the product.
 > The develop/mobile merge (mobile line as the base) ended that. If you ever find the default
@@ -50,16 +50,23 @@ items were found spread over five places, two of which had already drifted apart
   text, a finding is named by ID and described by the invariant it establishes.
 - **Freeze at branch cut.** A finding that arrives after `release/digibyte-mobile-X.Y.Z` is
   cut goes into the next version's scope file, never back into a cut release.
+- **A release can be held open.** The owner may hold a release until its scope is complete
+  (4.1.6: decided 2026-12-01). The scope file still freezes at the branch cut. Until the cut,
+  the top banner of `ROADMAP.md` carries the public state, and for 4.1.6 the order of the
+  remaining work is `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
 
 ## 2. Branch
 
-- Cut `release/digibyte-mobile-X.Y.Z` from `develop`.
+- Cut `release/digibyte-mobile-X.Y.Z` from `develop` (the branch name keeps the product's old name).
 - Bump `versionName` and `versionCode` in `app/build.gradle.kts`, and the version lines in
   `README.md` and `CLAUDE.md` (`scripts/check-doc-version.sh` fails the build until they match). `versionCode` must exceed
-  the last DigiByte Mobile release's — Play rejects anything else. It is per package, so
+  the last HoldFast Wallet release's (40105 for 4.1.5) — Play rejects anything else. It is per package, so
   io.digibyte's numbers do not constrain it.
 - Refresh the block checkpoints. A stale checkpoint is a recurring release chore, not a
-  one-off.
+  one-off. `checkpoint_staleness_kat` warns when the newest checkpoint is 14 days old and fails
+  CI when it is more than 28 days old (`CKPT_WARN_STALE_DAYS`, `CKPT_MAX_STALE_DAYS`).
+  `scripts/gen_block_checkpoints.sh` and `scripts/gen_cf_checkpoints.sh` regenerate the tables.
+  The table of 2026-11-21 fails CI from 2026-12-11.
 
 ## 3. Core changes land by merge, and the pin must be contained
 
@@ -104,11 +111,13 @@ advisory's temporary private fork.
 Run every gate against the exact commit you will build. A gate run on a neighbouring commit
 proves nothing about this one.
 
-1. **Host KATs:** `scripts/run-host-kats.sh` — every suite, zero failures. (116 suites at
-   4.0.89.) Every arm that is expected to fault must run under a time limit (`bounded()`); an
+1. **Host KATs:** `scripts/run-host-kats.sh` — every suite, zero failures. (253 suites on
+   2026-12-02; `scripts/run-host-kats.sh --list` is the count. CI runs the same suites in 8
+   shards on every PR; the release gate is still the whole sweep in one go.) Every arm that is expected to fault must run under a time limit (`bounded()`); an
    AddressSanitizer stack-overflow report can deadlock instead of aborting, and one unbounded
    arm stalls the whole sweep.
-2. **Unit tests:** core, app (play flavour), app (sideload flavour).
+2. **Unit tests:** core, app (play flavour), app (sideload flavour):
+   `./gradlew :core:testMainnetDebugUnitTest :app:testMainnetPlayDebugUnitTest :app:testMainnetSideloadDebugUnitTest --continue`.
 3. **JNI registry:** `python3 scripts/gen-jni-registry.py --check`.
 4. **Submodule pin:** `scripts/check-submodule-pin.sh`.
 5. **Upgrade test on an emulator** holding the previous release with a funded test wallet:
@@ -242,7 +251,7 @@ is written. Output, under `dist/vX.Y.Z/`:
 
 ```
 [ ] 1  RELEASE-X.Y.Z-SCOPE.md complete; frozen at cut
-[ ] 2  release/digibyte-mobile-X.Y.Z cut; version + versionCode bumped; checkpoints refreshed
+[ ] 2  release/digibyte-mobile-X.Y.Z cut; version + versionCode bumped (README.md and CLAUDE.md lines too); checkpoints refreshed
 [ ] 3  core landed by merge; check-submodule-pin.sh OK
 [ ] 4  KATs all green · unit tests ×3 · JNI registry · upgrade test PASS · pre-publish suite `Overall: PASS` (no SKIP; INCOMPLETE is not a pass) — at the release commit
 [ ] 5  build-release.sh in the owner's terminal (it also runs check-play-device-reach.sh on the APK and the AAB)

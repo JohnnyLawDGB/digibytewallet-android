@@ -1,7 +1,23 @@
 # Coinomi-compatible Digi-ID, app steps 2 and 3: build plan for 4.1.6
 
-> **Status 2026-11-22: PLAN, not started.** Precondition P0 (the 4.1.5 release branch merged back
-> into `develop`) is PR #298.
+> **Status 2026-12-02: A0 MERGED; every other piece not started.** P0 (4.1.5 merged back into
+> `develop`) is done: android #298, 2026-11-22. A0 is android #305 (2026-11-22, test only):
+> `slip13_model.py` and `bridge_golden.txt` are in `native/src/test/host/digiid_core_kat/`.
+> Not started: A1, A2, A3, U3, U1, U2, T1, C-doc, D1. They are in the 4.1.6 scope; the order
+> against the other 4.1.6 work is `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
+>
+> **Changed since this plan was written:**
+> - Step 4 (watching Coinomi's fund paths) no longer rides multi-wallet step 2. It is in 4.1.6
+>   as NATIVE-FOREIGN-FAMILIES (`docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`).
+>   Its P3 writes the `watched_accounts` key this plan defines in section 2, and edits
+>   `storeSeedRecord` as A1 does. Whichever lands second rebases and keeps every key it does not own.
+> - Owner, 2026-12-01: the restore answers "Coinomi" **and** "Another wallet" both set
+>   `watched_accounts`. So task U1's text "No option says funds will be watched" and its body
+>   string "Your coins are the same either way" are wrong now and must be rewritten before they
+>   go into 13 languages.
+> - The core pin is `98040bc7c`, not `8014392`. No core work is needed for this plan, as before.
+> - The JNI registry takes one PR at a time: A2, A3, the families' P3 and TX-QUEUE app PR 4.
+> - The table row below that says 4.1.5 is not merged back to `develop` is closed by #298.
 >
 > **Owner's answers recorded 2026-11-22** (section 6; the other questions are still open, and
 > nothing else here is decided until its answer is recorded in this file):
