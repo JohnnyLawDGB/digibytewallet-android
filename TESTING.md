@@ -1,4 +1,4 @@
-# HoldFast Wallet — Test Suite
+# HoldFast Wallet: Test Suite
 
 **Branch:** `develop` (the integration branch). The app version is in `app/build.gradle.kts`.
 **Counts below were taken on 2026-12-02 at `develop` `5fa52a8f9` (4.1.5).** They drift. Re-derive them (`find … -name '*Test.kt'`, `grep -c '@Test'`, `./scripts/run-host-kats.sh --list`) before quoting them.
@@ -72,7 +72,7 @@ Each suite is a directory under `native/src/test/host/` that compiles the real s
 
 CI runs every suite in 8 parallel shards (`.github/kat-shards/`). The `build` job fails unless the suites that passed are exactly the planned list. `CLAUDE.md` ("CI") says how the shards are planned.
 
-**253 suites on 2026-12-02.** A sample by area:
+A sample by area (the count is in the table at the top):
 
 - **Address and bech32**: `bech32m_kat`, `taproot_addr_kat`
 - **Taproot, BIP-340/341**: `bip340_kat`, `bip341_sighash_kat`, `bip341_sign_kat`, `bip341_signtx_kat`
@@ -116,11 +116,6 @@ Baseline expectations: 0 trackers; the secrets flagged are only secp256k1 curve 
 
 ## Security audit
 
-The authoritative audit is **`security/AUDIT-SUMMARY.md`**. `CLAUDE.md` ("Security Audit") carries the current one-line disposition of each CRITICAL finding. Do not keep another copy of the finding statuses here. In short, on 2026-12-02:
-
-- **CRITICAL-1**: both halves closed. PIN rate-limit: v3.10.35. Keystore user-auth binding: v4.0.77 (`SeedKeyBinding`, 300-second window), bound from wallet creation since 4.1.4. Residual: a device with no secure lock screen keeps the unbound key, and inside the window a compromised app process can still decrypt the seed.
-- **CRITICAL-2**: resolved (`g_seed` is `static` to `jni_wallet.c`, behind an accessor API).
-- **CRITICAL-3**: resolved (`loadSeed()` returns a `ByteArray` that is zeroed after use).
-- **CRITICAL-4**: resolved (callback domain validation). Residual: the shared `m/0'/0/0` identity signs only for `digiscope.me` and `api.digiscope.me` since 4.1.5, and every other site has its own key. The residual is linkability across those two hosts, not key exposure.
+The authoritative audit is **`security/AUDIT-SUMMARY.md`**. `CLAUDE.md` ("Security Audit") carries the current one-line disposition of each CRITICAL finding. Do not keep another copy of the finding statuses here.
 
 A bug bounty programme (up to 100,000 DGB) covers the one target version named at the top of [BUG-BOUNTY.md](BUG-BOUNTY.md). Report to `security@aroundtheblock.us`.

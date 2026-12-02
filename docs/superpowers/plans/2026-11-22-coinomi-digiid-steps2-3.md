@@ -15,7 +15,7 @@
 >   `watched_accounts`. So task U1's text "No option says funds will be watched" and its body
 >   string "Your coins are the same either way" are wrong now and must be rewritten before they
 >   go into 13 languages.
-> - The core pin is `98040bc7c`, not `8014392`. No core work is needed for this plan, as before.
+> - The core pin has moved on from `8014392`. No core work is needed for this plan, as before.
 > - The JNI registry takes one PR at a time: A2, A3, the families' P3 and TX-QUEUE app PR 4.
 > - The table row below that says 4.1.5 is not merged back to `develop` is closed by #298.
 >

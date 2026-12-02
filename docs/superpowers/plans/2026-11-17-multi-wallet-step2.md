@@ -1426,13 +1426,11 @@ BRSyncCatchUp BRSyncCatchUpFor(const BRSyncFrontier *f, int anyWalletSyncedBefor
 > (tasks P1-1 to P1-4), without the dependencies on C5, C7, C8 and C13. When that lands, what is
 > left of this task is the band-side pregen and the stored account keys (B9, U3).
 >
-> **State 2026-12-02: the engine half is built.** Merged: core #107 (`98040bc7c`), the two
-> account trees with their signing keys (`BRWalletOpenWithAccounts`, `BRWalletSetAccountKeys`,
-> bits `BR_WALLET_ACCOUNT_COINOMI_44` 0x1 and `BR_WALLET_ACCOUNT_COINOMI_49` 0x2), pinned by
-> android #324 with `account_trees_kat`. Merged, not yet pinned: core #108 (`98551148b`), the
-> look-ahead cushion. It landed before C5, C7, C8 and C13, so those tasks rebase over it. Still
-> this plan's: the stored account keys and the band-side pregen (B9, U3). The bridge argument,
-> the `watched_accounts` setting and the screens are the families plan's P3 and P4, not merged.
+> **2026-12-02: the engine half exists in the core** (core #107: `BRWalletOpenWithAccounts`,
+> `BRWalletSetAccountKeys`, bits `BR_WALLET_ACCOUNT_COINOMI_44` 0x1 and
+> `BR_WALLET_ACCOUNT_COINOMI_49` 0x2). It landed before C5, C7, C8 and C13, so those tasks
+> rebase over it. Still this plan's: the stored account keys and the band-side pregen (B9, U3).
+> What is merged, pinned and still to build is in the banner of the families plan, not here.
 
 **Rulings:** G44
 

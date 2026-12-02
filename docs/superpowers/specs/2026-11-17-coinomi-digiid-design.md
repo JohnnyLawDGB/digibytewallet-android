@@ -19,8 +19,8 @@ Amended 2026-11-17 with the owner's OK, after review of #266 and #267:
   itself with `"DigiByte seed"`.
 - Step 3, UI: **not started.**
 - Step 4, watching the accounts in `watchedAccounts`: **moved into 4.1.6 as NATIVE-FOREIGN-FAMILIES**,
-  ahead of multi-wallet step 2. The core engine is merged (core #107, #108) and pinned at #107 (android
-  #324). Bridge, setting and screens are not merged. Nothing a user can do turns it on yet.
+  ahead of multi-wallet step 2. Its state is the banner of
+  `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`. Nothing a user can do turns it on yet.
 - Next: pieces A1, A2, A3, U3, U1, U2, T1 of `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
 - **One row of the table below is amended (owner, 2026-12-01, Q2 of the NATIVE-FOREIGN-FAMILIES
   design):** the answer "another wallet" also sets `watchedAccounts` to the two accounts, as "Coinomi" does.

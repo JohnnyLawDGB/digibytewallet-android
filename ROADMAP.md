@@ -1,4 +1,4 @@
-# HoldFast Wallet — Roadmap
+# HoldFast Wallet: Roadmap
 
 > ## Update: 2026-12-02 (4.1.6 in progress; held until its scope is complete)
 >
@@ -6,7 +6,8 @@
 > item in its scope is done. The shipped release is still 4.1.5 (2026-11-22). The order of the
 > remaining work, who must act, and the checklist that defines "4.1.6 complete" are in
 > [`docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`](docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md).
-> That file is the one copy of the plan. The table here is the state on 2026-12-02 only.
+> That file is the one copy of the plan. The table here is the state on 2026-12-02 only, and it
+> is the one list of what has merged for 4.1.6.
 >
 > **Scope decisions since the last banner:**
 >
@@ -15,8 +16,9 @@
 > - 2026-12-01: NATIVE-FOREIGN-FAMILIES accepted into 4.1.6. The wallet itself watches and spends
 >   the two older key trees other wallets used (`m/44'/20'/0'` and `m/49'/20'/0'`), so a phrase
 >   from such a wallet shows its funds without a sweep.
-> - 2026-12-02: the DigiAsset media player moves to 4.1.7. RESTORE-DATE-QUARTERS, RF-SCAN-NOTICE
->   and MARKET-WEBVIEW-TOR are added.
+> - 2026-12-02: the DigiAsset media player moves to 4.1.7. RESTORE-DATE-QUARTERS and
+>   RF-SCAN-NOTICE are added (owner). MARKET-WEBVIEW-TOR is included on the lead agent
+>   session's standing recommendation; it is not an owner decision of that day.
 >
 > | Item | What it means | State on 2026-12-02 |
 > |---|---|---|
@@ -29,24 +31,31 @@
 > | **Sweep distinct inputs** | The legacy sweep refuses a repeated input | done (#309) |
 > | **DigiAsset media classification** | Media is classified by its MIME type (Room schema 12 to 13) | done (#308) |
 > | **Restore warning (Sigma Systems app)** | The restore screen warns against restoring a phrase from the "DigiByte Wallet" app by Sigma Systems. The warning is compact and opens on a tap | done (#310, #318) |
-> | **SECURUS-MIGRATION** | A restored, synced, empty wallet shows a card that can be dismissed, "Restored, but no funds found?", leading to Recover funds. The lookup stays opt-in | done (#319) |
+> | **SECURUS-MIGRATION** | A restored, synced, empty wallet shows a card that can be dismissed, "Restored, but no funds found?", leading to Recover funds. The lookup stays opt-in. The restore screen's text about other wallets now names Securus | done (#319) |
 > | **Pre-publish suite fixes** | Phrase fields are found by number and scrolled into view | done (#320) |
-> | **NATIVE-FOREIGN-FAMILIES** | The two older key trees, watched and spent by the wallet itself. Design: `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`; plan: `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md` | in progress. Merged: P0 (#323); the account trees in the core (core #107) with the P2 pin and KATs (#324); the look-ahead cushion in the core (core #108, not pinned yet). Not merged: P3 (bridge, the watched-accounts setting, the send refusal while a scan is owed), P4 (screens and the enable flow), P5 (pre-publish scenario J, documents, device runs). Nothing a user can do turns the trees on until P3 and P4 land |
+> | **About: Privacy Policy link** | The About screen links the privacy policy | done (#311) |
+> | **Core unit-test heap** | Core unit tests run with a 1536m heap, which fixed a flaky reconcile-cap test | done (#312) |
+> | **Design documents** | The 4.1.6 designs, TX-QUEUE design revision 6, the NATIVE-FOREIGN-FAMILIES design and plan | done (#302, #317, #322) |
+> | **NATIVE-FOREIGN-FAMILIES** | The two older key trees, watched and spent by the wallet itself. Design: `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`; plan: `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md` | in progress. Merged: P0 (#323); the account trees in the core (core #107) with the P2 pin and KATs (#324); the look-ahead cushion in the core (core #108: account chains derive 100 more addresses at open; not in the wallet's pin yet). Not merged: P3 (bridge, the watched-accounts setting, the send refusal while a scan is owed), P4 (screens and the enable flow), P5 (pre-publish scenario J, documents, device runs). Nothing a user can do turns the trees on until P3 and P4 land |
 > | **Transaction queue (TX-QUEUE)** | One send may wait, then the app refuses. No new send until the previous one has 3 confirmations. The user may cancel the one send in flight. No send after a restore, rebuild or manual rescan until the history is complete. Design: `docs/superpowers/specs/2026-11-22-tx-queue-design.md` | in progress. Merged and pinned: PR 1, the send gate, inert until the app states a wallet's history (core #105, #316); PR 2, ancestors-first republish and a limit of 24 unconfirmed generations, live (core #106, #321). Merged in the core, not pinned: PR 3, Cancel (core #109, 2026-12-02; inert, no bridge). App PRs 4 to 10 not started |
 > | **Coinomi-compatible Digi-ID sign-in (app)** | A wallet restored from a Coinomi phrase signs each site with the identity Coinomi used. Plan: `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md` | not started beyond core step 1 (4.1.5) and the A0 model and golden vectors (#305, test only). Pieces A1 to A3, U1 to U3 and T1 remain |
 > | **Lost PIN: phrase first** (LOST-PIN-PHRASE-FIRST, RESTORE-PIN-FIRST) | With a wallet present and no PIN, a new PIN needs a wallet's recovery phrase first; a restore sets the PIN before it writes the wallet. Design: `docs/superpowers/specs/2026-11-19-lost-pin-phrase-first-design.md` | not started (designed, questions answered) |
 > | **RESTORE-DATE-QUARTERS** | The restore-date screen offers quarters of a year, not only years. No new checkpoints needed | not started |
 > | **RF-SCAN-NOTICE** | Recover funds does not query the lookup endpoint until the user has been told which server is asked and has tapped | not started |
 > | **MARKET-WEBVIEW-TOR** | Security row; its detail stays private until it ships | not started |
-> | **DigiAsset media player** | Play a DigiAsset's video or audio in the app. Design PR #307, seven owner decisions open | moved to 4.1.7 |
+> | **DigiAsset media player** | Play a DigiAsset's video or audio in the app. Design PR #307 (open; its title still says 4.1.6), seven owner decisions open | moved to 4.1.7 |
 >
-> **Small follow-ups in 4.1.6** (none needs an owner decision): RECONCILE-RESULT-IN-VIEW,
-> PEER-COUNT-FOLLOWUPS, TEST-FLAKE-INDEXER-STATUS, PEER-LIST-CAP-ON-ADD. Each is described in the
-> completion roadmap. CLAUDE-MD-BUILD-CMD was closed by the true-up of 2026-12-02.
+> **Small follow-ups in 4.1.6** (none needs an owner scope decision): RECONCILE-RESULT-IN-VIEW,
+> PEER-COUNT-FOLLOWUPS, TEST-FLAKE-INDEXER-STATUS, PEER-LIST-CAP-ON-ADD and the KAT shard
+> timings. Each is described in the completion roadmap, which treats PEER-COUNT-FOLLOWUPS as a
+> merge for the owner. CLAUDE-MD-BUILD-CMD was closed on 2026-12-02 for `CLAUDE.md`, `README.md`
+> and `TESTING.md`; older plan files keep the old command as history.
 >
-> **Dated chore:** `checkpoint_staleness_kat` warns now and fails CI from 2026-12-11. The block
-> table was last refreshed on 2026-11-21 (block 24,550,000). It must be refreshed in the core and
-> pinned here before 2026-12-11 whether or not 4.1.6 is cut by then.
+> **Dated chore:** `checkpoint_staleness_kat` warns now and fails CI from 2026-12-11. It measures
+> the age of the newest checkpoint block: block 24,550,000, block time 2026-11-12 (the table
+> was generated on 2026-11-21). The table must be refreshed in the core and pinned here before
+> 2026-12-11 whether or not 4.1.6 is cut by then. The first pin taken from core `develop` now
+> also brings Cancel, so that pin PR waits for the owner's merge.
 >
 > **Merge rule (unchanged):** a PR on the spend, seed, PIN or wipe path waits for the owner's
 > explicit merge. Others merge on an independent review plus green CI
@@ -59,7 +68,7 @@
 > **Unchanged:** the phase order below (sovereignty first). Choosing chains by accumulated work
 > is still the scheduled structural change under Phase 1.
 
-> ## Update — 2026-11-22 (HoldFast Wallet 4.1.5 shipped; NEXT was 4.1.6)
+> ## Update: 2026-11-22 (HoldFast Wallet 4.1.5 shipped; NEXT was 4.1.6)
 >
 > **4.1.5 shipped 2026-11-22** as a signed APK ([release](https://github.com/JohnnyLawDGB/aroundtheblock-wallet-releases/releases/tag/v4.1.5),
 > tag `v4.1.5`, commit `02621acf3`), on digiscope.me, and to Google Play open testing (in Google's
@@ -527,8 +536,8 @@ for. Restated so they don't sneak back in during the DigiDollar sprint:
 |-------|-------|-----------|---------------------|
 | 0 | Legibility prerequisite | M | ✅ **Done** — `ARCHITECTURE.md`, `THREAT_MODEL.md`, `BIP_COMPLIANCE.md`, `PROCESS_FLOWS.md` in `docs/` |
 | 1 | Sovereign data layer | L | ✅ Client shipped (v3.5.39) & hardened through v4.0.46, bloom **removed** (v3.10.x), own-node pairing shipped, **`cfcheckpt` active rejection SHIPPED v4.0.41**. 🚧 Remainder: oracle-bootstrap (seeder demotion) |
-| 1.5 | **v4.0.0** | S | ✅ **Shipped** (bloom major) — cut on the bloom trigger *ahead* of the never-stranded remainder; the shipped line is now **v4.1.5** |
-| 2 | Key & trust hardening | S–M | 🚧 PIN rate-limit ✅ **shipped** (v3.10.35); in-app spend gate + inactivity lock ✅ (on `develop`: `LockGatePolicy`, and every spend-class action asks for the PIN or a biometric); Keystore hardware-backing **probed/logged, not enforced**; duress PIN **cancelled** (2026-08-16); next: Digi-ID key isolation ✅ (PR #66, device-verified) → Keystore auth-binding ✅ (PR #67, merged + Note 8 device-verified) → loud Tor fallback 🚧 (this branch) |
+| 1.5 | **v4.0.0** | S | ✅ **Shipped** (bloom major): cut on the bloom trigger *ahead* of the never-stranded remainder; the shipped line is now **v4.1.5** |
+| 2 | Key & trust hardening | S–M | 🚧 PIN rate-limit ✅ **shipped** (v3.10.35); in-app spend gate + inactivity lock ✅ (on `develop`: `LockGatePolicy`, and every spend-class action asks for the PIN or a biometric); Keystore hardware-backing **probed/logged, not enforced**; duress PIN **cancelled** (2026-08-16); next: Digi-ID key isolation ✅ (PR #66, device-verified) → Keystore auth-binding ✅ (PR #67, merged + Note 8 device-verified) → loud Tor fallback ✅ (item 5 of Phase 2 below) |
 | 3 | Feature velocity on the sovereign layer | L | 🚧 PSBT pulled forward as the **DigiDollar vault enabler**; security dashboard added; multisig stays last |
 | 4 | Audit, distribution + hardware | M | 🚧 Third-party audit **gates** DigiDollar-mainnet-in-wallet; **Play Console account approved 2026-08-27 — Play first, F-Droid follows** |
 
@@ -651,17 +660,15 @@ not — but the coupling ran through the duress PIN, which was cancelled
 3. **Keystore user-auth binding. ✅ Shipped v4.0.77; bound from wallet
    creation since 4.1.4.** One policy function, `seedKeyBindingFor`
    (`core/…/security/SeedKeyBinding.kt`), with a 300-second window.
-   Residual: a device with no secure lock screen keeps the unbound key,
-   and inside the window a compromised app process can still decrypt
-   the seed. Hardware backing is probed and logged at key creation
-   (`KeyInfo.isInsideSecureHardware`), not enforced.
-   Spec: `docs/specs/keystore-auth-binding.md`.
+   What remains open is stated once, under CRITICAL-1 in `CLAUDE.md`
+   ("Security Audit"). Spec: `docs/specs/keystore-auth-binding.md`.
 4. **Digi-ID key isolation. ✅ Shipped.** Every site gets its own
    SLIP-0013 identity. The shared `m/0'/0/0` key signs only for
    `digiscope.me` and `api.digiscope.me`, matched exactly (4.1.5; one
-   copy of the rule, `core/…/digiid/IdentityKeyPolicy.kt`). Residual:
-   linkability across those two hosts, which one operator runs. It was
-   never a key-exposure fix; see "Current state".
+   copy of the rule, `core/…/digiid/IdentityKeyPolicy.kt`). What
+   remains open is stated once, under CRITICAL-4 in `CLAUDE.md`
+   ("Security Audit"). It was never a key-exposure fix; see "Current
+   state".
    Namespace note: the duress design's reservation of purpose 84'/86'
    account 1' for a decoy is **released** with that cancellation, so
    Digi-ID isolation is no longer boxed out of it. The standing rule
@@ -870,11 +877,11 @@ still describe when a feature landed.
 | Several wallets on one phone | **Shipped 4.1.5** (step 1) | Step 2 is its own release, after 4.1.6 |
 | Older key trees (BIP44, BIP49) held by the wallet itself | In progress | 4.1.6, NATIVE-FOREIGN-FAMILIES. Core engine merged; nothing a user can do turns it on yet |
 | One send in flight, with cancel | In progress | 4.1.6, TX-QUEUE. The 24-generation limit is live; the gate and Cancel are in the core and inert |
-| BIP 157/158 compact filters | **Shipped — only sync path** | Bloom wire path removed v3.10.5–3.10.15; checkpoint cross-check (observe) v3.10.25; filter-header checkpoints enforced since v4.0.41 |
+| BIP 157/158 compact filters | **Shipped: only sync path** | Bloom wire path removed v3.10.5–3.10.15; checkpoint cross-check (observe) v3.10.25; filter-header checkpoints enforced since v4.0.41 |
 | BIP 37 bloom | **Removed** | Not fallback — removed |
 | Dandelion++ | Shipped v3.7.0 | Opt-in stem submission |
 | Tor as transport | Shipped, opt-in OFF | 2026-07-02 decision; loud fallback shipped (v3.5.42, v3.6.6; Phase 2 item 5) |
-| Own-node pairing | **Shipped** — first-class flow | Primitive v3.10.1 + QR-scan/verify/pin/health (Seq 1.1/1.2), additive default + exclusive mode. Clearnet only — onion pairing and oracle-bootstrap remain Phase 1 remainder (`cfcheckpt` rejection shipped v4.0.41) |
+| Own-node pairing | **Shipped**: first-class flow | Primitive v3.10.1 + QR-scan/verify/pin/health (Seq 1.1/1.2), additive default + exclusive mode. Clearnet only: onion pairing and oracle-bootstrap remain Phase 1 remainder (`cfcheckpt` rejection shipped v4.0.41) |
 | In-app bug reporting | Shipped v3.10.26 | Pre-filled device/sync context; DGB bounties |
 | CSV export | Not started | Phase 3 small increment |
 | Google Play | **Shipped** (open testing) | Same package and signing key as the sideload APK |
@@ -883,7 +890,7 @@ still describe when a feature landed.
 
 ## Versioning
 
-- **4.1.X** — current line (at **v4.1.5**; 4.1.6 in progress). `Y` = patch; `X` = minor
+- **4.X.Y**: current line (at **v4.1.5**; 4.1.6 in progress). `Y` = patch; `X` = minor
   feature batches. (The 3.X.Y line closed at v3.10.x; v4.0.0 = the bloom
   wire-path removal, the major it earned.)
 - **4.0.0 — trigger resolved.** The June revision left the major

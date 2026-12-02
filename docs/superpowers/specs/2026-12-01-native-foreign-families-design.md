@@ -6,17 +6,11 @@
 > `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`. Where this work sits in
 > the release: `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
 >
-> **Merged.** PR 0: `wallet_trees_frozen_kat` with `golden.txt`, generated at core `c8befcb`
-> (android #323, 2026-12-01). PR 1: account trees in the core (core #107, `98040bc7c`,
-> 2026-12-01). PR 2: the pin to `98040bc7c`, `account_trees_kat` and the extended suites
-> (android #324, 2026-12-02). A follow-up this design did not have: the account chains'
-> look-ahead cushion (core #108, `98551148b`, 2026-12-02); see the note in section 4.1.
->
-> **Not merged.** The android pin of core #108 (prepared on branch
-> `feat/account-lookahead-kats`). PR 3 (bridge argument, the `watched_accounts` setting, the
-> owed-scan send refusal): no pull request on 2026-12-02. PR 4 (screens, strings in 13
-> languages, the enable flow) and PR 5 (pre-publish scenario J, documents, device runs N1 to
-> N9): not started. 4.1.6 is held until all of it is merged (owner, 2026-12-01).
+> **Per-PR state** (what is merged, pinned and still to build) is the table at the top of the
+> plan. It is not repeated here. In short on 2026-12-02: PRs 0, 1 and 2 are merged; PRs 3, 4
+> and 5 are not. A follow-up this design did not have was added in the core: the account
+> chains' look-ahead cushion (core #108); see the note in section 4.1. 4.1.6 is held until all
+> of it is merged (owner, 2026-12-01).
 >
 > **As built, where this text and the code differ, the code is right:** the windows (sections
 > 4.1 and 4.2), the suites that were extended (section 11.1: #324 extended `cf_gap_rescan_kat`,

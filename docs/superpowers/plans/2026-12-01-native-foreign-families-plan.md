@@ -12,8 +12,8 @@
 > | P1 | merged: core #107, `98040bc7c` (2026-12-01) |
 > | P1 follow-up, not in this plan | merged: core #108, `98551148b` (2026-12-02), the look-ahead cushion: account chains derive 150 receive and 130 change at open; register time keeps 50 and 30 |
 > | P2 | merged: android #324 (2026-12-02), pin `98040bc7c` |
-> | Pin of core #108 | not merged; prepared on branch `feat/account-lookahead-kats` |
-> | P3 | being built; no pull request and no branch on the remote on 2026-12-02 |
+> | Pin of core #108 (the roadmap's F-PIN) | not merged. The KAT edits are on branch `feat/account-lookahead-kats`; the submodule pointer there is still `98040bc7c` on 2026-12-02; no pull request. Core CI's push run on `develop` at `98551148b` failed in `account_trees_kat`, so the pin needs the rule-7 dispatch run with `android_ref` set to that branch (`docs/development-process.md`) |
+> | P3 (the roadmap's P3a = task P3-1, and P3b = tasks P3-2 and P3-3; the split is "Landing P3" below) | being built; no pull request and no branch on the remote on 2026-12-02 |
 > | P4 | not started |
 > | P5 | not started |
 >

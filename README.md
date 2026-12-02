@@ -37,9 +37,9 @@ Removing trusted third parties from the wallet's data path comes before feature 
 - **Full SPV, no server dependency** — connects directly to the DigiByte peer network. Your keys, your coins.
 - **DigiByte Core 9.26-compatible** — current protocol, DNS seeds, and consensus rules including the Taproot and DigiDollar softforks.
 - **Hardware-backed key custody** — seed sealed with AES-256-GCM via a hardware-backed Android Keystore key (`KeyStoreManager.kt`). `loadSeed()` returns a `ByteArray` that is zeroed after use; the mnemonic never becomes an immutable JVM heap string, and the raw seed is `static` to the JNI translation unit behind an accessor API.
-- **Seed key bound to the screen lock, plus an app PIN** — where the device has a secure lock screen, the Keystore key that seals the seed needs device authentication (300-second window; bound from wallet creation since 4.1.4). The app also enforces its own PIN (Argon2id-hashed, PBKDF2 fallback, rate-limited). A device with no lock screen keeps an unbound key and says so.
+- **Seed key bound to the screen lock, plus an app PIN**: where the device has a secure lock screen, the Keystore key that seals the seed needs device authentication (300-second window; bound from wallet creation since 4.1.4). The app also enforces its own PIN (Argon2id-hashed, PBKDF2 fallback, rate-limited). A device with no lock screen keeps an unbound key and says so.
 - **Single fast fee** — DigiByte confirms in ~15 seconds with no fee market. One default fee (DigiByte min-relay), with an optional custom-fee override and below-minimum / zero-fee warnings.
-- **Modern Android** — Kotlin 2.4, Jetpack Compose, Material 3, SDK 36, Hilt DI, Room + SQLCipher.
+- **Modern Android**: Kotlin 2.4, Jetpack Compose, Material 3, SDK 36, Hilt DI, Room + SQLCipher.
 - **16 KB page-size ready** — native libs stored uncompressed and page-aligned, verified on Android 15 flagships.
 
 ### Sovereign sync (BIP157/158)
@@ -69,13 +69,13 @@ Removing trusted third parties from the wallet's data path comes before feature 
 
 ### Digi-ID
 - **Real message signing** — Bitcoin-style compact signatures via `BRKeyCompactSign` in the C core.
-- **Scan to authenticate** — scan a `digiid://` QR to log in to any Digi-ID-enabled site; the callback domain is validated against the URI host and HTTP (`u=1`) callbacks are blocked. Each site gets its own key; the shared key signs only for DigiScope's two hosts.
-- **PIN or biometric gate** — every approval needs the app PIN or a biometric at the moment of signing.
+- **Scan to authenticate**: scan a `digiid://` QR to log in to any Digi-ID-enabled site; the callback domain is validated against the URI host and HTTP (`u=1`) callbacks are blocked. Each site gets its own key; the shared key signs only for DigiScope's two hosts.
+- **PIN or biometric gate**: every approval needs the app PIN or a biometric at the moment of signing.
 
 ### Community Hub
-- **Real-time chat** — one chat room over WebSocket.
+- **Real-time chat**: one chat room over WebSocket.
 - **DigiRunner** — the built-in arcade game, with a leaderboard.
-- **Enigma AI bot** and **pseudonymous handles** linked to a DGB address — no email, no phone.
+- **Enigma AI bot** and **pseudonymous handles** linked to a DGB address: no email, no phone.
 
 ### Privacy (opt-in)
 - **Tor transport** — route the C core's peer connections through an embedded, no-exec Tor (SOCKS5). **Opt-in, default off** — enable in Settings → Network Info.
@@ -160,7 +160,7 @@ See [VERIFICATION.md § Building from source](VERIFICATION.md#building-from-sour
 ./scripts/pre-publish-test.sh
 ```
 
-About 3,900 JVM unit tests (`@Test` count on 2026-12-02), about 220 of them in the security package, plus 253 native host KAT suites. Counts drift; take them from a test run. They cover:
+JVM unit tests (a security package among them) and native host KAT suites. [TESTING.md](TESTING.md) has one dated count; take current numbers from a test run. They cover:
 - Native JNI bridge (mnemonic generation, address validation, asset detection)
 - Seed handling (Keystore encrypt/decrypt, `ByteArray` zeroing, static-seed isolation)
 - DigiAsset decoder (OP_RETURN parsing on real mainnet data)
@@ -179,9 +179,9 @@ Instrumented tests (device or emulator; no CI job runs them): Room migrations an
 | 0 | Legibility (`ARCHITECTURE` / `THREAT_MODEL` / `BIP_COMPLIANCE` / `PROCESS_FLOWS` docs) | ✅ Done |
 | 1 | Sovereign data layer — BIP157/158 client, bloom removal, own-node pairing | ✅ Client shipped · 🚧 CF fleet reliability remainder |
 | 1.5 | **v4.0.0** — bloom wire path fully excised, BIP157/158-only | ✅ Shipped |
-| 2 | Key & trust hardening — PIN rate-limit, Keystore auth-binding, Digi-ID key isolation, Tor disposition | 🚧 PIN rate-limit, Keystore auth-binding and Digi-ID key isolation shipped; Coinomi-compatible Digi-ID in 4.1.6 |
+| 2 | Key & trust hardening: PIN rate-limit, Keystore auth-binding, Digi-ID key isolation, Tor disposition | 🚧 PIN rate-limit, Keystore auth-binding and Digi-ID key isolation shipped; Coinomi-compatible Digi-ID in 4.1.6 |
 | 3 | Feature velocity — PSBT, multisig, watch-only, coin control, RBF, WIF sweep, DigiAsset send | 🚧 In progress |
-| 4 | Audit, distribution + hardware — third-party audit, F-Droid, Play Store, Coldcard QR, NFC | 🚧 In progress (Play: open testing; F-Droid and the third-party audit not started) |
+| 4 | Audit, distribution + hardware: third-party audit, F-Droid, Play Store, Coldcard QR, NFC | 🚧 In progress (Play: open testing; F-Droid and the third-party audit not started) |
 
 ## Security
 

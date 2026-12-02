@@ -60,13 +60,14 @@ items were found spread over five places, two of which had already drifted apart
 - Cut `release/digibyte-mobile-X.Y.Z` from `develop` (the branch name keeps the product's old name).
 - Bump `versionName` and `versionCode` in `app/build.gradle.kts`, and the version lines in
   `README.md` and `CLAUDE.md` (`scripts/check-doc-version.sh` fails the build until they match). `versionCode` must exceed
-  the last HoldFast Wallet release's (40105 for 4.1.5) — Play rejects anything else. It is per package, so
+  the last HoldFast Wallet release's (40105 for 4.1.5): Play rejects anything else. It is per package, so
   io.digibyte's numbers do not constrain it.
 - Refresh the block checkpoints. A stale checkpoint is a recurring release chore, not a
   one-off. `checkpoint_staleness_kat` warns when the newest checkpoint is 14 days old and fails
   CI when it is more than 28 days old (`CKPT_WARN_STALE_DAYS`, `CKPT_MAX_STALE_DAYS`).
-  `scripts/gen_block_checkpoints.sh` and `scripts/gen_cf_checkpoints.sh` regenerate the tables.
-  The table of 2026-11-21 fails CI from 2026-12-11.
+  The age is measured from the newest checkpoint's block time, not from the day the table was
+  generated. `scripts/gen_block_checkpoints.sh` and `scripts/gen_cf_checkpoints.sh` regenerate
+  the tables.
 
 ## 3. Core changes land by merge, and the pin must be contained
 
@@ -111,8 +112,8 @@ advisory's temporary private fork.
 Run every gate against the exact commit you will build. A gate run on a neighbouring commit
 proves nothing about this one.
 
-1. **Host KATs:** `scripts/run-host-kats.sh` — every suite, zero failures. (253 suites on
-   2026-12-02; `scripts/run-host-kats.sh --list` is the count. CI runs the same suites in 8
+1. **Host KATs:** `scripts/run-host-kats.sh`: every suite, zero failures.
+   (`scripts/run-host-kats.sh --list` is the list and the count. CI runs the same suites in 8
    shards on every PR; the release gate is still the whole sweep in one go.) Every arm that is expected to fault must run under a time limit (`bounded()`); an
    AddressSanitizer stack-overflow report can deadlock instead of aborting, and one unbounded
    arm stalls the whole sweep.
