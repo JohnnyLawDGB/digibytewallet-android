@@ -13,6 +13,27 @@
 > **Closed for build, subject to the one question in section 9.1 and any veto of the list in
 > section 9.2.**
 >
+> **Status 2026-12-02. Built so far: the three core changes (the gate, republish, Cancel). The
+> first two are pinned by the wallet. Not built: anything in the bridge, in Kotlin or on a
+> screen.** Where this work sits in the release:
+> `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
+>
+> | PR of section 8.3 | State on 2026-12-02 |
+> |---|---|
+> | 1, core: the gate | merged: core #105 (2026-11-29); pinned with `send_gate_kat` by android #316. **Inert**: no platform code states a wallet's history, so no wallet enforces it. |
+> | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) has no caller in the bridge yet; the bridge already uses the header's refusal hold (`jni_stranded_refusal.c`). |
+> | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Inert, no bridge. **Not in the wallet's pin** (`98040bc7c`). Its KAT, `cancel_send_kat`, is on android branch `feat/cancel-send-kats`, not merged. That branch pins core `c8befcbe1`, behind `develop`'s pin, so it needs a rebase and a pin move before its PR can open. |
+> | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | not built. The completion roadmap calls it TX-CORE-4. It merges in the core only when PR 4 is ready, so no earlier pin closes the gate on an unwired app. |
+> | 4 to 10, app | not started. |
+>
+> **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
+> position of their outputs on the wallet's legacy address chains decides the order, and two of
+> them concluded that a relayed original paying such an address can sort ahead of its cancel.
+> It cannot. See section 1.7, section 6.4 ("What decides the outcome") and the `cancel_send_kat`
+> list in section 8.4. Line cites into `core:BRWallet.c` elsewhere in this document are from
+> older trees and have moved; for example the comparison cited as `:205-214` is at `:226-237`
+> at core `98040bc7c`.
+>
 > **As built, 2026-11-30 (PR 1, core `0f233fc`, JohnnyLawDGB/digibytewallet-core#105). Where
 > this text and the code differ, the code and this note are right:**
 >
@@ -255,10 +276,12 @@ are the C core (`native/src/main/jni/digibytewallet-core/`). Paths under `kt:` a
   Of two conflicting transactions, the earlier in that order is valid and the later is invalid
   (`:417-431`). So the chain, not arrival order, decides between a confirmed transaction and an
   unconfirmed one. (Corrected.) Between two unconfirmed ones that do not depend on each other,
-  the position of their outputs on the wallet's legacy address chains decides first, and
-  arrival order only after that (`core:BRWallet.c:124-133`, `:205-214`). Change goes to a
-  segwit address, which that comparison does not read, so for an ordinary send arrival order
-  does decide.
+  arrival order decides, with one exception: when **both** have an output on the same one of
+  two address chains (`internalChain` or `externalChain`, the script-type-0 chains), the
+  position on that chain decides first (`_BRWalletTxCompare`, `core:BRWallet.c:226-237` at core
+  `98040bc7c`; corrected 2026-12-02, this used to state the rule without "both"). Change goes
+  to a segwit address, which that comparison does not read, so for an ordinary send arrival
+  order does decide.
 
 ## 2. What happens after broadcast
 
@@ -1578,14 +1601,18 @@ without (`core:BRWallet.c:161-162`), and of two that conflict the earlier is val
   becomes invalid. The existing ten-minute invalid hold removes the cancel
   (`app:service/SyncService.kt:3790-3824`). X shows as confirmed. The gate waits for **X** to
   have 3 confirmations. The "cancel lost" notice is owed (5.7).
-- **A peer relays X without a height.** Usually X is ordered after the cancel and is invalid in
-  this wallet. Not always: between two transactions without a height the order is decided
-  first by the position of their outputs on the wallet's **legacy** address chains, and only
-  then by arrival (`core:BRWallet.c:124-133`, `:205-214`). The cancel pays a segwit change
-  address, which that comparison does not see. If X pays a legacy address of this wallet, X
-  can sort first, and then the cancel is the invalid one and the hold removes it. That outcome
-  is safe: the gate follows X, the mark stays until X has a height or the user cancels again,
-  and Cancel is offered again later. The KAT has both orders.
+- **A peer relays X without a height.** X is ordered after the cancel and is invalid in this
+  wallet, whatever X pays. (Corrected 2026-12-02. This text used to say X could sort first when
+  it pays a legacy address of this wallet.) Between two transactions without a height that do
+  not depend on each other, the comparison reads output positions on two chains only
+  (`internalChain` and `externalChain`, the script-type-0 chains), and uses them only when
+  **both** transactions have an output on the same one of the two (`_BRWalletTxCompare`,
+  `core:BRWallet.c:226-237` at core `98040bc7c`; `_txChainIndex` at `:146-155`). A cancel has
+  one output, to the wallet's first unused BIP84 change address (`BRCancelSend.h`, core #109),
+  which is not on either of those chains. So the comparison calls the cancel and X equal in
+  either order, and the insert (`:240-252`) leaves the later arrival, X, after the cancel. The
+  cancel stays valid and the gate stays closed on the cancel. `cancel_send_kat` is written to
+  hold this (section 8.4); it is not merged or run on `develop` yet.
 - **Neither confirms.** The cancel is itself a send that has not confirmed. It gets the states
   of 6.2, with Try again and Rescan.
 
@@ -2100,9 +2127,11 @@ Every new gate is seen red on the unfixed code first, and the PR comment says ho
     is then closed on the cancel;
   - the original arriving in a block makes the cancel invalid **and the gate then follows the
     original**; the cancel confirming keeps the original out;
-  - **the original relayed without a height, in both orders: paying a segwit address (the
-    cancel stays valid) and paying a legacy-chain address of the wallet (the original sorts
-    first and the cancel is invalid)**; the same after a checkpoint save and load;
+  - **the original relayed without a height, paying a segwit address and paying a
+    script-type-0 chain address of the wallet: in each the cancel stays valid and the relayed
+    original is the invalid one** (corrected 2026-12-02: the position rule of
+    `_BRWalletTxCompare` needs an output on those chains in both transactions, and a cancel has
+    none); the same after a checkpoint save and load;
   - **a cancel of a send that is in fact confirmed: after the block is delivered the wallet
     holds the original at its height and the cancel as invalid**.
   - **Memory safety, with the address and leak sanitizers.** X published and relayed back by a

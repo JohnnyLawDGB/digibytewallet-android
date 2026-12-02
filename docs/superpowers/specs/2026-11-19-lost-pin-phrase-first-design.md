@@ -1,12 +1,22 @@
 # Lost PIN: the recovery phrase first — design
 
-Status: **DRAFT for the owner.** The direction is decided; six questions below (§7) are his.
+Status 2026-12-02: **DESIGNED, questions answered, NOT BUILT. In the 4.1.6 scope as two rows:
+LOST-PIN-PHRASE-FIRST (this design) and RESTORE-PIN-FIRST (its Q2).** No pull request is open
+for either. Order against the other 4.1.6 work:
+`docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
 Decision (Mark, 2026-11-19, answering O9 of `docs/superpowers/plans/2026-11-17-multi-wallet-step2.md`):
 **"Switch to the iOS flow."** A wallet on the phone with no app PIN asks for its recovery phrase
-before a new PIN can be set. He answered that sentence only: the multi-wallet rule (§4) is **not**
-confirmed and is put to him here.
-As recommended with the question, not yet said by him: its own PR, after the 4.1.5 cut, outside
-step 2. It changes how the PIN is reset, so it is owner-gated (**[R8]**; `docs/development-process.md:54-56`, "Still Mark's, always").
+before a new PIN can be set.
+Mark answered Q1 to Q6 of section 7 on 2026-11-19 (each answer is recorded under its question).
+In short: any one wallet's phrase resets the PIN, mainnet before testnet (Q1); the restore
+becomes PIN-first as its own small change after this one (Q2); no erase button (Q3); no
+"Forgot PIN?" in this change (Q4); the open window before a restore sets its PIN is accepted
+until Q2 removes it (Q5); an onboarding that runs while a wallet record exists asks for the
+current PIN and keeps it (Q6).
+Both changes are on the PIN path, so each waits for the owner's merge (**[R8]**;
+`docs/development-process.md`, "Still Mark's, always").
+Line cites have not been re-opened against `develop` since they were written; whoever builds
+it opens each one again.
 Code read at `develop` c76c0887b and tag `v4.1.4`; iOS at `JohnnyLawDGB/digibytewallet-ios`
 `develop` c771683 (cited as `ios:path:line`), through `gh api` only.
 
@@ -220,7 +230,7 @@ On `develop` one PIN guards every wallet on both networks. With the PIN gone, wh
 | **B. The active wallet's phrase only** | As A, but only the wallet the app would load. | Opens with the new PIN. A user who has another wallet's phrase but not the active one's is locked out of all. |
 | **C. Every wallet's phrase** | Each wallet stays closed until its own phrase is typed; the PIN is set after the first. | Stays closed (not attached, not shown as usable) until proven, or until it is removed. Needs a per-wallet "phrase owed" mark in the registry and a new state in step 2's attach. |
 
-**Recommendation: A, mainnet first.** A mainnet wallet's phrase is accepted; a testnet wallet's only
+**Decided: A, mainnet first** (Mark, 2026-11-19, Q1). A mainnet wallet's phrase is accepted; a testnet wallet's only
 when the phone holds no mainnet wallet (testnet coins have no value, so that phrase must not open
 mainnet funds). Reasons: the PIN is already one secret for all wallets, so C adds a boundary the app
 has nowhere else; B is A with a worse failure; C leaves funds stranded behind a phrase the owner may
@@ -276,14 +286,14 @@ Red first, each failing on today's code:
 - Full core + app unit suites with `--continue`; device check on the Note 8 (causes a and c, with and
   without a lock screen) and one API 35 emulator.
 
-Landing: one PR into `develop` after the 4.1.5 cut, independent review + green CI, then **Mark
-([R8])**. Not in 4.1.5. The iOS repo's `PinFirst.swift:5-8` comment about Android is updated once it ships.
+Landing: one PR into `develop` for 4.1.6, independent review + green CI, then **Mark
+([R8])**. RESTORE-PIN-FIRST follows as a second PR. The iOS repo's `PinFirst.swift:5-8` comment about Android is updated once it ships.
 
-## 7. Open questions for Mark
+## 7. Questions for Mark (all answered 2026-11-19)
 
 - **Q1. Several wallets, one PIN: whose phrase resets it?** (a) any one wallet's, mainnet before
   testnet; (b) only the active wallet's; (c) every wallet's, each closed until its own phrase is
-  typed. **Recommended: (a).** Until answered the PR cannot be finished for `develop`.
+  typed. **Recommended: (a).**
   **Answered (Mark, 2026-11-19):** (a) any one wallet's phrase.
 - **Q2. Should the restore become PIN-first, like iOS (D-5)?** Then a stopped restore leaves no
   wallet at all and this screen is only ever seen after a fault. (a) yes, as a second small [R8]

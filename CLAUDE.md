@@ -5,7 +5,7 @@
 Full Kotlin rewrite of the DigiByte Android SPV wallet. Jetpack Compose UI, C native core via JNI, hardware-backed security, DigiAssets v2 (detection), Digi-ID, Community Hub.
 
 **Repo:** `JohnnyLawDGB/digibytewallet-android`
-**Branch:** `develop` — the default branch, and since 2026-10-11 it builds **DigiByte Mobile (`app.aroundtheblock.wallet`)**, the product that ships. io.digibyte was retired at v4.0.87.2 and receives nothing. `phase1-modernization` is frozen at v3.9.2 — do not work from it.
+**Branch:** `develop`: the default branch, and since 2026-10-11 it builds **HoldFast Wallet (`app.aroundtheblock.wallet`)**, the product that ships (formerly "ATB Wallet for DigiByte" and "DigiByte Mobile": same package, same key; `README.md` has the name history). io.digibyte was retired at v4.0.87.2 and receives nothing. `phase1-modernization` is frozen at v3.9.2: do not work from it.
 
 > **Releasing: read [`RELEASING.md`](RELEASING.md).** Releases are **not** tag-driven and never
 > built in CI: `scripts/build-release.sh` builds and signs them on the owner's machine, because the
@@ -31,13 +31,16 @@ game/    — DigiRunner sync mini-game (standalone, no core dependency)
 ## Build & Deploy
 
 ```bash
-# Build debug APK
-./gradlew :app:assembleMainnetDebug
+# Build the debug APK (sideload flavour: the one the pre-publish suite and the test devices use)
+./gradlew :app:assembleMainnetSideloadDebug
 
-# Deploy to connected device
-adb install -r app/build/outputs/apk/mainnet/debug/app-mainnet-debug.apk
+# Both distribution flavours, as CI does
+./gradlew :app:assembleMainnetSideloadDebug :app:assembleMainnetPlayDebug
 
-# Run all tests
+# Deploy to a connected test device
+adb install -r app/build/outputs/apk/mainnetSideload/debug/app-mainnet-sideload-debug.apk
+
+# Run all tests (name both app flavours: the root-level testMainnetDebugUnitTest skips :app)
 ./gradlew :core:testMainnetDebugUnitTest :app:testMainnetPlayDebugUnitTest :app:testMainnetSideloadDebugUnitTest
 
 # Run security tests only
@@ -50,8 +53,10 @@ adb install -r app/build/outputs/apk/mainnet/debug/app-mainnet-debug.apk
 ./scripts/pre-publish-test.sh 33 --skip-build
 
 # Native rebuild (after C changes)
-./gradlew :native:assembleMainnetDebug :app:assembleMainnetDebug
+./gradlew :native:assembleMainnetDebug :app:assembleMainnetSideloadDebug
 ```
+
+The app has two flavour dimensions since the Play/Sideload split (`app/build.gradle.kts`: `network` × `distribution`), so its variants are `mainnetSideloadDebug` and `mainnetPlayDebug`: there is no `:app:assembleMainnetDebug` and no `apk/mainnet/debug/` directory *(corrected 2026-12-02, CLAUDE-MD-BUILD-CMD; this section named both until then)*. `:native`, `:core` and `:game` have `network` only. Release outputs come from `scripts/build-release.sh`, never from here.
 
 ## Key Architecture Decisions
 
@@ -70,7 +75,7 @@ adb install -r app/build/outputs/apk/mainnet/debug/app-mainnet-debug.apk
 - **Compact-filters-only sync (`NativeBridge.SyncMode`, `syncModeFor` in `CustomNode.kt`):** the wallet ALWAYS runs BIP157/158 compact filters. `syncModeFor(...)` unconditionally returns `COMPACT_FILTERS_ONLY` and ignores the stored `dgb_settings/sync_mode` pref; the old Sync Mode toggle/screen (`SyncModeScreen.kt`) is removed. Bloom (BIP37) is gone as a data path — no `filterload` ever goes on the wire, so the wallet's address set never leaves the device. **Bloom (BIP37) was fully EXCISED in v4.0.0 — BIP157/158 compact filters are the ONLY sync path.** `BRBloomFilter.c/.h`, the filterload/filteradd/merkleblock-message handlers, the bloom filter loader, and the `fallbackToBloom` path are all deleted; the `SyncMode` enum keeps its 3 values as an ABI constant but `COMPACT_FILTERS_ONLY` is the only reachable mode. The address set can never leave the device under any condition. The sovereign fallback is the user's own node (own-node CF pairing), not bloom.
 - **BIP157/158 compact filters (shipped v3.5.39):** native GCS decoder + `cfheaders`/`cfilter` wire handlers + filter-header chain persistence. `cf_birth_height` (`dgb_settings`) bounds the scan.
 - **BIP158 watchdog (`SyncService.startBip158Watchdog`, `BIP158_FALLBACK_TIMEOUT_MS = 120s`):** if the cfheaders chain stalls, its only recovery is a one-time chain re-anchor at the block floor (`reanchorCompactFilterChainAtFloor`) — it NEVER degrades to bloom (every former bloom-fallback branch now stays on filters). Testnet26 and a configured own-node likewise force CF-only.
-- **Peer discovery:** priority peer `digiscope.me` injected on sync start; the wallet fetches filter-capable peers from the capability-aware seeder `api.digiscope.me/api/peers` (cached hourly; falls through to bloom-capable peers only when no filter peers are advertised, but still dials them as CF peers). Native `PEER_MAX_CONNECTIONS = 8`.
+- **Peer discovery:** the 15 hardcoded compact-filter peers (`MAINNET_PRIORITY_PEER_IPS`, `native/src/main/jni/bridge/jni_peer.c`; digiscope.me is one of them) are added on sync start, then the cached answer of the capability-aware seeder `api.digiscope.me/api/peers`. Two caches: `dgb_filter_peers` (the validated filter list) and `dgb_bloom_peers` (the general pool; a name from before BIP158, and every peer in it is dialled as a compact-filter peer). **SEEDER-PEER-CAP (#315, 2026-11-29):** three limits bound what a seeder can add: the peers one answer contributes (`BR_SEEDER_MAX_PEERS`), the peers a cached pool holds (`BR_SEEDER_POOL_MAX_PEERS`, `SeederPools.merged`) and the saved peers (`SAVED_PEERS_MAX_COUNT`, `bridge/saved_peers_deserialize.h`). The values are the constants'; the seeder ones are the core's `BRSeederPeers.h`. They are not repeated here. Gates: `seeder_peers_kat`, `SeederPoolsTest`. Native `PEER_MAX_CONNECTIONS = 8`. The peer count the wallet shows is the handshaken one (`NativeBridge.getHandshakedPeerCount`, PEER-COUNT-HANDSHAKED, #306; `ShownPeerCountSourceGateTest`); `getPeerCount` also counts peers still dialling.
 - **Dandelion++ (opt-in, default OFF):** stem submission to a seeder-tagged peer with Kotlin embargo→fluff fallback. Toggle in Settings → Network Info (`Broadcaster` + `SyncService.injectDandelionPeers`).
 - **Tor transport (opt-in, default OFF):** no-exec/dlopen kmp-tor, SOCKS5 into the C core (routing fixed v3.7.5, `SafeSocks=0`). Advanced toggle in Settings → Network Info.
 - Rescan (`BRPeerManagerRescan`: `NativeBridge.rescan`, and once after the first sync in `bridge_syncStopped`) moves the tip back (to the manager's start block, or to a checkpoint at least a week older than the wallet's first key) and picks a **new download peer**. It does **not** pin a peer: `BRPeerManagerSetFixedPeer` has no production caller, and `jni_peer.c` says not to use it. The pin production does use is another API, `NativeBridge.setPinnedPeer` (`BRPeerManagerSetPinnedPeer`): own-node pairing, and the tip-stall and BIP158 watchdogs, which pin a filter peer from the seeder's list on a stall. No rescan path calls it. *(Corrected 2026-11-19: this line used to say rescan locks to the priority peer.)*
@@ -79,11 +84,17 @@ adb install -r app/build/outputs/apk/mainnet/debug/app-mainnet-debug.apk
 
 ### Peer discovery + sync-loop lifecycle (CANONICAL infra design — do NOT re-derive)
 The wallet keeps re-hitting the same "won't sync / no confirms for days" class. The intended design and the failure modes, pinned so they persist:
-- **Peer tiering (the canon):** the wallet's ONLY good CF peers are, in order: (1) the **15 hardcoded CF oracle nodes** in `MAINNET_PRIORITY_PEER_IPS` (`jni_peer.c`, `MAINNET_PRIORITY_PEER_SERVICES` requires COMPACT_FILTERS) — the **CANON**; (2) the capability-aware **seeder crawler** `api.digiscope.me/api/peers` (returns filter-validated `/9.26.4/` peers, uptime/composite-scored) — the **FALLBACK only when the canon fails**. The general DHT/addr-relayed pool is **JUNK** (old `/7.17//8.22/` nodes tens-of-thousands of blocks behind → rejected `node isn't synced`; non-SPV `/8.26/` → `doesn't support SPV mode`). **The wallet must PREFER/PIN the canon and NOT roam the junk pool.** Today it injects the 15 + seeder but ALSO dials the junk pool and roams without pinning — the gap behind fragile real-time sync. *(Corrected 2026-11-19: rescan does not pin. `BRPeerManagerSetFixedPeer` has no production caller. What a rescan does is move the tip back and swap the download peer, so "rescan is robust because it pins" has not been the mechanism since v3.0.3 (`ee73cdcef` removed that pin). The watchdogs do pin a filter peer on a stall (`setPinnedPeer`), so "roams without pinning" above is stale too.)*
+- **Peer tiering (the canon):** the wallet's ONLY good CF peers are, in order: (1) the **15 hardcoded CF oracle nodes** in `MAINNET_PRIORITY_PEER_IPS` (`native/src/main/jni/bridge/jni_peer.c`, `MAINNET_PRIORITY_PEER_SERVICES` requires COMPACT_FILTERS): the **CANON**; (2) the capability-aware **seeder crawler** `api.digiscope.me/api/peers` (returns filter-validated `/9.26.4/` peers, uptime/composite-scored): the **FALLBACK only when the canon fails**. The general DHT/addr-relayed pool is **JUNK** (old `/7.17//8.22/` nodes tens-of-thousands of blocks behind → rejected `node isn't synced`; non-SPV `/8.26/` → `doesn't support SPV mode`). **The wallet must PREFER/PIN the canon and NOT roam the junk pool.** Today it injects the 15 + seeder but ALSO dials the junk pool and roams without pinning: the gap behind fragile real-time sync. *(Corrected 2026-11-19: rescan does not pin. `BRPeerManagerSetFixedPeer` has no production caller. What a rescan does is move the tip back and swap the download peer, so "rescan is robust because it pins" has not been the mechanism since v3.0.3 (`ee73cdcef` removed that pin). The watchdogs do pin a filter peer on a stall (`setPinnedPeer`), so "roams without pinning" above is stale too.)*
 - **Sync-loop lifecycle:** the SPV loop runs in `SyncService` `serviceScope`. It MUST survive OS background-freeze (**Doze / Samsung One UI / Pixel aggressive battery mgmt**) and **REVIVE on foreground/screen-on**. A foreground `SyncService` whose loop DIED (`dumpsys` shows `isForeground=true` but `lastActivity` minutes stale, 0 peers, `bread` silent) = the **0-peer dead wedge**. Device-specific by design: aggressive-OS devices (Ultra One UI, Pixel 7 Android 17) freeze hardest; "stable on other devices" just means those don't freeze.
 - **Three wedge classes**, all presenting as "stuck sync": **(a) peer-quality roaming** — no filter peer held because the canon isn't pinned; **(b) dead-branch/orphan tip** — a multi-algo (~15s) reorg lands the tip on an abandoned fork; the wallet then rejects canonical peers as `node isn't synced` (its dead-tip height ≥ theirs). Recovery is REACTIVE (v4.0.5 orphan re-anchor + v4.0.14 tip-stall watchdog); **(c) 0-peer dead loop** — OS freeze kills the loop, the foreground service doesn't revive it. **Rescan cures (a)+(b)** (the mechanism is known for (b) only: the tip moves back to a floor and the chain is fetched again. For (a) none is established; it was attributed to a pin that does not exist, see the correction above); **force-stop cures (c)**. The durable fixes: pin-the-canon peer selection (a), resume-time loop revival (c).
 
 - **Recreate must resume near tip (FIXED v4.0.40 — do NOT reintroduce).** Every recovery path used to call `forceReconnect()` + `startSync()`, which rebuilds the manager from the **stale cold-start `g_savedBlocks`** — loaded once at launch, never refreshed — flooring `manager->lastBlock` to the birth checkpoint and re-arming auto-fetch at `cf_birth_height`. Measured: 24,052,509 → 22,650,000 and ~6h to climb back. The fix is ordering plus retention, and all three parts are load-bearing: **(1)** refresh the near-tip window BEFORE the rebuild consumes it and restore the CF ledger AFTER the new manager exists (`core/sync/RecreateSequence`); **(2)** routine recovery keeps the scan ledger — only `FILTER_CHAIN_CORRUPT` / `SCAN_LEDGER_CORRUPT` / `WALLET_RESET` may drop it (`core/sync/CfRecoveryPolicy`); **(3)** flush the live block window and ledger to disk BEFORE the teardown, since both restore steps read the last *persisted* snapshot (`flushLiveStateBeforeRecreate`). Parts 1+2 alone leave a one-save-interval give-back charged on every recovery. Any new recovery path must go through `recreatePeerManagerResumingNearTip()`.
+
+### Restoring a phrase from another wallet app (4.1.6, in progress)
+- **RESTORE-WARN-SIGMA (#310, compact since #318):** every phrase-entry screen shows a warning above the word fields not to restore a phrase from the "DigiByte Wallet" app by Sigma Systems. The title is always visible; the body opens on a tap. `CompromisedSourceWarning` in `MnemonicInputScreen.kt`; gate `RestoreSourceWarningTest`.
+- **SECURUS-MIGRATION (owner 2026-11-30; #319):** a wallet made by a restore that has synced and is empty gets a dismissible home card, "Restored, but no funds found?", which leads to Recover funds. The rule is one pure function, `RestoreNudge.of` (`app/.../ui/wallet/RestoreNudge.kt`); the stored answer is `dgb_restore_nudge` (see SharedPreferences Keys). **The card only offers.** The lookup stays opt-in; RF-SCAN-NOTICE (4.1.6, not built) tightens when the query may run. #319 also made the restore screen's text about other wallets (`restore_other_body`) name Securus.
+- **Account trees in the core (NATIVE-FOREIGN-FAMILIES; core #107, pinned by #324):** a wallet can carry two OPTIONAL key trees, `m/44'/20'/0'` (P2PKH) and `m/49'/20'/0'` (P2SH-P2WPKH), both under the `"Bitcoin seed"` root (`BRWalletOpenWithAccounts`, `BRWalletSetAccountKeys`, the `BR_WALLET_ACCOUNT_*` bits). **Off unless asked, and nothing in the app can ask yet:** no bridge or app code names the API. A wallet opened without them derives, watches, selects and signs as before, and `BRWalletReceiveAddress` never returns an account address. Design, plan, the owner's six decisions of 2026-12-01 and the current state: `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md` and `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`. Do not restate them here.
+- **`wallet_trees_frozen_kat` (#323): a diff to its `golden.txt` is a review stop, not a regeneration.** The file holds what a three-tree wallet derives, watches, selects and signs, generated at core `c8befcb` before any tree was added. A core change meant to be inert for a wallet opened the old way must leave the suite green with `golden.txt` unedited. Its ACCOUNTS ZERO arm opens the same wallets through `BRWalletOpenWithAccounts` with no bit set and must match the same file. The trees themselves are covered by `account_trees_kat` (#324).
 
 ### Localisation (every supported language — NOT optional per-change)
 Any user-facing string ships in **every language in `AppLocale.SUPPORTED` in the same commit** — 13 today (en, hi, zh, ja, pt-BR, es, id, vi, tr, ru, de, fr, fil; French joined in v4.0.68). Count the list, not this sentence. English-first means broken in all the others until a user reports it screen by screen, which is exactly how the onboarding gaps were found.
@@ -100,6 +111,12 @@ Any user-facing string ships in **every language in `AppLocale.SUPPORTED` in the
 - Optional custom fee toggle — user enters total fee in DGB
 - Warning system: amber for below relay minimum, red for zero fee
 
+### Send gate and unconfirmed depth (TX-QUEUE, 4.1.6, in progress)
+Design, owner decisions and the "As built" notes: `docs/superpowers/specs/2026-11-22-tx-queue-design.md`. Do not restate it here. What is in the build on 2026-12-02:
+- **The send gate is in the pinned core and INERT in the app (core #105, wallet side #316).** `BRSendGate.h`: no new send starts while a send of this wallet has fewer than `BR_SEND_GATE_CONFIRMATIONS` (3) confirmations, or while the wallet's history is not complete. It applies only after the platform has stated a wallet's history (`BRWalletSetHistoryComplete` / `BRWalletClearHistoryComplete`), and no bridge or app code calls either yet, so every send passes as before. Gate: `send_gate_kat`. Do not describe the gate as live until one of those calls lands (app PR 4).
+- **LIVE: 24 generations (core #106, pinned by #321).** `BR_WALLET_MAX_UNCONFIRMED_ANCESTORS = 24` (`BRWallet.h`; it was a literal 25) is a DEPTH, not a count. Re-publishing an unconfirmed send publishes its unconfirmed ancestors first (`BRStrandedSend.h`: the ancestors-first plan, `BRStrandedPlanAddGroup`, has no bridge caller yet; the bridge already uses the header's refusal hold, `jni_stranded_refusal.c`). Gate: `unconfirmed_ancestry_kat`.
+- **Everything else (Cancel, every app PR) is not in the build.** Its state is the status table at the top of the design, not here.
+
 ### Defensive Startup
 - The database opens through `core/db/DatabaseKeyProvisioner` (`WalletDatabaseOpener`). **Nothing deletes a database or a key outside the user's wipe:** a database that cannot be opened is set aside (`wallet.db.aside-<reason>-<time>`, companions alongside), a missing key, a temporary Keystore error, a wrong password and a corrupt file are told apart, and the database password is re-wrapped and verified under its own key (`dgb_db_passphrase`) before any older key is deleted. A Keystore that cannot answer gives that session a temporary in-memory database. The wipe removes every database file of every network, set-aside copies included. A verified wipe leaves no prefs file that a wipe made, this run or an earlier one that could not finish (WIPE-WRITES-NOTHING): no step commits to a store that holds nothing; a file a step did make is deleted and read back gone before the verdict; and the file of every store the wipe emptied is deleted and read back gone, whoever made it (the wipe keeps no list of what it made, it decides by what a store holds). One that will not go keeps the wipe unverified and the PIN in place, and never says the seed is still there. The Hub revoke reads the stored token where it is and does not build the Hub client (`StoredHubSessionRevoke`; `HubRevokeWiringGateTest`). The prefs files a verified wipe has written and left are exactly these: `dgb_price<net>` (gains the display currency when legacy's sync data held one, owner decision 2026-11-12); `dgb_settings` (device settings: one key is removed and the file kept); legacy's `dgb_hub_session`, only when it was already on the device (the token is removed, the keyset kept; the wipe never makes it); and the app module's two marks, `dgb_web_session_owner` (set to `wiped` by `IdentitySessionEraser`) and `dgb_erasure_owed` (written before the wipe starts, emptied when it verifies). Every other prefs store the wipe opens has no file afterwards. Files that are not prefs (the PIN store, the databases, WebView data) are outside this rule. The one list is the `WalletDataEraser` KDoc; `WipeWritesNothingTest` lists the data directory before and after. Wallet seed always preserved.
 - Verbose logging at every init step: `adb logcat | grep AppModule`
@@ -112,7 +129,7 @@ Any user-facing string ships in **every language in `AppLocale.SUPPORTED` in the
 - Certificate pinning enabled for api.digiscope.me
 - Response body and wallet address redacted from logs
 - **Which key signs (Q4 A, 2026-11-10; #268):** the shared `m/0'/0/0` identity only for `digiscope.me` and `api.digiscope.me`, matched exactly; every other host gets its per-site SLIP-0013 identity. This phone's login history decides nothing and there is no identity choice. One copy of the rule: `IdentityKeyPolicy`.
-- **Coinomi-compatible sign-in:** designed in `docs/superpowers/specs/2026-11-17-coinomi-digiid-design.md`. Step 1 is merged in the core (`BRDigiIdRoot`: the per-site master key is a per-call argument); the app does not use it yet (4.1.5 shipped without it; the app steps are a 4.1.6 item), and the bridge still derives per-site keys with `"DigiByte seed"`.
+- **Coinomi-compatible sign-in:** designed in `docs/superpowers/specs/2026-11-17-coinomi-digiid-design.md`; the app build plan is `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md` (pieces A1 to A3, U1 to U3, T1). Done: step 1 in the core (`BRDigiIdRoot`: the per-site master key is a per-call argument) and step A0 (#305, test only: the independent model `slip13_model.py` and the golden file `bridge_golden.txt` in `native/src/test/host/digiid_core_kat/`). Not started: everything a user sees. No bridge or app code names `BRDigiIdRoot` yet, and the bridge still derives per-site keys with `"DigiByte seed"`. A 4.1.6 item.
 
 ### Market (DigiStamp, in a retained WebView)
 - **No JavaScript bridge, ever** (`scripts/check-no-js-bridge.sh`, CI). The only channel from a page to the wallet is a navigation, decided by `DigistampNavigationPolicy` and turned into a native screen.
@@ -157,6 +174,10 @@ asymmetry is the whole point: DigiAsset Core clears **every output** of a rule-b
 so a wrong NONE destroys the entire input holding — silently, on a DigiByte transaction that is
 itself valid and confirms — while a wrong RULE_BOUND merely leaves an asset where it already sits.
 `core/asset/rules/AssetTransferRuleGate`.
+
+**Media is classified by MIME type, not by file name (#308).** The files an asset's metadata
+declares are stored in `asset_metadata.mediaJson` (`MIGRATION_12_13` in `Migration_12_13.kt`, Room schema 13). The media
+player is not built: it moved to 4.1.7 (owner, 2026-12-02; design PR #307).
 
 ### The handoff specs (`docs/specs/`)
 The 2026-08-16 handoff and its three specs live here, each with a **disposition banner**
@@ -249,13 +270,18 @@ ln -sf ../../scripts/check-worktree-target.sh .git/hooks/pre-commit   # once per
   at a level no app ships, so it must prove the pin is load-bearing by failing at the shipped
   level. Three suites once carried the same pin and only two needed it. Slow (it re-runs each
   pinned suite), so it rides the weekly schedule, not every push.
+- **`check-play-device-reach.sh`** (PLAY-DEVICE-REACH, #299): reads a built APK or AAB and fails
+  if the manifest requires anything the app can run without (required features, OpenGL ES
+  version, ABIs), because Play hides the app from every device model that lacks it. The APK
+  packages only the ABIs named in `wallet.nativeAbis` (`gradle.properties`). CI runs it and its
+  `--self-test` on the debug APKs; `build-release.sh` runs it on the signed APK and the AAB.
 - **Prefer `git add <explicit paths>` over `git add -A`** when a worktree is in play.
 
 ### CI (`.github/workflows/ci.yml`)
 
 A push or pull-request run is four kinds of job. **`build` is the one to wait on.**
 
-- `app`: the Gradle side (guard scripts, unit tests, debug APKs; the `debug-apk` artifact).
+- `app`: the Gradle side (guard scripts, unit tests, debug APKs, `check-play-device-reach.sh`; the `debug-apk` artifact). Core unit tests run with a 1536m heap (`core/build.gradle.kts`, #312).
 - `kat-plan`: lists the host KAT suites and splits them into `KAT_SHARDS` (8) lists.
 - `kat-shard N`: one job per list, in parallel. Each suite still runs through
   `scripts/run-host-kats.sh <name>`, one at a time, with the 32-bit toolchain and LeakSanitizer.
@@ -287,6 +313,7 @@ git <command>
 C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` (`jni_registry.c`, table generated into `jni_registry_gen.h` by `scripts/gen-jni-registry.py`; CI runs it with `--check`). No `Java_<package>_…` symbol is exported. C names the Kotlin package only in `jni_class_paths.h`, and `scripts/gen-jni-registry.py` names the Kotlin files' paths; a package move edits both. Before merging a PR that touches the table, follow `docs/development-process.md` rule 6.
 
 ### SharedPreferences Keys
+- **This section is not the list.** The one list of per-wallet and per-network stores is `core/wallets/WalletStores` (name resolution and the eraser both read it); what a wipe does to each is the `WalletDataEraser` KDoc. Lines here exist only where a store has a rule worth stating. A new store goes on the `WalletStores` list first.
 - `dgb_wallet_seed` — encrypted mnemonic + IV + seed fingerprint
 - **Multi-wallet naming (step 1, 2026-11-16):** every chain- or wallet-specific store resolves through `core/wallets/WalletStores` + `storageSuffix`; a per-wallet name is the old name plus `_<id>` BEFORE the network part (`dgb_sync_data_<id>_testnet`). The wallet that existed before multi-wallet is `legacy` and keeps every 4.1.4 name unchanged. Spec and decisions: `docs/superpowers/specs/2026-11-16-multi-wallet-design.md` (read its step-1 banner); do not restate them here.
 - `dgb_wallets` — the wallet registry (ids, names, order, active id, per-network state); shared, never suffixed
@@ -296,10 +323,11 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
 - `dgb_wipe_owed` — the ids of wallets whose stores a full wipe could not clear (`core/wallets/WipeOwedStores`, INT-2026-11-19-A); shared, never suffixed. Written before the wipe's store phase, read by the next launch's wipe, and deleted by a verified wipe; absent on a device that never had a second wallet
 - `dgb_web_session_owner` — which wallet's WebView session is live (`WebSessionIsolation`); shared. A launch where it differs from the active wallet clears WebView data first
 - `dgb_sync_data` — saved peers (hex), has_synced flag, last_balance, transactions_checkpointed + saved_transactions_count. NOTE: the compact-filter header chain moved OUT of this prefs blob to a plain file `filesDir/saved_filter_headers<net>.bin` in v3.10.29 (`core/…/sync/FilterHeaderStore.kt`) — a hex String here was pinned in the SharedPreferences in-memory map and re-grown on every cfheaders batch (a 512MB heap leak that OOM-looped long-history wallets so they never fully synced). The transaction checkpoint (`saved_transactions`) moved OUT too, to `filesDir/saved_transactions<net>.bin` (`core/…/sync/SavedTransactionsStore.kt`, TX-CKPT-CAP) — at the 100,000-record limit its hex reached ~50 MB pinned in the same map; the legacy key is migrated once and removed only after the file lands, and `saved_transactions_count` beside `transactions_checkpointed` lets a restore tell a lost file from an empty wallet.
-- `dgb_settings` — `sync_mode` (legacy key, now ignored — sync is always compact-filters-only; see `syncModeFor`), `cf_birth_height` (compact-filter scan floor)
-- `dgb_digiscope` — JWT session token for Hub
+- `dgb_settings`: `sync_mode` (legacy key, now ignored: sync is always compact-filters-only; see `syncModeFor`), `cf_birth_height` (compact-filter scan floor), `dgb_network_testnet` (the network switch)
+- `dgb_digiscope`: the OLD plain Hub token store (`HubTokenStore.LEGACY_PREFS_NAME`); the live one is `dgb_hub_session` (EncryptedSharedPreferences, key `dgb_jwt`)
 - `dgb_db_key` — encrypted DB passphrase
-- `dgb_bloom_peers` — cached bloom peer list from seeder API
+- `dgb_bloom_peers`: the general seeder peer pool. A name from before BIP158: its peers are dialled as compact-filter peers. Bounded since SEEDER-PEER-CAP (#315; `BR_SEEDER_POOL_MAX_PEERS`)
+- `dgb_filter_peers`: the seeder's validated filter-peer list
 - `dgb_dandelion` — `enabled` flag for Dandelion++ stem submission (default off / opt-in)
 - `dgb_dandelion_peers` — cached Dandelion-capable peer list from seeder
 - `dgb_tor` — `tor_enabled`, `upgrade_prompt_shown`: Tor routing for the whole install (`TorManager`). Never decided from a wallet database (#269: a missing `wallet_config` row in a newly added wallet used to switch it off). Not cleared by a wipe
@@ -309,7 +337,7 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
 - `dgb_price<net>` — also `display_currency` (the `DisplayCurrency` enum name), moved out of `dgb_sync_data` so a wipe, a restore and the crash-loop breaker keep it (owner decision 2026-11-12, same on iOS). `core/settings/DisplayCurrencyPrefs` moves an old value before any path clears the sync blob
 
 ### Versioning Policy
-- `3.X.Y` — current line (at v3.10.29). `Y` = patch (every publish bumps at least the patch); `X` = minor (feature batches, e.g. 3.5→3.6→3.7).
+- `4.X.Y`: current line (the shipped version is the **Version** line at the top). `Y` = patch (every publish bumps at least the patch); `X` = minor (feature batches). A fourth part has been used for a re-cut (v4.0.87.1, v4.0.87.2), so nothing may assume three parts.
 - `X.0.0` — major: reserved for a wire-protocol change or removal of the legacy bloom path. **v4.0.0 = the bloom-path removal** (BIP37 excised, BIP157/158-only) — the fresh trigger that earned the major after the retired "4.0.0 = BIP158 lands" trigger. Gates were oracle-bootstrap (v3.10.33) + own-node pairing, both shipped. The next major needs its own fresh trigger.
 - Pre-publish test suite must pass before any release
 - Never reuse version numbers
@@ -325,7 +353,7 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
 
 ## Security Audit
 - Security tests live in `core/src/test/java/app/aroundtheblock/wallet/core/security/` (run `./gradlew :core:testMainnetDebugUnitTest --tests "*.security.*"` for the current count)
-- MobSF report at `security/reports/mobsf-report.json`
+- MobSF scorecards at `security/reports/mobsf-scorecard-v<version>.json` (the newest on 2026-12-02 is v4.0.76)
 - Audit summary at `security/AUDIT-SUMMARY.md`
 - **Bounty and audit findings: detail lives only in the private repo** (`~/dgb-wallet-private/audit/`). Never write a report, its mechanism or a reporter's details into this repo — `security/reports/bounty/` takes no new files (see the README there). Here, name a finding by ID and state the invariant.
 - CRITICAL-1: Both halves CLOSED. PIN rate-limit: v3.10.35 (`PinManager`; see security/AUDIT-LOG.md). Keystore user-auth binding: v4.0.77 (`SeedKeyBinding`, 300 s window — see Seed Security above). RESIDUAL: a device with no secure lock screen keeps the unbound key (`SeedKeyBinding.NONE`), and inside the auth window a compromised app process can still decrypt the seed. Hardware backing is probed and logged (`KeyInfo.isInsideSecureHardware`) at key creation, not enforced.
@@ -335,7 +363,7 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
 
 ## Pre-Publish Test Suite
 - `./scripts/pre-publish-test.sh [API] [--skip-build] [--test X]`: 8 scenarios (A to H) on emulators, API 28/33/34/35. The script header is the one description of what each scenario asserts; do not restate it here.
-- It drives the real UI: controls are found by their text in a `uiautomator dump` and pressed with `input swipe X Y X Y 120` (the Compose UI ignores `input tap`). Each scenario ends in PASS, FAIL (reason) or SKIP (reason); a scenario cannot pass on "no crash" alone.
+- It drives the real UI: controls are found by their text in a `uiautomator dump` (the recovery-phrase fields by their number label; a control below the fold is scrolled to first with `ui_scroll_to`, #320) and pressed with `input swipe X Y X Y 120` (the Compose UI ignores `input tap`). Each scenario ends in PASS, FAIL (reason) or SKIP (reason); a scenario cannot pass on "no crash" alone.
 - `--self-test` (no emulator) feeds the assertion helpers canned screens and must see each one say FAIL on the wrong screen. `PREPUB_SABOTAGE=<letter>` breaks one scenario's subject on a real emulator, and that scenario must then FAIL. Run both after changing the suite.
 - What it is NOT: it runs the **debug** build on **emulators**, it **sends no coins** (G asserts the insufficient-funds refusal on an empty wallet), and C upgrades an empty wallet from one fixture version. Release-signed builds, physical devices and a real spend are outside it, and the funded upgrade test is its own gate (`RELEASING.md` §4).
 - Emulators only: every adb call goes through `scripts/test-helpers/device.sh`, which carries `-s emulator-<port>` and a `timeout`, and refuses any other serial.
@@ -352,7 +380,7 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
 ## Roadmap
 `ROADMAP.md` is authoritative and **sovereignty-first** (removing trusted third parties from the data path comes before feature breadth). Read its **top banner first** — it carries the dated true-up and the current "NEXT", which is the part that goes stale. The list below is a pointer only — do **not** maintain a second copy here:
 
-**Working next (2026-11-22, 4.1.5 shipped):** 4.1.6; its public items are the table in ROADMAP.md's top banner, and multi-wallet step 2 follows as its own release. The private scope file (one per version, `RELEASE-<version>-SCOPE.md` in the private repo) is the full list. The **duress PIN is cancelled** — do not resurrect it or build against it.
+**Working next (2026-12-02):** 4.1.6, HELD until its scope is complete (owner, 2026-12-01). Its public items and their state are the table in ROADMAP.md's top banner. The build order, the owner's actions and the definition of "4.1.6 complete" are in `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md` (the one copy; do not restate it here). The private scope file (one per version, `RELEASE-<version>-SCOPE.md` in the private repo) is the full list, and the security rows stay private. The DigiAsset media player moved to 4.1.7 (owner, 2026-12-02). Multi-wallet step 2 follows as its own release. The **duress PIN is cancelled**: do not resurrect it or build against it.
 
 - Phase 0: Legibility (ARCHITECTURE / THREAT_MODEL / BIP-compliance docs)
 - Phase 1: Sovereign data layer — BIP157/158 (**client shipped & default since v3.5.39**; remaining: peer diversity beyond author infra + bloom-deprecation path)
@@ -360,4 +388,4 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
 - Phase 3: Feature velocity on the sovereign layer (PSBT, multisig, watch-only, coin control, RBF, WIF sweep, DigiAsset send)
 - Phase 4: Distribution + hardware (Play Store, F-Droid, Coldcard QR, NFC)
 
-The older feature-ordered "Phase 1 = Infrastructure / Phase 3 = Privacy" plan is **superseded** (ROADMAP.md:3-6). Do not sequence work from it.
+The older feature-ordered "Phase 1 = Infrastructure / Phase 3 = Privacy" plan is **superseded** (see ROADMAP.md). Do not sequence work from it.
