@@ -96,8 +96,14 @@ object AccountScanPolicy {
         NEEDS_FLOOR,
 
         /**
-         * No floor is stored and nothing is stored for this network: its first sync. The enable flow always
-         * stores a floor, so these accounts came with the restore, and that sync covers them when it
+         * A date is stored and not yet converted to a height on this network (or cannot be read): nothing
+         * is covered until it is ([HistoryRebuildOnUpgrade.convertAccountsScanDate]).
+         */
+        NEEDS_DATE,
+
+        /**
+         * No floor and no date, nothing stored for this network, and no account was turned on later: its
+         * first sync. These accounts came with the restore, and that sync covers them when it
          * really starts at the wallet's birth ([AccountScan.coverAtFirstSync]). A rebuild does not.
          */
         FROM_BIRTH,
@@ -115,11 +121,46 @@ object AccountScanPolicy {
         watched: Set<WatchedAccount>,
         covered: Set<WatchedAccount>,
         scanFloor: Long,
+        datePending: Boolean = false,
+        addedLater: Boolean = false,
     ): RescanCover = when {
         watched.isEmpty() -> RescanCover.NOTHING_WATCHED
         covered.containsAll(watched) -> RescanCover.ALREADY_COVERED
+        datePending -> RescanCover.NEEDS_DATE
         scanFloor > 0L -> RescanCover.NEEDS_FLOOR
-        !hasStoredSyncState -> RescanCover.FROM_BIRTH
+        !hasStoredSyncState && !addedLater -> RescanCover.FROM_BIRTH
         else -> RescanCover.NOT_COVERED
     }
+
+    /**
+     * The floor for a date ([dateSecs], unix seconds) on the network whose checkpoint table
+     * [checkpointTimeAtOrBelow] answers from: the highest checkpoint more than a week older than the
+     * date, as the core picks a wallet's birth (BRRecoveryBirthCheckpointHeight), or genesis when every
+     * checkpoint is later. Null when the table does not answer. Heights are searched by halving: the
+     * tables' times rise with height.
+     */
+    fun floorForDate(dateSecs: Long, checkpointTimeAtOrBelow: (Long) -> Long): Long? {
+        val genesisTime = checkpointTimeAtOrBelow(GENESIS_FLOOR)
+        if (dateSecs <= 0L || genesisTime <= 0L) return null
+        val before = dateSecs - WEEK_SECS
+        if (genesisTime >= before) return GENESIS_FLOOR
+        // The highest height whose checkpoint is old enough, then the first height of that checkpoint.
+        var lo = GENESIS_FLOOR
+        var hi = MAX_HEIGHT
+        while (lo < hi) {
+            val mid = lo + (hi - lo + 1) / 2
+            if (checkpointTimeAtOrBelow(mid) < before) lo = mid else hi = mid - 1
+        }
+        val time = checkpointTimeAtOrBelow(lo)
+        if (time <= 0L) return null
+        var first = GENESIS_FLOOR
+        while (first < lo) {
+            val mid = first + (lo - first) / 2
+            if (checkpointTimeAtOrBelow(mid) >= time) lo = mid else first = mid + 1
+        }
+        return first
+    }
+
+    private const val WEEK_SECS = 7L * 24 * 60 * 60
+    private const val MAX_HEIGHT = 0x7ffffffeL
 }

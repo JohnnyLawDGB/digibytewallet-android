@@ -26,12 +26,15 @@
 > - **A scan covers the accounts only when its floor reaches theirs** (`AccountScanPolicy.rescanCover`):
 >   a manual rebuild or a one-time rebuild of an owed wallet first carries `accounts_scan_floor` into
 >   its floor, and writes `accounts_covered` only then.
-> - **After review:** `addWatchedAccounts(accounts, height)` stores the floor before the setting
->   (height 0 is genesis, stored as 1) and gives the legacy wallet's other network the genesis floor.
+> - **After review:** `addWatchedAccounts(accounts, height, dateSecs)` stores the floor before the
+>   setting (height 0 is genesis, stored as 1) and gives the legacy wallet's other network the date
+>   (`accounts_scan_date`), which that network's next start turns into its own height; a null date
+>   ("I don't remember") is genesis. Until it is converted and scanned, that network refuses sends.
 >   A rebuild with no stored floor scans from genesis. A first sync covers only the trees the loaded
 >   wallet was opened with, and only when its scan really begins at or below their floor. A send also
 >   needs every watched account covered and loaded. `rebuildForAccounts` answers `STARTED`,
->   `NOT_STARTED` or `SENDS_PENDING`; P4-2 handles all three.
+>   `NOT_STARTED` or `SENDS_PENDING`. P4-2 handles all three, passes the date with the height, and
+>   after `SENDS_PENDING` tells the user to restart the app: the retry runs only at a start.
 > - **Bridge KAT:** `saved_tx_array_kat` gained `accounts_argument` and the seam
 >   `BRIDGE_ACCOUNTS_ARG_UNFIXED`. Not named by P3-1; added so the argument has a red arm.
 > - **Not in P3:** the comment at `kt-core:recovery/DerivationProfile.kt:36-39` (P4-6 decides it);

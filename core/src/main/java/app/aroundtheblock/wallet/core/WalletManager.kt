@@ -570,7 +570,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
             } else {
                 val verdict = SeedFingerprint.evaluate(storedFingerprints(), seedBytes, identitySeed)
                 // Its account scan record was dropped above, before the native window, or we did not get here.
-                if (verdict.seedChanged) clearSyncData()
+                // The record still names the account trees, so where their scan starts stays too.
+                if (verdict.seedChanged) clearSyncData(keepAccountsFloor = true)
                 if (verdict.writeV2) {
                     prefs.edit().putString("seed_fingerprint_v2", verdict.v2ToWrite).apply()
                 }
@@ -952,7 +953,10 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // not recorded as covered, and the next start runs the scan from that floor. With no floor
         // stored the scan goes from genesis; when that cannot be stored the rebuild stops here.
         val accountsCovered = runCatching {
-            AccountScan.coveredByRebuild(context, scope) { HistoryRebuildOnUpgrade.lowerFloorReaching(context, it, scope, checkpointTimeNative) }
+            AccountScan.coveredByRebuild(
+                context, scope,
+                convertDate = { HistoryRebuildOnUpgrade.convertAccountsScanDate(context, scope, checkpointTimeNative) },
+            ) { HistoryRebuildOnUpgrade.lowerFloorReaching(context, it, scope, checkpointTimeNative) }
         }.getOrNull()
         if (accountsCovered == null) {
             logRebuildStopped("coveredByRebuild", "the rerun was not armed")
@@ -1065,8 +1069,17 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * starts until it has run, and the next start tries again.
      */
     fun rebuildForAccounts(height: Long): AccountsRebuild {
-        val floor = AccountScanPolicy.floorForHeight(height)
-        if (floor == null || !HistoryRebuildOnUpgrade.setAccountsScanFloor(context, floor, scope)) {
+        // A date chosen on the other network is honoured too. One that cannot be read is replaced by the
+        // height chosen now; one that cannot be converted stops here.
+        val dateReadable = HistoryRebuildOnUpgrade.accountsScanDate(context, scope) != null
+        if (dateReadable && !HistoryRebuildOnUpgrade.convertAccountsScanDate(context, scope, checkpointTimeNative)) {
+            logRebuildStopped("convertAccountsScanDate", "the rerun was not armed")
+            return AccountsRebuild.NOT_STARTED
+        }
+        val chosen = AccountScanPolicy.floorForHeight(height)
+        // The lower of the chosen height and what is already stored (an earlier choice, the date's height).
+        val floor = chosen?.let { HistoryRebuildOnUpgrade.lowerFloor(HistoryRebuildOnUpgrade.accountsScanFloor(context, scope), it) }
+        if (floor == null || !HistoryRebuildOnUpgrade.setAccountsScanFloor(context, floor, scope, settlesDate = true)) {
             logRebuildStopped("setAccountsScanFloor($height)", "the rerun was not armed")
             return AccountsRebuild.NOT_STARTED
         }
@@ -1707,7 +1720,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // so a key left in the file by an earlier wallet does not reach this one; a rewrite of the same
         // wallet does not touch the key at all.
         if (watched is WatchedWrite.New) {
-            edit.remove(WatchedAccounts.KEY)
+            edit.remove(WatchedAccounts.KEY).remove(WatchedAccounts.ADDED_LATER_KEY)
             if (watched.accounts.isNotEmpty()) edit.putStringSet(WatchedAccounts.KEY, WatchedAccount.storedNames(watched.accounts).toMutableSet())
         }
         val landed = edit.commit()
@@ -1993,21 +2006,32 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * follows it with [rebuildForAccounts] and the restart. Until then no send starts.
      *
      * The legacy wallet's record serves both networks and [height] is a height on this one only, so the
-     * other network gets the genesis floor.
+     * other network gets [dateSecs], the date the user chose (unix seconds), which its next start turns
+     * into its own height. Null is "I don't remember": the other network gets the genesis floor.
      */
-    fun addWatchedAccounts(accounts: Set<WatchedAccount>, height: Long): Boolean {
+    fun addWatchedAccounts(accounts: Set<WatchedAccount>, height: Long, dateSecs: Long?): Boolean {
         if (!wasRestored()) {
             android.util.Log.w("WalletManager", "account trees not added: the wallet was not made by a restore")
             return false
         }
         if (accounts.isEmpty()) return true
+        if (dateSecs != null && dateSecs <= 0L) return false
         val floor = AccountScanPolicy.floorForHeight(height) ?: return false
         val current = (WatchedAccounts.read(prefs) as? WatchedAccounts.Read.Known)?.accounts ?: return false
-        // A name not watched until now was never scanned: whatever the record says of it is stale.
+        // A name not watched until now was never scanned: whatever the record says of it is stale. Nothing
+        // else loses its coverage before the setting lands, so a write below that fails, or a process that
+        // dies between two of them, leaves the wallet as it was. Once it has landed the scan is owed.
         val added = accounts - current
-        val stored = (added.isEmpty() || (networksOfRecord() - scope).all { other ->
-            HistoryRebuildOnUpgrade.setAccountsScanFloor(context, AccountScanPolicy.GENESIS_FLOOR, other, WatchedAccount.storedNames(added))
-        }) && HistoryRebuildOnUpgrade.setAccountsScanFloor(context, floor, scope, WatchedAccount.storedNames(added))
+        val names = WatchedAccount.storedNames(added)
+        val otherStored = added.isEmpty() || (networksOfRecord() - scope).all { other ->
+            if (dateSecs != null) {
+                HistoryRebuildOnUpgrade.setAccountsScanDate(context, dateSecs, other, names)
+            } else {
+                HistoryRebuildOnUpgrade.setAccountsScanFloor(context, AccountScanPolicy.GENESIS_FLOOR, other, names, keepOthersWhenLowered = true)
+            }
+        }
+        val stored = otherStored &&
+            HistoryRebuildOnUpgrade.setAccountsScanFloor(context, floor, scope, names, keepOthersWhenLowered = added.isNotEmpty())
         if (!stored) {
             android.util.Log.w("WalletManager", "account trees not added: the scan floor could not be stored")
             return false
@@ -2118,7 +2142,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
 
     /** `internal` (not `private`) so [WalletManagerClearSyncDataTest] can call it
      *  directly without instantiating createWallet/recoverWallet's native path. */
-    internal fun clearSyncData(): Boolean {
+    internal fun clearSyncData(keepAccountsFloor: Boolean = false): Boolean {
         // NATIVE-FOREIGN-FAMILIES: another wallet's account scan record goes whatever else lands. In its
         // own commit, so it depends on none of the clears below. False when it could not be dropped: the
         // caller must not open a wallet over it.
@@ -2157,7 +2181,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // written by this build, so the one-time rebuild after an update has nothing to do. The
         // floor a previous wallet's rebuild recorded does not belong to this one.
         if (cleared) {
-            if (!HistoryRebuildOnUpgrade.markNotNeeded(context, forgetFloor = true, scope = scope)) {
+            if (!HistoryRebuildOnUpgrade.markNotNeeded(context, forgetFloor = true, scope = scope, keepAccountsFloor = keepAccountsFloor)) {
                 // On disk the rebuild stays as it was and the old floors stay: both only cost a longer scan.
                 runCatching { android.util.Log.w(HistoryRebuildOnUpgrade.TAG, "the rebuild state of the earlier wallet was not reset on disk") }
             }

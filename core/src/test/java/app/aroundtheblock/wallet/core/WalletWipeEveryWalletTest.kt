@@ -421,12 +421,13 @@ class WalletWipeEveryWalletTest {
     // each network) are in stores every shipped wipe already erases. No trace of any is left.
     @Test fun `a wipe leaves no trace of any wallet's account-tree setting or scan record`() = runTest {
         val d = Device().apply { populateDevice() }
-        val accountKeys = setOf("watched_accounts", "accounts_covered", "accounts_scan_floor")
+        val accountKeys = setOf("watched_accounts", "accounts_covered", "accounts_scan_floor", "accounts_scan_date")
         for (scope in listOf(WalletScope.legacy(false), WalletScope.legacy(true), scopeB, scopeC)) {
             d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).seed("watched_accounts", mutableSetOf("coinomi_bip44", "coinomi_bip49"))
             d.prefs.prefsFor(WalletStores.prefsName("dgb_history_rebuild", scope)).apply {
                 seed("accounts_covered", mutableSetOf("coinomi_bip44"))
                 seed("accounts_scan_floor", 20_000_000L)
+                seed("accounts_scan_date", 1_500_000_000L)
             }
         }
         fun holders() = d.prefs.names().filter { name -> d.prefs.prefsFor(name).all.keys.any { it in accountKeys } }

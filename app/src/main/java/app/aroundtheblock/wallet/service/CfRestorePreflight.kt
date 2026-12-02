@@ -135,12 +135,16 @@ internal fun floorHintStep(
 /**
  * Write the scan floor [step] asks for under [birthKey], one checked commit. True when the stored floor
  * then says so on disk (also when there was nothing to write): only then may the hint be forgotten.
- * A hint forgotten beside a write that did not land is a floor lost.
+ * A hint forgotten beside a write that did not land is a floor lost. A refused write stays in this
+ * process's view, where the next sync would read it as done; the old value is put back.
  */
-internal fun applyFloorHintStep(settings: android.content.SharedPreferences, birthKey: String, step: FloorHintStep): Boolean = when {
-    step.setBirth != null -> settings.edit().putLong(birthKey, step.setBirth).commit()
-    step.removeBirth -> settings.edit().remove(birthKey).commit()
-    else -> true
+internal fun applyFloorHintStep(settings: android.content.SharedPreferences, birthKey: String, step: FloorHintStep): Boolean {
+    if (step.setBirth == null && !step.removeBirth) return true
+    val old = if (settings.contains(birthKey)) settings.getLong(birthKey, 0L) else null
+    val edit = settings.edit()
+    val landed = (if (step.setBirth != null) edit.putLong(birthKey, step.setBirth) else edit.remove(birthKey)).commit()
+    if (!landed) settings.edit().apply { if (old != null) putLong(birthKey, old) else remove(birthKey) }.commit()
+    return landed
 }
 
 private data class CfLedgerState(

@@ -41,6 +41,9 @@ enum class WatchedAccount(val storedName: String, val bit: Int) {
 object WatchedAccounts {
     const val KEY = "watched_accounts"
 
+    /** Written with [KEY] when an account is turned on after the restore, so a lost floor is never taken for the wallet's birth. */
+    const val ADDED_LATER_KEY = "watched_accounts_added_later"
+
     /** The seed record's origin field and the value a restore writes (the one copy; `WalletManager` reads these). */
     const val ORIGIN_KEY = "wallet_origin"
     const val ORIGIN_RESTORED = "restored"
@@ -99,11 +102,13 @@ object WatchedAccounts {
         val merged = current + accounts
         if (merged == current) return true
         val had = prefs.contains(KEY)
-        val landed = prefs.edit().putStringSet(KEY, WatchedAccount.storedNames(merged)).commit()
+        val hadMarker = prefs.contains(ADDED_LATER_KEY)
+        val landed = prefs.edit().putStringSet(KEY, WatchedAccount.storedNames(merged)).putBoolean(ADDED_LATER_KEY, true).commit()
         if (landed && read(prefs) == Read.Known(merged)) return true
         // The file never took the write; this process must not go on reading it as taken.
         val back = prefs.edit()
         if (had) back.putStringSet(KEY, WatchedAccount.storedNames(current)) else back.remove(KEY)
+        if (!hadMarker) back.remove(ADDED_LATER_KEY)
         back.commit()
         return false
     }

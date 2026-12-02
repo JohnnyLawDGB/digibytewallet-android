@@ -156,7 +156,7 @@ class HistoryRebuildAccountsCoveredTest {
         val wm = f.walletManager()
         io.mockk.mockkObject(AccountScan)
         try {
-            every { AccountScan.coveredByRebuild(any(), any(), any()) } returns null
+            every { AccountScan.coveredByRebuild(any(), any(), any(), any()) } returns null
             assertFalse(wm.rebuildFromChainRescan())
         } finally {
             io.mockk.unmockkObject(AccountScan)
@@ -199,9 +199,9 @@ class HistoryRebuildAccountsCoveredTest {
         assertEquals(setOf("coinomi_bip44"), f.covered())
 
         val g = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
-        assertTrue(g.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 0L))
+        assertTrue(g.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 0L, 1_500_000_000L))
         assertEquals(1L, HistoryRebuildOnUpgrade.accountsScanFloor(g.ctx, g.scope))
-        assertFalse(g.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), -1L))
+        assertFalse(g.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), -1L, 1_500_000_000L))
         assertEquals(setOf("coinomi_bip44"), g.record.getStringSet("watched_accounts", null))
     }
 
@@ -209,7 +209,7 @@ class HistoryRebuildAccountsCoveredTest {
 
     @Test fun `turning accounts on stores the floor first, so a death right after it is retried`() {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().also { it.writeCache() }
-        assertTrue(f.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor))
+        assertTrue(f.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor, 1_500_000_000L))
         // The process dies here.
         assertFalse(f.sendAllowed())
         assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, f.scope) { 1_400_000_000L + it }.kind)
@@ -223,19 +223,26 @@ class HistoryRebuildAccountsCoveredTest {
         r.prefs.prefsFor("dgb_sync_data").seed("has_synced", true)
         r.rebuild.refuseWrites = true
         val wm = WalletManager(r.ctx, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), scope = r.scope)
-        assertFalse(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor))
+        assertFalse(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor, 1_500_000_000L))
         assertFalse("the setting was written with no floor beside it", r.prefs.prefsFor("dgb_wallet_seed").contains("watched_accounts"))
         assertTrue(AccountScan.sendAllowed(r.ctx, r.scope) { 0 })
     }
 
-    @Test fun `turning accounts on takes back a stale coverage of them, and floors the other network at genesis`() {
+    @Test fun `turning accounts on takes back a stale coverage of them, and leaves the other network the date`() {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().scanFloor(floor)
         assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, both, f.scope))
         val other = WalletScope.legacy(true)
-        assertTrue(f.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor))
+        assertTrue(f.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor, 1_500_000_000L))
         assertFalse("an account never watched until now reads as scanned", "coinomi_bip44" in f.covered())
         assertTrue(AccountScan.owed(f.ctx, f.scope))
-        assertEquals(1L, HistoryRebuildOnUpgrade.accountsScanFloor(f.ctx, other))
+        assertEquals(1_500_000_000L, HistoryRebuildOnUpgrade.accountsScanDate(f.ctx, other))
+        assertEquals(0L, HistoryRebuildOnUpgrade.accountsScanFloor(f.ctx, other))
+        // "I don't remember": no date, so genesis.
+        val g = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        assertTrue(g.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 0L, null))
+        assertEquals(1L, HistoryRebuildOnUpgrade.accountsScanFloor(g.ctx, other))
+        assertFalse(HistoryRebuildOnUpgrade.accountsScanDatePending(g.ctx, other))
+        assertFalse(g.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), 5L, 0L))
     }
 
     @Test fun `a lower floor takes back what was scanned from a higher one`() {
@@ -246,6 +253,104 @@ class HistoryRebuildAccountsCoveredTest {
         assertTrue(HistoryRebuildOnUpgrade.setAccountsScanFloor(f.ctx, floor - 1, f.scope))
         assertEquals(emptySet<String>(), f.covered())
         assertFalse(f.sendAllowed())
+    }
+
+    // ── the record's other network: a date, not a height ──────────────────
+
+    private val testnet = WalletScope.legacy(true)
+    /** A table with checkpoints at 0, 1000 and 2000, 100 days apart. */
+    private val day = 86_400L
+    private val table: (Long) -> Long = { h -> 1_000_000_000L + 100 * day * (if (h >= 2000) 2 else if (h >= 1000) 1 else 0) }
+
+    /** Enabled on mainnet, on [date]; testnet has synced before. */
+    private fun enabledOnMainnet(date: Long?) = AccountScanFixture(tmp.newFolder(), testnet).restoredAndSynced().also { f ->
+        f.writeCache()
+        assertTrue(WalletManager(f.ctx, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), scope = WalletScope.legacy(false))
+            .addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor, date))
+    }
+
+    @Test fun `the other network stays owed until its next start turns the date into its own height and scans`() {
+        val f = enabledOnMainnet(1_000_000_000L + 150 * day)
+        assertTrue(AccountScan.owed(f.ctx, testnet)); assertFalse(f.sendAllowed())
+        assertEquals("the date alone covered something", emptySet<String>(), f.firstSync(scanStart = 0L, walletBirth = 0L))
+
+        assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, testnet, table).kind)
+        assertEquals("not this network's checkpoint before the date", 1000L, HistoryRebuildOnUpgrade.accountsScanFloor(f.ctx, testnet))
+        assertFalse(HistoryRebuildOnUpgrade.accountsScanDatePending(f.ctx, testnet))
+        assertEquals(table(1000L), HistoryRebuildOnUpgrade.floorTime(f.ctx, testnet))
+        assertEquals(setOf("coinomi_bip44"), f.covered())
+    }
+
+    @Test fun `the height for a date is the checkpoint more than a week before it`() {
+        fun at(days: Long) = AccountScanPolicy.floorForDate(1_000_000_000L + days * day, table)
+        assertEquals(1L, at(-5)); assertEquals(1L, at(7)); assertEquals(1L, at(107)); assertEquals(1000L, at(108))
+        assertEquals(1000L, at(207)); assertEquals(2000L, at(208)); assertEquals(2000L, at(90_000))
+        assertEquals(null, AccountScanPolicy.floorForDate(1_500_000_000L) { 0L })
+        assertEquals(null, AccountScanPolicy.floorForDate(0L, table))
+    }
+
+    @Test fun `a date that cannot be converted or read covers nothing, and can still be recovered from`() {
+        val unanswered = enabledOnMainnet(1_500_000_000L)
+        assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.NOT_NEEDED, HistoryRebuildOnUpgrade.runAtProcessStart(unanswered.ctx, 1L, testnet) { 0L }.kind)
+        assertFalse(unanswered.sendAllowed())
+        assertEquals(1_500_000_000L, HistoryRebuildOnUpgrade.accountsScanDate(unanswered.ctx, testnet))
+        assertTrue(unanswered.walletManager(checkpointTime = { 0L }).rebuildFromChainRescan())
+        assertEquals("a rebuild covered from a date it could not convert", emptySet<String>(), unanswered.covered())
+        assertEquals(emptySet<String>(), unanswered.firstSync(scanStart = 0L, walletBirth = 0L))
+
+        val unreadable = enabledOnMainnet(1_500_000_000L)
+        unreadable.rebuild.edit().putString("accounts_scan_date", "?").commit()
+        HistoryRebuildOnUpgrade.resetProcessStateForTest()
+        assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.NOT_NEEDED, HistoryRebuildOnUpgrade.runAtProcessStart(unreadable.ctx, 1L, testnet, table).kind)
+        assertFalse(unreadable.sendAllowed())
+        assertTrue(unreadable.walletManager().rebuildFromChainRescan())
+        assertEquals("not from genesis", 1L, HistoryRebuildOnUpgrade.floorHint(unreadable.ctx, testnet))
+        assertEquals(setOf("coinomi_bip44"), unreadable.covered())
+    }
+
+    @Test fun `an account turned on later whose date and floor are gone is never covered from the wallet's birth`() {
+        val f = enabledOnMainnet(1_500_000_000L)
+        f.rebuild.edit().clear().commit(); f.sync.edit().clear().commit(); SavedTransactionsStore.delete(f.ctx, testnet)
+        assertFalse("precondition: nothing stored", AccountScan.hasStoredSyncState(f.ctx, testnet))
+        assertEquals(emptySet<String>(), f.firstSync())
+        assertFalse(f.sendAllowed())
+        assertTrue(f.walletManager().rebuildFromChainRescan())
+        assertEquals(1L, HistoryRebuildOnUpgrade.accountsScanFloor(f.ctx, testnet))
+    }
+
+    @Test fun `the rebuild for accounts on the other network honours the earlier date`() {
+        val f = enabledOnMainnet(1_000_000_000L + 150 * day)
+        assertEquals(AccountsRebuild.STARTED, f.walletManager(checkpointTime = table).rebuildForAccounts(2000L))
+        assertEquals(1000L, HistoryRebuildOnUpgrade.accountsScanFloor(f.ctx, testnet))
+        assertEquals(1000L, HistoryRebuildOnUpgrade.floorHint(f.ctx, testnet))
+
+        val g = enabledOnMainnet(1_500_000_000L)
+        assertEquals(AccountsRebuild.NOT_STARTED, g.walletManager(checkpointTime = { 0L }).rebuildForAccounts(2000L))
+        assertFalse(g.sendAllowed())
+    }
+
+    @Test fun `when the second network's write fails, nothing already covered is lost on the first`() {
+        for (date in listOf<Long?>(1_500_000_000L, null)) {
+            val r = Refusing(tmp.newFolder())
+            r.prefs.prefsFor("dgb_wallet_seed").apply { seed("wallet_origin", "restored"); seed("watched_accounts", mutableSetOf("coinomi_bip44")) }
+            val other = r.prefs.prefsFor("dgb_history_rebuild_testnet")
+            for (p in listOf(other, r.rebuild)) p.apply { seed("accounts_covered", mutableSetOf("coinomi_bip44")); seed("accounts_scan_floor", floor) }
+            for (n in listOf("dgb_sync_data", "dgb_sync_data_testnet")) r.prefs.prefsFor(n).seed("has_synced", true)
+            r.rebuild.refuseWrites = true
+            val wm = WalletManager(r.ctx, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), scope = r.scope)
+
+            assertFalse(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), 5L, date))
+
+            for (c in listOf(r.ctx, r.nextProcess())) for (s in listOf(r.scope, testnet)) {
+                assertEquals(setOf("coinomi_bip44"), HistoryRebuildOnUpgrade.accountsCovered(c, s))
+                assertTrue("the answer was 'not added' and a network stopped sending", AccountScan.sendAllowed(c, s) { 1 })
+            }
+            // The same when only the setting's own write fails.
+            r.rebuild.refuseWrites = false
+            r.prefs.refuseWritesTo("dgb_wallet_seed")
+            assertFalse(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), 5L, date))
+            for (s in listOf(r.scope, testnet)) assertTrue(AccountScan.sendAllowed(r.ctx, s) { 1 })
+        }
     }
 
     // ── a send that is not settled ────────────────────────────────────────
@@ -498,7 +603,7 @@ class HistoryRebuildAccountsCoveredTest {
 
     @Test fun `setting added, rebuild refused, sync restarted in the same process - nothing is covered and no send starts`() {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().also { it.sync.edit().clear().commit() }
-        assertTrue(f.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49), floor))
+        assertTrue(f.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49), floor, 1_500_000_000L))
         assertEquals(AccountsRebuild.NOT_STARTED, f.walletManager(stopSync = { error("the session did not stop") }).rebuildForAccounts(floor))
 
         assertEquals(emptySet<String>(), f.firstSync(scanStart = 0L, walletBirth = 0L, loaded = 0))

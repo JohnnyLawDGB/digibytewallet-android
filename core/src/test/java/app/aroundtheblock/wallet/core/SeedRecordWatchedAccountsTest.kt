@@ -158,7 +158,7 @@ class SeedRecordWatchedAccountsTest {
 
         assertEquals(listOf("restore:0"), h.opens)
         assertEquals(WatchedAccounts.Read.Unreadable, wm.watchedAccounts())
-        assertFalse("an unreadable value was overwritten", wm.addWatchedAccounts(both, 20_000_000L))
+        assertFalse("an unreadable value was overwritten", wm.addWatchedAccounts(both, 20_000_000L, 1_500_000_000L))
         assertEquals(unreadable, onDisk.durable[WatchedAccounts.KEY])
     }
 
@@ -226,6 +226,7 @@ class SeedRecordWatchedAccountsTest {
             val onDisk = reopened(h.seedStore.inner)
             onDisk.seed("seed_fingerprint_v2", "another wallet's")
             onDisk.seed("seed_fingerprint", "another wallet's")
+            h.prefs.prefsFor("dgb_history_rebuild").apply { seed("accounts_scan_floor", 20_000_000L); seed("accounts_scan_date", 1_500_000_000L) }
             h.opens.clear()
             if (refuse) h.prefs.refuseWritesTo("dgb_history_rebuild")
             var native = false
@@ -235,6 +236,8 @@ class SeedRecordWatchedAccountsTest {
             assertEquals("a refusal must not arm the crash bracket", !refuse, native)
             assertEquals(if (refuse) emptyList() else listOf("restore:3"), h.opens)
             assertEquals(refuse, h.prefs.prefsFor("dgb_history_rebuild").durable.containsKey("accounts_covered"))
+            assertEquals("the setting stays and where its scan starts is gone", 20_000_000L, h.prefs.prefsFor("dgb_history_rebuild").durable["accounts_scan_floor"])
+            assertEquals(1_500_000_000L, h.prefs.prefsFor("dgb_history_rebuild").durable["accounts_scan_date"])
         }
     }
 
@@ -324,7 +327,7 @@ class SeedRecordWatchedAccountsTest {
         val wm = h.walletManager()
         assertTrue(wm.createWallet(phrase))
 
-        assertFalse(wm.addWatchedAccounts(both, 20_000_000L))
+        assertFalse(wm.addWatchedAccounts(both, 20_000_000L, 1_500_000_000L))
 
         assertFalse(h.durable.containsKey(WatchedAccounts.KEY))
         assertEquals(WatchedAccounts.Read.Known(emptySet()), wm.watchedAccounts())
@@ -336,7 +339,7 @@ class SeedRecordWatchedAccountsTest {
         assertTrue(wm.createWallet(phrase))
         val before412 = reopened(h.seedStore.inner).also { it.edit().remove("wallet_origin").commit() }
 
-        assertFalse(h.walletManager(before412).addWatchedAccounts(both, 20_000_000L))
+        assertFalse(h.walletManager(before412).addWatchedAccounts(both, 20_000_000L, 1_500_000_000L))
         assertFalse(before412.durable.containsKey(WatchedAccounts.KEY))
     }
 
@@ -344,15 +347,15 @@ class SeedRecordWatchedAccountsTest {
         val h = Harness()
         val wm = h.walletManager()
         assertTrue(wm.recoverWallet(phrase, 1_600_000_000L, null))
-        val before = h.seedStore.inner.durable.filterKeys { it != WatchedAccounts.KEY }
+        val before = h.seedStore.inner.durable.filterKeys { it != WatchedAccounts.KEY && it != WatchedAccounts.ADDED_LATER_KEY }
 
-        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 20_000_000L))
-        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), 20_000_000L))
+        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 20_000_000L, 1_500_000_000L))
+        assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP49), 20_000_000L, 1_500_000_000L))
 
         assertEquals(bothNames, h.durable[WatchedAccounts.KEY])
-        assertEquals("adding the setting changed another field of the record", before, h.durable.filterKeys { it != WatchedAccounts.KEY })
+        assertEquals("adding the setting changed another field of the record", before, h.durable.filterKeys { it != WatchedAccounts.KEY && it != WatchedAccounts.ADDED_LATER_KEY })
         assertTrue("the adds were not checked writes",
-            h.seedStore.writes.filter { it.keys == setOf(WatchedAccounts.KEY) }.all { it.checked })
+            h.seedStore.writes.filter { WatchedAccounts.KEY in it.keys }.all { it.checked })
     }
 
     @Test fun `a record stored for a created wallet refuses account trees and writes nothing`() {

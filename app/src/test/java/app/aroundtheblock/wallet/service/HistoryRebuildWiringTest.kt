@@ -121,18 +121,39 @@ class HistoryRebuildWiringTest {
         assertTrue(start <= 19_500_000L)
     }
 
-    @Test fun aFloorWriteThatDidNotLandIsNotLanded_soTheHintIsKept() {
-        for (lands in listOf(true, false)) {
-            val editor = io.mockk.mockk<android.content.SharedPreferences.Editor>()
-            io.mockk.every { editor.putLong(any(), any()) } returns editor
-            io.mockk.every { editor.remove(any()) } returns editor
-            io.mockk.every { editor.commit() } returns lands
-            val settings = io.mockk.mockk<android.content.SharedPreferences>()
-            io.mockk.every { settings.edit() } returns editor
-            assertEquals(lands, applyFloorHintStep(settings, "cf_birth_height", FloorHintStep(setBirth = 5L, clearHint = true)))
-            assertEquals(lands, applyFloorHintStep(settings, "cf_birth_height", FloorHintStep(removeBirth = true, clearHint = true)))
-            assertTrue("nothing to write", applyFloorHintStep(settings, "cf_birth_height", FloorHintStep(clearHint = true)))
+    /** A store whose refused commit stays in memory, as the platform's does. */
+    private class Store(val memory: HashMap<String, Long>, var refuse: Boolean) {
+        val prefs: android.content.SharedPreferences = io.mockk.mockk {
+            io.mockk.every { contains(any()) } answers { memory.containsKey(firstArg<String>()) }
+            io.mockk.every { getLong(any(), any()) } answers { memory[firstArg<String>()] ?: secondArg() }
+            io.mockk.every { edit() } answers {
+                val e = io.mockk.mockk<android.content.SharedPreferences.Editor>()
+                io.mockk.every { e.putLong(any(), any()) } answers { memory[firstArg()] = secondArg(); e }
+                io.mockk.every { e.remove(any()) } answers { memory.remove(firstArg<String>()); e }
+                io.mockk.every { e.commit() } answers { !refuse }
+                e
+            }
         }
+    }
+
+    @Test fun aFloorWriteThatDidNotLandIsPutBack_soTheNextSyncInTheProcessDoesNotForgetTheHint() {
+        val key = "cf_birth_height"
+        for (old in listOf<Long?>(22_650_000L, null)) {
+            val store = Store(HashMap<String, Long>().apply { if (old != null) put(key, old) }, refuse = true)
+            fun sync(): Pair<FloorHintStep, Boolean> {
+                val step = floorHintStep(true, 19_000_000L, if (store.prefs.contains(key)) store.prefs.getLong(key, 0L) else null, 19_500_000L)
+                return step to applyFloorHintStep(store.prefs, key, step)
+            }
+            repeat(2) { assertEquals("sync $it took the refused write for done", FloorHintStep(setBirth = 19_000_000L, clearHint = true) to false, sync()) }
+            assertEquals(old, store.memory[key])
+            store.refuse = false
+            assertTrue(sync().second)
+            assertEquals(19_000_000L, store.memory[key])
+        }
+        val store = Store(hashMapOf(key to 5L), refuse = true)
+        assertEquals(false, applyFloorHintStep(store.prefs, key, FloorHintStep(removeBirth = true, clearHint = true)))
+        assertEquals(5L, store.memory[key])
+        assertTrue("nothing to write", applyFloorHintStep(store.prefs, key, FloorHintStep(clearHint = true)))
     }
 
     // ── call sites ───────────────────────────────────────────────────────

@@ -429,6 +429,7 @@ class WalletRemovalTest {
             d.prefs.prefsFor(WalletStores.prefsName("dgb_history_rebuild", scope)).apply {
                 seed("accounts_covered", mutableSetOf("coinomi_bip44"))
                 seed("accounts_scan_floor", 20_000_000L)
+                seed("accounts_scan_date", 1_500_000_000L)
             }
         }
         listOf(legacyMain, WalletScope(b, false), WalletScope(c, false)).forEach(::plant)
@@ -440,5 +441,6 @@ class WalletRemovalTest {
         assertEquals(listOf("dgb_wallet_seed", "dgb_wallet_seed_$c"), holders("watched_accounts"))
         assertEquals(listOf("dgb_history_rebuild", "dgb_history_rebuild_$c"), holders("accounts_covered"))
         assertEquals(listOf("dgb_history_rebuild", "dgb_history_rebuild_$c"), holders("accounts_scan_floor"))
+        assertEquals(listOf("dgb_history_rebuild", "dgb_history_rebuild_$c"), holders("accounts_scan_date"))
     }
 }

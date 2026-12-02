@@ -24,6 +24,10 @@ object AccountScan {
         val covered: Set<WatchedAccount>,
         val scanFloor: Long,
         val hasStoredSyncState: Boolean,
+        /** A date is stored and not yet converted to this network's floor, readable or not. */
+        val datePending: Boolean = false,
+        /** An account was turned on after the restore: the wallet's birth says nothing about its floor. */
+        val addedLater: Boolean = false,
     ) {
         /** The accounts the record names; none when it names none or cannot be read (the wallet then opens with its three trees). */
         val watchedKnown: Set<WatchedAccount> get() = (watched as? WatchedAccounts.Read.Known)?.accounts ?: emptySet()
@@ -42,15 +46,14 @@ object AccountScan {
         )
 
         val rescanCover: AccountScanPolicy.RescanCover
-            get() = AccountScanPolicy.rescanCover(hasStoredSyncState, watchedKnown, covered, scanFloor)
+            get() = AccountScanPolicy.rescanCover(hasStoredSyncState, watchedKnown, covered, scanFloor, datePending, addedLater)
     }
 
     private val NOTHING_WATCHED = State(WatchedAccounts.Read.Known(emptySet()), emptySet(), 0L, false)
 
     fun state(context: Context, scope: WalletScope = ActiveWallet.scope(context)): State {
-        val watched = WatchedAccounts.read(
-            context.getSharedPreferences(WalletStores.seedRecordPrefs(scope), Context.MODE_PRIVATE),
-        )
+        val record = context.getSharedPreferences(WalletStores.seedRecordPrefs(scope), Context.MODE_PRIVATE)
+        val watched = WatchedAccounts.read(record)
         // Nearly every wallet: nothing watched, so nothing else is read.
         if (watched is WatchedAccounts.Read.Known && watched.accounts.isEmpty()) return NOTHING_WATCHED
         return State(
@@ -58,6 +61,8 @@ object AccountScan {
             covered = WatchedAccount.known(HistoryRebuildOnUpgrade.accountsCovered(context, scope)),
             scanFloor = HistoryRebuildOnUpgrade.accountsScanFloor(context, scope),
             hasStoredSyncState = hasStoredSyncState(context, scope),
+            datePending = HistoryRebuildOnUpgrade.accountsScanDatePending(context, scope),
+            addedLater = record.contains(WatchedAccounts.ADDED_LATER_KEY),
         )
     }
 
@@ -116,13 +121,23 @@ object AccountScan {
      * A missing floor is reached only from genesis. The clears would remove the evidence that a scan is
      * owed (the stored state), so [AccountScanPolicy.GENESIS_FLOOR] is stored first; when that does not
      * land the rebuild must not start. A floor that is stored but could not be carried down covers
-     * nothing: it stays stored, and a later start scans from it.
+     * nothing: it stays stored, and a later start scans from it. The same for a date that could not be
+     * converted ([convertDate]); one that cannot be read is replaced by the genesis floor, as a missing one.
      */
-    fun coveredByRebuild(context: Context, scope: WalletScope, lowerFloorTo: (Long) -> Boolean): Set<String>? {
+    fun coveredByRebuild(
+        context: Context,
+        scope: WalletScope,
+        convertDate: () -> Boolean = { HistoryRebuildOnUpgrade.convertAccountsScanDate(context, scope) },
+        lowerFloorTo: (Long) -> Boolean,
+    ): Set<String>? {
+        if (state(context, scope).rescanCover == AccountScanPolicy.RescanCover.NEEDS_DATE && !convertDate()) {
+            if (HistoryRebuildOnUpgrade.accountsScanDate(context, scope) != null) return emptySet()
+            if (!HistoryRebuildOnUpgrade.setAccountsScanFloor(context, AccountScanPolicy.GENESIS_FLOOR, scope, settlesDate = true)) return null
+        }
         val scan = state(context, scope)
         val names = WatchedAccount.storedNames(scan.watchedKnown)
         return when (scan.rescanCover) {
-            AccountScanPolicy.RescanCover.NOTHING_WATCHED -> emptySet()
+            AccountScanPolicy.RescanCover.NOTHING_WATCHED, AccountScanPolicy.RescanCover.NEEDS_DATE -> emptySet()
             AccountScanPolicy.RescanCover.ALREADY_COVERED -> names
             AccountScanPolicy.RescanCover.NEEDS_FLOOR -> if (lowerFloorTo(scan.scanFloor)) names else emptySet()
             AccountScanPolicy.RescanCover.FROM_BIRTH, AccountScanPolicy.RescanCover.NOT_COVERED -> when {
@@ -174,7 +189,8 @@ object AccountScan {
         loadedBits: () -> Int = { NativeBridge.walletAccounts() },
     ): Set<String> = try {
         val scan = if (wasSynced || savedTip > 0L) null else state(context, scope)
-        val firstSync = scan != null && !scan.hasStoredSyncState && !scan.allCovered &&
+        val firstSync = scan != null && !scan.hasStoredSyncState &&
+            (scan.rescanCover == AccountScanPolicy.RescanCover.NEEDS_FLOOR || scan.rescanCover == AccountScanPolicy.RescanCover.FROM_BIRTH) &&
             AccountScanPolicy.firstSyncReaches(scanStart, walletBirth, scan.scanFloor)
         if (scan == null || !firstSync) {
             emptySet()

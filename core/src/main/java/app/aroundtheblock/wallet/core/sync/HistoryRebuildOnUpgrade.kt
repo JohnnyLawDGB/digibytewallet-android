@@ -84,6 +84,13 @@ object HistoryRebuildOnUpgrade {
      * without asking again. Only ever lowered; 0 or absent = none.
      */
     const val KEY_ACCOUNTS_SCAN_FLOOR = "accounts_scan_floor"
+    /**
+     * The date (unix seconds) the user chose while the wallet ran on its record's OTHER network, whose
+     * heights mean nothing here. Converted to [KEY_ACCOUNTS_SCAN_FLOOR] with this network's own
+     * checkpoints at its next start ([convertAccountsScanDate]), in the commit that removes it. While it
+     * is here nothing is covered. Scoped and erased with the rest of this file.
+     */
+    const val KEY_ACCOUNTS_SCAN_DATE = "accounts_scan_date"
 
     /** Matches the default mempool expiry: a send still unconfirmed after this is in no default
      *  mempool, so holding the cache for it any longer buys nothing. */
@@ -374,6 +381,10 @@ object HistoryRebuildOnUpgrade {
      * An owed scan with no stored floor is not run by itself. Never throws.
      */
     private fun accountsForThisRun(context: Context, nowMs: Long, scope: WalletScope, checkpointTimeAtOrBelow: (Long) -> Long): AccountsRun = try {
+        // A date chosen on the record's other network becomes this network's floor first.
+        if (AccountScan.state(context, scope).rescanCover == AccountScanPolicy.RescanCover.NEEDS_DATE) {
+            convertAccountsScanDate(context, scope, checkpointTimeAtOrBelow)
+        }
         val scan = AccountScan.state(context, scope)
         val cover = scan.rescanCover
         val names = app.aroundtheblock.wallet.core.wallets.WatchedAccount.storedNames(scan.watchedKnown)
@@ -402,7 +413,7 @@ object HistoryRebuildOnUpgrade {
                 log("account trees: a scan is owed and no floor is stored; not run from a guessed height")
                 AccountsRun(noFloor = true)
             }
-            // FROM_BIRTH: the first sync records what it covers, from where it really starts.
+            // NEEDS_DATE: not converted, nothing is covered. FROM_BIRTH: the first sync records what it covers, from where it really starts.
             else -> AccountsRun()
         }
     } catch (e: Exception) {
@@ -563,22 +574,58 @@ object HistoryRebuildOnUpgrade {
      * The same commit takes back what no longer holds in `accounts_covered`: all of it when the floor
      * is new or lower (that history was scanned from a higher one), else the names in [uncover]. The
      * scan is then owed until it has run from the floor stored here.
+     *
+     * [keepOthersWhenLowered]: take back only [uncover], for a floor stored ahead of a setting that may
+     * still not land: until the setting names them, accounts already covered lose nothing. [settlesDate]:
+     * the floor answers a stored date, which goes in the same commit. The genesis floor always does.
      */
     fun setAccountsScanFloor(
         context: Context,
         height: Long,
         scope: WalletScope = ActiveWallet.scope(context),
         uncover: Set<String> = emptySet(),
+        keepOthersWhenLowered: Boolean = false,
+        settlesDate: Boolean = false,
     ): Boolean {
         if (height <= 0L) return false
         val p = statePrefs(context, scope)
         val stored = p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)
         val floor = lowerFloor(stored, height)
         val covered = coveredNames(p)
-        val stillCovered = if (floor == stored) covered - uncover else emptySet()
-        if (floor == stored && stillCovered == covered) return true
-        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_COVERED) {
+        val stillCovered = if (floor == stored || keepOthersWhenLowered) covered - uncover else emptySet()
+        val dropDate = p.contains(KEY_ACCOUNTS_SCAN_DATE) && (settlesDate || floor == AccountScanPolicy.GENESIS_FLOOR)
+        if (floor == stored && stillCovered == covered && !dropDate) return true
+        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_SCAN_DATE) {
             putLong(KEY_ACCOUNTS_SCAN_FLOOR, floor)
+            if (dropDate) remove(KEY_ACCOUNTS_SCAN_DATE)
+            when {
+                stillCovered.isNotEmpty() -> putStringSet(KEY_ACCOUNTS_COVERED, LinkedHashSet(stillCovered))
+                p.contains(KEY_ACCOUNTS_COVERED) -> remove(KEY_ACCOUNTS_COVERED)
+            }
+        }
+    }
+
+    fun accountsScanDatePending(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean =
+        statePrefs(context, scope).contains(KEY_ACCOUNTS_SCAN_DATE)
+
+    /** The stored date, or null when there is none or it cannot be read as one. */
+    fun accountsScanDate(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Long? =
+        (statePrefs(context, scope).all[KEY_ACCOUNTS_SCAN_DATE] as? Long)?.takeIf { it > 0L }
+
+    /**
+     * Store [dateSecs] as where the scan for account trees starts on a network this process does not run,
+     * and take back [uncover] from what is recorded as covered, in one commit. Only ever an earlier date;
+     * a stored one that cannot be read is left as it is (it may have been earlier). Accounts already
+     * covered lose nothing until the setting names the new ones.
+     */
+    fun setAccountsScanDate(context: Context, dateSecs: Long, scope: WalletScope, uncover: Set<String>): Boolean {
+        if (dateSecs <= 0L) return false
+        val p = statePrefs(context, scope)
+        val unreadable = p.contains(KEY_ACCOUNTS_SCAN_DATE) && accountsScanDate(context, scope) == null
+        val date = minOf(accountsScanDate(context, scope) ?: dateSecs, dateSecs)
+        val stillCovered = coveredNames(p) - uncover
+        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_COVERED) {
+            if (!unreadable) putLong(KEY_ACCOUNTS_SCAN_DATE, date)
             when {
                 stillCovered.isNotEmpty() -> putStringSet(KEY_ACCOUNTS_COVERED, LinkedHashSet(stillCovered))
                 p.contains(KEY_ACCOUNTS_COVERED) -> remove(KEY_ACCOUNTS_COVERED)
@@ -587,11 +634,36 @@ object HistoryRebuildOnUpgrade {
     }
 
     /**
+     * Turn a stored date into this network's account floor, in one checked commit that also removes the
+     * date ([AccountScanPolicy.floorForDate]). Only for the network this process runs: the checkpoint
+     * lookup answers from its table. True when no date is left to convert; false when it cannot be read,
+     * the table does not answer, or the commit did not land. The date then stays, and covers nothing.
+     */
+    fun convertAccountsScanDate(
+        context: Context,
+        scope: WalletScope = ActiveWallet.scope(context),
+        checkpointTimeAtOrBelow: (Long) -> Long = ::nativeCheckpointTimeAtOrBelow,
+    ): Boolean {
+        if (!accountsScanDatePending(context, scope)) return true
+        val date = accountsScanDate(context, scope)
+        val floor = date?.let { runCatching { AccountScanPolicy.floorForDate(it, checkpointTimeAtOrBelow) }.getOrNull() }
+        val converted = floor != null && setAccountsScanFloor(context, floor, scope, settlesDate = true)
+        log(if (converted) "account trees: the chosen date is height $floor on this network" else "account trees: the chosen date could not be converted; nothing is covered")
+        return converted
+    }
+
+    /**
      * Stamp the selected network done: the cache from here on is written by this build, so there
      * is nothing to rebuild. [forgetFloor] drops the floor hints too, for a different wallet
      * (create, recover, seed change); a manual rebuild of the same wallet keeps them.
+     * [keepAccountsFloor]: the account scan's floor and date stay, because the record's setting stays.
      */
-    fun markNotNeeded(context: Context, forgetFloor: Boolean = false, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+    fun markNotNeeded(
+        context: Context,
+        forgetFloor: Boolean = false,
+        scope: WalletScope = ActiveWallet.scope(context),
+        keepAccountsFloor: Boolean = false,
+    ): Boolean {
         val e = statePrefs(context, scope).edit()
             .putBoolean(KEY_DONE, true)
             .putBoolean(KEY_IN_PROGRESS, false)
@@ -599,7 +671,8 @@ object HistoryRebuildOnUpgrade {
         if (forgetFloor) {
             e.remove(KEY_FLOOR_HINT).remove(KEY_FLOOR_TIME).remove(KEY_FLOOR_PENDING).remove(KEY_ROOM_CLEAR_PENDING)
             // Another wallet's account scan record does not belong to this one either.
-            e.remove(KEY_ACCOUNTS_COVERED).remove(KEY_ACCOUNTS_SCAN_FLOOR)
+            e.remove(KEY_ACCOUNTS_COVERED)
+            if (!keepAccountsFloor) e.remove(KEY_ACCOUNTS_SCAN_FLOOR).remove(KEY_ACCOUNTS_SCAN_DATE)
         }
         return e.commit()
     }

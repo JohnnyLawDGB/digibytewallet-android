@@ -363,10 +363,11 @@ class WipeLeavesNoWalletNamesTest {
             d.prefs.prefsFor(WalletStores.prefsName("dgb_history_rebuild", scope)).apply {
                 seed("accounts_covered", mutableSetOf("coinomi_bip44"))
                 seed("accounts_scan_floor", 20_000_000L)
+                seed("accounts_scan_date", 1_500_000_000L)
             }
         }
         fun filesSpelling(): List<String> = d.root.walkTopDown().filter { it.isFile }
-            .filter { f -> f.readText().let { "watched_accounts" in it || "accounts_covered" in it || "accounts_scan_floor" in it || "coinomi_bip4" in it } }
+            .filter { f -> f.readText().let { "watched_accounts" in it || "accounts_covered" in it || "accounts_scan_floor" in it || "accounts_scan_date" in it || "coinomi_bip4" in it } }
             .map { it.relativeTo(d.root).path }.toList()
         assertEquals("precondition: two records and two scan records are on disk", 4, filesSpelling().size)
         val runningHub = d.hubStoreOf(d.b).also { it.load() }
