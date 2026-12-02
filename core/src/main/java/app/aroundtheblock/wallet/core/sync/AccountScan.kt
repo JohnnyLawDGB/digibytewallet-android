@@ -29,6 +29,11 @@ object AccountScan {
 
         val owed: Boolean get() = AccountScanPolicy.owed(hasStoredSyncState, watchedKnown, covered)
 
+        /** False when `watched_accounts` is there and cannot be read: never taken for "none". */
+        val settingReadable: Boolean get() = watched !is WatchedAccounts.Read.Unreadable
+
+        val sendAllowed: Boolean get() = AccountScanPolicy.sendAllowed(owed, settingReadable)
+
         val rescanCover: AccountScanPolicy.RescanCover
             get() = AccountScanPolicy.rescanCover(hasStoredSyncState, watchedKnown, covered, scanFloor)
     }
@@ -69,12 +74,12 @@ object AccountScan {
 
     /**
      * Whether a spend-class action (DGB, DigiDollar and DigiAsset sends, the sweep, recovery moves) may
-     * start for this wallet on this network: [AccountScanPolicy.sendAllowed]. A state that cannot be read
-     * refuses. Asked before the credential prompt (the app's `SpendAuth.authorizeSpend`) and before
+     * start for this wallet on this network: [AccountScanPolicy.sendAllowed]. Refused while a scan is
+     * owed, while the setting is there and cannot be read, and when the state cannot be read at all. Asked before the credential prompt (the app's `SpendAuth.authorizeSpend`) and before
      * anything is built from the wallet's coins ([SpendPreflight.completed]).
      */
     fun sendAllowed(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean = try {
-        AccountScanPolicy.sendAllowed(state(context, scope).owed)
+        state(context, scope).sendAllowed
     } catch (e: Exception) {
         runCatching { android.util.Log.w(TAG, "account scan state could not be read; no send starts", e) }
         false
@@ -117,7 +122,13 @@ object AccountScan {
         scope: WalletScope = ActiveWallet.scope(context),
         lowerFloorTo: (Long) -> Boolean = { HistoryRebuildOnUpgrade.lowerFloorTo(context, it, scope) },
     ): Set<String> = try {
-        if (wasSynced || savedTip > 0L) {
+        if (WatchedAccounts.read(context.getSharedPreferences(WalletStores.seedRecordPrefs(scope), Context.MODE_PRIVATE)) is WatchedAccounts.Read.Unreadable) {
+            // The wallet is open with its own three trees, so what this sync stores is matched without
+            // any account tree: the record that says otherwise is dropped. Once the value can be read
+            // again the scan is owed (and no send starts meanwhile, [State.sendAllowed]).
+            HistoryRebuildOnUpgrade.dropAccountsCovered(context, scope)
+            emptySet()
+        } else if (wasSynced || savedTip > 0L) {
             emptySet()
         } else {
             val scan = state(context, scope)

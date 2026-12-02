@@ -73,6 +73,31 @@ class HistoryRebuildAccountsCoveredTest {
         assertTrue(AccountScan.owed(f.ctx, f.scope))
     }
 
+    @Test fun `a rebuild whose clear does not land writes nothing - the scan stays owed and no send starts`() {
+        val f = owed()
+        f.writeCache()
+        // A store file that will not go: the clear reads it back and reports that it did not land.
+        val stuck = SavedBlockStore.file(f.ctx, f.scope)
+        stuck.mkdirs(); java.io.File(stuck, "held").writeText("x")
+        assertFalse("precondition: the clear does not land", clearTransactionCacheForRebuild(f.ctx, f.scope))
+        f.sync.edit().putBoolean("has_synced", true).commit(); f.writeCache()
+
+        // The rebuild still answers true: its clears started, so the app must restart.
+        assertTrue(f.walletManager().rebuildForAccounts(floor))
+
+        assertEquals("accounts were recorded as covered over a clear that did not land", emptySet<String>(), f.covered())
+        assertTrue(AccountScan.owed(f.ctx, f.scope))
+        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope))
+        assertTrue("the rerun is not armed for the next start", HistoryRebuildOnUpgrade.isInProgress(f.ctx, f.scope))
+
+        // The next start: the file can go now; the runner clears, verifies, and only then covers.
+        java.io.File(stuck, "held").delete(); stuck.delete()
+        HistoryRebuildOnUpgrade.resetProcessStateForTest()
+        assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, f.scope) { 0L }.kind)
+        assertEquals(both, f.covered())
+        assertTrue(AccountScan.sendAllowed(f.ctx, f.scope))
+    }
+
     @Test fun `a rebuild with no height stores no floor, clears nothing and covers nothing`() {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44")
         assertFalse(f.walletManager().rebuildForAccounts(0L))

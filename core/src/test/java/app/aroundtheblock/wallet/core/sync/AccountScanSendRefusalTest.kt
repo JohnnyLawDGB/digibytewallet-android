@@ -201,6 +201,55 @@ class AccountScanSendRefusalTest {
         assertEquals(emptyList<String>(), spendSteps())
     }
 
+    // ── a setting that cannot be read is never "none" ─────────────────────
+
+    @Test fun `a setting that cannot be read refuses every send, synced or not, owed or not`() = runTest {
+        for (stored in listOf(true, false)) {
+            val f = AccountScanFixture(tmp.newFolder())
+            if (stored) f.restoredAndSynced()
+            f.record.edit().putStringSet("watched_accounts", mutableSetOf("coinomi_bip44", "a_later_account")).commit()
+            val state = AccountScan.state(f.ctx, f.scope)
+            assertFalse("precondition: with no account it can name, nothing reads as owed", state.owed)
+            assertFalse(state.settingReadable)
+
+            assertFalse("a send is allowed while the wallet does not know whether trees are on", AccountScan.sendAllowed(f.ctx, f.scope))
+            SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) }
+            assertEquals(PrepareResult.Error(SpendPreflight.NOT_SENT), builder().prepareTransaction(ADDR, 150_000_000L, FeeRequest.Default))
+            assertEquals(emptyList<String>(), spendSteps())
+            assertEquals(0, passRuns)
+        }
+        assertFalse(AccountScanPolicy.sendAllowed(owed = false, settingReadable = false))
+        assertFalse(AccountScanPolicy.historyComplete(owed = false, syncedToTip = true, settingReadable = false))
+        assertTrue(AccountScanPolicy.sendAllowed(owed = false, settingReadable = true))
+    }
+
+    @Test fun `a sync that starts while the setting cannot be read drops what was covered, so a scan is owed once it reads again`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44")
+        assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, setOf("coinomi_bip44"), f.scope))
+        assertTrue("precondition: covered, so sends are allowed", AccountScan.sendAllowed(f.ctx, f.scope))
+
+        // The value becomes unreadable; the wallet opens with three trees and a sync starts.
+        f.record.edit().putStringSet("watched_accounts", mutableSetOf("coinomi_bip44", "a_later_account")).commit()
+        assertEquals(emptySet<String>(), AccountScan.coverAtFirstSync(f.ctx, wasSynced = true, savedTip = 24_000_000L, scope = f.scope))
+        assertEquals("history stored without the trees is still recorded as scanned with them", emptySet<String>(), f.covered())
+        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope))
+
+        // It reads again: the history stored meanwhile was matched without the tree.
+        f.watch("coinomi_bip44")
+        assertTrue(AccountScan.owed(f.ctx, f.scope))
+        assertFalse(AccountScan.sendAllowed(f.ctx, f.scope))
+    }
+
+    @Test fun `a sync start with a readable setting drops nothing`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44")
+        assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, setOf("coinomi_bip44"), f.scope))
+        AccountScan.coverAtFirstSync(f.ctx, wasSynced = true, savedTip = 24_000_000L, scope = f.scope)
+        assertEquals(setOf("coinomi_bip44"), f.covered())
+        val none = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        AccountScan.coverAtFirstSync(none.ctx, wasSynced = true, savedTip = 24_000_000L, scope = none.scope)
+        assertTrue("a wallet with no account tree had its rebuild record written", !none.rebuild.contains("accounts_covered"))
+    }
+
     // ── red arm ───────────────────────────────────────────────────────────
 
     @Test fun `a gate that answers yes while the scan is owed lets the send through`() = runTest {
@@ -251,7 +300,8 @@ class AccountScanSendRefusalTest {
     @Test fun `the gate is the policy's answer over the active wallet's stores`() {
         val scan = code("sync/AccountScan.kt")
         val allowed = scan.substringAfter("fun sendAllowed(").substringBefore("fun installSendGate(")
-        assertTrue(allowed.contains("AccountScanPolicy.sendAllowed(state(context, scope).owed)"))
+        assertTrue(allowed.contains("state(context, scope).sendAllowed"))
+        assertTrue(scan.contains("val sendAllowed: Boolean get() = AccountScanPolicy.sendAllowed(owed, settingReadable)"))
         val install = scan.substringAfter("fun installSendGate(").substringBefore("fun coveredByRebuild(")
         assertTrue(install.contains("SpendPreflight.installSendGate { sendAllowed(app) }"))
         assertTrue("a store is named without the wallet's scope", !scan.contains("getSharedPreferences(\"dgb_"))

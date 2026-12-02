@@ -439,6 +439,17 @@ object HistoryRebuildOnUpgrade {
         return p.edit().putStringSet(KEY_ACCOUNTS_COVERED, held + names).commit()
     }
 
+    /**
+     * Forget which account trees this network's history was scanned with: for a sync that starts while
+     * the wallet's setting cannot be read, and so stores history matched with none. Nothing is written
+     * when nothing is recorded. Returns whether the record is then empty on disk.
+     */
+    fun dropAccountsCovered(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+        val p = statePrefs(context, scope)
+        if (!p.contains(KEY_ACCOUNTS_COVERED)) return true
+        return p.edit().remove(KEY_ACCOUNTS_COVERED).commit()
+    }
+
     /** The height the scan for account trees starts from, 0 = none stored. */
     fun accountsScanFloor(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Long =
         statePrefs(context, scope).getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)

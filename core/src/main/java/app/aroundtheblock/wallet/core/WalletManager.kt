@@ -631,7 +631,10 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val restoreTime = creationTimeForRestore(creationTime, HistoryRebuildOnUpgrade.floorTime(context, scope = scope))
             // The account trees the record names; none when it names none. A value that is there and
             // cannot be read opens the three trees every wallet has and is left as it is, never taken for
-            // "none" by a writer ([watchedAccounts] says so to whoever asks).
+            // "none" by a writer ([watchedAccounts] says so to whoever asks). Opening with three trees is
+            // then safe because nothing can be spent from it: while the value cannot be read every send
+            // is refused (AccountScan.sendAllowed), and this sync's history is not recorded as covering
+            // any account tree (AccountScan.coverAtFirstSync).
             val watched = WatchedAccounts.read(prefs)
             if (watched is WatchedAccounts.Read.Unreadable) {
                 android.util.Log.w("WalletManager", "the record's account trees could not be read; opened with the wallet's own three")
@@ -958,13 +961,15 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // tip instead of the birth floor). The clear is shared with the one-time
         // history rebuild after an update, so the two cannot drift; see
         // clearTransactionCacheForRebuild for what it removes and why.
-        if (!clearTransactionCacheForRebuild(context, scope)) {
+        val cleared = clearTransactionCacheForRebuild(context, scope)
+        if (!cleared) {
             runCatching { android.util.Log.w(HistoryRebuildOnUpgrade.TAG, "manual rebuild: the clear did not fully land; the next start repeats it") }
         }
         // The step after the clears: this network's history is from here on scanned with the account
-        // trees the wallet watches. Not landing leaves nothing stored and nothing owed; the first sync
-        // start writes it (AccountScan.coverAtFirstSync), with the same floor rule.
-        if (!HistoryRebuildOnUpgrade.coverAccounts(context, accountsCovered, scope)) {
+        // trees the wallet watches. ONLY after a clear that landed and read back: state that survived
+        // it was matched without those trees, so the scan stays owed and no send starts; the armed
+        // rerun at the next start records the accounts in the commit that follows its own verified clear.
+        if (cleared && !HistoryRebuildOnUpgrade.coverAccounts(context, accountsCovered, scope)) {
             runCatching { android.util.Log.w(HistoryRebuildOnUpgrade.TAG, "manual rebuild: the account scan record did not land; the first sync writes it") }
         }
         OutgoingTxStore(context, scope).clearAll()

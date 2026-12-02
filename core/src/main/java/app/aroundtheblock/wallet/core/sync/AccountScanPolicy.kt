@@ -26,11 +26,15 @@ object AccountScanPolicy {
      * No spend-class action starts while a scan is owed: the wallet has the trees on and reads as
      * synced, so its balance and its coin set may lack the older coins, and a send would be built on
      * an incomplete set.
+     *
+     * Nor while the setting cannot be read ([settingReadable] false): the wallet is then open with its
+     * own three trees and does not know whether it has more. "Cannot be read" is never "none".
      */
-    fun sendAllowed(owed: Boolean): Boolean = !owed
+    fun sendAllowed(owed: Boolean, settingReadable: Boolean = true): Boolean = settingReadable && !owed
 
-    /** An owed scan is "history not complete", whatever the sync says. */
-    fun historyComplete(owed: Boolean, syncedToTip: Boolean): Boolean = !owed && syncedToTip
+    /** An owed scan, or a setting that cannot be read, is "history not complete", whatever the sync says. */
+    fun historyComplete(owed: Boolean, syncedToTip: Boolean, settingReadable: Boolean = true): Boolean =
+        settingReadable && !owed && syncedToTip
 
     /** The three moments `accounts_covered` is written (design 8.2). */
     enum class CoverEvent {
