@@ -37,7 +37,6 @@ RED_CASES=(
     below_start_clamped
     account44_beyond_window_found
     account49_beyond_window_found
-    account_use_inside_window_rescans
 )
 RED2_CASES=(
     out_of_order_found
@@ -46,11 +45,11 @@ RED2_CASES=(
 RED3_CASES=(
     account44_beyond_window_found
     account49_beyond_window_found
-    account_use_inside_window_rescans
 )
 GUARD_CASES=(
     in_window_no_rescan
     unarmed_no_rescan
+    account_use_inside_cushion_no_rescan
 )
 ALL_CASES=("${RED_CASES[@]}" "${GUARD_CASES[@]}")
 
