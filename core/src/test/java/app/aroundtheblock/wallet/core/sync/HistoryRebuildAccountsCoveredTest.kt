@@ -169,6 +169,92 @@ class HistoryRebuildAccountsCoveredTest {
         assertEquals(both, f.covered())
     }
 
+    // ── a commit that does not land never leaves this process ahead of the file ──
+    // InMemoryPrefs models it: with refuseWrites the in-memory view takes the edit, `durable` (the file)
+    // does not, and commit() answers false.
+
+    private class Refusing(root: java.io.File) {
+        val prefs = app.aroundtheblock.wallet.core.InMemoryPrefsFactory()
+        val ctx = app.aroundtheblock.wallet.core.wipeTestContext(prefs, root)
+        val scope = WalletScope.legacy(false)
+        val rebuild get() = prefs.prefsFor("dgb_history_rebuild")
+        /** What the next process reads: a context over the durable copies only. */
+        fun nextProcess(): android.content.Context {
+            val disk = app.aroundtheblock.wallet.core.InMemoryPrefsFactory()
+            for (name in prefs.names()) prefs.prefsFor(name).durable.forEach { (k, v) -> disk.prefsFor(name).seed(k, v) }
+            return app.aroundtheblock.wallet.core.wipeTestContext(disk, java.io.File(ctx.filesDir.parentFile, "."))
+        }
+    }
+
+    @Test fun `a refused drop of covered is refused again in the same process, and the file still says covered`() {
+        val r = Refusing(tmp.newFolder())
+        r.rebuild.seed("accounts_covered", mutableSetOf("coinomi_bip44"))
+        r.rebuild.refuseWrites = true
+
+        assertFalse(HistoryRebuildOnUpgrade.dropAccountsCovered(r.ctx, r.scope))
+        assertFalse("the second call trusted memory over the file", HistoryRebuildOnUpgrade.dropAccountsCovered(r.ctx, r.scope))
+
+        assertEquals(setOf("coinomi_bip44"), r.rebuild.durable["accounts_covered"])
+        assertEquals("this process reads the record as dropped while the file holds it", setOf("coinomi_bip44"), HistoryRebuildOnUpgrade.accountsCovered(r.ctx, r.scope))
+        assertEquals(setOf("coinomi_bip44"), HistoryRebuildOnUpgrade.accountsCovered(r.nextProcess(), r.scope))
+        r.rebuild.refuseWrites = false
+        assertTrue(HistoryRebuildOnUpgrade.dropAccountsCovered(r.ctx, r.scope))
+        assertFalse(r.rebuild.durable.containsKey("accounts_covered"))
+    }
+
+    @Test fun `a refused covered write leaves the scan owed, in this process and the next`() {
+        val r = Refusing(tmp.newFolder())
+        r.prefs.prefsFor("dgb_wallet_seed").apply { seed("wallet_origin", "restored"); seed("watched_accounts", mutableSetOf("coinomi_bip44")) }
+        r.prefs.prefsFor("dgb_sync_data").seed("has_synced", true)
+        r.rebuild.refuseWrites = true
+
+        assertFalse(HistoryRebuildOnUpgrade.coverAccounts(r.ctx, setOf("coinomi_bip44"), r.scope))
+        assertFalse("the second call took the failed write for done", HistoryRebuildOnUpgrade.coverAccounts(r.ctx, setOf("coinomi_bip44"), r.scope))
+
+        assertEquals(emptySet<String>(), HistoryRebuildOnUpgrade.accountsCovered(r.ctx, r.scope))
+        assertTrue(AccountScan.owed(r.ctx, r.scope))
+        assertFalse(AccountScan.sendAllowed(r.ctx, r.scope))
+        assertTrue(AccountScan.owed(r.nextProcess(), r.scope))
+        assertFalse(AccountScan.sendAllowed(r.nextProcess(), r.scope))
+    }
+
+    @Test fun `a refused floor write is refused again, and no rebuild runs on a floor the file does not hold`() {
+        val r = Refusing(tmp.newFolder())
+        r.rebuild.refuseWrites = true
+
+        assertFalse(HistoryRebuildOnUpgrade.setAccountsScanFloor(r.ctx, floor, r.scope))
+        assertFalse("the second call took the failed write for done", HistoryRebuildOnUpgrade.setAccountsScanFloor(r.ctx, floor, r.scope))
+        assertEquals(0L, HistoryRebuildOnUpgrade.accountsScanFloor(r.ctx, r.scope))
+        assertFalse(r.rebuild.durable.containsKey("accounts_scan_floor"))
+
+        // A lower floor refused over a stored one: the stored one stays, in memory and in the file.
+        r.rebuild.refuseWrites = false
+        assertTrue(HistoryRebuildOnUpgrade.setAccountsScanFloor(r.ctx, floor, r.scope))
+        r.rebuild.refuseWrites = true
+        assertFalse(HistoryRebuildOnUpgrade.setAccountsScanFloor(r.ctx, 5L, r.scope))
+        assertFalse(HistoryRebuildOnUpgrade.setAccountsScanFloor(r.ctx, 5L, r.scope))
+        assertEquals(floor, HistoryRebuildOnUpgrade.accountsScanFloor(r.ctx, r.scope))
+        assertEquals(floor, r.rebuild.durable["accounts_scan_floor"])
+    }
+
+    @Test fun `an owed scan whose arming is refused runs nothing in this process and stays owed in the next`() {
+        val r = Refusing(tmp.newFolder())
+        r.prefs.prefsFor("dgb_wallet_seed").apply { seed("wallet_origin", "restored"); seed("watched_accounts", mutableSetOf("coinomi_bip44")) }
+        r.prefs.prefsFor("dgb_sync_data").apply { seed("has_synced", true); seed("saved_transactions", "01000000" + "02000000" + "406f4001" + "80e0b862" + "abcd") }
+        r.rebuild.apply { seed("done", true); seed("accounts_scan_floor", floor) }
+        r.rebuild.refuseWrites = true
+
+        val outcome = HistoryRebuildOnUpgrade.runAtProcessStart(r.ctx, 1L, r.scope) { 0L }
+
+        assertEquals("a rebuild ran on an arming the file never took", HistoryRebuildOnUpgrade.OutcomeKind.NOT_NEEDED, outcome.kind)
+        assertEquals(true, r.prefs.prefsFor("dgb_sync_data").durable["has_synced"])
+        assertFalse("this process reads the rerun as armed", HistoryRebuildOnUpgrade.isInProgress(r.ctx, r.scope))
+        for (c in listOf(r.ctx, r.nextProcess())) {
+            assertTrue(AccountScan.owed(c, r.scope))
+            assertFalse(AccountScan.sendAllowed(c, r.scope))
+        }
+    }
+
     // ── per wallet and per network ────────────────────────────────────────
 
     @Test fun `the two values are one wallet's on one network`() {

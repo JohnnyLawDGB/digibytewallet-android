@@ -357,7 +357,12 @@ object HistoryRebuildOnUpgrade {
         val names = app.aroundtheblock.wallet.core.wallets.WatchedAccount.storedNames(scan.watchedKnown)
         when {
             cover == AccountScanPolicy.RescanCover.NEEDS_FLOOR && scan.owed -> {
+                val prior = readState(context, scope)
                 val armed = lowerFloorTo(context, scan.scanFloor, scope, checkpointTimeAtOrBelow) && armRerun(context, scope)
+                // A refused write has still put its values in this process's view: put the rerun and the
+                // floor back as they were, as the manual rebuild does, so this start does not run a rebuild
+                // the file knows nothing of.
+                if (!armed) disarmRerun(context, prior, scope)
                 log(if (armed) "account trees: the scan owed from height ${scan.scanFloor} runs now" else "account trees: the owed scan could not be armed; retried next start")
                 if (armed) names else emptySet()
             }
@@ -416,8 +421,44 @@ object HistoryRebuildOnUpgrade {
             .putBoolean(KEY_DONE, true)
             .putBoolean(KEY_IN_PROGRESS, false)
             .putLong(KEY_DEFERRED_SINCE_MS, 0L)
+        val coveredBefore = HeldValue.of(p, KEY_ACCOUNTS_COVERED)
         if (accountsCovered.isNotEmpty()) end.putStringSet(KEY_ACCOUNTS_COVERED, coveredNames(p) + accountsCovered)
-        check(end.commit()) { "rebuild state not durable; runs again next start" }
+        val ended = end.commit()
+        // A refused commit has still put its values in this process's view: the accounts must not read
+        // as covered here when the file does not say so.
+        if (!ended && accountsCovered.isNotEmpty()) coveredBefore.putBack(p)
+        check(ended) { "rebuild state not durable; runs again next start" }
+    }
+
+    /**
+     * What a key held before a write, so a `commit()` that did not land can be undone in this process.
+     * SharedPreferences keeps a failed commit's values in memory; without the put-back a later read (a
+     * `contains`, an "already holds it" short cut) would trust memory over a file that never changed.
+     */
+    private class HeldValue private constructor(private val key: String, private val had: Boolean, private val value: Any?) {
+        fun putBack(p: SharedPreferences) {
+            val e = p.edit()
+            when {
+                !had -> e.remove(key)
+                value is Long -> e.putLong(key, value)
+                value is Set<*> -> e.putStringSet(key, value.filterIsInstanceTo(LinkedHashSet<String>()))
+                else -> e.remove(key)
+            }
+            // Lands in memory whatever the file does; if it also reaches the file it writes what the file held.
+            e.commit()
+        }
+
+        companion object {
+            fun of(p: SharedPreferences, key: String) = HeldValue(key, p.contains(key), p.all[key])
+        }
+    }
+
+    /** One checked commit to [key]; when it does not land, this process is put back to what the file holds. */
+    private fun commitOrPutBack(p: SharedPreferences, key: String, edit: SharedPreferences.Editor.() -> Unit): Boolean {
+        val held = HeldValue.of(p, key)
+        val landed = p.edit().apply(edit).commit()
+        if (!landed) held.putBack(p)
+        return landed
     }
 
     private fun coveredNames(p: SharedPreferences): Set<String> =
@@ -436,7 +477,7 @@ object HistoryRebuildOnUpgrade {
         val p = statePrefs(context, scope)
         val held = coveredNames(p)
         if (held.containsAll(names)) return true
-        return p.edit().putStringSet(KEY_ACCOUNTS_COVERED, held + names).commit()
+        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED) { putStringSet(KEY_ACCOUNTS_COVERED, held + names) }
     }
 
     /**
@@ -447,8 +488,10 @@ object HistoryRebuildOnUpgrade {
      */
     fun dropAccountsCovered(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
         val p = statePrefs(context, scope)
+        // "Not in this process's view" is proof it is gone from the file only because every write of the
+        // key here puts memory back when its commit does not land ([commitOrPutBack]).
         if (!p.contains(KEY_ACCOUNTS_COVERED)) return true
-        return p.edit().remove(KEY_ACCOUNTS_COVERED).commit()
+        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED) { remove(KEY_ACCOUNTS_COVERED) }
     }
 
     /** The height the scan for account trees starts from, 0 = none stored. */
@@ -465,7 +508,7 @@ object HistoryRebuildOnUpgrade {
         val p = statePrefs(context, scope)
         val lowered = lowerFloor(p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L), height)
         if (p.contains(KEY_ACCOUNTS_SCAN_FLOOR) && lowered == p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)) return true
-        return p.edit().putLong(KEY_ACCOUNTS_SCAN_FLOOR, lowered).commit()
+        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_FLOOR) { putLong(KEY_ACCOUNTS_SCAN_FLOOR, lowered) }
     }
 
     /**

@@ -200,6 +200,10 @@ class SeedRecordWatchedAccountsTest {
         h.prefs.refuseWritesTo("dgb_history_rebuild")
 
         assertFalse("the wallet was opened with three trees over a scan record that says otherwise", h.walletManager(onDisk).restoreFromDisk())
+        // The refused commit left the key out of this process's view; a second try in the SAME process
+        // must not take "not in memory" for "gone from the file".
+        assertFalse("a second open in the same process took the failed drop for done", h.walletManager(onDisk).restoreFromDisk())
+        assertTrue("the process's view no longer shows a value the file still holds", h.prefs.prefsFor("dgb_history_rebuild").contains("accounts_covered"))
 
         assertTrue("a native open ran: ${h.opens}", h.opens.isEmpty())
         // Re-read from disk, as the next process does: the record survived, the value is still
