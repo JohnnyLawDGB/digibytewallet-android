@@ -247,7 +247,7 @@ class HistoryRebuildAccountsCoveredTest {
 
     @Test fun `a lower floor takes back what was scanned from a higher one`() {
         val f = owed()
-        assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, both, f.scope))
+        assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, both, f.scope, floor))
         assertTrue(HistoryRebuildOnUpgrade.setAccountsScanFloor(f.ctx, floor, f.scope))
         assertEquals(both, f.covered())
         assertTrue(HistoryRebuildOnUpgrade.setAccountsScanFloor(f.ctx, floor - 1, f.scope))
@@ -327,6 +327,76 @@ class HistoryRebuildAccountsCoveredTest {
         val g = enabledOnMainnet(1_500_000_000L)
         assertEquals(AccountsRebuild.NOT_STARTED, g.walletManager(checkpointTime = { 0L }).rebuildForAccounts(2000L))
         assertFalse(g.sendAllowed())
+    }
+
+    @Test fun `a floor saved beside a setting that failed does not pass for scanned when it is picked again`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44")
+        assertEquals(AccountsRebuild.STARTED, f.walletManager().rebuildForAccounts(floor))
+        f.sync.edit().putBoolean("has_synced", true).commit()
+        assertTrue("precondition", f.sendAllowed())
+        // What adding 49 from an earlier height leaves when the setting's own write fails.
+        assertTrue(HistoryRebuildOnUpgrade.setAccountsScanFloor(f.ctx, 5L, f.scope, setOf("coinomi_bip49"), keepOthersWhenLowered = true))
+        assertTrue("44 lost its coverage to an add that did not land", f.sendAllowed())
+
+        assertTrue(f.walletManager().addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 5L, 1_500_000_000L))
+        assertFalse("the older blocks were never scanned", f.sendAllowed())
+        assertTrue(AccountScan.owed(f.ctx, f.scope))
+        assertEquals(AccountsRebuild.STARTED, f.walletManager().rebuildForAccounts(5L))
+        assertTrue(f.sendAllowed())
+        // Really scanned now: the same pick again takes nothing back.
+        assertTrue(HistoryRebuildOnUpgrade.setAccountsScanFloor(f.ctx, 5L, f.scope))
+        assertTrue(f.sendAllowed())
+    }
+
+    @Test fun `a repeat pick with an earlier date reaches the other network too`() {
+        val f = enabledOnMainnet(1_000_000_000L + 150 * day)
+        assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, testnet, table).kind)
+        assertTrue("precondition", f.sendAllowed())
+        val main = WalletManager(f.ctx, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), scope = WalletScope.legacy(false))
+        fun pick(days: Long) = assertTrue(main.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor, 1_000_000_000L + days * day))
+
+        pick(150); pick(160)
+        assertTrue("a date no earlier than the one scanned took coverage back", f.sendAllowed())
+        pick(20)
+        assertFalse(f.sendAllowed())
+        f.sync.edit().putBoolean("has_synced", true).commit()
+        HistoryRebuildOnUpgrade.resetProcessStateForTest()
+        assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, testnet, table).kind)
+        assertEquals(1L, HistoryRebuildOnUpgrade.accountsScanFloor(f.ctx, testnet))
+        assertTrue(f.sendAllowed())
+    }
+
+    @Test fun `a repeat pick that fails on this network changes nothing on the other`() {
+        for (date in listOf<Long?>(1_500_000_000L, null)) {
+            val r = Refusing(tmp.newFolder())
+            r.prefs.prefsFor("dgb_wallet_seed").apply { seed("wallet_origin", "restored"); seed("watched_accounts", mutableSetOf("coinomi_bip44")) }
+            val other = r.prefs.prefsFor("dgb_history_rebuild_testnet")
+            other.apply { seed("accounts_covered", mutableSetOf("coinomi_bip44")); seed("accounts_scan_floor", floor) }
+            r.rebuild.refuseWrites = true
+            val before = other.durable.toMap()
+            val wm = WalletManager(r.ctx, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), scope = r.scope)
+            assertFalse(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 5L, date))
+            assertEquals(before, other.durable.toMap())
+            // The other network's write refused: this network is not written at all.
+            r.rebuild.refuseWrites = false
+            other.refuseWrites = true
+            assertFalse(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 5L, date))
+            assertEquals("this network was written after the other refused", 0L, HistoryRebuildOnUpgrade.accountsScanFloor(r.ctx, r.scope))
+        }
+    }
+
+    @Test fun `a lookup that fails part-way through gives no height`() {
+        val date = 1_000_000_000L + 150 * day
+        val asked = mutableListOf<Long>()
+        assertEquals(1000L, AccountScanPolicy.floorForDate(date) { asked += it; table(it) })
+        for (i in asked.indices) {
+            var n = 0
+            assertEquals("lookup $i answered nothing", null, AccountScanPolicy.floorForDate(date) { if (n++ == i) 0L else table(it) })
+        }
+        val f = enabledOnMainnet(date)
+        assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.NOT_NEEDED, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, testnet) { if (it > 2000L) 0L else table(it) }.kind)
+        assertTrue(AccountScan.owed(f.ctx, testnet)); assertFalse(f.sendAllowed())
+        assertTrue(HistoryRebuildOnUpgrade.accountsScanDatePending(f.ctx, testnet))
     }
 
     @Test fun `when the second network's write fails, nothing already covered is lost on the first`() {

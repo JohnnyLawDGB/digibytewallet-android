@@ -1006,7 +1006,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // trees the wallet watches. ONLY after a clear that landed and read back: state that survived
         // it was matched without those trees, so the scan stays owed and no send starts; the armed
         // rerun at the next start records the accounts in the commit that follows its own verified clear.
-        if (cleared && !HistoryRebuildOnUpgrade.coverAccounts(context, accountsCovered, scope)) {
+        if (cleared && !HistoryRebuildOnUpgrade.coverAccounts(context, accountsCovered, scope, HistoryRebuildOnUpgrade.accountsScanFloor(context, scope))) {
             runCatching { android.util.Log.w(HistoryRebuildOnUpgrade.TAG, "manual rebuild: the account scan record did not land; the next start's rerun writes it") }
         }
         OutgoingTxStore(context, scope).clearAll()
@@ -2023,16 +2023,23 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // dies between two of them, leaves the wallet as it was. Once it has landed the scan is owed.
         val added = accounts - current
         val names = WatchedAccount.storedNames(added)
-        val otherStored = added.isEmpty() || (networksOfRecord() - scope).all { other ->
+        val others = networksOfRecord() - scope
+        // A repeat pick (nothing added) has no setting still to land: it takes coverage back on both
+        // networks at once. When the second write fails the first is put back, so "not added" changed
+        // nothing; if even that fails, the other network refuses sends until it has scanned again.
+        val keep = added.isNotEmpty()
+        val putBack = others.map { HistoryRebuildOnUpgrade.holdAccountsRecord(context, it) }
+        val otherStored = others.all { other ->
             if (dateSecs != null) {
-                HistoryRebuildOnUpgrade.setAccountsScanDate(context, dateSecs, other, names)
+                HistoryRebuildOnUpgrade.setAccountsScanDate(context, dateSecs, other, names, keepOthers = keep)
             } else {
-                HistoryRebuildOnUpgrade.setAccountsScanFloor(context, AccountScanPolicy.GENESIS_FLOOR, other, names, keepOthersWhenLowered = true)
+                HistoryRebuildOnUpgrade.setAccountsScanFloor(context, AccountScanPolicy.GENESIS_FLOOR, other, names, keepOthersWhenLowered = keep)
             }
         }
         val stored = otherStored &&
-            HistoryRebuildOnUpgrade.setAccountsScanFloor(context, floor, scope, names, keepOthersWhenLowered = added.isNotEmpty())
+            HistoryRebuildOnUpgrade.setAccountsScanFloor(context, floor, scope, names, keepOthersWhenLowered = keep)
         if (!stored) {
+            if (otherStored) putBack.forEach { it() }
             android.util.Log.w("WalletManager", "account trees not added: the scan floor could not be stored")
             return false
         }

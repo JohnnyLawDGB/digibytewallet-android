@@ -149,14 +149,18 @@ object AccountScanPolicy {
         var hi = MAX_HEIGHT
         while (lo < hi) {
             val mid = lo + (hi - lo + 1) / 2
-            if (checkpointTimeAtOrBelow(mid) < before) lo = mid else hi = mid - 1
+            val t = checkpointTimeAtOrBelow(mid)
+            if (t <= 0L) return null   // no answer is not "old enough"
+            if (t < before) lo = mid else hi = mid - 1
         }
         val time = checkpointTimeAtOrBelow(lo)
         if (time <= 0L) return null
         var first = GENESIS_FLOOR
         while (first < lo) {
             val mid = first + (lo - first) / 2
-            if (checkpointTimeAtOrBelow(mid) >= time) lo = mid else first = mid + 1
+            val t = checkpointTimeAtOrBelow(mid)
+            if (t <= 0L) return null
+            if (t >= time) lo = mid else first = mid + 1
         }
         return first
     }

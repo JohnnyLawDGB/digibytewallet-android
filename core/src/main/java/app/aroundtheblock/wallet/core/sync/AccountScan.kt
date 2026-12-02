@@ -197,7 +197,7 @@ object AccountScan {
         } else {
             val bits = loadedBits()
             val names = WatchedAccount.storedNames(scan.watchedKnown.filterTo(LinkedHashSet()) { (bits and it.bit) != 0 })
-            if (names.isNotEmpty() && HistoryRebuildOnUpgrade.coverAccounts(context, names, scope)) names else emptySet()
+            if (names.isNotEmpty() && HistoryRebuildOnUpgrade.coverAccounts(context, names, scope, scan.scanFloor)) names else emptySet()
         }
     } catch (e: Throwable) {
         runCatching { android.util.Log.w(TAG, "first sync: the account scan record was not written", e) }

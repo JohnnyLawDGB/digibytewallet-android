@@ -91,6 +91,13 @@ object HistoryRebuildOnUpgrade {
      * is here nothing is covered. Scoped and erased with the rest of this file.
      */
     const val KEY_ACCOUNTS_SCAN_DATE = "accounts_scan_date"
+    /**
+     * The account floor the scan behind [KEY_ACCOUNTS_COVERED] really reached, written in the same commit;
+     * absent = not known. A stored floor alone proves nothing: it may be one no scan has run from.
+     */
+    const val KEY_ACCOUNTS_COVERED_FLOOR = "accounts_covered_floor"
+    /** The earliest date converted to a floor here ([convertAccountsScanDate]); dates are compared with it. */
+    const val KEY_ACCOUNTS_DATE_SETTLED = "accounts_date_settled"
 
     /** Matches the default mempool expiry: a send still unconfirmed after this is in no default
      *  mempool, so holding the cache for it any longer buys nothing. */
@@ -490,11 +497,12 @@ object HistoryRebuildOnUpgrade {
             .putBoolean(KEY_IN_PROGRESS, false)
             .putLong(KEY_DEFERRED_SINCE_MS, 0L)
         val coveredBefore = HeldValue.of(p, KEY_ACCOUNTS_COVERED)
-        if (accountsCovered.isNotEmpty()) end.putStringSet(KEY_ACCOUNTS_COVERED, coveredNames(p) + accountsCovered)
+        val floorBefore = HeldValue.of(p, KEY_ACCOUNTS_COVERED_FLOOR)
+        if (!coveredNames(p).containsAll(accountsCovered)) end.putCovered(p, accountsCovered, accountsScanFloor(context, scope))
         val ended = end.commit()
         // A refused commit has still put its values in this process's view: the accounts must not read
         // as covered here when the file does not say so.
-        if (!ended && accountsCovered.isNotEmpty()) coveredBefore.putBack(p)
+        if (!ended && accountsCovered.isNotEmpty()) { coveredBefore.putBack(p); floorBefore.putBack(p) }
         check(ended) { "rebuild state not durable; runs again next start" }
     }
 
@@ -504,16 +512,17 @@ object HistoryRebuildOnUpgrade {
      * `contains`, an "already holds it" short cut) would trust memory over a file that never changed.
      */
     private class HeldValue private constructor(private val key: String, private val had: Boolean, private val value: Any?) {
-        fun putBack(p: SharedPreferences) {
+        fun putBack(p: SharedPreferences): Boolean {
             val e = p.edit()
             when {
                 !had -> e.remove(key)
                 value is Long -> e.putLong(key, value)
+                value is String -> e.putString(key, value)
                 value is Set<*> -> e.putStringSet(key, value.filterIsInstanceTo(LinkedHashSet<String>()))
                 else -> e.remove(key)
             }
             // Lands in memory whatever the file does; if it also reaches the file it writes what the file held.
-            e.commit()
+            return e.commit()
         }
 
         companion object {
@@ -539,13 +548,57 @@ object HistoryRebuildOnUpgrade {
     /**
      * Record that this network's history is scanned with [names] from a floor: added to what is
      * recorded, never replacing it. One commit; returns whether it landed (true with nothing to add).
+     * [scannedFrom]: the account floor that scan reaches, 0 when it is not known ([KEY_ACCOUNTS_COVERED_FLOOR]).
      */
-    fun coverAccounts(context: Context, names: Set<String>, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+    fun coverAccounts(
+        context: Context,
+        names: Set<String>,
+        scope: WalletScope = ActiveWallet.scope(context),
+        scannedFrom: Long = 0L,
+    ): Boolean {
         if (names.isEmpty()) return true
         val p = statePrefs(context, scope)
         val held = coveredNames(p)
         if (held.containsAll(names)) return true
-        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED) { putStringSet(KEY_ACCOUNTS_COVERED, held + names) }
+        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR) { putCovered(p, names, scannedFrom) }
+    }
+
+    /** [names] covered by a scan from [scannedFrom]. A name kept from an earlier scan keeps the higher floor of the two, or "not known". */
+    private fun SharedPreferences.Editor.putCovered(p: SharedPreferences, names: Set<String>, scannedFrom: Long) {
+        val held = coveredNames(p)
+        val heldFloor = p.getLong(KEY_ACCOUNTS_COVERED_FLOOR, 0L)
+        val floor = when {
+            names.containsAll(held) -> scannedFrom
+            scannedFrom <= 0L || heldFloor <= 0L -> 0L
+            else -> maxOf(scannedFrom, heldFloor)
+        }
+        putStringSet(KEY_ACCOUNTS_COVERED, held + names)
+        if (floor > 0L) putLong(KEY_ACCOUNTS_COVERED_FLOOR, floor) else remove(KEY_ACCOUNTS_COVERED_FLOOR)
+    }
+
+    /** Whether what is recorded as covered was really scanned from [floor] or lower. */
+    private fun scannedFrom(p: SharedPreferences, floor: Long): Boolean =
+        p.getLong(KEY_ACCOUNTS_COVERED_FLOOR, 0L) in 1L..floor
+
+    private fun SharedPreferences.Editor.keepCovered(p: SharedPreferences, names: Set<String>) {
+        when {
+            names.isNotEmpty() -> putStringSet(KEY_ACCOUNTS_COVERED, LinkedHashSet(names))
+            p.contains(KEY_ACCOUNTS_COVERED) -> { remove(KEY_ACCOUNTS_COVERED); remove(KEY_ACCOUNTS_COVERED_FLOOR) }
+        }
+    }
+
+    /**
+     * What this network's account scan record holds now, to be put back when a later write of the same
+     * operation fails. Answers whether the put-back landed; when it did not, the file keeps what was
+     * written, which only ever refuses more.
+     */
+    internal fun holdAccountsRecord(context: Context, scope: WalletScope): () -> Boolean {
+        val p = statePrefs(context, scope)
+        val held = listOf(
+            KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_COVERED_FLOOR, KEY_ACCOUNTS_COVERED,
+        ).map { HeldValue.of(p, it) }
+        // Coverage last: it comes back only once the floor and date it stands on have.
+        return { held.all { it.putBack(p) } }
     }
 
     /**
@@ -559,7 +612,7 @@ object HistoryRebuildOnUpgrade {
         // "Not in this process's view" is proof it is gone from the file only because every write of the
         // key here puts memory back when its commit does not land ([commitOrPutBack]).
         if (!p.contains(KEY_ACCOUNTS_COVERED)) return true
-        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED) { remove(KEY_ACCOUNTS_COVERED) }
+        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR) { remove(KEY_ACCOUNTS_COVERED).remove(KEY_ACCOUNTS_COVERED_FLOOR) }
     }
 
     /** The height the scan for account trees starts from, 0 = none stored. */
@@ -571,9 +624,9 @@ object HistoryRebuildOnUpgrade {
      * Written by the enable flow BEFORE the setting. Returns whether the stored floor is then at or
      * below [height]; false, and nothing written, for a height of 0 or below.
      *
-     * The same commit takes back what no longer holds in `accounts_covered`: all of it when the floor
-     * is new or lower (that history was scanned from a higher one), else the names in [uncover]. The
-     * scan is then owed until it has run from the floor stored here.
+     * The same commit takes back what no longer holds in `accounts_covered`: all of it unless
+     * that history is recorded as scanned from this floor or lower ([KEY_ACCOUNTS_COVERED_FLOOR]; a floor
+     * that is only stored proves nothing), else the names in [uncover]. The scan is then owed until it has run from the floor stored here.
      *
      * [keepOthersWhenLowered]: take back only [uncover], for a floor stored ahead of a setting that may
      * still not land: until the setting names them, accounts already covered lose nothing. [settlesDate]:
@@ -586,22 +639,21 @@ object HistoryRebuildOnUpgrade {
         uncover: Set<String> = emptySet(),
         keepOthersWhenLowered: Boolean = false,
         settlesDate: Boolean = false,
+        settledDate: Long? = null,
     ): Boolean {
         if (height <= 0L) return false
         val p = statePrefs(context, scope)
         val stored = p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)
         val floor = lowerFloor(stored, height)
         val covered = coveredNames(p)
-        val stillCovered = if (floor == stored || keepOthersWhenLowered) covered - uncover else emptySet()
+        val stillCovered = if (keepOthersWhenLowered || scannedFrom(p, floor)) covered - uncover else emptySet()
         val dropDate = p.contains(KEY_ACCOUNTS_SCAN_DATE) && (settlesDate || floor == AccountScanPolicy.GENESIS_FLOOR)
         if (floor == stored && stillCovered == covered && !dropDate) return true
-        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_SCAN_DATE) {
+        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_DATE_SETTLED) {
             putLong(KEY_ACCOUNTS_SCAN_FLOOR, floor)
             if (dropDate) remove(KEY_ACCOUNTS_SCAN_DATE)
-            when {
-                stillCovered.isNotEmpty() -> putStringSet(KEY_ACCOUNTS_COVERED, LinkedHashSet(stillCovered))
-                p.contains(KEY_ACCOUNTS_COVERED) -> remove(KEY_ACCOUNTS_COVERED)
-            }
+            if (settledDate != null) putLong(KEY_ACCOUNTS_DATE_SETTLED, minOf(settledDate, p.getLong(KEY_ACCOUNTS_DATE_SETTLED, settledDate)))
+            keepCovered(p, stillCovered)
         }
     }
 
@@ -615,21 +667,30 @@ object HistoryRebuildOnUpgrade {
     /**
      * Store [dateSecs] as where the scan for account trees starts on a network this process does not run,
      * and take back [uncover] from what is recorded as covered, in one commit. Only ever an earlier date;
-     * a stored one that cannot be read is left as it is (it may have been earlier). Accounts already
-     * covered lose nothing until the setting names the new ones.
+     * a stored one that cannot be read is left as it is (it may have been earlier). With [keepOthers]
+     * accounts already covered lose nothing, until the setting names the new ones. Without it all
+     * coverage goes, unless that history was scanned from a converted date as early as this one (or from
+     * genesis): then nothing is written.
      */
-    fun setAccountsScanDate(context: Context, dateSecs: Long, scope: WalletScope, uncover: Set<String>): Boolean {
+    fun setAccountsScanDate(
+        context: Context,
+        dateSecs: Long,
+        scope: WalletScope,
+        uncover: Set<String>,
+        keepOthers: Boolean = true,
+    ): Boolean {
         if (dateSecs <= 0L) return false
         val p = statePrefs(context, scope)
         val unreadable = p.contains(KEY_ACCOUNTS_SCAN_DATE) && accountsScanDate(context, scope) == null
         val date = minOf(accountsScanDate(context, scope) ?: dateSecs, dateSecs)
-        val stillCovered = coveredNames(p) - uncover
-        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_COVERED) {
+        val floor = p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)
+        val proven = floor > 0L && scannedFrom(p, floor) && !p.contains(KEY_ACCOUNTS_SCAN_DATE) &&
+            (scannedFrom(p, AccountScanPolicy.GENESIS_FLOOR) || p.getLong(KEY_ACCOUNTS_DATE_SETTLED, Long.MAX_VALUE) <= dateSecs)
+        if (proven && !keepOthers) return true
+        val stillCovered = if (keepOthers) coveredNames(p) - uncover else emptySet()
+        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR) {
             if (!unreadable) putLong(KEY_ACCOUNTS_SCAN_DATE, date)
-            when {
-                stillCovered.isNotEmpty() -> putStringSet(KEY_ACCOUNTS_COVERED, LinkedHashSet(stillCovered))
-                p.contains(KEY_ACCOUNTS_COVERED) -> remove(KEY_ACCOUNTS_COVERED)
-            }
+            keepCovered(p, stillCovered)
         }
     }
 
@@ -647,7 +708,7 @@ object HistoryRebuildOnUpgrade {
         if (!accountsScanDatePending(context, scope)) return true
         val date = accountsScanDate(context, scope)
         val floor = date?.let { runCatching { AccountScanPolicy.floorForDate(it, checkpointTimeAtOrBelow) }.getOrNull() }
-        val converted = floor != null && setAccountsScanFloor(context, floor, scope, settlesDate = true)
+        val converted = floor != null && setAccountsScanFloor(context, floor, scope, settlesDate = true, settledDate = date)
         log(if (converted) "account trees: the chosen date is height $floor on this network" else "account trees: the chosen date could not be converted; nothing is covered")
         return converted
     }
@@ -671,8 +732,8 @@ object HistoryRebuildOnUpgrade {
         if (forgetFloor) {
             e.remove(KEY_FLOOR_HINT).remove(KEY_FLOOR_TIME).remove(KEY_FLOOR_PENDING).remove(KEY_ROOM_CLEAR_PENDING)
             // Another wallet's account scan record does not belong to this one either.
-            e.remove(KEY_ACCOUNTS_COVERED)
-            if (!keepAccountsFloor) e.remove(KEY_ACCOUNTS_SCAN_FLOOR).remove(KEY_ACCOUNTS_SCAN_DATE)
+            e.remove(KEY_ACCOUNTS_COVERED).remove(KEY_ACCOUNTS_COVERED_FLOOR)
+            if (!keepAccountsFloor) e.remove(KEY_ACCOUNTS_SCAN_FLOOR).remove(KEY_ACCOUNTS_SCAN_DATE).remove(KEY_ACCOUNTS_DATE_SETTLED)
         }
         return e.commit()
     }
