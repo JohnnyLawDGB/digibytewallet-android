@@ -6,7 +6,7 @@ Independent wallet by Around The Block LLC. Not an official DigiByte app. "DigiB
 
 HoldFast Wallet is a full Kotlin rewrite of the community DigiByte Android wallet: a **sovereignty-first** SPV wallet built on Jetpack Compose over a patched native C core. Compact-filters-only sync (BIP157/158), hardware-backed key custody, DigiDollar + Taproot, DigiAssets v2, Digi-ID authentication, and a Community Hub.
 
-> **Status:** Active development — **v4.1.5**. v4.1.5 adds several wallets on one phone, each with its own recovery phrase, under one app PIN. It also restores sign-in to the in-app Market after DigiStamp moved its sign-in host, shows DigiDollar in the restore quick scan, fixes DigiAsset names and art that were not loading, and hardens the wipe, the signers and the network clients. Several items come from researchers who reported privately (credits are being added to the release notes).
+> **Status:** Active development — **v4.1.5**. v4.1.5 adds several wallets on one phone, each with its own recovery phrase, under one app PIN. It also restores sign-in to the in-app Market after DigiStamp moved its sign-in host, shows DigiDollar in the restore quick scan, fixes DigiAsset names and art that were not loading, and hardens the wipe, the signers and the network clients. Several items come from researchers who reported privately (credits are being added to the release notes). **Next: 4.1.6, in progress and held until its scope is complete; see the top of [ROADMAP.md](ROADMAP.md).**
 
 ## Download
 
@@ -37,9 +37,9 @@ Removing trusted third parties from the wallet's data path comes before feature 
 - **Full SPV, no server dependency** — connects directly to the DigiByte peer network. Your keys, your coins.
 - **DigiByte Core 9.26-compatible** — current protocol, DNS seeds, and consensus rules including the Taproot and DigiDollar softforks.
 - **Hardware-backed key custody** — seed sealed with AES-256-GCM via a hardware-backed Android Keystore key (`KeyStoreManager.kt`). `loadSeed()` returns a `ByteArray` that is zeroed after use; the mnemonic never becomes an immutable JVM heap string, and the raw seed is `static` to the JNI translation unit behind an accessor API.
-- **App-enforced PIN lock** — the wallet enforces its own PIN (Argon2id-hashed, PBKDF2 fallback) rather than binding the Keystore key to device auth, which avoids cross-API-level crashes on Android 9→15.
+- **Seed key bound to the screen lock, plus an app PIN**: where the device has a secure lock screen, the Keystore key that seals the seed needs device authentication (300-second window; bound from wallet creation since 4.1.4). The app also enforces its own PIN (Argon2id-hashed, PBKDF2 fallback, rate-limited). A device with no lock screen keeps an unbound key and says so.
 - **Single fast fee** — DigiByte confirms in ~15 seconds with no fee market. One default fee (DigiByte min-relay), with an optional custom-fee override and below-minimum / zero-fee warnings.
-- **Modern Android** — Kotlin 2.0, Jetpack Compose, Material 3, SDK 35, Hilt DI, Room + SQLCipher.
+- **Modern Android**: Kotlin 2.4, Jetpack Compose, Material 3, SDK 36, Hilt DI, Room + SQLCipher.
 - **16 KB page-size ready** — native libs stored uncompressed and page-aligned, verified on Android 15 flagships.
 
 ### Sovereign sync (BIP157/158)
@@ -69,20 +69,20 @@ Removing trusted third parties from the wallet's data path comes before feature 
 
 ### Digi-ID
 - **Real message signing** — Bitcoin-style compact signatures via `BRKeyCompactSign` in the C core.
-- **Scan to authenticate** — scan a `digiid://` QR to log in to any Digi-ID-enabled site; the callback domain is validated against the URI host and HTTP (`u=1`) callbacks are blocked.
-- **Biometric gate** — BiometricPrompt confirmation before signing.
+- **Scan to authenticate**: scan a `digiid://` QR to log in to any Digi-ID-enabled site; the callback domain is validated against the URI host and HTTP (`u=1`) callbacks are blocked. Each site gets its own key; the shared key signs only for DigiScope's two hosts.
+- **PIN or biometric gate**: every approval needs the app PIN or a biometric at the moment of signing.
 
 ### Community Hub
-- **Real-time chat** — channel-based WebSocket messaging (General, Trading, Development, Assets).
+- **Real-time chat**: one chat room over WebSocket.
 - **DigiRunner** — the built-in arcade game, with a leaderboard.
-- **Enigma AI bot**, **inline DGB tipping**, and **pseudonymous handles** linked to a DGB address — no email, no phone.
+- **Enigma AI bot** and **pseudonymous handles** linked to a DGB address: no email, no phone.
 
 ### Privacy (opt-in)
 - **Tor transport** — route the C core's peer connections through an embedded, no-exec Tor (SOCKS5). **Opt-in, default off** — enable in Settings → Network Info.
 - **Dandelion++ stem submission** — stem each broadcast to a single seeder-tagged Dandelion peer with an embargo→fluff fallback so delivery is never sacrificed for privacy ([DIP #15](https://github.com/DigiByte-Core/dips/pull/15)). **Opt-in, default off.**
 
 ### DigiRunner mini-game
-A standalone endless-runner (zero dependency on `:core`/`:native`) launched from the **Hub → Games** tab, with a cross-platform leaderboard tied to DigiScope identity.
+A standalone endless-runner (zero dependency on `:core`/`:native`) launched from the **Hub → DigiRunner** tab, with a cross-platform leaderboard tied to DigiScope identity.
 
 ## Architecture
 
@@ -125,7 +125,7 @@ digibytewallet-android/
 
 ### Prerequisites
 - JDK 17
-- Android SDK 35
+- Android SDK 36
 - NDK 27.0.12077973
 - CMake 3.22.1
 
@@ -133,12 +133,12 @@ digibytewallet-android/
 ```bash
 git clone --recursive https://github.com/JohnnyLawDGB/digibytewallet-android.git
 cd digibytewallet-android
-./gradlew :app:assembleMainnetDebug
+./gradlew :native:assembleMainnetDebug :app:assembleMainnetSideloadDebug
 ```
 
 Install to a connected device:
 ```bash
-adb install -r app/build/outputs/apk/mainnet/debug/app-mainnet-debug.apk
+adb install -r app/build/outputs/apk/mainnetSideload/debug/app-mainnet-sideload-debug.apk
 ```
 
 ### Build in Docker
@@ -147,8 +147,11 @@ See [VERIFICATION.md § Building from source](VERIFICATION.md#building-from-sour
 ## Testing
 
 ```bash
-# Unit tests (JVM)
-./gradlew testMainnetDebugUnitTest
+# Unit tests (JVM): core, and both app flavours
+./gradlew :core:testMainnetDebugUnitTest :app:testMainnetPlayDebugUnitTest :app:testMainnetSideloadDebugUnitTest
+
+# Native host KATs (C; "KAT" = known-answer test)
+./scripts/run-host-kats.sh
 
 # Security tests only
 ./gradlew :core:testMainnetDebugUnitTest --tests "*.security.*"
@@ -157,14 +160,15 @@ See [VERIFICATION.md § Building from source](VERIFICATION.md#building-from-sour
 ./scripts/pre-publish-test.sh
 ```
 
-**~1,690 unit tests, 0 failures**, including 50+ dedicated security tests covering:
+JVM unit tests (a security package among them) and native host KAT suites. [TESTING.md](TESTING.md) has one dated count; take current numbers from a test run. They cover:
 - Native JNI bridge (mnemonic generation, address validation, asset detection)
 - Seed handling (Keystore encrypt/decrypt, `ByteArray` zeroing, static-seed isolation)
-- Room DAO operations (UTXO segregation, asset balances, migrations)
 - DigiAsset decoder (OP_RETURN parsing on real mainnet data)
 - Taproot / DigiDollar (BIP341 sighash, address encoding — KAT vectors)
 - Digi-ID (URI parsing, callback-domain validation)
 - Coin selection (asset protection, dust avoidance)
+
+Instrumented tests (device or emulator; no CI job runs them): Room migrations and DAOs, Keystore, PIN, the JNI bridge. See [TESTING.md](TESTING.md).
 
 ## Roadmap
 
@@ -175,9 +179,9 @@ See [VERIFICATION.md § Building from source](VERIFICATION.md#building-from-sour
 | 0 | Legibility (`ARCHITECTURE` / `THREAT_MODEL` / `BIP_COMPLIANCE` / `PROCESS_FLOWS` docs) | ✅ Done |
 | 1 | Sovereign data layer — BIP157/158 client, bloom removal, own-node pairing | ✅ Client shipped · 🚧 CF fleet reliability remainder |
 | 1.5 | **v4.0.0** — bloom wire path fully excised, BIP157/158-only | ✅ Shipped |
-| 2 | Key & trust hardening — PIN rate-limit, Keystore auth-binding, Digi-ID key isolation, Tor disposition | 🚧 In progress (PIN rate-limit shipped) |
+| 2 | Key & trust hardening: PIN rate-limit, Keystore auth-binding, Digi-ID key isolation, Tor disposition | 🚧 PIN rate-limit, Keystore auth-binding and Digi-ID key isolation shipped; Coinomi-compatible Digi-ID in 4.1.6 |
 | 3 | Feature velocity — PSBT, multisig, watch-only, coin control, RBF, WIF sweep, DigiAsset send | 🚧 In progress |
-| 4 | Audit, distribution + hardware — third-party audit, F-Droid, Play Store, Coldcard QR, NFC | 🚧 In progress (Play Store shipped) |
+| 4 | Audit, distribution + hardware: third-party audit, F-Droid, Play Store, Coldcard QR, NFC | 🚧 In progress (Play: open testing; F-Droid and the third-party audit not started) |
 
 ## Security
 
@@ -191,6 +195,7 @@ See [VERIFICATION.md § Building from source](VERIFICATION.md#building-from-sour
 ### Key security properties
 - Seed encrypted at rest with a hardware-backed Android Keystore key
 - Raw seed zeroed after use; never a long-lived JVM string; isolated to the JNI translation unit behind an accessor API
+- Seed key bound to device authentication where the device has a secure lock screen
 - App-enforced PIN, hashed with Argon2id (PBKDF2 fallback), with rate-limiting
 - Database encrypted with SQLCipher (Keystore-derived passphrase)
 - The address set never leaves the device — bloom is gone, sync is compact-filters-only
@@ -206,7 +211,7 @@ See [VERIFICATION.md § Building from source](VERIFICATION.md#building-from-sour
 
 ## Contributing
 
-Open-source contributions welcome via pull requests. Fork, create a feature branch, submit a PR with tests. Releases are tag-driven off the `develop` branch, and the pre-publish suite must pass before any tag.
+Open-source contributions welcome via pull requests. Fork, create a feature branch, submit a PR with tests. Releases are built and signed on the publisher's machine, never in CI; the procedure and its gates are in [RELEASING.md](RELEASING.md). How a PR is reviewed and merged: [docs/development-process.md](docs/development-process.md).
 
 ## License
 

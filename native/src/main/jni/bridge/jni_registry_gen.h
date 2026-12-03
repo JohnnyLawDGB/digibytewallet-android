@@ -7,6 +7,7 @@
 #include <jni.h>
 #include "jni_class_paths.h"
 
+jlong JNICALL NativeBridge_accountsBalance(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
 void JNICALL NativeBridge_addDandelionPeer(JNIEnv *env, jobject thiz, jstring ipStr);  /* jni_peer.c */
 void JNICALL NativeBridge_addWatchedAddresses(JNIEnv *env, jobject thiz, jobjectArray addrs);  /* jni_wallet.c */
 jbyteArray JNICALL NativeBridge_addressToScriptPubKey(JNIEnv *env, jobject thiz, jstring address);  /* jni_asset_send.c */
@@ -132,7 +133,7 @@ jstring JNICALL NativeBridge_publishTransactionStem(JNIEnv *env, jobject thiz, j
 jlongArray JNICALL NativeBridge_quoteTransaction(JNIEnv *env, jobject thiz, jbyteArray unsignedTx);  /* jni_transaction.c */
 jstring JNICALL NativeBridge_rawTransactionId(JNIEnv *env, jobject thiz, jbyteArray rawTx);  /* jni_asset_send.c */
 jboolean JNICALL NativeBridge_reanchorCompactFilterChainAtFloor(JNIEnv *env, jobject thiz);  /* jni_peer.c */
-jboolean JNICALL NativeBridge_recoverWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes, jlong creationTimestamp, jbyteArray passphrase);  /* jni_wallet.c */
+jboolean JNICALL NativeBridge_recoverWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes, jlong creationTimestamp, jbyteArray passphrase, jint accounts);  /* jni_wallet.c */
 jint JNICALL NativeBridge_recoveryDigiDollarGapRoundBound(JNIEnv *env, jobject thiz);  /* jni_recovery_gap.c */
 jint JNICALL NativeBridge_recoveryDigiDollarGapStart(JNIEnv *env, jobject thiz, jint chain);  /* jni_recovery_gap.c */
 jint JNICALL NativeBridge_recoveryDigiDollarWholeGapNext(JNIEnv *env, jobject thiz, jint chain, jint count, jint highestUsed);  /* jni_recovery_gap.c */
@@ -151,7 +152,7 @@ jlong JNICALL NativeBridge_requestCompactFilters(JNIEnv *env, jobject thiz, jlon
 jint JNICALL NativeBridge_rerequestHeadersFromTip(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 void JNICALL NativeBridge_rescan(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 jboolean JNICALL NativeBridge_restoreCfScanLedger(JNIEnv *env, jobject thiz, jbyteArray data);  /* jni_peer.c */
-jboolean JNICALL NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes, jlong creationTimestamp, jbyteArray passphrase);  /* jni_wallet.c */
+jboolean JNICALL NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes, jlong creationTimestamp, jbyteArray passphrase, jint accounts);  /* jni_wallet.c */
 jint JNICALL NativeBridge_seederPeersAccepted(JNIEnv *env, jobject thiz, jint listed);  /* jni_seeder_peers.c */
 jint JNICALL NativeBridge_seederPoolDrop(JNIEnv *env, jobject thiz, jint pooled, jint adding);  /* jni_seeder_peers.c */
 jlong JNICALL NativeBridge_seederServicesParse(JNIEnv *env, jobject thiz, jstring servicesHex);  /* jni_seeder_peers.c */
@@ -183,9 +184,11 @@ jlong JNICALL NativeBridge_strandedRefusalHoldMs(JNIEnv *env, jobject thiz);  /*
 jintArray JNICALL NativeBridge_strandedRefusalHoldRun(JNIEnv *env, jobject thiz, jlong holdMs, jlongArray nowMs, jlongArray managerBefore, jlongArray managerAfter, jintArray flags);  /* jni_stranded_refusal.c */
 jboolean JNICALL NativeBridge_strandedSendIsPlainDgb(JNIEnv *env, jobject thiz, jboolean held, jboolean containsAsset, jint digiDollarType);  /* jni_stranded_refusal.c */
 jlong JNICALL NativeBridge_takeUnprovableServerHeight(JNIEnv *env, jobject thiz);  /* jni_transaction.c */
+jint JNICALL NativeBridge_walletAccounts(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
 jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, jstring address);  /* jni_wallet.c */
 
 #define DGB_JNI_NATIVEBRIDGE_METHODS \
+    { "accountsBalance", "()J", (void *) NativeBridge_accountsBalance }, \
     { "addDandelionPeer", "(Ljava/lang/String;)V", (void *) NativeBridge_addDandelionPeer }, \
     { "addWatchedAddresses", "([Ljava/lang/String;)V", (void *) NativeBridge_addWatchedAddresses }, \
     { "addressToScriptPubKey", "(Ljava/lang/String;)[B", (void *) NativeBridge_addressToScriptPubKey }, \
@@ -311,7 +314,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "quoteTransaction", "([B)[J", (void *) NativeBridge_quoteTransaction }, \
     { "rawTransactionId", "([B)Ljava/lang/String;", (void *) NativeBridge_rawTransactionId }, \
     { "reanchorCompactFilterChainAtFloor", "()Z", (void *) NativeBridge_reanchorCompactFilterChainAtFloor }, \
-    { "recoverWalletFromBytes", "([BJ[B)Z", (void *) NativeBridge_recoverWalletFromBytes }, \
+    { "recoverWalletFromBytes", "([BJ[BI)Z", (void *) NativeBridge_recoverWalletFromBytes }, \
     { "recoveryDigiDollarGapRoundBound", "()I", (void *) NativeBridge_recoveryDigiDollarGapRoundBound }, \
     { "recoveryDigiDollarGapStart", "(I)I", (void *) NativeBridge_recoveryDigiDollarGapStart }, \
     { "recoveryDigiDollarWholeGapNext", "(III)I", (void *) NativeBridge_recoveryDigiDollarWholeGapNext }, \
@@ -330,7 +333,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "rerequestHeadersFromTip", "()I", (void *) NativeBridge_rerequestHeadersFromTip }, \
     { "rescan", "()V", (void *) NativeBridge_rescan }, \
     { "restoreCfScanLedger", "([B)Z", (void *) NativeBridge_restoreCfScanLedger }, \
-    { "restoreWalletFromBytes", "([BJ[B)Z", (void *) NativeBridge_restoreWalletFromBytes }, \
+    { "restoreWalletFromBytes", "([BJ[BI)Z", (void *) NativeBridge_restoreWalletFromBytes }, \
     { "seederPeersAccepted", "(I)I", (void *) NativeBridge_seederPeersAccepted }, \
     { "seederPoolDrop", "(II)I", (void *) NativeBridge_seederPoolDrop }, \
     { "seederServicesParse", "(Ljava/lang/String;)J", (void *) NativeBridge_seederServicesParse }, \
@@ -362,8 +365,9 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "strandedRefusalHoldRun", "(J[J[J[J[I)[I", (void *) NativeBridge_strandedRefusalHoldRun }, \
     { "strandedSendIsPlainDgb", "(ZZI)Z", (void *) NativeBridge_strandedSendIsPlainDgb }, \
     { "takeUnprovableServerHeight", "()J", (void *) NativeBridge_takeUnprovableServerHeight }, \
+    { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 177
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 179
 
 #endif

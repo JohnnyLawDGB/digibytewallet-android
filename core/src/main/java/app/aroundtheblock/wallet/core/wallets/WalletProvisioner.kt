@@ -88,8 +88,17 @@ class WalletProvisioner(
      *
      * @param creationTimeSecs the wallet's birth: now for a create, the chosen recovery date for a restore.
      * @param passphrase NFKD UTF-8 bytes, or null. The CALLER owns and zeroes them.
+     * @param watchedAccounts the account trees a restore said its phrase has coins on, written in the
+     *   record's one commit ([WalletManager.storeRecordOnly][app.aroundtheblock.wallet.core.WalletManager.storeRecordOnly]);
+     *   Failed, with nothing left behind, when any is given for an entry that is not a restore.
      */
-    fun add(entry: WalletEntry, mnemonic: String, passphrase: ByteArray?, creationTimeSecs: Long): AddResult {
+    fun add(
+        entry: WalletEntry,
+        mnemonic: String,
+        passphrase: ByteArray?,
+        creationTimeSecs: Long,
+        watchedAccounts: Set<WatchedAccount> = emptySet(),
+    ): AddResult {
         val testnet = entry.testnet ?: return AddResult.Failed
         val scope = scopeOf(entry)
         when (val m = matchOrUnknown(testnet, mnemonic, passphrase)) {
@@ -105,7 +114,7 @@ class WalletProvisioner(
             Match.None -> Unit
         }
         val stored = try {
-            managerFactory.forScope(scope).storeRecordOnly(mnemonic, passphrase, creationTimeSecs, entry.origin)
+            managerFactory.forScope(scope).storeRecordOnly(mnemonic, passphrase, creationTimeSecs, entry.origin, watchedAccounts)
         } catch (t: Throwable) {
             Log.w(TAG, "wallet record: ${t.javaClass.simpleName}")
             false

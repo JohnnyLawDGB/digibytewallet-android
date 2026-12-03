@@ -46,7 +46,7 @@ class PerWalletStoresTest {
         utxoManager = mockk(relaxed = true),
         dataEraser = mockk(relaxed = true),
         quiesceNative = { },
-        recoverNative = { _, _, _ -> true },
+        recoverNative = { _, _, _, _ -> true },
         seedNative = { _, _ -> ByteArray(64) },
         rescanNative = { },
         birthHeightNative = { 21_500_000L },

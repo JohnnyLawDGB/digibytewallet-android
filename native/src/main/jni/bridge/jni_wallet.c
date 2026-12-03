@@ -344,22 +344,25 @@ NativeBridge_createWalletFromBytes(JNIEnv *env, jobject thiz,
  * Recover a wallet from a phrase the user entered (WalletManager.recoverWallet). It is never built from
  * loaded records: any pending load is dropped first -- it was loaded for a disk restore, possibly of
  * another wallet -- and the wallet is then built as restoreWalletFromBytes builds it, from no records.
+ * `accounts`: as for restoreWalletFromBytes.
  */
 jboolean JNICALL NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
-                                                     jlong creationTimestamp, jbyteArray passphrase);
+                                                     jlong creationTimestamp, jbyteArray passphrase,
+                                                     jint accounts);
 
 jboolean JNICALL
 NativeBridge_recoverWalletFromBytes(JNIEnv *env, jobject thiz,
                                                                    jbyteArray phraseBytes,
                                                                    jlong creationTimestamp,
-                                                                   jbyteArray passphrase) {
+                                                                   jbyteArray passphrase,
+                                                                   jint accounts) {
     PEER_GUARD();   /* the drop and the swap are one step for every other user of (g_wallet, g_peerManager) */
 
     /* (-DSAVED_TX_PENDING_LOAD_UNFIXED, the host KAT's comparison arm only, keeps the pending load.) */
 #ifndef SAVED_TX_PENDING_LOAD_UNFIXED
     saved_transactions_discard();
 #endif
-    jboolean ok = NativeBridge_restoreWalletFromBytes(env, thiz, phraseBytes, creationTimestamp, passphrase);
+    jboolean ok = NativeBridge_restoreWalletFromBytes(env, thiz, phraseBytes, creationTimestamp, passphrase, accounts);
     if (ok) LOGI("recoverWalletFromBytes: wallet recovered, creationTime=%u", g_walletCreationTime);
     return ok;
 }
@@ -368,14 +371,34 @@ NativeBridge_recoverWalletFromBytes(JNIEnv *env, jobject thiz,
  * Restore the wallet from its stored phrase and the records loadSerializedTransactions loaded for it
  * (WalletManager.restoreFromDisk: the load, then this). The only entry that builds a wallet from loaded
  * records; after the build the bridge keeps none of them (saved_transactions_release_after_build).
+ *
+ * `accounts` (NATIVE-FOREIGN-FAMILIES): the account trees to open beside the three every wallet has, as
+ * BR_WALLET_ACCOUNT_* bits (BRWallet.h). Its only source is the wallet's seed record (`watched_accounts`),
+ * and createWalletFromBytes has no such argument: a created wallet cannot carry the bits.
+ *   - 0 is the open every wallet had before account trees existed: the same BRWalletOpenWithKeys calls,
+ *     and no account key is derived. It is NOT BRWalletOpenWithAccounts(..., 0, ...).
+ *   - With bits set, the account master public keys are derived from the seed on this stack, the wallet
+ *     is opened with BRWalletOpenWithAccounts, and the keys are zeroed. None is stored.
+ *   - A bit outside BR_WALLET_ACCOUNTS_ALL refuses the open before anything is read or swapped: the
+ *     wallet that is loaded stays loaded. A wallet that would lack a tree its record names is never
+ *     opened, because its balance would be short without saying so.
  */
 jboolean JNICALL
 NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz,
                                     jbyteArray phraseBytes,
                                     jlong creationTimestamp,
-                                    jbyteArray passphrase) {
+                                    jbyteArray passphrase,
+                                    jint accounts) {
     (void)thiz;
     PEER_GUARD();   /* the swap is serialised with every other user of (g_wallet, g_peerManager) */
+
+    if (accounts < 0 || ((uint32_t)accounts & ~BR_WALLET_ACCOUNTS_ALL) != 0) {
+        LOGW("restoreWalletFromBytes: unknown account tree bits; not opened");
+        return JNI_FALSE;
+    }
+#ifdef BRIDGE_ACCOUNTS_ARG_UNFIXED
+    accounts = 0;   /* comparison arm only (saved_tx_array_kat); never defined in a production build */
+#endif
 
     if (!phraseBytes) {
         LOGW("restoreWalletFromBytes: phraseBytes is null");
@@ -422,6 +445,18 @@ NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz,
     /* The one wallet recipe, shared with iOS (BRWalletOpen.h): BIP84 + legacy m/0H + BIP86. */
     BRWalletMasterKeys keys = BRWalletMasterKeysFromSeed(seed, sizeof(seed));
 
+    /* The account trees' master public keys, only when the record names one. Derived before the swap, so
+     * a derivation that fails leaves the loaded wallet as it was. */
+    BRMasterPubKey account44 = BR_MASTER_PUBKEY_NONE, account49 = BR_MASTER_PUBKEY_NONE;
+    if (accounts != 0 &&
+        ! BRWalletAccountKeysFromSeed(seed, sizeof(seed), (uint32_t)accounts, &account44, &account49)) {
+        LOGE("restoreWalletFromBytes: account keys not derived; not opened");
+        secure_zero(&account44, sizeof(account44));
+        secure_zero(&account49, sizeof(account49));
+        secure_zero(seed, sizeof(seed));
+        return JNI_FALSE;
+    }
+
     if (g_wallet) {
         /* Marked before the swap begins — see createWalletFromBytes. */
         g_walletSwapped = 1;
@@ -434,6 +469,23 @@ NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz,
     /* The swap excludes every WALLET_READ_GUARD reader, from the free to the new wallet's assignment. */
     pthread_rwlock_wrlock(&g_walletRwLock);
     if (g_wallet) BRWalletFree(g_wallet);
+    if (accounts != 0) {
+        int withSaved = (g_savedTransactions && g_savedTransactionCount > 0);
+        if (withSaved) LOGI("restoreWalletFromBytes: restoring with %zu saved transactions", g_savedTransactionCount);
+        BRWallet *opened = BRWalletOpenWithAccounts(withSaved ? g_savedTransactions : NULL,
+                                                    withSaved ? g_savedTransactionCount : 0, keys,
+                                                    (uint32_t)accounts, &account44, &account49);
+        /* A wallet that lacks a tree it was asked for is not a wallet to show: the open has failed, as
+         * it has when the core returns none. */
+        if (opened && BRWalletAccounts(opened) != (uint32_t)accounts) {
+            LOGE("restoreWalletFromBytes: the account trees asked for were not installed");
+            /* The wallet owns the records it took: the array lets go of them before the wallet frees them. */
+            saved_transactions_release_after_build(opened);
+            BRWalletFree(opened);
+            opened = NULL;
+        }
+        g_wallet = opened;
+    } else   /* accounts == 0: the six lines below are the open as it was before account trees, unedited */
     if (g_savedTransactions && g_savedTransactionCount > 0) {
         LOGI("restoreWalletFromBytes: restoring with %zu saved transactions", g_savedTransactionCount);
         g_wallet = BRWalletOpenWithKeys(g_savedTransactions, g_savedTransactionCount, keys);
@@ -441,6 +493,8 @@ NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz,
         g_wallet = BRWalletOpenWithKeys(NULL, 0, keys);
     }
     pthread_rwlock_unlock(&g_walletRwLock);
+    secure_zero(&account44, sizeof(account44));
+    secure_zero(&account49, sizeof(account49));
     /* The wallet owns the records it took, and the bridge keeps none of them (jni_transaction_persist.c).
      * Nothing else uses the new wallet before this: the swap holds PEER_GUARD, and no peer manager is
      * built on it until startSync. (-DSAVED_TX_ARRAY_UNFIXED, the host KAT's comparison arm only, leaves
@@ -449,7 +503,7 @@ NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz,
     saved_transactions_release_after_build(g_wallet);
 #endif
     if (!g_wallet) {
-        LOGE("restoreWalletFromBytes: BRWalletOpenWithKeys failed");
+        LOGE("restoreWalletFromBytes: the wallet was not opened");
         secure_zero(seed, sizeof(seed));
         return JNI_FALSE;
     }
@@ -687,6 +741,31 @@ NativeBridge_getBalance(JNIEnv *env, jobject thiz) {
 
     if (!g_wallet) return 0;
     return (jlong)BRWalletBalance(g_wallet);
+}
+
+/* ---------- walletAccounts / accountsBalance (NATIVE-FOREIGN-FAMILIES; read-only) ---------- */
+
+/* The account trees the loaded wallet was opened with, as BR_WALLET_ACCOUNT_* bits; 0 with none, and
+ * with no wallet loaded. */
+jint JNICALL
+NativeBridge_walletAccounts(JNIEnv *env, jobject thiz) {
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    (void)env;
+    (void)thiz;
+
+    if (!g_wallet) return 0;
+    return (jint)BRWalletAccounts(g_wallet);
+}
+
+/* Satoshis on the account chains (BRWalletAccountsBalance). For display only: no spend reads it. */
+jlong JNICALL
+NativeBridge_accountsBalance(JNIEnv *env, jobject thiz) {
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    (void)env;
+    (void)thiz;
+
+    if (!g_wallet) return 0;
+    return (jlong)BRWalletAccountsBalance(g_wallet);
 }
 
 /* ---------- getDigiDollarBalance (cents) ---------- */

@@ -35,6 +35,20 @@ class SpendGateWiringTest {
 
     private val gatedScreens = gatedCalls.keys.toList()
 
+    /**
+     * The screens whose gated calls SPEND. They prompt through `authorizeSpend`, the one entry that
+     * refuses a wallet whose history is not complete before any prompt (NATIVE-FOREIGN-FAMILIES;
+     * `AccountScanSpendEntryTest` holds that side). The identity screens spend nothing and prompt
+     * through `authorize`. A screen on the wrong entry is reported by the tests below: its prompt is
+     * "never called".
+     */
+    private val spendScreens = setOf("wallet/SendScreen.kt", "asset/AssetSendScreen.kt", "recovery/RecoverFundsScreen.kt")
+
+    private fun promptOf(rel: String): String = if (rel in spendScreens) "authorizeSpend" else "authorize"
+
+    /** Any call of either entry, on anything. */
+    private val anyPrompt = Regex("""\.\s*authorize(?:Spend)?\s*\(""")
+
     /** The screen as code: comments and the text inside literals reference nothing. */
     private fun gate(rel: String): KotlinSourceGate = KotlinSourceGate.of(File(uiRoot, rel).readText())
 
@@ -42,7 +56,7 @@ class SpendGateWiringTest {
     fun `every value-moving or identity screen goes through rememberSpendAuth`() {
         val missing = gatedScreens.filterNot { rel ->
             val screen = gate(rel)
-            screen.calls("rememberSpendAuth").isNotEmpty() && Regex("""\.\s*authorize\s*\(""").containsMatchIn(screen.code)
+            screen.calls("rememberSpendAuth").isNotEmpty() && Regex("""\.\s*${promptOf(rel)}\s*\(""").containsMatchIn(screen.code)
         }
         assertTrue("screens that do not consult the shared spend gate: $missing", missing.isEmpty())
     }
@@ -62,10 +76,11 @@ class SpendGateWiringTest {
             val screen = gate(rel)
             val holder = Regex("""val\s+(\w+)\s*=\s*rememberSpendAuth\s*\(""").find(screen.code)?.groupValues?.get(1)
             if (holder == null) { gaps += "$rel: the gate is not held in a value the scan can follow"; continue }
-            val prompts = screen.calls("$holder.authorize")
-            if (prompts.isEmpty()) gaps += "$rel: `$holder.authorize(` is never called"
-            if (Regex("""\.\s*authorize\s*\(""").findAll(screen.code).count() != prompts.size) {
-                gaps += "$rel: `authorize(` is called on something other than `$holder`"
+            val entry = promptOf(rel)
+            val prompts = screen.calls("$holder.$entry")
+            if (prompts.isEmpty()) gaps += "$rel: `$holder.$entry(` is never called"
+            if (anyPrompt.findAll(screen.code).count() != prompts.size) {
+                gaps += "$rel: a prompt is called on something other than `$holder`, or through the other entry than `$entry`"
             }
             val allowed = mutableListOf<IntRange>()
             for (prompt in prompts) {

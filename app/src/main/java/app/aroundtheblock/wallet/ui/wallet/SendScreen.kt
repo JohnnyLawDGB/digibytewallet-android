@@ -199,7 +199,7 @@ fun SendScreen(
             onConfirm = {
                 coroutineScope.launch {
                     val activity = context as? androidx.fragment.app.FragmentActivity
-                    if (spendAuth.authorize(activity, bioConfirmTitle, bioAuthSubtitle)) {
+                    if (spendAuth.authorizeSpend(activity, bioConfirmTitle, bioAuthSubtitle)) {
                         viewModel.send(approved)
                     } else {
                         viewModel.cancelConfirm()
@@ -227,7 +227,7 @@ fun SendScreen(
                     ddApproved = null
                     coroutineScope.launch {
                         val activity = context as? androidx.fragment.app.FragmentActivity
-                        val authed = spendAuth.authorize(activity, bioConfirmDdTitle, bioAuthSubtitle)
+                        val authed = spendAuth.authorizeSpend(activity, bioConfirmDdTitle, bioAuthSubtitle)
                         if (!authed) {
                             // Dialog already dismissed; back to the form, and the approval with it.
                             viewModel.cancelDigiDollar()

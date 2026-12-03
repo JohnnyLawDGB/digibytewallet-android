@@ -2,6 +2,22 @@
 
 Which wallets this app can actually restore, proven against wallets funded on DigiByte mainnet.
 
+> **Scope, 2026-12-02.** Every run on this page is a **sweep**: Recover funds finds coins on
+> another wallet's paths and moves them to this wallet. That is what 4.1.5 ships.
+> 4.1.6 adds a second way for two of these paths, BIP44 `m/44'/20'/0'` and BIP49
+> `m/49'/20'/0'`: a restored wallet can hold them as its own key trees, counted and spent in
+> place, found by compact filters with nothing sent to a server (NATIVE-FOREIGN-FAMILIES,
+> `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`). On 2026-12-02 the
+> core engine for that is merged and held by host KATs (`account_trees_kat`,
+> `wallet_trees_frozen_kat`), and nothing a user can do turns it on. **It has not been run on
+> mainnet.** Its device runs N1 to N9 are owed before 4.1.6 ships and will be recorded here.
+>
+> **Securus Wallet** (Android package `io.securus.wallet` 1.3.9) uses standard BIP39 with an
+> optional passphrase and the DigiByte paths `m/44'/20'/0'`, `m/49'/20'/0'` and `m/84'/20'/0'`.
+> That was read from its compiled code. It was not confirmed by running the app: its servers no
+> longer resolve in DNS, so its users migrate by phrase. The paths themselves are proven rows
+> below; that a Securus phrase lands on them is not proven by a run.
+
 Universal Restore probes six derivation conventions and declines a seventh. A DigiByte seed
 produces completely different addresses depending on which wallet wrote it — same twelve words,
 different derivation path or HMAC key, different coins — so restore has to try all of them. Until
@@ -434,7 +450,9 @@ that look correct and are not.
 ## Still unproven
 
 Every derivation in the table above has been funded and swept on mainnet, and all three value
-types have moved. Nothing on this page is now an untested claim.
+types have moved. For the sweep path nothing on this page is an untested claim.
+**Owed (2026-12-02):** the native account-tree runs N1 to N9 of NATIVE-FOREIGN-FAMILIES, and a
+run from a real Securus phrase.
 
 Every transaction identifier above is on DigiByte mainnet and can be checked independently. Test
 wallets were funded, drained and discarded.

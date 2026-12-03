@@ -1,86 +1,88 @@
-# DigiByte Android Wallet — Test Suite
+# HoldFast Wallet: Test Suite
 
-**Version:** v3.10.27 (`app/build.gradle.kts` `versionName` — source of truth)
-**Branch:** `develop` (canonical integration branch)
-**Test devices:** Samsung SM-N950U (Galaxy Note 8, Android 9, API 28); Galaxy S25 Ultra (Android 15, API 35, 16 KB page-size coverage)
+**Branch:** `develop` (the integration branch). The app version is in `app/build.gradle.kts`.
+**Counts below were taken on 2026-12-02 at `develop` `5fa52a8f9` (4.1.5).** They drift. Re-derive them (`find … -name '*Test.kt'`, `grep -c '@Test'`, `./scripts/run-host-kats.sh --list`) before quoting them.
+**Test devices:** Samsung SM-N950U (Galaxy Note 8, Android 9, API 28) and Moto G 5G take debug builds. Galaxy S25 Ultra (Android 15, API 35, 16 KB page size) takes release-signed builds only. The pre-publish suite runs on emulators only (AVDs `dgb-test-api28/33/34/35`).
 
-This document describes the repeatable test suite that ships in the repo. It is a description of *what tests exist and how to run them*, not a point-in-time pass/fail report for any single build.
+This document says what tests exist and how to run them. It is not a pass/fail report for any build. A "KAT" is a known-answer test: a small C program that checks the real core sources against fixed answers.
 
-## Test Tiers at a Glance
+## Test tiers at a glance
 
 | Tier | Location | Files | `@Test` methods | Runs on |
 |------|----------|-------|-----------------|---------|
-| JVM unit tests | `app/src/test`, `core/src/test` | 43 | 348 | Host JVM (no device) |
-| — security subset | `core/src/test/.../security` | 4 | 42 | Host JVM (no device) |
-| Instrumented tests | `core/src/androidTest`, `native/src/androidTest` | 19 | 73 | Device / emulator |
-| Native host KATs | `native/src/test/host` | 22 dirs (21 runners) | — (C, exit 0/1) | Host with clang |
-| Pre-publish suite | `scripts/pre-publish-test.sh` | 8 scenarios (A–H) | — (UI/emulator) | Emulators API 28/33/34/35 |
+| JVM unit tests | `app/src/test`, `core/src/test` | 485 | 3,921 | Host JVM; CI |
+| Security subset of the above | `core/src/test/.../core/security` | 20 | 223 | Host JVM; CI |
+| Instrumented tests | `core/src/androidTest`, `native/src/androidTest` | 32 | 151 | Device or emulator. **No CI job runs these** (CI only compiles `core`'s) |
+| Native host KATs | `native/src/test/host` | 253 suites | C, exit 0 or 1 | Host with clang; CI in 8 shards |
+| Pre-publish suite | `scripts/pre-publish-test.sh` | 8 scenarios (A to H) | UI on an emulator | Emulators, API 28/33/34/35 |
 
-Total Kotlin `*Test.kt` files: **62** (348 unit + 73 instrumented `@Test` methods). Counts above are current as of v3.10.27; re-derive with the `grep -c '@Test'` / `find` commands rather than trusting the numbers if the suite has grown.
-
-## JVM Unit Tests (host, no device)
+## JVM unit tests (host, no device)
 
 ```bash
-# All unit tests (mainnet debug variant)
-./gradlew testMainnetDebugUnitTest
+# core, and both app flavours (the root-level testMainnetDebugUnitTest skips :app)
+./gradlew :core:testMainnetDebugUnitTest :app:testMainnetPlayDebugUnitTest :app:testMainnetSideloadDebugUnitTest
 ```
 
-43 test files, 348 `@Test` methods across `app/src/test` (9 files, 64 methods) and `core/src/test` (34 files, 284 methods). Coverage spans:
+485 test files, 3,921 `@Test` methods: `app/src/test` (177 files, 1,128) and `core/src/test` (308 files, 2,793). Areas include:
 
-- **DigiAsset v2** — decoder, encoder, decoder fuzz, asset rules, bit reader, coin selector (+ security variant), history backfill
-- **IPFS / metadata** — CID verifier, IPFS client, asset-metadata sanitization
-- **Recovery / sweep** — legacy derivation vectors, foreign-seed sweep selection, sweep destination/outcome/inputs, amount-provenance gate, UTXO source, scan-classify
-- **Wallet core** — BIP84 derivation, coin selection, price provider, outgoing-tx-store override, post-upgrade reconciler
-- **Sync / network policy** — sync frontier, BIP158 watchdog policy, block-persistence policy, peer-services policy, foreground-readiness policy, DigiScope pins, custom node, dandelion broadcast policy, Tor manager
-- **UI logic** — DigiDollar format + send validation, asset image resolver, external-URL safety, bug-report link
-- **Security** — see below
+- **DigiAsset v2**: decoder, encoder, decoder fuzz, asset rules, coin selector, history backfill
+- **IPFS and metadata**: CID verifier, IPFS client, metadata sanitising
+- **Recovery and sweep**: derivation vectors, foreign-seed sweep selection, sweep destination, outcome and inputs
+- **Wallet core**: BIP84 derivation, coin selection, price provider, reconciler, wallet stores and the wipe
+- **Sync and network policy**: sync frontier, BIP158 watchdog policy, peer policy, seeder pools, custom node, Dandelion, Tor
+- **UI logic and gates**: DigiDollar format and send validation, the locale gates (`ui/locale/`), the Market navigation policy, the restore nudge
+- **Security**: see below
 
-## Security Suite (subset of the unit tests)
+The list is not complete. List the directories for the rest.
+
+## Security suite (a subset of the unit tests)
 
 ```bash
-# Security tests only (host JVM)
 ./gradlew :core:testMainnetDebugUnitTest --tests "*.security.*"
 ```
 
-The host-JVM security suite lives in `core/src/test/java/io/digibyte/core/security/`. Its size is not recorded here — take the count from `core/build/test-results/testMainnetDebugUnitTest/` after a run (a hard-coded number in this file drifted for months).
+It lives in `core/src/test/java/app/aroundtheblock/wallet/core/security/` (20 files on 2026-12-02). Five of them, as examples:
 
 | Test class | Coverage |
 |------------|---------|
-| `NativeMemorySecurityTest` | C `secure_zero`, `BRKeyClean`, volatile + compiler barrier, `/dev/urandom`, `g_seed` encapsulation |
-| `SeedIsolationTest` | JNI API surface — no method returns seed/key material; accessor-only `g_seed` |
+| `NativeMemorySecurityTest` | C `secure_zero`, `BRKeyClean`, `g_seed` encapsulation |
+| `SeedIsolationTest` | No JNI method returns seed or key material |
 | `ManifestSecurityTest` | `allowBackup=false`, no exported components, minimal permissions |
-| `NetworkLeakTest` | No seed references in HTTP / WebSocket / JSON code paths |
-| `PinRateLimitTest` | PIN attempt counter / lockout schedule |
+| `NetworkLeakTest` | No seed reference in HTTP, WebSocket or JSON code paths |
+| `PinRateLimitTest` | PIN attempt counter and lockout schedule |
 
-(Instrumented security tests — `KeyStoreManagerTest`, `PinManagerTest` — live under `core/src/androidTest/.../security` and are counted in the instrumented tier, not the host suite.)
+Others cover seed-key binding, the PIN store and its migration, log redaction and the Hub token store.
 
-## Instrumented Tests (device / emulator)
+## Instrumented tests (device or emulator)
 
-Require a connected device or emulator (`adb devices`). 19 files, 73 `@Test` methods:
+They need a connected device or emulator (`adb devices`). 32 files, 151 `@Test` methods. No CI job runs them; CI only compiles `core`'s (`:core:compileMainnetDebugAndroidTestKotlin`).
 
-- `core/src/androidTest` (5 files, 31 methods) — Room DB migration, `TransactionDao`, `UtxoDao`, `KeyStoreManager`, `PinManager`
-- `native/src/androidTest` (14 files, 42 methods) — JNI bridge / asset / proxy, legacy sweep (derivation, amount guard, SegWit KAT, signed-tx KAT), Taproot (receive address, watch-set, sign transaction, reload balance), Universal Restore, wallet birth checkpoint, peer
+- `core/src/androidTest` (16 files, 105 methods): Room migrations, DAOs, `KeyStoreManager`, `PinManager` and more
+- `native/src/androidTest` (16 files, 46 methods): the JNI bridge, legacy sweep, Taproot, Universal Restore, peer
 
-## Native Host KATs (C, run on host with clang)
+## Native host KATs (C, on the host with clang)
 
-Known-answer tests under `native/src/test/host/`. Each KAT is a self-contained directory that compiles the **real** submodule C sources directly out of the tree with `clang` (representative of the NDK build) and exits `0` on all-pass / `1` on any failure. There is no aggregate runner — run each KAT's `run.sh` individually:
+Each suite is a directory under `native/src/test/host/` that compiles the real submodule C sources and exits `0` on all-pass.
 
 ```bash
-# Example: BIP-340 Schnorr signing KAT
-./native/src/test/host/bip340_kat/run.sh
+./scripts/run-host-kats.sh              # every suite
+./scripts/run-host-kats.sh bip340_kat   # one suite by name
+./scripts/run-host-kats.sh --list       # the list
 ```
 
-**22 KAT directories** (21 have a `run.sh`; `gcs_match_kat` is a `*_main.c` source without a runner):
+CI runs every suite in 8 parallel shards (`.github/kat-shards/`). The `build` job fails unless the suites that passed are exactly the planned list. `CLAUDE.md` ("CI") says how the shards are planned.
 
-- **Address / bech32** — `bech32m_kat`, `taproot_addr_kat`
-- **Taproot / BIP-340/341** — `bip340_kat` (Schnorr), `bip341_sighash_kat`, `bip341_sign_kat`, `bip341_signtx_kat`
-- **BIP-86 key derivation** — `bip86_derivation_kat`, `bip86_privkey_kat`
-- **Compact filters (BIP157/158)** — `cf_confirm_kat`, `cf_gate_kat`, `gcs_match_kat`
-- **Peer / network** — `peer_keepalive_kat`, `peer_penalty_kat`, `network_switch_kat`, `watched_addr_kat`
-- **Transactions / fees** — `tx_fee_vsize_kat`, `legacy_gap_uaf_kat`
-- **DigiDollar** — `digidollar_addr_encode_kat`, `digidollar_decode_kat`, `digidollar_send_kat`, `digidollar_realtx_kat`, `digidollar_wallet_kat`
+A sample by area (the count is in the table at the top):
 
-## Pre-Publish Suite (emulator, API 28/33/34/35)
+- **Address and bech32**: `bech32m_kat`, `taproot_addr_kat`
+- **Taproot, BIP-340/341**: `bip340_kat`, `bip341_sighash_kat`, `bip341_sign_kat`, `bip341_signtx_kat`
+- **BIP-86 key derivation**: `bip86_derivation_kat`, `bip86_privkey_kat`
+- **Compact filters (BIP157/158)**: `cf_confirm_kat`, `cf_gate_kat`, `gcs_match_kat`
+- **Peer and network**: `peer_keepalive_kat`, `peer_penalty_kat`, `network_switch_kat`, `watched_addr_kat`, `seeder_peers_kat`
+- **DigiDollar**: `digidollar_addr_encode_kat`, `digidollar_decode_kat`, `digidollar_send_kat`, `digidollar_realtx_kat`, `digidollar_wallet_kat`
+- **Added for 4.1.6 so far**: `send_gate_kat`, `unconfirmed_ancestry_kat`, `wallet_trees_frozen_kat`, `account_trees_kat`
+
+## Pre-publish suite (emulators, API 28/33/34/35)
 
 ```bash
 ./scripts/pre-publish-test.sh              # all API levels
@@ -89,34 +91,31 @@ Known-answer tests under `native/src/test/host/`. Each KAT is a self-contained d
 ./scripts/pre-publish-test.sh --test D     # single scenario
 ```
 
-8 scenarios run across emulators for API 28, 33, 34, 35 (AVDs `dgb-test-api28/33/34/35`). Results are written to `test-results/<timestamp>.txt`.
+Results are written to `test-results/<timestamp>.txt`. Each scenario ends PASS, FAIL or SKIP with a reason. `Overall: PASS` exits 0, `INCOMPLETE` (a skipped scenario) exits 2, `FAIL` exits 1. `--self-test` and `PREPUB_SABOTAGE=<letter>` check that the suite itself can fail.
 
-| Scenario | Description |
-|----------|-------------|
+| Scenario | Title |
+|----------|-------|
 | A | Fresh install, no lock screen |
 | B | Fresh install, with lock screen |
 | C | Upgrade from previous version (`test-fixtures/previous-release.apk`) |
 | D | Wallet creation flow |
 | E | Wallet recovery flow |
-| F | Sync without ANR (compact-filter sync to tip) |
-| G | Send transaction (SKIP on emulator — needs a funded wallet / physical device) |
-| H | 60-second stability soak (crash watch) |
+| F | Sync without ANR (compact-filter sync) |
+| G | Send transaction: no coins are sent; an empty, synced wallet is refused |
+| H | 60-second soak: same process, still the foreground window |
 
-The suite must pass before any release tag. Sync in scenario F is compact-filter-only (BIP157/158) — the bloom wire path and the Sync Mode toggle were removed across v3.10.5–3.10.15.
+What each scenario asserts is in the header of `scripts/pre-publish-test.sh`. That header is the one description.
 
-## Static Analysis (MobSF)
+The suite must pass before any release. It runs the debug build on emulators and sends no coins. The funded upgrade test and the release-signed build are separate gates ([RELEASING.md](RELEASING.md) §4). Two more scenarios are planned for 4.1.6 and not written yet: I (Coinomi-compatible sign-in) and J (the older key trees).
 
-MobSF report: `security/reports/mobsf-report.json` (versioned snapshots alongside it, e.g. `mobsf-report-v3.6.6.json`, `mobsf-scorecard-v3.6.6.json`).
+## Static analysis (MobSF)
 
-Baseline expectations (see the MobSF false-positive baseline notes): 0 trackers; secrets flagged are only secp256k1 curve constants / localization strings; the single "exported component" is the Compose `PreviewActivity` (debug build only); backup disabled; cleartext traffic disabled.
+MobSF scorecards: `security/reports/mobsf-scorecard-v<version>.json` (the newest on 2026-12-02 is v4.0.76).
 
-## Security Audit
+Baseline expectations: 0 trackers; the secrets flagged are only secp256k1 curve constants and localisation strings; backup disabled; cleartext traffic disabled.
 
-Authoritative audit: **`security/AUDIT-SUMMARY.md`** (do not maintain a second copy of the finding statuses here). Current CRITICAL dispositions:
+## Security audit
 
-- **CRITICAL-1** — Resolved as designed: KeyStore key is *not* bound to user authentication (`setUserAuthenticationRequired` removed to avoid cross-API crashes); the app enforces its own PIN lock. PIN rate-limit shipped v3.10.35 (closes that half). **Residual (Phase 2):** no Keystore user-auth binding — a compromised app process can decrypt the seed without a device unlock.
-- **CRITICAL-2** — Resolved: `g_seed` is `static` to `jni_wallet.c` with an accessor-only API (`seed_sign_transaction`, `seed_derive_key`, `seed_is_valid`, `seed_zero`).
-- **CRITICAL-3** — Resolved: `loadSeed()` returns a `ByteArray` zeroed after use; `createWalletFromBytes` / `recoverWalletFromBytes` accept `jbyteArray` with `secure_zero()` on the C stack. The mnemonic never becomes an immutable JVM `String` on the load/restore/sign path; generation (`generateMnemonic` returns a `jstring`), onboarding display and the seed-view screen still hold `String`s — recorded in `security/AUDIT-SUMMARY.md` P2 as accepted.
-- **CRITICAL-4** — Resolved: Digi-ID callback domain validated against the URI host; HTTP (`u=1`) callbacks blocked. **Residual (Phase 2):** Digi-ID signs with the legacy bread-wallet key `m/0'/0/0` (hardcoded in the JNI — not `m/44'/20'/0'/0/0`, corrected 2026-08-19); the residual is linkability (one identity address for every site), not key exposure.
+The authoritative audit is **`security/AUDIT-SUMMARY.md`**. `CLAUDE.md` ("Security Audit") carries the current one-line disposition of each CRITICAL finding. Do not keep another copy of the finding statuses here.
 
-A bug bounty program (up to 100K DGB) covers v3.5.31+; report to `security@aroundtheblock.us`.
+A bug bounty programme (up to 100,000 DGB) covers the one target version named at the top of [BUG-BOUNTY.md](BUG-BOUNTY.md). Report to `security@aroundtheblock.us`.

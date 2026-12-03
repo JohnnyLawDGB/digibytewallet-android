@@ -29,6 +29,10 @@ import java.util.concurrent.ConcurrentHashMap
  *  - it is deferred while one of the wallet's own recorded sends is not settled (the scan cannot
  *    re-learn an unconfirmed transaction), for at most [DEFER_CAP_MS] from the first deferral.
  *
+ * NATIVE-FOREIGN-FAMILIES: the same runner retries an owed account scan at start
+ * ([KEY_ACCOUNTS_COVERED], [KEY_ACCOUNTS_SCAN_FLOOR], [AccountScanPolicy]): owed with a floor stored
+ * is an armed rerun, before anything loads the cache.
+ *
  * It runs to completion once per network. [KEY_IN_PROGRESS] is committed before anything is
  * cleared, so a process death part-way re-runs the clear rather than skipping it. It never runs for
  * a cache written by this build or later: an empty cache stamps [KEY_DONE], and [markNotNeeded] is
@@ -63,6 +67,37 @@ object HistoryRebuildOnUpgrade {
      *  time can exist without a floor height (the oldest records all unconfirmed). Also set by
      *  [requestFloorAtAnchor]. Cleared with the hint by [clearFloorHint] once SyncService applied it. */
     const val KEY_FLOOR_PENDING = "floor_pending"
+
+    /**
+     * NATIVE-FOREIGN-FAMILIES (design 8.2): the account trees (`WatchedAccount.storedName`s) this
+     * network's stored history was scanned with from a floor. A string set. The clears of a rebuild
+     * keep it, and the commit that ends a rebuild's clears writes it. Taken back when the floor is
+     * lowered ([setAccountsScanFloor]), when the wallet is opened without its trees or another wallet
+     * takes these stores ([dropAccountsCovered]), and erased with this file by the wipe and by wallet
+     * removal.
+     */
+    const val KEY_ACCOUNTS_COVERED = "accounts_covered"
+    /**
+     * The height the user chose when turning account trees on for a synced wallet: where the scan for
+     * them starts. Written before the setting, in its own commit (alone it changes nothing), so a
+     * process that dies between the setting and the rebuild can run the rebuild at its next start
+     * without asking again. Only ever lowered; 0 or absent = none.
+     */
+    const val KEY_ACCOUNTS_SCAN_FLOOR = "accounts_scan_floor"
+    /**
+     * The date (unix seconds) the user chose while the wallet ran on its record's OTHER network, whose
+     * heights mean nothing here. Converted to [KEY_ACCOUNTS_SCAN_FLOOR] with this network's own
+     * checkpoints at its next start ([convertAccountsScanDate]), in the commit that removes it. While it
+     * is here nothing is covered. Scoped and erased with the rest of this file.
+     */
+    const val KEY_ACCOUNTS_SCAN_DATE = "accounts_scan_date"
+    /**
+     * The account floor the scan behind [KEY_ACCOUNTS_COVERED] really reached, written in the same commit;
+     * absent = not known. A stored floor alone proves nothing: it may be one no scan has run from.
+     */
+    const val KEY_ACCOUNTS_COVERED_FLOOR = "accounts_covered_floor"
+    /** The earliest date converted to a floor here ([convertAccountsScanDate]); dates are compared with it. */
+    const val KEY_ACCOUNTS_DATE_SETTLED = "accounts_date_settled"
 
     /** Matches the default mempool expiry: a send still unconfirmed after this is in no default
      *  mempool, so holding the cache for it any longer buys nothing. */
@@ -276,8 +311,12 @@ object HistoryRebuildOnUpgrade {
         runCatching { NativeBridge.getCheckpointTimeAtOrBelow(height) }.getOrDefault(0L)
 
     private fun evaluate(context: Context, nowMs: Long, scope: WalletScope, checkpointTimeAtOrBelow: (Long) -> Long): Outcome {
+        // NATIVE-FOREIGN-FAMILIES: an owed account scan with a stored floor is an armed rerun. Decided
+        // before the state is read, because arming changes it; and before anything is cleared, because
+        // "is anything stored" is asked of the stores the clears remove.
+        val accounts = accountsForThisRun(context, nowMs, scope, checkpointTimeAtOrBelow)
         val state = readState(context, scope)
-        if (state.done) return publish(Outcome(OutcomeKind.NOT_NEEDED))
+        if (state.done) return publish(Outcome(if (accounts.deferred) OutcomeKind.DEFERRED else OutcomeKind.NOT_NEEDED))
 
         val sync = syncPrefs(context, scope)
         // The file store (TX-CKPT-CAP), migrating a legacy hex key once; an unreadable one is empty.
@@ -313,10 +352,108 @@ object HistoryRebuildOnUpgrade {
                 publish(Outcome(OutcomeKind.DEFERRED))
             }
             Decision.RUN -> {
-                run(context, state, summary, scope, checkpointTimeAtOrBelow)
+                // Clearing would hide that a scan is owed, so a state that cannot be read clears nothing.
+                check(!accounts.unknown) { "account scan state unreadable; nothing cleared" }
+                val covered = if (accounts.noFloor) coverFromGenesis(context, scope, checkpointTimeAtOrBelow) else accounts.names
+                // Read again: the genesis floor changes it.
+                run(context, readState(context, scope), summary, scope, checkpointTimeAtOrBelow, covered)
                 publish(Outcome(OutcomeKind.RAN, summary.records))
             }
         }
+    }
+
+    /**
+     * What a start found about the wallet's account trees. [names]: the accounts (stored names) a run
+     * covers. [deferred]: a scan is owed and waits for the wallet's own unsettled sends. [noFloor]: an
+     * account is not covered and no floor is stored. [unknown]: the state could not be read.
+     */
+    private data class AccountsRun(
+        val names: Set<String> = emptySet(),
+        val deferred: Boolean = false,
+        val noFloor: Boolean = false,
+        val unknown: Boolean = false,
+    )
+
+    /**
+     * The accounts a run that starts now covers, arming the run first when an account scan is owed and
+     * its floor is stored: the floor is carried down ([lowerFloorReaching]) and the rerun armed
+     * ([armRerun]), the mechanism the manual rebuild uses. When either does not land, or the floor
+     * cannot be reached, nothing is armed and nothing is covered: the scan stays owed, sends stay
+     * refused, and the next start tries again.
+     *
+     * Not armed either while one of the wallet's own sends is not settled ([accountScanDeferred]): an
+     * armed run clears the saved copy of that send at once, and the scan cannot re-learn it. A run that
+     * has already begun clearing is not held back.
+     *
+     * An owed scan with no stored floor is not run by itself. Never throws.
+     */
+    private fun accountsForThisRun(context: Context, nowMs: Long, scope: WalletScope, checkpointTimeAtOrBelow: (Long) -> Long): AccountsRun = try {
+        // A date chosen on the record's other network becomes this network's floor first.
+        if (AccountScan.state(context, scope).rescanCover == AccountScanPolicy.RescanCover.NEEDS_DATE) {
+            convertAccountsScanDate(context, scope, checkpointTimeAtOrBelow)
+        }
+        val scan = AccountScan.state(context, scope)
+        val cover = scan.rescanCover
+        val names = app.aroundtheblock.wallet.core.wallets.WatchedAccount.storedNames(scan.watchedKnown)
+        when {
+            cover == AccountScanPolicy.RescanCover.NEEDS_FLOOR && scan.owed -> {
+                val prior = readState(context, scope)
+                if (!prior.inProgress && accountScanDeferred(context, nowMs, scope)) {
+                    log("account trees: the owed scan waits for recorded send(s) not settled")
+                    AccountsRun(deferred = true)
+                } else {
+                    val armed = lowerFloorReaching(context, scan.scanFloor, scope, checkpointTimeAtOrBelow) && armRerun(context, scope)
+                    // A refused write has still put its values in this process's view: put the rerun and the
+                    // floor back as they were, as the manual rebuild does, so this start does not run a rebuild
+                    // the file knows nothing of.
+                    if (!armed) disarmRerun(context, prior, scope)
+                    log(if (armed) "account trees: the scan owed from height ${scan.scanFloor} runs now" else "account trees: the owed scan could not be armed; retried next start")
+                    AccountsRun(if (armed) names else emptySet())
+                }
+            }
+            // Nothing stored yet, or a run already due (the one-time rebuild, an armed manual one): it
+            // covers the accounts only when its floor reaches theirs.
+            cover == AccountScanPolicy.RescanCover.NEEDS_FLOOR ->
+                AccountsRun(if (lowerFloorReaching(context, scan.scanFloor, scope, checkpointTimeAtOrBelow)) names else emptySet())
+            cover == AccountScanPolicy.RescanCover.ALREADY_COVERED -> AccountsRun(names)
+            cover == AccountScanPolicy.RescanCover.NOT_COVERED -> {
+                log("account trees: a scan is owed and no floor is stored; not run from a guessed height")
+                AccountsRun(noFloor = true)
+            }
+            // NEEDS_DATE: not converted, nothing is covered. FROM_BIRTH: the first sync records what it covers, from where it really starts.
+            else -> AccountsRun()
+        }
+    } catch (e: Exception) {
+        runCatching { android.util.Log.w(TAG, "account trees: the scan state could not be read; nothing covered", e) }
+        AccountsRun(unknown = true)
+    }
+
+    /**
+     * A run is due for another reason and its clear would remove the evidence of an owed scan that has
+     * no floor: store the genesis floor first (no clear without it) and carry the run down to it.
+     * The accounts the run then covers; none when the floor could not be reached.
+     */
+    private fun coverFromGenesis(context: Context, scope: WalletScope, checkpointTimeAtOrBelow: (Long) -> Long): Set<String> {
+        check(setAccountsScanFloor(context, AccountScanPolicy.GENESIS_FLOOR, scope)) { "account floor not durable; nothing cleared" }
+        if (!lowerFloorReaching(context, AccountScanPolicy.GENESIS_FLOOR, scope, checkpointTimeAtOrBelow)) return emptySet()
+        return app.aroundtheblock.wallet.core.wallets.WatchedAccount.storedNames(AccountScan.state(context, scope).watchedKnown)
+    }
+
+    /**
+     * Whether a scan for account trees must wait: one of the wallet's own recorded sends is not settled
+     * and the deferral, stamped here the first time, is under [DEFER_CAP_MS] old. Sends that cannot be
+     * read count as unsettled. A stamp that does not land still defers; the cap then starts later.
+     */
+    fun accountScanDeferred(context: Context, nowMs: Long, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+        val pending = runCatching { OutgoingTxStore(context, scope).pendingTxids().isNotEmpty() }.getOrDefault(true)
+        if (!pending) return false
+        val since = readState(context, scope).deferredSinceMs
+        if (!stillDeferred(since, nowMs)) return false
+        if (since <= 0L) {
+            val stamped = commitOrPutBack(statePrefs(context, scope), KEY_DEFERRED_SINCE_MS) { putLong(KEY_DEFERRED_SINCE_MS, nowMs) }
+            if (!stamped) log("account trees: the deferral was not stamped; its cap starts at a later start")
+        }
+        return true
     }
 
     /**
@@ -335,6 +472,7 @@ object HistoryRebuildOnUpgrade {
         summary: CacheSummary,
         scope: WalletScope,
         checkpointTimeAtOrBelow: (Long) -> Long,
+        accountsCovered: Set<String> = emptySet(),
     ) {
         val floor = floorFromDiscardedCache(state, summary, checkpointTimeAtOrBelow)
         check(
@@ -351,26 +489,252 @@ object HistoryRebuildOnUpgrade {
                 "floor height ${floor.height}, floor time ${floor.time} (checkpoint time ${floor.checkpointTime})",
         )
         check(clearTransactionCacheForRebuild(context, scope)) { "transaction cache clear did not land; retried next start" }
-        check(
-            statePrefs(context, scope).edit()
-                .putBoolean(KEY_DONE, true)
-                .putBoolean(KEY_IN_PROGRESS, false)
-                .putLong(KEY_DEFERRED_SINCE_MS, 0L)
-                .commit(),
-        ) { "rebuild state not durable; runs again next start" }
+        // The step after the clears: done, and the accounts this scan covers, in ONE commit, so a
+        // process that dies here either runs the clear again or finds the scan covered.
+        val p = statePrefs(context, scope)
+        val end = p.edit()
+            .putBoolean(KEY_DONE, true)
+            .putBoolean(KEY_IN_PROGRESS, false)
+            .putLong(KEY_DEFERRED_SINCE_MS, 0L)
+        val coveredBefore = HeldValue.of(p, KEY_ACCOUNTS_COVERED)
+        val floorBefore = HeldValue.of(p, KEY_ACCOUNTS_COVERED_FLOOR)
+        if (!coveredNames(p).containsAll(accountsCovered)) end.putCovered(p, accountsCovered, accountsScanFloor(context, scope))
+        val ended = end.commit()
+        // A refused commit has still put its values in this process's view: the accounts must not read
+        // as covered here when the file does not say so.
+        if (!ended && accountsCovered.isNotEmpty()) { coveredBefore.putBack(p); floorBefore.putBack(p) }
+        check(ended) { "rebuild state not durable; runs again next start" }
+    }
+
+    /**
+     * What a key held before a write, so a `commit()` that did not land can be undone in this process.
+     * SharedPreferences keeps a failed commit's values in memory; without the put-back a later read (a
+     * `contains`, an "already holds it" short cut) would trust memory over a file that never changed.
+     */
+    private class HeldValue private constructor(private val key: String, private val had: Boolean, private val value: Any?) {
+        fun putBack(p: SharedPreferences): Boolean {
+            val e = p.edit()
+            when {
+                !had -> e.remove(key)
+                value is Long -> e.putLong(key, value)
+                value is String -> e.putString(key, value)
+                value is Set<*> -> e.putStringSet(key, value.filterIsInstanceTo(LinkedHashSet<String>()))
+                else -> e.remove(key)
+            }
+            // Lands in memory whatever the file does; if it also reaches the file it writes what the file held.
+            return e.commit()
+        }
+
+        companion object {
+            fun of(p: SharedPreferences, key: String) = HeldValue(key, p.contains(key), p.all[key])
+        }
+    }
+
+    /** One checked commit to [keys]; when it does not land, this process is put back to what the file holds. */
+    private fun commitOrPutBack(p: SharedPreferences, vararg keys: String, edit: SharedPreferences.Editor.() -> Unit): Boolean {
+        val held = keys.map { HeldValue.of(p, it) }
+        val landed = p.edit().apply(edit).commit()
+        if (!landed) held.forEach { it.putBack(p) }
+        return landed
+    }
+
+    private fun coveredNames(p: SharedPreferences): Set<String> =
+        runCatching { (p.all[KEY_ACCOUNTS_COVERED] as? Set<*>)?.filterIsInstanceTo(LinkedHashSet<String>()) }.getOrNull() ?: emptySet()
+
+    /** The stored names of the account trees this network's stored history was scanned with; empty for none. */
+    fun accountsCovered(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Set<String> =
+        coveredNames(statePrefs(context, scope))
+
+    /**
+     * Record that this network's history is scanned with [names] from a floor: added to what is
+     * recorded, never replacing it. One commit; returns whether it landed (true with nothing to add).
+     * [scannedFrom]: the account floor that scan reaches, 0 when it is not known ([KEY_ACCOUNTS_COVERED_FLOOR]).
+     */
+    fun coverAccounts(
+        context: Context,
+        names: Set<String>,
+        scope: WalletScope = ActiveWallet.scope(context),
+        scannedFrom: Long = 0L,
+    ): Boolean {
+        if (names.isEmpty()) return true
+        val p = statePrefs(context, scope)
+        val held = coveredNames(p)
+        if (held.containsAll(names)) return true
+        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR) { putCovered(p, names, scannedFrom) }
+    }
+
+    /** [names] covered by a scan from [scannedFrom]. A name kept from an earlier scan keeps the higher floor of the two, or "not known". */
+    private fun SharedPreferences.Editor.putCovered(p: SharedPreferences, names: Set<String>, scannedFrom: Long) {
+        val held = coveredNames(p)
+        val heldFloor = p.getLong(KEY_ACCOUNTS_COVERED_FLOOR, 0L)
+        val floor = when {
+            names.containsAll(held) -> scannedFrom
+            scannedFrom <= 0L || heldFloor <= 0L -> 0L
+            else -> maxOf(scannedFrom, heldFloor)
+        }
+        putStringSet(KEY_ACCOUNTS_COVERED, held + names)
+        if (floor > 0L) putLong(KEY_ACCOUNTS_COVERED_FLOOR, floor) else remove(KEY_ACCOUNTS_COVERED_FLOOR)
+    }
+
+    /** Whether what is recorded as covered was really scanned from [floor] or lower. */
+    private fun scannedFrom(p: SharedPreferences, floor: Long): Boolean =
+        p.getLong(KEY_ACCOUNTS_COVERED_FLOOR, 0L) in 1L..floor
+
+    private fun SharedPreferences.Editor.keepCovered(p: SharedPreferences, names: Set<String>) {
+        when {
+            names.isNotEmpty() -> putStringSet(KEY_ACCOUNTS_COVERED, LinkedHashSet(names))
+            p.contains(KEY_ACCOUNTS_COVERED) -> { remove(KEY_ACCOUNTS_COVERED); remove(KEY_ACCOUNTS_COVERED_FLOOR) }
+        }
+    }
+
+    /**
+     * What this network's account scan record holds now, to be put back when a later write of the same
+     * operation fails. Answers whether the put-back landed; when it did not, the file keeps what was
+     * written, which only ever refuses more.
+     */
+    internal fun holdAccountsRecord(context: Context, scope: WalletScope): () -> Boolean {
+        val p = statePrefs(context, scope)
+        val held = listOf(
+            KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_COVERED_FLOOR, KEY_ACCOUNTS_COVERED,
+        ).map { HeldValue.of(p, it) }
+        // Coverage last: it comes back only once the floor and date it stands on have.
+        return { held.all { it.putBack(p) } }
+    }
+
+    /**
+     * Forget which account trees this network's history was scanned with: for a wallet about to be
+     * opened while its setting cannot be read, whose sync then stores history matched with none
+     * (`WalletManager.restoreFromDisk`, which does not open the wallet unless this answers true).
+     * Nothing is written when nothing is recorded. Returns whether the record is then gone on disk.
+     */
+    fun dropAccountsCovered(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+        val p = statePrefs(context, scope)
+        // "Not in this process's view" is proof it is gone from the file only because every write of the
+        // key here puts memory back when its commit does not land ([commitOrPutBack]).
+        if (!p.contains(KEY_ACCOUNTS_COVERED)) return true
+        return commitOrPutBack(p, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR) { remove(KEY_ACCOUNTS_COVERED).remove(KEY_ACCOUNTS_COVERED_FLOOR) }
+    }
+
+    /** The height the scan for account trees starts from, 0 = none stored. */
+    fun accountsScanFloor(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Long =
+        statePrefs(context, scope).getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)
+
+    /**
+     * Store [height] as where the scan for account trees starts, in its own commit: only ever lowered.
+     * Written by the enable flow BEFORE the setting. Returns whether the stored floor is then at or
+     * below [height]; false, and nothing written, for a height of 0 or below.
+     *
+     * The same commit takes back what no longer holds in `accounts_covered`: all of it unless
+     * that history is recorded as scanned from this floor or lower ([KEY_ACCOUNTS_COVERED_FLOOR]; a floor
+     * that is only stored proves nothing), else the names in [uncover]. The scan is then owed until it has run from the floor stored here.
+     *
+     * [keepOthersWhenLowered]: take back only [uncover], for a floor stored ahead of a setting that may
+     * still not land: until the setting names them, accounts already covered lose nothing. [settlesDate]:
+     * the floor answers a stored date, which goes in the same commit. The genesis floor always does.
+     */
+    fun setAccountsScanFloor(
+        context: Context,
+        height: Long,
+        scope: WalletScope = ActiveWallet.scope(context),
+        uncover: Set<String> = emptySet(),
+        keepOthersWhenLowered: Boolean = false,
+        settlesDate: Boolean = false,
+        settledDate: Long? = null,
+    ): Boolean {
+        if (height <= 0L) return false
+        val p = statePrefs(context, scope)
+        val stored = p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)
+        val floor = lowerFloor(stored, height)
+        val covered = coveredNames(p)
+        val stillCovered = if (keepOthersWhenLowered || scannedFrom(p, floor)) covered - uncover else emptySet()
+        val dropDate = p.contains(KEY_ACCOUNTS_SCAN_DATE) && (settlesDate || floor == AccountScanPolicy.GENESIS_FLOOR)
+        if (floor == stored && stillCovered == covered && !dropDate) return true
+        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_DATE_SETTLED) {
+            putLong(KEY_ACCOUNTS_SCAN_FLOOR, floor)
+            if (dropDate) remove(KEY_ACCOUNTS_SCAN_DATE)
+            if (settledDate != null) putLong(KEY_ACCOUNTS_DATE_SETTLED, minOf(settledDate, p.getLong(KEY_ACCOUNTS_DATE_SETTLED, settledDate)))
+            keepCovered(p, stillCovered)
+        }
+    }
+
+    fun accountsScanDatePending(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean =
+        statePrefs(context, scope).contains(KEY_ACCOUNTS_SCAN_DATE)
+
+    /** The stored date, or null when there is none or it cannot be read as one. */
+    fun accountsScanDate(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Long? =
+        (statePrefs(context, scope).all[KEY_ACCOUNTS_SCAN_DATE] as? Long)?.takeIf { it > 0L }
+
+    /**
+     * Store [dateSecs] as where the scan for account trees starts on a network this process does not run,
+     * and take back [uncover] from what is recorded as covered, in one commit. Only ever an earlier date;
+     * a stored one that cannot be read is left as it is (it may have been earlier). With [keepOthers]
+     * accounts already covered lose nothing, until the setting names the new ones. Without it all
+     * coverage goes, unless that history was scanned from a converted date as early as this one (or from
+     * genesis): then nothing is written.
+     */
+    fun setAccountsScanDate(
+        context: Context,
+        dateSecs: Long,
+        scope: WalletScope,
+        uncover: Set<String>,
+        keepOthers: Boolean = true,
+    ): Boolean {
+        if (dateSecs <= 0L) return false
+        val p = statePrefs(context, scope)
+        val unreadable = p.contains(KEY_ACCOUNTS_SCAN_DATE) && accountsScanDate(context, scope) == null
+        val date = minOf(accountsScanDate(context, scope) ?: dateSecs, dateSecs)
+        val floor = p.getLong(KEY_ACCOUNTS_SCAN_FLOOR, 0L)
+        val proven = floor > 0L && scannedFrom(p, floor) && !p.contains(KEY_ACCOUNTS_SCAN_DATE) &&
+            (scannedFrom(p, AccountScanPolicy.GENESIS_FLOOR) || p.getLong(KEY_ACCOUNTS_DATE_SETTLED, Long.MAX_VALUE) <= dateSecs)
+        if (proven && !keepOthers) return true
+        val stillCovered = if (keepOthers) coveredNames(p) - uncover else emptySet()
+        return commitOrPutBack(p, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_COVERED, KEY_ACCOUNTS_COVERED_FLOOR) {
+            if (!unreadable) putLong(KEY_ACCOUNTS_SCAN_DATE, date)
+            keepCovered(p, stillCovered)
+        }
+    }
+
+    /**
+     * Turn a stored date into this network's account floor, in one checked commit that also removes the
+     * date ([AccountScanPolicy.floorForDate]). Only for the network this process runs: the checkpoint
+     * lookup answers from its table. True when no date is left to convert; false when it cannot be read,
+     * the table does not answer, or the commit did not land. The date then stays, and covers nothing.
+     */
+    fun convertAccountsScanDate(
+        context: Context,
+        scope: WalletScope = ActiveWallet.scope(context),
+        checkpointTimeAtOrBelow: (Long) -> Long = ::nativeCheckpointTimeAtOrBelow,
+    ): Boolean {
+        if (!accountsScanDatePending(context, scope)) return true
+        val date = accountsScanDate(context, scope)
+        val floor = date?.let { runCatching { AccountScanPolicy.floorForDate(it, checkpointTimeAtOrBelow) }.getOrNull() }
+        val converted = floor != null && setAccountsScanFloor(context, floor, scope, settlesDate = true, settledDate = date)
+        log(if (converted) "account trees: the chosen date is height $floor on this network" else "account trees: the chosen date could not be converted; nothing is covered")
+        return converted
     }
 
     /**
      * Stamp the selected network done: the cache from here on is written by this build, so there
      * is nothing to rebuild. [forgetFloor] drops the floor hints too, for a different wallet
      * (create, recover, seed change); a manual rebuild of the same wallet keeps them.
+     * [keepAccountsFloor]: the account scan's floor and date stay, because the record's setting stays.
      */
-    fun markNotNeeded(context: Context, forgetFloor: Boolean = false, scope: WalletScope = ActiveWallet.scope(context)): Boolean {
+    fun markNotNeeded(
+        context: Context,
+        forgetFloor: Boolean = false,
+        scope: WalletScope = ActiveWallet.scope(context),
+        keepAccountsFloor: Boolean = false,
+    ): Boolean {
         val e = statePrefs(context, scope).edit()
             .putBoolean(KEY_DONE, true)
             .putBoolean(KEY_IN_PROGRESS, false)
             .putLong(KEY_DEFERRED_SINCE_MS, 0L)
-        if (forgetFloor) e.remove(KEY_FLOOR_HINT).remove(KEY_FLOOR_TIME).remove(KEY_FLOOR_PENDING).remove(KEY_ROOM_CLEAR_PENDING)
+        if (forgetFloor) {
+            e.remove(KEY_FLOOR_HINT).remove(KEY_FLOOR_TIME).remove(KEY_FLOOR_PENDING).remove(KEY_ROOM_CLEAR_PENDING)
+            // Another wallet's account scan record does not belong to this one either.
+            e.remove(KEY_ACCOUNTS_COVERED).remove(KEY_ACCOUNTS_COVERED_FLOOR)
+            if (!keepAccountsFloor) e.remove(KEY_ACCOUNTS_SCAN_FLOOR).remove(KEY_ACCOUNTS_SCAN_DATE).remove(KEY_ACCOUNTS_DATE_SETTLED)
+        }
         return e.commit()
     }
 
@@ -408,6 +772,27 @@ object HistoryRebuildOnUpgrade {
             .putLong(KEY_FLOOR_TIME, time)
             .putBoolean(KEY_FLOOR_PENDING, true)
             .commit()
+    }
+
+    /**
+     * [lowerFloorTo] for a scan that must REACH [height] (an account floor). False, and nothing written,
+     * when the checkpoint lookup answers nothing: the header anchor is chosen by that time, so without
+     * it the scan may start above the height.
+     */
+    fun lowerFloorReaching(
+        context: Context,
+        height: Long,
+        scope: WalletScope = ActiveWallet.scope(context),
+        checkpointTimeAtOrBelow: (Long) -> Long = ::nativeCheckpointTimeAtOrBelow,
+    ): Boolean {
+        if (height <= 0L) return false
+        val hint = lowerFloor(floorHint(context, scope), height)
+        val time = runCatching { checkpointTimeAtOrBelow(hint) }.getOrDefault(0L)
+        if (time <= 0L) {
+            log("account trees: no checkpoint time at or below height $hint; the scan would not reach it")
+            return false
+        }
+        return lowerFloorTo(context, height, scope) { time }
     }
 
     /** True while a rebuild has started clearing and not finished (the cache may be partial). */

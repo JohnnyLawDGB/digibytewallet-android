@@ -353,4 +353,31 @@ class WipeLeavesNoWalletNamesTest {
         assertTrue("$report", report.verified)
         assertEquals(emptyList<String>(), d.leftWith(d.b.walletId))
     }
+
+    // NATIVE-FOREIGN-FAMILIES: the account-tree setting and its scan record add no store name, so the
+    // files that held them are files the wipe already removes. Nothing on disk spells them afterwards.
+    @Test fun `a verified wipe leaves no file holding an account-tree setting or scan record`() = runTest {
+        val d = Device().apply { populate() }
+        for (scope in listOf(WalletScope.legacy(false), d.b)) {
+            d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).seed("watched_accounts", mutableSetOf("coinomi_bip44", "coinomi_bip49"))
+            d.prefs.prefsFor(WalletStores.prefsName("dgb_history_rebuild", scope)).apply {
+                seed("accounts_covered", mutableSetOf("coinomi_bip44"))
+                seed("accounts_scan_floor", 20_000_000L)
+                seed("accounts_scan_date", 1_500_000_000L)
+            }
+        }
+        fun filesSpelling(): List<String> = d.root.walkTopDown().filter { it.isFile }
+            .filter { f -> f.readText().let { "watched_accounts" in it || "accounts_covered" in it || "accounts_scan_floor" in it || "accounts_scan_date" in it || "coinomi_bip4" in it } }
+            .map { it.relativeTo(d.root).path }.toList()
+        assertEquals("precondition: two records and two scan records are on disk", 4, filesSpelling().size)
+        val runningHub = d.hubStoreOf(d.b).also { it.load() }
+        val pin = PinManager(RecordingPinStore().apply { map["pin_hash"] = "00"; map["pin_salt"] = "00"; map["pin_method"] = "pbkdf2" })
+
+        val report = d.walletManager(IdentitySessionWipe { runningHub.clear(); true }).wipeThenReleasePin(pin)
+
+        assertTrue("$report", report.verified)
+        assertEquals(emptyList<String>(), filesSpelling())
+        assertFalse("dgb_history_rebuild.xml" in d.prefs.files())
+        assertEquals(emptyList<String>(), d.leftWith(d.b.walletId))
+    }
 }

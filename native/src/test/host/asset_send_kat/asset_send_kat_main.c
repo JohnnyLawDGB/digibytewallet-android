@@ -64,7 +64,7 @@
 extern BRWallet *g_wallet;
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved);
 jboolean JNICALL NativeBridge_recoverWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
-                                                     jlong creationTimestamp, jbyteArray passphrase);
+                                                     jlong creationTimestamp, jbyteArray passphrase, jint accounts);
 jstring JNICALL NativeBridge_buildAndSignAssetTransferTx(JNIEnv *env, jobject thiz, jobjectArray inputTxidsHex,
                                                          jintArray inputVouts, jlongArray inputAmounts,
                                                          jobjectArray inputScriptPubKeysHex, jobjectArray outputAddresses,
@@ -1748,7 +1748,7 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (JNI_OnLoad(&g_vmValue, NULL) != JNI_VERSION_1_6) { printf("FATAL: the bridge did not boot\n"); return 2; }
     HostArray *phrase = hostArray(kMnemonic, 1, (jsize)strlen(kMnemonic));
-    if (NativeBridge_recoverWalletFromBytes(env, NULL, phrase, 1700000000, NULL) != JNI_TRUE || ! g_wallet) {
+    if (NativeBridge_recoverWalletFromBytes(env, NULL, phrase, 1700000000, NULL, 0) != JNI_TRUE || ! g_wallet) {
         printf("FATAL: the bridge did not recover the wallet\n");
         return 2;
     }

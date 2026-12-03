@@ -11,6 +11,20 @@ Amended 2026-11-17 with the owner's OK, after review of #266 and #267:
 - The URI rule is frozen as written for both roots, and Coinomi parity for unmeasured spellings is
   not claimed.
 - Also recorded: the DigiScope server check (works as is) and the core API decided for step 1.
+**Built so far, 2026-12-02** (order and dependencies: `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`):
+- Step 1, core: merged and shipped in 4.1.5.
+- Before step 2, Q4 A on Android: merged (android #268), shipped in 4.1.5.
+- Step 2, app: **not started**, except task A0 (android #305, 2026-11-22, test only): the independent
+  model and the bridge's 4.1.5 answers frozen as a golden file. The bridge still derives per-site keys
+  itself with `"DigiByte seed"`.
+- Step 3, UI: **not started.**
+- Step 4, watching the accounts in `watchedAccounts`: **moved into 4.1.6 as NATIVE-FOREIGN-FAMILIES**,
+  ahead of multi-wallet step 2. Its state is the banner of
+  `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`. Nothing a user can do turns it on yet.
+- Next: pieces A1, A2, A3, U3, U1, U2, T1 of `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
+- **One row of the table below is amended (owner, 2026-12-01, Q2 of the NATIVE-FOREIGN-FAMILIES
+  design):** the answer "another wallet" also sets `watchedAccounts` to the two accounts, as "Coinomi" does.
+
 Follows: `docs/superpowers/specs/2026-11-16-multi-wallet-design.md` (Non-goals: "Coinomi-compatible
 Digi-ID ... has its own design next"). Builds on `docs/specs/digiid-key-isolation.md`.
 
@@ -97,11 +111,11 @@ spend path (review finding P1 on #266). Nothing else in the app reads the word C
 | Restored, "HoldFast or the DigiByte app" | `DIGIBYTE` | `SHARED` | empty |
 | Restored, "not sure" | `DIGIBYTE` | `SHARED` | empty |
 | Restored, "Coinomi" | `STANDARD` | `SITE` | Coinomi's two |
-| Restored, "another wallet" | `STANDARD` | `SHARED` | empty |
+| Restored, "another wallet" | `STANDARD` | `SHARED` | Coinomi's two *(amended 2026-12-01; was empty)* |
 
 **`watchedAccounts` only grows (add-only).** Two actions add Coinomi's two accounts, and neither
 removes anything:
-- the restore answer "Coinomi";
+- the restore answer "Coinomi" or "another wallet" *(amended 2026-12-01)*;
 - **Settings → "Also watch Coinomi's accounts"** for the active wallet. This is for a wallet that
   restored a Coinomi phrase before this ships, or answered otherwise at restore. Turning on
   Coinomi-compatible sign-in offers it too.
@@ -304,8 +318,8 @@ rebuilds the watch set per wallet anyway, not before.
    no server change.)
 3. UI: the restore question, the Settings toggle and the approval screen's address row, all
    languages.
-4. With multi-wallet step 2: watching the accounts in `watchedAccounts`, and the "Also watch Coinomi's
-   accounts" Settings action.
+4. In 4.1.6, as NATIVE-FOREIGN-FAMILIES *(changed 2026-12-01; was "with multi-wallet step 2")*:
+   watching the accounts in `watchedAccounts`, and the Settings action.
 
 Before step 2: Q4 A on Android (its own PR), and the core's identity choice (list membership plus the
 full choice, its own small core PR, after step 1).

@@ -1,15 +1,63 @@
 # NATIVE-FOREIGN-FAMILIES: build plan for 4.1.6
 
-> **Status 2026-12-01: PLAN, not started.** No production code was written. Read at
-> `origin/develop` `b72c93d1b`, core pin `c8befcb`. Design:
+> **Status 2026-12-02: P0, P1 and P2 MERGED; P3 not merged; P4 and P5 not started.**
+> Written on 2026-12-01 at `origin/develop` `b72c93d1b`, core pin `c8befcb`. Design:
 > `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`. Its section numbers
-> are cited as "D 3.2".
+> are cited as "D 3.2". Where this work sits in the release, and what it shares files with:
+> `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
+>
+> | PR | State on 2026-12-02 |
+> |---|---|
+> | P0 | merged: android #323 (2026-12-01) |
+> | P1 | merged: core #107, `98040bc7c` (2026-12-01) |
+> | P1 follow-up, not in this plan | merged: core #108, `98551148b` (2026-12-02), the look-ahead cushion: account chains derive 150 receive and 130 change at open; register time keeps 50 and 30 |
+> | P2 | merged: android #324 (2026-12-02), pin `98040bc7c` |
+> | Pin of core #108 (the roadmap's F-PIN) | not merged. The KAT edits are on branch `feat/account-lookahead-kats`; the submodule pointer there is still `98040bc7c` on 2026-12-02; no pull request. Core CI's push run on `develop` at `98551148b` failed in `account_trees_kat`, so the pin needs the rule-7 dispatch run with `android_ref` set to that branch (`docs/development-process.md`) |
+> | P3 (the roadmap's P3a = task P3-1, and P3b = tasks P3-2 and P3-3; the split is "Landing P3" below) | being built; no pull request and no branch on the remote on 2026-12-02 |
+> | P4 | not started |
+> | P5 | not started |
+>
+> Nothing a user can do turns the account trees on until P3 and P4 are merged. 4.1.6 is held
+> until P0 to P5 are merged (owner, 2026-12-01).
+>
+> **As built (#324), different from task P2-1:** `cf_gap_rescan_kat`, `watched_addr_kat` and
+> `unconfirmed_spend_sig_kat` were extended. The cases meant for the other five suites are in
+> the new `account_trees_kat`. That suite has no line in `.github/kat-shards/timings.txt` yet.
 >
 > **Owner, 2026-12-01: "go with your defaults".** Design questions Q1 to Q6 are answered with
 > the default each states: add-only (Q1); "Coinomi" and "Another wallet" both turn the families
 > on when the Coinomi restore question is built (Q2); no spend-first rule (Q3); DigiAsset change
 > stays on its source address (Q4); windows of 50 receive and 30 change (Q5); the empty-wallet
 > card's first button becomes "Look in this wallet" (Q6).
+
+> **P3, 2026-12-02: built, on `feat/account-trees-bridge`, as ONE pull request** (the lead's brief;
+> "Landing P3" below says two). It waits for Mark like every gated PR. What the code decided where
+> this plan left it open, and where it differs:
+>
+> - **The one entry before the PIN prompt** is `SpendAuth.authorizeSpend` (app): DGB, DigiDollar and
+>   DigiAsset sends, the sweep and the recovery move pass it; Digi-ID, Hub sign-in, node pairing and
+>   wallet management keep `SpendAuth.authorize` and are not refused. The three sends build their
+>   transaction at Review, before that entry, so the same question is also asked in
+>   `SpendPreflight.completed` (core), ahead of the pre-spend pass: nothing is built for an owed
+>   wallet. The sweep and the recovery move build nothing before the prompt.
+> - **The refusal's text** is the existing `send_wait_for_sync` (design 8.2, "the existing wait
+>   wording"). `send_wait_accounts_scan` arrives with P4-7's 13 languages; P3 adds no string.
+> - **A scan covers the accounts only when its floor reaches theirs** (`AccountScanPolicy.rescanCover`):
+>   a manual rebuild or a one-time rebuild of an owed wallet first carries `accounts_scan_floor` into
+>   its floor, and writes `accounts_covered` only then.
+> - **After review:** `addWatchedAccounts(accounts, height, dateSecs)` stores the floor before the
+>   setting (height 0 is genesis, stored as 1) and gives the legacy wallet's other network the date
+>   (`accounts_scan_date`), which that network's next start turns into its own height; a null date
+>   ("I don't remember") is genesis. Until it is converted and scanned, that network refuses sends.
+>   A rebuild with no stored floor scans from genesis. A first sync covers only the trees the loaded
+>   wallet was opened with, and only when its scan really begins at or below their floor. A send also
+>   needs every watched account covered and loaded. `rebuildForAccounts` answers `STARTED`,
+>   `NOT_STARTED` or `SENDS_PENDING`. P4-2 handles all three, passes the date with the height, and
+>   after `SENDS_PENDING` tells the user to restart the app: the retry runs only at a start.
+> - **Bridge KAT:** `saved_tx_array_kat` gained `accounts_argument` and the seam
+>   `BRIDGE_ACCOUNTS_ARG_UNFIXED`. Not named by P3-1; added so the argument has a red arm.
+> - **Not in P3:** the comment at `kt-core:recovery/DerivationProfile.kt:36-39` (P4-6 decides it);
+>   TX-QUEUE app PR 4 has not merged, so the line for its description is still owed there.
 
 **Row invariant.** A restored wallet that says its phrase came from another wallet app counts,
 spends and watches the coins on `m/44'/20'/0'` and `m/49'/20'/0'` as its own, with nothing sent
@@ -464,7 +512,8 @@ on the Note 8 mule, within the budget; the Ultra gets a release-signed build onl
 
 - **`core:BRWallet.c`.** P1 goes in before TX-QUEUE PR 3 (D 12). If PR 3 is already open when
   P1 is ready, PR 3 rebases; its `cancel_send_kat` gains a P2PKH and a P2SH-P2WPKH input case
-  in that rebase.
+  in that rebase. (State 2026-12-02: P1 went in first as core #107. Cancel merged after it as
+  core #109 on 2026-12-02.)
 - **Registry.** P3-1, Coinomi A2 and A3, and TX-QUEUE app PR 4 each change the JNI table. One
   at a time, each regenerated after the one before it merges.
 - **`WalletManager.kt` and the seed record.** P3-2 and Coinomi A1 edit `storeSeedRecord`. The
@@ -477,13 +526,12 @@ on the Note 8 mule, within the budget; the Ultra gets a release-signed build onl
 
 ## 4. Release gate for 4.1.6
 
-All of: P0 to P5 merged; the whole KAT sweep in one go; pre-publish `Overall: PASS` with J;
+All of: P0 to P5 merged; the pin of core #108 merged; the whole KAT sweep in one go; pre-publish `Overall: PASS` with J;
 the funded upgrade test of D 11.4; runs N1 to N9 recorded; the reconcile check of P4-6
 recorded; `scripts/check-submodule-pin.sh` green on the release pin.
 
 ## 5. Not decided here
 
-- The owner's answers to Q1 to Q6 (design section 15).
-- Whether 4.1.6 ships TX-QUEUE's Cancel in the same release. This plan only fixes the order of
-  the two core PRs.
+- (Decided since: the owner answered Q1 to Q6 on 2026-12-01, see the top of this file. And
+  TX-QUEUE, Cancel included, is in the 4.1.6 scope: owner, 2026-12-02.)
 - iOS adoption. Not planned here; the hand-off note is the whole of this plan's iOS work.

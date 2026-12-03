@@ -69,7 +69,7 @@ fun RecoverFundsScreen(
     // on screen untouched and the button can be pressed again.
     fun gated(action: () -> Unit) {
         scope.launch {
-            if (spendAuth.authorize(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) action()
+            if (spendAuth.authorizeSpend(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) action()
         }
     }
 

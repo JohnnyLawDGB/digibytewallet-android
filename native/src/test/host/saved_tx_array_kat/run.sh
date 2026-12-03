@@ -18,6 +18,11 @@
 # PRESENCE of a macro selects a comparison arm (the shipped arm is built with no -D at all):
 #   -DSAVED_TX_ARRAY_UNFIXED         rule 1 off: the array keeps naming the records after the build.
 #   -DSAVED_TX_PENDING_LOAD_UNFIXED  rule 2 off: creating and recovering keep a pending load.
+#   -DBRIDGE_ACCOUNTS_ARG_UNFIXED    the restore entries drop their `accounts` argument (NATIVE-FOREIGN-
+#                                    FAMILIES): accounts_argument is red in this arm only, on the checks
+#                                    that a record naming account trees opens them. Its other checks hold
+#                                    in every arm: accounts 0 is BRWalletOpenWithKeys' wallet, and an
+#                                    unknown bit refuses the open.
 # Each red scenario must be red in ITS comparison arm, and pass in the other comparison arm and the shipped
 # one -- so each red is that rule's and the two seams are independent:
 #   RED-THEN-GREEN (AddressSanitizer)  rule 1: reload_after_build, recover_after_build -- stopped by an
@@ -53,6 +58,24 @@ PENDING_SEAMS="$(grep -c "#ifndef SAVED_TX_PENDING_LOAD_UNFIXED" "$BRIDGE_DIR/jn
 [ "$PENDING_SEAMS" -eq 2 ] ||
     gate_fail "SAVED_TX_PENDING_LOAD_UNFIXED guards $PENDING_SEAMS sites in jni_wallet.c; expected 2 (create, recover)."
 
+ACCOUNT_SEAMS="$(grep -c "#ifdef BRIDGE_ACCOUNTS_ARG_UNFIXED" "$BRIDGE_DIR/jni_wallet.c")"
+[ "$ACCOUNT_SEAMS" -eq 1 ] ||
+    gate_fail "BRIDGE_ACCOUNTS_ARG_UNFIXED guards $ACCOUNT_SEAMS sites in jni_wallet.c; expected 1 (restore)."
+# accounts == 0 takes the open every wallet had before account trees existed: the same two
+# BRWalletOpenWithKeys calls, never BRWalletOpenWithAccounts with 0. And a created wallet cannot carry the bits.
+# The branch: from the line that ends the accounts != 0 block (`    } else   /* accounts == 0 ...`) to
+# the unlock that follows the open.
+ZERO_BRANCH="$(awk '/^    \} else   \/\* accounts == 0/ { on = 1; next } on && /pthread_rwlock_unlock/ { exit } on { print }' "$BRIDGE_DIR/jni_wallet.c")"
+[ "$(grep -c "BRWalletOpenWithKeys(" <<<"$ZERO_BRANCH")" -eq 2 ] && ! grep -q "BRWalletOpenWithAccounts\|accounts" <<<"$ZERO_BRANCH" ||
+    gate_fail "restoreWalletFromBytes' accounts == 0 branch is not the two BRWalletOpenWithKeys calls alone."
+grep -q "^    if (accounts != 0) {$" "$BRIDGE_DIR/jni_wallet.c" ||
+    gate_fail "restoreWalletFromBytes no longer opens the account trees only under accounts != 0. Re-anchor the gate."
+[ "$(grep -c "= BRWalletOpenWithAccounts(" "$BRIDGE_DIR/jni_wallet.c")" -eq 1 ] ||
+    gate_fail "BRWalletOpenWithAccounts is called from more or fewer than one place in jni_wallet.c."
+CREATE_C="$(awk '/^NativeBridge_createWalletFromBytes\(/ { on = 1 } on { print } on && /^}/ { exit }' "$BRIDGE_DIR/jni_wallet.c")"
+[ -n "$CREATE_C" ] && ! grep -qE "accounts|BRWalletOpenWithAccounts|BRWalletSetAccountKeys|BRWalletAccountKeysFromSeed" <<<"$CREATE_C" ||
+    gate_fail "createWalletFromBytes names account trees: a created wallet must have no way to carry them."
+
 # Source gates, Kotlin side: the loaded records are WalletManager.restoreFromDisk's alone. In the app's
 # sources, loadSerializedTransactions and restoreWalletFromBytes are each called exactly once, from
 # restoreFromDisk, the load first; restoreFromDisk neither creates nor recovers a wallet. (Comments do not
@@ -81,7 +104,7 @@ seam_default() {
 # <seam> <native call> <ERE the whole default must match>
 for spec in \
     'loadTxNative|loadSerializedTransactions|\{ *NativeBridge\.loadSerializedTransactions\( *it *\) *\}' \
-    'restoreNative|restoreWalletFromBytes|\{ *([a-z]+) *, *([a-z]+) *, *([a-z]+) *-> *NativeBridge\.restoreWalletFromBytes\( *\1 *, *\2 *, *\3 *\) *\}'; do
+    'restoreNative|restoreWalletFromBytes|\{ *([a-z]+) *, *([a-z]+) *, *([a-z]+) *, *([a-z]+) *-> *NativeBridge\.restoreWalletFromBytes\( *\1 *, *\2 *, *\3 *, *\4 *\) *\}'; do
     seam="${spec%%|*}"; rest="${spec#*|}"; call="${rest%%|*}"; re="${rest#*|}"
     def="$(seam_default "$seam")"
     [ -n "$def" ] || gate_fail "the seam $seam was not found in WalletManager.kt's constructor (private val $seam:). Re-anchor the gate."
@@ -161,6 +184,8 @@ for bits in 64 32; do
         gate_fail "the ${bits}-bit array arm did not build (gcc-multilib for 32-bit?)"
     KAT_BITS=$bits build "$BUILD_DIR/pending$sfx" -DSAVED_TX_PENDING_LOAD_UNFIXED ||
         gate_fail "the ${bits}-bit pending arm did not build"
+    KAT_BITS=$bits build "$BUILD_DIR/accounts$sfx" -DBRIDGE_ACCOUNTS_ARG_UNFIXED ||
+        gate_fail "the ${bits}-bit accounts arm did not build"
     KAT_BITS=$bits build "$BUILD_DIR/shipped$sfx" || gate_fail "the ${bits}-bit shipped arm did not build"
 done
 
@@ -246,6 +271,7 @@ must_fail_checks() {
 RED_ASAN_ARRAY="reload_after_build recover_after_build"
 RED_ASSERT_ARRAY="unadopted_released"
 RED_ASSERT_PENDING="foreign_load_recover foreign_load_create"
+RED_ASSERT_ACCOUNTS="accounts_argument"
 GUARD="load_twice_before_build"
 
 for bits in 64 32; do
@@ -271,10 +297,20 @@ for bits in 64 32; do
         must_pass "$BUILD_DIR/shipped$sfx" "shipped$sfx" "$scenario" "$ASAN_OFF"
         echo "   array$sfx and shipped$sfx: ALL PASS"
     done
-    for scenario in $GUARD; do
-        echo; echo "---- [GUARD, every arm, ${bits}-bit] scenario=$scenario : every arm must pass ----"
+    for scenario in $RED_ASSERT_ACCOUNTS; do
+        echo; echo "---- [RED-THEN-GREEN, assertion, accounts argument, ${bits}-bit] scenario=$scenario : accounts arm must fail the invariant's checks; array, pending and shipped must pass ----"
+        must_fail_checks "$BUILD_DIR/accounts$sfx" "accounts$sfx" "$scenario"
         for arm in array pending shipped; do must_pass "$BUILD_DIR/$arm$sfx" "$arm$sfx" "$scenario" "$ASAN_OFF"; done
         echo "   array$sfx, pending$sfx and shipped$sfx: ALL PASS"
+    done
+    for scenario in $RED_ASAN_ARRAY $RED_ASSERT_ARRAY $RED_ASSERT_PENDING; do
+        must_pass "$BUILD_DIR/accounts$sfx" "accounts$sfx" "$scenario" "$ASAN_OFF"
+    done
+    echo "   accounts$sfx: the rule 1 and rule 2 scenarios ALL PASS (the seam is independent of them)"
+    for scenario in $GUARD; do
+        echo; echo "---- [GUARD, every arm, ${bits}-bit] scenario=$scenario : every arm must pass ----"
+        for arm in array pending accounts shipped; do must_pass "$BUILD_DIR/$arm$sfx" "$arm$sfx" "$scenario" "$ASAN_OFF"; done
+        echo "   array$sfx, pending$sfx, accounts$sfx and shipped$sfx: ALL PASS"
     done
 done
 
@@ -282,11 +318,11 @@ done
 # ends up owned by a wallet or released, and nothing is left behind when the wallet is released.
 echo
 echo "---- [LEAK CHECK] every scenario on the shipped arm under detect_leaks=1 must be clean ----"
-for scenario in $RED_ASAN_ARRAY $RED_ASSERT_ARRAY $RED_ASSERT_PENDING $GUARD; do
+for scenario in $RED_ASAN_ARRAY $RED_ASSERT_ARRAY $RED_ASSERT_PENDING $RED_ASSERT_ACCOUNTS $GUARD; do
     must_pass "$BUILD_DIR/shipped" "shipped" "$scenario" "$ASAN_LEAK"
     echo "   leak-clean: $scenario"
 done
 
 echo
-echo "saved_tx_array_kat: RED-BEFORE-GREEN OK (rule 1: 2 AddressSanitizer + 1 assertion scenarios; rule 2: 2 assertion scenarios; each red only in its own arm; 1 guard in every arm; 64- and 32-bit), leak check OK (6 scenarios), source gates OK"
+echo "saved_tx_array_kat: RED-BEFORE-GREEN OK (rule 1: 2 AddressSanitizer + 1 assertion scenarios; rule 2: 2 assertion scenarios; the accounts argument: 1 assertion scenario; each red only in its own arm; 1 guard in every arm; 64- and 32-bit), leak check OK (7 scenarios), source gates OK"
 exit 0
