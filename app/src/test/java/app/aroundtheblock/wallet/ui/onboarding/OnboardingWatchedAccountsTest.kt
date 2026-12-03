@@ -1,0 +1,156 @@
+package app.aroundtheblock.wallet.ui.onboarding
+
+import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
+import app.aroundtheblock.wallet.core.security.PinManager
+import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
+import app.aroundtheblock.wallet.core.wallets.ActiveWallet
+import app.aroundtheblock.wallet.core.wallets.AddResult
+import app.aroundtheblock.wallet.core.wallets.EntryState
+import app.aroundtheblock.wallet.core.wallets.WalletEntry
+import app.aroundtheblock.wallet.core.wallets.WalletOrigin
+import app.aroundtheblock.wallet.core.wallets.WalletProvisioner
+import app.aroundtheblock.wallet.core.wallets.WalletScope
+import app.aroundtheblock.wallet.core.wallets.WatchedAccount
+import app.aroundtheblock.wallet.ui.KotlinSourceGate
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/** "This phrase came from another wallet app": what each restore hands to the record, and that no answer goes stale. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class OnboardingWatchedAccountsTest {
+
+    private val walletManager = mockk<WalletManager>(relaxed = true)
+    private val pinManager = mockk<PinManager>(relaxed = true)
+    private val scanService = mockk<RecoveryScanService>(relaxed = true)
+    private val provisioner = mockk<WalletProvisioner>(relaxed = true)
+    private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+    private val other = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+    private val both = WatchedAccount.entries.toSet()
+    private val entry = WalletEntry("0123456789abcdef", null, 2, false, 1L, WalletOrigin.RESTORED, 1, EntryState.PENDING)
+
+    @Before fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        mockkObject(ActiveWallet)
+        every { ActiveWallet.scope(any()) } returns WalletScope.legacy(false)
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
+        every { provisioner.prepareSeedKey(any(), any()) } returns (entry to SeedKeyReadiness.READY)
+        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+    }
+
+    @After fun tearDown() {
+        unmockkObject(ActiveWallet)
+        Dispatchers.resetMain()
+    }
+
+    private fun vm(mode: OnboardingMode = OnboardingMode.FIRST_RUN) =
+        onboardingViewModel(walletManager, pinManager, scanService, mode = mode, provisioner = provisioner)
+            .apply { setRecoveryMnemonic(phrase) }
+
+    private fun <T> settle(start: ((T) -> Unit) -> Unit): T {
+        val out = AtomicReference<T>()
+        val done = CountDownLatch(1)
+        start { out.set(it); done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        return out.get()
+    }
+
+    @Test fun `a first run hands over the tick and the quarter's date, off by default`() {
+        val quarter = recoveryQuarterOptions(recoveryDateOptions.single { it.year == 2021 }, Long.MAX_VALUE)[1].timestamp
+        for ((tick, set) in listOf(true to both, false to emptySet())) {
+            val vm = vm().apply { setRecoveryAnswer(quarter, tick) }
+            assertTrue(settle { vm.recoverWallet(it) })
+            verify(exactly = 1) { walletManager.recoverWallet(phrase, quarter, null, set) }
+        }
+        val untouched = vm().apply { setRecoveryTimestamp(7L) }
+        assertTrue(settle { untouched.recoverWallet(it) })
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, 7L, null, emptySet()) }
+    }
+
+    @Test fun `an added wallet's record gets the tick`() {
+        for ((tick, set) in listOf(true to both, false to emptySet())) {
+            val vm = vm(OnboardingMode.ADD).apply { setRecoveryAnswer(9L, tick) }
+            settle<AddResult> { vm.commitAdd(null, it) }
+            verify(exactly = 1) { provisioner.add(any(), phrase, null, 9L, set) }
+        }
+    }
+
+    @Test fun `a new phrase drops the answer, in both modes`() {
+        val first = vm().apply { setRecoveryAnswer(9L, true); setRecoveryMnemonic(other) }
+        settle<Boolean> { first.recoverWallet(it) }
+        verify(exactly = 1) { walletManager.recoverWallet(other, 9L, null, emptySet()) }
+        val add = vm(OnboardingMode.ADD).apply { setRecoveryAnswer(9L, true); setRecoveryMnemonic(other) }
+        settle<AddResult> { add.commitAdd(null, it) }
+        verify(exactly = 1) { provisioner.add(any(), other, null, 9L, emptySet()) }
+    }
+
+    @Test fun `pressing Start again replaces the answer, with another year or without the tick`() {
+        val vm = vm().apply { setRecoveryAnswer(9L, true); setRecoveryAnswer(11L, false) }
+        settle<Boolean> { vm.recoverWallet(it) }
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, 11L, null, emptySet()) }
+    }
+
+    @Test fun `a created wallet never gets it, whatever was answered`() {
+        val vm = vm(OnboardingMode.ADD).apply { setRecoveryAnswer(9L, true) }
+        // The flow turned back to a create: its origin says so.
+        OnboardingViewModel::class.java.getDeclaredField("_origin").apply { isAccessible = true }.set(vm, WalletOrigin.CREATED)
+        settle<AddResult> { vm.commitAdd(null, it) }
+        verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), emptySet()) }
+
+        val code = gate("ui/onboarding/OnboardingViewModel.kt").code
+        assertTrue(Regex("""_origin = WalletOrigin\.CREATED\s+_watchedAccounts = emptySet\(\)""").containsMatchIn(code))
+        assertTrue(code.contains("walletManager.createWallet(phrase, pass)"))
+    }
+
+    @Test fun `a failed restore with the tick says what to do, and the answer goes with the phrase`() {
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns false
+        val vm = vm().apply { setRecoveryAnswer(9L, true) }
+        assertFalse(settle { vm.recoverWallet(it) })
+        assertTrue((vm.uiState.value as OnboardingUiState.Error).otherAppRestore)
+        settle<Boolean> { vm.recoverWallet(it) }
+        verify(exactly = 1) { walletManager.recoverWallet(any(), any(), any(), both) }
+
+        val plain = vm().apply { setRecoveryAnswer(9L, false) }
+        assertFalse(settle { plain.recoverWallet(it) })
+        assertFalse((plain.uiState.value as OnboardingUiState.Error).otherAppRestore)
+    }
+
+    private fun gate(rel: String) = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet", rel).readText())
+
+    /** A gate: the screen is Compose and does not run on the JVM. */
+    @Test fun `the screen's tick is off at first, dies with the date choice, and is handed over as shown`() {
+        val screen = gate("ui/onboarding/RecoveryDateScreen.kt")
+        assertTrue(screen.code.contains("var choice by remember { mutableStateOf(RecoveryDateChoice()) }"))
+        assertTrue(screen.code.contains("var fromOtherApp by remember { mutableStateOf(false) }"))
+        assertFalse("a tick that outlives the date shown beside it", screen.code.contains("rememberSaveable"))
+        val press = screen.calls("viewModel.setRecoveryAnswer").single()
+        assertEquals("fromOtherApp", press.arguments.last())
+        assertTrue(press.arguments.first().startsWith("selectedOption?.timestamp"))
+        assertTrue(screen.calls("viewModel.setRecoveryTimestamp").isEmpty())
+        assertTrue(screen.code.contains("OtherAppChoice(checked = fromOtherApp, onChange = { fromOtherApp = it })"))
+        assertTrue(screen.code.contains("if (!success) fromOtherApp = false"))
+        assertTrue(screen.code.contains("if (it.otherAppRestore) stringResource(R.string.restore_other_app_failed)"))
+        // No created-wallet screen offers it.
+        for (rel in listOf("OnboardingScreen", "SeedDisplayScreen", "SeedVerifyScreen", "PinSetupScreen", "PassphraseScreen")) {
+            assertFalse(rel, gate("ui/onboarding/$rel.kt").code.contains("restore_other_app"))
+        }
+    }
+}

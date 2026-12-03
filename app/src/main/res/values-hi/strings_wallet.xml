@@ -903,4 +903,28 @@
         <item quantity="one">नोड से %1$d पते के UTXO पूछे जा रहे हैं…</item>
         <item quantity="other">नोड से %1$d पतों के UTXO पूछे जा रहे हैं…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">यह वाक्यांश किसी दूसरे वॉलेट ऐप का है</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus और अन्य ऐप सिक्के पुराने प्रकार के पतों पर रखते हैं। इसे चालू करें तो यह वॉलेट उन्हें भी गिनेगा और खर्च करेगा। खोज इसी फ़ोन पर चलती है और सर्वर को कुछ नहीं भेजती। इसे बाद में बंद नहीं किया जा सकता। दूसरे ऐप में इस वाक्यांश का उपयोग बंद करें।</string>
+    <string name="restore_other_app_failed">वॉलेट पुनर्स्थापित नहीं हुआ। वापस जाएँ, अपना वाक्यांश फिर से दर्ज करें और एक बार फिर कोशिश करें। आपके सिक्के सुरक्षित हैं।</string>
+    <string name="set_watch_accounts">दूसरे वॉलेट ऐप के सिक्के भी खोजें</string>
+    <string name="set_watch_accounts_sub">ऐसे वाक्यांश के लिए जो पहले Coinomi, Ledger, Trezor या Securus में इस्तेमाल हुआ</string>
+    <string name="set_watch_accounts_on">दूसरे वॉलेट ऐप के सिक्के गिने जा रहे हैं</string>
+    <string name="set_watch_accounts_on_sub">पुराने पतों पर अभी %1$s हैं। खर्च करने पर वहाँ के सिक्के इस वॉलेट के अपने पतों पर आ जाते हैं।</string>
+    <string name="set_watch_accounts_owed">इस नेटवर्क पर पुराने सिक्कों की खोज अभी नहीं चली है। उसके चलने तक आप भेज नहीं सकते। चलाने के लिए टैप करें।</string>
+    <string name="set_watch_accounts_unreadable">यह सेटिंग पढ़ी नहीं जा सकी, इसलिए आप भेज नहीं सकते। आपके सिक्के सुरक्षित हैं। ऐप पुनः प्रारंभ करें, या अपने वाक्यांश से पुनर्स्थापित करें।</string>
+    <string name="set_watch_accounts_restart">भेजने से पहले ऐप को पुनः प्रारंभ करना ज़रूरी है। इसके लिए सेटिंग्स, पुनर्प्राप्ति में इस पंक्ति पर टैप करें।</string>
+    <string name="watch_accounts_running">दूसरे वॉलेट ऐप के सिक्के खोजे जा रहे हैं</string>
+    <string name="set_watch_accounts_running_sub">खोज चल रही है। पूरी होने पर आप भेज सकेंगे।</string>
+    <string name="watch_accounts_title">पुराने सिक्के खोजें</string>
+    <string name="watch_accounts_when">यह वाक्यांश पहली बार कब इस्तेमाल हुआ था?</string>
+    <string name="watch_accounts_cost">वॉलेट तब से अब तक का हर ब्लॉक इसी फ़ोन पर जाँचता है। इसमें घंटों लग सकते हैं। पूरा होने तक आप भेज नहीं सकते। खोज सर्वर को कुछ नहीं भेजती।</string>
+    <string name="watch_accounts_cannot_undo">इसे बाद में बंद नहीं किया जा सकता।</string>
+    <string name="watch_accounts_start">शुरू करें</string>
+    <string name="watch_accounts_not_started">खोज शुरू नहीं हुई। कुछ भी नहीं बदला। फिर से कोशिश करें।</string>
+    <string name="watch_accounts_on_scan_pending">इस वॉलेट के लिए पुराने प्रकार के पते अब चालू हैं, लेकिन खोज अभी नहीं चली है। उसके चलने तक आप भेज नहीं सकते। ऐप अगली बार शुरू होने पर फिर कोशिश करेगा, या फिर से खोजें पर टैप करें।</string>
+    <string name="watch_accounts_sends_pending">इस वॉलेट के लिए पुराने प्रकार के पते अब चालू हैं, लेकिन आपका भेजा एक भुगतान अभी पूरा नहीं हुआ है। उसके पूरा होने की प्रतीक्षा करें, फिर ऐप पुनः प्रारंभ करें। खोज अपने आप शुरू होगी। उसके चलने तक आप भेज नहीं सकते।</string>
+    <string name="watch_accounts_scan_again">फिर से खोजें</string>
+    <string name="send_wait_accounts_scan">आप अभी भेज नहीं सकते। दूसरे वॉलेट ऐप के सिक्कों की खोज नहीं चली है। उसे चलाने के लिए सेटिंग्स, पुनर्प्राप्ति खोलें।</string>
 </resources>

@@ -86,6 +86,8 @@ class AccountScanSpendEntryTest {
     private val identityScreens = listOf(
         "ui/digiid/DigiIdConfirmScreen.kt", "ui/hub/ProfileView.kt", "ui/hub/ChatView.kt",
         "ui/settings/NodePairConfirmScreen.kt", "ui/wallets/ManageWalletsScreen.kt",
+        // Turns account trees on and starts their search: nothing is spent, and it must run while sends are refused.
+        "ui/settings/WatchAccountsScreen.kt",
     )
     private val plainPrompt = Regex("""\.\s*authorize\s*\(""")
     private val spendPrompt = Regex("""\.\s*authorizeSpend\s*\(""")

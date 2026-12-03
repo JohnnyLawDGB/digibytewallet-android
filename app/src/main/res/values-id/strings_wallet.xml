@@ -892,4 +892,28 @@
     <plurals name="reconcile_stage_querying">
         <item quantity="other">Menanyai node tentang UTXO pada %1$d alamat…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">Frasa ini berasal dari aplikasi dompet lain</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus, dan lainnya menyimpan koin di jenis alamat lama. Aktifkan ini dan dompet ini juga menghitung serta membelanjakannya. Pencarian berjalan di ponsel ini dan tidak mengirim apa pun ke server. Ini tidak dapat dimatikan nanti. Berhentilah memakai frasa ini di aplikasi lain itu.</string>
+    <string name="restore_other_app_failed">Dompet tidak dipulihkan. Kembali, masukkan lagi frasa Anda, dan coba sekali lagi. Koin Anda aman.</string>
+    <string name="set_watch_accounts">Cari juga koin dari aplikasi dompet lain</string>
+    <string name="set_watch_accounts_sub">Untuk frasa yang pertama kali dipakai di Coinomi, Ledger, Trezor, atau Securus</string>
+    <string name="set_watch_accounts_on">Menghitung koin dari aplikasi dompet lain</string>
+    <string name="set_watch_accounts_on_sub">Masih ada %1$s di alamat lama. Koin di sana pindah ke alamat dompet ini sendiri saat Anda berbelanja.</string>
+    <string name="set_watch_accounts_owed">Pencarian koin lama belum berjalan di jaringan ini. Anda belum dapat mengirim sampai selesai. Ketuk untuk menjalankannya.</string>
+    <string name="set_watch_accounts_unreadable">Pengaturan ini tidak dapat dibaca, jadi Anda tidak dapat mengirim. Koin Anda aman. Mulai ulang aplikasi, atau pulihkan dari frasa Anda.</string>
+    <string name="set_watch_accounts_restart">Aplikasi harus dimulai ulang sebelum Anda dapat mengirim. Ketuk baris ini di Pengaturan, Pemulihan, untuk memulai ulang.</string>
+    <string name="watch_accounts_running">Mencari koin dari aplikasi dompet lain</string>
+    <string name="set_watch_accounts_running_sub">Pencarian sedang berjalan. Anda dapat mengirim setelah selesai.</string>
+    <string name="watch_accounts_title">Cari koin lama</string>
+    <string name="watch_accounts_when">Kapan frasa ini pertama kali dipakai?</string>
+    <string name="watch_accounts_cost">Dompet memeriksa setiap blok sejak saat itu di ponsel ini. Ini bisa memakan waktu berjam-jam. Anda tidak dapat mengirim sampai selesai. Pencarian tidak mengirim apa pun ke server.</string>
+    <string name="watch_accounts_cannot_undo">Ini tidak dapat dimatikan nanti.</string>
+    <string name="watch_accounts_start">Mulai</string>
+    <string name="watch_accounts_not_started">Pencarian tidak dimulai. Tidak ada yang diubah. Coba lagi.</string>
+    <string name="watch_accounts_on_scan_pending">Jenis alamat lama kini aktif untuk dompet ini, tetapi pencarian belum berjalan. Anda belum dapat mengirim sampai selesai. Aplikasi akan mencoba lagi saat dimulai berikutnya, atau ketuk Cari lagi.</string>
+    <string name="watch_accounts_sends_pending">Jenis alamat lama kini aktif untuk dompet ini, tetapi pembayaran yang Anda kirim belum selesai. Tunggu sampai selesai, lalu mulai ulang aplikasi. Pencarian dimulai sendiri. Anda belum dapat mengirim sampai pencarian berjalan.</string>
+    <string name="watch_accounts_scan_again">Cari lagi</string>
+    <string name="send_wait_accounts_scan">Anda belum dapat mengirim. Pencarian koin dari aplikasi dompet lain belum berjalan. Buka Pengaturan, Pemulihan, untuk menjalankannya.</string>
 </resources>

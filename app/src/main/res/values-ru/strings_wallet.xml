@@ -925,4 +925,28 @@
         <item quantity="many">Запрос UTXO у узла по %1$d адресам…</item>
         <item quantity="other">Запрос UTXO у узла по %1$d адреса…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">Эта фраза из другого приложения-кошелька</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus и другие хранят монеты на адресах старых типов. Включите это, и этот кошелёк тоже будет их учитывать и тратить. Поиск идёт на этом телефоне и ничего не отправляет на сервер. Отключить это потом нельзя. Больше не используйте фразу в другом приложении.</string>
+    <string name="restore_other_app_failed">Кошелёк не восстановлен. Вернитесь назад, введите фразу снова и попробуйте ещё раз. Ваши монеты в безопасности.</string>
+    <string name="set_watch_accounts">Искать также монеты из другого приложения-кошелька</string>
+    <string name="set_watch_accounts_sub">Для фразы, которая сначала использовалась в Coinomi, Ledger, Trezor или Securus</string>
+    <string name="set_watch_accounts_on">Учитываются монеты из другого приложения-кошелька</string>
+    <string name="set_watch_accounts_on_sub">На старых адресах ещё %1$s. При тратах эти монеты переходят на собственные адреса этого кошелька.</string>
+    <string name="set_watch_accounts_owed">Поиск старых монет в этой сети ещё не выполнен. До этого отправлять нельзя. Нажмите, чтобы запустить его.</string>
+    <string name="set_watch_accounts_unreadable">Не удалось прочитать эту настройку, поэтому отправлять нельзя. Ваши монеты в безопасности. Перезапустите приложение или восстановите кошелёк по фразе.</string>
+    <string name="set_watch_accounts_restart">Чтобы отправлять, приложение нужно перезапустить. Нажмите эту строку в разделе «Настройки», «Восстановление», чтобы перезапустить его.</string>
+    <string name="watch_accounts_running">Идёт поиск монет из другого приложения-кошелька</string>
+    <string name="set_watch_accounts_running_sub">Поиск выполняется. Отправлять можно будет после его завершения.</string>
+    <string name="watch_accounts_title">Поиск старых монет</string>
+    <string name="watch_accounts_when">Когда эта фраза была впервые использована?</string>
+    <string name="watch_accounts_cost">Кошелёк проверяет на этом телефоне каждый блок с того времени. Это может занять часы. До завершения отправлять нельзя. Поиск ничего не отправляет на сервер.</string>
+    <string name="watch_accounts_cannot_undo">Отключить это потом нельзя.</string>
+    <string name="watch_accounts_start">Начать</string>
+    <string name="watch_accounts_not_started">Поиск не начался. Ничего не изменено. Попробуйте ещё раз.</string>
+    <string name="watch_accounts_on_scan_pending">Старые типы адресов теперь включены для этого кошелька, но поиск ещё не выполнен. До этого отправлять нельзя. Приложение попробует снова при следующем запуске, или нажмите «Искать снова».</string>
+    <string name="watch_accounts_sends_pending">Старые типы адресов теперь включены для этого кошелька, но отправленный вами платёж ещё не завершён. Дождитесь его завершения и перезапустите приложение. Поиск начнётся сам. До его выполнения отправлять нельзя.</string>
+    <string name="watch_accounts_scan_again">Искать снова</string>
+    <string name="send_wait_accounts_scan">Пока отправлять нельзя. Поиск монет из другого приложения-кошелька ещё не выполнен. Откройте «Настройки», «Восстановление», чтобы запустить его.</string>
 </resources>

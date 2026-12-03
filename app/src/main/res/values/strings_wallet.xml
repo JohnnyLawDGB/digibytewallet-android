@@ -1046,4 +1046,28 @@
         <item quantity="one">Querying node for UTXOs on %1$d address…</item>
         <item quantity="other">Querying node for UTXOs on %1$d addresses…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">This phrase came from another wallet app</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. Turn this on and this wallet also counts and spends them. The search runs on this phone and sends nothing to a server. It cannot be turned off later. Stop using the phrase in the other app.</string>
+    <string name="restore_other_app_failed">The wallet was not restored. Go back, enter your phrase again and try once more. Your coins are safe.</string>
+    <string name="set_watch_accounts">Also look for coins from another wallet app</string>
+    <string name="set_watch_accounts_sub">For a phrase first used in Coinomi, Ledger, Trezor or Securus</string>
+    <string name="set_watch_accounts_on">Counting coins from another wallet app</string>
+    <string name="set_watch_accounts_on_sub">%1$s still on older addresses. Coins there move to this wallet\'s own addresses as you spend.</string>
+    <string name="set_watch_accounts_owed">The search for older coins has not run on this network. You cannot send until it has. Tap to run it.</string>
+    <string name="set_watch_accounts_unreadable">This setting could not be read, so you cannot send. Your coins are safe. Restart the app, or restore from your phrase.</string>
+    <string name="set_watch_accounts_restart">The app must restart before you can send. Tap this line in Settings, Recovery, to restart it.</string>
+    <string name="watch_accounts_running">Looking for coins from another wallet app</string>
+    <string name="set_watch_accounts_running_sub">The search is running. You can send when it finishes.</string>
+    <string name="watch_accounts_title">Look for older coins</string>
+    <string name="watch_accounts_when">When was this phrase first used?</string>
+    <string name="watch_accounts_cost">The wallet checks every block since then on this phone. This can take hours. You cannot send until it finishes. The search sends nothing to a server.</string>
+    <string name="watch_accounts_cannot_undo">This cannot be turned off later.</string>
+    <string name="watch_accounts_start">Start</string>
+    <string name="watch_accounts_not_started">The search did not start. Nothing was changed. Try again.</string>
+    <string name="watch_accounts_on_scan_pending">Older address types are now on for this wallet, but the search has not run yet. You cannot send until it has. The app will try again the next time it starts, or tap Scan again.</string>
+    <string name="watch_accounts_sends_pending">Older address types are now on for this wallet, but a payment you sent has not settled yet. Wait until it has, then restart the app. The search starts by itself. You cannot send until it has run.</string>
+    <string name="watch_accounts_scan_again">Scan again</string>
+    <string name="send_wait_accounts_scan">You cannot send yet. The search for coins from another wallet app has not run. Open Settings, Recovery, to run it.</string>
 </resources>

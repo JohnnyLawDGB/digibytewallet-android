@@ -82,6 +82,33 @@ object AccountScan {
         ).any { runCatching { it.exists() }.getOrDefault(true) }   // a file that cannot be asked counts as there
     }
 
+    /** Why [sendAllowed] refuses, for a screen to say. */
+    enum class SendWait {
+        /** The setting, or the scan record, cannot be read. */
+        UNREADABLE,
+
+        /** A watched account's scan has not run on this network. */
+        SCAN_OWED,
+
+        /** The scan is recorded, but the wallet in memory was opened without one of its trees. */
+        RESTART,
+    }
+
+    /** The reason no spend may start now, or null when one may: [sendAllowed]'s rule, with the reason kept. */
+    fun sendWait(
+        context: Context,
+        scope: WalletScope = ActiveWallet.scope(context),
+        loadedBits: () -> Int = { NativeBridge.walletAccounts() },
+    ): SendWait? {
+        val scan = try { state(context, scope) } catch (e: Throwable) { return SendWait.UNREADABLE }
+        return when {
+            !scan.settingReadable -> SendWait.UNREADABLE
+            scan.owed || !scan.allCovered -> SendWait.SCAN_OWED
+            runCatching { scan.sendAllowed(loadedBits) }.getOrDefault(false) -> null
+            else -> SendWait.RESTART
+        }
+    }
+
     fun owed(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean = state(context, scope).owed
 
     /**

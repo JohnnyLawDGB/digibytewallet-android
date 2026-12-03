@@ -892,4 +892,28 @@
     <plurals name="reconcile_stage_querying">
         <item quantity="other">Đang hỏi nút về UTXO trên %1$d địa chỉ…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">Cụm từ này đến từ một ứng dụng ví khác</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Bật mục này thì ví này cũng tính và chi tiêu chúng. Việc tìm kiếm chạy trên điện thoại này và không gửi gì đến máy chủ. Sau này không thể tắt. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <string name="restore_other_app_failed">Ví chưa được khôi phục. Hãy quay lại, nhập lại cụm từ và thử một lần nữa. Coin của bạn vẫn an toàn.</string>
+    <string name="set_watch_accounts">Tìm cả coin từ một ứng dụng ví khác</string>
+    <string name="set_watch_accounts_sub">Dành cho cụm từ dùng lần đầu trong Coinomi, Ledger, Trezor hoặc Securus</string>
+    <string name="set_watch_accounts_on">Đang tính cả coin từ một ứng dụng ví khác</string>
+    <string name="set_watch_accounts_on_sub">Vẫn còn %1$s ở các địa chỉ cũ. Coin ở đó chuyển sang địa chỉ riêng của ví này khi bạn chi tiêu.</string>
+    <string name="set_watch_accounts_owed">Việc tìm coin cũ chưa chạy trên mạng này. Bạn chưa thể gửi cho đến khi nó chạy xong. Nhấn để chạy.</string>
+    <string name="set_watch_accounts_unreadable">Không đọc được cài đặt này nên bạn không thể gửi. Coin của bạn vẫn an toàn. Hãy khởi động lại ứng dụng hoặc khôi phục từ cụm từ của bạn.</string>
+    <string name="set_watch_accounts_restart">Ứng dụng phải khởi động lại trước khi bạn có thể gửi. Nhấn dòng này trong Cài đặt, Khôi phục để khởi động lại.</string>
+    <string name="watch_accounts_running">Đang tìm coin từ một ứng dụng ví khác</string>
+    <string name="set_watch_accounts_running_sub">Đang tìm kiếm. Bạn có thể gửi khi tìm xong.</string>
+    <string name="watch_accounts_title">Tìm coin cũ</string>
+    <string name="watch_accounts_when">Cụm từ này được dùng lần đầu khi nào?</string>
+    <string name="watch_accounts_cost">Ví kiểm tra trên điện thoại này mọi khối kể từ lúc đó. Việc này có thể mất nhiều giờ. Bạn không thể gửi cho đến khi xong. Việc tìm kiếm không gửi gì đến máy chủ.</string>
+    <string name="watch_accounts_cannot_undo">Sau này không thể tắt mục này.</string>
+    <string name="watch_accounts_start">Bắt đầu</string>
+    <string name="watch_accounts_not_started">Việc tìm kiếm chưa bắt đầu. Không có gì thay đổi. Hãy thử lại.</string>
+    <string name="watch_accounts_on_scan_pending">Các loại địa chỉ cũ đã được bật cho ví này, nhưng việc tìm kiếm chưa chạy. Bạn chưa thể gửi cho đến khi nó chạy xong. Ứng dụng sẽ thử lại vào lần khởi động tới, hoặc nhấn Tìm lại.</string>
+    <string name="watch_accounts_sends_pending">Các loại địa chỉ cũ đã được bật cho ví này, nhưng một khoản bạn đã gửi chưa hoàn tất. Hãy đợi nó hoàn tất rồi khởi động lại ứng dụng. Việc tìm kiếm sẽ tự bắt đầu. Bạn chưa thể gửi cho đến khi nó chạy xong.</string>
+    <string name="watch_accounts_scan_again">Tìm lại</string>
+    <string name="send_wait_accounts_scan">Bạn chưa thể gửi. Việc tìm coin từ một ứng dụng ví khác chưa chạy. Mở Cài đặt, Khôi phục để chạy.</string>
 </resources>

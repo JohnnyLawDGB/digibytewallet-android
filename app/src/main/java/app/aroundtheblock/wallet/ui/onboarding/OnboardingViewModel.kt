@@ -18,6 +18,7 @@ import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.core.wallets.QuickStart
 import app.aroundtheblock.wallet.core.wallets.QuickStartStore
 import app.aroundtheblock.wallet.core.wallets.WalletScope
+import app.aroundtheblock.wallet.core.wallets.WatchedAccount
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.WalletSwitcher
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -69,6 +70,13 @@ class OnboardingViewModel @Inject constructor(
     // Recovery timestamp (Unix seconds) — 0 means full rescan
     private var _recoveryTimestamp: Long = 0L
 
+    /**
+     * The account trees the phrase's restore is to count (NATIVE-FOREIGN-FAMILIES): what the date screen
+     * showed ticked when Start was pressed. The screen owns the tick; this holds it only from that press
+     * to the write, and never for another phrase.
+     */
+    private var _watchedAccounts: Set<WatchedAccount> = emptySet()
+
     private val _uiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Idle)
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
@@ -115,6 +123,7 @@ class OnboardingViewModel @Inject constructor(
             if (result != null) {
                 _mnemonic = result.trim().split(" ")
                 _origin = WalletOrigin.CREATED
+                _watchedAccounts = emptySet()
                 _uiState.value = OnboardingUiState.MnemonicReady
             } else {
                 _uiState.value = OnboardingUiState.Error("Failed to generate mnemonic")
@@ -126,6 +135,8 @@ class OnboardingViewModel @Inject constructor(
     fun setRecoveryMnemonic(phrase: String) {
         _mnemonic = phrase.trim().split("\\s+".toRegex())
         _origin = WalletOrigin.RESTORED
+        // The other-app answer was given for the earlier phrase.
+        _watchedAccounts = emptySet()
         // A scan answers for the phrase it was run on. Going back and entering another phrase must
         // not leave the old answer on screen, nor let it steer the post-restore sweep prompt — and
         // a scan still running for the old phrase must not deliver its answer afterwards.
@@ -139,6 +150,12 @@ class OnboardingViewModel @Inject constructor(
     /** Set the recovery timestamp mapped from the date picker. */
     fun setRecoveryTimestamp(timestamp: Long) {
         _recoveryTimestamp = timestamp
+    }
+
+    /** What the date screen shows as Start is pressed: the date and the other-app answer, taken together. */
+    fun setRecoveryAnswer(timestamp: Long, fromOtherApp: Boolean) {
+        setRecoveryTimestamp(timestamp)
+        _watchedAccounts = if (fromOtherApp) WatchedAccount.entries.toSet() else emptySet()
     }
 
     // ── Universal Restore scan state ─────────────────────────────────────────
@@ -443,6 +460,7 @@ class OnboardingViewModel @Inject constructor(
         check(mode == OnboardingMode.FIRST_RUN) { "recoverWallet runs only on the first run" }
         val phrase = _mnemonic.joinToString(" ")
         val ts = _recoveryTimestamp
+        val watched = _watchedAccounts
         // This restore's own copy, as in createWallet.
         val pass = _passphrase?.copyOf()
         // As in createWallet: read as the write is asked for.
@@ -472,7 +490,7 @@ class OnboardingViewModel @Inject constructor(
                     // stale, and clearing it would leave those wallets unprotected (F31). The
                     // rule is OnboardingPin's; this ViewModel holds no other way to the PIN.
                     onboardingPin.clearStalePin()
-                    walletManager.recoverWallet(phrase, ts, pass)
+                    walletManager.recoverWallet(phrase, ts, pass, watched)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -497,7 +515,7 @@ class OnboardingViewModel @Inject constructor(
             }
 
             wipeMnemonicFromMemory()
-            _uiState.value = if (success) OnboardingUiState.WalletCreated else OnboardingUiState.Error("Recovery failed")
+            _uiState.value = if (success) OnboardingUiState.WalletCreated else OnboardingUiState.Error("Recovery failed", otherAppRestore = watched.isNotEmpty())
             onResult(success)
         }
     }
@@ -552,6 +570,7 @@ class OnboardingViewModel @Inject constructor(
         val pass = _passphrase?.copyOf()
         val origin = _origin
         val creationTime = if (origin == WalletOrigin.RESTORED) _recoveryTimestamp else System.currentTimeMillis() / 1000
+        val watched = if (origin == WalletOrigin.RESTORED) _watchedAccounts else emptySet()
         val net = testnet
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
@@ -569,7 +588,7 @@ class OnboardingViewModel @Inject constructor(
                         AddResult.CapReached
                     } else {
                         prepareSeedKeyThenPrompt(prepare = { prepared.second }, prompt = seedKeyPrompt)
-                        withContext(Dispatchers.Default) { provisioner.add(prepared.first, phrase, pass, creationTime) }
+                        withContext(Dispatchers.Default) { provisioner.add(prepared.first, phrase, pass, creationTime, watched) }
                             .also { answered = true }
                     }
                 }
@@ -643,6 +662,7 @@ class OnboardingViewModel @Inject constructor(
 
     /** Overwrite mnemonic list with dummy data and clear — defence in depth. */
     private fun wipeMnemonicFromMemory() {
+        _watchedAccounts = emptySet()
         _mnemonic = List(_mnemonic.size) { "wipe" }
         _mnemonic = emptyList()
     }
@@ -666,6 +686,7 @@ sealed class OnboardingUiState {
     data object Loading : OnboardingUiState()
     data object MnemonicReady : OnboardingUiState()
     data object WalletCreated : OnboardingUiState()
-    data class Error(val message: String) : OnboardingUiState()
+    /** [otherAppRestore]: a restore with account trees failed; the screen says what to do next. */
+    data class Error(val message: String, val otherAppRestore: Boolean = false) : OnboardingUiState()
 
 }

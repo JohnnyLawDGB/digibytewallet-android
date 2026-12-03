@@ -911,4 +911,28 @@
         <item quantity="one">Knoten wird nach UTXOs für %1$d Adresse gefragt…</item>
         <item quantity="other">Knoten wird nach UTXOs für %1$d Adressen gefragt…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">Diese Phrase stammt aus einer anderen Wallet-App</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Wenn Sie dies einschalten, zählt diese Wallet sie mit und gibt sie auch aus. Die Suche läuft auf diesem Telefon und sendet nichts an einen Server. Dies kann später nicht ausgeschaltet werden. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <string name="restore_other_app_failed">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie Ihre Phrase erneut ein und versuchen Sie es noch einmal. Ihre Coins sind sicher.</string>
+    <string name="set_watch_accounts">Auch nach Coins aus einer anderen Wallet-App suchen</string>
+    <string name="set_watch_accounts_sub">Für eine Phrase, die zuerst in Coinomi, Ledger, Trezor oder Securus verwendet wurde</string>
+    <string name="set_watch_accounts_on">Coins aus einer anderen Wallet-App werden mitgezählt</string>
+    <string name="set_watch_accounts_on_sub">Noch %1$s auf älteren Adressen. Coins dort wechseln beim Ausgeben auf eigene Adressen dieser Wallet.</string>
+    <string name="set_watch_accounts_owed">Die Suche nach älteren Coins ist in diesem Netzwerk noch nicht gelaufen. Bis dahin können Sie nicht senden. Tippen Sie hier, um sie zu starten.</string>
+    <string name="set_watch_accounts_unreadable">Diese Einstellung konnte nicht gelesen werden, daher können Sie nicht senden. Ihre Coins sind sicher. Starten Sie die App neu oder stellen Sie die Wallet mit Ihrer Phrase wieder her.</string>
+    <string name="set_watch_accounts_restart">Die App muss neu starten, bevor Sie senden können. Tippen Sie unter Einstellungen, Wiederherstellung auf diese Zeile, um sie neu zu starten.</string>
+    <string name="watch_accounts_running">Suche nach Coins aus einer anderen Wallet-App</string>
+    <string name="set_watch_accounts_running_sub">Die Suche läuft. Sie können senden, wenn sie fertig ist.</string>
+    <string name="watch_accounts_title">Nach älteren Coins suchen</string>
+    <string name="watch_accounts_when">Wann wurde diese Phrase zum ersten Mal verwendet?</string>
+    <string name="watch_accounts_cost">Die Wallet prüft auf diesem Telefon jeden Block seit diesem Zeitpunkt. Das kann Stunden dauern. Bis es fertig ist, können Sie nicht senden. Die Suche sendet nichts an einen Server.</string>
+    <string name="watch_accounts_cannot_undo">Dies kann später nicht ausgeschaltet werden.</string>
+    <string name="watch_accounts_start">Starten</string>
+    <string name="watch_accounts_not_started">Die Suche wurde nicht gestartet. Es wurde nichts geändert. Versuchen Sie es erneut.</string>
+    <string name="watch_accounts_on_scan_pending">Ältere Adresstypen sind jetzt für diese Wallet eingeschaltet, aber die Suche ist noch nicht gelaufen. Bis dahin können Sie nicht senden. Die App versucht es beim nächsten Start erneut, oder tippen Sie auf „Erneut suchen“.</string>
+    <string name="watch_accounts_sends_pending">Ältere Adresstypen sind jetzt für diese Wallet eingeschaltet, aber eine von Ihnen gesendete Zahlung ist noch nicht abgeschlossen. Warten Sie, bis sie es ist, und starten Sie dann die App neu. Die Suche startet von selbst. Bis sie gelaufen ist, können Sie nicht senden.</string>
+    <string name="watch_accounts_scan_again">Erneut suchen</string>
+    <string name="send_wait_accounts_scan">Sie können noch nicht senden. Die Suche nach Coins aus einer anderen Wallet-App ist noch nicht gelaufen. Öffnen Sie Einstellungen, Wiederherstellung, um sie zu starten.</string>
 </resources>

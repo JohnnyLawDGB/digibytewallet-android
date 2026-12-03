@@ -101,6 +101,9 @@ class OnboardingHardcodedStringTest {
         // has funds missing; the trust notice (what leaves the device) and the stuck-send result
         // have to be readable in their language.
         "ui/settings/ReconcileScreen.kt",
+        // The search for coins from another wallet app, and the line that says why sending waits for it.
+        "ui/settings/WatchAccountsScreen.kt",
+        "ui/components/AccountScanWait.kt",
         // AppNavigation is deliberately NOT here. It is a router: ~100 of its literals are route
         // names and argument keys, so an every-literal scan would need an allow-list longer than
         // the file and would stop meaning anything. Its user-visible text is three toast/label
@@ -113,7 +116,7 @@ class OnboardingHardcodedStringTest {
         "recover_funds", "mnemonic_input", "recovery_scan", "recovery_date",
         "seed_display/{wordCount}", "seed_display/\$selectedWordCount",
         "settings_security", "settings_network", "settings_display", "settings_reconcile",
-        "settings_about",
+        "settings_about", "watch_accounts",
         // Onboarding's mode argument and the add flow's routes (OnboardingRoutes.kt).
         "onboarding?mode={mode}", "onboarding?mode=", "first_run", "add",
         "add_wallet_commit", "restore_quick_start",

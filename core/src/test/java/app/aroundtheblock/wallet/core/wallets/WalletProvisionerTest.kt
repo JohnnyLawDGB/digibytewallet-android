@@ -93,6 +93,7 @@ class WalletProvisionerTest {
                 releaseDatabaseKey = { true },
                 scope = scope,
                 storesLeft = eraser::storesLeft,
+                checkpointTimeNative = { 1_400_000_000L + it },
             )
         }
         val provisioner = WalletProvisioner(registry, factory, eraser, deriveSeed, nowSecs = { 1_800_000_000L })

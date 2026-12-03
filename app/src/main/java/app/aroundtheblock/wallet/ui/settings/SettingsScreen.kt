@@ -157,6 +157,7 @@ fun SettingsScreen(navController: NavController, viewModel: SettingsViewModel = 
                     subtitle = stringResource(R.string.set_recover_other_sub),
                     onClick = { navController.navigate("recover_funds") }
                 )
+                WatchAccountsSettingsRow(navController)
             }
         }
 

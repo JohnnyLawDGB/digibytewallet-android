@@ -371,11 +371,16 @@ class WalletManager @Suppress("LongParameterList") constructor(
             // KS-BIND: sealed before the native restore's derivation, as in createWallet.
             val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
             if (!forgetAccountsCovered()) return false
-            val recovered = recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(watchedAccounts)) &&
-                storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, WatchedWrite.New(watchedAccounts))
+            val recovered = if (watchedAccounts.isEmpty()) {
+                recoverNative(mnemonicBytes, creationTimestamp, passphrase, 0) &&
+                    storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, WatchedWrite.New(emptySet()))
+            } else {
+                recordThenOpen(sealed, mnemonicBytes, passphrase, creationTimestamp, creationTimeSecs, watchedAccounts)
+            }
             if (recovered) {
                 _walletState.value = WalletState.Unlocked
-                clearSyncData()
+                // Where the account scan starts is this restore's own, written before the open: it stays.
+                clearSyncData(keepAccountsFloor = watchedAccounts.isNotEmpty())
                 // Nothing is stored for this network now, and its first scan starts at the chosen date
                 // with every tree the wallet opened with (design 7.1). Not landing costs nothing: the
                 // first sync start records it too (AccountScan.coverAtFirstSync).
@@ -383,7 +388,10 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 // without these trees, and is then owed a scan like any other.
                 if (watchedAccounts.isNotEmpty() && !(
                         !AccountScan.hasStoredSyncState(context, scope) &&
-                            HistoryRebuildOnUpgrade.coverAccounts(context, WatchedAccount.storedNames(watchedAccounts), scope)
+                            HistoryRebuildOnUpgrade.coverAccounts(
+                                context, WatchedAccount.storedNames(watchedAccounts), scope,
+                                scannedFrom = HistoryRebuildOnUpgrade.accountsScanFloor(context, scope),
+                            )
                         )
                 ) {
                     android.util.Log.w("WalletManager", "recoverWallet: the account scan record was not written here; the first sync writes it")
@@ -413,6 +421,61 @@ class WalletManager @Suppress("LongParameterList") constructor(
         } finally {
             mnemonicBytes.fill(0)
         }
+    }
+
+    /**
+     * A restore with account trees: where their scan starts, then the record (the setting and the date,
+     * one commit), and only then the native open with the bits. A step that fails leaves no wallet: what
+     * was written is put back. A process that dies in between leaves a record that names its trees, its
+     * date and its scan floor, so the next start scans for them and no send starts before that.
+     */
+    private fun recordThenOpen(
+        sealed: SealedRecord,
+        mnemonicBytes: ByteArray,
+        passphrase: ByteArray?,
+        creationTimestamp: Long,
+        creationTimeSecs: Long,
+        accounts: Set<WatchedAccount>,
+    ): Boolean {
+        // The record is written before the native open has checked the phrase: never for none.
+        if (mnemonicBytes.isEmpty()) return false
+        val held = HashMap<String, Any?>(prefs.all)
+        val putScanStartBack = startAccountsScan(creationTimeSecs) ?: return false
+        var opened = false
+        var stored = false
+        try {
+            stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, WatchedWrite.New(accounts))
+            opened = stored && recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(accounts))
+        } finally {
+            if (!opened) {
+                // The record first: while it names the trees, where their scan starts must stay.
+                val recordBack = !stored || putBack(held)
+                if (recordBack) putScanStartBack()
+            }
+        }
+        return opened
+    }
+
+    /**
+     * Store where a restored wallet's account scan starts: this network's own height for
+     * [creationTimeSecs], and the date for any other network the record serves. Answers what puts the
+     * earlier state back, or null (with it put back) when a height cannot be worked out or a write did
+     * not land: the caller then writes no record.
+     */
+    private fun startAccountsScan(creationTimeSecs: Long): (() -> Unit)? {
+        val floor = runCatching { AccountScanPolicy.floorForDate(creationTimeSecs, checkpointTimeNative) }.getOrNull()
+        if (floor == null) {
+            android.util.Log.w("WalletManager", "account trees: no scan height for the chosen date; nothing stored")
+            return null
+        }
+        val others = networksOfRecord() - scope
+        val undo = (others + scope).map { HistoryRebuildOnUpgrade.holdAccountsRecord(context, it) }
+        val landed = others.all { HistoryRebuildOnUpgrade.startAccountsRecord(context, it, dateSecs = creationTimeSecs) } &&
+            HistoryRebuildOnUpgrade.startAccountsRecord(context, scope, floor = floor)
+        if (landed) return { undo.forEach { it() } }
+        undo.forEach { it() }
+        android.util.Log.w("WalletManager", "account trees: where their scan starts could not be stored; nothing stored")
+        return null
     }
 
     /**
@@ -453,7 +516,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 WalletOrigin.CREATED -> ORIGIN_CREATED
                 WalletOrigin.RESTORED -> ORIGIN_RESTORED
             }
+            val putScanStartBack = if (watchedAccounts.isEmpty()) ({ }) else startAccountsScan(creationTimeSecs) ?: return false
             val stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, originValue, WatchedWrite.New(watchedAccounts))
+            if (!stored) putScanStartBack()
             // A stored wallet that is not loaded is a locked one, as [init] reads it on the next start.
             if (stored) _walletState.value = WalletState.Locked
             return stored
@@ -1741,7 +1806,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * store showed before — back into this process's view, and onto disk if that write lands. The file
      * never took the refused write, so this process then reads what the file holds.
      */
-    private fun putBack(held: Map<String, *>) {
+    private fun putBack(held: Map<String, *>): Boolean {
         val editor = prefs.edit().clear()
         for ((key, value) in held) {
             when (value) {
@@ -1753,7 +1818,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
             }
         }
-        if (!editor.commit()) android.util.Log.w("WalletManager", "wallet store: a refused write was put back in this process only")
+        val landed = editor.commit()
+        if (!landed) android.util.Log.w("WalletManager", "wallet store: a refused write was put back in this process only")
+        return landed
     }
 
     /** True when the seed blob lives under the auth-bound key. */
@@ -1985,6 +2052,17 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * plain `wallet_origin` field: no key is asked and nothing is decrypted.
      */
     fun wasRestored(): Boolean = prefs.getString(KEY_ORIGIN, null) == ORIGIN_RESTORED
+
+    /** The creation time this wallet's record holds (unix seconds), or null when it holds none. A plain field. */
+    fun storedCreationTimeSecs(): Long? = prefs.getLong(KEY_CREATION_TIME, 0L).takeIf { it > 0L }
+
+    /**
+     * This network's height for [dateSecs], as the core picks a wallet's birth ([AccountScanPolicy.floorForDate]),
+     * or the loaded wallet's own birth when that is lower; null when either cannot be asked.
+     */
+    fun accountScanHeight(dateSecs: Long): Long? = runCatching {
+        AccountScanPolicy.floorForDate(dateSecs, checkpointTimeNative)?.let { minOf(it, birthHeightNative()) }
+    }.getOrNull()
 
     /**
      * The account trees this wallet's record names (NATIVE-FOREIGN-FAMILIES): [WatchedAccounts.Read.Known],

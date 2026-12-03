@@ -120,11 +120,11 @@ class AuthGateViewModel @Inject constructor(
      */
     fun spendMayStart(): Boolean = AccountScan.sendAllowed(appContext)
 
-    /** Says why a spend did not start. The wait wording the send screen already has; the state's own line comes with its screens. */
+    /** Says why a spend did not start: the account scan's own reason, or the send screen's wait wording. */
     fun showSpendWaits() {
         val localized = LocaleController.wrap(appContext)
         Handler(Looper.getMainLooper()).post {
-            runCatching { Toast.makeText(localized, R.string.send_wait_for_sync, Toast.LENGTH_LONG).show() }
+            runCatching { Toast.makeText(localized, sendWaitText(AccountScan.sendWait(appContext)) ?: R.string.send_wait_for_sync, Toast.LENGTH_LONG).show() }
         }
     }
 

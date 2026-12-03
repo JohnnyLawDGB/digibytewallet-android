@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -52,6 +53,9 @@ fun RecoveryDateScreen(
 ) {
     var choice by remember { mutableStateOf(RecoveryDateChoice()) }
     val selectedOption = choice.selected
+    // NATIVE-FOREIGN-FAMILIES. Plain `remember`, like the date: leaving the screen or recreating it
+    // starts both again from nothing chosen, and Start waits for a date.
+    var fromOtherApp by remember { mutableStateOf(false) }
     // KS-BIND: the restore writes the wallet record, so its start is where the seed key must be
     // usable (see seedKeyPromptFor). No wallet is open yet, so a prompt locks nothing.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -107,79 +111,7 @@ fun RecoveryDateScreen(
 
             Spacer(Modifier.height(32.dp))
 
-            // Date range options derived from BRChainParams.h checkpoints
-            recoveryDateOptions.forEach { option ->
-                val isOpen = choice.isOpen(option)
-                RecoveryDateCard(
-                    option = option,
-                    isOpen = isOpen,
-                    chosenPart = selectedOption?.takeIf { it.year == option.year },
-                    isSelected = choice.cardSelected(option),
-                    onClick = { choice = choice.pressYear(option) }
-                )
-                if (isOpen) {
-                    (listOf(option) + recoveryQuarterOptions(option, nowSecs)).forEach { part ->
-                        RecoveryPartRow(
-                            option = part,
-                            isSelected = choice.partSelected(part),
-                            onClick = { choice = choice.pressPart(part) }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-
-            // "I don't remember" option — full rescan from genesis
-            val fullRescan = RecoveryDateOption(
-                year = null,
-                timestamp = 1389388394L, // DigiByte genesis block timestamp
-                span = RecoveryDateOption.Span.FULL_RESCAN,
-            )
-            val isFullRescanSelected = selectedOption == fullRescan
-
-            Spacer(Modifier.height(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF1A1A2E))
-                    .border(
-                        1.5.dp,
-                        if (isFullRescanSelected) DigiByteAccent else Color(0xFF243352),
-                        RoundedCornerShape(12.dp)
-                    )
-                    .selectable(
-                        selected = isFullRescanSelected,
-                        role = Role.RadioButton,
-                        onClick = { choice = choice.pressUnsure(fullRescan) }
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.HelpOutline,
-                        contentDescription = null,
-                        tint = if (isFullRescanSelected) DigiByteAccent else Color(0xFF546E7A),
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.restore_date_unsure),
-                            color = if (isFullRescanSelected) DigiByteAccent else Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = fullRescan.subtitleText(),
-                            color = Color(0xFF546E7A),
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-            }
+            RecoveryDateList(choice, nowSecs) { choice = it }
 
             Spacer(Modifier.height(20.dp))
 
@@ -211,10 +143,14 @@ fun RecoveryDateScreen(
 
             Spacer(Modifier.height(20.dp))
 
+            OtherAppChoice(checked = fromOtherApp, onChange = { fromOtherApp = it })
+
+            Spacer(Modifier.height(20.dp))
+
             Button(
                 onClick = {
-                    val ts = selectedOption?.timestamp ?: fullRescan.timestamp
-                    viewModel.setRecoveryTimestamp(ts)
+                    // Both answers as they show now, taken together.
+                    viewModel.setRecoveryAnswer(selectedOption?.timestamp ?: fullRescanOption.timestamp, fromOtherApp)
                     if (viewModel.mode == OnboardingMode.FIRST_RUN) {
                         if (restoreStarting) return@Button
                         // INT-2026-11-19-B: a flow that keeps the stored PIN took it on the first
@@ -232,6 +168,8 @@ fun RecoveryDateScreen(
                                 ),
                             ) { success ->
                                 restoreStarting = false
+                                // The phrase is wiped with a failed restore; its answer goes too.
+                                if (!success) fromOtherApp = false
                                 if (success) {
                                     navController.navigate("pin_setup") {
                                         popUpTo(ONBOARDING_ROUTE) { inclusive = true }
@@ -281,13 +219,132 @@ fun RecoveryDateScreen(
             if (uiState is OnboardingUiState.Error) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = (uiState as OnboardingUiState.Error).message,
+                    text = (uiState as OnboardingUiState.Error).let {
+                        if (it.otherAppRestore) stringResource(R.string.restore_other_app_failed) else it.message
+                    },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
             }
 
+        }
+    }
+}
+
+/** The years, the quarters of the open one, and "I don't remember". Also used by Settings' search for older coins. */
+@Composable
+internal fun RecoveryDateList(choice: RecoveryDateChoice, nowSecs: Long, onChoice: (RecoveryDateChoice) -> Unit) {
+    // Date range options derived from BRChainParams.h checkpoints
+    recoveryDateOptions.forEach { option ->
+        val isOpen = choice.isOpen(option)
+        RecoveryDateCard(
+            option = option,
+            isOpen = isOpen,
+            chosenPart = choice.selected?.takeIf { it.year == option.year },
+            isSelected = choice.cardSelected(option),
+            onClick = { onChoice(choice.pressYear(option)) }
+        )
+        if (isOpen) {
+            (listOf(option) + recoveryQuarterOptions(option, nowSecs)).forEach { part ->
+                RecoveryPartRow(
+                    option = part,
+                    isSelected = choice.partSelected(part),
+                    onClick = { onChoice(choice.pressPart(part)) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+
+    // "I don't remember" option — full rescan from genesis
+    val isFullRescanSelected = choice.selected == fullRescanOption
+
+    Spacer(Modifier.height(8.dp))
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1A1A2E))
+            .border(
+                1.5.dp,
+                if (isFullRescanSelected) DigiByteAccent else Color(0xFF243352),
+                RoundedCornerShape(12.dp)
+            )
+            .selectable(
+                selected = isFullRescanSelected,
+                role = Role.RadioButton,
+                onClick = { onChoice(choice.pressUnsure(fullRescanOption)) }
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.HelpOutline,
+                contentDescription = null,
+                tint = if (isFullRescanSelected) DigiByteAccent else Color(0xFF546E7A),
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = stringResource(R.string.restore_date_unsure),
+                    color = if (isFullRescanSelected) DigiByteAccent else Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+                Text(
+                    text = fullRescanOption.subtitleText(),
+                    color = Color(0xFF546E7A),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+/** "I don't remember": a scan from the first block. */
+internal val fullRescanOption = RecoveryDateOption(
+    year = null,
+    timestamp = 1389388394L, // DigiByte genesis block timestamp
+    span = RecoveryDateOption.Span.FULL_RESCAN,
+)
+
+/** The choice about a phrase from another wallet app, off until pressed. */
+@Composable
+private fun OtherAppChoice(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1A2742))
+            .border(1.5.dp, if (checked) DigiByteAccent else Color(0xFF243352), RoundedCornerShape(12.dp))
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors = CheckboxDefaults.colors(checkedColor = DigiByteAccent, uncheckedColor = Color(0xFF546E7A))
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                text = stringResource(R.string.restore_other_app_title),
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
+            Text(
+                text = stringResource(R.string.restore_other_app_body),
+                color = Color(0xFFB0BEC5),
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }

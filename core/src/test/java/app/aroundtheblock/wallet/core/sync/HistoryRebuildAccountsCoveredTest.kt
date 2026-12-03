@@ -618,6 +618,7 @@ class HistoryRebuildAccountsCoveredTest {
         seedNative = { m, p -> MessageDigest.getInstance("SHA-512").apply { update(m); p?.let { update(it) } }.digest() },
         rescanNative = { },
         birthHeightNative = { 21_500_000L },
+        checkpointTimeNative = { 1_400_000_000L + it },
         releaseDatabaseKey = { true },
         scope = f.scope,
     )

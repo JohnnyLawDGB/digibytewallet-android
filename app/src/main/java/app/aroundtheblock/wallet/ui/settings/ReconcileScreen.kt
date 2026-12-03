@@ -639,7 +639,7 @@ private fun ResultRow(label: String, value: String, emphasize: Boolean = false) 
  * disconnected until the keepalive notices. Best effort: a refused foreground start only leaves
  * that recovery to the keepalive.
  */
-private fun requestSyncResumeNearTip(context: android.content.Context) {
+internal fun requestSyncResumeNearTip(context: android.content.Context) {
     try {
         val intent = android.content.Intent(context, app.aroundtheblock.wallet.service.SyncService::class.java)
             .setAction(app.aroundtheblock.wallet.service.SyncService.ACTION_RECREATE_NEAR_TIP)
