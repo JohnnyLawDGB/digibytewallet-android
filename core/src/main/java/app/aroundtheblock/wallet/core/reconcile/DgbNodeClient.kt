@@ -154,6 +154,9 @@ class DgbNodeClient internal constructor(
     fun endpoint(): String =
         pinnedEndpoint ?: customEndpoint() ?: DEFAULT_BASE_URL
 
+    /** Whose answer a request gets now: the network and the endpoint. Answers are never shared across it. */
+    fun answerSource(): String = "${if (isTestnet(context)) "testnet" else "mainnet"}|${endpoint()}"
+
     /** The user's own node (`custom_rpc_endpoint`, trimmed, without a trailing slash), or null when none is set. */
     fun customEndpoint(): String? =
         prefs.getString(KEY_CUSTOM_ENDPOINT, null)?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }

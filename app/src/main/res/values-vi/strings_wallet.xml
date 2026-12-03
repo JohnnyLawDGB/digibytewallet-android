@@ -268,7 +268,7 @@
     <string name="set_scan_funds">Quét tìm tiền bị thiếu</string>
     <string name="set_scan_funds_sub">Truy vấn nút DGB để lấy UTXO trên các địa chỉ ví</string>
     <string name="set_recover_other">Khôi phục tiền từ ví khác</string>
-    <string name="set_recover_other_sub">Gom tiền từ các đường dẫn dẫn xuất cũ/khác về ví này</string>
+    <string name="set_recover_other_sub">Tìm coin trên các định dạng địa chỉ khác hoặc theo cụm từ của ví khác và có thể chuyển về đây. Có hỏi một máy chủ và cho bạn biết trước là máy chủ nào.</string>
     <string name="set_cat_info">Thông tin</string>
     <string name="set_beta">Bản cập nhật beta</string>
     <string name="set_beta_on">Bật: bạn sẽ nhận bản dựng thử nghiệm</string>
@@ -392,6 +392,11 @@
     <string name="rf_other_phrase_body">Nhập cụm từ khôi phục của ví khác để chuyển tiền của ví đó vào ví này. Cụm từ chỉ được dùng một lần để ký giao dịch và không bao giờ được lưu.</string>
     <string name="rf_phrase_hint">Cụm từ khôi phục 12 hoặc 24 từ</string>
     <string name="rf_scan_for_funds">Quét tìm tiền</string>
+    <string name="rf_notice_own">Tìm coin của ví này trên các định dạng địa chỉ mà các ứng dụng ví khác dùng.</string>
+    <string name="rf_notice_body">Việc kiểm tra gửi các địa chỉ được dẫn xuất từ cụm từ khôi phục, cùng mã các giao dịch tìm thấy trên đó, đến máy chủ nêu bên dưới, nơi sẽ báo cáo coin có ở đó. Cụm từ và các khóa của nó vẫn ở trên điện thoại này. Không có gì được gửi cho đến khi bạn chạm “%1$s”.</string>
+    <string name="rf_notice_server">Máy chủ được hỏi: %1$s</string>
+    <string name="rf_notice_server_custom">Máy chủ được hỏi: %1$s (do bạn đặt trong “%2$s”)</string>
+    <string name="rf_notice_sweep">Việc chuyển coin cũng gửi mã giao dịch của chúng, và mã của các DigiAsset trên đó, đến %1$s và, khi cần, đến %2$s, ngay cả khi bạn đã đặt máy chủ riêng.</string>
 
     <string name="ni_sync_status">Trạng thái đồng bộ</string>
     <string name="ni_connected_peers">Peer đã kết nối</string>

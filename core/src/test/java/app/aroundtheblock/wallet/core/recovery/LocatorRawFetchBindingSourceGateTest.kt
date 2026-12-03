@@ -126,7 +126,8 @@ class LocatorRawFetchBindingSourceGateTest {
         val declared = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?(\w+)\s*\(""").findAll(backend)
             .map { it.groupValues[1] }.toList()
         assertEquals(
-            listOf("fetchUtxos", "fetchDigiDollar", "boundRawTransaction", "fetchOutputs", "fetchVersion", "fetchInputs"),
+            // answerSource names the network and server; it carries no transaction bytes.
+            listOf("answerSource", "fetchUtxos", "fetchDigiDollar", "boundRawTransaction", "fetchOutputs", "fetchVersion", "fetchInputs"),
             declared,
         )
         assertEquals("every declaration was read by name", Regex("""\bfun\b""").findAll(backend).count(), declared.size)
@@ -136,9 +137,9 @@ class LocatorRawFetchBindingSourceGateTest {
         )
     }
 
-    @Test fun `the locator source asks the node client for these three things and no others`() {
+    @Test fun `the locator source asks the node client for these four things and no others`() {
         val calls = Regex("""\bnodeClient\s*\??\.\s*(\w+)\s*\(""").findAll(backend).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("reconcileAddresses", "digiDollarHolding", "fetchRawTransaction"), calls)
+        assertEquals(listOf("answerSource", "reconcileAddresses", "digiDollarHolding", "fetchRawTransaction"), calls)
         // The property, the production constructor's parameter and its hand-over (twice on one
         // line) are the only other mentions: the client is not passed on or reached another way.
         assertEquals(

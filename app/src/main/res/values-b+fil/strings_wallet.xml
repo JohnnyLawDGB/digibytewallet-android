@@ -268,7 +268,7 @@
     <string name="set_scan_funds">Mag-scan ng nawawalang pondo</string>
     <string name="set_scan_funds_sub">Magtanong sa DGB node para sa mga UTXO sa mga address ng wallet</string>
     <string name="set_recover_other">Bawiin ang pondo mula sa ibang wallet</string>
-    <string name="set_recover_other_sub">Ilipat ang mga coin mula sa luma o ibang derivation path papunta sa wallet na ito</string>
+    <string name="set_recover_other_sub">Hinahanap ang mga coin sa ibang address format o sa phrase ng ibang wallet, at maaaring ilipat ang mga ito rito. Nagtatanong ito sa isang server, at ipinapakita muna kung alin.</string>
     <string name="set_cat_info">Impormasyon</string>
     <string name="set_beta">Mga beta update</string>
     <string name="set_beta_on">Naka-on: aalukin ka ng mga pre-release build para subukan</string>
@@ -395,6 +395,11 @@
     <string name="rf_other_phrase_body">Ilagay ang recovery phrase ng ibang wallet para ilipat ang pondo nito sa wallet na ito. Isang beses lang gagamitin ang phrase para pirmahan ang paglilipat at hindi kailanman ini-save.</string>
     <string name="rf_phrase_hint">12 o 24 na salitang recovery phrase</string>
     <string name="rf_scan_for_funds">Maghanap ng pondo</string>
+    <string name="rf_notice_own">Hinahanap ang mga coin ng wallet na ito sa mga address format na ginagamit ng ibang wallet app.</string>
+    <string name="rf_notice_body">Ipinapadala ng pagsusuri ang mga address na nagmumula sa recovery phrase, at ang mga ID ng transaksyong makikita sa mga ito, sa server na nakasaad sa ibaba, na mag-uulat ng anumang coin doon. Nananatili sa teleponong ito ang phrase at ang mga key nito. Walang ipinapadala hangga\'t hindi mo pinipindot ang “%1$s”.</string>
+    <string name="rf_notice_server">Server na tatanungin: %1$s</string>
+    <string name="rf_notice_server_custom">Server na tatanungin: %1$s (itinakda mo sa “%2$s”)</string>
+    <string name="rf_notice_sweep">Kapag inililipat ang mga coin, ipinapadala rin ang mga transaction ID ng mga ito, at ang mga ID ng anumang DigiAsset na nasa mga ito, sa %1$s at, kung kailangan, sa %2$s, kahit nagtakda ka ng sarili mong server.</string>
 
     <string name="ni_sync_status">Katayuan ng sync</string>
     <string name="ni_connected_peers">Mga nakakonektang peer</string>

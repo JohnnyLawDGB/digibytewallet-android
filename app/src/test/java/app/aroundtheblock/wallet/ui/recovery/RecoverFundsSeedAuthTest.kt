@@ -82,6 +82,7 @@ class RecoverFundsSeedAuthTest {
             walletTxPersister = mockk(relaxed = true),
             assetNetworkClient = assets,
             assetManager = mockk(relaxed = true),
+            nodeClient = mockk(relaxed = true),
         ).also { vm ->
             vm.destinationResolver = { DestResolution.Ok("dgb1qtestdestination") }
         },
@@ -128,7 +129,7 @@ class RecoverFundsSeedAuthTest {
 
     private fun classified(vm: RecoverFundsViewModel) {
         coEvery { scan.scanFromSeed(any()) } returns RecoveryScanService.State.Done(listOf(funded))
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitState(vm, "findings") { it is RecoverFundsViewModel.UiState.Findings }
     }
 
@@ -139,7 +140,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::needsAuth)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
 
         awaitState(vm, "a settled state") { settled(it) }
         assertNothingUncaught()
@@ -150,7 +151,7 @@ class RecoverFundsSeedAuthTest {
     fun `own-wallet scan settles on an error when the seed key was invalidated`() {
         val vm = viewModel(ScriptedSeeds(::invalidated))
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
 
         awaitState(vm, "an error") { it is RecoverFundsViewModel.UiState.Error }
         assertNothingUncaught()
@@ -161,7 +162,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::noSeed)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
 
         assertEquals(RecoverFundsViewModel.SeedReason.UNAVAILABLE, error(vm))
         assertEquals(1, seeds.calls)
@@ -173,7 +174,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::fails)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
 
         assertEquals(RecoverFundsViewModel.SeedReason.UNAVAILABLE, error(vm))
         assertEquals(1, seeds.calls)
@@ -240,7 +241,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::needsAuth)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitCredentialRequest(vm)
         answer(vm, confirmed = false)
 
@@ -255,7 +256,7 @@ class RecoverFundsSeedAuthTest {
         coEvery { scan.scanFromSeed(any()) } returns RecoveryScanService.State.Done(listOf(funded))
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitCredentialRequest(vm)
         answer(vm, confirmed = true)
 
@@ -270,7 +271,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::needsAuth, ::needsAuth)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitCredentialRequest(vm)
         answer(vm, confirmed = true)
 
@@ -283,7 +284,7 @@ class RecoverFundsSeedAuthTest {
     fun `own-wallet scan names the removed device lock when the key was invalidated`() {
         val vm = viewModel(ScriptedSeeds(::invalidated))
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
 
         assertEquals(RecoverFundsViewModel.SeedReason.KEY_INVALIDATED, error(vm))
         assertNothingUncaught()
@@ -293,7 +294,7 @@ class RecoverFundsSeedAuthTest {
     fun `own-wallet scan names the removed device lock when the retry finds the key invalidated`() {
         val vm = viewModel(ScriptedSeeds(::needsAuth, ::invalidated))
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitCredentialRequest(vm)
         answer(vm, confirmed = true)
 
@@ -314,7 +315,7 @@ class RecoverFundsSeedAuthTest {
         coEvery { scan.scanFromSeed(any()) } returns RecoveryScanService.State.Done(listOf(funded))
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitCredentialRequest(vm)
         val first = vm.state.value
         askAgain(vm)
@@ -336,7 +337,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::needsAuth)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitCredentialRequest(vm)
         askAgain(vm)
         askAgain(vm)
@@ -352,7 +353,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::noSeed)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         val before = error(vm)
         askAgain(vm)
 
@@ -379,7 +380,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::needsAuth)
         val vm = viewModel(seeds)
 
-        vm.classify()
+        vm.classify(vm.lookupServer.value)
         awaitCredentialRequest(vm)
         val left = CountDownLatch(1)
         main.executor.execute { vm.reset(); left.countDown() }

@@ -268,7 +268,7 @@
     <string name="set_scan_funds">Pindai dana yang hilang</string>
     <string name="set_scan_funds_sub">Tanyakan UTXO alamat dompet ke node DGB</string>
     <string name="set_recover_other">Pulihkan dana dari dompet lain</string>
-    <string name="set_recover_other_sub">Sapu koin dari jalur derivasi lama/lain ke dompet ini</string>
+    <string name="set_recover_other_sub">Mencari koin di format alamat lain atau di frasa dompet lain, dan bisa memindahkannya ke sini. Bertanya ke sebuah server, dan menunjukkan dulu server yang mana.</string>
     <string name="set_cat_info">Info</string>
     <string name="set_beta">Pembaruan beta</string>
     <string name="set_beta_on">Aktif: Anda akan ditawari versi pra-rilis untuk diuji</string>
@@ -392,6 +392,11 @@
     <string name="rf_other_phrase_body">Masukkan frasa pemulihan dompet lain untuk memindahkan dananya ke dompet ini. Frasa dipakai sekali untuk menandatangani transfer dan tidak pernah disimpan.</string>
     <string name="rf_phrase_hint">Frasa pemulihan 12 atau 24 kata</string>
     <string name="rf_scan_for_funds">Pindai dana</string>
+    <string name="rf_notice_own">Mencari koin dompet ini di format alamat yang dipakai aplikasi dompet lain.</string>
+    <string name="rf_notice_body">Pemeriksaan mengirim alamat yang diturunkan dari frasa pemulihan, dan ID transaksi yang ditemukan di alamat itu, ke server yang disebut di bawah, yang melaporkan koin di sana. Frasa dan kuncinya tetap di ponsel ini. Tidak ada yang dikirim sampai Anda mengetuk “%1$s”.</string>
+    <string name="rf_notice_server">Server yang ditanya: %1$s</string>
+    <string name="rf_notice_server_custom">Server yang ditanya: %1$s (Anda atur di “%2$s”)</string>
+    <string name="rf_notice_sweep">Memindahkan koin juga mengirim ID transaksinya, dan ID DigiAsset yang ada padanya, ke %1$s dan, bila perlu, ke %2$s, meskipun Anda mengatur server sendiri.</string>
 
     <string name="ni_sync_status">Status sinkronisasi</string>
     <string name="ni_connected_peers">Peer terhubung</string>
