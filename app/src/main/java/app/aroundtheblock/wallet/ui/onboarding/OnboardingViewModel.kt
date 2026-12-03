@@ -72,10 +72,24 @@ class OnboardingViewModel @Inject constructor(
 
     /**
      * The account trees the phrase's restore is to count (NATIVE-FOREIGN-FAMILIES): what the date screen
-     * showed ticked when Start was pressed. The screen owns the tick; this holds it only from that press
-     * to the write, and never for another phrase.
+     * showed ticked when Start was pressed ([restoreAnswer] is what it shows). Never for another phrase.
      */
     private var _watchedAccounts: Set<WatchedAccount> = emptySet()
+
+    /** What the date screen shows for this phrase: the date and the tick. It goes when the phrase goes. */
+    internal data class RestoreAnswer(val choice: RecoveryDateChoice = RecoveryDateChoice(), val fromOtherApp: Boolean = false)
+
+    private val _restoreAnswer = MutableStateFlow(RestoreAnswer())
+    internal val restoreAnswer: StateFlow<RestoreAnswer> = _restoreAnswer.asStateFlow()
+
+    internal fun setRestoreAnswer(answer: RestoreAnswer) {
+        _restoreAnswer.value = answer
+    }
+
+    private fun clearRestoreAnswer() {
+        _watchedAccounts = emptySet()
+        _restoreAnswer.value = RestoreAnswer()
+    }
 
     private val _uiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Idle)
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -123,7 +137,7 @@ class OnboardingViewModel @Inject constructor(
             if (result != null) {
                 _mnemonic = result.trim().split(" ")
                 _origin = WalletOrigin.CREATED
-                _watchedAccounts = emptySet()
+                clearRestoreAnswer()
                 _uiState.value = OnboardingUiState.MnemonicReady
             } else {
                 _uiState.value = OnboardingUiState.Error("Failed to generate mnemonic")
@@ -135,8 +149,8 @@ class OnboardingViewModel @Inject constructor(
     fun setRecoveryMnemonic(phrase: String) {
         _mnemonic = phrase.trim().split("\\s+".toRegex())
         _origin = WalletOrigin.RESTORED
-        // The other-app answer was given for the earlier phrase.
-        _watchedAccounts = emptySet()
+        // The date and the tick were given for the earlier phrase.
+        clearRestoreAnswer()
         // A scan answers for the phrase it was run on. Going back and entering another phrase must
         // not leave the old answer on screen, nor let it steer the post-restore sweep prompt — and
         // a scan still running for the old phrase must not deliver its answer afterwards.
@@ -451,6 +465,9 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    /** Who waits for the restore in flight; null when none runs. Main thread only. */
+    private var restoreWaiters: MutableList<(Boolean) -> Unit>? = null
+
     /** Recover wallet from entered mnemonic and chosen timestamp. */
     fun recoverWallet(onResult: (Boolean) -> Unit) = recoverWallet(seedKeyPrompt = null, onResult = onResult)
 
@@ -458,7 +475,23 @@ class OnboardingViewModel @Inject constructor(
     fun recoverWallet(seedKeyPrompt: (suspend () -> Unit)?, onResult: (Boolean) -> Unit) {
         // ADD mode never reaches this: it writes only the new wallet's record, through commitAdd.
         check(mode == OnboardingMode.FIRST_RUN) { "recoverWallet runs only on the first run" }
+        // One restore at a time, as in createWallet: a screen recreated while one runs gets its answer.
+        restoreWaiters?.let { waiting ->
+            waiting += onResult
+            return
+        }
         val phrase = _mnemonic.joinToString(" ")
+        if (phrase.isBlank()) {
+            // A finished restore has wiped its phrase. Nothing is left to restore, so nothing is written.
+            onResult(_uiState.value == OnboardingUiState.WalletCreated)
+            return
+        }
+        val waiters = mutableListOf(onResult)
+        restoreWaiters = waiters
+        val answer: (Boolean) -> Unit = { restored ->
+            restoreWaiters = null
+            waiters.toList().forEach { it(restored) }
+        }
         val ts = _recoveryTimestamp
         val watched = _watchedAccounts
         // This restore's own copy, as in createWallet.
@@ -467,7 +500,7 @@ class OnboardingViewModel @Inject constructor(
         val holdsPin = holdsPin()
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
-            if (refusedWithoutCurrentPin(holdsPin, "Recovery failed", onResult)) {
+            if (refusedWithoutCurrentPin(holdsPin, "Recovery failed", answer)) {
                 pass?.fill(0)
                 return@launch
             }
@@ -516,7 +549,7 @@ class OnboardingViewModel @Inject constructor(
 
             wipeMnemonicFromMemory()
             _uiState.value = if (success) OnboardingUiState.WalletCreated else OnboardingUiState.Error("Recovery failed", otherAppRestore = watched.isNotEmpty())
-            onResult(success)
+            answer(success)
         }
     }
 
@@ -662,7 +695,7 @@ class OnboardingViewModel @Inject constructor(
 
     /** Overwrite mnemonic list with dummy data and clear — defence in depth. */
     private fun wipeMnemonicFromMemory() {
-        _watchedAccounts = emptySet()
+        clearRestoreAnswer()
         _mnemonic = List(_mnemonic.size) { "wipe" }
         _mnemonic = emptyList()
     }

@@ -96,6 +96,8 @@ private const val KEY_FINGERPRINT_V1 = "seed_fingerprint"
 private const val KEY_FINGERPRINT_V2 = "seed_fingerprint_v2"
 /** How the wallet came to be on this device: [ORIGIN_CREATED] or [ORIGIN_RESTORED]; absent on a
  *  record written before 4.1.2, which may be either. */
+/** One create or restore at a time in this process, whatever asks: one that is still running outlives the screen and ViewModel that started it. */
+private val WALLET_WRITE_LOCK = Any()
 private const val KEY_ORIGIN = WatchedAccounts.ORIGIN_KEY
 private const val ORIGIN_CREATED = "created"
 private const val ORIGIN_RESTORED = WatchedAccounts.ORIGIN_RESTORED
@@ -316,7 +318,10 @@ class WalletManager @Suppress("LongParameterList") constructor(
      *   this does not, because wiping a buffer it was merely handed is the mistake jni_derive.c
      *   already had to be corrected for once.
      */
-    fun createWallet(mnemonic: String, passphrase: ByteArray? = null): Boolean {
+    fun createWallet(mnemonic: String, passphrase: ByteArray? = null): Boolean =
+        synchronized(WALLET_WRITE_LOCK) { createWalletLocked(mnemonic, passphrase) }
+
+    private fun createWalletLocked(mnemonic: String, passphrase: ByteArray?): Boolean {
         // Default null keeps every existing caller — and every existing wallet — unchanged.
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
         val mnemonicBytes = mnemonic.toByteArray(Charsets.UTF_8)
@@ -356,6 +361,15 @@ class WalletManager @Suppress("LongParameterList") constructor(
         /** NFKD UTF-8 bytes, or null. Caller owns and zeroes them; see [createWallet]. */
         passphrase: ByteArray? = null,
         watchedAccounts: Set<WatchedAccount> = emptySet(),
+    ): Boolean = synchronized(WALLET_WRITE_LOCK) {
+        recoverWalletLocked(mnemonic, creationTimestamp, passphrase, watchedAccounts)
+    }
+
+    private fun recoverWalletLocked(
+        mnemonic: String,
+        creationTimestamp: Long,
+        passphrase: ByteArray?,
+        watchedAccounts: Set<WatchedAccount>,
     ): Boolean {
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
         val mnemonicBytes = mnemonic.toByteArray(Charsets.UTF_8)
@@ -443,13 +457,19 @@ class WalletManager @Suppress("LongParameterList") constructor(
         val putScanStartBack = startAccountsScan(creationTimeSecs) ?: return false
         var opened = false
         var stored = false
+        var written: Map<String, Any?>? = null
         try {
             stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, WatchedWrite.New(accounts))
+            if (stored) written = HashMap<String, Any?>(prefs.all)
             opened = stored && recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(accounts))
         } finally {
             if (!opened) {
                 // The record first: while it names the trees, where their scan starts must stay.
-                val recordBack = !stored || putBack(held)
+                // Only the record this restore wrote is taken back: one that reads otherwise by now is
+                // another writer's, and the snapshot must not go over it.
+                val ours = written != null && HashMap<String, Any?>(prefs.all) == written
+                if (stored && !ours) android.util.Log.e("WalletManager", "a failed restore did not put the record back: it is no longer the one it wrote")
+                val recordBack = !stored || (ours && putBack(held))
                 if (recordBack) putScanStartBack()
             }
         }

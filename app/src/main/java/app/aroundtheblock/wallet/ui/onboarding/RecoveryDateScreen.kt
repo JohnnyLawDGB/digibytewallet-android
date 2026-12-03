@@ -51,11 +51,12 @@ fun RecoveryDateScreen(
     navController: NavController,
     viewModel: OnboardingViewModel = hiltViewModel()
 ) {
-    var choice by remember { mutableStateOf(RecoveryDateChoice()) }
+    // The date and the tick belong to the phrase: the ViewModel holds both and clears both with it, so
+    // a refused PIN or a recreated screen keeps what the user chose.
+    val shown by viewModel.restoreAnswer.collectAsStateWithLifecycle()
+    val choice = shown.choice
     val selectedOption = choice.selected
-    // NATIVE-FOREIGN-FAMILIES. Plain `remember`, like the date: leaving the screen or recreating it
-    // starts both again from nothing chosen, and Start waits for a date.
-    var fromOtherApp by remember { mutableStateOf(false) }
+    val fromOtherApp = shown.fromOtherApp
     // KS-BIND: the restore writes the wallet record, so its start is where the seed key must be
     // usable (see seedKeyPromptFor). No wallet is open yet, so a prompt locks nothing.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -111,7 +112,7 @@ fun RecoveryDateScreen(
 
             Spacer(Modifier.height(32.dp))
 
-            RecoveryDateList(choice, nowSecs) { choice = it }
+            RecoveryDateList(choice, nowSecs) { viewModel.setRestoreAnswer(shown.copy(choice = it)) }
 
             Spacer(Modifier.height(20.dp))
 
@@ -143,7 +144,7 @@ fun RecoveryDateScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            OtherAppChoice(checked = fromOtherApp, onChange = { fromOtherApp = it })
+            OtherAppChoice(checked = fromOtherApp, onChange = { viewModel.setRestoreAnswer(shown.copy(fromOtherApp = it)) })
 
             Spacer(Modifier.height(20.dp))
 
@@ -168,8 +169,6 @@ fun RecoveryDateScreen(
                                 ),
                             ) { success ->
                                 restoreStarting = false
-                                // The phrase is wiped with a failed restore; its answer goes too.
-                                if (!success) fromOtherApp = false
                                 if (success) {
                                     navController.navigate("pin_setup") {
                                         popUpTo(ONBOARDING_ROUTE) { inclusive = true }

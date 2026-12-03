@@ -8,8 +8,6 @@ import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.settings.BalancePrivacyPrefs
 import app.aroundtheblock.wallet.core.sync.AccountScan
-import app.aroundtheblock.wallet.core.wallets.ActiveWallet
-import app.aroundtheblock.wallet.core.wallets.WalletStores
 import app.aroundtheblock.wallet.ui.recovery.formatSatToDgb
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -26,10 +24,27 @@ import kotlinx.coroutines.withContext
 
 /** The account trees in Settings, for the active wallet on the network this process runs. */
 @HiltViewModel
-class WatchAccountsViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+class WatchAccountsViewModel internal constructor(
     private val walletManager: WalletManager,
+    /** What reaches the native library, the service or the process: replaced in JVM tests. */
+    private val sendWait: () -> AccountScan.SendWait?,
+    private val recorded: () -> Any?,
+    private val amount: () -> String,
+    private val restart: () -> Unit,
+    private val resumeSync: () -> Unit,
 ) : ViewModel() {
+
+    @Inject constructor(@ApplicationContext context: Context, walletManager: WalletManager) : this(
+        walletManager,
+        sendWait = { AccountScan.sendWait(context) },
+        recorded = { AccountScan.state(context).let { it.watched to it.covered } },
+        amount = {
+            if (BalancePrivacyPrefs.isHidden(context)) "•••• DGB"
+            else formatSatToDgb(runCatching { NativeBridge.accountsBalance() }.getOrDefault(0L))
+        },
+        restart = { AppRestart.restart(context) },
+        resumeSync = { requestSyncResumeNearTip(context) },
+    )
 
     /** [amount]: what is still on the older addresses, as shown; masked when balances are hidden. */
     data class Shown(val row: WatchAccountsRow, val amount: String = "")
@@ -54,20 +69,11 @@ class WatchAccountsViewModel @Inject constructor(
 
     private fun readShown(): Shown {
         val row = try {
-            val scope = ActiveWallet.scope(context)
-            val synced = context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE)
-                .getBoolean("has_synced", false)
-            watchAccountsRow(walletManager.wasRestored(), walletManager.watchedAccounts(), AccountScan.sendWait(context, scope), synced)
+            watchAccountsRow(walletManager.wasRestored(), walletManager.watchedAccounts(), sendWait())
         } catch (e: Exception) {
             WatchAccountsRow.UNREADABLE
         }
-        if (row != WatchAccountsRow.ON) return Shown(row)
-        val amount = if (BalancePrivacyPrefs.isHidden(context)) {
-            "•••• DGB"
-        } else {
-            formatSatToDgb(runCatching { NativeBridge.accountsBalance() }.getOrDefault(0L))
-        }
-        return Shown(row, amount)
+        return if (row == WatchAccountsRow.ON) Shown(row, amount()) else Shown(row)
     }
 
     /**
@@ -80,20 +86,27 @@ class WatchAccountsViewModel @Inject constructor(
         _result.value = null
         processScope.launch {
             try {
+                // Asked again here: what the screen shows may be older than another start.
+                val now = readShown()
+                if (!now.row.canStart || !walletManager.wasRestored()) {
+                    _shown.value = now
+                    _running.value = false
+                    return@launch
+                }
                 val result = WatchAccountsFlow(
                     heightFor = walletManager::accountScanHeight,
                     add = walletManager::addWatchedAccounts,
                     rebuild = walletManager::rebuildForAccounts,
-                    recorded = { AccountScan.state(context).let { it.watched to it.covered } },
+                    recorded = recorded,
                 ).run(dateSecs)
                 _result.value = result
                 _shown.value = readShown()
                 if (result == WatchAccountsResult.STARTED) {
-                    withContext(Dispatchers.Main) { AppRestart.restart(context) }
+                    withContext(Dispatchers.Main) { restart() }
                 } else {
                     _running.value = false
                     // The rebuild may have stopped the sync before it gave up.
-                    if (result == WatchAccountsResult.SCAN_PENDING) requestSyncResumeNearTip(context)
+                    if (result == WatchAccountsResult.SCAN_PENDING) resumeSync()
                 }
             } finally {
                 inFlight.set(false)
@@ -101,7 +114,7 @@ class WatchAccountsViewModel @Inject constructor(
         }
     }
 
-    fun restartApp() = AppRestart.restart(context)
+    fun restartApp() = restart()
 
     private companion object {
         val processScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

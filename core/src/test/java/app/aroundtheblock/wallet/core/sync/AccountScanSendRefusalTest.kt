@@ -184,9 +184,22 @@ class AccountScanSendRefusalTest {
 
         assertEquals(setOf("coinomi_bip44", "coinomi_bip49"), f.covered())
         assertFalse(AccountScan.owed(f.ctx, f.scope))
-        assertTrue(SpendPreflight.completed { })
-        // From here the refusal is the ordinary one: the wallet is not synced until the scan reaches the tip.
+        // Still refused, at the one entry every spend passes, until the search reaches the tip.
         assertFalse(f.sync.contains("has_synced"))
+        assertEquals(AccountScan.SendWait.SEARCHING, AccountScan.sendWait(f.ctx, f.scope) { 3 })
+        assertFalse("a spend was built before the search finished", SpendPreflight.completed { })
+        f.reachTip()
+        assertTrue(SpendPreflight.completed { })
+    }
+
+    @Test fun `a wallet without the setting is never refused for a search, synced or not`() = runTest {
+        for (synced in listOf(true, false)) {
+            val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+            if (!synced) f.sync.edit().clear().commit()
+            SpendPreflight.installSendGate { AccountScan.sendAllowed(f.ctx, f.scope) { error("asked") } }
+            assertTrue(SpendPreflight.completed { })
+            assertEquals(null, AccountScan.sendWait(f.ctx, f.scope) { error("asked") })
+        }
     }
 
     @Test fun `a rebuild that returns false leaves the scan owed and the send refused`() = runTest {

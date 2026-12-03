@@ -19,7 +19,7 @@ enum class WatchAccountsRow {
     /** On, the scan is recorded, the app still runs without the trees: no send starts. */
     RESTART,
 
-    /** On, the scan is running. */
+    /** On, the scan is running: no send starts. */
     LOOKING,
 
     /** On, scanned to the tip. */
@@ -38,14 +38,13 @@ fun watchAccountsRow(
     restored: Boolean,
     watched: WatchedAccounts.Read,
     wait: AccountScan.SendWait?,
-    hasSynced: Boolean,
 ): WatchAccountsRow = when {
     watched is WatchedAccounts.Read.Unreadable || wait == AccountScan.SendWait.UNREADABLE -> WatchAccountsRow.UNREADABLE
     wait == AccountScan.SendWait.SCAN_OWED -> WatchAccountsRow.OWED
     wait == AccountScan.SendWait.RESTART -> WatchAccountsRow.RESTART
+    wait == AccountScan.SendWait.SEARCHING -> WatchAccountsRow.LOOKING
     watched is WatchedAccounts.Read.Known && watched.accounts.isEmpty() ->
         if (restored) WatchAccountsRow.OFFER else WatchAccountsRow.HIDDEN
-    !hasSynced -> WatchAccountsRow.LOOKING
     else -> WatchAccountsRow.ON
 }
 

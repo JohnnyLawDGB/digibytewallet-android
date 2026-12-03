@@ -27,6 +27,7 @@ internal fun sendWaitText(wait: AccountScan.SendWait?): Int? = when (wait) {
     AccountScan.SendWait.UNREADABLE -> R.string.set_watch_accounts_unreadable
     AccountScan.SendWait.SCAN_OWED -> R.string.send_wait_accounts_scan
     AccountScan.SendWait.RESTART -> R.string.set_watch_accounts_restart
+    AccountScan.SendWait.SEARCHING -> R.string.set_watch_accounts_running_sub
     null -> null
 }
 

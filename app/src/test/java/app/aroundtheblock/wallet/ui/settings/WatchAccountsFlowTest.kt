@@ -82,27 +82,27 @@ class WatchAccountsFlowTest {
     // ── the row ───────────────────────────────────────────────────────────
 
     @Test fun `a created wallet is offered nothing and cannot start`() {
-        for (synced in listOf(true, false)) assertEquals(WatchAccountsRow.HIDDEN, watchAccountsRow(false, Read.Known(emptySet()), null, synced))
+        assertEquals(WatchAccountsRow.HIDDEN, watchAccountsRow(false, Read.Known(emptySet()), null))
         assertFalse(WatchAccountsRow.HIDDEN.canStart)
     }
 
     @Test fun `every row`() {
         val none = Read.Known(emptySet())
         val on = Read.Known(both)
-        assertEquals(WatchAccountsRow.OFFER, watchAccountsRow(true, none, null, true))
-        assertEquals(WatchAccountsRow.OWED, watchAccountsRow(true, on, SendWait.SCAN_OWED, true))
-        assertEquals(WatchAccountsRow.RESTART, watchAccountsRow(true, on, SendWait.RESTART, false))
-        assertEquals(WatchAccountsRow.LOOKING, watchAccountsRow(true, on, null, false))
-        assertEquals(WatchAccountsRow.ON, watchAccountsRow(true, on, null, true))
+        assertEquals(WatchAccountsRow.OFFER, watchAccountsRow(true, none, null))
+        assertEquals(WatchAccountsRow.OWED, watchAccountsRow(true, on, SendWait.SCAN_OWED))
+        assertEquals(WatchAccountsRow.RESTART, watchAccountsRow(true, on, SendWait.RESTART))
+        assertEquals(WatchAccountsRow.LOOKING, watchAccountsRow(true, on, SendWait.SEARCHING))
+        assertEquals(WatchAccountsRow.ON, watchAccountsRow(true, on, null))
         assertEquals(listOf(WatchAccountsRow.OFFER, WatchAccountsRow.OWED, WatchAccountsRow.ON), WatchAccountsRow.entries.filter { it.canStart })
     }
 
     @Test fun `a refused wallet always shows a reason, also one not recorded as restored`() {
         for (restored in listOf(true, false)) {
-            assertEquals(WatchAccountsRow.UNREADABLE, watchAccountsRow(restored, Read.Unreadable, null, true))
+            assertEquals(WatchAccountsRow.UNREADABLE, watchAccountsRow(restored, Read.Unreadable, null))
             for (read in listOf(Read.Unreadable, Read.Known(emptySet()), Read.Known(both))) for (wait in SendWait.entries) {
-                val row = watchAccountsRow(restored, read, wait, true)
-                assertTrue("$restored $read $wait -> $row", row in setOf(WatchAccountsRow.UNREADABLE, WatchAccountsRow.OWED, WatchAccountsRow.RESTART))
+                val row = watchAccountsRow(restored, read, wait)
+                assertTrue("$restored $read $wait -> $row", row in setOf(WatchAccountsRow.UNREADABLE, WatchAccountsRow.OWED, WatchAccountsRow.RESTART, WatchAccountsRow.LOOKING))
             }
         }
     }
@@ -111,6 +111,7 @@ class WatchAccountsFlowTest {
         assertEquals(R.string.set_watch_accounts_unreadable, sendWaitText(SendWait.UNREADABLE))
         assertEquals(R.string.send_wait_accounts_scan, sendWaitText(SendWait.SCAN_OWED))
         assertEquals(R.string.set_watch_accounts_restart, sendWaitText(SendWait.RESTART))
+        assertEquals(R.string.set_watch_accounts_running_sub, sendWaitText(SendWait.SEARCHING))
         assertNull(sendWaitText(null))
     }
 
@@ -145,7 +146,7 @@ class WatchAccountsFlowTest {
         }
         val vm = gate("ui/settings/WatchAccountsViewModel.kt")
         val started = vm.branchesOn("result == WatchAccountsResult.STARTED").single()
-        val inFlow = vm.calls("AppRestart.restart").filter { it.range.first in vm.enclosingBlock(started.first)!! }
+        val inFlow = vm.calls("restart").filter { it.range.first in vm.enclosingBlock(started.first)!! }
         assertEquals(1, inFlow.size)
         assertTrue(inFlow.single().range.first in started)
         assertTrue("leaving the screen cancels the restart", vm.code.contains("processScope.launch"))

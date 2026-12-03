@@ -46,6 +46,7 @@ class RestoreWithAccountsDurableTest {
     @After fun restoreLog() = unmockkStatic(Log::class)
 
     private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+    private val other = "legal winner thank year wave sausage worth useful legal winner thank yellow"
     private val both = setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49)
     private val bothNames = setOf("coinomi_bip44", "coinomi_bip49")
     private val main = WalletScope.legacy(false)
@@ -93,6 +94,7 @@ class RestoreWithAccountsDurableTest {
         )
 
         fun restore(accounts: Set<WatchedAccount> = both) = wm().recoverWallet(phrase, quarter, null, accounts)
+        fun reachTip() = prefs.prefsFor("dgb_sync_data").seed("has_synced", true)
         fun wait(loaded: Int) = AccountScan.sendWait(ctx, scope) { loaded }
         fun sendAllowed(loaded: Int) = AccountScan.sendAllowed(ctx, scope) { loaded }
     }
@@ -130,6 +132,8 @@ class RestoreWithAccountsDurableTest {
         assertEquals(floor, h.rebuild.durable["accounts_scan_floor"])
         assertEquals(floor, h.rebuild.durable["accounts_covered_floor"])
         assertEquals(bothNames, h.rebuild.durable["accounts_covered"])
+        assertEquals(AccountScan.SendWait.SEARCHING, h.wait(3))
+        h.reachTip()
         assertNull(h.wait(3))
         assertEquals(AccountScan.SendWait.RESTART, h.wait(1))
     }
@@ -224,6 +228,8 @@ class RestoreWithAccountsDurableTest {
         assertEquals(AccountScan.SendWait.SCAN_OWED, next.wait(3))
         assertFalse(next.sendAllowed(3))
         assertEquals(bothNames, AccountScan.coverAtFirstSync(next.ctx, false, 0L, floor, floor, main) { 3 })
+        assertFalse(next.sendAllowed(3))
+        next.reachTip()
         assertTrue(next.sendAllowed(3))
     }
 
@@ -235,7 +241,73 @@ class RestoreWithAccountsDurableTest {
         assertFalse(h.sendAllowed(3))
         h.rebuild.refuseWrites = false
         assertEquals(bothNames, AccountScan.coverAtFirstSync(h.ctx, false, 0L, floor, floor, main) { 3 })
+        assertEquals(AccountScan.SendWait.SEARCHING, h.wait(3))
+        h.reachTip()
         assertNull(h.wait(3))
+    }
+
+    // ── two restores, and what a failed one may put back ──────────────────
+
+    /** Waits until [t] can go no further, or gives up. */
+    private fun awaitBlocked(t: Thread) {
+        val end = System.nanoTime() + 5_000_000_000L
+        while (t.state != Thread.State.BLOCKED && t.isAlive && System.nanoTime() < end) Thread.sleep(5)
+    }
+
+    @Test fun `a second restore waits for a failing first one, and its record survives`() {
+        val h = Harness()
+        val firstOpen = java.util.concurrent.CountDownLatch(1)
+        val letFirstFail = java.util.concurrent.CountDownLatch(1)
+        val opens = java.util.concurrent.atomic.AtomicInteger()
+        h.onOpen = {
+            if (opens.incrementAndGet() == 1) {
+                firstOpen.countDown()
+                letFirstFail.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                false
+            } else true
+        }
+        // Two managers, as two screens' worth of callers: the lock is the process's.
+        val a = Thread { h.wm().recoverWallet(phrase, quarter, null, both) }.apply { start() }
+        assertTrue(firstOpen.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        var second = false
+        val b = Thread { second = h.wm().recoverWallet(other, quarter, null, both) }.apply { start() }
+        awaitBlocked(b)
+        assertEquals("two restores ran at once", 1, opens.get())
+        letFirstFail.countDown()
+        a.join(10_000); b.join(10_000)
+
+        assertTrue(second)
+        assertTrue(h.wm().hasSavedWallet())
+        assertEquals(other, String(h.wm().decryptStoredMnemonic()!!))
+        assertEquals(bothNames, h.record.durable["watched_accounts"])
+        assertEquals(floor, h.rebuild.durable["accounts_scan_floor"])
+    }
+
+    @Test fun `a failed restore leaves a record it did not write, and its scan height, alone`() {
+        val h = Harness()
+        h.onOpen = {
+            h.record.edit().putString("encrypted_seed_v2", "another writer's").commit()
+            false
+        }
+        assertFalse(h.restore())
+        assertEquals("another writer's", h.record.durable["encrypted_seed_v2"])
+        assertEquals(floor, h.rebuild.durable["accounts_scan_floor"])
+    }
+
+    @Test fun `a failed restore puts an earlier wallet's record and all of its scan record back`() {
+        val h = Harness()
+        assertTrue(h.wm().recoverWallet(other, quarter, null, both))
+        h.rebuild.seed("accounts_date_settled", 1_500_000_000L)
+        h.rebuildTest.seed("accounts_date_settled", 1_500_000_001L)
+        val record = LinkedHashMap(h.record.durable)
+        h.onOpen = { assertFalse(h.rebuild.durable.containsKey("accounts_date_settled")); false }
+
+        assertFalse(h.restore())
+
+        assertEquals(record, h.record.durable)
+        assertEquals(1_500_000_000L, h.rebuild.durable["accounts_date_settled"])
+        assertEquals(1_500_000_001L, h.rebuildTest.durable["accounts_date_settled"])
+        assertEquals(floor, h.rebuild.durable["accounts_scan_floor"])
     }
 
     @Test fun `the other network waits for its own scan and turns the date into its own height`() {

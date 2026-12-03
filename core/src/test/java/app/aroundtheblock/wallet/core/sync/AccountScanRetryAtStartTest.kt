@@ -57,6 +57,7 @@ class AccountScanRetryAtStartTest {
         assertFalse("the wallet still reads as synced", f.sync.contains("has_synced"))
         assertEquals(setOf("coinomi_bip44", "coinomi_bip49"), f.covered())
         assertFalse(AccountScan.owed(f.ctx, f.scope))
+        assertFalse("the search has not reached the tip", f.sendAllowed()); f.reachTip()
         assertTrue(AccountScan.sendAllowed(f.ctx, f.scope) { 3 })
         val state = HistoryRebuildOnUpgrade.readState(f.ctx, f.scope)
         assertTrue(state.done); assertFalse(state.inProgress)
@@ -235,6 +236,7 @@ class AccountScanRetryAtStartTest {
         }
         HistoryRebuildOnUpgrade.resetProcessStateForTest()
         assertEquals(OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1_000L + cap, f.scope, checkpointTime).kind)
+        assertFalse("the search has not reached the tip", f.sendAllowed()); f.reachTip()
         assertTrue(f.sendAllowed())
         assertEquals("the next deferral would start with an expired cap", 0L, HistoryRebuildOnUpgrade.readState(f.ctx, f.scope).deferredSinceMs)
     }
