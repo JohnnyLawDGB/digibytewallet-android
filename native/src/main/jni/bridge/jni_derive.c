@@ -409,10 +409,10 @@ NativeBridge_derivePrivateKeyWIF(
  * call BRTransactionSign which picks the right scriptSig / witness format
  * based on the scriptPubKey shape (P2PKH or P2WPKH).
  *
- * P2SH-P2WPKH (BIP49) is NOT yet supported end-to-end — BRTransactionSign
- * doesn't construct the P2SH redeem-script scriptSig for BIP49 inputs.
- * Callers should filter BIP49 UTXOs out and surface them to the user as
- * "manual recovery needed" until we extend BRTransactionSign.
+ * P2SH-P2WPKH (BIP49) inputs are signed too: BRTransactionSign matches the
+ * input on hash160(redeemScript), signs BIP143 and writes the witness and
+ * the scriptSig that pushes the redeem script (bip49_sign_kat; a mainnet
+ * spend is Run H of docs/RESTORE-VERIFICATION.md).
  *
  * Returns the hex of the fully-signed tx, or null on any parse / sign /
  * validation failure.

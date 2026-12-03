@@ -64,6 +64,9 @@ class DigiByteApp : Application(), Configuration.Provider, ImageLoaderFactory {
         // Before any service or worker can dial a peer: with Tor on, the core reaches peers
         // through Tor or not at all (4.1.2 row 2). The library is loaded by the selection above.
         torManager.bindPeersRequireTor { NativeBridge.setTorRequired(it) }
+        // NATIVE-FOREIGN-FAMILIES: no spend is built for a wallet whose account scan is owed. The
+        // gate sits in front of every build from the wallet's coins (SpendPreflight) from here on.
+        app.aroundtheblock.wallet.core.sync.AccountScan.installSendGate(this)
         // Rebuild transaction history once after an update, for the selected network: a
         // transaction cache written by an earlier build is discarded before anything can load
         // it, and the history is re-derived from the chain by the normal scan. Here, after the

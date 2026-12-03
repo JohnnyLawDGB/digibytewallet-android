@@ -80,7 +80,8 @@ class SeedIsolationTest {
     @Test
     fun `NativeBridge recoverWalletFromBytes accepts ByteArray and returns Boolean`() {
         val method = NativeBridge::class.java.getDeclaredMethod(
-            "recoverWalletFromBytes", ByteArray::class.java, Long::class.javaPrimitiveType, ByteArray::class.java
+            "recoverWalletFromBytes", ByteArray::class.java, Long::class.javaPrimitiveType, ByteArray::class.java,
+            Int::class.javaPrimitiveType,
         )
         assertEquals("recoverWalletFromBytes must return Boolean, not the seed",
             Boolean::class.javaPrimitiveType, method.returnType)
@@ -106,13 +107,24 @@ class SeedIsolationTest {
         assertEquals(Boolean::class.javaPrimitiveType, create.returnType)
 
         NativeBridge::class.java.getDeclaredMethod(
-            "recoverWalletFromBytes", ByteArray::class.java, Long::class.javaPrimitiveType, ByteArray::class.java
+            "recoverWalletFromBytes", ByteArray::class.java, Long::class.javaPrimitiveType, ByteArray::class.java,
+            Int::class.javaPrimitiveType,
         )
         NativeBridge::class.java.getDeclaredMethod(
-            "restoreWalletFromBytes", ByteArray::class.java, Long::class.javaPrimitiveType, ByteArray::class.java
+            "restoreWalletFromBytes", ByteArray::class.java, Long::class.javaPrimitiveType, ByteArray::class.java,
+            Int::class.javaPrimitiveType,
         )
         NativeBridge::class.java.getDeclaredMethod(
             "mnemonicToSeed", ByteArray::class.java, ByteArray::class.java
+        )
+
+        // NATIVE-FOREIGN-FAMILIES: only the two restore entries take the account-tree bits. A created
+        // wallet has no way to carry them: createWalletFromBytes has no overload that takes any.
+        val creates = NativeBridge::class.java.declaredMethods.filter { it.name == "createWalletFromBytes" }
+        assertEquals("createWalletFromBytes has an overload: $creates", 1, creates.size)
+        assertEquals(
+            "createWalletFromBytes takes more than a phrase and a passphrase",
+            listOf(ByteArray::class.java, ByteArray::class.java), creates.single().parameterTypes.toList(),
         )
 
         // And no String-typed passphrase overload may creep back in alongside them.

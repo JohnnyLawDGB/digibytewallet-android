@@ -30,6 +30,7 @@
  *   default                          both rules above.
  *   -DSAVED_TX_ARRAY_UNFIXED         the array keeps naming the records after the build (rule 1 off).
  *   -DSAVED_TX_PENDING_LOAD_UNFIXED  creating and recovering keep a pending load (rule 2 off).
+ *   -DBRIDGE_ACCOUNTS_ARG_UNFIXED    the restore entries drop their `accounts` argument (three trees always).
  *
  * SCENARIOS (argv[1]; run.sh says what each arm must do):
  *   reload_after_build       RED-THEN-GREEN (AddressSanitizer) against rule 1. Restore from disk twice in
@@ -47,6 +48,11 @@
  *                            is created, which drops the load, so B's later restore holds none of it.
  *   load_twice_before_build  GUARD, every arm. Two loads before any build: the second releases the first
  *                            load's records (no wallet ever took them) and the restore takes the second's.
+ *   accounts_argument        RED-THEN-GREEN (assertion) against the `accounts` argument of the two restore
+ *                            entries (-DBRIDGE_ACCOUNTS_ARG_UNFIXED: the bridge drops it). With 0 the wallet
+ *                            is the one BRWalletOpenWithKeys gives, address for address; with bits set the
+ *                            named account trees are open; an unknown bit refuses the open and the loaded
+ *                            wallet stays. No record is loaded in it, so the other two arms pass it.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +61,8 @@
 #include <time.h>
 
 #include "jni_bridge.h"   /* the bridge's own header, over host_jni/<jni.h> and host_jni/<android/log.h> */
+#include "BRWalletOpen.h" /* the reference wallet of accounts_argument */
+#include "BRBIP39Mnemonic.h"
 
 /* ASan runtime query: nonzero when the byte at addr is in a poisoned (released) region. It reads shadow
  * memory and never dereferences addr, so it is safe to ask about a released record. */
@@ -66,11 +74,11 @@ extern size_t g_savedTransactionCount;
 jint JNICALL NativeBridge_loadSerializedTransactions(JNIEnv *env, jobject thiz, jbyteArray data);
 jbyteArray JNICALL NativeBridge_getSerializedTransactions(JNIEnv *env, jobject thiz);
 jboolean JNICALL NativeBridge_recoverWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
-                                                     jlong creationTimestamp, jbyteArray passphrase);
+                                                     jlong creationTimestamp, jbyteArray passphrase, jint accounts);
 jboolean JNICALL NativeBridge_createWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
                                                     jbyteArray passphrase);
 jboolean JNICALL NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
-                                                     jlong creationTimestamp, jbyteArray passphrase);
+                                                     jlong creationTimestamp, jbyteArray passphrase, jint accounts);
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved);
 
 static int g_fail = 0;
@@ -176,13 +184,24 @@ static HostArray *phraseArray(const char *phrase) { return hostArray(phrase, str
 /* The native call WalletManager.restoreFromDisk makes after it loads the cache. */
 static jboolean restoreEntry(const char *phrase)
 {
-    return NativeBridge_restoreWalletFromBytes(env, NULL, phraseArray(phrase), CREATION_TIME, NULL);
+    return NativeBridge_restoreWalletFromBytes(env, NULL, phraseArray(phrase), CREATION_TIME, NULL, 0);
 }
+
+/* The same two calls for a wallet whose seed record names account trees (BR_WALLET_ACCOUNT_* bits). */
+static jboolean restoreEntryAccounts(const char *phrase, jint accounts)
+{
+    return NativeBridge_restoreWalletFromBytes(env, NULL, phraseArray(phrase), CREATION_TIME, NULL, accounts);
+}
+static jboolean recoverEntryAccounts(const char *phrase, jint accounts);
 
 /* The native call WalletManager.recoverWallet makes: a phrase the user entered. */
 static jboolean recoverEntry(const char *phrase)
 {
-    return NativeBridge_recoverWalletFromBytes(env, NULL, phraseArray(phrase), CREATION_TIME, NULL);
+    return NativeBridge_recoverWalletFromBytes(env, NULL, phraseArray(phrase), CREATION_TIME, NULL, 0);
+}
+static jboolean recoverEntryAccounts(const char *phrase, jint accounts)
+{
+    return NativeBridge_recoverWalletFromBytes(env, NULL, phraseArray(phrase), CREATION_TIME, NULL, accounts);
 }
 
 /* The native call WalletManager.createWallet makes. */
@@ -388,10 +407,70 @@ static void scenario_foreign_load_create(void)
     endScenario();
 }
 
+/* ---- accounts_argument ---------------------------------------------------------------------------- */
+static int sameAddressesAsOpenWithKeys(const char *phrase)
+{
+    uint8_t seed[64];
+    size_t nRef = 0, nGot = 0;
+    BRBIP39DeriveKey(seed, phrase, NULL);
+    BRWallet *ref = BRWalletOpenWithKeys(NULL, 0, BRWalletMasterKeysFromSeed(seed, sizeof(seed)));
+    BRAddress *a = ref ? BRWalletCopyAllAddrs(ref, &nRef, NULL) : NULL;
+    BRAddress *b = BRWalletCopyAllAddrs(g_wallet, &nGot, NULL);
+    int same = (a && b && nRef > 0 && nRef == nGot && memcmp(a, b, nRef*sizeof(BRAddress)) == 0);
+    free(a); free(b);
+    if (ref) BRWalletFree(ref);
+    return same;
+}
+
+static void scenario_accounts_argument(void)
+{
+    printf("\n-- accounts_argument: the restore entries open the account trees the record names, and only those --\n");
+    check(JNI_OnLoad(&g_vmValue, NULL) == JNI_VERSION_1_6, "the bridge boots (JNI_OnLoad)");
+
+    check(recoverEntryAccounts(kMnemonic, 0) == JNI_TRUE && g_wallet != NULL, "recover with accounts 0: a wallet");
+    check(BRWalletAccounts(g_wallet) == 0, "accounts 0: no account tree is open");
+    check(sameAddressesAsOpenWithKeys(kMnemonic), "accounts 0: the address list is BRWalletOpenWithKeys', in order");
+    size_t threeTrees = BRWalletAllAddrsCount(g_wallet);
+
+    check(restoreEntryAccounts(kMnemonic, 0) == JNI_TRUE && g_wallet != NULL, "restore with accounts 0: a wallet");
+    check(BRWalletAccounts(g_wallet) == 0 && sameAddressesAsOpenWithKeys(kMnemonic),
+          "accounts 0 on the disk restore: the same wallet");
+
+    check(restoreEntryAccounts(kMnemonic, (jint)BR_WALLET_ACCOUNTS_ALL) == JNI_TRUE && g_wallet != NULL,
+          "restore with both accounts: a wallet");
+    check(g_wallet && BRWalletAccounts(g_wallet) == BR_WALLET_ACCOUNTS_ALL,
+          "INVARIANT: a restore whose record names both account trees opens both");
+    check(g_wallet && BRWalletAllAddrsCount(g_wallet) > threeTrees,
+          "INVARIANT: the account chains are in the wallet's address set");
+
+    check(recoverEntryAccounts(kMnemonic, (jint)BR_WALLET_ACCOUNT_COINOMI_44) == JNI_TRUE && g_wallet != NULL,
+          "recover with the BIP44 account: a wallet");
+    check(g_wallet && BRWalletAccounts(g_wallet) == BR_WALLET_ACCOUNT_COINOMI_44,
+          "INVARIANT: a recover that names the BIP44 account opens it, and not the BIP49 one");
+    check(restoreEntryAccounts(kMnemonic, (jint)BR_WALLET_ACCOUNT_COINOMI_49) == JNI_TRUE && g_wallet != NULL,
+          "restore with the BIP49 account: a wallet");
+    check(g_wallet && BRWalletAccounts(g_wallet) == BR_WALLET_ACCOUNT_COINOMI_49,
+          "INVARIANT: a restore that names the BIP49 account opens it, and not the BIP44 one");
+
+    /* A bit the core does not know: refused before anything is swapped, in every arm. */
+    BRWallet *loaded = g_wallet;
+    uint32_t loadedAccounts = loaded ? BRWalletAccounts(loaded) : 0;
+    check(recoverEntryAccounts(kMnemonic, 4) == JNI_FALSE && g_wallet == loaded,
+          "an unknown bit refuses the recover; the loaded wallet stays");
+    check(restoreEntryAccounts(kMnemonic, 7) == JNI_FALSE && g_wallet == loaded,
+          "an unknown bit beside known ones refuses the restore; the loaded wallet stays");
+    check(restoreEntryAccounts(kMnemonic, -1) == JNI_FALSE && g_wallet == loaded,
+          "a negative value refuses the restore; the loaded wallet stays");
+    check(g_wallet && BRWalletAccounts(g_wallet) == loadedAccounts, "the loaded wallet's trees are unchanged");
+    endScenario();
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
-#if defined(SAVED_TX_ARRAY_UNFIXED)
+#if defined(BRIDGE_ACCOUNTS_ARG_UNFIXED)
+    printf("ARM: comparison (-DBRIDGE_ACCOUNTS_ARG_UNFIXED) -- the restore entries drop their accounts argument\n");
+#elif defined(SAVED_TX_ARRAY_UNFIXED)
     printf("ARM: comparison (-DSAVED_TX_ARRAY_UNFIXED) -- the array keeps naming the records after the build\n");
 #elif defined(SAVED_TX_PENDING_LOAD_UNFIXED)
     printf("ARM: comparison (-DSAVED_TX_PENDING_LOAD_UNFIXED) -- creating and recovering keep a pending load\n");
@@ -405,6 +484,7 @@ int main(int argc, char **argv)
         { "load_twice_before_build", scenario_load_twice_before_build },
         { "foreign_load_recover",    scenario_foreign_load_recover },
         { "foreign_load_create",     scenario_foreign_load_create },
+        { "accounts_argument",       scenario_accounts_argument },
     };
     const char *want = (argc > 1) ? argv[1] : NULL;
     int ran = 0;

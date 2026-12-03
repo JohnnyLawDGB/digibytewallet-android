@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.wallets
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Every name below is a literal from the 4.1.4 sources, not computed from the new code. */
@@ -73,5 +74,27 @@ class LegacyStoreNameParityTest {
             setOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions"),
             WalletStores.WALLET_AND_NETWORK_FILES.toSet(),
         )
+    }
+
+    // NATIVE-FOREIGN-FAMILIES adds three values and NO store: the setting is a key of the seed record,
+    // the scan record two keys of dgb_history_rebuild. Every shipped build's wipe and removal therefore
+    // already erase them (the lists above are unchanged), and each key has one writer file.
+    @Test
+    fun `the account-tree values live in 4-1-4 stores and each key is spelled in one file`() {
+        assertEquals("dgb_wallet_seed", WalletStores.seedRecordPrefs(main))
+        assertEquals("dgb_history_rebuild", app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade.PREFS_BASE)
+        assertTrue("dgb_history_rebuild" in WalletStores.WALLET_AND_NETWORK_PREFS)
+        assertTrue("dgb_wallet_seed" in WalletStores.WALLET_PREFS)
+        assertEquals("watched_accounts", WatchedAccounts.KEY)
+        assertEquals("accounts_covered", app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade.KEY_ACCOUNTS_COVERED)
+        assertEquals("accounts_scan_floor", app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade.KEY_ACCOUNTS_SCAN_FLOOR)
+
+        val roots = listOf(java.io.File("src/main/java"), java.io.File("../app/src/main/java"))
+        fun filesSpelling(literal: String): List<String> = roots.flatMap { root ->
+            root.walkTopDown().filter { it.isFile && it.extension == "kt" && "\"$literal\"" in it.readText() }.map { it.name }.toList()
+        }
+        assertEquals(listOf("WatchedAccounts.kt"), filesSpelling("watched_accounts"))
+        assertEquals(listOf("HistoryRebuildOnUpgrade.kt"), filesSpelling("accounts_covered"))
+        assertEquals(listOf("HistoryRebuildOnUpgrade.kt"), filesSpelling("accounts_scan_floor"))
     }
 }

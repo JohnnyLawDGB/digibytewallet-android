@@ -26,6 +26,7 @@ import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.PinVerifyResult
+import app.aroundtheblock.wallet.core.sync.AccountScan
 import app.aroundtheblock.wallet.ui.locale.LocaleController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,16 @@ fun authMethodFor(biometricAvailable: Boolean, hasPin: Boolean): AuthMethod = wh
     !hasPin -> AuthMethod.DENY
     biometricAvailable -> AuthMethod.BIOMETRIC
     else -> AuthMethod.PIN
+}
+
+/**
+ * Pure policy behind [SpendAuth.authorizeSpend]: the prompt is reached only when [mayStart] says so.
+ * A question that cannot be answered is a refusal.
+ */
+fun spendAllowedBeforePrompt(mayStart: () -> Boolean): Boolean = try {
+    mayStart()
+} catch (e: Exception) {
+    false
 }
 
 /**
@@ -104,6 +115,20 @@ class AuthGateViewModel @Inject constructor(
     fun verifyPin(pin: String): PinVerifyResult = pinManager.verifyPin(pin)
 
     /**
+     * Whether a spend-class action may start for the active wallet now (NATIVE-FOREIGN-FAMILIES: not
+     * while an account scan is owed, [AccountScan.sendAllowed]). Asked before any credential prompt.
+     */
+    fun spendMayStart(): Boolean = AccountScan.sendAllowed(appContext)
+
+    /** Says why a spend did not start. The wait wording the send screen already has; the state's own line comes with its screens. */
+    fun showSpendWaits() {
+        val localized = LocaleController.wrap(appContext)
+        Handler(Looper.getMainLooper()).post {
+            runCatching { Toast.makeText(localized, R.string.send_wait_for_sync, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /**
      * Wipe-after-N tripped inside a spend dialog. Same sequence as UnlockScreen: PinManager
      * has already persisted pin_wipe_pending, so a kill mid-way is completed by the
      * MainActivity backstop. NonCancellable because the wipe flips the wallet state,
@@ -146,6 +171,23 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
     }
 
     private var pending by mutableStateOf<PinRequest?>(null)
+
+    /**
+     * [authorize] for an action that spends: a DGB, DigiDollar or DigiAsset send, the sweep, a
+     * recovery move. The ONE entry every spend-class action passes before its credential prompt, and
+     * where a wallet whose history is not complete is refused ([AuthGateViewModel.spendMayStart]):
+     * no prompt is shown, the answer is false, and the caller does what it does for a declined
+     * prompt, so nothing is signed. Identity actions (Digi-ID, Hub sign-in, node pairing) spend
+     * nothing and keep calling [authorize]. Must be called on Main.
+     */
+    suspend fun authorizeSpend(activity: FragmentActivity?, title: String, subtitle: String): Boolean {
+        if (!spendAllowedBeforePrompt(vm::spendMayStart)) {
+            Log.w(TAG, "spend action refused before the prompt: the wallet's history is not complete")
+            vm.showSpendWaits()
+            return false
+        }
+        return authorize(activity, title, subtitle)
+    }
 
     /** True only when the user presented a valid credential. Must be called on Main. */
     suspend fun authorize(activity: FragmentActivity?, title: String, subtitle: String): Boolean {

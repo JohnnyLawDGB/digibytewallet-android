@@ -373,4 +373,43 @@ class WalletProvisionerTest {
         assertEquals(app.aroundtheblock.wallet.core.security.SeedKeyReadiness.UNAVAILABLE, readiness)
         assertEquals(EntryState.PENDING, d.registry.find(entry.id)!!.state)
     }
+
+    // ── NATIVE-FOREIGN-FAMILIES: the restore-time choice rides the record's one commit ──
+
+    @Test fun `adding a restored wallet with account trees writes them in its record, and only there`() {
+        val d = Device()
+        d.installLegacy()
+        val entry = d.prepared()
+        val legacyBefore = d.prefs.prefsFor("dgb_wallet_seed").all.toMap()
+
+        val result = d.provisioner.add(entry, phraseB, null, 1_704_067_200L, setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49))
+
+        assertTrue("$result", result is AddResult.Added)
+        val record = d.prefs.prefsFor("dgb_wallet_seed_${entry.id}")
+        assertEquals(setOf("coinomi_bip44", "coinomi_bip49"), record.durable[WatchedAccounts.KEY])
+        assertEquals("restored", record.getString("wallet_origin", null))
+        assertEquals("the running wallet's record was touched", legacyBefore, d.prefs.prefsFor("dgb_wallet_seed").all.toMap())
+        assertEquals(WatchedAccounts.Read.Known(emptySet()), WatchedAccounts.read(d.prefs.prefsFor("dgb_wallet_seed")))
+    }
+
+    @Test fun `adding without the choice writes no key`() {
+        val d = Device()
+        d.installLegacy()
+        val entry = d.prepared()
+        assertTrue(d.provisioner.add(entry, phraseB, null, 1L) is AddResult.Added)
+        assertFalse(d.prefs.prefsFor("dgb_wallet_seed_${entry.id}").contains(WatchedAccounts.KEY))
+    }
+
+    @Test fun `a created wallet given account trees is not added and leaves nothing`() {
+        val d = Device()
+        d.installLegacy()
+        val entry = d.prepared(WalletOrigin.CREATED)
+
+        assertEquals(AddResult.Failed, d.provisioner.add(entry, phraseB, null, 1L, setOf(WatchedAccount.COINOMI_BIP44)))
+
+        assertNull(d.registry.find(entry.id))
+        assertFalse(d.eraser.anythingLeft(WalletScope(entry.id, false)))
+        assertFalse(d.prefs.prefsFor("dgb_wallet_seed_${entry.id}").contains(WatchedAccounts.KEY))
+        assertEquals("legacy", d.registry.activeId(false))
+    }
 }
