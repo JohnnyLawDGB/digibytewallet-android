@@ -441,7 +441,7 @@ restore_wallet() {
     quarter="$(screen_latest_quarter "$year")"
     ui_tap "$quarter" || { FLOW_ERROR="could not press '$quarter'"; return 1; }
     sleep 0.5
-    ui_scroll_to 4 "$T_RESTORE_START" || { FLOW_ERROR="no '$T_RESTORE_START' on the wallet-age screen"; return 1; }
+    ui_scroll_to 8 "$T_RESTORE_START" || { FLOW_ERROR="no '$T_RESTORE_START' on the wallet-age screen"; return 1; }
     ui_tap "$T_RESTORE_START"
     # With a screen lock the device-credential prompt can come up here, before PIN setup.
     deadline=$(( $(date +%s) + 60 ))
