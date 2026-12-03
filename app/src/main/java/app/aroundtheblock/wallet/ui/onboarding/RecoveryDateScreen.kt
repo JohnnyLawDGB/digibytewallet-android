@@ -29,11 +29,13 @@ import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteBlue
 import app.aroundtheblock.wallet.ui.theme.DigiByteNavy
+import java.time.LocalDate
 
 /**
  * RecoveryDateScreen — lets the user pick the approximate wallet creation date.
- * The date maps to a checkpoint timestamp that gets passed to recoverWallet(),
- * enabling the SPV scan to start from that point rather than genesis.
+ * A year first, then optionally a quarter of it: the quarters of the chosen year open under its card,
+ * and "any time in that year" stays chosen until a quarter is pressed. The chosen period's start is
+ * passed to recoverWallet(), so the SPV scan starts near that point rather than at genesis.
  *
  * Checkpoints are extracted from BRChainParams.h BRMainNetCheckpoints[].
  */
@@ -51,6 +53,7 @@ fun RecoveryDateScreen(
     val ksbPromptSubtitle = stringResource(R.string.ksb_prompt_subtitle)
     // One restore per tap: the prompt opens a gap in which a second tap would start a second one.
     var restoreStarting by remember { mutableStateOf(false) }
+    val nowSecs = remember { System.currentTimeMillis() / 1000 }
     // INT-2026-11-19-B: whether the stored PIN is kept is read again as this screen opens, so the
     // step before the write asks on what the device holds now.
     LaunchedEffect(Unit) { viewModel.keepsStoredPin() }
@@ -99,12 +102,21 @@ fun RecoveryDateScreen(
 
             // Date range options derived from BRChainParams.h checkpoints
             recoveryDateOptions.forEach { option ->
-                val isSelected = selectedOption == option
+                val isSelected = selectedOption?.year == option.year
                 RecoveryDateCard(
                     option = option,
                     isSelected = isSelected,
                     onClick = { selectedOption = option }
                 )
+                if (isSelected) {
+                    (listOf(option) + recoveryQuarterOptions(option, nowSecs)).forEach { part ->
+                        RecoveryPartRow(
+                            option = part,
+                            isSelected = selectedOption == part,
+                            onClick = { selectedOption = part }
+                        )
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
             }
 
@@ -159,8 +171,8 @@ fun RecoveryDateScreen(
             Spacer(Modifier.height(20.dp))
 
             // Honesty banner — the recovery scan starts from the chosen
-            // year forward, so any UTXO created before that year (and not
-            // yet spent) will not be included in the wallet's balance. If
+            // period (a year, or a quarter of one) forward, so any UTXO
+            // created before that period (and not yet spent) will not be included in the wallet's balance. If
             // the user picks "I don't remember", the full chain is scanned
             // (slow but complete).
             Row(
@@ -317,16 +329,51 @@ private fun RecoveryDateCard(
     }
 }
 
+/** One choice inside the selected year: the whole year, or one quarter of it. */
+@Composable
+private fun RecoveryPartRow(
+    option: RecoveryDateOption,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp)
+    ) {
+        RadioButton(
+            selected = isSelected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = DigiByteAccent,
+                unselectedColor = Color(0xFF546E7A)
+            )
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = option.partText(),
+            color = if (isSelected) Color.White else Color(0xFFB0BEC5),
+            fontSize = 14.sp
+        )
+    }
+}
+
 // ── Checkpoint data ────────────────────────────────────────────────────────────
 
 /**
  * One wallet-birth choice. [year] is the card's label (null for the full-rescan "I don't remember"
  * choice); [span] picks the localised subtitle, resolved where the card is drawn by [subtitleText].
+ * [quarter] is 1 to 4 for a quarter of [year], null for the whole year.
  */
 data class RecoveryDateOption(
     val year: Int?,
     val timestamp: Long,  // Unix epoch seconds — passed to recoverWallet()
     val span: Span = Span.FULL_YEAR,
+    val quarter: Int? = null,
 ) {
     enum class Span { ONWARDS, FULL_YEAR, GENESIS, FULL_RESCAN }
 }
@@ -337,6 +384,37 @@ private fun RecoveryDateOption.subtitleText(): String = when (span) {
     RecoveryDateOption.Span.FULL_YEAR -> stringResource(R.string.restore_date_range, year ?: 0)
     RecoveryDateOption.Span.GENESIS -> stringResource(R.string.restore_date_genesis)
     RecoveryDateOption.Span.FULL_RESCAN -> stringResource(R.string.restore_date_unsure_sub)
+}
+
+@Composable
+private fun RecoveryDateOption.partText(): String = when (quarter) {
+    1 -> stringResource(R.string.restore_date_q1, year ?: 0)
+    2 -> stringResource(R.string.restore_date_q2, year ?: 0)
+    3 -> stringResource(R.string.restore_date_q3, year ?: 0)
+    4 -> stringResource(R.string.restore_date_q4, year ?: 0)
+    else -> stringResource(R.string.restore_date_any_time, year ?: 0)
+}
+
+/**
+ * The quarters of [yearOption] that have started by [nowSecs] (none for "I don't remember"); never a
+ * future one. Each starts at 00:00 UTC on Jan 1, Apr 1, Jul 1 or Oct 1, and the first quarter is
+ * exactly the year's own timestamp (so 2014's is the genesis time).
+ *
+ * The margin is the year path's: the core scans from the latest checkpoint at least a week older
+ * than the timestamp (BRRecoveryBirthCheckpointHeight), so a local date that differs from UTC's does
+ * not put a wallet's first transaction below the floor.
+ */
+internal fun recoveryQuarterOptions(yearOption: RecoveryDateOption, nowSecs: Long): List<RecoveryDateOption> {
+    val year = yearOption.year ?: return emptyList()
+    return (1..4).map { quarter ->
+        val start = LocalDate.of(year, quarter * 3 - 2, 1).toEpochDay() * 86_400L
+        RecoveryDateOption(
+            year = year,
+            timestamp = if (quarter == 1) yearOption.timestamp else start,
+            span = yearOption.span,
+            quarter = quarter,
+        )
+    }.filter { it.timestamp <= nowSecs }
 }
 
 /**

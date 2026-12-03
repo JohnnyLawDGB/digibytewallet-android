@@ -698,11 +698,16 @@
     <string name="restore_date_body">Cela nous permet d’éviter une analyse inutile de la blockchain et de synchroniser plus vite.</string>
     <string name="restore_date_unsure">Je ne m’en souviens pas</string>
     <string name="restore_date_unsure_sub">Analyse complète de la blockchain (la plus lente : à choisir en cas de doute)</string>
-    <string name="restore_date_warning">Les transactions antérieures à l’année sélectionnée ne seront pas détectées. Si votre portefeuille peut avoir un historique plus ancien, choisissez une année antérieure, ou « Je ne m’en souviens pas » pour une couverture complète (plus lent).</string>
+    <string name="restore_date_warning">Les transactions antérieures à la période sélectionnée peuvent ne pas être trouvées. Si votre portefeuille peut avoir un historique plus ancien, choisissez une période antérieure, ou « Je ne m’en souviens pas » pour une couverture complète (plus lent).</string>
     <string name="restore_date_start">Lancer la récupération</string>
     <string name="restore_date_restoring">Restauration du portefeuille…</string>
     <string name="restore_date_onwards">À partir de janv. %1$d</string>
     <string name="restore_date_range">janv. %1$d – déc. %1$d</string>
+    <string name="restore_date_any_time">N’importe quand en %1$d</string>
+    <string name="restore_date_q1">janv. – mars %1$d</string>
+    <string name="restore_date_q2">avr. – juin %1$d</string>
+    <string name="restore_date_q3">juil. – sept. %1$d</string>
+    <string name="restore_date_q4">oct. – déc. %1$d</string>
     <string name="restore_date_genesis">Lancement de DigiByte en janvier 2014</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, le minimum du réseau. Les frais exacts de cette transaction sont affichés avant que vous confirmiez.</string>

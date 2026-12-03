@@ -856,11 +856,16 @@
     <string name="restore_date_body">This helps us skip unnecessary blockchain scanning and sync faster.</string>
     <string name="restore_date_unsure">I don\'t remember</string>
     <string name="restore_date_unsure_sub">Full blockchain scan (slowest, use if unsure)</string>
-    <string name="restore_date_warning">Transactions older than the selected year will not be detected. If your wallet may have older history, choose an earlier year, or \"I don\'t remember\" for full coverage (slower).</string>
+    <string name="restore_date_warning">Transactions from before the period you select may not be found. If your wallet may have older history, choose an earlier period, or \"I don\'t remember\" for full coverage (slower).</string>
     <string name="restore_date_start">Start Recovery</string>
     <string name="restore_date_restoring">Restoring wallet…</string>
     <string name="restore_date_onwards">Jan %1$d onwards</string>
     <string name="restore_date_range">Jan %1$d – Dec %1$d</string>
+    <string name="restore_date_any_time">Any time in %1$d</string>
+    <string name="restore_date_q1">Jan – Mar %1$d</string>
+    <string name="restore_date_q2">Apr – Jun %1$d</string>
+    <string name="restore_date_q3">Jul – Sep %1$d</string>
+    <string name="restore_date_q4">Oct – Dec %1$d</string>
     <string name="restore_date_genesis">DigiByte launched January 2014</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, the network minimum. The exact fee for this transaction is shown before you confirm.</string>

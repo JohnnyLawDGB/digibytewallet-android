@@ -2,7 +2,8 @@
 # scripts/test-helpers/self-test.sh  (run as: ./scripts/pre-publish-test.sh --self-test)
 #
 # The suite's own red arm. No emulator, no adb server: the assertion helpers are fed canned
-# UI dumps (self-test-dumps/, captured from the app and redacted) and a stub `adb`.
+# UI dumps (self-test-dumps/, captured from the app and redacted; the two restore-date-*.xml are
+# written by hand from the screen's source, not captured) and a stub `adb`.
 #
 # Every helper is checked in BOTH directions: true on the screen it names, and false on a
 # screen where the scenario's subject has failed. A helper that cannot say "no" would let its
@@ -97,6 +98,39 @@ no  "field 11 is below the fold and is NOT reported as on screen" phrase_field_x
 no  "field 12 is below the fold and is NOT reported as on screen" phrase_field_xy 12
 if [[ "$(phrase_field_xy 2)" != "$(phrase_field_xy 1)" && "$(phrase_field_xy 3)" != "$(phrase_field_xy 1)" ]]; then ok "fields 1, 2 and 3 are different places"; else bad "two different fields were reported at one place"; fi
 use wallet-home; no "the wallet screen has no word field 1" phrase_field_xy 1
+
+echo "E: the wallet-age screen (a year, then a quarter of it)"
+use restore-date-years
+yes "the latest year is found" screen_latest_year
+prints "the latest year is the newest card, not a range under one" "2026" screen_latest_year
+no  "before a year is pressed no quarter is offered" screen_offers_quarters 2026
+use restore-date-quarters
+yes "the pressed year's whole-year choice and quarters are recognised" screen_offers_quarters 2026
+prints "the latest quarter offered is the last one listed" "Oct – Dec 2026" screen_latest_quarter 2026
+yes "a quarter row can be pressed" ui_center "Oct – Dec 2026"
+no  "another year's quarters are NOT offered" screen_offers_quarters 2025
+prints "the year card is still found with the quarters open" "2026" screen_latest_year
+variant restore-date-quarters 's/Any time in 2026//'
+no  "quarters without the whole-year choice fail" screen_offers_quarters 2026
+variant restore-date-quarters 's/\(Jan – Mar\|Apr – Jun\|Jul – Sep\|Oct – Dec\) 2026//g'
+no  "a year that opens no quarter fails" screen_offers_quarters 2026
+use restore-phrase-entry
+no  "the phrase-entry screen offers no year" screen_latest_year
+# The restore itself presses the year, then the quarter. The steps before and after are stubbed.
+run_restore() (
+    PRESSED=""; SHOWN="${1:-restore-date-quarters}"
+    sleep() { :; }; enter_phrase() { :; }; ui_wait() { :; }; ui_scroll_to() { :; }; ui_dump() { :; }
+    ui_wait_any() { use restore-date-years; printf '%s\n' "$T_RESTORE_DATE"; }
+    ui_wait_for() { shift; "$@"; }
+    ui_tap() { PRESSED+="[$1]"; [[ "$1" == 2026 ]] && use "$SHOWN"; return 0; }
+    app_has_focus() { :; }; ui_has() { case "$*" in *"$T_PIN_SET"*) return 0;; *"$T_RESTORE_BAD_PHRASE"*) return 1;; esac; python3 "$UIDUMP" has "$UI_DUMP_FILE" "$@"; }
+    set_app_pin() { :; }; advance_to_wallet() { :; }
+    restore_wallet "x"; echo "rc=$? pressed=$PRESSED err=$FLOW_ERROR"
+)
+OUT="$(run_restore)"
+if [[ "$OUT" == "rc=0 pressed="*"[2026][Oct – Dec 2026][$T_RESTORE_START] err=" ]]; then ok "restore_wallet presses the year, its latest quarter, then Start"; else bad "restore_wallet: $OUT"; fi
+OUT="$(run_restore restore-date-years)"
+if [[ "$OUT" == "rc=1 "*"err=pressing 2026 offered no quarter of it" ]]; then ok "restore_wallet FAILS when the year opens no quarters"; else bad "restore_wallet with no quarters: $OUT"; fi
 
 echo "F: peers and block height"
 use wallet-home-syncing

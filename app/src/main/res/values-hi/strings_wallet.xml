@@ -713,11 +713,16 @@
     <string name="restore_date_body">इससे हम अनावश्यक ब्लॉकचेन स्कैनिंग छोड़कर तेज़ी से सिंक कर पाते हैं।</string>
     <string name="restore_date_unsure">मुझे याद नहीं</string>
     <string name="restore_date_unsure_sub">पूरा ब्लॉकचेन स्कैन (सबसे धीमा: संदेह हो तो इसे चुनें)</string>
-    <string name="restore_date_warning">चुने गए वर्ष से पुराने लेन-देन नहीं मिलेंगे। अगर आपके वॉलेट का इतिहास पुराना हो सकता है, तो पहले का वर्ष चुनें: या पूरी कवरेज के लिए \"मुझे याद नहीं\" (धीमा)।</string>
+    <string name="restore_date_warning">चुनी गई अवधि से पहले के लेन-देन शायद न मिलें। अगर आपके वॉलेट का इतिहास पुराना हो सकता है, तो पहले की अवधि चुनें: या पूरी कवरेज के लिए \"मुझे याद नहीं\" (धीमा)।</string>
     <string name="restore_date_start">रिकवरी शुरू करें</string>
     <string name="restore_date_restoring">वॉलेट पुनर्स्थापित हो रहा है…</string>
     <string name="restore_date_onwards">जनवरी %1$d से आगे</string>
     <string name="restore_date_range">जनवरी %1$d – दिसंबर %1$d</string>
+    <string name="restore_date_any_time">%1$d में कभी भी</string>
+    <string name="restore_date_q1">जनवरी – मार्च %1$d</string>
+    <string name="restore_date_q2">अप्रैल – जून %1$d</string>
+    <string name="restore_date_q3">जुलाई – सितंबर %1$d</string>
+    <string name="restore_date_q4">अक्टूबर – दिसंबर %1$d</string>
     <string name="restore_date_genesis">DigiByte जनवरी 2014 में लॉन्च हुआ</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, नेटवर्क न्यूनतम। इस लेनदेन का सटीक शुल्क पुष्टि करने से पहले दिखाया जाता है।</string>

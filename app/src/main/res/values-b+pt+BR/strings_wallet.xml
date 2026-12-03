@@ -718,11 +718,16 @@
     <string name="restore_date_body">Isso nos ajuda a pular a varredura desnecessária da blockchain e sincronizar mais rápido.</string>
     <string name="restore_date_unsure">Não lembro</string>
     <string name="restore_date_unsure_sub">Varredura completa da blockchain (a mais lenta: use se não tiver certeza)</string>
-    <string name="restore_date_warning">Transações anteriores ao ano selecionado não serão detectadas. Se sua carteira pode ter um histórico mais antigo, escolha um ano anterior, ou “Não lembro” para cobertura completa (mais lento).</string>
+    <string name="restore_date_warning">Transações anteriores ao período selecionado podem não ser encontradas. Se sua carteira pode ter um histórico mais antigo, escolha um período anterior, ou “Não lembro” para cobertura completa (mais lento).</string>
     <string name="restore_date_start">Iniciar recuperação</string>
     <string name="restore_date_restoring">Restaurando carteira…</string>
     <string name="restore_date_onwards">A partir de jan. %1$d</string>
     <string name="restore_date_range">jan. %1$d – dez. %1$d</string>
+    <string name="restore_date_any_time">Qualquer época de %1$d</string>
+    <string name="restore_date_q1">jan. – mar. %1$d</string>
+    <string name="restore_date_q2">abr. – jun. %1$d</string>
+    <string name="restore_date_q3">jul. – set. %1$d</string>
+    <string name="restore_date_q4">out. – dez. %1$d</string>
     <string name="restore_date_genesis">O DigiByte foi lançado em janeiro de 2014</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, o mínimo da rede. A taxa exata desta transação é mostrada antes de você confirmar.</string>

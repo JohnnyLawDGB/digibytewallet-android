@@ -708,11 +708,16 @@
     <string name="restore_date_body">Điều này giúp bỏ qua việc quét blockchain không cần thiết và đồng bộ nhanh hơn.</string>
     <string name="restore_date_unsure">Tôi không nhớ</string>
     <string name="restore_date_unsure_sub">Quét toàn bộ blockchain (chậm nhất: dùng nếu không chắc)</string>
-    <string name="restore_date_warning">Các giao dịch cũ hơn năm đã chọn sẽ không được phát hiện. Nếu ví của bạn có thể có lịch sử cũ hơn, hãy chọn năm sớm hơn, hoặc \"Tôi không nhớ\" để quét đầy đủ (chậm hơn).</string>
+    <string name="restore_date_warning">Các giao dịch trước khoảng thời gian đã chọn có thể không được tìm thấy. Nếu ví của bạn có thể có lịch sử cũ hơn, hãy chọn khoảng thời gian sớm hơn, hoặc \"Tôi không nhớ\" để quét đầy đủ (chậm hơn).</string>
     <string name="restore_date_start">Bắt đầu khôi phục</string>
     <string name="restore_date_restoring">Đang khôi phục ví…</string>
     <string name="restore_date_onwards">Từ tháng 1/%1$d trở đi</string>
     <string name="restore_date_range">Tháng 1/%1$d – Tháng 12/%1$d</string>
+    <string name="restore_date_any_time">Bất kỳ lúc nào trong năm %1$d</string>
+    <string name="restore_date_q1">Tháng 1 – Tháng 3/%1$d</string>
+    <string name="restore_date_q2">Tháng 4 – Tháng 6/%1$d</string>
+    <string name="restore_date_q3">Tháng 7 – Tháng 9/%1$d</string>
+    <string name="restore_date_q4">Tháng 10 – Tháng 12/%1$d</string>
     <string name="restore_date_genesis">DigiByte ra mắt tháng 1/2014</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, mức tối thiểu của mạng. Phí chính xác của giao dịch này được hiển thị trước khi bạn xác nhận.</string>

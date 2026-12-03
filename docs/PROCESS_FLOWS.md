@@ -87,9 +87,9 @@ at the chain tip.
    stripped of extra whitespace. `NativeBridge.validateMnemonic` checks
    that each word is in the wordlist and the BIP 39 checksum is
    correct. Failure → inline error, user corrects.
-4. **Recovery date.** `RecoveryDateScreen.kt` offers ranges
-   ("Last month", "Last year", "I don't remember") that map to a
-   `syncFromTime` timestamp. "I don't remember" means full rescan
+4. **Recovery date.** `RecoveryDateScreen.kt` offers years,
+   then the quarters of the chosen year (or any time in it), and "I don't
+   remember". The period's start is the `syncFromTime` timestamp. "I don't remember" means full rescan
    from genesis.
 5. **PIN setup.** Same as create-new-wallet step 6.
 6. **Dual-scan key tree creation.**

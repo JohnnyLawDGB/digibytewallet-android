@@ -400,9 +400,23 @@ enter_phrase() {
     hide_keyboard
 }
 
+# The wallet-age screen. Years are cards; pressing one opens "Any time in <year>" and the quarters
+# of that year that have started.
+screen_latest_year() {
+    local y; y="$(ui_texts | grep -o -E '^(19|20)[0-9]{2}$' | sort -n | tail -1)"
+    [[ -n "$y" ]] && printf '%s\n' "$y"
+}
+# screen_latest_quarter <year> — the label of the last quarter of that year on screen.
+screen_latest_quarter() {
+    local q; q="$(ui_texts | grep -x -E "(Jan – Mar|Apr – Jun|Jul – Sep|Oct – Dec) $1" | tail -1)"
+    [[ -n "$q" ]] && printf '%s\n' "$q"
+}
+# Both the whole-year choice and a quarter are there.
+screen_offers_quarters() { ui_has "Any time in $1" && screen_latest_quarter "$1" > /dev/null; }
+
 # restore_wallet [phrase] — from the first onboarding screen to the wallet home.
 restore_wallet() {
-    local phrase="${1:-$TEST_MNEMONIC}" year seen deadline
+    local phrase="${1:-$TEST_MNEMONIC}" year quarter seen deadline
     FLOW_ERROR=""
     ui_wait 40 "$T_ONB_RECOVER" || { FLOW_ERROR="the first onboarding screen did not appear"; return 1; }
     ui_tap "$T_ONB_RECOVER"
@@ -420,10 +434,12 @@ restore_wallet() {
         ui_scroll_to 3 "$T_CONTINUE" && ui_tap "$T_CONTINUE"
         ui_wait 30 "$T_RESTORE_DATE" || { FLOW_ERROR="the wallet-age screen ('$T_RESTORE_DATE') did not appear"; return 1; }
     fi
-    # Pick the most recent year offered: the shortest scan.
-    year="$(ui_texts | grep -o -E '^(19|20)[0-9]{2}$' | sort -n | tail -1)"
-    [[ -n "$year" ]] || { FLOW_ERROR="the wallet-age screen offers no year"; return 1; }
+    # Pick the most recent year offered, then its most recent quarter: the shortest scan.
+    year="$(screen_latest_year)" || { FLOW_ERROR="the wallet-age screen offers no year"; return 1; }
     ui_tap "$year" || { FLOW_ERROR="could not press year $year"; return 1; }
+    ui_wait_for 10 screen_offers_quarters "$year" || { FLOW_ERROR="pressing $year offered no quarter of it"; return 1; }
+    quarter="$(screen_latest_quarter "$year")"
+    ui_tap "$quarter" || { FLOW_ERROR="could not press '$quarter'"; return 1; }
     sleep 0.5
     ui_scroll_to 4 "$T_RESTORE_START" || { FLOW_ERROR="no '$T_RESTORE_START' on the wallet-age screen"; return 1; }
     ui_tap "$T_RESTORE_START"
@@ -762,7 +778,7 @@ test_F() {
 test_G() {
     local dest amount="1.5" deadline seen
     # A wallet created by this run syncs from a recent checkpoint (minutes). A restored one
-    # scans from the start of the chosen year (hours), and Send stays disabled until it ends.
+    # scans from the start of the chosen quarter (hours), and Send stays disabled until it ends.
     if [[ "$WALLET_STATE" != "created" ]]; then
         fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
         launch_app

@@ -723,11 +723,16 @@
     <string name="restore_date_body">Это поможет пропустить лишнее сканирование блокчейна и синхронизироваться быстрее.</string>
     <string name="restore_date_unsure">Не помню</string>
     <string name="restore_date_unsure_sub">Полное сканирование блокчейна (самое медленное: выберите, если не уверены)</string>
-    <string name="restore_date_warning">Транзакции старше выбранного года не будут обнаружены. Если у кошелька может быть более ранняя история, выберите более ранний год, или «Не помню» для полного охвата (медленнее).</string>
+    <string name="restore_date_warning">Транзакции, совершённые до выбранного периода, могут быть не найдены. Если у кошелька может быть более ранняя история, выберите более ранний период, или «Не помню» для полного охвата (медленнее).</string>
     <string name="restore_date_start">Начать восстановление</string>
     <string name="restore_date_restoring">Восстановление кошелька…</string>
     <string name="restore_date_onwards">С января %1$d</string>
     <string name="restore_date_range">янв. %1$d – дек. %1$d</string>
+    <string name="restore_date_any_time">В любое время %1$d года</string>
+    <string name="restore_date_q1">янв. – март %1$d</string>
+    <string name="restore_date_q2">апр. – июнь %1$d</string>
+    <string name="restore_date_q3">июль – сент. %1$d</string>
+    <string name="restore_date_q4">окт. – дек. %1$d</string>
     <string name="restore_date_genesis">DigiByte запущен в январе 2014 г.</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB: минимум сети. Точная комиссия этой транзакции показывается перед подтверждением.</string>
