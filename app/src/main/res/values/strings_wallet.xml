@@ -338,7 +338,7 @@
     <string name="set_scan_funds">Scan for missing funds</string>
     <string name="set_scan_funds_sub">Query a DGB node for UTXOs on wallet addresses</string>
     <string name="set_recover_other">Recover funds from another wallet</string>
-    <string name="set_recover_other_sub">Sweep coins from old/other derivation paths into this wallet</string>
+    <string name="set_recover_other_sub">Looks for coins on other address formats or another wallet\'s phrase, and can move them here. It asks a server, and shows you which one first.</string>
     <string name="set_cat_info">Info</string>
     <string name="set_beta">Beta updates</string>
     <string name="set_beta_on">On: you\'ll be offered pre-release builds for testing</string>
@@ -483,6 +483,11 @@
     <string name="rf_other_phrase_body">Enter another wallet\'s recovery phrase to move its funds into this wallet. The phrase is used once to sign the transfer and is never saved.</string>
     <string name="rf_phrase_hint">12 or 24 word recovery phrase</string>
     <string name="rf_scan_for_funds">Scan for funds</string>
+    <!-- WARNING: a privacy disclosure. rf_notice_body must keep saying WHAT is sent. %1$s there is the button; in the server lines %1$s is the server, %2$s a settings row. -->
+    <string name="rf_notice_own">Looks for this wallet\'s coins on address formats other wallet apps use.</string>
+    <string name="rf_notice_body">The check sends the addresses derived from the recovery phrase, and the IDs of transactions found on them, to the server named below, which reports any coins there. The phrase and its keys stay on this phone. Nothing is sent until you tap “%1$s”.</string>
+    <string name="rf_notice_server">Server asked: %1$s</string>
+    <string name="rf_notice_server_custom">Server asked: %1$s (set by you in “%2$s”)</string>
 
     <!-- ── Network info ─────────────────────────────────────────────────────────── -->
     <string name="ni_sync_status">Sync Status</string>
@@ -829,7 +834,7 @@
     <string name="restore_other_check">Check other formats</string>
     <!-- The wallet screen's card for a restored wallet that synced and holds nothing (RestoreNudge).
          WARNING: restore_nudge_body is a privacy disclosure, as restore_other_body is: its button
-         starts the check, so it must keep saying that the check SENDS the addresses the phrase
+         opens the check, so it must keep saying that the check SENDS the addresses the phrase
          derives to DigiScope (api.digiscope.me). Translate faithfully; never soften it. -->
     <string name="restore_nudge_title">Restored, but no funds found?</string>
     <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. You can check for them. The check sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>

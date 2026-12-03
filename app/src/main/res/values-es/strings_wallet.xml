@@ -270,7 +270,7 @@
     <string name="set_scan_funds">Buscar fondos faltantes</string>
     <string name="set_scan_funds_sub">Consultar a un nodo DGB los UTXO de las direcciones de la billetera</string>
     <string name="set_recover_other">Recuperar fondos de otra billetera</string>
-    <string name="set_recover_other_sub">Barrer monedas de rutas de derivación antiguas u otras a esta billetera</string>
+    <string name="set_recover_other_sub">Busca monedas en otros formatos de dirección o en la frase de otra billetera y puede traerlas aquí. Consulta a un servidor y antes te muestra cuál.</string>
     <string name="set_cat_info">Información</string>
     <string name="set_beta">Actualizaciones beta</string>
     <string name="set_beta_on">Activado: se te ofrecerán versiones preliminares para probar</string>
@@ -400,6 +400,10 @@
     <string name="rf_other_phrase_body">Introduce la frase de recuperación de otra billetera para mover sus fondos a esta. La frase se usa una sola vez para firmar la transferencia y nunca se guarda.</string>
     <string name="rf_phrase_hint">Frase de recuperación de 12 o 24 palabras</string>
     <string name="rf_scan_for_funds">Buscar fondos</string>
+    <string name="rf_notice_own">Busca monedas de esta billetera en formatos de dirección que usan otras apps de billetera.</string>
+    <string name="rf_notice_body">La comprobación envía las direcciones derivadas de la frase de recuperación, y los ID de las transacciones encontradas en ellas, al servidor indicado abajo, que informa de las monedas que haya. La frase y sus claves se quedan en este teléfono. No se envía nada hasta que toques «%1$s».</string>
+    <string name="rf_notice_server">Servidor consultado: %1$s</string>
+    <string name="rf_notice_server_custom">Servidor consultado: %1$s (configurado por ti en «%2$s»)</string>
 
     <string name="ni_sync_status">Estado de sincronización</string>
     <string name="ni_connected_peers">Pares conectados</string>

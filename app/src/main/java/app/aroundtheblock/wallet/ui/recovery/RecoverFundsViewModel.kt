@@ -49,6 +49,8 @@ class RecoverFundsViewModel @Inject constructor(
     private val walletTxPersister: app.aroundtheblock.wallet.core.WalletTxPersister,
     private val assetNetworkClient: app.aroundtheblock.wallet.core.asset.network.AssetNetworkClient,
     private val assetManager: app.aroundtheblock.wallet.core.asset.AssetManager,
+    /** The client the scan's lookups go through; read here only for the server it will ask. */
+    private val nodeClient: app.aroundtheblock.wallet.core.reconcile.DgbNodeClient,
 ) : ViewModel() {
 
     sealed class UiState {
@@ -210,10 +212,37 @@ class RecoverFundsViewModel @Inject constructor(
      *  credential is confirmed. Cleared by the answer and by [reset]. */
     private var credentialRetry: (() -> Unit)? = null
 
+    /**
+     * RF-SCAN-NOTICE: the server the notice on screen names. A lookup starts only from a tap that
+     * hands back the server that was shown, and only while it is still the one requests go to.
+     */
+    private val _lookupServer = MutableStateFlow(currentServer())
+    val lookupServer: StateFlow<LookupServer> = _lookupServer.asStateFlow()
+
+    /** The server the user was shown when they started the own-wallet scan, for its retries. */
+    private var toldServer: LookupServer? = null
+
+    private fun currentServer() = LookupServer.of(nodeClient.endpoint())
+
+    /** The screen is being shown: name the server as it is configured now. Sends nothing. */
+    fun refreshLookupServer() {
+        _lookupServer.value = currentServer()
+    }
+
+    /** Whether [shown] is still the server asked. If not, the notice comes back with the new one. */
+    private fun mayAsk(shown: LookupServer?): Boolean {
+        val now = currentServer()
+        if (shown == now) return true
+        _lookupServer.value = now
+        _state.value = UiState.Idle
+        return false
+    }
+
     /** Return to Idle, cancel any in-flight scan/sweep, and drop any held foreign phrase (mode switch). */
     fun reset() {
         activeJob?.cancel()
         credentialRetry = null
+        toldServer = null
         dropForeignPhrase()
         _passphraseVerdict.value = null
         _state.value = UiState.Idle
@@ -291,9 +320,17 @@ class RecoverFundsViewModel @Inject constructor(
         return seed
     }
 
-    fun classify() = classifyOwn(afterCredential = false)
+    /** The tap on the own-wallet notice: [shown] is the server it named. */
+    fun classify(shown: LookupServer) {
+        toldServer = shown
+        classifyOwn(afterCredential = false)
+    }
+
+    /** Retry after an error: the server the user was told of before, or the notice again. */
+    fun retryClassify() = classifyOwn(afterCredential = false)
 
     private fun classifyOwn(afterCredential: Boolean) {
+        if (!mayAsk(toldServer)) return
         _state.value = UiState.Classifying
         activeJob = viewModelScope.launch {
             val seed = loadOwnSeed(afterCredential) { classifyOwn(afterCredential = true) }
@@ -623,10 +660,13 @@ class RecoverFundsViewModel @Inject constructor(
      *
      * The phrase and its passphrase are held afterwards only when the findings offer a sweep, the
      * one step that uses them again; any other outcome lets them go here.
+     *
+     * [shown] is the server the notice above the Scan button named.
      */
-    fun classifyForeign(mnemonic: String, passphrase: String? = null) {
+    fun classifyForeign(mnemonic: String, passphrase: String?, shown: LookupServer) {
         // Whatever an earlier scan held is not this scan's.
         dropForeignPhrase()
+        if (!mayAsk(shown)) return
         val phrase = mnemonic.trim().split(Regex("\\s+")).joinToString(" ") { it.lowercase() }
         if (!phraseIsValid(phrase)) {
             _state.value = UiState.Error("That doesn't look like a valid recovery phrase.")

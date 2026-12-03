@@ -268,7 +268,7 @@
     <string name="set_scan_funds">Eksik bakiyeleri tara</string>
     <string name="set_scan_funds_sub">Cüzdan adreslerindeki UTXO\'lar için bir DGB düğümüne sor</string>
     <string name="set_recover_other">Başka bir cüzdandan bakiye kurtar</string>
-    <string name="set_recover_other_sub">Eski/diğer türetme yollarındaki coinleri bu cüzdana aktar</string>
+    <string name="set_recover_other_sub">Diğer adres biçimlerindeki veya başka bir cüzdanın ifadesindeki coin\'leri arar ve buraya taşıyabilir. Bir sunucuya sorar; hangisi olduğunu önce gösterir.</string>
     <string name="set_cat_info">Bilgi</string>
     <string name="set_beta">Beta güncellemeleri</string>
     <string name="set_beta_on">Açık: test için ön sürümler sunulacak</string>
@@ -395,6 +395,10 @@
     <string name="rf_other_phrase_body">Başka bir cüzdanın kurtarma ifadesini girerek bakiyesini bu cüzdana taşıyın. İfade, transferi imzalamak için yalnızca bir kez kullanılır ve asla kaydedilmez.</string>
     <string name="rf_phrase_hint">12 veya 24 kelimelik kurtarma ifadesi</string>
     <string name="rf_scan_for_funds">Bakiye ara</string>
+    <string name="rf_notice_own">Bu cüzdanın coin\'lerini diğer cüzdan uygulamalarının kullandığı adres biçimlerinde arar.</string>
+    <string name="rf_notice_body">Kontrol, kurtarma ifadesinden türetilen adresleri ve bu adreslerde bulunan işlemlerin kimliklerini aşağıda adı geçen sunucuya gönderir; sunucu oradaki coin\'leri bildirir. İfade ve anahtarları bu telefonda kalır. Siz “%1$s” düğmesine dokunana kadar hiçbir şey gönderilmez.</string>
+    <string name="rf_notice_server">Sorulan sunucu: %1$s</string>
+    <string name="rf_notice_server_custom">Sorulan sunucu: %1$s (“%2$s” bölümünde sizin ayarladığınız)</string>
 
     <string name="ni_sync_status">Eşitleme durumu</string>
     <string name="ni_connected_peers">Bağlı eşler</string>

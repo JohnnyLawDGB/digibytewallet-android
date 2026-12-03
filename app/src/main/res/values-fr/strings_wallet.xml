@@ -260,7 +260,7 @@
     <string name="set_scan_funds">Rechercher des fonds manquants</string>
     <string name="set_scan_funds_sub">Interroger un nœud DGB pour les UTXO des adresses du portefeuille</string>
     <string name="set_recover_other">Récupérer les fonds d\'un autre portefeuille</string>
-    <string name="set_recover_other_sub">Balayer les pièces d\'anciens chemins de dérivation vers ce portefeuille</string>
+    <string name="set_recover_other_sub">Recherche des pièces sur d’autres formats d’adresse ou sur la phrase d’un autre portefeuille, et peut les transférer ici. Un serveur est interrogé ; vous voyez d’abord lequel.</string>
     <string name="set_cat_info">Informations</string>
     <string name="set_beta">Mises à jour bêta</string>
     <string name="set_beta_on">Activées : des versions préliminaires vous seront proposées pour test</string>
@@ -387,6 +387,10 @@
     <string name="rf_other_phrase_body">Saisissez la phrase de récupération d\'un autre portefeuille pour déplacer ses fonds vers celui-ci. La phrase sert une seule fois à signer le transfert et n\'est jamais enregistrée.</string>
     <string name="rf_phrase_hint">Phrase de récupération de 12 ou 24 mots</string>
     <string name="rf_scan_for_funds">Rechercher des fonds</string>
+    <string name="rf_notice_own">Recherche les pièces de ce portefeuille sur les formats d’adresse d’autres applis de portefeuille.</string>
+    <string name="rf_notice_body">La vérification envoie les adresses dérivées de la phrase de récupération, et les identifiants des transactions qui s’y trouvent, au serveur indiqué ci-dessous, qui signale les pièces présentes. La phrase et ses clés restent sur ce téléphone. Rien n’est envoyé avant que vous touchiez « %1$s ».</string>
+    <string name="rf_notice_server">Serveur interrogé : %1$s</string>
+    <string name="rf_notice_server_custom">Serveur interrogé : %1$s (défini par vous dans « %2$s »)</string>
     <string name="ni_sync_status">État de la synchronisation</string>
     <string name="ni_connected_peers">Pairs connectés</string>
     <string name="ni_synced_block">Bloc synchronisé (filtres)</string>

@@ -268,7 +268,7 @@
     <string name="set_scan_funds">扫描缺失的资金</string>
     <string name="set_scan_funds_sub">向 DGB 节点查询钱包地址上的 UTXO</string>
     <string name="set_recover_other">从其他钱包恢复资金</string>
-    <string name="set_recover_other_sub">将旧的或其他派生路径上的币归集到此钱包</string>
+    <string name="set_recover_other_sub">在其他地址格式或另一个钱包的助记词上查找币，并可转移到此处。会向服务器查询，并先告诉您是哪一台。</string>
     <string name="set_cat_info">信息</string>
     <string name="set_beta">Beta 更新</string>
     <string name="set_beta_on">开启：将向您提供预发布版本以供测试</string>
@@ -392,6 +392,10 @@
     <string name="rf_other_phrase_body">输入其他钱包的恢复助记词，将其资金转入本钱包。助记词仅用于签署本次转账一次，绝不会被保存。</string>
     <string name="rf_phrase_hint">12 或 24 个词的恢复助记词</string>
     <string name="rf_scan_for_funds">扫描资金</string>
+    <string name="rf_notice_own">在其他钱包应用使用的地址格式上查找此钱包的币。</string>
+    <string name="rf_notice_body">检查会把由助记词派生的地址，以及在这些地址上找到的交易 ID，发送给下方所示的服务器，由其报告其中的币。助记词及其密钥始终留在此手机上。在您点按“%1$s”之前不会发送任何内容。</string>
+    <string name="rf_notice_server">查询的服务器：%1$s</string>
+    <string name="rf_notice_server_custom">查询的服务器：%1$s（您在“%2$s”中设置）</string>
 
     <string name="ni_sync_status">同步状态</string>
     <string name="ni_connected_peers">已连接节点</string>

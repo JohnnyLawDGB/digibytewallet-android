@@ -71,7 +71,7 @@ class RecoverFundsSeedAuthWiringTest {
     fun `the error body offers Retry only where trying again can succeed`() {
         val shown = screen.calls("ErrorBody").single()
         assertEquals(
-            "if (RecoverFundsViewModel.SeedReason.offersRetry(s.reason)) ({ vm.classify() }) else null",
+            "if (RecoverFundsViewModel.SeedReason.offersRetry(s.reason)) ({ vm.retryClassify() }) else null",
             shown.named["onRetry"],
         )
 

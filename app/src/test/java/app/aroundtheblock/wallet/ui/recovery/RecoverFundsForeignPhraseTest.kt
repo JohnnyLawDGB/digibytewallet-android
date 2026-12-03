@@ -111,6 +111,7 @@ class RecoverFundsForeignPhraseTest {
             walletTxPersister = mockk(relaxed = true),
             assetNetworkClient = assets,
             assetManager = mockk(relaxed = true),
+            nodeClient = mockk(relaxed = true),
         ).also { vm ->
             vm.destinationResolver = { DestResolution.Ok("dgb1qtestdestination") }
             vm.phraseIsValid = { true }
@@ -149,7 +150,7 @@ class RecoverFundsForeignPhraseTest {
         coEvery { scan.scanFromSeed(any()) } returns done
     }
 
-    private fun scanPhrase(vm: RecoverFundsViewModel) = onMain { vm.classifyForeign(PHRASE, PASSPHRASE) }
+    private fun scanPhrase(vm: RecoverFundsViewModel) = onMain { vm.classifyForeign(PHRASE, PASSPHRASE, vm.lookupServer.value) }
 
     private fun awaitState(
         vm: RecoverFundsViewModel,
