@@ -244,19 +244,11 @@ private fun OwnScanNotice(server: LookupServer, onScan: () -> Unit) {
 
 @Composable
 private fun LookupNotice(server: LookupServer) {
-    Text(
-        stringResource(R.string.rf_notice_body, stringResource(R.string.rf_scan_for_funds)),
-        color = Color(0xFFB0BEC5),
-        fontSize = 13.sp,
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        if (server.isDigiScope) stringResource(R.string.rf_notice_server, server.name)
-        else stringResource(R.string.rf_notice_server_custom, server.name, stringResource(R.string.set_scan_funds)),
-        color = Color.White,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-    )
+    val res = LocalContext.current.resources
+    for (line in lookupNotice(server) { id, args -> res.getString(id, *args) }) {
+        Text(line, color = Color(0xFFB0BEC5), fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 // ── Scanning / Sweeping progress ─────────────────────────────────────────────
@@ -655,6 +647,12 @@ private fun FindingsBody(
                         }
                     }
                 }
+            }
+
+            // Before the sweep: the servers it asks besides the one the scan asked.
+            item {
+                val res = LocalContext.current.resources
+                Text(sweepNotice { id, args -> res.getString(id, *args) }, color = Color(0xFFB0BEC5), fontSize = 13.sp)
             }
 
             // Sweep button

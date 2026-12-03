@@ -488,6 +488,7 @@
     <string name="rf_notice_body">The check sends the addresses derived from the recovery phrase, and the IDs of transactions found on them, to the server named below, which reports any coins there. The phrase and its keys stay on this phone. Nothing is sent until you tap “%1$s”.</string>
     <string name="rf_notice_server">Server asked: %1$s</string>
     <string name="rf_notice_server_custom">Server asked: %1$s (set by you in “%2$s”)</string>
+    <string name="rf_notice_sweep">Moving coins also sends their transaction IDs, and the IDs of any DigiAssets on them, to %1$s and, when needed, to %2$s, even if you set your own server.</string>
 
     <!-- ── Network info ─────────────────────────────────────────────────────────── -->
     <string name="ni_sync_status">Sync Status</string>

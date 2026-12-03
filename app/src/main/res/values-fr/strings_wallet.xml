@@ -391,6 +391,7 @@
     <string name="rf_notice_body">La vérification envoie les adresses dérivées de la phrase de récupération, et les identifiants des transactions qui s’y trouvent, au serveur indiqué ci-dessous, qui signale les pièces présentes. La phrase et ses clés restent sur ce téléphone. Rien n’est envoyé avant que vous touchiez « %1$s ».</string>
     <string name="rf_notice_server">Serveur interrogé : %1$s</string>
     <string name="rf_notice_server_custom">Serveur interrogé : %1$s (défini par vous dans « %2$s »)</string>
+    <string name="rf_notice_sweep">Déplacer des pièces envoie aussi les identifiants de leurs transactions, et ceux des DigiAssets qu’elles portent, à %1$s et, si nécessaire, à %2$s, même si vous avez défini votre propre serveur.</string>
     <string name="ni_sync_status">État de la synchronisation</string>
     <string name="ni_connected_peers">Pairs connectés</string>
     <string name="ni_synced_block">Bloc synchronisé (filtres)</string>

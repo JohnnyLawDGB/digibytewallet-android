@@ -1,5 +1,6 @@
 package app.aroundtheblock.wallet.ui.recovery
 
+import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.reconcile.DgbNodeClient
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.recovery.SeedProvider
@@ -136,42 +137,101 @@ class RecoverFundsScanNoticeTest {
         }
     }
 
+    /** Every place in the screen that can start a lookup is one of the four button taps. */
     @Test fun `the screen starts a lookup only from a button under the notice`() {
         val screen = KotlinSourceGate.of(
             File("src/main/java/app/aroundtheblock/wallet/ui/recovery/RecoverFundsScreen.kt").readText(),
         )
-        val starts = listOf("vm.classify", "vm.classifyForeign", "vm.retryClassify").flatMap { screen.calls(it) }
-        assertEquals("own, own retry, and the phrase entry's two states", 4, starts.size)
-        val effects = listOf("LaunchedEffect", "DisposableEffect", "SideEffect").flatMap { screen.calls(it) }
-            .mapNotNull { screen.trailingBlock(it) }
-        assertTrue(effects.isNotEmpty())
-        for (start in starts) assertTrue("a lookup starts from an effect", effects.none { start.range.first in it })
+        val code = screen.code
+        fun mentions(word: String, within: IntRange = code.indices) =
+            Regex("\\b$word\\b").findAll(code).count { it.range.first in within }
 
         assertEquals("{ vm.classify(server) }", screen.calls("OwnScanNotice").single().named["onScan"])
-        for (call in screen.calls("PhraseEntry")) assertEquals("server", call.named["server"])
+        assertTrue(screen.calls("ErrorBody").single().named.getValue("onRetry").contains("({ vm.retryClassify() })"))
+        val entries = screen.calls("PhraseEntry")
+        assertEquals(2, entries.size)
+        for (entry in entries) {
+            assertEquals("server", entry.named["server"])
+            assertEquals(1, screen.calls("vm.classifyForeign", within = screen.trailingBlock(entry)!!).size)
+        }
+        // Nothing else names them: a method reference or an alias is a mention too.
+        assertEquals(1, mentions("classify"))
+        assertEquals(1, mentions("retryClassify"))
+        assertEquals(2, mentions("classifyForeign"))
+        assertFalse("a reference to the ViewModel's methods", Regex("\\bvm\\s*::").containsMatchIn(code))
+
+        assertTrue(code.contains("val server by vm.lookupServer.collectAsState()"))
         for ((from, until) in listOf("private fun OwnScanNotice(" to "private fun LookupNotice(", "private fun PhraseEntry(" to null)) {
-            val at = screen.code.indexOf(from)
+            val at = code.indexOf(from)
             assertTrue(from, at >= 0)
-            val body = at until (until?.let { screen.code.indexOf(it) } ?: screen.code.length)
+            val body = at until (until?.let { code.indexOf(it) } ?: code.length)
             val notice = screen.calls("LookupNotice", within = body).single()
             val button = screen.calls("Button", within = body).single()
+            assertEquals(listOf("server"), notice.arguments)
             assertEquals("onScan", button.named["onClick"])
             assertTrue("the notice is not above the button", notice.range.first < button.range.first)
+            assertEquals("the parameter and the button, nothing else", 2, mentions("onScan", body))
+        }
+        // What the notice draws is lookupNotice's lines, all of them.
+        val drawn = code.indexOf("private fun LookupNotice(") until code.indexOf("private fun ScanningBody(")
+        assertEquals("server", screen.calls("lookupNotice", within = drawn).single().arguments.single())
+        assertEquals("line", screen.calls("Text", within = drawn).single().arguments.first())
+        // And the sweep's own line is above the Sweep button.
+        val sweep = code.indexOf("R.string.rf_sweep)")
+        val line = code.indexOf("Text(sweepNotice {")
+        assertTrue("the sweep line is not above the Sweep button", line in 0 until sweep)
+    }
+
+    // ── What the notice says, from the shipped strings of every language ─────
+
+    private val languages: List<File> by lazy {
+        File("src/main/res").listFiles()!!.map { File(it, "strings_wallet.xml") }
+            .filter { it.isFile && it.readText().contains("\"rf_title\"") }.also { assertEquals(13, it.size) }
+    }
+
+    /** Resolves R.string ids from one language's file, as the device would. */
+    private fun textOf(f: File): (Int, Array<out Any>) -> String {
+        val xml = f.readText()
+        return { id, args ->
+            val key = R.string::class.java.fields.single { it.getInt(null) == id }.name
+            val raw = Regex("<string name=\"$key\">(.*?)</string>").find(xml)?.groupValues?.get(1)
+                ?: throw AssertionError("$f has no $key")
+            String.format(raw.replace("\\'", "'"), *args)
         }
     }
 
-    @Test fun `every language says what is sent and which server`() {
-        val files = File("src/main/res").listFiles()!!.map { File(it, "strings_wallet.xml") }
-            .filter { it.isFile && it.readText().contains("\"rf_title\"") }
-        assertEquals(13, files.size)
-        for (f in files) {
-            fun text(key: String) = Regex("<string name=\"$key\">(.*?)</string>").find(f.readText())?.groupValues?.get(1).orEmpty()
-            assertTrue("$f", text("rf_notice_own").isNotBlank())
-            assertTrue("$f", text("rf_notice_body").contains("%1\$s"))
-            assertTrue("$f", text("rf_notice_server").contains("%1\$s"))
-            assertTrue("$f", text("rf_notice_server_custom").let { "%1\$s" in it && "%2\$s" in it })
-            assertFalse("$f claims DigiScope whatever is configured", Regex("DigiScope|digiscope").containsMatchIn(
-                listOf("rf_notice_own", "rf_notice_body", "rf_notice_server", "rf_notice_server_custom", "set_recover_other_sub").joinToString { text(it) }))
+    @Test fun `the notice says what is sent and names the server really asked`() {
+        configured = "https://node.example:8443/api"
+        val custom = viewModel().lookupServer.value
+        configured = DgbNodeClient.DEFAULT_BASE_URL
+        val digiScope = viewModel().lookupServer.value
+        for (f in languages) {
+            val text = textOf(f)
+            val (body, server) = lookupNotice(custom, text)
+            assertTrue("$f: $server", server.contains("node.example:8443"))
+            assertTrue("$f: $server", server.contains(text(R.string.set_scan_funds, emptyArray())))
+            assertFalse("$f", (body + server).contains("digiscope", ignoreCase = true))
+            val (body2, server2) = lookupNotice(digiScope, text)
+            assertTrue("$f: $server2", server2.contains("DigiScope (api.digiscope.me)"))
+            assertEquals(body, body2)
+            // What is sent takes more than the button's name, which the line also carries.
+            val button = text(R.string.rf_scan_for_funds, emptyArray())
+            assertTrue("$f: $body", body.contains(button) && body.length > button.length + 60)
+            assertTrue("$f: $body", body.contains("ID") || listOf("идентификаторы", "identifiants", "mã ", "kimliklerini").any { it in body })
+            assertTrue("$f", text(R.string.rf_notice_own, emptyArray()).isNotBlank())
+            assertFalse("$f", text(R.string.set_recover_other_sub, emptyArray()).contains("digiscope", ignoreCase = true))
         }
+    }
+
+    @Test fun `the sweep line names both asset servers`() {
+        for (f in languages) {
+            val line = sweepNotice(textOf(f))
+            assertTrue("$f: $line", line.contains("assets.digistamp.co") && line.contains("api.digiscope.me"))
+        }
+        // The hosts the app's asset client is built on.
+        for ((url, host) in listOf(
+            app.aroundtheblock.wallet.core.asset.network.DigistampAssetClient.DEFAULT_BASE_URL to "assets.digistamp.co",
+            app.aroundtheblock.wallet.core.asset.network.DigiScopeAssetClient.DEFAULT_BASE_URL to "api.digiscope.me",
+        )) assertTrue(url.startsWith("https://$host/"))
     }
 }

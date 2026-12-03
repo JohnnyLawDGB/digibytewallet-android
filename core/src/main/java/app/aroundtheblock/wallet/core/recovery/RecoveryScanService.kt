@@ -289,12 +289,15 @@ class RecoveryScanService(
 
     /** #8: RecoveryScanService is a @Singleton, so the onboarding path's
      *  informational scan and RecoverFundsViewModel.classify share this
-     *  instance. Cache the last usable Done keyed by the derived-address set so
+     *  instance. Cache the last usable Done keyed by the derived-address set AND
+     *  by who answered ([UtxoSource.answerSource]: one server's answer is never
+     *  shown as another's) so
      *  the second, structurally-identical classify is served without a second
      *  round of reconcile-backend calls (the endpoint is 429-prone). A
      *  different seed/profile produces a different key → cache miss → re-scan. */
     private data class ClassifyCache(
         val key: Map<DerivationProfile, List<DerivedAddress>>,
+        val source: String,
         val done: State.Done,
     )
     @Volatile private var lastClassify: ClassifyCache? = null
@@ -309,8 +312,9 @@ class RecoveryScanService(
     suspend fun classifyDerived(
         derivedByProfile: Map<DerivationProfile, List<DerivedAddress>>,
     ): State.Done {
+        val source = utxoSource.answerSource()
         lastClassify?.let { cached ->
-            if (cached.key == derivedByProfile) {
+            if (cached.key == derivedByProfile && cached.source == source) {
                 _state.value = cached.done
                 return cached.done
             }
@@ -366,8 +370,9 @@ class RecoveryScanService(
         // profiles that failed the first time. allBackendUnreachable (the
         // total-outage case) is a subset of this, so it stays uncached too.
         val allReachable = done.results.all { it.addresses.isEmpty() || it.reachableBackend }
-        if (allReachable) {
-            lastClassify = ClassifyCache(derivedByProfile, done)
+        // A server changed while the lookups ran gives a mixed answer: not kept.
+        if (allReachable && utxoSource.answerSource() == source) {
+            lastClassify = ClassifyCache(derivedByProfile, source, done)
         }
         return done
     }

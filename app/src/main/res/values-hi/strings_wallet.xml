@@ -399,6 +399,7 @@
     <string name="rf_notice_body">यह जाँच रिकवरी वाक्यांश से बने पते, और उन पर मिले लेनदेन की ID, नीचे बताए गए सर्वर को भेजती है, जो वहाँ मौजूद सिक्कों की जानकारी देता है। वाक्यांश और उसकी कुंजियाँ इसी फ़ोन पर रहती हैं। जब तक आप “%1$s” पर टैप नहीं करते, कुछ भी नहीं भेजा जाता।</string>
     <string name="rf_notice_server">जिस सर्वर से पूछा जाएगा: %1$s</string>
     <string name="rf_notice_server_custom">जिस सर्वर से पूछा जाएगा: %1$s (आपने “%2$s” में सेट किया)</string>
+    <string name="rf_notice_sweep">सिक्के ले जाने पर उनके लेनदेन की ID, और उन पर मौजूद DigiAssets की ID, %1$s को और ज़रूरत पड़ने पर %2$s को भी भेजी जाती हैं, भले ही आपने अपना सर्वर सेट किया हो।</string>
 
     <string name="ni_sync_status">सिंक स्थिति</string>
     <string name="ni_connected_peers">कनेक्टेड पीयर</string>

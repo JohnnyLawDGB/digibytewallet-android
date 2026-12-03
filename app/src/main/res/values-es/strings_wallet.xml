@@ -404,6 +404,7 @@
     <string name="rf_notice_body">La comprobación envía las direcciones derivadas de la frase de recuperación, y los ID de las transacciones encontradas en ellas, al servidor indicado abajo, que informa de las monedas que haya. La frase y sus claves se quedan en este teléfono. No se envía nada hasta que toques «%1$s».</string>
     <string name="rf_notice_server">Servidor consultado: %1$s</string>
     <string name="rf_notice_server_custom">Servidor consultado: %1$s (configurado por ti en «%2$s»)</string>
+    <string name="rf_notice_sweep">Al mover monedas también se envían los ID de sus transacciones, y los ID de los DigiAssets que contengan, a %1$s y, si hace falta, a %2$s, aunque hayas configurado tu propio servidor.</string>
 
     <string name="ni_sync_status">Estado de sincronización</string>
     <string name="ni_connected_peers">Pares conectados</string>

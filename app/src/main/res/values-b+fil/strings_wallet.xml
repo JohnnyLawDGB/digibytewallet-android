@@ -399,6 +399,7 @@
     <string name="rf_notice_body">Ipinapadala ng pagsusuri ang mga address na nagmumula sa recovery phrase, at ang mga ID ng transaksyong makikita sa mga ito, sa server na nakasaad sa ibaba, na mag-uulat ng anumang coin doon. Nananatili sa teleponong ito ang phrase at ang mga key nito. Walang ipinapadala hangga\'t hindi mo pinipindot ang “%1$s”.</string>
     <string name="rf_notice_server">Server na tatanungin: %1$s</string>
     <string name="rf_notice_server_custom">Server na tatanungin: %1$s (itinakda mo sa “%2$s”)</string>
+    <string name="rf_notice_sweep">Kapag inililipat ang mga coin, ipinapadala rin ang mga transaction ID ng mga ito, at ang mga ID ng anumang DigiAsset na nasa mga ito, sa %1$s at, kung kailangan, sa %2$s, kahit nagtakda ka ng sarili mong server.</string>
 
     <string name="ni_sync_status">Katayuan ng sync</string>
     <string name="ni_connected_peers">Mga nakakonektang peer</string>

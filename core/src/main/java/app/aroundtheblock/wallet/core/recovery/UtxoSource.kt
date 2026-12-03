@@ -13,6 +13,10 @@ import app.aroundtheblock.wallet.core.reconcile.ReconcileResult
 interface UtxoSource {
     suspend fun fetchUtxos(addresses: List<String>): ReconcileResult?
 
+    /** Whose answer a lookup made now would be (network and server). An answer is reused only for
+     *  the same value. A source with one fixed server needs no more than the default. */
+    fun answerSource(): String = ""
+
     /**
      * What a DigiDollar address holds. Null means the lookup could not be MADE — never "holds
      * nothing".
@@ -74,6 +78,8 @@ class ReconcileBackendUtxoSource internal constructor(
         outputLines = { app.aroundtheblock.wallet.core.bridge.NativeBridge.getRawTransactionOutputs(it) },
         inputLines = { app.aroundtheblock.wallet.core.bridge.NativeBridge.getRawTransactionInputs(it) },
     )
+
+    override fun answerSource(): String = nodeClient.answerSource()
 
     override suspend fun fetchUtxos(addresses: List<String>): ReconcileResult? =
         nodeClient.reconcileAddresses(addresses)

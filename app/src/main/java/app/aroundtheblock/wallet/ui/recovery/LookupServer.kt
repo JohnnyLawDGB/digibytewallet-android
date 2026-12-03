@@ -1,6 +1,8 @@
 package app.aroundtheblock.wallet.ui.recovery
 
+import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.network.DigiScopePins
+import app.aroundtheblock.wallet.core.network.DigistampPins
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -26,3 +28,20 @@ data class LookupServer(val endpoint: String, val name: String, val isDigiScope:
         }
     }
 }
+
+/** What the notice before a lookup says: what is sent, then who gets it. [text] resolves a string. */
+internal fun lookupNotice(server: LookupServer, text: (Int, Array<out Any>) -> String): List<String> {
+    fun t(id: Int, vararg args: Any) = text(id, args)
+    return listOf(
+        t(R.string.rf_notice_body, t(R.string.rf_scan_for_funds)),
+        if (server.isDigiScope) t(R.string.rf_notice_server, server.name)
+        else t(R.string.rf_notice_server_custom, server.name, t(R.string.set_scan_funds)),
+    )
+}
+
+/**
+ * Said above the Sweep button. Moving coins reads their transactions from the asset servers
+ * (AppModule.provideAssetNetworkClient and assetStackSource), whatever lookup server is set.
+ */
+internal fun sweepNotice(text: (Int, Array<out Any>) -> String): String =
+    text(R.string.rf_notice_sweep, arrayOf(DigistampPins.HOST, DigiScopePins.HOST))

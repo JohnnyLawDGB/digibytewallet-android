@@ -399,6 +399,7 @@
     <string name="rf_notice_body">Kontrol, kurtarma ifadesinden türetilen adresleri ve bu adreslerde bulunan işlemlerin kimliklerini aşağıda adı geçen sunucuya gönderir; sunucu oradaki coin\'leri bildirir. İfade ve anahtarları bu telefonda kalır. Siz “%1$s” düğmesine dokunana kadar hiçbir şey gönderilmez.</string>
     <string name="rf_notice_server">Sorulan sunucu: %1$s</string>
     <string name="rf_notice_server_custom">Sorulan sunucu: %1$s (“%2$s” bölümünde sizin ayarladığınız)</string>
+    <string name="rf_notice_sweep">Coin\'leri taşımak, işlem kimliklerini ve üzerlerindeki DigiAsset\'lerin kimliklerini de %1$s sunucusuna ve gerekirse %2$s sunucusuna gönderir; kendi sunucunuzu ayarlamış olsanız bile.</string>
 
     <string name="ni_sync_status">Eşitleme durumu</string>
     <string name="ni_connected_peers">Bağlı eşler</string>

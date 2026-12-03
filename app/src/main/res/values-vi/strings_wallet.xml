@@ -396,6 +396,7 @@
     <string name="rf_notice_body">Việc kiểm tra gửi các địa chỉ được dẫn xuất từ cụm từ khôi phục, cùng mã các giao dịch tìm thấy trên đó, đến máy chủ nêu bên dưới, nơi sẽ báo cáo coin có ở đó. Cụm từ và các khóa của nó vẫn ở trên điện thoại này. Không có gì được gửi cho đến khi bạn chạm “%1$s”.</string>
     <string name="rf_notice_server">Máy chủ được hỏi: %1$s</string>
     <string name="rf_notice_server_custom">Máy chủ được hỏi: %1$s (do bạn đặt trong “%2$s”)</string>
+    <string name="rf_notice_sweep">Việc chuyển coin cũng gửi mã giao dịch của chúng, và mã của các DigiAsset trên đó, đến %1$s và, khi cần, đến %2$s, ngay cả khi bạn đã đặt máy chủ riêng.</string>
 
     <string name="ni_sync_status">Trạng thái đồng bộ</string>
     <string name="ni_connected_peers">Peer đã kết nối</string>

@@ -407,6 +407,7 @@
     <string name="rf_notice_body">Die Prüfung sendet die aus der Wiederherstellungsphrase abgeleiteten Adressen und die IDs der dort gefundenen Transaktionen an den unten genannten Server, der vorhandene Coins meldet. Die Phrase und ihre Schlüssel bleiben auf diesem Telefon. Es wird nichts gesendet, bis Sie auf „%1$s“ tippen.</string>
     <string name="rf_notice_server">Angefragter Server: %1$s</string>
     <string name="rf_notice_server_custom">Angefragter Server: %1$s (von Ihnen unter „%2$s“ festgelegt)</string>
+    <string name="rf_notice_sweep">Beim Übertragen von Coins werden auch deren Transaktions-IDs und die IDs enthaltener DigiAssets an %1$s und bei Bedarf an %2$s gesendet, auch wenn Sie einen eigenen Server festgelegt haben.</string>
 
     <string name="ni_sync_status">Sync-Status</string>
     <string name="ni_connected_peers">Verbundene Peers</string>

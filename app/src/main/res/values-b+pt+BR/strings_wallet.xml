@@ -402,6 +402,7 @@
     <string name="rf_notice_body">A verificação envia os endereços derivados da frase de recuperação, e os IDs das transações encontradas neles, ao servidor indicado abaixo, que informa as moedas que houver. A frase e suas chaves ficam neste telefone. Nada é enviado até você tocar em “%1$s”.</string>
     <string name="rf_notice_server">Servidor consultado: %1$s</string>
     <string name="rf_notice_server_custom">Servidor consultado: %1$s (definido por você em “%2$s”)</string>
+    <string name="rf_notice_sweep">Mover moedas também envia os IDs das transações delas, e os IDs dos DigiAssets que contiverem, para %1$s e, se necessário, para %2$s, mesmo que você tenha definido seu próprio servidor.</string>
 
     <string name="ni_sync_status">Status da sincronização</string>
     <string name="ni_connected_peers">Pares conectados</string>

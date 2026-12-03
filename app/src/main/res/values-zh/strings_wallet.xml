@@ -396,6 +396,7 @@
     <string name="rf_notice_body">检查会把由助记词派生的地址，以及在这些地址上找到的交易 ID，发送给下方所示的服务器，由其报告其中的币。助记词及其密钥始终留在此手机上。在您点按“%1$s”之前不会发送任何内容。</string>
     <string name="rf_notice_server">查询的服务器：%1$s</string>
     <string name="rf_notice_server_custom">查询的服务器：%1$s（您在“%2$s”中设置）</string>
+    <string name="rf_notice_sweep">转移币时，还会把其交易 ID 以及其中所含 DigiAsset 的 ID 发送给 %1$s，必要时也发送给 %2$s，即使您设置了自己的服务器。</string>
 
     <string name="ni_sync_status">同步状态</string>
     <string name="ni_connected_peers">已连接节点</string>

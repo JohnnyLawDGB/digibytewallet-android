@@ -396,6 +396,7 @@
     <string name="rf_notice_body">チェックでは、リカバリーフレーズから導出したアドレスと、そこで見つかった取引の ID を下記のサーバーに送信し、サーバーがそこにあるコインを報告します。フレーズと鍵はこの端末から出ません。「%1$s」をタップするまで何も送信されません。</string>
     <string name="rf_notice_server">問い合わせ先サーバー: %1$s</string>
     <string name="rf_notice_server_custom">問い合わせ先サーバー: %1$s（「%2$s」で設定したもの）</string>
+    <string name="rf_notice_sweep">コインを移すときは、その取引の ID と、含まれる DigiAsset の ID も %1$s に、必要に応じて %2$s にも送信されます。自分のサーバーを設定していても同じです。</string>
 
     <string name="ni_sync_status">同期状況</string>
     <string name="ni_connected_peers">接続中のピア</string>
