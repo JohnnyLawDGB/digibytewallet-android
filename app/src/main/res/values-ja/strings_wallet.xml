@@ -708,11 +708,16 @@
     <string name="restore_date_body">不要なブロックチェーンのスキャンを省き、より速く同期できます。</string>
     <string name="restore_date_unsure">覚えていない</string>
     <string name="restore_date_unsure_sub">ブロックチェーン全体をスキャン（最も遅い：不明な場合に選択）</string>
-    <string name="restore_date_warning">選択した年より前の取引は検出されません。ウォレットにそれ以前の履歴がある可能性がある場合は、より前の年を選ぶか、すべて検出するには「覚えていない」を選んでください（時間がかかります）。</string>
+    <string name="restore_date_warning">選択した期間より前の取引は見つからない場合があります。ウォレットにそれ以前の履歴がある可能性がある場合は、より前の期間を選ぶか、すべて検出するには「覚えていない」を選んでください（時間がかかります）。</string>
     <string name="restore_date_start">復元を開始</string>
     <string name="restore_date_restoring">ウォレットを復元しています…</string>
     <string name="restore_date_onwards">%1$d年1月以降</string>
     <string name="restore_date_range">%1$d年1月～12月</string>
+    <string name="restore_date_any_time">%1$d年のいずれかの時期</string>
+    <string name="restore_date_q1">%1$d年1月～3月</string>
+    <string name="restore_date_q2">%1$d年4月～6月</string>
+    <string name="restore_date_q3">%1$d年7月～9月</string>
+    <string name="restore_date_q4">%1$d年10月～12月</string>
     <string name="restore_date_genesis">DigiByte は 2014 年 1 月にローンチ</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB（ネットワークの最低額）。この取引の正確な手数料は、確認の前に表示されます。</string>

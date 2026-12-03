@@ -713,11 +713,16 @@
     <string name="restore_date_body">Makakatulong ito para malaktawan ang hindi kailangang pag-scan ng blockchain at mas mabilis na mag-sync.</string>
     <string name="restore_date_unsure">Hindi ko maalala</string>
     <string name="restore_date_unsure_sub">Buong scan ng blockchain (pinakamabagal: gamitin kung hindi sigurado)</string>
-    <string name="restore_date_warning">Hindi made-detect ang mga transaksyong mas luma sa napiling taon. Kung maaaring may mas lumang history ang iyong wallet, pumili ng mas maagang taon, o \"Hindi ko maalala\" para sa buong saklaw (mas mabagal).</string>
+    <string name="restore_date_warning">Maaaring hindi makita ang mga transaksyong mas luma sa napiling panahon. Kung maaaring may mas lumang history ang iyong wallet, pumili ng mas maagang panahon, o \"Hindi ko maalala\" para sa buong saklaw (mas mabagal).</string>
     <string name="restore_date_start">Simulan ang Recovery</string>
     <string name="restore_date_restoring">Nire-restore ang wallet…</string>
     <string name="restore_date_onwards">Mula Ene %1$d</string>
     <string name="restore_date_range">Ene %1$d – Dis %1$d</string>
+    <string name="restore_date_any_time">Kahit kailan noong %1$d</string>
+    <string name="restore_date_q1">Ene – Mar %1$d</string>
+    <string name="restore_date_q2">Abr – Hun %1$d</string>
+    <string name="restore_date_q3">Hul – Set %1$d</string>
+    <string name="restore_date_q4">Okt – Dis %1$d</string>
     <string name="restore_date_genesis">Inilunsad ang DigiByte noong Enero 2014</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, ang minimum ng network. Ipinapakita ang eksaktong bayad para sa transaksyong ito bago ka magkumpirma.</string>

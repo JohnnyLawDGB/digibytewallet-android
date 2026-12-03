@@ -708,11 +708,16 @@
     <string name="restore_date_body">Ini membantu kami melewati pemindaian blockchain yang tidak perlu dan menyinkronkan lebih cepat.</string>
     <string name="restore_date_unsure">Saya tidak ingat</string>
     <string name="restore_date_unsure_sub">Pemindaian blockchain penuh (paling lambat: pilih jika ragu)</string>
-    <string name="restore_date_warning">Transaksi yang lebih lama dari tahun yang dipilih tidak akan terdeteksi. Jika dompet Anda mungkin punya riwayat lebih lama, pilih tahun yang lebih awal, atau \"Saya tidak ingat\" untuk cakupan penuh (lebih lambat).</string>
+    <string name="restore_date_warning">Transaksi sebelum periode yang dipilih mungkin tidak ditemukan. Jika dompet Anda mungkin punya riwayat lebih lama, pilih periode yang lebih awal, atau \"Saya tidak ingat\" untuk cakupan penuh (lebih lambat).</string>
     <string name="restore_date_start">Mulai Pemulihan</string>
     <string name="restore_date_restoring">Memulihkan dompet…</string>
     <string name="restore_date_onwards">Sejak Jan %1$d</string>
     <string name="restore_date_range">Jan %1$d – Des %1$d</string>
+    <string name="restore_date_any_time">Kapan saja di tahun %1$d</string>
+    <string name="restore_date_q1">Jan – Mar %1$d</string>
+    <string name="restore_date_q2">Apr – Jun %1$d</string>
+    <string name="restore_date_q3">Jul – Sep %1$d</string>
+    <string name="restore_date_q4">Okt – Des %1$d</string>
     <string name="restore_date_genesis">DigiByte diluncurkan Januari 2014</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, batas minimum jaringan. Biaya pasti untuk transaksi ini ditampilkan sebelum Anda mengonfirmasi.</string>

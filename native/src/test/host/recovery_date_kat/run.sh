@@ -22,9 +22,10 @@ CC="${CC:-clang}"
 export ASAN_OPTIONS="halt_on_error=1 abort_on_error=1 symbolize=0"
 SAN_RE='ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:'
 
-RED_CASES=(a_week_of_margin_below_every_floor margin_edges)
+RED_CASES=(a_week_of_margin_below_every_floor a_week_of_margin_below_every_quarter_floor margin_edges)
 GUARD_CASES=(androids_table_value_for_value january_first_utc_by_timegm outside_the_table_is_zero
-             floors_never_later_for_an_earlier_year genesis_scans_from_the_first_checkpoint)
+             floors_never_later_for_an_earlier_year genesis_scans_from_the_first_checkpoint
+             quarter_floors_never_go_back a_checkpoint_near_every_quarter)
 
 build() {
     local out="$1"; shift

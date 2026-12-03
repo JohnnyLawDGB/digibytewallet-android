@@ -720,11 +720,16 @@
     <string name="restore_date_body">Así podemos omitir el escaneo innecesario de la blockchain y sincronizar más rápido.</string>
     <string name="restore_date_unsure">No lo recuerdo</string>
     <string name="restore_date_unsure_sub">Escaneo completo de la blockchain (el más lento: úsalo si no estás seguro)</string>
-    <string name="restore_date_warning">No se detectarán las transacciones anteriores al año seleccionado. Si tu billetera puede tener un historial más antiguo, elige un año anterior, o «No lo recuerdo» para una cobertura completa (más lento).</string>
+    <string name="restore_date_warning">Es posible que no se encuentren las transacciones anteriores al período seleccionado. Si tu billetera puede tener un historial más antiguo, elige un período anterior, o «No lo recuerdo» para una cobertura completa (más lento).</string>
     <string name="restore_date_start">Iniciar recuperación</string>
     <string name="restore_date_restoring">Restaurando billetera…</string>
     <string name="restore_date_onwards">Desde ene. %1$d</string>
     <string name="restore_date_range">ene. %1$d – dic. %1$d</string>
+    <string name="restore_date_any_time">En cualquier momento de %1$d</string>
+    <string name="restore_date_q1">ene. – mar. %1$d</string>
+    <string name="restore_date_q2">abr. – jun. %1$d</string>
+    <string name="restore_date_q3">jul. – sept. %1$d</string>
+    <string name="restore_date_q4">oct. – dic. %1$d</string>
     <string name="restore_date_genesis">DigiByte se lanzó en enero de 2014</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, el mínimo de la red. La comisión exacta de esta transacción se muestra antes de que confirmes.</string>

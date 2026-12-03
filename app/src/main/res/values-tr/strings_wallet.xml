@@ -713,11 +713,16 @@
     <string name="restore_date_body">Bu, gereksiz blok zinciri taramasını atlamamıza ve daha hızlı eşitlememize yardımcı olur.</string>
     <string name="restore_date_unsure">Hatırlamıyorum</string>
     <string name="restore_date_unsure_sub">Tam blok zinciri taraması (en yavaş: emin değilseniz kullanın)</string>
-    <string name="restore_date_warning">Seçilen yıldan eski işlemler tespit edilmez. Cüzdanınızın daha eski bir geçmişi olabilirse daha erken bir yıl seçin: veya tam kapsam için \"Hatırlamıyorum\" seçeneğini kullanın (daha yavaş).</string>
+    <string name="restore_date_warning">Seçilen dönemden önceki işlemler bulunamayabilir. Cüzdanınızın daha eski bir geçmişi olabilirse daha erken bir dönem seçin: veya tam kapsam için \"Hatırlamıyorum\" seçeneğini kullanın (daha yavaş).</string>
     <string name="restore_date_start">Kurtarmayı Başlat</string>
     <string name="restore_date_restoring">Cüzdan geri yükleniyor…</string>
     <string name="restore_date_onwards">Oca %1$d ve sonrası</string>
     <string name="restore_date_range">Oca %1$d – Ara %1$d</string>
+    <string name="restore_date_any_time">%1$d içinde herhangi bir zaman</string>
+    <string name="restore_date_q1">Oca – Mar %1$d</string>
+    <string name="restore_date_q2">Nis – Haz %1$d</string>
+    <string name="restore_date_q3">Tem – Eyl %1$d</string>
+    <string name="restore_date_q4">Eki – Ara %1$d</string>
     <string name="restore_date_genesis">DigiByte Ocak 2014\'te başladı</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB, ağın asgari ücreti. Bu işlemin tam ücreti onaylamadan önce gösterilir.</string>

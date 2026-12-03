@@ -708,11 +708,16 @@
     <string name="restore_date_body">这有助于跳过不必要的区块链扫描，加快同步速度。</string>
     <string name="restore_date_unsure">我不记得了</string>
     <string name="restore_date_unsure_sub">完整区块链扫描（最慢：不确定时使用）</string>
-    <string name="restore_date_warning">早于所选年份的交易将不会被检测到。如果您的钱包可能有更早的记录，请选择更早的年份：或选择“我不记得了”以完整覆盖（较慢）。</string>
+    <string name="restore_date_warning">早于所选时段的交易可能无法找到。如果您的钱包可能有更早的记录，请选择更早的时段：或选择“我不记得了”以完整覆盖（较慢）。</string>
     <string name="restore_date_start">开始恢复</string>
     <string name="restore_date_restoring">正在恢复钱包…</string>
     <string name="restore_date_onwards">%1$d年1月起</string>
     <string name="restore_date_range">%1$d年1月 – %1$d年12月</string>
+    <string name="restore_date_any_time">%1$d年内任意时间</string>
+    <string name="restore_date_q1">%1$d年1月 – 3月</string>
+    <string name="restore_date_q2">%1$d年4月 – 6月</string>
+    <string name="restore_date_q3">%1$d年7月 – 9月</string>
+    <string name="restore_date_q4">%1$d年10月 – 12月</string>
     <string name="restore_date_genesis">DigiByte 于 2014 年 1 月上线</string>
     <!-- pkg 2.1 -->
     <string name="send_fee_exact_at_review">100 sat/vB，网络最低费率。确认前会显示这笔交易的确切手续费。</string>

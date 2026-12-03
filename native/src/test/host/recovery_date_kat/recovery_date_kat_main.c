@@ -65,6 +65,33 @@ int main(void)
         result("genesis_scans_from_the_first_checkpoint", BRRecoveryBirthCheckpointHeight(cp, n, BR_RECOVERY_GENESIS_TIMESTAMP) == cp[0].height, NULL);
         result("a_week_of_margin_below_every_floor", margin, margin ? NULL : why);
 
+        // The quarters Android offers inside a year (RecoveryDateScreen.recoveryQuarterOptions): each
+        // floor keeps the week, and none is later than the next quarter's. The gap bound says the
+        // compiled table already has a checkpoint near every quarter, so none has to be added for
+        // them: the widest real gap is Q3 2014's (74 days to block 110000).
+        {
+            int qmargin = 1, qmono = 1, near = 1;
+            uint32_t last = 0;
+            for (int y = BR_RECOVERY_FIRST_YEAR; y <= BR_RECOVERY_LAST_YEAR; y++) {
+                for (int q = 1; q <= 4; q++) {
+                    struct tm t = { 0 };
+                    t.tm_year = y - 1900; t.tm_mon = (q - 1)*3; t.tm_mday = 1;
+                    uint32_t ts = q == 1 ? BRRecoveryDateTimestamp(y) : (uint32_t)timegm(&t);
+                    uint32_t h = BRRecoveryBirthCheckpointHeight(cp, n, ts);
+                    if (h < last) qmono = 0;
+                    last = h;
+                    for (size_t i = 1; i < n; i++) {
+                        if (cp[i].height != h) continue;
+                        if ((uint64_t)cp[i].timestamp + BR_RECOVERY_FLOOR_MARGIN >= ts) { qmargin = 0; snprintf(why, sizeof(why), "%d Q%d floor %u at %u", y, q, h, cp[i].timestamp); }
+                        if (ts > cp[i].timestamp && ts - cp[i].timestamp > 75u*24*60*60) { near = 0; printf("%d Q%d: floor %u is far below\n", y, q, h); }
+                    }
+                }
+            }
+            result("a_week_of_margin_below_every_quarter_floor", qmargin, qmargin ? NULL : why);
+            result("quarter_floors_never_go_back", qmono, NULL);
+            result("a_checkpoint_near_every_quarter", near, NULL);
+        }
+
         // A checkpoint exactly at, or inside the week before, the creation time is not the floor.
         {
             BRCheckPoint t[3] = { { 0, UINT256_ZERO, 1000, 0 }, { 100, UINT256_ZERO, 2000000, 0 }, { 200, UINT256_ZERO, 3000000, 0 } };
