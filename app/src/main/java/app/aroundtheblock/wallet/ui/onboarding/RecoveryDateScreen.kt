@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
@@ -19,6 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,7 +50,8 @@ fun RecoveryDateScreen(
     navController: NavController,
     viewModel: OnboardingViewModel = hiltViewModel()
 ) {
-    var selectedOption by remember { mutableStateOf<RecoveryDateOption?>(null) }
+    var choice by remember { mutableStateOf(RecoveryDateChoice()) }
+    val selectedOption = choice.selected
     // KS-BIND: the restore writes the wallet record, so its start is where the seed key must be
     // usable (see seedKeyPromptFor). No wallet is open yet, so a prompt locks nothing.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -102,18 +109,20 @@ fun RecoveryDateScreen(
 
             // Date range options derived from BRChainParams.h checkpoints
             recoveryDateOptions.forEach { option ->
-                val isSelected = selectedOption?.year == option.year
+                val isOpen = choice.isOpen(option)
                 RecoveryDateCard(
                     option = option,
-                    isSelected = isSelected,
-                    onClick = { selectedOption = option }
+                    isOpen = isOpen,
+                    chosenPart = selectedOption?.takeIf { it.year == option.year },
+                    isSelected = choice.cardSelected(option),
+                    onClick = { choice = choice.pressYear(option) }
                 )
-                if (isSelected) {
+                if (isOpen) {
                     (listOf(option) + recoveryQuarterOptions(option, nowSecs)).forEach { part ->
                         RecoveryPartRow(
                             option = part,
-                            isSelected = selectedOption == part,
-                            onClick = { selectedOption = part }
+                            isSelected = choice.partSelected(part),
+                            onClick = { choice = choice.pressPart(part) }
                         )
                     }
                 }
@@ -140,7 +149,11 @@ fun RecoveryDateScreen(
                         if (isFullRescanSelected) DigiByteAccent else Color(0xFF243352),
                         RoundedCornerShape(12.dp)
                     )
-                    .clickable { selectedOption = fullRescan }
+                    .selectable(
+                        selected = isFullRescanSelected,
+                        role = Role.RadioButton,
+                        onClick = { choice = choice.pressUnsure(fullRescan) }
+                    )
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -282,6 +295,8 @@ fun RecoveryDateScreen(
 @Composable
 private fun RecoveryDateCard(
     option: RecoveryDateOption,
+    isOpen: Boolean,
+    chosenPart: RecoveryDateOption?,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
@@ -295,21 +310,37 @@ private fun RecoveryDateCard(
                 if (isSelected) DigiByteAccent else Color(0xFF243352),
                 RoundedCornerShape(12.dp)
             )
-            .clickable(onClick = onClick)
+            .semantics {
+                if (isOpen) collapse { onClick(); true } else expand { onClick(); true }
+            }
+            .then(
+                // Open, the card only closes itself and the choice is one of the rows under it.
+                if (isOpen) Modifier.clickable(role = Role.Button, onClick = onClick)
+                else Modifier.selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+            )
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            RadioButton(
-                selected = isSelected,
-                onClick = onClick,
-                colors = RadioButtonDefaults.colors(
-                    selectedColor = DigiByteAccent,
-                    unselectedColor = Color(0xFF546E7A)
+            if (isOpen) {
+                Icon(
+                    imageVector = Icons.Default.ExpandLess,
+                    contentDescription = null,
+                    tint = DigiByteAccent,
+                    modifier = Modifier.size(24.dp)
                 )
-            )
+            } else {
+                RadioButton(
+                    selected = isSelected,
+                    onClick = null,
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = DigiByteAccent,
+                        unselectedColor = Color(0xFF546E7A)
+                    )
+                )
+            }
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(
@@ -319,7 +350,7 @@ private fun RecoveryDateCard(
                     fontSize = 15.sp
                 )
                 Text(
-                    text = option.subtitleText(),
+                    text = if (isSelected) (chosenPart ?: option).partText() else option.subtitleText(),
                     color = Color(0xFF546E7A),
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 2.dp)
@@ -342,12 +373,13 @@ private fun RecoveryPartRow(
             .fillMaxWidth()
             .padding(start = 20.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp)
     ) {
         RadioButton(
             selected = isSelected,
-            onClick = onClick,
+            onClick = null,
             colors = RadioButtonDefaults.colors(
                 selectedColor = DigiByteAccent,
                 unselectedColor = Color(0xFF546E7A)
@@ -360,6 +392,28 @@ private fun RecoveryPartRow(
             fontSize = 14.sp
         )
     }
+}
+
+/**
+ * What is chosen and which year is open. Exactly one control shows as selected once anything is: a
+ * row of the open year, the closed card that holds the choice, or "I don't remember". Opening a
+ * year chooses any time in it unless it already holds the choice; closing it changes nothing chosen.
+ */
+internal data class RecoveryDateChoice(
+    val selected: RecoveryDateOption? = null,
+    val openYear: Int? = null,
+) {
+    fun isOpen(year: RecoveryDateOption) = openYear == year.year
+    fun cardSelected(year: RecoveryDateOption) = !isOpen(year) && selected?.year == year.year
+    fun partSelected(part: RecoveryDateOption) = selected == part
+
+    fun pressYear(year: RecoveryDateOption) = when {
+        isOpen(year) -> copy(openYear = null)
+        selected?.year == year.year -> copy(openYear = year.year)
+        else -> RecoveryDateChoice(year, year.year)
+    }
+    fun pressPart(part: RecoveryDateOption) = copy(selected = part)
+    fun pressUnsure(unsure: RecoveryDateOption) = RecoveryDateChoice(unsure)
 }
 
 // ── Checkpoint data ────────────────────────────────────────────────────────────

@@ -79,11 +79,63 @@ class RecoveryDateQuartersTest {
         }
     }
 
+    private val unsure = RecoveryDateOption(year = null, timestamp = 1389388394L, span = RecoveryDateOption.Span.FULL_RESCAN)
+
+    /** How many controls the screen draws as selected. */
+    private fun selectedControls(c: RecoveryDateChoice): Int =
+        recoveryDateOptions.count { c.cardSelected(it) } +
+            recoveryDateOptions.filter { c.isOpen(it) }
+                .flatMap { listOf(it) + recoveryQuarterOptions(it, farFuture) }.count { c.partSelected(it) } +
+            (if (c.selected == unsure) 1 else 0)
+
+    @Test fun `exactly one control is selected after any sequence of presses`() {
+        val presses: List<(RecoveryDateChoice) -> RecoveryDateChoice> = listOf(
+            { it.pressYear(year(2026)) },
+            { it.pressYear(year(2014)) },
+            { it.pressUnsure(unsure) },
+            // Rows exist only under the open year.
+            { c -> c.openYear?.let { c.pressPart(quarters(it).first()) } ?: c },
+            { c -> c.openYear?.let { c.pressPart(quarters(it).last()) } ?: c },
+        )
+        assertEquals(0, selectedControls(RecoveryDateChoice()))
+        var states = setOf(RecoveryDateChoice())
+        repeat(5) {
+            states = states.flatMap { s -> presses.map { it(s) } }.toSet()
+            for (s in states.filter { it.selected != null }) assertEquals("$s", 1, selectedControls(s))
+        }
+    }
+
+    @Test fun `closing and reopening a year keeps the chosen quarter`() {
+        val q2 = quarters(2025)[1]
+        val chosen = RecoveryDateChoice().pressYear(year(2025)).pressPart(q2)
+        val closed = chosen.pressYear(year(2025))
+        assertEquals(q2, closed.selected)
+        assertEquals(false, closed.isOpen(year(2025)))
+        assertEquals(chosen, closed.pressYear(year(2025)))
+    }
+
+    @Test fun `opening a year chooses any time in it, and another year replaces it`() {
+        val c = RecoveryDateChoice().pressYear(year(2025))
+        assertEquals(year(2025), c.selected)
+        assertEquals(year(2020), c.pressPart(quarters(2025)[2]).pressYear(year(2020)).selected)
+        assertEquals(RecoveryDateChoice(unsure, null), c.pressUnsure(unsure))
+    }
+
+    /** One named click target per option: the radio is drawn only, and the row carries role and state. */
+    @Test fun `each option is one selectable control and the year card says open or closed`() {
+        val code = File("src/main/java/app/aroundtheblock/wallet/ui/onboarding/RecoveryDateScreen.kt").readText()
+        val radios = Regex("""\bRadioButton\(\s*selected = \w+,\s*onClick = (\w+)""").findAll(code).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("null", "null"), radios)
+        assertEquals("year card, row, I don't remember", 3, Regex("""selectable\(\s*selected = \w+,\s*role = Role\.RadioButton""").findAll(code).count())
+        assertTrue(code.contains("if (isOpen) collapse { onClick(); true } else expand { onClick(); true }"))
+    }
+
     /** The screen opens the quarters of the selected year only, and hands the chosen period's own timestamp on. */
     @Test fun `the screen passes the chosen option's timestamp and opens only the selected year`() {
         val code = File("src/main/java/app/aroundtheblock/wallet/ui/onboarding/RecoveryDateScreen.kt").readText()
         assertTrue(code.contains("(listOf(option) + recoveryQuarterOptions(option, nowSecs))"))
-        assertTrue(code.contains("val isSelected = selectedOption?.year == option.year"))
+        assertTrue(code.contains("val isOpen = choice.isOpen(option)"))
+        assertTrue(code.contains("val selectedOption = choice.selected"))
         assertTrue(code.contains("val ts = selectedOption?.timestamp ?: fullRescan.timestamp"))
     }
 }
