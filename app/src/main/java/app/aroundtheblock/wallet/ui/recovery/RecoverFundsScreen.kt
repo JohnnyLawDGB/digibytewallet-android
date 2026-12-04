@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,9 +84,10 @@ fun RecoverFundsScreen(
     // written to a saved-state bundle.
     var passphrase by remember { mutableStateOf("") }
 
-    LaunchedEffect(mode) {
-        if (mode == RecoverMode.ThisWallet && state is RecoverFundsViewModel.UiState.Idle) vm.classify()
-    }
+    // RF-SCAN-NOTICE: opening this screen asks no server. It only reads which one would be asked,
+    // for the notice; a lookup starts from a tap under that notice.
+    val server by vm.lookupServer.collectAsState()
+    LaunchedEffect(Unit) { vm.refreshLookupServer() }
 
     // This wallet's seed key needs a fresh device authentication: the same device-credential
     // prompt the unlock screen uses, its outcome handed back to the ViewModel, which runs the
@@ -145,10 +148,8 @@ fun RecoverFundsScreen(
                 enabled = state !is RecoverFundsViewModel.UiState.Classifying &&
                         state !is RecoverFundsViewModel.UiState.Sweeping,
             ) { newMode ->
-                // Guard: re-tapping the already-selected chip must be a no-op.
-                // Otherwise vm.reset() fires -> Idle but LaunchedEffect(mode)
-                // doesn't restart (mode unchanged) -> own-seed screen goes
-                // permanently blank with no retry path.
+                // Re-tapping the already-selected chip is a no-op: it must not
+                // throw away the results on screen.
                 if (newMode != mode) {
                     mode = newMode
                     phrase = ""
@@ -204,20 +205,49 @@ fun RecoverFundsScreen(
                     is RecoverFundsViewModel.UiState.Error ->
                         if (mode == RecoverMode.AnotherPhrase)
                             PhraseEntry(phrase, { phrase = it }, error = s.reason, passphrase = passphrase,
-                                onPassphrase = { passphrase = it }) { vm.classifyForeign(phrase, passphrase) }
+                                onPassphrase = { passphrase = it }, server = server) { vm.classifyForeign(phrase, passphrase, server) }
                         // A key the device invalidated for good cannot be read by trying again.
                         else ErrorBody(
                             reason = s.reason,
-                            onRetry = if (RecoverFundsViewModel.SeedReason.offersRetry(s.reason)) ({ vm.classify() }) else null,
+                            onRetry = if (RecoverFundsViewModel.SeedReason.offersRetry(s.reason)) ({ vm.retryClassify() }) else null,
                         )
                     else -> // Idle
                         if (mode == RecoverMode.AnotherPhrase)
                             PhraseEntry(phrase, { phrase = it }, error = null, passphrase = passphrase,
-                                onPassphrase = { passphrase = it }) { vm.classifyForeign(phrase, passphrase) }
-                        else Unit
+                                onPassphrase = { passphrase = it }, server = server) { vm.classifyForeign(phrase, passphrase, server) }
+                        else OwnScanNotice(server, onScan = { vm.classify(server) })
                 }
             }
         }
+    }
+}
+
+// ── Before the first lookup: which server is asked, and what it is sent ──────
+
+@Composable
+private fun OwnScanNotice(server: LookupServer, onScan: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text(stringResource(R.string.rf_notice_own), color = Color.White, fontSize = 15.sp)
+        Spacer(Modifier.height(12.dp))
+        LookupNotice(server)
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = onScan,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = ACCENT, contentColor = Color(0xFF0A1628)),
+        ) {
+            Text(stringResource(R.string.rf_scan_for_funds), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun LookupNotice(server: LookupServer) {
+    val res = LocalContext.current.resources
+    for (line in lookupNotice(server) { id, args -> res.getString(id, *args) }) {
+        Text(line, color = Color(0xFFB0BEC5), fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -617,6 +647,12 @@ private fun FindingsBody(
                         }
                     }
                 }
+            }
+
+            // Before the sweep: the servers it asks besides the one the scan asked.
+            item {
+                val res = LocalContext.current.resources
+                Text(sweepNotice { id, args -> res.getString(id, *args) }, color = Color(0xFFB0BEC5), fontSize = 13.sp)
             }
 
             // Sweep button
@@ -1416,9 +1452,11 @@ private fun PhraseEntry(
     error: String?,
     passphrase: String,
     onPassphrase: (String) -> Unit,
+    server: LookupServer,
     onScan: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+    // Scrolls: with the notice, a large font or the keyboard would push the button off screen.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text(
             stringResource(R.string.rf_other_phrase_body),
             color = Color(0xFFB0BEC5),
@@ -1486,6 +1524,8 @@ private fun PhraseEntry(
             // generic "Something went wrong" text. Show directly instead.
             Text(error, color = WARNING_RED, fontSize = 12.sp)
         }
+        Spacer(Modifier.height(12.dp))
+        LookupNotice(server)
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = onScan,

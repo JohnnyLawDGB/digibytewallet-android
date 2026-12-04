@@ -268,7 +268,7 @@
     <string name="set_scan_funds">不足している資金をスキャン</string>
     <string name="set_scan_funds_sub">ウォレットアドレスの UTXO を DGB ノードに問い合わせます</string>
     <string name="set_recover_other">別のウォレットから資金を復元</string>
-    <string name="set_recover_other_sub">古い・別の導出パスのコインをこのウォレットに集約します</string>
+    <string name="set_recover_other_sub">他のアドレス形式や別のウォレットのフレーズにあるコインを探し、ここに移せます。サーバーに問い合わせますが、どのサーバーかを先に表示します。</string>
     <string name="set_cat_info">情報</string>
     <string name="set_beta">ベータ更新</string>
     <string name="set_beta_on">オン：テスト用のプレリリース版が提供されます</string>
@@ -392,6 +392,11 @@
     <string name="rf_other_phrase_body">別のウォレットのリカバリーフレーズを入力すると、その資金をこのウォレットに移せます。フレーズは送金の署名に一度だけ使われ、保存されることはありません。</string>
     <string name="rf_phrase_hint">12 語または 24 語のリカバリーフレーズ</string>
     <string name="rf_scan_for_funds">資金をスキャン</string>
+    <string name="rf_notice_own">他のウォレットアプリが使うアドレス形式にある、このウォレットのコインを探します。</string>
+    <string name="rf_notice_body">チェックでは、リカバリーフレーズから導出したアドレスと、そこで見つかった取引の ID を下記のサーバーに送信し、サーバーがそこにあるコインを報告します。フレーズと鍵はこの端末から出ません。「%1$s」をタップするまで何も送信されません。</string>
+    <string name="rf_notice_server">問い合わせ先サーバー: %1$s</string>
+    <string name="rf_notice_server_custom">問い合わせ先サーバー: %1$s（「%2$s」で設定したもの）</string>
+    <string name="rf_notice_sweep">コインを移すときは、その取引の ID と、含まれる DigiAsset の ID も %1$s に、必要に応じて %2$s にも送信されます。自分のサーバーを設定していても同じです。</string>
 
     <string name="ni_sync_status">同期状況</string>
     <string name="ni_connected_peers">接続中のピア</string>

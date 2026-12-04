@@ -80,7 +80,7 @@
 #define A49 BR_WALLET_ACCOUNT_COINOMI_49
 #define DGB 100000000ULL
 #define H0 700000u
-#define LIST_N 200   // how far the address lists reach on every account chain
+#define LIST_N 420   // how far the address lists reach on every account chain
 
 typedef struct { const char *phrase, *passphrase; } SeedCase;
 
@@ -310,17 +310,21 @@ static char *slurp(const char *path)
     return text;
 }
 
-// The account chains of a wallet, as the last 160 derived addresses of its snapshot:
+// THE COUNTS HERE. A tree installs its window (50 receive, 30 change) plus the look-ahead cushion of
+// SEQUENCE_ACCOUNT_LOOKAHEAD (100): 150 receive and 130 change addresses, 280 per tree, 560 for
+// both. (Before the cushion existed these were 50, 30, 80 and 160.) Use extends by the bare window.
+//
+// The account chains of a wallet, as the last 560 derived addresses of its snapshot:
 // BIP44 internal (30), BIP44 external (50), BIP49 internal (30), BIP49 external (50).
 // Returns the address at (purpose, chain, index) or NULL.
 static const char *chain_addr(const BRAddress *addrs, size_t derived, uint32_t purpose, uint32_t chain, uint32_t index)
 {
-    size_t base = derived - 160, off;
+    size_t base = derived - 560, off;
 
-    if (derived < 160) return NULL;
-    if (purpose == 44) off = chain ? 0 : 30;
-    else off = chain ? 80 : 110;
-    if (index >= (chain ? 30u : 50u)) return NULL;
+    if (derived < 560) return NULL;
+    if (purpose == 44) off = chain ? 0 : 130;
+    else off = chain ? 280 : 410;
+    if (index >= (chain ? 130u : 150u)) return NULL;
     return addrs[base + off + index].s;
 }
 
@@ -341,7 +345,7 @@ static void compare_vectors(size_t s, const char *net, size_t *compared, size_t 
     if (! w) return;
     BRAddress *addrs = BRWalletCopyAllAddrs(w, &count, &origins);
 
-    ck(addrs != NULL && origins.derived >= 160, "seed %zu: no snapshot", s);
+    ck(addrs != NULL && origins.derived >= 560, "seed %zu: no snapshot", s);
     if (addrs) {
         text = slurp(g_vectorsPath);
         ck(text != NULL, "cannot read %s", g_vectorsPath);
@@ -574,9 +578,9 @@ static void chain_grown_past_first_allocation_still_credited(void)
     ck(coin(w, g_list.a[0][0][0].s, 2*DGB, H0) != NULL, "the BIP44 coin was not kept");
     ck(coin(w, g_list.a[1][0][1].s, 3*DGB, H0 + 1) != NULL, "the BIP49 coin was not kept");
 
-    // grow every account chain far past its first allocation (100 and 60 slots), so each array moves
+    // grow every account chain far past its first allocation (150 and 130 slots), so each array moves
     for (int type = 3; type <= 4; type++) {
-        for (int internal = 0; internal <= 1; internal++) BRWalletUnusedAddrs(w, NULL, 170, internal, type);
+        for (int internal = 0; internal <= 1; internal++) BRWalletUnusedAddrs(w, NULL, 400, internal, type);
     }
     // and force a balance rebuild: a plain coin on the wallet's own tree
     BRWalletUnusedAddrs(w, &a84, 1, 0, 1);
@@ -585,7 +589,7 @@ static void chain_grown_past_first_allocation_still_credited(void)
     ck(BRWalletContainsAddress(w, g_list.a[0][0][0].s) && BRWalletContainsAddress(w, g_list.a[1][0][1].s),
        "an account address left the address set when its chain moved");
     ck(BRWalletContainsAddress(w, g_list.a[0][1][5].s) && BRWalletContainsAddress(w, g_list.a[1][1][5].s) &&
-       BRWalletContainsAddress(w, g_list.a[0][0][150].s) && BRWalletContainsAddress(w, g_list.a[1][0][150].s),
+       BRWalletContainsAddress(w, g_list.a[0][0][390].s) && BRWalletContainsAddress(w, g_list.a[1][0][390].s),
        "an account address is missing from the address set after growth");
     ck(BRWalletBalance(w) == 6*DGB, "balance %llu after the chains moved, 6 DGB expected",
        (unsigned long long)BRWalletBalance(w));
@@ -609,7 +613,7 @@ static void collector_lists_fourteen_chains(void)
 
         ck(ap && aw, "no snapshot");
         if (ap && aw) {
-            ck(ow.derived == op.derived + 160 && nw == np + 160, "derived %zu with accounts, %zu without: 160 more expected",
+            ck(ow.derived == op.derived + 560 && nw == np + 560, "derived %zu with accounts, %zu without: 560 more expected",
                ow.derived, op.derived);
             ck(BRWalletAllAddrsCount(w) == nw, "the count and the snapshot disagree");
             ck(memcmp(ap, aw, np*sizeof(*ap)) == 0, "the addresses before the account chains differ from a plain wallet's");
@@ -627,7 +631,7 @@ static void collector_lists_fourteen_chains(void)
 
             ck(fe != NULL && fe->count == nw, "filter elements %zu, addresses %zu", fe ? fe->count : 0, nw);
             if (fe && fe->count == nw) {
-                size_t i44 = ow.derived - 160 + 30, i49 = ow.derived - 160 + 110;   // first receive of each
+                size_t i44 = ow.derived - 560 + 130, i49 = ow.derived - 560 + 410;   // first receive of each
 
                 ck(fe->elementLens[i44] == 25 && fe->elements[i44][0] == OP_DUP, "the BIP44 element is not a P2PKH script");
                 ck(fe->elementLens[i49] == 23 && fe->elements[i49][0] == OP_HASH160, "the BIP49 element is not a P2SH script");
@@ -671,7 +675,7 @@ static void append_bumps_addr_gen(void)
         size_t c0 = 0, c1 = 0;
 
         BRWalletAddrSetKey(w, &g0, &c0);
-        BRWalletUnusedAddrs(w, NULL, SEQUENCE_GAP_LIMIT_INTERNAL_ACCOUNT + 7, 1, type);
+        BRWalletUnusedAddrs(w, NULL, SEQUENCE_GAP_LIMIT_INTERNAL_ACCOUNT + SEQUENCE_ACCOUNT_LOOKAHEAD + 7, 1, type);
         BRWalletAddrSetKey(w, &g1, &c1);
         ck(c1 == c0 + 7, "type %d: the chain grew by %zu, 7 expected", type, c1 - c0);
         ck(g1 != g0, "type %d: the address set grew and the stamp did not move", type);
@@ -688,15 +692,20 @@ static void payment_60_past_window_is_seen(void)
     ck(w != NULL, "the wallet did not open");
     if (! w) return;
     for (int t = 0; t < 2; t++) {
-        ck(! BRWalletContainsAddress(w, g_list.a[t][0][90].s), "index 90 is inside the first window");
-        ck(coin(w, g_list.a[t][0][45].s, 1*DGB, H0) != NULL, "type %d: the payment to index 45 was not kept", t + 3);
-        ck(coin(w, g_list.a[t][0][90].s, 1*DGB, H0 + 1) != NULL,
-           "type %d: the payment to index 90 was not kept (the window did not move after index 45)", t + 3);
-        ck(coin(w, g_list.a[t][0][109].s, 1*DGB, H0 + 2) != NULL,
-           "type %d: the payment to index 109, 60 past the first window, was not kept", t + 3);
+        // installed: receive 0..149 (window 50 + cushion 100), change 0..129
+        ck(BRWalletContainsAddress(w, g_list.a[t][0][149].s) && ! BRWalletContainsAddress(w, g_list.a[t][0][150].s),
+           "type %d: the installed receive chain is not indices 0..149", t + 3);
+        ck(! BRWalletContainsAddress(w, g_list.a[t][0][190].s), "index 190 is inside the installed chain");
+        ck(coin(w, g_list.a[t][0][145].s, 1*DGB, H0) != NULL, "type %d: the payment to index 145 was not kept", t + 3);
+        ck(BRWalletContainsAddress(w, g_list.a[t][0][195].s) && ! BRWalletContainsAddress(w, g_list.a[t][0][196].s),
+           "type %d: after index 145 the chain does not end 50 past it (the register-time window)", t + 3);
+        ck(coin(w, g_list.a[t][0][190].s, 1*DGB, H0 + 1) != NULL,
+           "type %d: the payment to index 190 was not kept (the window did not move after index 145)", t + 3);
+        ck(coin(w, g_list.a[t][0][209].s, 1*DGB, H0 + 2) != NULL,
+           "type %d: the payment to index 209, 60 past the installed chain, was not kept", t + 3);
         // the change chain moves too: 30 past the last used
-        ck(coin(w, g_list.a[t][1][25].s, 1*DGB, H0 + 3) != NULL, "type %d: the payment to change 25 was not kept", t + 3);
-        ck(coin(w, g_list.a[t][1][50].s, 1*DGB, H0 + 4) != NULL, "type %d: the payment to change 50 was not kept", t + 3);
+        ck(coin(w, g_list.a[t][1][125].s, 1*DGB, H0 + 3) != NULL, "type %d: the payment to change 125 was not kept", t + 3);
+        ck(coin(w, g_list.a[t][1][150].s, 1*DGB, H0 + 4) != NULL, "type %d: the payment to change 150 was not kept", t + 3);
     }
     ck(BRWalletBalance(w) == 10*DGB, "balance %llu, 10 DGB expected", (unsigned long long)BRWalletBalance(w));
     BRWalletFree(w);
@@ -839,8 +848,8 @@ static size_t snapshot_equal(BRWallet *a, BRWallet *b)
 }
 
 // The fixed saved records of the open cases: on every account chain and one on BIP84. The two
-// BIP49 receives sit at 30 and 70: the second is inside the window only because the first moved
-// it, and the window that follows it (through 120) is past the chain's first allocation of 100,
+// BIP49 receives sit at 30 and 170: the second is inside the chain only because the first moved
+// it, and what is installed past it (through 320) is past the chain's first allocation of 150,
 // so the array moves while the wallet opens.
 #define N_SAVED 6
 static void saved_records(BRTransaction *recs[N_SAVED])
@@ -855,7 +864,7 @@ static void saved_records(BRTransaction *recs[N_SAVED])
     recs[2] = pay(g_list.a[1][0][30].s, 5*DGB, H0 + 2);  // BIP49 receive 30
     recs[3] = pay(g_list.a[1][1][1].s, 7*DGB, H0 + 3);   // BIP49 change 1
     recs[4] = pay(a84, 11*DGB, H0 + 4);
-    recs[5] = pay(g_list.a[1][0][70].s, 13*DGB, H0 + 5); // BIP49 receive 70
+    recs[5] = pay(g_list.a[1][0][170].s, 13*DGB, H0 + 5); // BIP49 receive 170
 }
 
 static void release_unkept(BRWallet *w, BRTransaction *recs[], size_t n)
@@ -943,13 +952,14 @@ static void saved_account_txs_credited_at_open(void)
         for (size_t i = 0; i < N_SAVED; i++) {
             ck(BRWalletAmountReceivedFromTx(w, recs[i]) == recs[i]->outputs[0].amount, "record %zu is not credited", i);
         }
-        // the window sits past the last used address: receive 70 used, so through index 120
-        ck(BRWalletContainsAddress(w, g_list.a[1][0][120].s) && ! BRWalletContainsAddress(w, g_list.a[1][0][121].s),
-           "the BIP49 receive window is not 50 past the last used address");
-        ck(BRWalletContainsAddress(w, g_list.a[0][0][53].s) && ! BRWalletContainsAddress(w, g_list.a[0][0][54].s),
-           "the BIP44 receive window is not 50 past the last used address");
-        ck(BRWalletContainsAddress(w, g_list.a[0][1][32].s) && ! BRWalletContainsAddress(w, g_list.a[0][1][33].s),
-           "the BIP44 change window is not 30 past the last used address");
+        // at open each chain reaches window + cushion past its last used address: receive 170 used,
+        // so through index 320 (170 + 150)
+        ck(BRWalletContainsAddress(w, g_list.a[1][0][320].s) && ! BRWalletContainsAddress(w, g_list.a[1][0][321].s),
+           "the BIP49 receive chain is not 150 past the last used address");
+        ck(BRWalletContainsAddress(w, g_list.a[0][0][153].s) && ! BRWalletContainsAddress(w, g_list.a[0][0][154].s),
+           "the BIP44 receive chain is not 150 past the last used address");
+        ck(BRWalletContainsAddress(w, g_list.a[0][1][132].s) && ! BRWalletContainsAddress(w, g_list.a[0][1][133].s),
+           "the BIP44 change chain is not 130 past the last used address");
     }
     release_unkept(w, recs, N_SAVED);
     if (w) BRWalletFree(w);
@@ -992,16 +1002,16 @@ static void one_bit_only(void)
         BRWalletSetAccountKeys(w, ALL | 0x8u, &k44, &k49);
         ck(BRWalletAccounts(w) == 0, "a known bit beside an unknown one was installed");
         BRWalletSetAccountKeys(w, A44, &k44, &k49);   // the BIP49 key is passed, its bit is not
-        ck(BRWalletAccounts(w) == A44 && BRWalletAllAddrsCount(w) == base + 80, "installing BIP44 alone: bits %u, %zu addresses",
+        ck(BRWalletAccounts(w) == A44 && BRWalletAllAddrsCount(w) == base + 280, "installing BIP44 alone: bits %u, %zu addresses",
            BRWalletAccounts(w), BRWalletAllAddrsCount(w) - base);
         BRWalletSetAccountKeys(w, A44, &k49, NULL);   // again, with another key: nothing changes
-        ck(BRWalletAllAddrsCount(w) == base + 80 && BRWalletContainsAddress(w, g_list.a[0][0][0].s),
+        ck(BRWalletAllAddrsCount(w) == base + 280 && BRWalletContainsAddress(w, g_list.a[0][0][0].s),
            "a second install of the same tree changed it");
         BRWalletSetAccountKeys(w, A49, NULL, NULL);
         BRWalletSetAccountKeys(w, A49, NULL, &none);
         ck(BRWalletAccounts(w) == A44, "a tree was installed with no key");
         BRWalletSetAccountKeys(w, A49, NULL, &k49);
-        ck(BRWalletAccounts(w) == ALL && BRWalletAllAddrsCount(w) == base + 160, "adding BIP49: bits %u, %zu addresses",
+        ck(BRWalletAccounts(w) == ALL && BRWalletAllAddrsCount(w) == base + 560, "adding BIP49: bits %u, %zu addresses",
            BRWalletAccounts(w), BRWalletAllAddrsCount(w) - base);
         BRWalletSetAccountKeys(w, 0, NULL, NULL);
         ck(BRWalletAccounts(w) == ALL, "a tree was removed");
@@ -1199,7 +1209,7 @@ static void pinned_account_address_listed_once(void)
         size_t same = 0;
 
         ck(fe != NULL && fe->count == na, "filter elements %zu, addresses %zu", fe ? fe->count : 0, na);
-        if (fe) {   // no element twice: compare every pair of equal length (1205 elements)
+        if (fe) {   // no element twice: compare every pair of equal length (1605 elements)
             for (size_t i = 0; i < fe->count; i++) for (size_t j = i + 1; j < fe->count; j++) {
                 if (fe->elementLens[i] == fe->elementLens[j] &&
                     memcmp(fe->elements[i], fe->elements[j], fe->elementLens[i]) == 0) same++;

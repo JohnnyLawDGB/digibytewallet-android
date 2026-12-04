@@ -16,7 +16,10 @@
 #include "BRPeerManager.h"
 
 #ifdef KAT_RED_KEEP_UNPROVABLE
+// Both spellings of the removal: the wallet's own (core up to c8befcb) and, since TX-QUEUE core part 3, the
+// peer manager's, which keeps the publish list in agreement (cancel_send_kat has that arm).
 #define BRWalletRemoveTransaction(wallet, hash) ((void)(wallet), (void)(hash))
+#define BRPeerManagerRemoveTransaction(manager, hash) ((void)(manager), (void)(hash))
 #endif
 #ifdef KAT_RED_NO_DUP_CHECK
 #define BRWalletCopyTransactionForHash(wallet, hash) ((void)(wallet), (void)(hash), (BRTransaction *)NULL)

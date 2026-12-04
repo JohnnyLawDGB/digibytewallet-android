@@ -9,9 +9,9 @@
 // reaches it after a restart.
 //
 // ACCOUNT TREES (BRWallet.h BR_WALLET_ACCOUNT_*). A pinned account address far past the account
-// window (50 receive, 30 change) must become DERIVED, not merely watched: the pin is resolved by
+// installed chain (150 receive, 130 change: the window of 50 and 30 plus the look-ahead cushion) must become DERIVED, not merely watched: the pin is resolved by
 // extending the account chain, so a payment to it is credited, counted and signable. An address
-// 150 past the window is inside the resolve's reach (200 past the chain's unused tail) and one
+// past the installed chain is inside the resolve's reach (200 past the chain's unused tail) and one
 // far beyond it is not: that one stays watch-only, and a payment to it is refused rather than credited
 // without a key. Shown red once, against a copy of the core whose resolve loop stops at script
 // type 2 as before account trees (the loop has no seam): the pinned account address stays
@@ -85,15 +85,16 @@ static void accountPins(const uint8_t seed[64]) {
     BRWallet *w = BRWalletOpenWithAccounts(NULL, 0, BRWalletMasterKeysFromSeed(seed, 64), BR_WALLET_ACCOUNTS_ALL, &k44, &k49);
     check(w != NULL, "account wallet opened"); if (! w) return;
 
-    // 150 past the window: receive window is 0..49, change window 0..29
+    // Past the installed chain (receive 0..149, change 0..129) and inside the resolve's reach, which is 200
+    // unused addresses past the last used one: index 199 on receive, 179 on change. (150 past the bare window.)
     BRAddress far44 = accountAddrAt(k44, 44, 0, 199), far49c = accountAddrAt(k49, 49, 1, 179);
-    // past the resolve's reach, which is 200 past the chain's unused tail: once index 199 is used below, that is 399
+    // past the reach: once index 199 is used below, the reach ends at 399
     BRAddress out44 = accountAddrAt(k44, 44, 0, 460);
     BRWalletAddrOrigins o = { 0, 0 }; size_t n = 0;
 
     check(far44.s[0] == 'D' && far49c.s[0] == 'S', "the far account addresses are the trees' forms");
     check(! BRWalletContainsAddress(w, far44.s) && ! BRWalletContainsAddress(w, far49c.s),
-          "account addresses 150 past the window are NOT contained before pinning");
+          "account addresses past the installed chain are NOT contained before pinning");
     check(payTo(w, far44.s, 100000000ULL, 1) == 0, "a payment to one before it is pinned is refused");
 
     BRWalletAddWatchedAddress(w, far44.s);
@@ -102,9 +103,9 @@ static void accountPins(const uint8_t seed[64]) {
     check(BRWalletContainsAddress(w, far44.s) && BRWalletContainsAddress(w, far49c.s), "both are contained after pinning");
     check(o.watched == 0, "CRUX: both pins were resolved into the DERIVED set (nothing is left watch-only)");
 
-    check(payTo(w, far44.s, 300000000ULL, 2) == 1, "CRUX: a payment to the pinned BIP44 address 150 past the window is kept");
+    check(payTo(w, far44.s, 300000000ULL, 2) == 1, "CRUX: a payment to the pinned BIP44 address past the installed chain is kept");
     BRTransaction *c44 = g_last; g_last = NULL;
-    check(payTo(w, far49c.s, 500000000ULL, 3) == 1, "CRUX: a payment to the pinned BIP49 change address 150 past the window is kept");
+    check(payTo(w, far49c.s, 500000000ULL, 3) == 1, "CRUX: a payment to the pinned BIP49 change address past the installed chain is kept");
     BRTransaction *c49 = g_last;
     check(BRWalletBalance(w) == 800000000ULL && BRWalletAccountsBalance(w) == 800000000ULL,
           "CRUX: both payments are credited, on the account chains");

@@ -268,7 +268,7 @@
     <string name="set_scan_funds">Procurar fundos ausentes</string>
     <string name="set_scan_funds_sub">Consultar um nó DGB pelos UTXOs dos endereços da carteira</string>
     <string name="set_recover_other">Recuperar fundos de outra carteira</string>
-    <string name="set_recover_other_sub">Varrer moedas de caminhos de derivação antigos ou diferentes para esta carteira</string>
+    <string name="set_recover_other_sub">Procura moedas em outros formatos de endereço ou na frase de outra carteira e pode trazê-las para cá. Consulta um servidor e mostra antes qual é.</string>
     <string name="set_cat_info">Informações</string>
     <string name="set_beta">Atualizações beta</string>
     <string name="set_beta_on">Ativado: você receberá versões de pré-lançamento para testar</string>
@@ -398,6 +398,11 @@
     <string name="rf_other_phrase_body">Digite a frase de recuperação de outra carteira para mover os fundos dela para esta. A frase é usada uma única vez para assinar a transferência e nunca é salva.</string>
     <string name="rf_phrase_hint">Frase de recuperação de 12 ou 24 palavras</string>
     <string name="rf_scan_for_funds">Procurar fundos</string>
+    <string name="rf_notice_own">Procura moedas desta carteira em formatos de endereço usados por outros apps de carteira.</string>
+    <string name="rf_notice_body">A verificação envia os endereços derivados da frase de recuperação, e os IDs das transações encontradas neles, ao servidor indicado abaixo, que informa as moedas que houver. A frase e suas chaves ficam neste telefone. Nada é enviado até você tocar em “%1$s”.</string>
+    <string name="rf_notice_server">Servidor consultado: %1$s</string>
+    <string name="rf_notice_server_custom">Servidor consultado: %1$s (definido por você em “%2$s”)</string>
+    <string name="rf_notice_sweep">Mover moedas também envia os IDs das transações delas, e os IDs dos DigiAssets que contiverem, para %1$s e, se necessário, para %2$s, mesmo que você tenha definido seu próprio servidor.</string>
 
     <string name="ni_sync_status">Status da sincronização</string>
     <string name="ni_connected_peers">Pares conectados</string>

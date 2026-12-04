@@ -58,6 +58,54 @@ class RecoveryScanClassifyTest {
     }
 
     @Test
+    fun classify_sameAddresses_otherServer_asksThatServer() = runBlocking {
+        val addr = "DCrAZfrumyKz36cDfE8YCL2fJc5eU7Ffxk"
+        val amounts = mapOf("mainnet|a" to 100L, "mainnet|b" to 7L, "testnet|b" to 3L)
+        var server = "mainnet|a"
+        var asked = 0
+        var switchDuringLookup: String? = null
+        val source = object : UtxoSource {
+            override fun answerSource() = server
+            override suspend fun fetchUtxos(addresses: List<String>): ReconcileResult {
+                asked++
+                val sats = amounts.getValue(server)
+                switchDuringLookup?.let { server = it }
+                return ReconcileResult(listOf(UtxoEntry("aa".repeat(32), 0, sats, addr, 100L, "76a914aa88ac")), emptyMap(), 200L)
+            }
+        }
+        val service = RecoveryScanService(source)
+        val derived = mapOf(legacyProfile to listOf(DerivedAddress(addr, chain = 0, index = 0)))
+
+        for ((s, sats) in amounts) {
+            server = s
+            assertEquals(s, sats, service.classifyDerived(derived).totalBalanceSat)
+            assertEquals(s, sats, service.classifyDerived(derived).totalBalanceSat)
+        }
+        assertEquals("each server is asked once", 3, asked)
+
+        // Switched while the lookup ran: that answer is kept for neither server.
+        server = "mainnet|a"; switchDuringLookup = "mainnet|b"
+        service.classifyDerived(derived)
+        switchDuringLookup = null
+        server = "mainnet|a"
+        val before = asked
+        assertEquals(100L, service.classifyDerived(derived).totalBalanceSat)
+        assertEquals("the mixed answer was kept", before + 1, asked)
+        server = "mainnet|b"
+        assertEquals(7L, service.classifyDerived(derived).totalBalanceSat)
+    }
+
+    /** The production source answers for the client's network and endpoint. */
+    @Test
+    fun reconcileSource_answersForItsClientsServer() {
+        val client: app.aroundtheblock.wallet.core.reconcile.DgbNodeClient = mockk()
+        io.mockk.every { client.answerSource() } returnsMany listOf("mainnet|a", "mainnet|b")
+        val source = ReconcileBackendUtxoSource(client)
+        assertEquals("mainnet|a", source.answerSource())
+        assertEquals("mainnet|b", source.answerSource())
+    }
+
+    @Test
     fun classify_partialOutage_notCached_retryReQueries() = runBlocking {
         // Finding 3: one profile reconciles, another's backend call fails.
         // allBackendUnreachable is false (not a TOTAL outage), but the result
