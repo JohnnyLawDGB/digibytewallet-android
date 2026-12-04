@@ -612,7 +612,7 @@ static void fee_parent_vectors(void)
         count++;
     }
     fclose(fp);
-    check(count >= 20, "only %d vectors read", count);
+    check(count >= 26, "only %d vectors read", count);
 }
 
 typedef struct { const char *name; void (*fn)(void); } Case;

@@ -34,7 +34,7 @@ class FeeCoinParentVectorsTest {
             if (got != expected) wrong += "$name: got $got, want $want"
             count++
         }
-        assertTrue("only $count vectors", count >= 20)
+        assertTrue("only $count vectors", count >= 26)
         assertEquals(emptyList<String>(), wrong)
     }
 }
