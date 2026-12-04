@@ -920,5 +920,6 @@
     <string name="watch_accounts_on_scan_pending">Các loại địa chỉ cũ đã được bật cho ví này, nhưng việc tìm kiếm chưa chạy. Bạn chưa thể gửi cho đến khi nó chạy xong. Ứng dụng sẽ thử lại vào lần khởi động tới, hoặc nhấn Tìm lại.</string>
     <string name="watch_accounts_sends_pending">Các loại địa chỉ cũ đã được bật cho ví này, nhưng một khoản bạn đã gửi chưa hoàn tất. Hãy đợi nó hoàn tất rồi khởi động lại ứng dụng. Việc tìm kiếm sẽ tự bắt đầu. Bạn chưa thể gửi cho đến khi nó chạy xong.</string>
     <string name="watch_accounts_scan_again">Tìm lại</string>
+    <string name="accounts_search_notice_body">Ví đang kiểm tra các khối cũ trên điện thoại này. Số dư sẽ được cập nhật dần. Bạn có thể gửi khi việc này xong.</string>
     <string name="send_wait_accounts_scan">Bạn chưa thể gửi. Việc tìm coin từ một ứng dụng ví khác chưa chạy. Mở Cài đặt, Khôi phục để chạy.</string>
 </resources>

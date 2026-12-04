@@ -465,8 +465,13 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    /** Who waits for the restore in flight; null when none runs. Main thread only. */
-    private var restoreWaiters: MutableList<(Boolean) -> Unit>? = null
+    /** The restore in flight, who waits for it, and whether it has reached its write. Main thread only. */
+    private class RestoreRun(val waiters: MutableList<(Boolean) -> Unit>) {
+        var writing = false
+        var job: kotlinx.coroutines.Job? = null
+    }
+
+    private var restoreRun: RestoreRun? = null
 
     /** Recover wallet from entered mnemonic and chosen timestamp. */
     fun recoverWallet(onResult: (Boolean) -> Unit) = recoverWallet(seedKeyPrompt = null, onResult = onResult)
@@ -476,9 +481,17 @@ class OnboardingViewModel @Inject constructor(
         // ADD mode never reaches this: it writes only the new wallet's record, through commitAdd.
         check(mode == OnboardingMode.FIRST_RUN) { "recoverWallet runs only on the first run" }
         // One restore at a time, as in createWallet: a screen recreated while one runs gets its answer.
-        restoreWaiters?.let { waiting ->
-            waiting += onResult
-            return
+        // Only while it writes. Before that it may wait on a lock-screen prompt whose answer went to a
+        // screen that is gone and will never come: that run has written nothing, so it is stopped and
+        // this call starts again. The write itself runs one at a time in WalletManager whatever asks.
+        restoreRun?.let { run ->
+            if (run.writing) {
+                run.waiters += onResult
+                return
+            }
+            restoreRun = null
+            run.job?.cancel()
+            run.waiters.toList().forEach { it(false) }
         }
         val phrase = _mnemonic.joinToString(" ")
         if (phrase.isBlank()) {
@@ -486,11 +499,11 @@ class OnboardingViewModel @Inject constructor(
             onResult(_uiState.value == OnboardingUiState.WalletCreated)
             return
         }
-        val waiters = mutableListOf(onResult)
-        restoreWaiters = waiters
+        val run = RestoreRun(mutableListOf(onResult))
+        restoreRun = run
         val answer: (Boolean) -> Unit = { restored ->
-            restoreWaiters = null
-            waiters.toList().forEach { it(restored) }
+            if (restoreRun === run) restoreRun = null
+            run.waiters.toList().forEach { it(restored) }
         }
         val ts = _recoveryTimestamp
         val watched = _watchedAccounts
@@ -498,15 +511,22 @@ class OnboardingViewModel @Inject constructor(
         val pass = _passphrase?.copyOf()
         // As in createWallet: read as the write is asked for.
         val holdsPin = holdsPin()
-        viewModelScope.launch {
+        run.job = viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
-            if (refusedWithoutCurrentPin(holdsPin, "Recovery failed", answer)) {
-                pass?.fill(0)
-                return@launch
+            try {
+                if (refusedWithoutCurrentPin(holdsPin, "Recovery failed", answer)) {
+                    pass?.fill(0)
+                    return@launch
+                }
+                if (seedKeyPrompt != null) {
+                    prepareSeedKeyThenPrompt(prepare = { walletManager.prepareSeedKeyForNewRecord() }, prompt = seedKeyPrompt)
+                }
+            } catch (e: CancellationException) {
+                pass?.fill(0)   // stopped before the write: this copy goes, the held passphrase stays for the next run
+                throw e
             }
-            if (seedKeyPrompt != null) {
-                prepareSeedKeyThenPrompt(prepare = { walletManager.prepareSeedKeyForNewRecord() }, prompt = seedKeyPrompt)
-            }
+            // From here this run cannot be stopped by a later call, only joined.
+            run.writing = true
 
             // NOTE: no depth gate here. Restores are accepted at ANY depth — the
             // paced convoy bounds the memory of an arbitrarily deep CF scan, so

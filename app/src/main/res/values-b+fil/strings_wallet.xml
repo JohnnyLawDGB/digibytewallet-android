@@ -931,5 +931,6 @@
     <string name="watch_accounts_on_scan_pending">Naka-on na ang mas lumang uri ng address para sa wallet na ito, pero hindi pa tumatakbo ang paghahanap. Hindi ka makakapagpadala hangga\'t hindi pa. Susubukan ulit ng app sa susunod na pagsisimula nito, o pindutin ang Maghanap muli.</string>
     <string name="watch_accounts_sends_pending">Naka-on na ang mas lumang uri ng address para sa wallet na ito, pero hindi pa tapos ang isang bayad na ipinadala mo. Hintaying matapos ito, saka i-restart ang app. Kusang magsisimula ang paghahanap. Hindi ka makakapagpadala hangga\'t hindi ito tumatakbo.</string>
     <string name="watch_accounts_scan_again">Maghanap muli</string>
+    <string name="accounts_search_notice_body">Sinusuri ng wallet ang mga lumang block sa teleponong ito. Unti-unting mapupuno ang iyong balanse. Makakapagpadala ka kapag tapos na ito.</string>
     <string name="send_wait_accounts_scan">Hindi ka pa makakapagpadala. Hindi pa tumatakbo ang paghahanap ng mga coin mula sa ibang wallet app. Buksan ang Mga Setting, Pagbawi, para patakbuhin ito.</string>
 </resources>

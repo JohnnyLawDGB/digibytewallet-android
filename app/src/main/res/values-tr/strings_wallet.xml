@@ -931,5 +931,6 @@
     <string name="watch_accounts_on_scan_pending">Eski adres türleri artık bu cüzdan için açık, ama arama henüz yapılmadı. Yapılana kadar gönderemezsiniz. Uygulama bir sonraki açılışta yeniden dener, ya da Yeniden ara öğesine dokunun.</string>
     <string name="watch_accounts_sends_pending">Eski adres türleri artık bu cüzdan için açık, ama gönderdiğiniz bir ödeme henüz tamamlanmadı. Tamamlanmasını bekleyin, sonra uygulamayı yeniden başlatın. Arama kendiliğinden başlar. Yapılana kadar gönderemezsiniz.</string>
     <string name="watch_accounts_scan_again">Yeniden ara</string>
+    <string name="accounts_search_notice_body">Cüzdan bu telefonda eski blokları denetliyor. Bakiyeniz ilerledikçe dolar. Bittiğinde gönderebilirsiniz.</string>
     <string name="send_wait_accounts_scan">Henüz gönderemezsiniz. Başka bir cüzdan uygulamasındaki coinler için arama yapılmadı. Başlatmak için Ayarlar, Kurtarma bölümünü açın.</string>
 </resources>

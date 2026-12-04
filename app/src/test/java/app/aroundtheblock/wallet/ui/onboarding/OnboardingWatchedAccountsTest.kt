@@ -189,6 +189,34 @@ class OnboardingWatchedAccountsTest {
         verify(exactly = 2) { walletManager.recoverWallet(any(), any(), any(), any()) }
     }
 
+    @Test fun `a restore stuck at a lock prompt whose answer went to a gone screen can be started again, and never twice`() {
+        val promptUp = CountDownLatch(1)
+        val writing = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } answers {
+            writing.countDown(); go.await(5, TimeUnit.SECONDS); true
+        }
+        every { walletManager.prepareSeedKeyForNewRecord() } returns SeedKeyReadiness.NEEDS_DEVICE_CREDENTIAL
+        val vm = vm().apply { setRecoveryAnswer(9L, true) }
+        val old = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        vm.recoverWallet(seedKeyPrompt = { promptUp.countDown(); kotlinx.coroutines.awaitCancellation() }) { old += it }
+        assertTrue(promptUp.await(5, TimeUnit.SECONDS))
+        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
+
+        // The screen is recreated and Start is pressed again: the stuck run stops, this one runs.
+        val answers = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        val done = CountDownLatch(2)
+        vm.recoverWallet(seedKeyPrompt = null) { answers += it; done.countDown() }
+        assertEquals("the stuck run was not answered", listOf(false), old)
+        assertTrue(writing.await(5, TimeUnit.SECONDS))
+        // A third press while this one writes joins it.
+        vm.recoverWallet(seedKeyPrompt = null) { answers += it; done.countDown() }
+        go.countDown()
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf(true, true), answers)
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, 9L, null, both) }
+    }
+
     private fun gate(rel: String) = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet", rel).readText())
 
     /** A gate: the screen is Compose and does not run on the JVM. */

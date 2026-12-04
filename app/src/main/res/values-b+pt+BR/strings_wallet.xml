@@ -942,5 +942,6 @@
     <string name="watch_accounts_on_scan_pending">Os tipos de endereço antigos agora estão ativados nesta carteira, mas a busca ainda não foi feita. Você não pode enviar até que seja feita. O aplicativo tentará de novo na próxima vez que iniciar, ou toque em Buscar de novo.</string>
     <string name="watch_accounts_sends_pending">Os tipos de endereço antigos agora estão ativados nesta carteira, mas um pagamento que você enviou ainda não foi concluído. Espere que seja concluído e reinicie o aplicativo. A busca começa sozinha. Você não pode enviar até que ela seja feita.</string>
     <string name="watch_accounts_scan_again">Buscar de novo</string>
+    <string name="accounts_search_notice_body">A carteira está verificando blocos antigos neste telefone. Seu saldo vai sendo preenchido conforme avança. Você poderá enviar quando terminar.</string>
     <string name="send_wait_accounts_scan">Você ainda não pode enviar. A busca por moedas de outro aplicativo de carteira não foi feita. Abra Configurações, Recuperação, para iniciá-la.</string>
 </resources>

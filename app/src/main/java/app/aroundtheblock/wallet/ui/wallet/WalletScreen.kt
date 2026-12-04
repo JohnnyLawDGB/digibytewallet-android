@@ -91,6 +91,19 @@ fun WalletScreen(
     // The one-time history rebuild's outcome in this process, and the notices dismissed in it.
     val rebuildOutcome by HistoryRebuildOnUpgrade.lastOutcome.collectAsStateWithLifecycle()
     val rebuildDismissed by HistoryRebuildNoticeDismissals.dismissed.collectAsStateWithLifecycle()
+    val accountsContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    // Read again every few seconds: the notice goes once the search has reached the tip.
+    val accountsSearch by androidx.compose.runtime.produceState(AccountsSearch.NONE, accountsContext) {
+        while (true) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val scan = app.aroundtheblock.wallet.core.sync.AccountScan.state(accountsContext)
+                    AccountsSearch.of(scan.watchedKnown.isNotEmpty(), app.aroundtheblock.wallet.core.sync.AccountScan.sendWait(accountsContext))
+                }.getOrDefault(AccountsSearch.NONE)
+            }
+            kotlinx.coroutines.delay(5_000L)
+        }
+    }
 
     // Runtime network selection (Task 6, dev-gated toggle in Settings > Advanced).
     // Read once — a restart is required to change it (see SettingsViewModel
@@ -209,7 +222,7 @@ fun WalletScreen(
 
         // History rebuild notice: after an update rebuilt the transaction history from the chain
         // (or deferred that until a pending send confirms), say so once; dismissed for the process.
-        HistoryRebuildNotice.of(rebuildOutcome, rebuildDismissed)?.let { notice ->
+        HistoryRebuildNotice.of(rebuildOutcome, rebuildDismissed, accountsSearch)?.let { notice ->
             item {
                 HistoryRebuildNoticeBanner(
                     notice = notice,

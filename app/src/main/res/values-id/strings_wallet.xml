@@ -920,5 +920,6 @@
     <string name="watch_accounts_on_scan_pending">Jenis alamat lama kini aktif untuk dompet ini, tetapi pencarian belum berjalan. Anda belum dapat mengirim sampai selesai. Aplikasi akan mencoba lagi saat dimulai berikutnya, atau ketuk Cari lagi.</string>
     <string name="watch_accounts_sends_pending">Jenis alamat lama kini aktif untuk dompet ini, tetapi pembayaran yang Anda kirim belum selesai. Tunggu sampai selesai, lalu mulai ulang aplikasi. Pencarian dimulai sendiri. Anda belum dapat mengirim sampai pencarian berjalan.</string>
     <string name="watch_accounts_scan_again">Cari lagi</string>
+    <string name="accounts_search_notice_body">Dompet sedang memeriksa blok lama di ponsel ini. Saldo Anda terisi seiring prosesnya. Anda dapat mengirim setelah selesai.</string>
     <string name="send_wait_accounts_scan">Anda belum dapat mengirim. Pencarian koin dari aplikasi dompet lain belum berjalan. Buka Pengaturan, Pemulihan, untuk menjalankannya.</string>
 </resources>

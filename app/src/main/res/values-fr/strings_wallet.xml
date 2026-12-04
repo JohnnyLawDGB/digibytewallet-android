@@ -922,5 +922,6 @@
     <string name="watch_accounts_on_scan_pending">Les anciens types d’adresse sont maintenant activés pour ce portefeuille, mais la recherche n’a pas encore eu lieu. Vous ne pouvez pas envoyer avant. L’application réessaiera à son prochain démarrage, ou touchez Chercher à nouveau.</string>
     <string name="watch_accounts_sends_pending">Les anciens types d’adresse sont maintenant activés pour ce portefeuille, mais un paiement que vous avez envoyé n’est pas encore finalisé. Attendez qu’il le soit, puis redémarrez l’application. La recherche démarre toute seule. Vous ne pouvez pas envoyer avant qu’elle ait eu lieu.</string>
     <string name="watch_accounts_scan_again">Chercher à nouveau</string>
+    <string name="accounts_search_notice_body">Le portefeuille vérifie d’anciens blocs sur ce téléphone. Votre solde se complète au fur et à mesure. Vous pourrez envoyer quand ce sera terminé.</string>
     <string name="send_wait_accounts_scan">Vous ne pouvez pas encore envoyer. La recherche de pièces d’une autre application de portefeuille n’a pas eu lieu. Ouvrez Paramètres, Récupération, pour la lancer.</string>
 </resources>

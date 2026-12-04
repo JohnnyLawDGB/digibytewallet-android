@@ -920,5 +920,6 @@
     <string name="watch_accounts_on_scan_pending">このウォレットで古い種類のアドレスが有効になりましたが、検索はまだ行われていません。検索するまで送金できません。次回アプリの起動時に再試行します。または「もう一度検索」をタップしてください。</string>
     <string name="watch_accounts_sends_pending">このウォレットで古い種類のアドレスが有効になりましたが、送金した支払いがまだ完了していません。完了を待ってからアプリを再起動してください。検索は自動的に始まります。検索するまで送金できません。</string>
     <string name="watch_accounts_scan_again">もう一度検索</string>
+    <string name="accounts_search_notice_body">ウォレットはこのスマートフォン上で古いブロックを確認しています。残高は進むにつれて反映されます。終わると送金できます。</string>
     <string name="send_wait_accounts_scan">まだ送金できません。別のウォレットアプリのコインの検索が行われていません。「設定」の「復元」を開いて開始してください。</string>
 </resources>

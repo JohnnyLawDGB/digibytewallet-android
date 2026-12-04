@@ -378,4 +378,32 @@ class RestoreWithAccountsDurableTest {
         h.checkpointTime = { 0L }
         assertNull(h.wm().accountScanHeight(quarter))
     }
+
+    /**
+     * The emulator run of 2026-12-03: a wallet restored as "2026" whose search, started from Oct-Dec 2026
+     * in Settings, began near block 22,650,000. That is the wallet's own birth (the last checkpoint more
+     * than a week before 2026-01-01): the search starts at the lower of the chosen date's height and the
+     * birth, never later than either. With the compiled mainnet table.
+     */
+    @Test fun `a search chosen later than the wallet's birth starts at the birth`() {
+        val header = File("../native/src/main/jni/digibytewallet-core/BRChainParams.h").readText()
+        val mainnet = header.substring(header.indexOf("BRMainNetCheckpoints[]"), header.indexOf("};", header.indexOf("BRMainNetCheckpoints[]")))
+        val points = Regex("""\{\s*(\d+),\s*uint256\("[0-9a-f]+"\),\s*(\d+),""").findAll(mainnet)
+            .map { it.groupValues[1].toLong() to it.groupValues[2].toLong() }.toList()
+        assertTrue("scanner is blind", points.size > 100)
+        val real: (Long) -> Long = { h -> points.lastOrNull { it.first <= h }?.second ?: 0L }
+        val birth = AccountScanPolicy.floorForDate(1_767_225_600L, real)!!   // the restore's "2026"
+        assertEquals(22_650_000L, birth)
+        val october = 1_790_812_800L                                          // 2026-10-01
+        assertTrue(AccountScanPolicy.floorForDate(october, real)!! > 24_000_000L)
+        val h = Harness()
+        h.checkpointTime = real
+        val wm = WalletManager(
+            context = h.ctx, keyStoreManager = keyStoreManagerOver(h.vault), utxoManager = mockk(relaxed = true),
+            dataEraser = mockk(relaxed = true), quiesceNative = { }, birthHeightNative = { birth },
+            checkpointTimeNative = real,
+        )
+        assertEquals(birth, wm.accountScanHeight(october))
+        assertTrue("an earlier date is never raised to the birth", wm.accountScanHeight(1_480_000_000L)!! < birth)
+    }
 }

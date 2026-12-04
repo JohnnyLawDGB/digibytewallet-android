@@ -944,5 +944,6 @@
     <string name="watch_accounts_on_scan_pending">Los tipos de dirección antiguos ya están activados en esta billetera, pero la búsqueda aún no se ha hecho. No puedes enviar hasta que se haga. La aplicación lo intentará de nuevo la próxima vez que se inicie, o toca Buscar de nuevo.</string>
     <string name="watch_accounts_sends_pending">Los tipos de dirección antiguos ya están activados en esta billetera, pero un pago que enviaste aún no se ha completado. Espera a que se complete y luego reinicia la aplicación. La búsqueda empieza sola. No puedes enviar hasta que se haga.</string>
     <string name="watch_accounts_scan_again">Buscar de nuevo</string>
+    <string name="accounts_search_notice_body">La billetera está revisando bloques antiguos en este teléfono. Tu saldo se completa a medida que avanza. Podrás enviar cuando termine.</string>
     <string name="send_wait_accounts_scan">Aún no puedes enviar. La búsqueda de monedas de otra aplicación de billetera no se ha hecho. Abre Ajustes, Recuperación, para iniciarla.</string>
 </resources>

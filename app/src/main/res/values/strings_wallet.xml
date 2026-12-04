@@ -1075,5 +1075,6 @@
     <string name="watch_accounts_on_scan_pending">Older address types are now on for this wallet, but the search has not run yet. You cannot send until it has. The app will try again the next time it starts, or tap Scan again.</string>
     <string name="watch_accounts_sends_pending">Older address types are now on for this wallet, but a payment you sent has not settled yet. Wait until it has, then restart the app. The search starts by itself. You cannot send until it has run.</string>
     <string name="watch_accounts_scan_again">Scan again</string>
+    <string name="accounts_search_notice_body">The wallet is checking older blocks on this phone. Your balance fills in as it goes. You can send when it finishes.</string>
     <string name="send_wait_accounts_scan">You cannot send yet. The search for coins from another wallet app has not run. Open Settings, Recovery, to run it.</string>
 </resources>

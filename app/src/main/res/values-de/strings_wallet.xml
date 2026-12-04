@@ -939,5 +939,6 @@
     <string name="watch_accounts_on_scan_pending">Ältere Adresstypen sind jetzt für diese Wallet eingeschaltet, aber die Suche ist noch nicht gelaufen. Bis dahin können Sie nicht senden. Die App versucht es beim nächsten Start erneut, oder tippen Sie auf „Erneut suchen“.</string>
     <string name="watch_accounts_sends_pending">Ältere Adresstypen sind jetzt für diese Wallet eingeschaltet, aber eine von Ihnen gesendete Zahlung ist noch nicht abgeschlossen. Warten Sie, bis sie es ist, und starten Sie dann die App neu. Die Suche startet von selbst. Bis sie gelaufen ist, können Sie nicht senden.</string>
     <string name="watch_accounts_scan_again">Erneut suchen</string>
+    <string name="accounts_search_notice_body">Die Wallet prüft auf diesem Telefon ältere Blöcke. Ihr Guthaben füllt sich dabei nach und nach. Sie können senden, wenn sie fertig ist.</string>
     <string name="send_wait_accounts_scan">Sie können noch nicht senden. Die Suche nach Coins aus einer anderen Wallet-App ist noch nicht gelaufen. Öffnen Sie Einstellungen, Wiederherstellung, um sie zu starten.</string>
 </resources>
