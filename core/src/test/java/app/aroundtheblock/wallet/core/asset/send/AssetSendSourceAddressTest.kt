@@ -101,6 +101,33 @@ class AssetSendSourceAddressTest {
         }
     }
 
+    /** Two sends in a row, the wallet's only DGB after the first being the first send's DGB change
+     *  at the change address (its parent has a data output and it is not at the source). Its parent
+     *  directs no unit to it (output 2 of 4, named by no instruction, not the last), so it pays the
+     *  second send's fee. The parent's other outputs may carry units and stay ineligible. */
+    @Test fun the_dgb_change_of_one_send_pays_the_fee_of_the_next() {
+        val first = plan(listOf(assetRow("p", 5)), listOf(feeCoin("f", source)), qty = 2)
+        assertEquals(4, first.outputs.size)
+        val shape = app.aroundtheblock.wallet.core.asset.AssetTxShape(
+            header = DigiAssetDecoder().decode(first.opReturnScript)!!,
+            firstNonOpReturnVout = 0,
+            outputCount = 4,
+            inputs = { null },
+        )
+        val mayCredit = { vout: Int -> app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(true, shape, vout) }
+        assertEquals(false, mayCredit(2))
+        assertEquals(true, mayCredit(3))
+        assertEquals(true, mayCredit(0))
+        assertEquals(false, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(false, null, 0))
+        assertEquals(null, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(null, shape, 2))
+        assertEquals(true, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(true, null, 2))
+
+        val change = feeCoin("firstChange", elsewhere, sats = first.outputs[2].sats)   // the first send's output 2
+        assertTrue(AssetTransferPlanner.feeCoinEligible(change, source, mayCredit(2)))
+        val second = plan(listOf(assetRow("first", 3)), listOf(change), qty = 1)
+        assertEquals(listOf("firstChange"), second.dgbInputs.map { it.txid })
+    }
+
     /** Red arm, the layout this replaces: asset change at a change address and DGB change last at
      *  another. The unassigned units then arrive at an address they did not come from. */
     @Test fun red_the_previous_layout_moves_unassigned_units_away_from_the_source() {
@@ -165,10 +192,10 @@ class AssetSendSourceAddressTest {
         assertTrue("an entry on a fee coin from elsewhere arrives at the source", r.ruleCheckFailed)
 
         val z = feeCoin("z", elsewhere)
-        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentHasDataOutput = true))
-        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentHasDataOutput = null))
-        assertTrue(AssetTransferPlanner.feeCoinEligible(z, source, parentHasDataOutput = false))
-        assertTrue(AssetTransferPlanner.feeCoinEligible(feeCoin("x", source), source, parentHasDataOutput = true))
+        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentMayCredit = true))
+        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentMayCredit = null))
+        assertTrue(AssetTransferPlanner.feeCoinEligible(z, source, parentMayCredit = false))
+        assertTrue(AssetTransferPlanner.feeCoinEligible(feeCoin("x", source), source, parentMayCredit = true))
     }
 
     /** A fee coin at the source itself keeps whatever it holds at the source. */

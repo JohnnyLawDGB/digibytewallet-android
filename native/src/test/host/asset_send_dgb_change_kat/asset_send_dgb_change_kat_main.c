@@ -15,7 +15,7 @@
 //     output 0, the rest on the last output, nothing on the DGB change, nothing voided, every unit accounted for;
 //   - every input's sats less every output's is the plan's fee.
 //
-// CASES
+// CASES (two_sends_in_a_row: see its comment)
 //   change_on_bip84_{84,44,49}_{partial,full}   the asset coins on the wallet's own BIP84 chain, on the BIP44 account
 //                                                chain (P2PKH) and on the BIP49 account chain (P2SH-P2WPKH); part of
 //                                                the holding sent (asset change on the last output) and all of it.
@@ -51,7 +51,8 @@ static const char *kAsset = "La4WAqZfExampleExampleExampleExampleEx";
 static uint8_t g_seed[64];
 static BRWallet *g_wallet;      // both account trees
 static BRWallet *g_plain;       // none
-static uint8_t g_change84[22];  // 0014 HASH160(N(m/84'/20'/0'/1/0)), derived from the seed here
+static uint8_t g_change84[22];  // 0014 HASH160(N(m/84'/20'/0'/1/g_changeIndex)), derived from the seed here
+static uint32_t g_changeIndex = 0;
 static uint8_t g_foreignSpk[64];
 static size_t g_foreignLen;
 static BRAddress g_recipient;
@@ -77,6 +78,18 @@ static void check(int ok, const char *fmt, ...)
     printf("\n");
     va_end(ap);
     g_fail++;
+}
+
+// m/84'/20'/0'/1/index, from the seed: the BIP84 internal address the DGB change must pay.
+static void setChangeIndex(uint32_t index)
+{
+    uint8_t pub[65];
+    size_t pubLen = BRBIP32PubKey(pub, sizeof(pub), BRBIP32MasterPubKeyBIP84(g_seed, sizeof(g_seed)), 1, index);
+
+    g_changeIndex = index;
+    g_change84[0] = 0x00;
+    g_change84[1] = 0x14;
+    BRHash160(g_change84 + 2, pub, pubLen);
 }
 
 // ---- funding ---------------------------------------------------------------------------------------------------
@@ -149,13 +162,14 @@ typedef struct {
     BRAssetRow row;
 } Coin;
 
-static void coinSet(Coin *c, UInt256 h, const uint8_t *spk, size_t len, int64_t sats, const char *assetId, int64_t qty)
+static void coinSetAt(Coin *c, UInt256 h, uint32_t n, const uint8_t *spk, size_t len, int64_t sats, const char *assetId,
+                      int64_t qty)
 {
     memset(c, 0, sizeof(*c));
     for (int k = 0; k < 32; k++) sprintf(c->txid + 2 * k, "%02x", h.u8[31 - k]);
     memcpy(c->script, spk, len);
     c->row.txid = c->txid;
-    c->row.vout = 0;
+    c->row.vout = (int32_t)n;
     c->row.script = c->script;
     c->row.scriptLen = len;
     c->row.satoshis = sats;
@@ -165,6 +179,11 @@ static void coinSet(Coin *c, UInt256 h, const uint8_t *spk, size_t len, int64_t 
     c->row.assetQuantity = qty;
     c->row.source = BR_ASSET_SOURCE_NATIVE;
     c->row.credit = BR_ASSET_CREDIT_VERIFIED;
+}
+
+static void coinSet(Coin *c, UInt256 h, const uint8_t *spk, size_t len, int64_t sats, const char *assetId, int64_t qty)
+{
+    coinSetAt(c, h, 0, spk, len, sats, assetId, qty);
 }
 
 static void assetCoin(Coin *c, int tree, int addr, int64_t qty)
@@ -208,8 +227,19 @@ static int choose(Plan *p, Coin *const assets[], size_t na, Coin *const fees[], 
         p->ans[i].entryCount = 1;
     }
     for (size_t i = 0; i < nf; i++) {
+        UInt256 h = UINT256_ZERO;
+        BRTransaction *funding;
+
         p->d[i] = fees[i]->row;
-        p->parent[i] = BR_ASSET_FACT_NO;
+        // What the caller asks of each fee coin's parent: BRAssetFeeCoinParentFact over the wallet's copy.
+        for (int k = 0; k < 32; k++) {
+            unsigned v;
+            sscanf(fees[i]->txid + 2 * k, "%2x", &v);
+            h.u8[31 - k] = (uint8_t)v;
+        }
+        funding = BRWalletCopyTransactionForHash(g_wallet, h);
+        p->parent[i] = BRAssetFeeCoinParentFact(funding, (uint32_t)fees[i]->row.vout);
+        if (funding) BRTransactionFree(funding);
     }
     p->o = BRAssetSendChoose(BR_SWEEP_RULE_NONE, 1, kAsset, p->a, na, p->d, p->parent, nf, qty, 100000, NULL, 0, NULL, 0,
                              p->ans, na, p->marks, ROWS, p->work, 4 * ROWS);
@@ -258,7 +288,7 @@ static void judge(const BRTransaction *tx, const Plan *p, int64_t qty, int64_t h
     if (hasDgbChange) {
         check(pl->outputs[2].role == BR_ASSET_ROLE_DGB_CHANGE, "the plan's output 2 is not its DGB change");
         check(sameScript(&tx->outputs[2], g_change84, sizeof(g_change84)),
-              "the DGB change does not pay the BIP84 internal address m/84'/20'/0'/1/0");
+              "the DGB change does not pay the BIP84 internal address m/84'/20'/0'/1/%u", g_changeIndex);
         check(! sameScript(&tx->outputs[2], source, sourceLen), "the DGB change pays the source script");
         check(tx->outputs[2].amount == (uint64_t)pl->outputs[2].sats, "the DGB change is %llu sats, the plan %lld",
               (unsigned long long)tx->outputs[2].amount, (long long)pl->outputs[2].sats);
@@ -406,6 +436,61 @@ static void plain_wallet_same_bytes(void)
     if (t2) BRTransactionFree(t2);
 }
 
+// Two asset sends in a row on a wallet whose only DGB, after the first, is the first send's DGB change on the
+// BIP84 internal chain (an output of a transaction with a data output, at no source script): the second send
+// takes it as its fee coin (BRAssetFeeCoinParentFact NO: the carrier directs nothing to output 2) and its asset
+// change as its asset input, and signs. Then the asset change output 3 is asked: YES, it may carry units.
+static void two_sends_in_a_row(void)
+{
+    for (int tree = 0; tree < 3; tree++) {
+        Coin a[1], f[1], a2[1], f2[1];
+        Plan p, p2;
+        Coin *as[1] = { &a[0] }, *fs[1] = { &f[0] }, *as2[1] = { &a2[0] }, *fs2[1] = { &f2[0] };
+
+        assetCoin(&a[0], tree, 3, 1000);
+        plainCoin(&f[0], 0, 4, 2000000);
+        check(choose(&p, as, 1, fs, 1, 300), "tree %d: the first send is not planned (why %d)", tree, (int)p.o.plan.why);
+        if (p.o.kind != BR_ASSET_SEND_PLANNED || p.o.plan.outputCount != 4) { check(0, "tree %d: no DGB change", tree); cleanup(); continue; }
+        BRTransaction *tx = sign(g_wallet, &p, 300);
+        if (! tx) { cleanup(); continue; }
+        judge(tx, &p, 300, 1000, g_ownSpk[tree][3], g_ownLen[tree][3]);
+
+        // The first send is published and confirms; the fee coin it spent is gone, so its DGB change is the
+        // wallet's only plain coin.
+        UInt256 h = tx->txHash;
+        uint64_t changeSats = tx->outputs[2].amount;
+        uint32_t t = g_tag++;
+
+        check(BRAssetFeeCoinParentFact(tx, 2) == BR_ASSET_FACT_NO, "the DGB change's parent fact is not NO");
+        check(BRAssetFeeCoinParentFact(tx, 3) == BR_ASSET_FACT_YES, "the asset change's parent fact is not YES");
+        check(BRAssetFeeCoinParentFact(tx, 0) == BR_ASSET_FACT_YES, "the recipient marker's parent fact is not YES");
+        coinSetAt(&a2[0], h, 3, g_ownSpk[tree][3], g_ownLen[tree][3], BR_ASSET_MARKER_SATS, kAsset, 700);
+        coinSetAt(&f2[0], h, 2, tx->outputs[2].script, tx->outputs[2].scriptLen, (int64_t)changeSats, NULL, 0);
+        if (! BRWalletRegisterTransaction(g_wallet, tx)) { check(0, "tree %d: the first send did not register", tree); BRTransactionFree(tx); cleanup(); continue; }
+        BRWalletUpdateTransactions(g_wallet, &h, 1, 1000000 + t, 1780000000u + t);
+        if (g_fundedCount < sizeof(g_funded) / sizeof(*g_funded)) g_funded[g_fundedCount++] = h;
+
+        BRUTXO plain[16];
+        size_t np = BRWalletSelectableUTXOs(g_wallet, plain, 16);
+        check(np == 1 && UInt256Eq(plain[0].hash, h) && plain[0].n == 2,
+              "tree %d: the wallet's plain coins are not exactly the first send's DGB change (%zu)", tree, np);
+
+        setChangeIndex(1);   // m/84'/20'/0'/1/0 is used now: the next change address
+        check(choose(&p2, as2, 1, fs2, 1, 200), "tree %d: the second send is not planned (why %d): its only DGB is the change",
+              tree, (int)p2.o.plan.why);
+        if (p2.o.kind == BR_ASSET_SEND_PLANNED) {
+            check(p2.o.plan.dgbInputCount == 1, "tree %d: the change is not the fee input", tree);
+            BRTransaction *tx2 = sign(g_wallet, &p2, 200);
+            if (tx2) {
+                judge(tx2, &p2, 200, 700, g_ownSpk[tree][3], g_ownLen[tree][3]);
+                BRTransactionFree(tx2);
+            }
+        }
+        setChangeIndex(0);
+        cleanup();
+    }
+}
+
 typedef struct { const char *name; void (*fn)(void); } Case;
 static const Case kCases[] = {
     { "change_on_bip84_84_partial", change_on_bip84_84_partial },
@@ -416,6 +501,7 @@ static const Case kCases[] = {
     { "change_on_bip84_49_full", change_on_bip84_49_full },
     { "no_dgb_change", no_dgb_change },
     { "plain_wallet_same_bytes", plain_wallet_same_bytes },
+    { "two_sends_in_a_row", two_sends_in_a_row },
 };
 
 int main(int argc, char **argv)
@@ -455,15 +541,7 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    // m/84'/20'/0'/1/0, from the seed: the first BIP84 internal address.
-    {
-        uint8_t pub[65];
-        size_t pubLen = BRBIP32PubKey(pub, sizeof(pub), BRBIP32MasterPubKeyBIP84(g_seed, sizeof(g_seed)), 1, 0);
-
-        g_change84[0] = 0x00;
-        g_change84[1] = 0x14;
-        BRHash160(g_change84 + 2, pub, pubLen);
-    }
+    setChangeIndex(0);
 
     uint8_t otherSeed[64];
     BRAddress foreign[2];

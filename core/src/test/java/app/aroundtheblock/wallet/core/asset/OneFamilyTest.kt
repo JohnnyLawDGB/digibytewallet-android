@@ -139,7 +139,7 @@ class OneFamilyTest {
         override suspend fun stackOf(txid: String, vout: Int) = StackLookup.Found(listOf(StackEntry(asset, 5)))
     }
     private fun select(rows: List<UtxoEntity>, fees: List<UtxoEntity>, family: (String, Int) -> Boolean?) = runBlocking {
-        AssetSendSelection(everythingHoldsTheAsset, { false }, family).choose(asset, rows, fees, 3, 100_000L)
+        AssetSendSelection(everythingHoldsTheAsset, { _, _ -> false }, family).choose(asset, rows, fees, 3, 100_000L)
     }
 
     /** RED without the selection filter: the indexer vouches for the DD output, and it is planned. */

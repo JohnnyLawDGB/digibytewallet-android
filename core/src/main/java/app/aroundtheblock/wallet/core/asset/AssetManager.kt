@@ -399,6 +399,22 @@ class HeldOutputFacts(
     val rowQuantity: Long?,
 )
 
+/**
+ * May the transaction that created a fee coin's output [vout] have put DigiAsset units on it? The
+ * fact [app.aroundtheblock.wallet.core.asset.send.AssetTransferPlanner.feeCoinEligible] reads
+ * (core: BRAssetFeeCoinParentFact). False when it has no data output ([hasDataOutput] false), or
+ * when its carrier ([shape], by the one carrier rule) is classified and targets nothing there with
+ * the units that came in unknown ([AssetTxQuantity.targetsOutput]): an output no instruction names
+ * that is neither an issuer's nor the last gets nothing, whatever the inputs held. An earlier asset
+ * send's DGB change (output 2 of 4) is such an output. True for any other data-carrying
+ * transaction (no carrier, an unclassifiable one, an output it may credit); null when unread.
+ */
+internal fun feeCoinParentMayCredit(hasDataOutput: Boolean?, shape: AssetTxShape?, vout: Int): Boolean? {
+    if (hasDataOutput != true) return hasDataOutput
+    if (shape == null) return true
+    return AssetTxQuantity.targetsOutput(shape.header, vout, shape.firstNonOpReturnVout, null, shape.outputCount)
+}
+
 /** What [outputIsTargeted] reads of the transaction that created an output. */
 internal class AssetTxShape(
     val header: DecodedAssetHeader,
@@ -646,7 +662,9 @@ class AssetManager(
     internal val sendSelection: app.aroundtheblock.wallet.core.asset.send.AssetSendSelection by lazy {
         app.aroundtheblock.wallet.core.asset.send.AssetSendSelection(
             stackSource = observedStackSource,
-            parentHasDataOutput = parentHasDataOutput ?: ::nativeParentHasDataOutput,
+            parentMayCredit = { txid, vout ->
+                parentHasDataOutput?.let { seam -> seam(txid) } ?: nativeFeeCoinParentMayCredit(txid, vout)
+            },
             outpointOtherFamily = outpointOtherFamily ?: ::nativeOutpointOtherFamily,
         )
     }
@@ -704,6 +722,15 @@ class AssetManager(
     }
 
     /** Whether the wallet's copy of [txid] has an OP_RETURN output; null when it cannot be read. */
+    /** [feeCoinParentMayCredit] for [txid]:[vout] as the wallet holds the transaction. */
+    private fun nativeFeeCoinParentMayCredit(txid: String, vout: Int): Boolean? {
+        val hasData = nativeParentHasDataOutput(txid)
+        if (hasData != true) return hasData
+        val outputs = runCatching { NativeBridge.getTransactionOutputsForHash(txid) }.getOrNull()
+        val shape = assetTxShape(outputs) { runCatching { NativeBridge.getTransactionInputsForHash(txid) }.getOrNull() }
+        return feeCoinParentMayCredit(hasData, shape, vout)
+    }
+
     private fun nativeParentHasDataOutput(txid: String): Boolean? {
         val outs = runCatching { NativeBridge.getTransactionOutputsForHash(txid) }.getOrNull() ?: return null
         if (outs.isEmpty()) return null

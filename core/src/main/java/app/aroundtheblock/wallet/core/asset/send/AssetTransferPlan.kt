@@ -90,12 +90,14 @@ object AssetTransferPlanner {
     /**
      * Whether a plain coin may pay the fee of a send from [sourceScript]. A fee input's assets,
      * if it had any, would join the leftover and arrive at the source address from elsewhere. So
-     * a fee coin is either at the source address itself, or was created by a transaction with no
-     * data output, which the protocol cannot have put an asset on. [parentHasDataOutput] is null
-     * when the creating transaction cannot be read; such a coin is not used.
+     * a fee coin is either at the source address itself, or the transaction that created it cannot
+     * have put an asset on it ([parentMayCredit] false): it has no data output, or its carrier
+     * directs no unit to that output ([feeCoinParentMayCredit]; an earlier asset send's DGB change,
+     * which pays the wallet's change address). [parentMayCredit] is null when the creating
+     * transaction cannot be read; such a coin is not used. Core: BRAssetFeeCoinEligible.
      */
-    fun feeCoinEligible(coin: UtxoEntity, sourceScript: ByteArray, parentHasDataOutput: Boolean?): Boolean =
-        coin.scriptPubKey.contentEquals(sourceScript) || parentHasDataOutput == false
+    fun feeCoinEligible(coin: UtxoEntity, sourceScript: ByteArray, parentMayCredit: Boolean?): Boolean =
+        coin.scriptPubKey.contentEquals(sourceScript) || parentMayCredit == false
 
     /**
      * Plan a send of [quantity] from [assetUtxos], which must all pay to one script (the source),

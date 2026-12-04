@@ -8,6 +8,8 @@
 #   GATES    the seam is read by VALUE in BRAssetSend.c, given a default of 0, and tested exactly once.
 #   GREEN    every case passes under AddressSanitizer, UndefinedBehaviorSanitizer and (where it exists)
 #            LeakSanitizer; no sanitizer report.
+#   RED 2    BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED=1, a fee coin's parent read by its data output alone: it must fail
+#            exactly two_sends_in_a_row (the second send has no fee coin).
 #   RED      BR_ASSET_SEND_DGB_CHANGE_UNFIXED=1, the layout before 2026-12-04 (the DGB change to the source): it must
 #            fail exactly the cases with a DGB change and pass no_dgb_change, with no sanitizer report.
 #
@@ -110,8 +112,26 @@ else
     grep -m1 "the DGB change does not pay the BIP84 internal address" <<<"$OUT" | sed 's/^ */      /'
 fi
 
+# ---- RED: the fee coin's parent read by its data output alone ----------------------------------------------------
+grep -Eq "^[[:space:]]*#[[:space:]]*ifndef[[:space:]]+BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED" <<<"$SRC" ||
+    gate_fail "BRAssetSend.c gives BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED no default of 0"
+n="$(grep -Ec "^[[:space:]]*#[[:space:]]*if[[:space:]]+BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED[[:space:]]*$" <<<"$SRC")"
+[ "$n" -eq 1 ] || gate_fail "BRAssetSend.c tests BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED by value $n times, want exactly 1"
+grep -qx "two_sends_in_a_row" <<<"$KNOWN" || { echo "GATE FAILURE: the binary runs no two_sends_in_a_row"; FAIL=1; }
+build "$BUILD_DIR/red2" -DBR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED=1 || gate_fail "the own-change arm did not build"
+OUT="$(timeout 600 "$BUILD_DIR/red2" 2>&1)"; RC=$?
+FAILED="$(sed -n 's/^CASE-FAIL: //p' <<<"$OUT" | sort)"
+if grep -Eq "$SAN_RE" <<<"$OUT"; then
+    echo "GATE FAILURE: the own-change arm faulted"; grep -Em3 "$SAN_RE" <<<"$OUT"; FAIL=1
+elif [ "$RC" -ne 1 ] || [ "$FAILED" != "two_sends_in_a_row" ]; then
+    echo "GATE FAILURE: the own-change arm (rc=$RC) failed [$(echo $FAILED)], required exactly [two_sends_in_a_row]"; FAIL=1
+else
+    echo "  [red fee coin by data output alone] failed exactly: $(echo $FAILED)"
+    grep -m1 "the second send is not planned" <<<"$OUT" | sed 's/^ */      /'
+fi
+
 if [ "$FAIL" -eq 0 ]; then
-    echo "PASS: asset_send_dgb_change_kat (green; the red arm red on exactly the cases with a DGB change; ASan+UBSan; leaks: $leak_note)"
+    echo "PASS: asset_send_dgb_change_kat (green; each red arm red on exactly its cases; ASan+UBSan; leaks: $leak_note)"
     exit 0
 fi
 echo "FAIL: asset_send_dgb_change_kat"
