@@ -1359,6 +1359,35 @@ static void held_fee_coin(void)
     cleanup();
 }
 
+// BRAssetFeeCoinParentFact (check 15) over two carriers, each a fee coin the plan names with the caller's fact NO
+// (asset_send_dgb_change_kat shows the planner never offers either): an issuance's output, never a fee coin's
+// parent; and a transfer's LAST output, the implicit change, which the decoder targets and the classifier does
+// not name. The bridge has no fee-coin rule of its own (the Kotlin decides on Android), so it is not judged.
+static void fee_coin_parent_carrier(void)
+{
+    static const uint8_t kIssuance[] = { 0x6a, 0x2b, 0x44, 0x41, 0x03, 0x04,
+        0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+        0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
+        0x0a, 0x10, 0x00, 0x0f, 0x02, 0x05, 0x10 };
+    static const uint8_t kTransfer[] = { 0x6a, 0x06, 0x44, 0x41, 0x03, 0x15, 0x00, 0x05 };
+    Coin a[1], f[1];
+    Plan p;
+
+    assetCoin(&a[0], 1, 0, 600, 6000);
+    for (int k = 0; k < 2; k++) {
+        const uint8_t *s[4] = { g_ownSpk[0][9], k ? kTransfer : kIssuance, g_ownSpk[0][10], g_ownSpk[0][11] };
+        size_t l[4] = { g_ownLen[0][9], k ? sizeof(kTransfer) : sizeof(kIssuance), g_ownLen[0][10], g_ownLen[0][11] };
+        uint64_t amt[4] = { 600, 0, 40000000, 40000000 };
+        uint32_t n = k ? 3 : 2;
+        UInt256 h = fund(s, l, amt, 4, 0, 1);
+        coinSet(&f[0], h, n, s[n], l[n], 40000000, NULL, 0);
+        Coin *as[1] = { &a[0] }, *fs[1] = { &f[0] };
+        check(choose(&p, as, 1, fs, 1, 100, 100000), "planned (%d)", k);
+        sendBoth(k ? "a transfer's last output as the fee" : "an issuance's output as the fee", &p, &p.o, kAsset, 100, recip(),
+                 NOLIMIT, NULL, 0, BR_ASSET_TRANSFER_FEE_COIN_NOT_PLAIN, -1);
+    }
+}
+
 static void fee_coin_not_plain(void)
 {
     Coin a[1], f[2];
@@ -1743,6 +1772,7 @@ static const Scenario kScenarios[] = {
     { "carrier_not_exact", carrier_not_exact }, { "carrier_not_transfer", carrier_not_transfer },
     { "fee_mismatch", fee_mismatch }, { "fee_sign_plan", fee_sign_plan }, { "fee_sign_approval", fee_sign_approval },
     { "held_fee_coin", held_fee_coin }, { "fee_coin_not_plain", fee_coin_not_plain },
+    { "fee_coin_parent_carrier", fee_coin_parent_carrier },
     { "one_family_input", one_family_input }, { "sign_gate_input", sign_gate_input },
     { "record_mismatch", record_mismatch }, { "spent_before_sign", spent_before_sign }, { "gate_claims", gate_claims },
     { "sign_failed", sign_failed }, { "no_memory", no_memory }, { "keys_wiped", keys_wiped }, { "fuzz", fuzz },

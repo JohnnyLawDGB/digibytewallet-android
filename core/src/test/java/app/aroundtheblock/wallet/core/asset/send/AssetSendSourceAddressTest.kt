@@ -108,19 +108,14 @@ class AssetSendSourceAddressTest {
     @Test fun the_dgb_change_of_one_send_pays_the_fee_of_the_next() {
         val first = plan(listOf(assetRow("p", 5)), listOf(feeCoin("f", source)), qty = 2)
         assertEquals(4, first.outputs.size)
-        val shape = app.aroundtheblock.wallet.core.asset.AssetTxShape(
-            header = DigiAssetDecoder().decode(first.opReturnScript)!!,
-            firstNonOpReturnVout = 0,
-            outputCount = 4,
-            inputs = { null },
-        )
-        val mayCredit = { vout: Int -> app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(true, shape, vout) }
+        // The first send as the wallet holds it: recipient, carrier, DGB change, asset change.
+        val scripts = listOf(elsewhere, first.opReturnScript, elsewhere, source)
+        val mayCredit = { vout: Int -> app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(scripts, 1, vout) }
         assertEquals(false, mayCredit(2))
         assertEquals(true, mayCredit(3))
         assertEquals(true, mayCredit(0))
-        assertEquals(false, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(false, null, 0))
-        assertEquals(null, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(null, shape, 2))
-        assertEquals(true, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(true, null, 2))
+        assertEquals(null, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(null, 1, 2))
+        assertEquals(false, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(listOf(source, elsewhere), 1, 0))
 
         val change = feeCoin("firstChange", elsewhere, sats = first.outputs[2].sats)   // the first send's output 2
         assertTrue(AssetTransferPlanner.feeCoinEligible(change, source, mayCredit(2)))

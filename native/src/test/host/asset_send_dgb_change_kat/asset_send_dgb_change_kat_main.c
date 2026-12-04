@@ -145,6 +145,40 @@ static UInt256 fund(const uint8_t *spk, size_t spkLen, uint64_t amt, int64_t qty
     return h;
 }
 
+// A receive with the outputs given (scripts, lengths, sats), registered and confirmed in the wallet with account
+// trees only.
+static UInt256 fundOuts(const uint8_t *const spk[], const size_t len[], const uint64_t amt[], size_t count)
+{
+    static const uint8_t kEmpty[1] = { 0 };
+    BRTransaction *tx = BRTransactionNew();
+    UInt256 prev;
+    uint32_t t = g_tag++;
+
+    memset(prev.u8, 0, 32);
+    memcpy(prev.u8, &t, sizeof(t));
+    prev.u8[31] = 0xd7;
+    BRTransactionAddInput(tx, prev, 0, 0, g_foreignSpk, g_foreignLen, kEmpty, 0, kEmpty, 0, TXIN_SEQUENCE);
+    for (size_t i = 0; i < count; i++) BRTransactionAddOutput(tx, amt[i], spk[i], len[i]);
+    finalizeTxHash(tx);
+    UInt256 h = tx->txHash;
+    registerIn(g_wallet, tx, 1, t);
+    if (g_fundedCount < sizeof(g_funded) / sizeof(*g_funded)) g_funded[g_fundedCount++] = h;
+    return h;
+}
+
+static size_t unhex(const char *hex, size_t hexLen, uint8_t *out, size_t cap)
+{
+    size_t n = hexLen / 2;
+
+    if (hexLen % 2 || n > cap) return SIZE_MAX;
+    for (size_t i = 0; i < n; i++) {
+        unsigned v;
+        if (sscanf(hex + 2 * i, "%2x", &v) != 1) return SIZE_MAX;
+        out[i] = (uint8_t)v;
+    }
+    return n;
+}
+
 static void cleanup(void)
 {
     while (g_fundedCount) {
@@ -491,6 +525,96 @@ static void two_sends_in_a_row(void)
     }
 }
 
+// An issuance never vouches for a fee coin. A v3 opcode-4 issuance (with a rules block) whose instruction gives
+// units to output 2: output 2 pays the wallet, and it is the wallet's only DGB besides the asset's own coin. The
+// parent fact is YES for it, so no plan takes it, and the core refuses it as a fee input when a plan names it.
+static void issuance_parent_never_pays_fee(void)
+{
+    static const char *kPayload = "44410304" "1111111111111111111111111111111111111111111111111111111111111111"
+                                  "0a" "1000" "0f" "0205" "10";
+    uint8_t carrier[80];
+    size_t pl = unhex(kPayload, strlen(kPayload), carrier + 2, sizeof(carrier) - 2);
+    Coin a[1], f[1];
+    Plan p;
+    Coin *as[1] = { &a[0] }, *fs[1] = { &f[0] };
+
+    carrier[0] = 0x6a;
+    carrier[1] = (uint8_t)pl;
+    const uint8_t *spk[4] = { g_ownSpk[0][4], carrier, g_ownSpk[0][5], g_ownSpk[0][6] };
+    size_t len[4] = { g_ownLen[0][4], pl + 2, g_ownLen[0][5], g_ownLen[0][6] };
+    uint64_t amt[4] = { 600, 0, 30000000, 600 };
+    UInt256 h = fundOuts(spk, len, amt, 4);
+    BRTransaction *parent = BRWalletCopyTransactionForHash(g_wallet, h);
+
+    check(parent && BRAssetFeeCoinParentFact(parent, 2) == BR_ASSET_FACT_YES, "the issuance's output 2 is not YES");
+    check(parent && BRAssetFeeCoinParentFact(parent, 0) == BR_ASSET_FACT_YES, "the issuance's output 0 is not YES");
+    if (parent) BRTransactionFree(parent);
+    assetCoin(&a[0], 0, 7, 1000);
+    coinSetAt(&f[0], h, 2, g_ownSpk[0][5], g_ownLen[0][5], 30000000, NULL, 0);
+    check(! choose(&p, as, 1, fs, 1, 400), "a send was planned with the issuance's output 2 as its fee coin");
+
+    // A plan that names it anyway (its caller's fact NO): the core reads the parent itself and refuses.
+    choose(&p, as, 1, fs, 1, 400);
+    p.parent[0] = BR_ASSET_FACT_NO;
+    p.o = BRAssetSendChoose(BR_SWEEP_RULE_NONE, 1, kAsset, p.a, p.na, p.d, p.parent, p.nd, 400, 100000, NULL, 0, NULL, 0,
+                            p.ans, p.na, p.marks, ROWS, p.work, 4 * ROWS);
+    check(p.o.kind == BR_ASSET_SEND_PLANNED, "no plan with the fact NO (why %d)", (int)p.o.plan.why);
+    if (p.o.kind == BR_ASSET_SEND_PLANNED) {
+        BRTransaction *tx = NULL;
+        BRAssetTransferReport rep;
+        BRAssetTransferStatus st;
+
+        BRCoinReservationClear();
+        st = BRWalletBuildAssetTransfer(&tx, g_wallet, BR_SWEEP_RULE_NONE, &p.o, p.a, p.na, p.d, p.nd, kAsset, 400,
+                                        g_recipient.s, INT64_MAX, NULL, 0, g_seed, sizeof(g_seed), 1000.0, &rep);
+        check(st == BR_ASSET_TRANSFER_FEE_COIN_NOT_PLAIN, "the core answered %d, want FEE_COIN_NOT_PLAIN", (int)st);
+        if (tx) BRTransactionFree(tx);
+        BRCoinReservationClear();
+    }
+}
+
+// fee_parent_vectors.txt (FEE_PARENT_VECTORS): every vector's answer, the one the Kotlin answers too.
+static void fee_parent_vectors(void)
+{
+    const char *path = getenv("FEE_PARENT_VECTORS");
+    FILE *fp = path ? fopen(path, "r") : NULL;
+    char line[4096];
+    int count = 0;
+
+    check(fp != NULL, "no vectors file (FEE_PARENT_VECTORS=%s)", path ? path : "unset");
+    if (! fp) return;
+    while (fgets(line, sizeof(line), fp)) {
+        char *name, *ver, *outs, *vout, *want, *save = NULL, *o;
+        static const uint8_t kEmpty[1] = { 0 };
+        UInt256 prev = UINT256_ZERO;
+
+        if (line[0] == '#' || line[0] == '\n') continue;
+        line[strcspn(line, "\r\n")] = '\0';
+        name = strtok_r(line, "|", &save); ver = strtok_r(NULL, "|", &save); outs = strtok_r(NULL, "|", &save);
+        vout = strtok_r(NULL, "|", &save); want = strtok_r(NULL, "|", &save);
+        if (! name || ! ver || ! outs || ! vout || ! want) { check(0, "a vector line does not read"); continue; }
+        BRTransaction *tx = BRTransactionNew();
+        tx->version = (uint32_t)strtoul(ver, NULL, 16);
+        prev.u8[0] = 0x5a;
+        BRTransactionAddInput(tx, prev, 0, 0, g_foreignSpk, g_foreignLen, kEmpty, 0, kEmpty, 0, TXIN_SEQUENCE);
+        char *save2 = NULL;
+        for (o = strtok_r(outs, ",", &save2); o; o = strtok_r(NULL, ",", &save2)) {
+            uint8_t script[256];
+            size_t n = unhex(o, strlen(o), script, sizeof(script));
+
+            if (n == SIZE_MAX) { check(0, "%s: a script does not read", name); break; }
+            BRTransactionAddOutput(tx, (n > 0 && script[0] == 0x6a) ? 0 : 600, script, n);
+        }
+        BRAssetFact got = BRAssetFeeCoinParentFact(tx, (uint32_t)atoi(vout));
+        BRAssetFact exp = strcmp(want, "YES") == 0 ? BR_ASSET_FACT_YES : BR_ASSET_FACT_NO;
+        check(got == exp, "%s: answered %s, want %s", name, got == BR_ASSET_FACT_YES ? "YES" : got == BR_ASSET_FACT_NO ? "NO" : "UNKNOWN", want);
+        BRTransactionFree(tx);
+        count++;
+    }
+    fclose(fp);
+    check(count >= 20, "only %d vectors read", count);
+}
+
 typedef struct { const char *name; void (*fn)(void); } Case;
 static const Case kCases[] = {
     { "change_on_bip84_84_partial", change_on_bip84_84_partial },
@@ -502,6 +626,8 @@ static const Case kCases[] = {
     { "no_dgb_change", no_dgb_change },
     { "plain_wallet_same_bytes", plain_wallet_same_bytes },
     { "two_sends_in_a_row", two_sends_in_a_row },
+    { "issuance_parent_never_pays_fee", issuance_parent_never_pays_fee },
+    { "fee_parent_vectors", fee_parent_vectors },
 };
 
 int main(int argc, char **argv)

@@ -9,7 +9,10 @@
 #   GREEN    every case passes under AddressSanitizer, UndefinedBehaviorSanitizer and (where it exists)
 #            LeakSanitizer; no sanitizer report.
 #   RED 2    BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED=1, a fee coin's parent read by its data output alone: it must fail
-#            exactly two_sends_in_a_row (the second send has no fee coin).
+#            exactly two_sends_in_a_row (the second send has no fee coin) and fee_parent_vectors.
+#   RED 3    BR_ASSET_SEND_FEE_PARENT_ANY_OP_UNFIXED=1, any classified carrier (an issuance too) may vouch for a fee
+#            coin: it must fail exactly issuance_parent_never_pays_fee and fee_parent_vectors.
+#   VECTORS  fee_parent_vectors.txt: the parent fact's answers, which the Kotlin (FeeCoinParentVectorsTest) answers too.
 #   RED      BR_ASSET_SEND_DGB_CHANGE_UNFIXED=1, the layout before 2026-12-04 (the DGB change to the source): it must
 #            fail exactly the cases with a DGB change and pass no_dgb_change, with no sanitizer report.
 #
@@ -85,7 +88,9 @@ else
     export ASAN_OPTIONS="$ASAN_OPTIONS detect_leaks=0"
 fi
 
-build "$BUILD_DIR/green" -DBR_ASSET_SEND_DGB_CHANGE_UNFIXED=0 || gate_fail "the green arm did not build"
+export FEE_PARENT_VECTORS="$SCRIPT_DIR/fee_parent_vectors.txt"
+[ -f "$FEE_PARENT_VECTORS" ] || gate_fail "no fee_parent_vectors.txt"
+build "$BUILD_DIR/green" || gate_fail "the green arm did not build"
 KNOWN="$("$BUILD_DIR/green" list | sort)"
 
 # ---- GREEN ------------------------------------------------------------------------------------------------------
@@ -97,38 +102,34 @@ else
     echo "GATE FAILURE: the green arm (rc=$RC)"; grep -E "FAIL|$SAN_RE" <<<"$OUT" | head -30; FAIL=1
 fi
 
-# ---- RED --------------------------------------------------------------------------------------------------------
-WANT="$(grep -v '^no_dgb_change$' <<<"$KNOWN")"
-grep -qx "no_dgb_change" <<<"$KNOWN" || { echo "GATE FAILURE: the binary runs no no_dgb_change"; FAIL=1; }
-build "$BUILD_DIR/red" -DBR_ASSET_SEND_DGB_CHANGE_UNFIXED=1 || gate_fail "the red arm did not build"
-OUT="$(timeout 600 "$BUILD_DIR/red" 2>&1)"; RC=$?
-FAILED="$(sed -n 's/^CASE-FAIL: //p' <<<"$OUT" | sort)"
-if grep -Eq "$SAN_RE" <<<"$OUT"; then
-    echo "GATE FAILURE: the red arm faulted (a fault is not the failure it must show)"; grep -Em3 "$SAN_RE" <<<"$OUT"; FAIL=1
-elif [ "$RC" -ne 1 ] || [ "$FAILED" != "$WANT" ]; then
-    echo "GATE FAILURE: the red arm (rc=$RC) failed [$(echo $FAILED)], required exactly [$(echo $WANT)]"; FAIL=1
-else
-    echo "  [red DGB change to the source] failed exactly: $(echo $FAILED)"
-    grep -m1 "the DGB change does not pay the BIP84 internal address" <<<"$OUT" | sed 's/^ */      /'
-fi
+# ---- RED: one arm per seam, each failing exactly its cases --------------------------------------------------------
+red() {   # $1 seam, $2 description, $3 the cases it must fail (space-separated)
+    local seam="$1" what="$2" want
+    want="$(tr ' ' '\n' <<<"$3" | sed '/^$/d' | sort)"
+    grep -Eq "^[[:space:]]*#[[:space:]]*ifndef[[:space:]]+$seam" <<<"$SRC" || gate_fail "BRAssetSend.c gives $seam no default of 0"
+    n="$(grep -Ec "^[[:space:]]*#[[:space:]]*if[[:space:]]+!?[[:space:]]*$seam[[:space:]]*$" <<<"$SRC")"
+    [ "$n" -eq 1 ] || gate_fail "BRAssetSend.c tests $seam by value $n times, want exactly 1"
+    if grep -Eq "^[[:space:]]*#[[:space:]]*(ifdef[[:space:]]+|if[[:space:]]+.*defined[[:space:]]*\(?[[:space:]]*)$seam" <<<"$SRC"; then
+        gate_fail "BRAssetSend.c selects $seam by the macro's PRESENCE"
+    fi
+    for c in $want; do grep -qx "$c" <<<"$KNOWN" || { echo "GATE FAILURE: $seam lists $c, which the binary does not run"; FAIL=1; }; done
+    build "$BUILD_DIR/red_$seam" "-D$seam=1" || gate_fail "the $seam arm did not build"
+    OUT="$(timeout 600 "$BUILD_DIR/red_$seam" 2>&1)"; RC=$?
+    FAILED="$(sed -n 's/^CASE-FAIL: //p' <<<"$OUT" | sort)"
+    if grep -Eq "$SAN_RE" <<<"$OUT"; then
+        echo "GATE FAILURE: the $seam arm faulted (a fault is not the failure it must show)"; grep -Em3 "$SAN_RE" <<<"$OUT"; FAIL=1
+    elif [ "$RC" -ne 1 ] || [ "$FAILED" != "$want" ]; then
+        echo "GATE FAILURE: the $seam arm (rc=$RC) failed [$(echo $FAILED)], required exactly [$(echo $want)]"; FAIL=1
+    else
+        echo "  [red $what] failed exactly: $(echo $FAILED)"
+        grep -m1 "FAIL \[" <<<"$OUT" | sed 's/^ */      /'
+    fi
+}
 
-# ---- RED: the fee coin's parent read by its data output alone ----------------------------------------------------
-grep -Eq "^[[:space:]]*#[[:space:]]*ifndef[[:space:]]+BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED" <<<"$SRC" ||
-    gate_fail "BRAssetSend.c gives BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED no default of 0"
-n="$(grep -Ec "^[[:space:]]*#[[:space:]]*if[[:space:]]+BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED[[:space:]]*$" <<<"$SRC")"
-[ "$n" -eq 1 ] || gate_fail "BRAssetSend.c tests BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED by value $n times, want exactly 1"
-grep -qx "two_sends_in_a_row" <<<"$KNOWN" || { echo "GATE FAILURE: the binary runs no two_sends_in_a_row"; FAIL=1; }
-build "$BUILD_DIR/red2" -DBR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED=1 || gate_fail "the own-change arm did not build"
-OUT="$(timeout 600 "$BUILD_DIR/red2" 2>&1)"; RC=$?
-FAILED="$(sed -n 's/^CASE-FAIL: //p' <<<"$OUT" | sort)"
-if grep -Eq "$SAN_RE" <<<"$OUT"; then
-    echo "GATE FAILURE: the own-change arm faulted"; grep -Em3 "$SAN_RE" <<<"$OUT"; FAIL=1
-elif [ "$RC" -ne 1 ] || [ "$FAILED" != "two_sends_in_a_row" ]; then
-    echo "GATE FAILURE: the own-change arm (rc=$RC) failed [$(echo $FAILED)], required exactly [two_sends_in_a_row]"; FAIL=1
-else
-    echo "  [red fee coin by data output alone] failed exactly: $(echo $FAILED)"
-    grep -m1 "the second send is not planned" <<<"$OUT" | sed 's/^ */      /'
-fi
+red BR_ASSET_SEND_DGB_CHANGE_UNFIXED "DGB change to the source" \
+    "$(grep -vxE 'no_dgb_change|issuance_parent_never_pays_fee|fee_parent_vectors' <<<"$KNOWN" | tr '\n' ' ')"
+red BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED "fee coin by data output alone" "two_sends_in_a_row fee_parent_vectors"
+red BR_ASSET_SEND_FEE_PARENT_ANY_OP_UNFIXED "any carrier vouches for a fee coin" "issuance_parent_never_pays_fee fee_parent_vectors"
 
 if [ "$FAIL" -eq 0 ]; then
     echo "PASS: asset_send_dgb_change_kat (green; each red arm red on exactly its cases; ASan+UBSan; leaks: $leak_note)"

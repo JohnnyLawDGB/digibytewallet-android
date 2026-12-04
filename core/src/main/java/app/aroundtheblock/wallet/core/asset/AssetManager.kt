@@ -401,19 +401,44 @@ class HeldOutputFacts(
 
 /**
  * May the transaction that created a fee coin's output [vout] have put DigiAsset units on it? The
- * fact [app.aroundtheblock.wallet.core.asset.send.AssetTransferPlanner.feeCoinEligible] reads
- * (core: BRAssetFeeCoinParentFact). False when it has no data output ([hasDataOutput] false), or
- * when its carrier ([shape], by the one carrier rule) is classified and targets nothing there with
- * the units that came in unknown ([AssetTxQuantity.targetsOutput]): an output no instruction names
- * that is neither an issuer's nor the last gets nothing, whatever the inputs held. An earlier asset
- * send's DGB change (output 2 of 4) is such an output. True for any other data-carrying
- * transaction (no carrier, an unclassifiable one, an output it may credit); null when unread.
+ * fact [app.aroundtheblock.wallet.core.asset.send.AssetTransferPlanner.feeCoinEligible] reads. The
+ * core answers the same question (BRAssetFeeCoinParentFact), and both answer the shared vectors
+ * (native/src/test/host/asset_send_dgb_change_kat/fee_parent_vectors.txt, FeeCoinParentVectorsTest).
+ *
+ * [scripts] are all of the transaction's output scripts, in order; [version] its nVersion when known.
+ *  - true when it carries a DigiDollar marking (the nVersion marker or a DigiDollar OP_RETURN);
+ *  - false when it has no data output;
+ *  - false when its carrier, by the one carrier rule, is a TRANSFER (never an issuance or a burn) with
+ *    no rules that reads exactly to its end ([AssetPayloadCheck]), and neither reader directs a unit
+ *    to [vout]: [AssetTxQuantity.targetsOutput] with the units that came in unknown (named by no
+ *    instruction or range, and not the last output) and the instruction-naming test the core's
+ *    classifier makes ([instructionNamesOutput]). An earlier asset send's DGB change (output 2 of 4)
+ *    is such an output;
+ *  - true for any other data-carrying transaction; null when [scripts] is null or has no [vout].
  */
-internal fun feeCoinParentMayCredit(hasDataOutput: Boolean?, shape: AssetTxShape?, vout: Int): Boolean? {
-    if (hasDataOutput != true) return hasDataOutput
-    if (shape == null) return true
-    return AssetTxQuantity.targetsOutput(shape.header, vout, shape.firstNonOpReturnVout, null, shape.outputCount)
+internal fun feeCoinParentMayCredit(
+    scripts: List<ByteArray>?,
+    version: Int?,
+    vout: Int,
+    shape: DigiAssetCarrierRule.TxShape = DigiAssetCarrierRule.TxShape.UNKNOWN,
+    decoder: DigiAssetDecoder = DigiAssetDecoder(),
+): Boolean? {
+    if (scripts == null || vout < 0 || vout >= scripts.size) return null
+    if ((version != null && OneFamily.versionMarksDigiDollar(version)) || OneFamily.scriptsMarkDigiDollar(scripts)) return true
+    if (scripts.none { it.isNotEmpty() && (it[0].toInt() and 0xFF) == 0x6a }) return false
+    val carrier = DigiAssetCarrierRule.verdict(scripts, decoder, shape) as? DigiAssetCarrierRule.Verdict.Carrier ?: return true
+    val h = carrier.header
+    if (h.operation != app.aroundtheblock.wallet.core.model.AssetOperation.TRANSFER || h.hasRules ||
+        !AssetPayloadCheck.readsExactly(carrier.script, h)) return true
+    if (AssetTxQuantity.targetsOutput(h, vout, null, null, scripts.size)) return true
+    return instructionNamesOutput(h, vout)
 }
+
+/** The core classifier's question (BRTxOutputIsAsset over _BRCarrierNames): does an instruction name
+ *  [vout]? A range names every output from 0 to its endpoint. Only asked of a transfer, where output
+ *  31 is a real output and nothing destroys. */
+internal fun instructionNamesOutput(header: DecodedAssetHeader, vout: Int): Boolean =
+    header.transferInstructions.any { if (it.range) vout <= it.outputIndex else it.outputIndex == vout }
 
 /** What [outputIsTargeted] reads of the transaction that created an output. */
 internal class AssetTxShape(
@@ -723,12 +748,15 @@ class AssetManager(
 
     /** Whether the wallet's copy of [txid] has an OP_RETURN output; null when it cannot be read. */
     /** [feeCoinParentMayCredit] for [txid]:[vout] as the wallet holds the transaction. */
+    /** [feeCoinParentMayCredit] for [txid]:[vout] as the wallet holds the transaction. Its nVersion is not
+     *  read here: a coin of a transaction carrying the DigiDollar nVersion marker is never offered to an
+     *  asset send in the first place (ONE-FAMILY, [nativeOutpointOtherFamily]). */
     private fun nativeFeeCoinParentMayCredit(txid: String, vout: Int): Boolean? {
-        val hasData = nativeParentHasDataOutput(txid)
-        if (hasData != true) return hasData
         val outputs = runCatching { NativeBridge.getTransactionOutputsForHash(txid) }.getOrNull()
-        val shape = assetTxShape(outputs) { runCatching { NativeBridge.getTransactionInputsForHash(txid) }.getOrNull() }
-        return feeCoinParentMayCredit(hasData, shape, vout)
+        val shape = DigiAssetCarrierRule.shapeOf(outputs) {
+            runCatching { NativeBridge.getTransactionInputsForHash(txid) }.getOrNull()?.size
+        }
+        return feeCoinParentMayCredit(DigiAssetCarrierRule.scriptsOfLines(outputs), null, vout, shape, decoder)
     }
 
     private fun nativeParentHasDataOutput(txid: String): Boolean? {
