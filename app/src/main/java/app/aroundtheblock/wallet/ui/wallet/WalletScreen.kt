@@ -92,8 +92,9 @@ fun WalletScreen(
     val rebuildOutcome by HistoryRebuildOnUpgrade.lastOutcome.collectAsStateWithLifecycle()
     val rebuildDismissed by HistoryRebuildNoticeDismissals.dismissed.collectAsStateWithLifecycle()
     val accountsContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    // Read again every few seconds: the notice goes once the search has reached the tip.
-    val accountsSearch by androidx.compose.runtime.produceState(AccountsSearch.NONE, accountsContext) {
+    // Read again every few seconds: the notice goes once the search has reached the tip. Null until the
+    // first read, and no rebuild notice is drawn before it: the update text must not flash for a search.
+    val accountsSearch by androidx.compose.runtime.produceState<AccountsSearch?>(null, accountsContext) {
         while (true) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
@@ -222,7 +223,7 @@ fun WalletScreen(
 
         // History rebuild notice: after an update rebuilt the transaction history from the chain
         // (or deferred that until a pending send confirms), say so once; dismissed for the process.
-        HistoryRebuildNotice.of(rebuildOutcome, rebuildDismissed, accountsSearch)?.let { notice ->
+        accountsSearch?.let { HistoryRebuildNotice.of(rebuildOutcome, rebuildDismissed, it) }?.let { notice ->
             item {
                 HistoryRebuildNoticeBanner(
                     notice = notice,

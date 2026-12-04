@@ -71,7 +71,9 @@ class HistoryRebuildNoticeTest {
             assertEquals(AccountsSearch.NOT_RUNNING, AccountsSearch.of(true, w))
         }
         val screen = java.io.File("src/main/java/app/aroundtheblock/wallet/ui/wallet/WalletScreen.kt").readText()
-        assertEquals(true, screen.contains("HistoryRebuildNotice.of(rebuildOutcome, rebuildDismissed, accountsSearch)"))
+        assertEquals(true, screen.contains("accountsSearch?.let { HistoryRebuildNotice.of(rebuildOutcome, rebuildDismissed, it) }?.let"))
+        // Nothing is drawn before the first read: the starting value is no answer, not "no account tree".
+        assertEquals(true, screen.contains("produceState<AccountsSearch?>(null, accountsContext)"))
         val en = java.io.File("src/main/res/values/strings_wallet.xml").readText()
         val body = Regex("<string name=\"accounts_search_notice_body\">(.*?)</string>").find(en)!!.groupValues[1]
         assertEquals(false, body.contains("update"))

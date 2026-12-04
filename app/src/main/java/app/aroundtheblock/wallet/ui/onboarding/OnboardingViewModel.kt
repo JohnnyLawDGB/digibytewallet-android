@@ -148,6 +148,7 @@ class OnboardingViewModel @Inject constructor(
     /** Set mnemonic from recovery input (splits on whitespace). */
     fun setRecoveryMnemonic(phrase: String) {
         _mnemonic = phrase.trim().split("\\s+".toRegex())
+        phraseGeneration++
         _origin = WalletOrigin.RESTORED
         // The date and the tick were given for the earlier phrase.
         clearRestoreAnswer()
@@ -466,12 +467,15 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /** The restore in flight, who waits for it, and whether it has reached its write. Main thread only. */
-    private class RestoreRun(val waiters: MutableList<(Boolean) -> Unit>) {
+    private class RestoreRun(val waiters: MutableList<(Boolean) -> Unit>, val phrase: Long) {
         var writing = false
         var job: kotlinx.coroutines.Job? = null
     }
 
     private var restoreRun: RestoreRun? = null
+
+    /** Counts the phrases entered, so a restore knows which one it is writing. Main thread only. */
+    private var phraseGeneration = 0L
 
     /** Recover wallet from entered mnemonic and chosen timestamp. */
     fun recoverWallet(onResult: (Boolean) -> Unit) = recoverWallet(seedKeyPrompt = null, onResult = onResult)
@@ -486,7 +490,8 @@ class OnboardingViewModel @Inject constructor(
         // this call starts again. The write itself runs one at a time in WalletManager whatever asks.
         restoreRun?.let { run ->
             if (run.writing) {
-                run.waiters += onResult
+                // Only the phrase that run is writing joins it. Another phrase waits until it has ended.
+                if (run.phrase == phraseGeneration) run.waiters += onResult else onResult(false)
                 return
             }
             restoreRun = null
@@ -499,7 +504,7 @@ class OnboardingViewModel @Inject constructor(
             onResult(_uiState.value == OnboardingUiState.WalletCreated)
             return
         }
-        val run = RestoreRun(mutableListOf(onResult))
+        val run = RestoreRun(mutableListOf(onResult), phraseGeneration)
         restoreRun = run
         val answer: (Boolean) -> Unit = { restored ->
             if (restoreRun === run) restoreRun = null

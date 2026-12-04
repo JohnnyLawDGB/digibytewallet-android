@@ -193,15 +193,18 @@ class OnboardingWatchedAccountsTest {
         val promptUp = CountDownLatch(1)
         val writing = CountDownLatch(1)
         val go = CountDownLatch(1)
+        val writes = java.util.concurrent.atomic.AtomicInteger()
         every { walletManager.recoverWallet(any(), any(), any(), any()) } answers {
-            writing.countDown(); go.await(5, TimeUnit.SECONDS); true
+            writes.incrementAndGet(); writing.countDown(); go.await(5, TimeUnit.SECONDS); true
         }
         every { walletManager.prepareSeedKeyForNewRecord() } returns SeedKeyReadiness.NEEDS_DEVICE_CREDENTIAL
         val vm = vm().apply { setRecoveryAnswer(9L, true) }
         val old = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
-        vm.recoverWallet(seedKeyPrompt = { promptUp.countDown(); kotlinx.coroutines.awaitCancellation() }) { old += it }
+        // The gone screen's prompt: it answers late, after Start was pressed again.
+        val lateAnswer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.recoverWallet(seedKeyPrompt = { promptUp.countDown(); lateAnswer.await() }) { old += it }
         assertTrue(promptUp.await(5, TimeUnit.SECONDS))
-        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
+        assertEquals(0, writes.get())
 
         // The screen is recreated and Start is pressed again: the stuck run stops, this one runs.
         val answers = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
@@ -209,12 +212,41 @@ class OnboardingWatchedAccountsTest {
         vm.recoverWallet(seedKeyPrompt = null) { answers += it; done.countDown() }
         assertEquals("the stuck run was not answered", listOf(false), old)
         assertTrue(writing.await(5, TimeUnit.SECONDS))
-        // A third press while this one writes joins it.
+        lateAnswer.complete(Unit)
+        // A third press, same phrase, while this one writes: it joins.
         vm.recoverWallet(seedKeyPrompt = null) { answers += it; done.countDown() }
         go.countDown()
         assertTrue(done.await(5, TimeUnit.SECONDS))
+        Thread.sleep(200)   // room for a run that was not stopped to reach its write
         assertEquals(listOf(true, true), answers)
-        verify(exactly = 1) { walletManager.recoverWallet(phrase, 9L, null, both) }
+        assertEquals("a restore was written twice", 1, writes.get())
+        assertEquals(listOf(false), old)
+    }
+
+    @Test fun `another phrase entered while a restore writes does not join it, and waits`() {
+        val writing = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } answers {
+            writing.countDown(); go.await(5, TimeUnit.SECONDS); false
+        }
+        val vm = vm().apply { setRecoveryAnswer(9L, true) }
+        val first = CountDownLatch(1)
+        vm.recoverWallet { first.countDown() }
+        assertTrue(writing.await(5, TimeUnit.SECONDS))
+        // Back to the phrase screen, another phrase, Start again.
+        vm.setRecoveryMnemonic(other)
+        vm.setRecoveryAnswer(9L, false)
+        val refused = java.util.concurrent.atomic.AtomicReference<Boolean?>()
+        vm.recoverWallet { refused.set(it) }
+        assertEquals("another phrase joined a restore it is not", false, refused.get())
+        go.countDown()
+        assertTrue(first.await(5, TimeUnit.SECONDS))
+        verify(exactly = 0) { walletManager.recoverWallet(other, any(), any(), any()) }
+        // Once it has ended the other phrase can run.
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
+        vm.setRecoveryMnemonic(other)
+        assertTrue(settle { vm.recoverWallet(it) })
+        verify(exactly = 1) { walletManager.recoverWallet(other, any(), any(), any()) }
     }
 
     private fun gate(rel: String) = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet", rel).readText())
