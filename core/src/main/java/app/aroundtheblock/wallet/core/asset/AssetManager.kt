@@ -3247,6 +3247,14 @@ class AssetManager(
         if (!app.aroundtheblock.wallet.core.asset.send.AssetCoinSelector.outpointsDistinct(allInputs)) {
             return TxResult.Error("An input is listed more than once")
         }
+        // The DGB change pays the wallet's first unused BIP84 internal (change) address, as a plain
+        // send's change does (BRWalletInternalChangeAddress; the core's BRWalletBuildAssetTransfer
+        // pays the same). It is never the last output, so no unit lands on it.
+        val hasDgbChange = plan.outputs.any { it.role == app.aroundtheblock.wallet.core.asset.send.PlannedOutput.Role.DGB_CHANGE }
+        val changeAddress = if (hasDgbChange) {
+            NativeBridge.getChangeAddress(0, 0)?.takeIf { it.isNotBlank() }
+                ?: return TxResult.Error("No change address")
+        } else ""
         val outAddresses = mutableListOf<String>()
         val outAmounts = mutableListOf<Long>()
         val outScripts = mutableListOf<String>()
@@ -3263,14 +3271,18 @@ class AssetManager(
                     outAmounts += out.sats
                     outScripts += plan.opReturnScript.toHex()
                 }
-                // Both change outputs pay the script the asset inputs came from (raw script, empty
+                // The asset change pays the script the asset inputs came from (raw script, empty
                 // address): the last output must be the source address so every unit the
                 // instructions do not assign stays there.
-                app.aroundtheblock.wallet.core.asset.send.PlannedOutput.Role.ASSET_CHANGE_MARKER,
-                app.aroundtheblock.wallet.core.asset.send.PlannedOutput.Role.DGB_CHANGE -> {
+                app.aroundtheblock.wallet.core.asset.send.PlannedOutput.Role.ASSET_CHANGE_MARKER -> {
                     outAddresses += ""
                     outAmounts += out.sats
                     outScripts += plan.sourceScript.toHex()
+                }
+                app.aroundtheblock.wallet.core.asset.send.PlannedOutput.Role.DGB_CHANGE -> {
+                    outAddresses += changeAddress
+                    outAmounts += out.sats
+                    outScripts += ""
                 }
             }
         }

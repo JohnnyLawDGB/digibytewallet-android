@@ -69,7 +69,8 @@ KT="$(cat "$SEND_KT")"
 for line in 'val allInputs = plan.inputs' 'inputTxidsHex = allInputs.map { it.txid }.toTypedArray(),' \
             'inputVouts = allInputs.map { it.vout }.toIntArray(),' 'inputAmounts = allInputs.map { it.satoshis }.toLongArray(),' \
             'inputScriptPubKeysHex = allInputs.map { it.scriptPubKey.toHex() }.toTypedArray(),' \
-            'outAddresses += toAddress' 'outScripts += plan.opReturnScript.toHex()' 'outScripts += plan.sourceScript.toHex()'; do
+            'outAddresses += toAddress' 'outScripts += plan.opReturnScript.toHex()' 'outScripts += plan.sourceScript.toHex()' \
+            'NativeBridge.getChangeAddress(0, 0)' 'outAddresses += changeAddress'; do
     grep -qF -- "$line" <<<"$KT" || gate_fail "AssetManager.sendAsset no longer writes '$line': re-derive the KAT's bridge arrays"
 done
 # Android compiles the new unit and the reservation it calls.
@@ -271,6 +272,7 @@ SURVIVORS=(
     "if (h->operation != DA_TRANSFER || h->version != 3 || BRAssetHeaderHasRules(h)) return 0;@@in the shipped arm check 12's byte comparison refuses every such carrier too (the plan's encoding is a version-3 transfer); this is the refusal where the bytes are not compared (arm 16 passes carrier_not_transfer because of it)"
     "if (! BRAssetPayloadReadsExactly(plan->opReturnScript, plan->opReturnLen, h, insts, count)) return 0;@@in the shipped arm equal bytes read as the same list; the reading decides where the bytes are not compared (arm 16)"
     "if (! BRSpendGuardInputsUnspent(wallet, tx)) { r = BR_ASSET_TRANSFER_INPUT_SPENT; goto out; }@@it closes a race (a send registered after check 15); single-threaded, check 15 refuses the same coins first"
+    "if (changeLen == 0) { r = BR_ASSET_TRANSFER_NO_CHANGE_ADDRESS; goto out; }@@BRWalletInternalChangeAddress always answers an address on a wallet (its BIP84 internal chain is always derived), so no scenario can reach it"
     "if (plan->paidFeeSats <= 0 || approvedFeeSats <= 0) { r = BR_ASSET_TRANSFER_NOT_APPROVED; goto out; }@@in the shipped arm checks 13 and 14 refuse every such fee first; arms 64+524288 and 128+524288 show it refuses one on its own (fee_sign_plan, fee_sign_approval)"
 )
 mutate() {   # <line> <in> <out>: the `if (` condition on <line> wrapped as `0 && (...)`

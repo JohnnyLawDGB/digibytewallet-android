@@ -7,7 +7,9 @@
 // recoverWalletFromBytes), fed the arrays AssetManager.sendAsset writes out of the plan; and through
 // BRWalletBuildAssetTransfer, given the same plan (the outcome BRAssetSendChoose answered), the same rows and
 // the seed the bridge derived. Where both sign they must sign the same bytes; where the core refuses, the
-// refusal must be the status the scenario names.
+// refusal must be the status the scenario names. The DGB change is written as AssetManager.sendAsset writes it:
+// the address NativeBridge_getChangeAddress answers (the wallet's BIP84 internal change address), which the core
+// pays too (BRAssetSend.h, 8a; asset_send_dgb_change_kat shows where each output lands).
 //
 // SCENARIOS
 //   sign_*           every source script type (P2WPKH, P2PKH, P2TR), with and without asset change, DGB change,
@@ -71,6 +73,7 @@ jstring JNICALL NativeBridge_buildAndSignAssetTransferTx(JNIEnv *env, jobject th
                                                          jlongArray outputAmounts, jobjectArray outputScriptsHex,
                                                          jstring approvedToAddress, jlong approvedRecipientSats,
                                                          jlong planFeeSats, jlong approvedMaxFeeSats);   /* ASSET-SIGN-GATE */
+jstring JNICALL NativeBridge_getChangeAddress(JNIEnv *env, jobject thiz, jint index, jint format);
 int dgb_register_natives(JNIEnv *e) { (void)e; return 0; }
 int __android_log_print(int prio, const char *tag, const char *fmt, ...)
 {
@@ -198,7 +201,7 @@ static const char *statusName(BRAssetTransferStatus s)
         "WRONG_ASSET", "BAD_INPUT", "DUPLICATE_INPUT", "BAD_RECIPIENT", "CARRIER_MISMATCH", "UNITS_MISPLACED",
         "FEE_MISMATCH", "FEE_NOT_APPROVED", "INPUT_SPENT", "INPUT_CONFLICTED", "INPUT_UNKNOWN", "INPUT_MISMATCH",
         "INPUT_HELD", "FEE_COIN_NOT_PLAIN", "SIGN_FAILED", "GATE_REFUSED", "RULE_STATE", "OTHER_FAMILY", "NOT_APPROVED",
-        "SIGNED_NOT_APPROVED" };
+        "SIGNED_NOT_APPROVED", "NO_CHANGE_ADDRESS" };
     return ((unsigned)s < sizeof(n) / sizeof(*n)) ? n[s] : "?";
 }
 
@@ -421,6 +424,13 @@ static int bridgeSign(const Plan *p, const BRAssetSendOutcome *o, const char *re
             addrs[i] = hostString("");
             hexOf(pl->opReturnScript, pl->opReturnLen, hex);
             oscripts[i] = hostString(hex);
+        } else if (out->role == BR_ASSET_ROLE_DGB_CHANGE) {
+            // AssetManager.sendAsset: the DGB change pays NativeBridge.getChangeAddress(0, 0), the wallet's BIP84
+            // internal change address; no change address and it sends nothing.
+            HostString *c = (HostString *)NativeBridge_getChangeAddress(env, NULL, 0, 0);
+            if (! c || ! c->text[0]) return 0;
+            addrs[i] = (jobject)c;
+            oscripts[i] = hostString("");
         } else {
             addrs[i] = hostString("");
             hexOf(pl->sourceScript, pl->sourceScriptLen, hex);

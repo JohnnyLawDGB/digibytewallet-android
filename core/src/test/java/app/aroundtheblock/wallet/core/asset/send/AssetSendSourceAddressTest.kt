@@ -41,12 +41,16 @@ class AssetSendSourceAddressTest {
 
     private fun addr(script: ByteArray) = script.joinToString("") { "%02x".format(it) }
 
+    /** The wallet's BIP84 internal change address, which the DGB change pays (AssetManager.sendAsset). */
+    private val changeAddress = "bip84-internal-change"
+
     /** The plan's outputs as the model sees them: who each pays. */
     private fun outputAddresses(p: AssetTransferPlan) = p.outputs.map {
         when (it.role) {
             PlannedOutput.Role.RECIPIENT_MARKER -> "recipient"
             PlannedOutput.Role.ASSET_DATA -> ""
-            PlannedOutput.Role.DGB_CHANGE, PlannedOutput.Role.ASSET_CHANGE_MARKER -> addr(p.sourceScript)
+            PlannedOutput.Role.DGB_CHANGE -> changeAddress
+            PlannedOutput.Role.ASSET_CHANGE_MARKER -> addr(p.sourceScript)
         }
     }
 
@@ -73,6 +77,28 @@ class AssetSendSourceAddressTest {
         assertEquals(listOf(asset to 2L), r.outputs[0])
         assertEquals(listOf(asset to 3L, otherAsset to 3L), r.outputs.last())
         assertEquals(addr(source), outputAddresses(p).last())
+    }
+
+    /** The DGB change pays the wallet's change address, not the source (owner decision 2026-12-04).
+     *  It is never the last output, so no unit lands on it, the address it pays gains nothing, and
+     *  the rule check of a rule-bearing entry on the input still passes: every unit stays at the source. */
+    @Test fun the_dgb_change_at_the_change_address_carries_no_units() {
+        for (qty in listOf(2L, 5L)) {
+            val p = plan(listOf(assetRow("p", 5)), listOf(feeCoin("f", source)), qty = qty)
+            val roles = p.outputs.map { it.role }
+            assertEquals(4, roles.size)
+            assertEquals(PlannedOutput.Role.DGB_CHANGE, roles[2])
+            assertEquals(PlannedOutput.Role.ASSET_CHANGE_MARKER, roles.last())
+
+            val r = run(p, mapOf("p" to listOf(asset to 5L, otherAsset to 3L)))
+            assertFalse(r.ruleCheckFailed)
+            assertEquals(changeAddress, outputAddresses(p)[2])
+            assertTrue("units landed on the DGB change", r.outputs[2].isEmpty())
+            assertEquals(listOf(asset to qty), r.outputs[0])
+            val rest = listOfNotNull((asset to 5L - qty).takeIf { it.second > 0 }, otherAsset to 3L)
+            assertEquals(rest, r.outputs.last())
+            assertEquals(addr(source), outputAddresses(p).last())
+        }
     }
 
     /** Red arm, the layout this replaces: asset change at a change address and DGB change last at
