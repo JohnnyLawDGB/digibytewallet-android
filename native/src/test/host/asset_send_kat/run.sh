@@ -164,7 +164,7 @@ LIBS=("$CORE_DIR/BRWallet.c" "$CORE_DIR/BRTransaction.c" "$CORE_DIR/BRMerkleBloc
       "$CORE_DIR/BRBIP39Mnemonic.c" "$CORE_DIR/BRCoinReservation.c"
       "$CORE_DIR/crypto/groestl.c" "$CORE_DIR/crypto/skein.c" "$CORE_DIR/crypto/qubit.c" "$CORE_DIR/crypto/odocrypt.c"
       "${SHA3_SRCS[@]}"
-      "$BRIDGE_DIR/jni_wallet.c" "$BRIDGE_DIR/jni_asset_send.c" "$BRIDGE_DIR/coin_reservation.c" "$BRIDGE_DIR/slip13.c"
+      "$BRIDGE_DIR/jni_wallet.c" "$BRIDGE_DIR/jni_asset_send.c" "$BRIDGE_DIR/coin_reservation.c"
       "$BRIDGE_DIR/jni_transaction_persist.c")
 mkdir -p "$BUILD_DIR/lib"
 LIBO=()

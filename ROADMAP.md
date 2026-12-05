@@ -665,7 +665,8 @@ not — but the coupling ran through the duress PIN, which was cancelled
 4. **Digi-ID key isolation. ✅ Shipped.** Every site gets its own
    SLIP-0013 identity. The shared `m/0'/0/0` key signs only for
    `digiscope.me` and `api.digiscope.me`, matched exactly (4.1.5; one
-   copy of the rule, `core/…/digiid/IdentityKeyPolicy.kt`). What
+   copy of the rule, the core's `BRDigiIdChooseIdentity`, since
+   COINOMI-DIGIID-APP A3). What
    remains open is stated once, under CRITICAL-4 in `CLAUDE.md`
    ("Security Audit"). It was never a key-exposure fix; see "Current
    state".
@@ -712,7 +713,12 @@ not — but the coupling ran through the duress PIN, which was cancelled
    in one call): `digiid_core_kat`'s NATIVES leg holds the address shown
    to the address signed, and both to the header, over both roots and
    both DigiScope identities, and its arms 1 and 2 (two natives wired to
-   different roots) each fail it. Nothing calls those natives until A3.
+   different roots) each fail it. A3 (in review, gated, stacked on A1
+   and A2) moves every signer onto them: one Kotlin caller,
+   `DigiIdSigner`; DigiScope's quick login, chat posts and the chat's
+   own address through `DigiScopeIdentity`; the three natives of 4.1.5
+   and the bridge's own SLIP-0013 code removed; `bridge_golden.txt`
+   holds the upgrade row's answers byte for byte through the change.
 
 **Effort:** S–M, reduced by the duress cancellation. Item 1 is shipped;
 5 is days; 3 is the riskiest (device-matrix testing); 4 is

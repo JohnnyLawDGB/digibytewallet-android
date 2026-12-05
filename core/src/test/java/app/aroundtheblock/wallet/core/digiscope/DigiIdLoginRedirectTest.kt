@@ -36,11 +36,14 @@ class DigiIdLoginRedirectTest {
     @After fun restoreLog() = unmockkStatic(Log::class)
 
     private fun hub(server: ScriptedServer) = DigiScopeClient(
-        server.client(), mockk<Context>(relaxed = true), signWithSharedIdentity = { "Didentity|c2lnbmF0dXJl" },
+        server.client(), mockk<Context>(relaxed = true), signAsDigiScope = { "Didentity|c2lnbmF0dXJl" },
     )
 
     private fun manager(server: ScriptedServer) = DigiIdManager(
-        server.client(), historyDao, hub(server), sign = { _, _ -> "Didentity|c2lnbmF0dXJl" },
+        server.client(), historyDao, hub(server),
+        app.aroundtheblock.wallet.core.digiid.DigiIdSigner(
+            app.aroundtheblock.wallet.core.digiid.FakeDigiIdNatives.UPGRADE_ROW, app.aroundtheblock.wallet.core.digiid.FakeDigiIdNatives(),
+        ),
     )
 
     @Test fun `the Hub login made after a DigiScope approval is made by a client that follows no redirect`() {

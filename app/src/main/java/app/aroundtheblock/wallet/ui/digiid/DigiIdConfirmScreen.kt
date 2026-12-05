@@ -138,7 +138,11 @@ fun DigiIdConfirmScreen(
                         ResultContent(
                             success = false,
                             domain = request.domain,
-                            message = currentResult.message,
+                            message = if (currentResult.code == DigiIdResult.Error.IDENTITY_UNREADABLE) {
+                                stringResource(R.string.did_identity_unreadable)
+                            } else {
+                                currentResult.message
+                            },
                             onDone = {
                                 viewModel.clearResult()
                                 // Stay on screen so user can try again or deny

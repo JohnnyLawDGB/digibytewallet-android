@@ -78,19 +78,19 @@ class NativeMemorySecurityTest {
     }
 
     @Test
-    fun `signMessage zeros key after signing`() {
+    fun `digiIdSign zeros key after signing`() {
         val content = readNativeFile("native/src/main/jni/bridge/jni_wallet_sign.c")
-        assertTrue("signMessage must call BRKeyClean after signing",
+        assertTrue("digiIdSign's shared path must call BRKeyClean after signing",
             content.contains("BRKeyClean(&key)"))
     }
 
     @Test
-    fun `signMessage does not return private key in result`() {
+    fun `digiIdSign does not return private key in result`() {
         val content = readNativeFile("native/src/main/jni/bridge/jni_wallet_sign.c")
         // Result format should be "address|base64signature" — no key.secret or hex key
-        assertTrue("signMessage result must be address|signature format",
+        assertTrue("digiIdSign result must be address|signature format",
             content.contains("snprintf(result") && content.contains("%s|%s"))
-        assertFalse("signMessage must not include key.secret in result",
+        assertFalse("digiIdSign must not include key.secret in result",
             content.contains("key.secret") && content.contains("result"))
     }
 
@@ -175,11 +175,13 @@ class NativeMemorySecurityTest {
     }
 
     @Test
-    fun `signMessage uses seed_derive_key not g_seed directly`() {
+    fun `digiIdSign uses the seed accessors not g_seed directly`() {
         val content = readNativeFile("native/src/main/jni/bridge/jni_wallet_sign.c")
-        assertTrue("signMessage must use seed_derive_key()",
+        assertTrue("digiIdSign must use seed_derive_key() for the shared identity",
             content.contains("seed_derive_key("))
-        assertFalse("signMessage must not access g_seed directly",
+        assertTrue("digiIdSign must use seed_digiid_sign_site() for a per-site identity",
+            content.contains("seed_digiid_sign_site("))
+        assertFalse("digiIdSign must not access g_seed directly",
             content.contains("g_seed"))
     }
 

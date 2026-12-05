@@ -8,7 +8,7 @@
 # derivation input, the callback URL, is read as before: it is not a message, and reading it differently
 # could move a site to another identity.
 #
-# The _main.c compiles the bridge's OWN jni_wallet_sign.c and jni_wallet.c (with slip13.c and the core),
+# The _main.c compiles the bridge's OWN jni_wallet_sign.c and jni_wallet.c (with the core),
 # over the stand-ins in host_jni/ for <jni.h> and <android/log.h>; its env's strings are UTF-16 and its
 # GetStringUTFChars writes modified UTF-8 as the JNI specification defines it. Each signature is checked by
 # recovering its key over the message format of the expected bytes.
@@ -44,11 +44,11 @@ gate_fail() { echo "GATE FAILED: $*"; exit 1; }
 SIGN_C="$BRIDGE_DIR/jni_wallet_sign.c"
 [ "$(grep -c "#ifdef SIGN_MESSAGE_BYTES_UNFIXED" "$SIGN_C")" -eq 1 ] ||
     gate_fail "SIGN_MESSAGE_BYTES_UNFIXED does not select exactly one block in jni_wallet_sign.c -- the -D would select nothing."
-# Three readers: signMessage, signIdentityMessage and (Coinomi step 2, task A2) digiIdSign. This suite tests the
-# first two; digiIdSign is counted here only. digiid_core_kat's native_neutral holds digiIdSign's answers to theirs
-# byte for byte over ASCII, emoji, U+0000 and lone-surrogate messages.
-[ "$(grep -c "read_message(env, message, &msgLen)" "$SIGN_C")" -eq 3 ] ||
-    gate_fail "signMessage, signIdentityMessage and digiIdSign must each read their message through read_message."
+# One reader since Coinomi step 2, task A3: digiIdSign, the only message signer (signMessage and signIdentityMessage,
+# the two this suite was written for, were removed; their scenarios now sign through digiIdSign, the shared identity
+# on DigiScope's host and the per-site identity off it).
+[ "$(grep -c "read_message(env, message, &msgLen)" "$SIGN_C")" -eq 1 ] ||
+    gate_fail "digiIdSign must read its message through read_message, and no other reader may."
 [ "$(grep -c "GetStringUTFChars(env, message," "$SIGN_C")" -eq 1 ] ||
     gate_fail "a message is read with GetStringUTFChars outside the comparison arm's read_message."
 
@@ -68,7 +68,6 @@ build() {
         "$BRIDGE_DIR/jni_transaction_persist.c" \
         "$BRIDGE_DIR/jni_wallet.c" \
         "$BRIDGE_DIR/coin_reservation.c" \
-        "$BRIDGE_DIR/slip13.c" \
         "$CORE_DIR/BRWallet.c" \
         "$CORE_DIR/BRTransaction.c" \
         "$CORE_DIR/BRMerkleBlock.c" \

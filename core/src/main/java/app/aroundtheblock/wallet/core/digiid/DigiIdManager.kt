@@ -1,7 +1,6 @@
 package app.aroundtheblock.wallet.core.digiid
 
 import android.util.Log
-import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.db.dao.DigiIdHistoryDao
 import app.aroundtheblock.wallet.core.db.entity.DigiIdHistoryEntity
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
@@ -22,11 +21,11 @@ class DigiIdManager(
     private val historyDao: DigiIdHistoryDao,
     private val digiScopeClient: DigiScopeClient,
     /**
-     * Signs the login URI with the identity [IdentityKeyKind] names and answers
-     * "address|signature", or null when the wallet cannot sign. A parameter only so a login can be
-     * driven without the native library; the app always takes this default.
+     * The one Digi-ID signer. It hands the request's host and callback and this wallet's
+     * properties to the core, which chooses the identity and signs; this class decides nothing
+     * about which key signs.
      */
-    private val sign: (DigiIdRequest, IdentityKeyKind) -> String? = ::signNatively,
+    private val signer: DigiIdSigner,
 ) {
     // Derived from the shared client, so its Tor proxy and timeouts carry over. Redirects are not
     // followed: the signed login goes to the host the user approved, or nowhere. The pinner is the
@@ -57,26 +56,31 @@ class DigiIdManager(
                 return@withContext DigiIdResult.Error(1, "Insecure (HTTP) authentication not allowed")
             }
 
-            // Pick the identity (Q4 A, IdentityKeyPolicy): the shared m/0'/0/0 key exactly for the
-            // hosts on the fixed list, the per-site SLIP-0013 key (m/13'/...) for every other one.
-            // The history below records which identity signed; it does not decide it.
-            val keyKind = IdentityKeyPolicy.choose(request.domain)
-
-            // Sign the original digiid:// URI (includes nonce) with the chosen identity key.
-            val signResult = sign(request, keyKind)
-            if (signResult == null) {
-                Log.e(TAG, "signMessage returned null — wallet locked or not initialized")
-                return@withContext DigiIdResult.Error(1, "Wallet is locked — cannot sign")
+            // Sign the original digiid:// URI (includes nonce). Which identity signs is the core's
+            // choice (BRDigiIdChooseIdentity) for this request's host and callback and this wallet's
+            // properties; the history below records which kind signed, it does not decide it.
+            val address: String
+            val signature: String
+            val kind: DigiIdSigner.Kind
+            when (val signed = signer.signRequest(request)) {
+                is DigiIdSigner.Signed.Answer -> {
+                    address = signed.address
+                    signature = signed.signature
+                    kind = signed.kind
+                }
+                DigiIdSigner.Signed.Unreadable -> {
+                    // Question 7: a stored value this build cannot read signs nothing, and says so.
+                    Log.e(TAG, "Digi-ID: this wallet's Digi-ID setting cannot be read; nothing signed")
+                    return@withContext DigiIdResult.Error(
+                        DigiIdResult.Error.IDENTITY_UNREADABLE,
+                        "This wallet's Digi-ID setting cannot be read, so nothing was signed",
+                    )
+                }
+                DigiIdSigner.Signed.Refused -> {
+                    Log.e(TAG, "Digi-ID: nothing signed — wallet locked or not initialized")
+                    return@withContext DigiIdResult.Error(1, "Wallet is locked — cannot sign")
+                }
             }
-
-            val parts = signResult.split("|", limit = 2)
-            if (parts.size != 2) {
-                // HIGH-1: Don't log the full signResult — contains address
-                Log.e(TAG, "signMessage returned unexpected format (length=${signResult.length})")
-                return@withContext DigiIdResult.Error(1, "Signing failed — unexpected result")
-            }
-            val address = parts[0]
-            val signature = parts[1]
 
             Log.d(TAG, "Digi-ID: authenticating with ${request.domain}")
 
@@ -108,7 +112,7 @@ class DigiIdManager(
                     address = address,
                     timestamp = System.currentTimeMillis() / 1000,
                     success = success,
-                    derivation = if (keyKind == IdentityKeyKind.LEGACY) "legacy" else "site"
+                    derivation = if (kind == DigiIdSigner.Kind.SHARED) "legacy" else "site"
                 )
             )
 
@@ -119,9 +123,10 @@ class DigiIdManager(
                 // the wallet needs its own session tied to its own address.
                 // It comes from a fresh challenge (4.1.2 row 37): the server takes a challenge
                 // once, so re-posting the approved one for the wallet's session was always refused
-                // (401) and the Hub stayed disconnected. DigiScope always signs with the shared
-                // identity (IdentityKeyPolicy), the one quickLogin signs with too.
-                if (isDigiScopeDomain(request.domain)) {
+                // (401) and the Hub stayed disconnected. Quick login signs as DigiScopeIdentity, the
+                // identity the core chose for this login too (DigiScopeIdentityTest), so the token
+                // stored is the account this login reached. The core's list says what DigiScope is.
+                if (signer.isDigiScopeHost(request.domain)) {
                     Log.i(TAG, "DigiScope domain — authenticating wallet identity for Hub")
                     if (digiScopeClient.quickLogin()) {
                         Log.i(TAG, "Hub JWT obtained for wallet identity")
@@ -138,16 +143,4 @@ class DigiIdManager(
             DigiIdResult.Error(-1, e.message ?: "Authentication failed")
         }
     }
-
-    private fun isDigiScopeDomain(domain: String): Boolean =
-        IdentityKeyPolicy.isDigiScopeDomain(domain)
-}
-
-/** The login URI signed with the chosen identity, through the native library. */
-private fun signNatively(request: DigiIdRequest, keyKind: IdentityKeyKind): String? = when (keyKind) {
-    IdentityKeyKind.LEGACY -> NativeBridge.signMessage(request.rawUri, 0)
-    // Derivation input is the canonical callback URL (no query, so no nonce):
-    // stable per site, unlinkable across sites.
-    IdentityKeyKind.PER_SITE ->
-        NativeBridge.signIdentityMessage(request.rawUri, request.callbackUrl, 0)
 }

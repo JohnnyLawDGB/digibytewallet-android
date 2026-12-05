@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import app.aroundtheblock.wallet.core.db.dao.CachedMessageDao
 import app.aroundtheblock.wallet.core.db.entity.CachedMessageEntity
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
+import app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity
 import app.aroundtheblock.wallet.core.hub.ChatMessage
 import app.aroundtheblock.wallet.core.hub.ConnectionState
 import app.aroundtheblock.wallet.core.hub.HubWebSocket
@@ -28,11 +29,13 @@ class ChatViewModel @Inject constructor(
     private val digiScopeClient: DigiScopeClient,
     private val hubWebSocket: HubWebSocket,
     private val cachedMessageDao: CachedMessageDao,
-    private val hubIdentity: HubIdentity,
+    private val digiScopeIdentity: DigiScopeIdentity,
 ) : ViewModel() {
 
     // ── Current user's address (for identifying own messages) ──────────────
-    val myAddress: String = hubIdentity.address()
+    // The address the Hub knows this wallet by: the identity its posts and its login are signed with
+    // (DigiScopeIdentity), not a receive address. "" while it cannot be derived.
+    val myAddress: String = digiScopeIdentity.address() ?: ""
 
     // ── Messages ──────────────────────────────────────────────────────────
     private val _currentMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
@@ -193,7 +196,7 @@ class ChatViewModel @Inject constructor(
         _sendError.value = null
         // Sign the post — returns null when native stub not available
         val signature = try {
-            hubIdentity.sign(post.signedText) ?: ""
+            digiScopeIdentity.sign(post.signedText) ?: ""
         } catch (e: Exception) {
             ""
         }

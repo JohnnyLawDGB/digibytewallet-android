@@ -549,6 +549,7 @@
     <string name="sec_pins_mismatch">Les codes PIN ne correspondent pas</string>
     <string name="sec_biometric_required">Authentification biométrique requise</string>
     <string name="did_logged_in">Vous êtes maintenant connecté à %1$s</string>
+    <string name="did_identity_unreadable">Le réglage Digi-ID de ce portefeuille est illisible, donc rien n\'a été signé. Vos fonds ne sont pas concernés.</string>
     <string name="ab_type_value">Portefeuille HD (BIP84)</string>
     <string name="ab_type_desc">Portefeuille déterministe hiérarchique créé à partir d\'une phrase de récupération. Il peut générer de nombreuses adresses à partir d\'une seule sauvegarde : comme disposer d\'un nombre illimité de numéros de compte à partir d\'une clé maîtresse unique.</string>
     <string name="ab_path_desc">Le chemin de dérivation utilisé pour générer vos adresses. 84 = norme BIP84, 20 = type de pièce DigiByte (SLIP44), 0 = premier compte. Cela garantit que tout portefeuille compatible BIP84 peut restaurer vos adresses à partir de la même phrase de récupération. Compatible avec l\'outil BIP39 d\'Ian Coleman.</string>

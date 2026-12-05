@@ -349,6 +349,18 @@ external fun isDigiScopeHost(host: String): Boolean                             
 
 ### Task A3: one signer, one DigiScope identity [gated · registry PR · G8 cluster]
 
+> **Status 2026-12-05: built, in review (gated), branch `feat/coinomi-a3-wiring`, stacked on A1 (#337) and A2
+> (#338).** As below, with these decisions: signing reads only the two Digi-ID keys
+> (`WalletIdentityStore.readSignIn`), so an unreadable `watched_accounts` or saved previous root does not stop it
+> (review note (a) on A1); an unreadable Digi-ID key signs nothing and the approval screen says so in 13 languages
+> (`did_identity_unreadable`, question 7); quick login signs through `DigiScopeIdentity` with no request, the core
+> choosing DigiScope's login URL for a SITE wallet (question 11: SHARED stays on `sign_with_key`). The golden sweep
+> was re-derived first in a test-only commit, from the 4.1.5 natives, as `bridge_golden.txt`'s rule requires; seven
+> lines no native can answer any more were retired, none changed, and every remaining line held through the
+> removal. `slip13.c`/`slip13.h` are frozen beside `digiid_core_kat` for its model of the old bridge. The chat's
+> own-message address is aligned with the signing identity, not reproduced on a device (question 16). Questions 6,
+> 9 and 14 are U3's and U2's.
+
 **Files**
 - Create `core/src/main/java/app/aroundtheblock/wallet/core/digiid/DigiIdSigner.kt`: the only Kotlin
   file that calls the Digi-ID natives. It holds `properties: () -> WalletIdentityProperties`

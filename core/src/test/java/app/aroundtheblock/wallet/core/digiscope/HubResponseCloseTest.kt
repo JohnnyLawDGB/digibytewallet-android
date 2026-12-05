@@ -28,7 +28,7 @@ class HubResponseCloseTest {
 
     /** A Hub client signed in with a stand-in token. */
     private fun hub(server: ScriptedServer) = DigiScopeClient(
-        server.client(), mockk<Context>(relaxed = true), signWithSharedIdentity = { "Didentity|c2lnbmF0dXJl" },
+        server.client(), mockk<Context>(relaxed = true), signAsDigiScope = { "Didentity|c2lnbmF0dXJl" },
     ).apply { setToken("token") }
 
     private val calls: List<Pair<String, suspend (DigiScopeClient) -> Any?>> = listOf(

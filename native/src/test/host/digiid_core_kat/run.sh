@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Host KAT runner for BRDigiId.h: the Digi-ID per-site identity (SLIP-0013) and login signing, moved from the
-# Android bridge (bridge/slip13.c; seed_derive_identity_key in jni_wallet.c; sign_with_key, base64_encode,
-# write_varint, message_utf8, signMessage, signIdentityMessage and identityAddress in jni_wallet_sign.c). The
+# Android bridge of 4.1.5 (bridge/slip13.c, frozen beside this script since Coinomi step 2 task A3 removed it from the
+# app; seed_derive_identity_key in jni_wallet.c; sign_with_key, base64_encode, write_varint, message_utf8,
+# signMessage, signIdentityMessage and identityAddress in jni_wallet_sign.c, the last three removed by A3). The
 # assertions of slip13_identity_kat and identity_sign_bytes_kat, the derivation inputs of DigiIdRequestTest
 # and the request of DigiIdIdentityChoiceTest run here, with SLIP-0013's published vector and the per-site
 # identity each master-key root gives the three callback URLs Coinomi was measured signing in to
@@ -10,7 +11,8 @@
 # vector, and an independent model's answers where nothing was measured); an unknown root is refused, and so is a
 # hasUri but 0 or 1 (a root swapped with it). Beside them a line-for-line C model of the bridge that the header is
 # compared with over fixed pseudo-random inputs. See digiid_core_kat_main.c. Then the REAL bridge, booted over a
-# host JNI, is held to the header answer for answer under the DigiByte root (digiid_core_bridge_main.c).
+# host JNI, is held to the header answer for answer (digiid_core_bridge_main.c): through the choice-driven natives,
+# the only ones since A3.
 #
 # WHICH IDENTITY SIGNS is the header's too (THE DIGISCOPE LIST and THE CHOICE: BRDigiIdIsDigiScopeHost,
 # BRDigiIdChooseIdentity), and has no bridge to be held to. Its cases are by hand: iOS's DigiIdIdentityTests list
@@ -50,12 +52,13 @@
 #               and passes every other, and every case has at least one arm: a case no arm fails proves nothing
 #               about the rule it holds, and the gate refuses it.
 #   shipped     -DDIGIID_UNFIXED=0: every case passes, exit 0.
-#   bridge      the shipped header under BR_DIGIID_ROOT_DIGIBYTE against the bridge's own jni_wallet_sign.c /
-#               jni_wallet.c / slip13.c, over identity_sign_bytes_kat's host_jni stand-ins: every answer and
-#               refusal the same. The bridge takes no root (its per-site master key is "DigiByte seed"), so
-#               BR_DIGIID_ROOT_STANDARD has no bridge answer to match until step 2 of the design; its cases in
-#               digiid_core_kat_main.c hold it. The host env's GetStringUTFChars writes what ART's does (a
-#               surrogate pair as four bytes), and the header gets the URI through BRDigiIdUriBytesFromUtf16.
+#   bridge      the bridge's own jni_wallet_sign.c / jni_wallet.c (digiIdSign, digiIdAddress), over
+#               identity_sign_bytes_kat's host_jni stand-ins, against the shipped header: a golden stream of what
+#               a wallet on the upgrade row (SHARED + DIGIBYTE) asks, held to BRDigiIdSignShared / BRDigiIdSignSite /
+#               BRDigiIdAddress under DIGIBYTE, then a stream over every value of both properties (and 0, 3, -1), on
+#               and off DigiScope's list, held to the header's own choose-then-derive, answer for answer and
+#               refusal for refusal. The host env's GetStringUTFChars writes what ART's does (a surrogate pair as
+#               four bytes), and the header gets the URI through BRDigiIdUriBytesFromUtf16.
 # All under ASan + UBSan, 64-bit; the shipped arm and the bridge comparison again 32-bit where a 32-bit link
 # works (said so, and skipped, where it does not: no 32-bit link on an arm64 Mac). The arms run with
 # detect_leaks=0; then every case runs once more on the shipped arm under LeakSanitizer where the platform
@@ -70,15 +73,12 @@
 #                     the second); for iphoneos/iphonesimulator, and through Swift's C importer (swiftc
 #                     -import-objc-header) on macOS, where an Xcode SDK / swiftc is present (skipped, and
 #                     said so, elsewhere).
-#   SOURCE GATE       one DigiScope list. Until Android reads the list from the core (Coinomi step 2) it is written
-#                     twice in shipped code: in BRDigiId.h (BRDigiIdIsDigiScopeHost) and in Android's
-#                     IdentityKeyPolicy.kt (DIGISCOPE_HOSTS). Both must be exactly the hosts digiid_core_kat_main.c
-#                     holds the header to (`hosts`), so neither copy can drift from the other meanwhile.
-#                     digiscope_hosts.py reads the Kotlin set literal with a scanner that tells a string from a
-#                     comment, and the header's list out of the compiler's own preprocessing. Its comparison arm
-#                     plants a third host in a temp copy of each file, and the gate must refuse both by name; a
-#                     host planted only in comments, and a literal written over several lines, must still read as
-#                     the two.
+#   SOURCE GATE       one DigiScope list. Android reads it from the core since Coinomi step 2 (task A3 deleted
+#                     IdentityKeyPolicy.kt, the Kotlin copy, and this gate's Kotlin half; OneDigiScopeListGateTest
+#                     keeps a copy from coming back). BRDigiId.h's list (BRDigiIdIsDigiScopeHost, read by
+#                     digiscope_hosts.py out of the compiler's own preprocessing) must be exactly the hosts
+#                     digiid_core_kat_main.c holds it to (`hosts`); its comparison arm plants a third host in a
+#                     temp copy of the header, and the gate must refuse it by name.
 #   MODEL             slip13_model.py, an independent model (Python's standard library only: its own secp256k1
 #                     arithmetic, BIP32, RIPEMD-160, Base58Check and RFC 6979 signature; no code shared with the
 #                     core, the bridge or digiid_core_kat_main.c), gives the literals again. Each `KAT <id>` line it
@@ -93,8 +93,10 @@
 #   NATIVES           the choice-driven natives of Coinomi step 2 (task A2: digiIdSign, digiIdAddress,
 #                     digiIdIdentityKind, isDigiScopeHost in jni_wallet_sign.c, over jni_wallet.c's accessors
 #                     seed_digiid_sign_site and seed_digiid_site_address), through the real bridge over the host JNI
-#                     (digiid_core_bridge natives <case>): NEUTRALITY, for SHARED + DIGIBYTE the answers of
-#                     signMessage(..., 0), signIdentityMessage(..., callback, 0) and identityAddress, byte for byte;
+#                     (digiid_core_bridge natives <case>): NEUTRALITY, for SHARED + DIGIBYTE the answers the
+#                     natives of 4.1.5 gave (signMessage(..., 0), signIdentityMessage(..., callback, 0),
+#                     identityAddress), byte for byte: held to the header since A3 removed those natives, as
+#                     the header was held to them until then, and to the bridge's literals;
 #                     Coinomi's DigiScope address DSsC7WWi... and the whole committed login answer through the
 #                     bridge; THE ADDRESS SHOWN IS THE ADDRESS SIGNED, over hosts on and off the list, both values of
 #                     each property, with and without a callback, both equal to the header's choose-then-derive;
@@ -111,15 +113,14 @@
 #                     runs over ASCII and non-ASCII messages (an emoji, U+0000, lone surrogates). Shipped again 32-bit
 #                     and under LeakSanitizer.
 #   GOLDEN            bridge_golden.txt: every ADDRESS and SIGN line `digiid_core_bridge print` answers and every
-#                     SWEEP line of its sweep (the count and SHA-256 of the bridge's answers over the fixed stream,
-#                     refusals included), written once from the bridge of 4.1.5 and compared byte for byte, 64-bit
-#                     and 32-bit, on every run. This is the characterization taken before the Coinomi design's step
-#                     2 changes how the bridge derives a per-site key: once the bridge calls the header, "the bridge
-#                     equals the header" proves nothing, and this file is what still holds the bridge to the
+#                     SWEEP line of its sweep (the count and SHA-256 of the bridge's answers over the fixed golden
+#                     stream), written from the bridge of 4.1.5 (re-derived once for A3 from those same natives,
+#                     the file's header says how) and compared byte for byte, 64-bit and 32-bit, on every run: since
+#                     A3 the choice-driven natives give every line, so this file is what holds the bridge to the
 #                     answers it gave. Its comparison arms: a file with one answer changed and a file with one line
-#                     missing are refused by that line's name; and a bridge whose per-site path begins m/14' (a
-#                     temp copy of jni_wallet.c) is refused on every per-site and SWEEP line while both shared
-#                     lines hold.
+#                     missing are refused by that line's name; and a bridge whose per-site identities derive under
+#                     the other root (a temp copy of jni_wallet.c) is refused on every per-site and SWEEP line
+#                     while both shared lines hold.
 #
 # CORE_DIR may be set to run against a core checkout other than the android submodule.
 # MACRO CONVENTION: VALUE of -DDIGIID_UNFIXED, a set of bits (one bit per comparison arm, =0 shipped).
@@ -230,8 +231,8 @@ for arm in "${ARMS[@]}"; do   # every arm's bit is one the header reads
         echo "GATE FAILURE: $HEADER names no DIGIID_RED_* seam of value ${arm%%:*}; that arm would be the shipped code."; exit 1
     fi
 done
-if [ ! -f "$BRIDGE_DIR/slip13.c" ] || [ ! -f "$HOST_JNI/jni.h" ]; then
-    echo "GATE FAILURE: the bridge's slip13.c or identity_sign_bytes_kat's host_jni is gone; nothing to compare with."; exit 1
+if [ ! -f "$SCRIPT_DIR/slip13.c" ] || [ ! -f "$HOST_JNI/jni.h" ]; then
+    echo "GATE FAILURE: the frozen slip13.c (the 4.1.5 bridge's, beside this script) or identity_sign_bytes_kat's host_jni is gone; nothing to compare with."; exit 1
 fi
 
 FAIL=0
@@ -429,7 +430,7 @@ SAN=(-g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-f
 if ! core_objs "$BUILD_DIR/core_san" "${SAN[@]}"; then echo "GATE FAILURE: the core did not compile under the sanitizers."; exit 1; fi
 build_arm() {   # <out> <unfixed bits>
     "$CC" -w -std=c99 -include stdint.h "${SAN[@]}" -DDIGIID_UNFIXED="$2" -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" -I "$BRIDGE_DIR" \
-        "$SCRIPT_DIR/digiid_core_kat_main.c" "$BUILD_DIR/tu2.c" "$BRIDGE_DIR/slip13.c" "$BUILD_DIR"/core_san/*.o -lm -lpthread -o "$1"; }
+        "$SCRIPT_DIR/digiid_core_kat_main.c" "$BUILD_DIR/tu2.c" "$SCRIPT_DIR/slip13.c" "$BUILD_DIR"/core_san/*.o -lm -lpthread -o "$1"; }
 
 for arm in "${ARMS[@]}"; do
     build_arm "$BUILD_DIR/red_${arm%%:*}" "${arm%%:*}" || { echo "GATE FAILURE: comparison arm ${arm%%:*} did not compile (a build error is not evidence)."; exit 1; }
@@ -443,18 +444,18 @@ if [ "$known" != "$listed" ]; then
 fi
 
 # ---- SOURCE GATE: one DigiScope list -------------------------------------------------------
-# Remove this gate, and digiscope_hosts.py's kotlin reader, in the change that makes Android read the list from the
-# core (Coinomi step 2): IdentityKeyPolicy.kt's DIGISCOPE_HOSTS goes then, and the reader says so when it is gone.
-KOTLIN_POLICY="$REPO_ROOT/core/src/main/java/app/aroundtheblock/wallet/core/digiid/IdentityKeyPolicy.kt"
+# Since Coinomi step 2 (task A3) Android reads the list from the core: IdentityKeyPolicy.kt is gone, and with it this
+# gate's Kotlin half and digiscope_hosts.py's Kotlin reader. Android's own gate against a copy coming back is
+# OneDigiScopeListGateTest. What stays: the header's list is exactly the hosts digiid_core_kat_main.c holds it to.
 HOSTS_PY="$SCRIPT_DIR/digiscope_hosts.py"
 LIST_ARM="$BUILD_DIR/list_arm"
 mkdir -p "$LIST_ARM/hdr"
 printf '#include "BRDigiId.h"\n' > "$LIST_ARM/tu.c"
 "$BUILD_DIR/green" hosts > "$LIST_ARM/kat.txt"
-# one_list <IdentityKeyPolicy.kt> <the directory of the BRDigiId.h to read>: prints its verdict, and returns 0 when
-# that header's list, that file's DIGISCOPE_HOSTS and the hosts digiid_core_kat_main.c names are the same hosts.
+# one_list <the directory of the BRDigiId.h to read>: prints its verdict, and returns 0 when that header's list and
+# the hosts digiid_core_kat_main.c names are the same hosts.
 one_list() {
-    local kotlin="$1" hdrdir="$2" k c t
+    local hdrdir="$1" c t
     t="$(LC_ALL=C sort "$LIST_ARM/kat.txt" | tr '\n' ' ')"
     [ -n "$t" ] || { echo "digiid_core_kat_main.c names no host"; return 1; }
     if ! "$CC" -E -P -DDIGIID_UNFIXED=0 -I "$hdrdir" -I "$CORE_DIR" "$LIST_ARM/tu.c" > "$LIST_ARM/pre.c" 2> "$LIST_ARM/err.txt"; then
@@ -463,56 +464,25 @@ one_list() {
     if ! python3 -I "$HOSTS_PY" header "$LIST_ARM/pre.c" > "$LIST_ARM/c.txt" 2> "$LIST_ARM/err.txt"; then
         echo "BRDigiId.h: $(cat "$LIST_ARM/err.txt")"; return 1
     fi
-    [ -f "$kotlin" ] || { echo "IdentityKeyPolicy.kt is not at $kotlin"; return 1; }
-    if ! python3 -I "$HOSTS_PY" kotlin "$kotlin" > "$LIST_ARM/k.txt" 2> "$LIST_ARM/err.txt"; then
-        echo "IdentityKeyPolicy.kt: $(cat "$LIST_ARM/err.txt")"; return 1
-    fi
-    c="$(LC_ALL=C sort "$LIST_ARM/c.txt" | tr '\n' ' ')"; k="$(LC_ALL=C sort "$LIST_ARM/k.txt" | tr '\n' ' ')"
+    c="$(LC_ALL=C sort "$LIST_ARM/c.txt" | tr '\n' ' ')"
     if [ "$c" != "$t" ]; then echo "BRDigiId.h lists [ $c] where digiid_core_kat_main.c holds it to [ $t]"; return 1; fi
-    if [ "$k" != "$t" ]; then echo "IdentityKeyPolicy.kt's DIGISCOPE_HOSTS is [ $k] where BRDigiId.h lists [ $c]"; return 1; fi
-    echo "BRDigiId.h, IdentityKeyPolicy.kt and digiid_core_kat_main.c name the same hosts: $t"
+    echo "BRDigiId.h and digiid_core_kat_main.c name the same hosts: $t"
 }
-# expect_list <label> refused|same <what a refusal must name> <IdentityKeyPolicy.kt> <header directory>
-expect_list() {
-    local label="$1" want="$2" name="$3" out rc
-    out="$(one_list "$4" "$5")"; rc=$?
-    if [ "$want" = refused ]; then
-        if [ $rc -ne 0 ] && grep -qF -- "$name" <<<"$out"; then echo "  [list $label] refused, as it must be: ${out:0:160}"
-        else echo "  [list $label] GATE FAILURE: the gate did not refuse it, or not by name (rc=$rc): $out"; FAIL=1; fi
-    elif [ $rc -eq 0 ]; then echo "  [list $label] read as the same hosts, as it must be"
-    else echo "  [list $label] GATE FAILURE: $out"; FAIL=1; fi
-}
-echo "--- SOURCE GATE: one DigiScope list (BRDigiId.h, IdentityKeyPolicy.kt, digiid_core_kat_main.c) ---"
+echo "--- SOURCE GATE: one DigiScope list (BRDigiId.h, digiid_core_kat_main.c; Android reads the core's) ---"
 if ! command -v python3 >/dev/null 2>&1; then
-    echo "  GATE FAILURE: no python3 to read the lists with (digiscope_hosts.py)"; FAIL=1
-elif [ ! -f "$KOTLIN_POLICY" ]; then
-    echo "  GATE FAILURE: $KOTLIN_POLICY is gone. If Android reads the list from the core now, remove this gate with it."; FAIL=1
-elif ! out="$(one_list "$KOTLIN_POLICY" "$CORE_DIR")"; then
-    # The comparison arm below plants in copies of these two files, so it has nothing to say while they disagree.
+    echo "  GATE FAILURE: no python3 to read the list with (digiscope_hosts.py)"; FAIL=1
+elif ! out="$(one_list "$CORE_DIR")"; then
     echo "  [list] GATE FAILURE: $out"; FAIL=1
 else
     echo "  [list] $out"
-    # COMPARISON ARM, in temp copies: a third host planted in either file is refused by name; so are a host missing
-    # from the Kotlin list and a list this gate cannot read; comments and layout change nothing.
-    sed -E 's/(DIGISCOPE_HOSTS[^=]*=[[:space:]]*setOf\()/\1"planted.example", /' "$KOTLIN_POLICY" > "$LIST_ARM/third.kt"
-    sed -E 's/(DIGISCOPE_HOSTS[^=]*=[[:space:]]*setOf\([^)]*\))/\1 + "planted.example"/' "$KOTLIN_POLICY" > "$LIST_ARM/plus.kt"
-    { printf '// val DIGISCOPE_HOSTS: Set<String> = setOf("planted.example")\n/* "planted.example", /* "nested.example" */ */\n'
-      sed -E 's/(DIGISCOPE_HOSTS[^=]*=[[:space:]]*setOf\()/\1\/* "planted.example", *\/ /' "$KOTLIN_POLICY"; } > "$LIST_ARM/comments.kt"
-    { printf 'object IdentityKeyPolicy {\n    val DIGISCOPE_HOSTS : Set < String > =\n        setOf (\n'
-      while IFS= read -r h; do printf '            "%s"   // "planted.example",\n            ,\n' "$h"; done < "$LIST_ARM/kat.txt"
-      printf '        )\n}\n'; } > "$LIST_ARM/layout.kt"
-    printf 'object IdentityKeyPolicy {\n    val DIGISCOPE_HOSTS: Set<String> = setOf("%s")\n}\n' "$(head -1 "$LIST_ARM/kat.txt")" > "$LIST_ARM/one.kt"
+    # COMPARISON ARM, in a temp copy of the header: a third host planted in its list is refused by name.
     sed -E 's/(\{ "digiscope\.me", "api\.digiscope\.me")( \};)/\1, "planted.example"\2/' "$HEADER" > "$LIST_ARM/hdr/BRDigiId.h"
-    if [ "$(grep -c 'planted\.example' "$LIST_ARM/third.kt")" -ne 1 ] || [ "$(grep -c 'planted\.example' "$LIST_ARM/plus.kt")" -ne 1 ] ||
-       [ "$(grep -c 'planted\.example' "$LIST_ARM/comments.kt")" -ne 3 ] || [ "$(grep -c 'planted\.example' "$LIST_ARM/hdr/BRDigiId.h")" -ne 1 ]; then
-        echo "  [list] GATE FAILURE: a plant found no anchor in IdentityKeyPolicy.kt or BRDigiId.h -- the comparison arm is blind"; FAIL=1
+    if [ "$(grep -c 'planted\.example' "$LIST_ARM/hdr/BRDigiId.h")" -ne 1 ]; then
+        echo "  [list] GATE FAILURE: the plant found no anchor in BRDigiId.h -- the comparison arm is blind"; FAIL=1
+    elif out="$(one_list "$LIST_ARM/hdr")" || ! grep -qF planted.example <<<"$out"; then
+        echo "  [list a third host in BRDigiId.h] GATE FAILURE: the gate did not refuse it, or not by name: $out"; FAIL=1
     else
-        expect_list "a third host in IdentityKeyPolicy.kt" refused planted.example "$LIST_ARM/third.kt" "$CORE_DIR"
-        expect_list "a third host in BRDigiId.h" refused planted.example "$KOTLIN_POLICY" "$LIST_ARM/hdr"
-        expect_list "a host missing from IdentityKeyPolicy.kt" refused "IdentityKeyPolicy.kt's DIGISCOPE_HOSTS is" "$LIST_ARM/one.kt" "$CORE_DIR"
-        expect_list "a list that is not plain literals" refused "cannot read it" "$LIST_ARM/plus.kt" "$CORE_DIR"
-        expect_list "a third host only in comments" same "" "$LIST_ARM/comments.kt" "$CORE_DIR"
-        expect_list "the list written over several lines" same "" "$LIST_ARM/layout.kt" "$CORE_DIR"
+        echo "  [list a third host in BRDigiId.h] refused, as it must be: ${out:0:160}"
     fi
 fi
 
@@ -706,7 +676,7 @@ run_shipped "$BUILD_DIR/green" 64-bit
 # Once more without the sanitizers: ASan's stack layout can leave a buffer a function forgot to clear
 # zero by luck (the NO_ADDRESS checks dirty the stack first, and only an unsanitized build sees it).
 if "$CC" -w -std=c99 -include stdint.h -g -O0 -DDIGIID_UNFIXED=0 -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" -I "$BRIDGE_DIR" \
-       "$SCRIPT_DIR/digiid_core_kat_main.c" "$BUILD_DIR/tu2.c" "$BRIDGE_DIR/slip13.c" "$BUILD_DIR"/core_plain/*.o -lm -lpthread \
+       "$SCRIPT_DIR/digiid_core_kat_main.c" "$BUILD_DIR/tu2.c" "$SCRIPT_DIR/slip13.c" "$BUILD_DIR"/core_plain/*.o -lm -lpthread \
        -o "$BUILD_DIR/green_plain"; then
     run_shipped "$BUILD_DIR/green_plain" "64-bit unsanitized"
 else
@@ -722,12 +692,12 @@ build_bridge() {   # <out> <core objects dir> [extra flags]
     for src in "${BRIDGE_CORE[@]}"; do extra+=("$CORE_DIR/$src"); done
     "$CC" -w -include stdint.h "$@" -I "$HOST_JNI" -I "$BRIDGE_DIR" -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" \
         "$SCRIPT_DIR/digiid_core_bridge_main.c" "$BRIDGE_DIR/jni_wallet_sign.c" "$BRIDGE_DIR/jni_transaction_persist.c" \
-        "$BRIDGE_WALLET_C" "$BRIDGE_DIR/coin_reservation.c" "$BRIDGE_DIR/slip13.c" "${extra[@]}" "$objs"/*.o \
+        "$BRIDGE_WALLET_C" "$BRIDGE_DIR/coin_reservation.c" "${extra[@]}" "$objs"/*.o \
         -lm -lpthread -o "$out"
 }
 run_bridge() {   # <binary> <label>
     local out rc
-    echo "--- BRIDGE ($2): the bridge's signMessage, signIdentityMessage and identityAddress against the header ---"
+    echo "--- BRIDGE ($2): the bridge's digiIdSign and digiIdAddress against the header (the upgrade row's golden stream, then every property value) ---"
     out="$(timeout 300 "$1" sweep 2>&1)"; rc=$?
     printf '%s\n' "$out" > "$BUILD_DIR/sweep_$2.txt"   # its SWEEP lines are the GOLDEN leg's
     if [ $rc -eq 0 ] && ! grep -Eq "$SAN_RE" <<<"$out" && grep -q "^RESULT bridge pass$" <<<"$out"; then
@@ -820,11 +790,12 @@ if build_bridge "$BUILD_DIR/bridge" "$BUILD_DIR/core_san" "${SAN[@]}"; then
             expect_golden "one answer changed in the file" "SIGN site request" "$BUILD_DIR/golden_64-bit.txt" "$GOLDEN_ARM/changed.txt"
             expect_golden "one line missing from the file" "SWEEP long messages: 16 answers, sha256" "$BUILD_DIR/golden_64-bit.txt" "$GOLDEN_ARM/missing.txt"
         fi
-        # And a bridge that moved: the per-site path begins m/14' in a temp copy of jni_wallet.c. Every per-site
-        # line and every SWEEP line (per-site answers are in each) must be refused; the shared identity's must hold.
-        sed 's/13 | BIP32_HARD,/14 | BIP32_HARD,/' "$BRIDGE_DIR/jni_wallet.c" > "$GOLDEN_ARM/jni_wallet.c"
-        if [ "$(grep -c '13 | BIP32_HARD,' "$BRIDGE_DIR/jni_wallet.c")" -ne 1 ] || [ "$(grep -c '14 | BIP32_HARD,' "$GOLDEN_ARM/jni_wallet.c")" -ne 1 ]; then
-            echo "  [golden] GATE FAILURE: the plant found no anchor in jni_wallet.c (seed_derive_identity_key's 13') -- the comparison arm is blind"; FAIL=1
+        # And a bridge that moved: in a temp copy of jni_wallet.c the per-site accessors derive under the other root
+        # (DIGIBYTE <-> STANDARD). Every per-site line and every SWEEP line (per-site answers are in each) must be
+        # refused; the shared identity's must hold.
+        sed 's/g_seed, sizeof(g_seed), root,/g_seed, sizeof(g_seed), (BRDigiIdRoot)(3 - root),/' "$BRIDGE_DIR/jni_wallet.c" > "$GOLDEN_ARM/jni_wallet.c"
+        if [ "$(grep -c 'g_seed, sizeof(g_seed), root,' "$BRIDGE_DIR/jni_wallet.c")" -ne 2 ] || [ "$(grep -c '(BRDigiIdRoot)(3 - root),' "$GOLDEN_ARM/jni_wallet.c")" -ne 2 ]; then
+            echo "  [golden] GATE FAILURE: the plant found no anchor in jni_wallet.c (seed_digiid_sign_site / seed_digiid_site_address's root) -- the comparison arm is blind"; FAIL=1
         elif ! BRIDGE_WALLET_C="$GOLDEN_ARM/jni_wallet.c" build_bridge "$GOLDEN_ARM/bridge" "$BUILD_DIR/core_san" "${SAN[@]}"; then
             echo "GATE FAILURE: the moved bridge did not compile (a build error is not evidence)."; FAIL=1
         else
@@ -832,7 +803,7 @@ if build_bridge "$BUILD_DIR/bridge" "$BUILD_DIR/core_san" "${SAN[@]}"; then
             if ! out="$(bridge_lines "$GOLDEN_ARM/bridge" "$GOLDEN_ARM/sweep.txt" "$GOLDEN_ARM/lines.txt")"; then
                 echo "  [golden a bridge that moved] GATE FAILURE: $out"; FAIL=1
             else
-                expect_golden "a bridge whose per-site path begins m/14'" \
+                expect_golden "a bridge whose per-site identities derive under the other root" \
                     "$(sed 's/ [^ ]*$//' "$MODEL_DIR/golden.txt" | grep -vE "$SHARED_NAME_RE")" "$GOLDEN_ARM/lines.txt"
             fi
         fi
@@ -949,7 +920,7 @@ if "$CC" "${M32[@]}" "$BUILD_DIR/probe32.c" -o "$BUILD_DIR/probe32" >/dev/null 2
     bits_note="shipped arm, bridge comparison and natives pass"
     if core_objs "$BUILD_DIR/core_32" "${M32[@]}" &&
        "$CC" -w -std=c99 -include stdint.h "${M32[@]}" -DDIGIID_UNFIXED=0 -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" -I "$BRIDGE_DIR" \
-           "$SCRIPT_DIR/digiid_core_kat_main.c" "$BUILD_DIR/tu2.c" "$BRIDGE_DIR/slip13.c" "$BUILD_DIR"/core_32/*.o -lm -lpthread -o "$BUILD_DIR/green32" &&
+           "$SCRIPT_DIR/digiid_core_kat_main.c" "$BUILD_DIR/tu2.c" "$SCRIPT_DIR/slip13.c" "$BUILD_DIR"/core_32/*.o -lm -lpthread -o "$BUILD_DIR/green32" &&
        build_bridge "$BUILD_DIR/bridge32" "$BUILD_DIR/core_32" "${M32[@]}"; then
         # The note is the 32-bit legs' own result: FAIL may already be 1 from an earlier leg, so they are
         # counted from 0 and the earlier result is put back after.
@@ -996,6 +967,6 @@ if ! grep -q "detect_leaks is not supported" <<<"$leak_probe"; then
 fi
 echo "leak check: $leak_note"
 
-[ $FAIL -eq 0 ] && echo "PASS: digiid_core_kat (${#CASES[@]} cases: ${#ARMS[@]} comparison arms each failing exactly its cases, shipped arm clean under ASan + UBSan and unsanitized; the bridge's own answers matched; 32-bit $bits_note; leak check $leak_note; one DigiScope list in BRDigiId.h and IdentityKeyPolicy.kt; the independent model: $model_note; bridge_golden.txt: $golden_note; the choice-driven natives: $natives_note; portability)"
+[ $FAIL -eq 0 ] && echo "PASS: digiid_core_kat (${#CASES[@]} cases: ${#ARMS[@]} comparison arms each failing exactly its cases, shipped arm clean under ASan + UBSan and unsanitized; the bridge's own answers matched; 32-bit $bits_note; leak check $leak_note; one DigiScope list (BRDigiId.h's, which Android reads); the independent model: $model_note; bridge_golden.txt: $golden_note; the choice-driven natives: $natives_note; portability)"
 [ $FAIL -ne 0 ] && echo "FAIL: digiid_core_kat"
 exit $FAIL

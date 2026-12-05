@@ -557,6 +557,7 @@
     <string name="sec_pins_mismatch">PIN tidak cocok</string>
     <string name="sec_biometric_required">Autentikasi biometrik diperlukan</string>
     <string name="did_logged_in">Anda kini masuk ke %1$s</string>
+    <string name="did_identity_unreadable">Pengaturan Digi-ID dompet ini tidak dapat dibaca, jadi tidak ada yang ditandatangani. Dana Anda tidak terpengaruh.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Dompet Hierarchical Deterministic yang dibuat dari frasa seed. Dapat menghasilkan banyak alamat dari satu cadangan: seperti punya nomor rekening tak terbatas dari satu kunci utama.</string>
     <string name="ab_path_desc">Jalur derivasi yang dipakai untuk membuat alamat Anda. 84 = standar BIP84, 20 = tipe koin DigiByte (SLIP44), 0 = akun pertama. Ini memastikan dompet apa pun yang kompatibel dengan BIP84 bisa memulihkan alamat Anda dari frasa seed yang sama. Kompatibel dengan alat BIP39 Ian Coleman.</string>

@@ -1,9 +1,11 @@
 /*
  * jni_wallet_sign.c
  *
- * JNI bridge for Bitcoin-style message signing (Digi-ID).
- * Derives the first external BIP32 key and signs messages using
- * compact recoverable signatures (BRKeyCompactSign).
+ * JNI bridge for Bitcoin-style message signing (Digi-ID): the four choice-driven natives
+ * (digiIdSign, digiIdAddress, digiIdIdentityKind, isDigiScopeHost), the only message signers since
+ * COINOMI-DIGIID-APP task A3 removed signMessage, signIdentityMessage and identityAddress.
+ * The core chooses the identity (BRDigiIdChooseIdentity); the shared identity signs with
+ * compact recoverable signatures here (sign_with_key), a per-site identity through BRDigiId.h.
  *
  * Returns "address|base64signature" so the caller gets the exact
  * address that corresponds to the signing key.
@@ -116,10 +118,9 @@ static void release_message(JNIEnv *env, jstring message, const char *chars)
  *
  * Signs msgChars with an ALREADY-DERIVED key using the Bitcoin-style
  * "\x19DigiByte Signed Message:\n" scheme and returns "address|base64sig".
- * Cleans the key before returning in every path. Both signMessage (legacy
- * m/0\'/0/0 identity) and signIdentityMessage (per-site SLIP-0013 identity,
- * docs/specs/digiid-key-isolation.md) funnel through here so the two cannot
- * drift in message formatting.
+ * Cleans the key before returning in every path. digiIdSign's shared identity
+ * (m/0'/0/0) signs through here, exactly as signMessage(…, 0) did until A3
+ * (question 11: it stays on this path; bridge_golden.txt holds it byte for byte).
  */
 static jstring sign_with_key(JNIEnv *env, BRKey *key, const char *msgChars,
                              size_t msgLen, jint addressFormat, const char *tag) {
@@ -180,144 +181,6 @@ static jstring sign_with_key(JNIEnv *env, BRKey *key, const char *msgChars,
     return (*env)->NewStringUTF(env, result);
 }
 
-/* ---- signMessage JNI (legacy shared identity, m/0'/0/0) ---- */
-
-jstring JNICALL
-NativeBridge_signMessage(JNIEnv *env, jobject thiz,
-                                                       jstring message, jint addressFormat) {
-    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
-    (void)thiz;
-
-    if (!g_wallet) {
-        LOGW("signMessage: wallet not initialized");
-        return NULL;
-    }
-    if (!seed_is_valid()) {
-        LOGW("signMessage: session locked — no seed available");
-        return NULL;
-    }
-    if (!message) {
-        LOGW("signMessage: message is null");
-        return NULL;
-    }
-
-    size_t msgLen = 0;
-    const char *msgChars = read_message(env, message, &msgLen);
-    if (!msgChars) return NULL;
-
-    /* Derive BIP32 key: external chain (0), index 0 — first receive address.
-     * This gives a deterministic address for Digi-ID across sessions. */
-    BRKey key;
-    memset(&key, 0, sizeof(key));
-    if (!seed_derive_key(&key, 0, 0)) {
-        LOGW("signMessage: failed to derive key — session locked");
-        release_message(env, message, msgChars);
-        return NULL;
-    }
-
-    jstring out = sign_with_key(env, &key, msgChars, msgLen, addressFormat, "signMessage");
-    release_message(env, message, msgChars);
-    return out;
-}
-
-/* ---- signIdentityMessage JNI (per-site SLIP-0013 identity, m/13'/A'/B'/C'/D') ----
- *
- * siteUri must be the site's canonical callback URL (scheme://host/path, no
- * query) so the per-login nonce never perturbs the identity. Address format is
- * fixed to legacy P2PKH — the format the Digi-ID ecosystem verifies against.
- */
-jstring JNICALL
-NativeBridge_signIdentityMessage(JNIEnv *env, jobject thiz,
-                                                              jstring message, jstring siteUri,
-                                                              jint index) {
-    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
-    (void)thiz;
-
-    if (!g_wallet) {
-        LOGW("signIdentityMessage: wallet not initialized");
-        return NULL;
-    }
-    if (!seed_is_valid()) {
-        LOGW("signIdentityMessage: session locked — no seed available");
-        return NULL;
-    }
-    if (!message || !siteUri || index < 0) {
-        LOGW("signIdentityMessage: bad arguments");
-        return NULL;
-    }
-
-    const char *uriChars = (*env)->GetStringUTFChars(env, siteUri, NULL);
-    if (!uriChars) return NULL;
-
-    BRKey key;
-    memset(&key, 0, sizeof(key));
-    int derived = seed_derive_identity_key(&key, uriChars, (uint32_t)index);
-    (*env)->ReleaseStringUTFChars(env, siteUri, uriChars);
-    if (!derived) {
-        LOGW("signIdentityMessage: identity derivation failed");
-        return NULL;
-    }
-
-    size_t msgLen = 0;
-    const char *msgChars = read_message(env, message, &msgLen);
-    if (!msgChars) {
-        BRKeyClean(&key);
-        return NULL;
-    }
-
-    jstring out = sign_with_key(env, &key, msgChars, msgLen, /*addressFormat=*/0,
-                                "signIdentityMessage");
-    release_message(env, message, msgChars);
-    return out;
-}
-
-/* ---- identityAddress JNI (4.1.2 row 16) ----
- *
- * The P2PKH address a Digi-ID login would sign with, without signing anything: the per-site
- * SLIP-0013 identity for siteUri, or the shared m/0'/0/0 identity when siteUri is null.
- * Same derivation and address format as signIdentityMessage / signMessage(…, 0).
- *
- * No Kotlin code has called it since Android adopted Q4 A (2026-11-17). Its only caller was the
- * identity card on the Digi-ID confirm screen, where a restored wallet picked between the two
- * identities, and that card is gone. It stays, with its digiid_core_kat cases, until the core
- * lane decides (docs/handoffs/2026-11-17-android-q4a.md).
- */
-jstring JNICALL
-NativeBridge_identityAddress(JNIEnv *env, jobject thiz, jstring siteUri, jint index) {
-    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
-    (void)thiz;
-
-    if (!g_wallet || !seed_is_valid() || index < 0) {
-        LOGW("identityAddress: wallet not ready or bad arguments");
-        return NULL;
-    }
-
-    BRKey key;
-    memset(&key, 0, sizeof(key));
-    int derived;
-    if (siteUri) {
-        const char *uriChars = (*env)->GetStringUTFChars(env, siteUri, NULL);
-        if (!uriChars) return NULL;
-        derived = seed_derive_identity_key(&key, uriChars, (uint32_t)index);
-        (*env)->ReleaseStringUTFChars(env, siteUri, uriChars);
-    } else {
-        derived = index == 0 && seed_derive_key(&key, 0, 0);
-    }
-    if (!derived) {
-        BRKeyClean(&key);
-        LOGW("identityAddress: derivation failed");
-        return NULL;
-    }
-
-    key.compressed = 1;
-    char addr[75];
-    memset(addr, 0, sizeof(addr));
-    BRKeyAddress(&key, addr, sizeof(addr));
-    BRKeyClean(&key);
-    if (addr[0] == '\0') return NULL;
-    return (*env)->NewStringUTF(env, addr);
-}
-
 /* ---- The choice-driven Digi-ID natives (Coinomi design step 2, task A2) ----
  *
  * One call per question, and the C side makes the choice: each takes the request's PARSED host, its
@@ -329,15 +192,15 @@ NativeBridge_identityAddress(JNIEnv *env, jobject thiz, jstring siteUri, jint in
  *   SHARED  today's shared path, unchanged (question 11): seed_derive_key(0, 0), sign_with_key, P2PKH;
  *   SITE    the per-site identity of choice.uri under choice.root, through BRDigiId.h
  *           (seed_digiid_sign_site / seed_digiid_site_address), account index 0, P2PKH.
- * For SHARED + DIGIBYTE (every wallet before step 3) the answers are byte for byte today's signMessage(…, 0)
- * on a DigiScope host and signIdentityMessage(…, callback, 0) / identityAddress(callback, 0) elsewhere
- * (digiid_core_kat, NATIVES leg). The host and callback are read with GetStringUTFChars, as
- * signIdentityMessage reads its URI, so the URI bytes hashed are unchanged; the message with message_utf8.
+ * For SHARED + DIGIBYTE (every wallet before step 3) the answers are byte for byte what the natives of 4.1.5
+ * answered (signMessage(…, 0) on a DigiScope host; signIdentityMessage(…, callback, 0) and identityAddress elsewhere):
+ * digiid_core_kat's GOLDEN leg (bridge_golden.txt) and NATIVES leg. The host and callback are read with
+ * GetStringUTFChars, as the per-site URI always was, so the URI bytes hashed are unchanged; the message with
+ * message_utf8.
  * Refused (null, or kind 0): no wallet; a locked session (sign and address only); a property but 1 or 2; a
  * null or empty host; a host off the list with no callback; a callback that does not name `host`
  * (digiid_callback_names_host), so a DigiScope host cannot be paired with another site's callback. digiIdIdentityKind and isDigiScopeHost need no
- * seed and no wallet, and answer while locked.
- * The three natives above stay until task A3 moves every caller here and removes them. */
+ * seed and no wallet, and answer while locked. One Kotlin file calls them: core/digiid/DigiIdSigner.kt. */
 
 typedef struct {
     const char *host;          /* GetStringUTFChars, or NULL */
@@ -510,7 +373,7 @@ NativeBridge_digiIdAddress(JNIEnv *env, jobject thiz, jstring host, jstring call
     memset(addr, 0, sizeof(addr));
     int ok = 0;
     if (a.choice.kind == BR_DIGIID_IDENTITY_SHARED) {
-        /* today's shared path, as identityAddress(null, 0) */
+        /* the shared path, as identityAddress(null, 0) answered until A3 */
         BRKey key;
         memset(&key, 0, sizeof(key));
         if (seed_derive_key(&key, 0, 0)) {

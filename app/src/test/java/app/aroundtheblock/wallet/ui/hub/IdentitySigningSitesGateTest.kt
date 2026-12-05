@@ -11,8 +11,13 @@ import org.junit.Test
  * can be made is a place the spend gate has to stand before (SpendGateWiringTest), so a new place
  * must be noticed rather than compile quietly.
  *
- *  - The native signing calls are made in exactly three files: an approved Digi-ID login
- *    (DigiIdManager), Hub quick login (DigiScopeClient), and Hub posts (HubIdentity).
+ *  - The Digi-ID natives (digiIdSign, digiIdAddress, digiIdIdentityKind, isDigiScopeHost) are called
+ *    in exactly one file, DigiIdSigner.kt (COINOMI-DIGIID-APP A3). Every signature goes through it:
+ *    an approved login (DigiIdManager; the Market's sign-in is one), Hub quick login and Hub posts
+ *    (DigiScopeIdentity). The core chooses which key signs; no Kotlin file picks a key.
+ *  - The natives of 4.1.5 that signed with a key Kotlin picked (signMessage, signIdentityMessage,
+ *    identityAddress) are named in no shipped Kotlin code: they were removed in A3, and a caller
+ *    written against them would not be one this census sees.
  *  - Hub posts are signed in exactly one posting action, which a gated screen calls only under the
  *    gate's answer: ChatViewModel.sendMessage. (The forum, and its two posting actions, were
  *    removed from the app; a new posting action must be added here deliberately.)
@@ -32,17 +37,31 @@ class IdentitySigningSitesGateTest {
             .also { assertTrue("only ${it.size} Kotlin files found — the gate is blind, not clean", it.size > 200) }
     }
 
-    @Test fun `the identity key signs in exactly three files`() {
-        val signing = Regex("""(?<!\w)NativeBridge\s*\.\s*sign(Message|IdentityMessage)\s*\(""")
-        val found = sources.filterValues { signing.containsMatchIn(it.code) }.keys.map { it.substringAfterLast('/') }.toSet()
-        assertEquals(setOf("DigiIdManager.kt", "DigiScopeClient.kt", "HubIdentity.kt"), found)
+    private val natives = Regex("""(?<!\w)NativeBridge\s*\.\s*(digiIdSign|digiIdAddress|digiIdIdentityKind|isDigiScopeHost)\s*\(""")
+
+    @Test fun `the Digi-ID natives are called in exactly one file`() {
+        val found = sources.filterValues { natives.containsMatchIn(it.code) }.keys.map { it.substringAfterLast('/') }.toSet()
+        assertEquals(setOf("DigiIdSigner.kt"), found)
+        val signer = sources.entries.single { it.key.endsWith("/core/digiid/DigiIdSigner.kt") }.value
+        assertEquals(
+            "each of the four natives is called once, in the one implementation",
+            listOf("digiIdAddress", "digiIdIdentityKind", "digiIdSign", "isDigiScopeHost"),
+            natives.findAll(signer.code).map { it.groupValues[1] }.toList().sorted(),
+        )
+    }
+
+    @Test fun `the natives Kotlin picked a key for are named in no shipped code`() {
+        val old = Regex("""(?<!\w)(signMessage|signIdentityMessage|identityAddress)(?!\w)""")
+        assertTrue("the census is blind", old.containsMatchIn(KotlinSourceGate.of("val a = NativeBridge.signMessage(t, 0)").code))
+        val found = sources.flatMap { (path, file) -> old.findAll(file.code).map { "$path: ${it.value}" }.toList() }
+        assertEquals(emptyList<String>(), found)
     }
 
     @Test fun `Hub posts are signed only in the chat posting action`() {
         val declared = Regex("""(?<!\w)fun\s+(\w+)\s*\(""")
         val sites = mutableListOf<String>()
         for ((path, file) in sources) {
-            for (call in file.calls("hubIdentity.sign")) {
+            for (call in file.calls("digiScopeIdentity.sign")) {
                 val function = declared.findAll(file.code.substring(0, call.range.first)).lastOrNull()?.groupValues?.get(1)
                 sites += "${path.substringAfterLast('/')}:$function"
             }
@@ -51,5 +70,12 @@ class IdentitySigningSitesGateTest {
             listOf("ChatViewModel.kt:sendMessage"),
             sites.sorted(),
         )
+    }
+
+    /** Quick login signs through the DigiScope identity, handed to its client in one place (AppModule). */
+    @Test fun `quick login's signer is the DigiScope identity`() {
+        val wiring = sources.filterValues { Regex("""signAsDigiScope\s*=\s*\w+\s*::\s*sign""").containsMatchIn(it.code) }
+            .keys.map { it.substringAfterLast('/') }
+        assertEquals(listOf("AppModule.kt"), wiring)
     }
 }

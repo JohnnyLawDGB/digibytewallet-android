@@ -39,7 +39,9 @@ class DigiIdManagerCallbackTest {
 
     @After fun restoreLog() = unmockkStatic(Log::class)
 
-    private fun manager() = DigiIdManager(base, mockk(relaxed = true), mockk(relaxed = true))
+    private fun manager() = DigiIdManager(
+        base, mockk(relaxed = true), mockk(relaxed = true), DigiIdSigner(FakeDigiIdNatives.UPGRADE_ROW, FakeDigiIdNatives()),
+    )
 
     private fun clientOf(manager: DigiIdManager): OkHttpClient =
         manager.javaClass.getDeclaredField("httpClient").apply { isAccessible = true }.get(manager) as OkHttpClient

@@ -560,6 +560,7 @@
     <string name="sec_pins_mismatch">PIN मेल नहीं खाते</string>
     <string name="sec_biometric_required">बायोमेट्रिक प्रमाणीकरण आवश्यक</string>
     <string name="did_logged_in">आप अब %1$s में लॉग इन हैं</string>
+    <string name="did_identity_unreadable">इस वॉलेट की Digi-ID सेटिंग पढ़ी नहीं जा सकती, इसलिए कुछ भी हस्ताक्षरित नहीं किया गया। आपके फ़ंड प्रभावित नहीं हैं।</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">सीड वाक्यांश से बनाया गया हायरार्किकल डिटर्मिनिस्टिक वॉलेट। एक ही बैकअप से कई पते बना सकता है: जैसे एक मास्टर कुंजी से असीमित खाता संख्याएँ।</string>
     <string name="ab_path_desc">आपके पते बनाने के लिए उपयोग किया गया डेरिवेशन पाथ। 84 = BIP84 मानक, 20 = DigiByte कॉइन प्रकार (SLIP44), 0 = पहला खाता। इससे कोई भी BIP84-संगत वॉलेट उसी सीड वाक्यांश से आपके पते पुनर्स्थापित कर सकता है। Ian Coleman के BIP39 टूल के साथ संगत।</string>

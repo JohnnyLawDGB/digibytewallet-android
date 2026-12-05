@@ -563,6 +563,7 @@
     <string name="sec_pins_mismatch">Os PINs não coincidem</string>
     <string name="sec_biometric_required">Autenticação biométrica necessária</string>
     <string name="did_logged_in">Você entrou em %1$s</string>
+    <string name="did_identity_unreadable">Não é possível ler a configuração de Digi-ID desta carteira, então nada foi assinado. Seus fundos não são afetados.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Carteira Hierárquica Determinística criada a partir de uma frase semente. Pode gerar muitos endereços a partir de um único backup: como ter números de conta ilimitados a partir de uma chave mestra.</string>
     <string name="ab_path_desc">O caminho de derivação usado para gerar seus endereços. 84 = padrão BIP84, 20 = tipo de moeda DigiByte (SLIP44), 0 = primeira conta. Isso garante que qualquer carteira compatível com BIP84 possa restaurar seus endereços a partir da mesma frase semente. Compatível com a ferramenta BIP39 do Ian Coleman.</string>

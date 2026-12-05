@@ -70,7 +70,7 @@ ARMS=(
     sign_transaction:jni_transaction.c:NativeBridge_signTransaction
     sign_prepared:jni_transaction.c:NativeBridge_signPreparedTransaction
 )
-UNITS=(jni_derive.c jni_wallet.c jni_transaction.c coin_reservation.c slip13.c jni_transaction_persist.c)
+UNITS=(jni_derive.c jni_wallet.c jni_transaction.c coin_reservation.c jni_transaction_persist.c)
 
 [ -d "$BRIDGE_DIR" ] || gate_fail "$BRIDGE_DIR not found"
 for u in "${UNITS[@]}" asset_tx_checks.h; do [ -f "$BRIDGE_DIR/$u" ] || gate_fail "$BRIDGE_DIR has no $u"; done

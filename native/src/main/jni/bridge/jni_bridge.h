@@ -153,9 +153,6 @@ static inline void _walletReadUnlock(int *guard) { (void)guard; pthread_rwlock_u
 int seed_is_valid(void);
 int seed_sign_transaction(BRWallet *wallet, BRTransaction *tx, int forkId);
 int seed_derive_key(BRKey *outKey, uint32_t chain, uint32_t index);
-/* Digi-ID per-site identity key: SLIP-0013 path m/13'/A'/B'/C'/D' derived from
- * SHA256(LE32(index) || uri). Same encapsulation contract as seed_derive_key. */
-int seed_derive_identity_key(BRKey *outKey, const char *uri, uint32_t index);
 /* Digi-ID per-site identity through the core's BRDigiId.h (Coinomi design step 2, task A2): the
  * identity of uri[0, uriLen) at account index 0 under `root`, from g_seed. Both write a
  * NUL-terminated answer into out[0, outCap) and return 1, or return 0 with out[0] NUL: locked, an

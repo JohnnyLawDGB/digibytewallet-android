@@ -557,6 +557,7 @@
     <string name="sec_pins_mismatch">Mã PIN không khớp</string>
     <string name="sec_biometric_required">Cần xác thực sinh trắc học</string>
     <string name="did_logged_in">Bạn đã đăng nhập vào %1$s</string>
+    <string name="did_identity_unreadable">Không đọc được cài đặt Digi-ID của ví này nên không có gì được ký. Tiền của bạn không bị ảnh hưởng.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Ví Hierarchical Deterministic được tạo từ cụm từ gốc. Có thể tạo nhiều địa chỉ từ một bản sao lưu: như có vô số số tài khoản từ một khóa chính.</string>
     <string name="ab_path_desc">Đường dẫn dẫn xuất dùng để tạo địa chỉ của bạn. 84 = chuẩn BIP84, 20 = loại tiền DigiByte (SLIP44), 0 = tài khoản đầu tiên. Điều này đảm bảo mọi ví tương thích BIP84 đều khôi phục được địa chỉ của bạn từ cùng cụm từ gốc. Tương thích với công cụ BIP39 của Ian Coleman.</string>

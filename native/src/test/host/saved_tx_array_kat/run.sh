@@ -9,7 +9,7 @@
 #   rule 2  creating a wallet and recovering one from a phrase first drop any pending load, so a wallet is
 #           never built from records loaded for another one.
 #
-# The _main.c compiles the bridge's OWN jni_transaction_persist.c and jni_wallet.c (with slip13.c), over the
+# The _main.c compiles the bridge's OWN jni_transaction_persist.c and jni_wallet.c, over the
 # stand-ins in host_jni/ for <jni.h> and <android/log.h>, boots the bridge through the real JNI_OnLoad, and
 # calls the real entry points the app calls. The Kotlin side is held below to the same rule: the load and
 # restoreWalletFromBytes are called from WalletManager.restoreFromDisk alone, the load first.
@@ -152,7 +152,6 @@ build() {
         "$BRIDGE_DIR/jni_transaction_persist.c" \
         "$BRIDGE_DIR/jni_wallet.c" \
         "$BRIDGE_DIR/coin_reservation.c" \
-        "$BRIDGE_DIR/slip13.c" \
         "$CORE_DIR/BRWallet.c" \
         "$CORE_DIR/BRTransaction.c" \
         "$CORE_DIR/BRMerkleBlock.c" \

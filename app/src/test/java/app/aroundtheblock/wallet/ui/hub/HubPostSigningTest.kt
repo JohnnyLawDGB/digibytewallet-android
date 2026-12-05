@@ -35,7 +35,7 @@ class HubPostSigningTest {
     private val header = "DigiScope Hub signed post v1"
     private val signature = "Didentity|c2lnbmF0dXJl"
     private val signed = mutableListOf<String>()
-    private val identity = mockk<HubIdentity>()
+    private val identity = mockk<app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity>()
     private val client = mockk<DigiScopeClient>(relaxed = true)
     private val socket = mockk<HubWebSocket>(relaxed = true)
     private val opened = mutableListOf<androidx.lifecycle.ViewModel>()
@@ -60,6 +60,23 @@ class HubPostSigningTest {
         val dao = mockk<CachedMessageDao>(relaxed = true)
         every { dao.getMessagesForChannel(any()) } returns flowOf(emptyList())
         return ChatViewModel(client, socket, dao, identity).also { opened += it }
+    }
+
+    /**
+     * Question 16 (COINOMI-DIGIID-APP A3): the chat marks as its own the messages of the address its posts are
+     * signed with, the DigiScope identity's. Before A3 it took a receive address (getReceiveAddress), which the
+     * Hub knows nothing of. Aligned, not "fixed": the miss was found by reading and is not reproduced on a device.
+     */
+    @Test fun `the chat's own address is the identity its posts are signed with`() {
+        val vm = chat()
+        assertEquals("Didentity", vm.myAddress)
+        vm.sendMessage("gm")
+        assertEquals(vm.myAddress, signature.substringBefore('|'))
+    }
+
+    @Test fun `the chat's own address is empty while the identity cannot be derived`() {
+        every { identity.address() } returns null
+        assertEquals("", chat().myAddress)
     }
 
     @Test fun `a chat message with spaces around it is signed exactly as it is sent`() {
