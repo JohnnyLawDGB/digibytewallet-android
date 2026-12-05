@@ -11,7 +11,9 @@
 #   RED 2    BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED=1, a fee coin's parent read by its data output alone: it must fail
 #            exactly two_sends_in_a_row (the second send has no fee coin) and fee_parent_vectors.
 #   RED 3    BR_ASSET_SEND_FEE_PARENT_ANY_OP_UNFIXED=1, any classified carrier (an issuance too) may vouch for a fee
-#            coin: it must fail exactly issuance_parent_never_pays_fee and fee_parent_vectors.
+#            coin: it must fail exactly fee_parent_vectors. (issuance_parent_never_pays_fee no longer fails here:
+#            its parent is an issuance with rules, whose every output BRAssetTargetsOutput itself holds since
+#            INT-2026-12-04-A, so the fact stays YES with this arm on; asset_rules_issuance_held_kat covers that.)
 #   VECTORS  fee_parent_vectors.txt: the parent fact's answers, which the Kotlin (FeeCoinParentVectorsTest) answers too.
 #   RED      BR_ASSET_SEND_DGB_CHANGE_UNFIXED=1, the layout before 2026-12-04 (the DGB change to the source): it must
 #            fail exactly the cases with a DGB change and pass no_dgb_change, with no sanitizer report.
@@ -129,7 +131,7 @@ red() {   # $1 seam, $2 description, $3 the cases it must fail (space-separated)
 red BR_ASSET_SEND_DGB_CHANGE_UNFIXED "DGB change to the source" \
     "$(grep -vxE 'no_dgb_change|issuance_parent_never_pays_fee|fee_parent_vectors' <<<"$KNOWN" | tr '\n' ' ')"
 red BR_ASSET_SEND_OWN_CHANGE_FEE_UNFIXED "fee coin by data output alone" "two_sends_in_a_row fee_parent_vectors"
-red BR_ASSET_SEND_FEE_PARENT_ANY_OP_UNFIXED "any carrier vouches for a fee coin" "issuance_parent_never_pays_fee fee_parent_vectors"
+red BR_ASSET_SEND_FEE_PARENT_ANY_OP_UNFIXED "any carrier vouches for a fee coin" "fee_parent_vectors"
 
 if [ "$FAIL" -eq 0 ]; then
     echo "PASS: asset_send_dgb_change_kat (green; each red arm red on exactly its cases; ASan+UBSan; leaks: $leak_note)"

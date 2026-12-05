@@ -79,9 +79,17 @@ object AssetCreditRules {
             }
         }
         is AssetTransferAllocator.Result.Indeterminate ->
-            if (vout != outputCount - 1 && !namedByAnyInstruction(header, vout)) OutputCredit.Holds(null)
+            if (vout != outputCount - 1 && !namedByAnyInstruction(header, vout) && !rulesIssuance(header)) OutputCredit.Holds(null)
             else OutputCredit.Unknown
     }
+
+    /**
+     * An ISSUANCE with rules (opcode 3 or 4). Its rules are not parsed, so its instructions say
+     * nothing about which outputs it credits: no output of it provably holds nothing, every one is
+     * [OutputCredit.Unknown] (held, counted for nothing, asked of the indexer) — INT-2026-12-04-A.
+     */
+    private fun rulesIssuance(header: DecodedAssetHeader): Boolean =
+        header.operation == app.aroundtheblock.wallet.core.model.AssetOperation.ISSUANCE && header.hasRules
 
     /** Does any instruction (fixed, range or percent; a burn marker included, conservatively)
      *  name [vout]? */
@@ -104,8 +112,13 @@ object AssetCreditRules {
      * counted ([AssetTxQuantity.consumptionUncountable]): no input holds that many units, so no
      * answer about the transaction's outputs is credited. Likewise for a sum that does not fit a
      * count.
+     *
+     * An ISSUANCE with rules is bounded by the amount it issued, on every output.
      */
     fun maxDeliverable(header: DecodedAssetHeader, vout: Int, outputCount: Int): Long? {
+        // An issuance with rules: its instructions are not read, so they bound nothing. No output
+        // can hold more of the new asset than was issued (zero when no amount was issued).
+        if (rulesIssuance(header)) return header.totalQuantity?.coerceAtLeast(0L) ?: 0L
         if (AssetTxQuantity.consumptionUncountable(header)) return 0L
         if (vout == outputCount - 1) return null
         val burnMarker = header.operation == app.aroundtheblock.wallet.core.model.AssetOperation.BURN
