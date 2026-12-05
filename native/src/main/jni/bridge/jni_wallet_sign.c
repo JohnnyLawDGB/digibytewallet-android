@@ -317,3 +317,214 @@ NativeBridge_identityAddress(JNIEnv *env, jobject thiz, jstring siteUri, jint in
     if (addr[0] == '\0') return NULL;
     return (*env)->NewStringUTF(env, addr);
 }
+
+/* ---- The choice-driven Digi-ID natives (Coinomi design step 2, task A2) ----
+ *
+ * One call per question, and the C side makes the choice: each takes the request's PARSED host, its
+ * callback URL (null for DigiScope with no request, as the Hub's own login), and the signing wallet's two
+ * properties, digiScopeIdentity (BR_DIGIID_SCOPE_*: 1 SHARED, 2 SITE) and siteKeyRoot (BR_DIGIID_ROOT_*: 1
+ * DIGIBYTE, 2 STANDARD). Each asks BRDigiIdChooseIdentity once (THE CHOICE, the one copy of the DigiScope
+ * list) and acts on its answer, so the app cannot sign with a key the choice did not name, and the address
+ * a screen shows (digiIdAddress) is derived exactly as the signature (digiIdSign) is:
+ *   SHARED  today's shared path, unchanged (question 11): seed_derive_key(0, 0), sign_with_key, P2PKH;
+ *   SITE    the per-site identity of choice.uri under choice.root, through BRDigiId.h
+ *           (seed_digiid_sign_site / seed_digiid_site_address), account index 0, P2PKH.
+ * For SHARED + DIGIBYTE (every wallet before step 3) the answers are byte for byte today's signMessage(…, 0)
+ * on a DigiScope host and signIdentityMessage(…, callback, 0) / identityAddress(callback, 0) elsewhere
+ * (digiid_core_kat, NATIVES leg). The host and callback are read with GetStringUTFChars, as
+ * signIdentityMessage reads its URI, so the URI bytes hashed are unchanged; the message with message_utf8.
+ * Refused (null, or kind 0): no wallet; a locked session (sign and address only); a property but 1 or 2; a
+ * null or empty host; a host off the list with no callback. digiIdIdentityKind and isDigiScopeHost need no
+ * seed and no wallet, and answer while locked.
+ * The three natives above stay until task A3 moves every caller here and removes them. */
+
+typedef struct {
+    const char *host;          /* GetStringUTFChars, or NULL */
+    const char *uri;           /* GetStringUTFChars, or NULL */
+    BRDigiIdChoice choice;     /* choice.uri may point into uri: release only after it is used */
+} DigiIdAsked;
+
+static void digiid_release(JNIEnv *env, jstring host, jstring callbackUri, DigiIdAsked *a) {
+    if (a->host) (*env)->ReleaseStringUTFChars(env, host, a->host);
+    if (a->uri) (*env)->ReleaseStringUTFChars(env, callbackUri, a->uri);
+    a->host = NULL;
+    a->uri = NULL;
+    memset(&a->choice, 0, sizeof(a->choice));
+}
+
+/* Reads the request and asks THE CHOICE once. 1 with a->choice the identity to sign with; 0 refused
+ * (a->choice all zero). The caller calls digiid_release either way. */
+static int digiid_choose(JNIEnv *env, jstring host, jstring callbackUri, jint digiScopeIdentity,
+                         jint siteKeyRoot, DigiIdAsked *a) {
+    memset(a, 0, sizeof(*a));
+    if (!host) return 0;
+    a->host = (*env)->GetStringUTFChars(env, host, NULL);
+    if (!a->host) return 0;
+    if (callbackUri) {
+        a->uri = (*env)->GetStringUTFChars(env, callbackUri, NULL);
+        if (!a->uri) return 0;
+    }
+    size_t hostLen = strlen(a->host), uriLen = a->uri ? strlen(a->uri) : 0;
+#if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_PROPERTIES_SWAPPED)
+    BRDigiIdStatus status = BRDigiIdChooseIdentity(&a->choice, a->host, hostLen, a->uri, uriLen,
+                                                   (BRDigiIdScopeIdentity)siteKeyRoot, (BRDigiIdRoot)digiScopeIdentity);
+#else
+    BRDigiIdStatus status = BRDigiIdChooseIdentity(&a->choice, a->host, hostLen, a->uri, uriLen,
+                                                   (BRDigiIdScopeIdentity)digiScopeIdentity, (BRDigiIdRoot)siteKeyRoot);
+#endif
+    if (status != BR_DIGIID_OK) {
+        memset(&a->choice, 0, sizeof(a->choice));
+        return 0;
+    }
+#if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_SITE_TAKES_SHARED)
+    if (a->choice.kind == BR_DIGIID_IDENTITY_SITE && BRDigiIdIsDigiScopeHost(a->host, hostLen)) {
+        a->choice.kind = BR_DIGIID_IDENTITY_SHARED;
+        a->choice.uri = NULL;
+        a->choice.uriLen = 0;
+        a->choice.root = BR_DIGIID_ROOT_NONE;
+    }
+#endif
+    return a->choice.kind == BR_DIGIID_IDENTITY_SHARED || a->choice.kind == BR_DIGIID_IDENTITY_SITE;
+}
+
+/* g_wallet present and, for the per-site path, the seed resident. Called under WALLET_READ_GUARD. */
+static int digiid_wallet_ready(const char *tag) {
+    if (!g_wallet) {
+        LOGW("%s: wallet not initialized", tag);
+        return 0;
+    }
+#if !(DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_LOCKED_DERIVES)
+    if (!seed_is_valid()) {
+        LOGW("%s: session locked — no seed available", tag);
+        return 0;
+    }
+#endif
+    return 1;
+}
+
+jstring JNICALL
+NativeBridge_digiIdSign(JNIEnv *env, jobject thiz, jstring message, jstring host, jstring callbackUri,
+                        jint digiScopeIdentity, jint siteKeyRoot) {
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    (void)thiz;
+
+    if (!digiid_wallet_ready("digiIdSign")) return NULL;
+    if (!message) {
+        LOGW("digiIdSign: message is null");
+        return NULL;
+    }
+
+    DigiIdAsked a;
+    if (!digiid_choose(env, host, callbackUri, digiScopeIdentity, siteKeyRoot, &a)) {
+        LOGW("digiIdSign: no identity chosen (bad host, callback or wallet property)");
+        digiid_release(env, host, callbackUri, &a);
+        return NULL;
+    }
+
+    size_t msgLen = 0;
+    const char *msgChars = read_message(env, message, &msgLen);
+    if (!msgChars) {
+        digiid_release(env, host, callbackUri, &a);
+        return NULL;
+    }
+
+    jstring out = NULL;
+    if (a.choice.kind == BR_DIGIID_IDENTITY_SHARED) {
+        BRKey key;
+        memset(&key, 0, sizeof(key));
+        if (seed_derive_key(&key, 0, 0)) {
+            out = sign_with_key(env, &key, msgChars, msgLen, /*addressFormat=*/0, "digiIdSign");   /* wipes key */
+        } else {
+            BRKeyClean(&key);
+            LOGW("digiIdSign: failed to derive key — session locked");
+        }
+    } else {
+#if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_SIGN_ROOT_DIGIBYTE)
+        BRDigiIdRoot root = BR_DIGIID_ROOT_DIGIBYTE;
+#else
+        BRDigiIdRoot root = a.choice.root;
+#endif
+        char answer[BR_DIGIID_ANSWER_CAPACITY];
+        if (seed_digiid_sign_site(answer, sizeof(answer), root, (const uint8_t *)msgChars, msgLen,
+                                  a.choice.uri, a.choice.uriLen)) {
+            out = (*env)->NewStringUTF(env, answer);
+        } else {
+            LOGW("digiIdSign: per-site signing refused");
+        }
+        secure_zero(answer, sizeof(answer));
+    }
+
+    release_message(env, message, msgChars);
+    digiid_release(env, host, callbackUri, &a);
+    return out;
+}
+
+jstring JNICALL
+NativeBridge_digiIdAddress(JNIEnv *env, jobject thiz, jstring host, jstring callbackUri,
+                           jint digiScopeIdentity, jint siteKeyRoot) {
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    (void)thiz;
+
+    if (!digiid_wallet_ready("digiIdAddress")) return NULL;
+
+    DigiIdAsked a;
+    if (!digiid_choose(env, host, callbackUri, digiScopeIdentity, siteKeyRoot, &a)) {
+        LOGW("digiIdAddress: no identity chosen (bad host, callback or wallet property)");
+        digiid_release(env, host, callbackUri, &a);
+        return NULL;
+    }
+
+    char addr[BR_DIGIID_ADDRESS_CAPACITY];
+    memset(addr, 0, sizeof(addr));
+    int ok = 0;
+    if (a.choice.kind == BR_DIGIID_IDENTITY_SHARED) {
+        /* today's shared path, as identityAddress(null, 0) */
+        BRKey key;
+        memset(&key, 0, sizeof(key));
+        if (seed_derive_key(&key, 0, 0)) {
+            key.compressed = 1;
+            BRKeyAddress(&key, addr, sizeof(addr));
+            ok = addr[0] != '\0';
+        }
+        BRKeyClean(&key);
+    } else {
+#if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_ADDRESS_ROOT_DIGIBYTE)
+        BRDigiIdRoot root = BR_DIGIID_ROOT_DIGIBYTE;
+#else
+        BRDigiIdRoot root = a.choice.root;
+#endif
+        ok = seed_digiid_site_address(addr, sizeof(addr), root, a.choice.uri, a.choice.uriLen);
+    }
+    digiid_release(env, host, callbackUri, &a);
+
+    if (!ok) {
+        LOGW("digiIdAddress: derivation failed");
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env, addr);
+}
+
+/* 0 refused, 1 shared, 2 per-site (BR_DIGIID_IDENTITY_*): which identity digiIdSign would sign with.
+ * Derives nothing, needs no seed and no wallet. */
+jint JNICALL
+NativeBridge_digiIdIdentityKind(JNIEnv *env, jobject thiz, jstring host, jstring callbackUri,
+                                jint digiScopeIdentity, jint siteKeyRoot) {
+    (void)thiz;
+    DigiIdAsked a;
+    jint kind = 0;
+    if (digiid_choose(env, host, callbackUri, digiScopeIdentity, siteKeyRoot, &a)) kind = (jint)a.choice.kind;
+    digiid_release(env, host, callbackUri, &a);
+    return kind;
+}
+
+/* THE DIGISCOPE LIST (BRDigiIdIsDigiScopeHost) for a request's parsed host. Needs no seed and no wallet. */
+jboolean JNICALL
+NativeBridge_isDigiScopeHost(JNIEnv *env, jobject thiz, jstring host) {
+    (void)thiz;
+    if (!host) return JNI_FALSE;
+    const char *chars = (*env)->GetStringUTFChars(env, host, NULL);
+    if (!chars) return JNI_FALSE;
+    int on = BRDigiIdIsDigiScopeHost(chars, strlen(chars));
+    (*env)->ReleaseStringUTFChars(env, host, chars);
+    return on ? JNI_TRUE : JNI_FALSE;
+}
