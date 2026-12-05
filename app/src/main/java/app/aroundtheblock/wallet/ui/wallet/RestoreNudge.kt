@@ -1,10 +1,14 @@
 package app.aroundtheblock.wallet.ui.wallet
 
+import app.aroundtheblock.wallet.R
+
 /**
  * The "restored, but no funds found?" card on the wallet screen (SECURUS-MIGRATION). A phrase from
- * another wallet app can hold its coins on address formats a normal restore does not look at; the
- * card offers the existing other-formats check. It only OFFERS: the check sends the phrase's
- * derived addresses to the lookup service, so nothing here ever starts it.
+ * another wallet app can hold its coins on address formats a normal restore does not look at. The
+ * card offers two things, and starts neither: "Look in this wallet" opens the account-trees flow
+ * (design 9.4; it searches on the phone and sends nothing), and the existing other-formats check
+ * opens Recover funds, which sends the phrase's derived addresses to the lookup server it names and
+ * asks nothing before its own tap. Shown only while the account trees are off.
  */
 enum class RestoreNudge {
     /** Show the card. */
@@ -33,8 +37,14 @@ enum class RestoreNudge {
             balanceSat: Long,
             digiDollarCents: Long,
             closed: Boolean,
+            /**
+             * The wallet's account-tree setting reads, and holds none (NATIVE-FOREIGN-FAMILIES).
+             * Once the trees are on, the wallet itself looks where the card's first button would.
+             */
+            accountTreesOff: Boolean,
         ): RestoreNudge = when {
             closed || !restored -> CLOSED
+            !accountTreesOff -> HIDE
             !walletLoaded -> HIDE
             // Found something, synced or not: the restore looked in the right place.
             transactionCount > 0 || balanceSat > 0L || digiDollarCents > 0L -> CLOSED
@@ -67,3 +77,17 @@ class OwedWrite(private val write: () -> Boolean) {
         return landed
     }
 }
+
+/**
+ * The card's text: what each of its two buttons does, and the server the second one's check really
+ * asks ([serverName], `LookupServer.of(DgbNodeClient.endpoint()).name`). [text] resolves a string.
+ */
+internal fun restoreNudgeBody(serverName: String, text: (Int, Array<out Any>) -> String): String =
+    text(
+        R.string.restore_nudge_body,
+        arrayOf(
+            text(R.string.restore_nudge_look_here, emptyArray()),
+            text(R.string.restore_other_check, emptyArray()),
+            serverName,
+        ),
+    )

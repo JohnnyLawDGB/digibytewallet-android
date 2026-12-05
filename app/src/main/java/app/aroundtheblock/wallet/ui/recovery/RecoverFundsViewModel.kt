@@ -51,6 +51,8 @@ class RecoverFundsViewModel @Inject constructor(
     private val assetManager: app.aroundtheblock.wallet.core.asset.AssetManager,
     /** The client the scan's lookups go through; read here only for the server it will ask. */
     private val nodeClient: app.aroundtheblock.wallet.core.reconcile.DgbNodeClient,
+    /** Read for whether this wallet was restored and counts account trees; never written here. */
+    private val walletManager: app.aroundtheblock.wallet.core.WalletManager,
 ) : ViewModel() {
 
     sealed class UiState {
@@ -86,6 +88,17 @@ class RecoverFundsViewModel @Inject constructor(
              * move it. Measured on mainnet against a wallet holding $1.00 and no DGB.
              */
             val digiDollar: app.aroundtheblock.wallet.core.recovery.DigiDollarScan.Result? = null,
+            /**
+             * Own phrase, account trees on: the paths the wallet counts on which the scan found
+             * something the wallet does not hold, further out than it looks (design 9.3). What the
+             * wallet holds there is not in [findings].
+             */
+            val beyondWindowPaths: List<String> = emptyList(),
+            /**
+             * Own phrase of a restored wallet with the account trees off, and a find on BIP44 DGB or
+             * BIP49 DGB: the screen offers to count them in this wallet (design 9.3), above Sweep.
+             */
+            val offerCountHere: Boolean = false,
         ) : UiState()
         data object Sweeping : UiState()
 
@@ -340,17 +353,23 @@ class RecoverFundsViewModel @Inject constructor(
                 // no passphrase argument).
                 when (val s = withContext(Dispatchers.IO) { scanService.scanFromSeed(seed) }) {
                     is RecoveryScanService.State.Done -> {
-                        lastFindings = s.nonNativeWithFunds
-                        _state.value = if (s.allBackendUnreachable) {
+                        val offer = withContext(Dispatchers.IO) { ownOffer(s) }
+                        val o = offer.done
+                        lastFindings = o.nonNativeWithFunds
+                        _state.value = if (o.allBackendUnreachable) {
                             UiState.Error("Couldn't reach the lookup service — try again")
                         } else {
                             UiState.Findings(
-                                findings = s.nonNativeWithFunds,
-                                totalSat = s.totalBalanceSat,
+                                findings = o.nonNativeWithFunds,
+                                totalSat = o.totalBalanceSat,
                                 backendUnreachable = false,
-                                partialFailurePaths = s.unreachableProfileLabels,
-                                cappedPaths = s.cappedProfileLabels,
-                                assetOutpointCount = countAssetOutpoints(s.nonNativeWithFunds),
+                                partialFailurePaths = o.unreachableProfileLabels,
+                                cappedPaths = o.cappedProfileLabels,
+                                assetOutpointCount = countAssetOutpoints(o.nonNativeWithFunds),
+                                beyondWindowPaths = offer.beyondWindow,
+                                offerCountHere = o.nonNativeWithFunds.any {
+                                    app.aroundtheblock.wallet.core.recovery.OwnAccountsOverlay.accountOf(it.profile) != null
+                                } && withContext(Dispatchers.IO) { accountTreesOffered() },
                                 // Deliberately NOT carried on the own-wallet tab. DigiDollar
                                 // lives at m/86' of THIS seed, which this wallet already watches
                                 // — reporting it as a recovery finding claims money is missing
@@ -391,6 +410,38 @@ class RecoverFundsViewModel @Inject constructor(
     internal var phraseIsValid: (String) -> Boolean = { NativeBridge.isValidMnemonic(it) }
     internal var seedFromPhrase: (ByteArray, ByteArray?) -> ByteArray? =
         { phrase, passphrase -> NativeBridge.mnemonicToSeed(phrase, passphrase) }
+
+    /**
+     * The account trees the loaded wallet counts (`BR_WALLET_ACCOUNT_*` bits). When it cannot be
+     * asked, every tree is assumed: the overlay then withholds what it cannot clear rather than
+     * offer to sweep what the wallet may hold. Replaced in unit tests, as the two above.
+     */
+    internal var walletAccountBits: () -> Int = {
+        runCatching { NativeBridge.walletAccounts() }.getOrElse {
+            app.aroundtheblock.wallet.core.wallets.WatchedAccount.bits(
+                app.aroundtheblock.wallet.core.wallets.WatchedAccount.entries.toSet(),
+            )
+        }
+    }
+
+    /** Where the wallet's balance rule puts each "txid|vout" ([NativeBridge.classifyOutpoints]). */
+    internal var walletOutpointCodes: (Array<String>) -> IntArray? = { NativeBridge.classifyOutpoints(it) }
+
+    /** Restored, and the account trees are off (the setting reads, and holds none). */
+    private fun accountTreesOffered(): Boolean = runCatching {
+        walletManager.wasRestored() &&
+            (walletManager.watchedAccounts() as? app.aroundtheblock.wallet.core.wallets.WatchedAccounts.Read.Known)
+                ?.accounts?.isEmpty() == true
+    }.getOrDefault(false)
+
+    /**
+     * What Recover funds offers from this wallet's own phrase: the paths other than this wallet's
+     * own, without anything the wallet already holds on the account trees it counts
+     * ([app.aroundtheblock.wallet.core.recovery.OwnAccountsOverlay]). Every own-phrase answer goes
+     * through here, the re-scan after an asset split as well.
+     */
+    private fun ownOffer(s: RecoveryScanService.State.Done) =
+        app.aroundtheblock.wallet.core.recovery.OwnAccountsOverlay.apply(s, walletAccountBits(), walletOutpointCodes)
 
     fun sweep(destination: SweepDestination) = sweepOwn(destination, afterCredential = false)
 
@@ -511,7 +562,7 @@ class RecoverFundsViewModel @Inject constructor(
                     // the split paid the source wallet's own addresses.
                     return RecoveryOutcome(emptyList(), LegacySweepService.Result(emptyList()), null)
                 }
-                current = if (isForeign) rescanned.allWithFunds else rescanned.nonNativeWithFunds
+                current = if (isForeign) rescanned.allWithFunds else ownOffer(rescanned).done.nonNativeWithFunds
                 _state.value = UiState.Sweeping
                 return@repeat
             }

@@ -60,6 +60,8 @@ fun WalletScreen(
     onNavigateManageWallets: () -> Unit = {},
     /** The restored-but-empty card's "Check other formats": the Recover funds screen. */
     onNavigateRecoverFunds: () -> Unit = {},
+    /** The account-trees flow of Settings (`watch_accounts`): the card's "Look in this wallet". */
+    onNavigateWatchAccounts: () -> Unit = {},
     viewModel: WalletViewModel = hiltViewModel(),
     walletsViewModel: app.aroundtheblock.wallet.ui.wallets.WalletsViewModel = hiltViewModel(),
 ) {
@@ -72,6 +74,7 @@ fun WalletScreen(
     // A restored wallet's quick start: shown beneath the balance, never in it, until sync proves it.
     val unverified by viewModel.unverified.collectAsStateWithLifecycle()
     val restoreNudge by viewModel.restoreNudge.collectAsStateWithLifecycle()
+    val restoreNudgeServer by viewModel.restoreNudgeServer.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val fiatBalance by viewModel.fiatBalance.collectAsStateWithLifecycle()
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
@@ -232,12 +235,14 @@ fun WalletScreen(
             }
         }
 
-        // Restored, synced and empty: offer the other-formats check (RestoreNudge). An offer only:
-        // the check sends this wallet's derived addresses to the lookup service, the card says so,
-        // and it starts nowhere but from the user's tap.
+        // Restored, synced, empty, account trees off: offer to look in this wallet (the account-trees
+        // flow, on the phone) and the other-formats check (RestoreNudge). Offers only: each opens a
+        // screen that asks again before anything runs; the card names the server the check asks.
         if (restoreNudge) {
             item {
                 RestoreNudgeBanner(
+                    server = restoreNudgeServer,
+                    onLookHere = onNavigateWatchAccounts,
                     // Stays until dismissed or until the wallet shows funds: a check that could
                     // not reach the service must not take the offer away with it.
                     onCheck = onNavigateRecoverFunds,
@@ -1041,12 +1046,15 @@ private fun AbandonedBandBanner(
     }
 }
 
-/** The restored-but-empty card ([RestoreNudge]): title, body with the privacy disclosure, two actions. */
+/** The restored-but-empty card ([RestoreNudge]): title, body with the privacy disclosure, three actions. */
 @androidx.compose.runtime.Composable
 private fun RestoreNudgeBanner(
+    server: String,
+    onLookHere: () -> Unit,
     onCheck: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val res = androidx.compose.ui.platform.LocalContext.current.resources
     androidx.compose.material3.Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1078,10 +1086,18 @@ private fun RestoreNudgeBanner(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.restore_nudge_body),
+                text = restoreNudgeBody(server) { id, args -> res.getString(id, *args) },
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )
+            // First the private one: it looks on this phone and sends nothing.
+            androidx.compose.material3.TextButton(onClick = onLookHere, modifier = Modifier.align(Alignment.End)) {
+                Text(
+                    text = stringResource(R.string.restore_nudge_look_here),
+                    color = DigiByteAccent,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
             Row(modifier = Modifier.align(Alignment.End)) {
                 androidx.compose.material3.TextButton(onClick = onDismiss) {
                     Text(

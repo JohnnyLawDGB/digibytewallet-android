@@ -22,7 +22,8 @@ class RestoreNudgeTest {
         balanceSat: Long = 0L,
         digiDollarCents: Long = 0L,
         closed: Boolean = false,
-    ) = RestoreNudge.of(restored, synced, walletLoaded, transactionCount, balanceSat, digiDollarCents, closed)
+        accountTreesOff: Boolean = true,
+    ) = RestoreNudge.of(restored, synced, walletLoaded, transactionCount, balanceSat, digiDollarCents, closed, accountTreesOff)
 
     @Test fun `a restored wallet that synced and holds nothing is shown the card`() {
         assertEquals(RestoreNudge.SHOW, decide())
@@ -40,6 +41,15 @@ class RestoreNudgeTest {
         assertEquals(RestoreNudge.HIDE, decide(walletLoaded = false))
         // And an unloaded wallet's zeros do not close the card either way.
         assertEquals(RestoreNudge.HIDE, decide(walletLoaded = false, synced = false))
+    }
+
+    /** Design 9.4 as briefed: once the account trees are on, the wallet itself looks there. */
+    @Test fun `hidden once the account trees are on, and shown as today while they are off`() {
+        assertEquals(RestoreNudge.HIDE, decide(accountTreesOff = false))
+        assertEquals(RestoreNudge.SHOW, decide(accountTreesOff = true))
+        // Closed outranks it; funds still close it for good.
+        assertEquals(RestoreNudge.CLOSED, decide(accountTreesOff = false, closed = true))
+        assertEquals(RestoreNudge.CLOSED, decide(accountTreesOff = false, restored = false))
     }
 
     @Test fun `a dismissed card stays away`() {
@@ -124,8 +134,24 @@ class RestoreNudgeTest {
         assertEquals(1, viewModel.calls("RestoreNudge.of").size)
         assertEquals(1, screen.calls("RestoreNudgeBanner").size)
         val banner = screen.calls("RestoreNudgeBanner").single()
+        assertEquals("onNavigateWatchAccounts", banner.named["onLookHere"])
         assertEquals("onNavigateRecoverFunds", banner.named["onCheck"])
         assertEquals("viewModel::dismissRestoreNudge", banner.named["onDismiss"])
+        assertEquals("restoreNudgeServer", banner.named["server"])
+        // The trees' setting is an input of the decision; a setting that cannot be read hides the card.
+        val decided = viewModel.calls("RestoreNudge.of").single().named.getValue("accountTreesOff")
+        assertTrue(decided, decided.contains("walletManager.watchedAccounts()") && decided.contains("getOrDefault(false)"))
+        // The server named is the one Recover funds would ask.
+        assertTrue(viewModel.code.contains("LookupServer.of(dgbNodeClient.endpoint()).name"))
+        // Look in this wallet comes first.
+        val code = screen.code
+        val card = code.substring(code.indexOf("private fun RestoreNudgeBanner("))
+        assertTrue(card.indexOf("onClick = onLookHere") in 0 until card.indexOf("onClick = onCheck"))
+    }
+
+    @Test fun `look in this wallet opens the account-trees flow once`() {
+        val nav = File(main, "ui/navigation/AppNavigation.kt").readText()
+        assertTrue(Regex("""onNavigateWatchAccounts\s*=\s*\{\s*navController\.navigate\("watch_accounts"\)\s*\{\s*launchSingleTop\s*=\s*true\s*\}\s*\}""").containsMatchIn(nav))
     }
 
     /**
@@ -172,24 +198,58 @@ class RestoreNudgeTest {
     @Test fun `nothing on the wallet screen or in its ViewModel runs the other-formats check`() {
         val policy = KotlinSourceGate.of(File(main, "ui/wallet/RestoreNudge.kt").readText())
         for ((name, source) in listOf("WalletViewModel" to viewModel, "WalletScreen" to screen, "RestoreNudge" to policy)) {
-            for (word in listOf("RecoveryScanService", "scanFromSeed", "RecoverFundsViewModel", "classifyForeign", "runRecoveryScan")) {
+            for (word in listOf("RecoveryScanService", "scanFromSeed", "RecoverFundsViewModel", "classifyForeign", "runRecoveryScan",
+                    "WatchAccountsViewModel", "WatchAccountsFlow", "addWatchedAccounts", "rebuildForAccounts")) {
                 assertFalse("$name reaches the other-formats check ($word)", source.code.contains(word))
             }
         }
     }
 
-    @Test fun `every language names Securus and keeps the disclosure, on the card and on the restore screen`() {
-        val files = File("src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!
+    private val languages: List<File> by lazy {
+        File("src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!
             .map { File(it, "strings_wallet.xml") }.filter { it.isFile && it.readText().contains("restore_other_body") }
-        assertTrue("expected every supported language, saw ${files.size}", files.size >= 13)
-        for (file in files) {
-            val text = file.readText()
-            for (key in listOf("restore_other_body", "restore_nudge_body")) {
-                val value = Regex("""<string name="$key">([^<]*)</string>""").find(text)?.groupValues?.get(1)
-                    ?: error("${file.parentFile.name}: no $key")
-                assertTrue("${file.parentFile.name}/$key does not name Securus", value.contains("Securus"))
-                assertTrue("${file.parentFile.name}/$key lost the disclosure", value.contains("DigiScope") && value.contains("api.digiscope.me"))
+            .also { assertEquals("every supported language", 13, it.size) }
+    }
+
+    private fun raw(file: File, key: String): String =
+        Regex("""<string name="$key">([^<]*)</string>""").find(file.readText())?.groupValues?.get(1)?.replace("\\'", "'")
+            ?: error("${file.parentFile.name}: no $key")
+
+    @Test fun `every language names Securus and keeps the disclosure on the restore screen`() {
+        for (file in languages) {
+            val value = raw(file, "restore_other_body")
+            assertTrue("${file.parentFile.name} does not name Securus", value.contains("Securus"))
+            assertTrue("${file.parentFile.name} lost the disclosure", value.contains("DigiScope") && value.contains("api.digiscope.me"))
+        }
+    }
+
+    /**
+     * The card, as drawn by [restoreNudgeBody] from each language's file: it names Securus, both
+     * buttons, and the server the check really asks, DigiScope or the user's own, never the other.
+     */
+    @Test fun `every language's card says what each button does and names the server really asked`() {
+        val digiScope = app.aroundtheblock.wallet.ui.recovery.LookupServer.of(
+            app.aroundtheblock.wallet.core.reconcile.DgbNodeClient.DEFAULT_BASE_URL,
+        ).name
+        val own = app.aroundtheblock.wallet.ui.recovery.LookupServer.of("https://node.example:8443/api").name
+        for (file in languages) {
+            val text: (Int, Array<out Any>) -> String = { id, args ->
+                val key = app.aroundtheblock.wallet.R.string::class.java.fields.single { it.getInt(null) == id }.name
+                String.format(raw(file, key), *args)
             }
+            val lang = file.parentFile.name
+            val look = raw(file, "restore_nudge_look_here")
+            val check = raw(file, "restore_other_check")
+            val withDigiScope = restoreNudgeBody(digiScope, text)
+            val withOwn = restoreNudgeBody(own, text)
+            for (body in listOf(withDigiScope, withOwn)) {
+                assertTrue("$lang: $body", body.contains("Securus") && body.contains(look) && body.contains(check))
+                assertFalse("$lang: an argument was not filled: $body", body.contains("%"))
+            }
+            assertTrue("$lang: $withDigiScope", withDigiScope.contains("DigiScope (api.digiscope.me)"))
+            assertTrue("$lang: $withOwn", withOwn.contains("node.example:8443"))
+            assertFalse("$lang names DigiScope for an own server: $withOwn", withOwn.contains("digiscope", ignoreCase = true))
+            if (lang != "values") assertFalse("$lang: the button is English", look == "Look in this wallet")
         }
     }
 }

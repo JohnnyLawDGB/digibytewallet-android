@@ -85,6 +85,15 @@ class WalletViewModel @Inject constructor(
     private val _restoreNudge = MutableStateFlow(false)
     val restoreNudge: StateFlow<Boolean> = _restoreNudge.asStateFlow()
 
+    /**
+     * The server the card names for its other-formats check: the one Recover funds would ask
+     * (`DgbNodeClient.endpoint()`), as RF-SCAN-NOTICE names it. Read when the card is shown.
+     */
+    private val _restoreNudgeServer = MutableStateFlow(
+        app.aroundtheblock.wallet.ui.recovery.LookupServer.of(app.aroundtheblock.wallet.core.reconcile.DgbNodeClient.DEFAULT_BASE_URL).name,
+    )
+    val restoreNudgeServer: StateFlow<String> = _restoreNudgeServer.asStateFlow()
+
     /** The card's answer is final for this wallet (stored, or not a restored wallet); null until first asked. */
     @Volatile private var restoreNudgeClosed: Boolean? = null
 
@@ -124,7 +133,15 @@ class WalletViewModel @Inject constructor(
             balanceSat = balanceSat,
             digiDollarCents = digiDollarCents,
             closed = false,
+            accountTreesOff = runCatching {
+                (walletManager.watchedAccounts() as? app.aroundtheblock.wallet.core.wallets.WatchedAccounts.Read.Known)
+                    ?.accounts?.isEmpty() == true
+            }.getOrDefault(false),
         )
+        // The server the card's second button would have asked, as configured now.
+        if (decision == RestoreNudge.SHOW) {
+            _restoreNudgeServer.value = app.aroundtheblock.wallet.ui.recovery.LookupServer.of(dgbNodeClient.endpoint()).name
+        }
         synchronized(restoreNudgeLock) {
             // A Dismiss that landed while this poll ran stands: closed always leaves the card hidden.
             val wasClosed = restoreNudgeClosed == true

@@ -43,6 +43,7 @@ class RecoverFundsScanNoticeTest {
                 assetNetworkClient = mockk(relaxed = true),
                 assetManager = mockk(relaxed = true),
                 nodeClient = node,
+                walletManager = mockk(relaxed = true),
             ).also { it.phraseIsValid = { true }; it.seedFromPhrase = { _, _ -> ByteArray(64) { 2 } } },
         )
     }
@@ -227,7 +228,11 @@ class RecoverFundsScanNoticeTest {
         for (f in languages) {
             val line = sweepNotice(textOf(f))
             assertTrue("$f: $line", line.contains("assets.digistamp.co") && line.contains("api.digiscope.me"))
+            // The rule check walks an asset's history: the line says earlier transactions' IDs go too.
+            val rules = textOf(f)(R.string.rf_notice_sweep_rules, emptyArray())
+            assertTrue("$f: $line", rules.isNotBlank() && line.endsWith(rules))
         }
+        assertTrue(sweepNotice(textOf(languages.single { it.parentFile.name == "values" })).contains("IDs of earlier transactions in that asset's history"))
         // The hosts the app's asset client is built on.
         for ((url, host) in listOf(
             app.aroundtheblock.wallet.core.asset.network.DigistampAssetClient.DEFAULT_BASE_URL to "assets.digistamp.co",

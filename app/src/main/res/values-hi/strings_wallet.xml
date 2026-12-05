@@ -400,6 +400,10 @@
     <string name="rf_notice_server">जिस सर्वर से पूछा जाएगा: %1$s</string>
     <string name="rf_notice_server_custom">जिस सर्वर से पूछा जाएगा: %1$s (आपने “%2$s” में सेट किया)</string>
     <string name="rf_notice_sweep">सिक्के ले जाने पर उनके लेनदेन की ID, और उन पर मौजूद DigiAssets की ID, %1$s को और ज़रूरत पड़ने पर %2$s को भी भेजी जाती हैं, भले ही आपने अपना सर्वर सेट किया हो।</string>
+    <string name="rf_notice_sweep_rules">किसी एसेट के ट्रांसफ़र नियम जाँचने पर उस एसेट के इतिहास के पहले के लेनदेन की ID भी उन्हीं सर्वरों को भेजी जा सकती हैं।</string>
+    <string name="recover_count_here">इन्हें इसी वॉलेट में गिनें</string>
+    <string name="recover_count_here_sub">न स्वीप, न शुल्क। सिक्के जहाँ हैं वहीं रहते हैं और यह वॉलेट उन्हें खर्च करता है।</string>
+    <string name="recover_beyond_window">यह वॉलेट जहाँ तक देखता है उससे आगे मिला</string>
 
     <string name="ni_sync_status">सिंक स्थिति</string>
     <string name="ni_connected_peers">कनेक्टेड पीयर</string>
@@ -694,7 +698,8 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor और कुछ पुराने वॉलेट सिक्के ऐसे पता फ़ॉर्मैट पर रखते हैं जिनका यह वॉलेट उपयोग नहीं करता, इसलिए सिंक उन्हें नहीं देख सकता। एक जाँच उन्हें ढूँढ सकती है, लेकिन यह आपके वाक्यांश से बने पते DigiScope (api.digiscope.me) को भेजती है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। HoldFast Wallet या पुराने DigiByte ऐप के वाक्यांश के लिए ज़रूरी नहीं। आप इसे बाद में सेटिंग्स → दूसरे वॉलेट से फंड पुनर्प्राप्त करें से भी चला सकते हैं।</string>
     <string name="restore_other_check">अन्य फ़ॉर्मैट जाँचें</string>
     <string name="restore_nudge_title">पुनर्स्थापित हो गया, लेकिन कोई फंड नहीं मिला?</string>
-    <string name="restore_nudge_body">अगर यह वाक्यांश किसी दूसरे वॉलेट ऐप (Securus, Coinomi, Ledger, Trezor) से आया है, तो उसके सिक्के ऐसे पता फ़ॉर्मैट पर हो सकते हैं जिन्हें सामान्य पुनर्स्थापना नहीं देखती। आप उनकी जाँच कर सकते हैं। यह जाँच आपके वाक्यांश से बने पते DigiScope (api.digiscope.me) को भेजती है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। अगर आपने दूसरे ऐप में पासफ़्रेज़ सेट किया था, तो फिर से पुनर्स्थापित करें और उसे दर्ज करें।</string>
+    <string name="restore_nudge_body">अगर यह वाक्यांश किसी दूसरे वॉलेट ऐप (Securus, Coinomi, Ledger, Trezor) से आया है, तो उसके सिक्के ऐसे पता फ़ॉर्मैट पर हो सकते हैं जिन्हें सामान्य पुनर्स्थापना नहीं देखती। “%1$s” उन ऐप्स के सबसे ज़्यादा इस्तेमाल होने वाले दो फ़ॉर्मैट इसी फ़ोन पर खोजता है और किसी सर्वर को कुछ नहीं भेजता। “%2$s” हर फ़ॉर्मैट देखता है: यह आपके वाक्यांश से बने पते %3$s को भेजता है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। अगर आपने दूसरे ऐप में पासफ़्रेज़ सेट किया था, तो फिर से पुनर्स्थापित करें और उसे दर्ज करें।</string>
+    <string name="restore_nudge_look_here">इस वॉलेट में देखें</string>
     <string name="restore_scan_deriving">पते बनाए जा रहे हैं…</string>
     <string name="restore_scan_duration">नोड के अनुसार इसमें 30-90 सेकंड लग सकते हैं।</string>
     <string name="restore_scan_failed">स्कैन विफल</string>

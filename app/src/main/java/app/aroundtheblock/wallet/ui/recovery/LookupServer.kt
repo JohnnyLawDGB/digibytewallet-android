@@ -41,7 +41,10 @@ internal fun lookupNotice(server: LookupServer, text: (Int, Array<out Any>) -> S
 
 /**
  * Said above the Sweep button. Moving coins reads their transactions from the asset servers
- * (AppModule.provideAssetNetworkClient and assetStackSource), whatever lookup server is set.
+ * (AppModule.provideAssetNetworkClient and assetStackSource), whatever lookup server is set. The
+ * transfer-rule check before an asset moves walks its history back to the issuance
+ * (AssetManager.verifyTransferRulesForTx), so earlier transactions' IDs go there too.
  */
 internal fun sweepNotice(text: (Int, Array<out Any>) -> String): String =
-    text(R.string.rf_notice_sweep, arrayOf(DigistampPins.HOST, DigiScopePins.HOST))
+    text(R.string.rf_notice_sweep, arrayOf(DigistampPins.HOST, DigiScopePins.HOST)) + " " +
+        text(R.string.rf_notice_sweep_rules, emptyArray())

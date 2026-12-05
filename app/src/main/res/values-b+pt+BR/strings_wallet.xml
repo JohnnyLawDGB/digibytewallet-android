@@ -403,6 +403,10 @@
     <string name="rf_notice_server">Servidor consultado: %1$s</string>
     <string name="rf_notice_server_custom">Servidor consultado: %1$s (definido por você em “%2$s”)</string>
     <string name="rf_notice_sweep">Mover moedas também envia os IDs das transações delas, e os IDs dos DigiAssets que contiverem, para %1$s e, se necessário, para %2$s, mesmo que você tenha definido seu próprio servidor.</string>
+    <string name="rf_notice_sweep_rules">Verificar as regras de transferência de um ativo também pode enviar os IDs de transações anteriores do histórico desse ativo para esses servidores.</string>
+    <string name="recover_count_here">Contar nesta carteira</string>
+    <string name="recover_count_here_sub">Sem varredura e sem taxa. As moedas ficam onde estão e esta carteira as gasta.</string>
+    <string name="recover_beyond_window">Encontrado além de onde esta carteira procura</string>
 
     <string name="ni_sync_status">Status da sincronização</string>
     <string name="ni_connected_peers">Pares conectados</string>
@@ -697,7 +701,8 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor e algumas carteiras antigas guardam moedas em formatos de endereço que esta carteira não usa, então a sincronização não consegue vê-las. Uma verificação pode encontrá-las, mas ela envia os endereços derivados da sua frase para a DigiScope (api.digiscope.me), que informa os fundos que houver neles. Não é necessária para uma frase do HoldFast Wallet ou do antigo app DigiByte. Você também pode executá-la depois em Configurações → Recuperar fundos de outra carteira.</string>
     <string name="restore_other_check">Verificar outros formatos</string>
     <string name="restore_nudge_title">Restaurada, mas nenhum fundo encontrado?</string>
-    <string name="restore_nudge_body">Se esta frase veio de outro app de carteira (Securus, Coinomi, Ledger, Trezor), as moedas podem estar em formatos de endereço que uma restauração normal não verifica. Você pode procurá-las. A verificação envia os endereços derivados da sua frase para a DigiScope (api.digiscope.me), que informa os fundos que houver neles. Se você definiu uma frase-senha no outro app, restaure novamente e digite-a.</string>
+    <string name="restore_nudge_body">Se esta frase veio de outro app de carteira (Securus, Coinomi, Ledger, Trezor), as moedas podem estar em formatos de endereço que uma restauração normal não verifica. “%1$s” procura os dois formatos mais usados por esses apps, aqui no celular, e não envia nada a nenhum servidor. “%2$s” verifica todos os formatos: envia os endereços derivados da sua frase para %3$s, que informa os fundos que houver neles. Se você definiu uma frase-senha no outro app, restaure novamente e digite-a.</string>
+    <string name="restore_nudge_look_here">Procurar nesta carteira</string>
     <string name="restore_scan_deriving">Derivando endereços…</string>
     <string name="restore_scan_duration">Isso pode levar de 30 a 90 segundos, dependendo do nó.</string>
     <string name="restore_scan_failed">Falha na varredura</string>

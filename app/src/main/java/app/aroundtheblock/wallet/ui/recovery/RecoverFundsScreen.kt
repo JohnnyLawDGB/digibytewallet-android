@@ -195,6 +195,9 @@ fun RecoverFundsScreen(
                         verdict = passphraseVerdict,
                         assetOutpointCount = s.assetOutpointCount,
                         digiDollar = s.digiDollar,
+                        beyondWindowPaths = s.beyondWindowPaths,
+                        // Opens the Settings flow; it asks for the date and the PIN and sends nothing.
+                        onCountHere = if (s.offerCountHere) ({ navController.navigate("watch_accounts") { launchSingleTop = true } }) else null,
                     )
                     is RecoverFundsViewModel.UiState.Done -> ResultBody(
                         outcomes = s.outcomes,
@@ -302,6 +305,10 @@ private fun FindingsBody(
     /** DigiDollar the scan found. A token output holds zero satoshis, so it is invisible to
      *  [findings] — without this a dollars-only wallet reads as empty. */
     digiDollar: app.aroundtheblock.wallet.core.recovery.DigiDollarScan.Result? = null,
+    /** Paths the wallet counts on which something it does not hold was found (design 9.3). */
+    beyondWindowPaths: List<String> = emptyList(),
+    /** The offer to count BIP44 / BIP49 finds in this wallet, above Sweep; null when not offered. */
+    onCountHere: (() -> Unit)? = null,
 ) {
     var externalExpanded by remember { mutableStateOf(false) }
     var externalAddress by remember { mutableStateOf("") }
@@ -478,8 +485,13 @@ private fun FindingsBody(
 
             // Individual finding rows
             items(findings) { finding ->
-                FindingCard(finding = finding)
+                FindingCard(finding = finding, beyondWindow = finding.profile.label in beyondWindowPaths)
             }
+        }
+
+        // Above Sweep, which stays available: count the coins where they are (design 9.3).
+        if (onCountHere != null && findings.isNotEmpty()) {
+            item { CountHereCard(onCountHere) }
         }
 
         // Destination chooser + sweep — only when there's something sweepable
@@ -725,9 +737,36 @@ private fun FindingsBody(
     }
 }
 
+/** "Count these in this wallet": opens the account-trees flow. No sweep, no fee, nothing sent. */
+@Composable
+private fun CountHereCard(onCountHere: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = CARD)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.recover_count_here_sub),
+                color = MUTED,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onCountHere,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(stringResource(R.string.recover_count_here), color = ACCENT, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun FindingCard(
     finding: RecoveryScanService.ProfileResult,
+    /** Found on a tree the wallet counts, past where it looks. */
+    beyondWindow: Boolean = false,
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
@@ -775,7 +814,14 @@ private fun FindingCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-
+            if (beyondWindow) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.recover_beyond_window),
+                    color = MUTED,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
     }
 }

@@ -397,6 +397,10 @@
     <string name="rf_notice_server">Máy chủ được hỏi: %1$s</string>
     <string name="rf_notice_server_custom">Máy chủ được hỏi: %1$s (do bạn đặt trong “%2$s”)</string>
     <string name="rf_notice_sweep">Việc chuyển coin cũng gửi mã giao dịch của chúng, và mã của các DigiAsset trên đó, đến %1$s và, khi cần, đến %2$s, ngay cả khi bạn đã đặt máy chủ riêng.</string>
+    <string name="rf_notice_sweep_rules">Việc kiểm tra quy tắc chuyển của một tài sản cũng có thể gửi mã của các giao dịch trước đó trong lịch sử tài sản đó đến các máy chủ này.</string>
+    <string name="recover_count_here">Tính các coin này trong ví này</string>
+    <string name="recover_count_here_sub">Không quét và không mất phí. Coin vẫn ở nguyên chỗ và ví này sẽ chi tiêu chúng.</string>
+    <string name="recover_beyond_window">Được tìm thấy xa hơn phạm vi ví này xem</string>
 
     <string name="ni_sync_status">Trạng thái đồng bộ</string>
     <string name="ni_connected_peers">Peer đã kết nối</string>
@@ -691,7 +695,8 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor và một số ví cũ giữ coin trên các định dạng địa chỉ mà ví này không dùng, nên đồng bộ không thấy được. Một lần kiểm tra có thể tìm ra chúng, nhưng nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến DigiScope (api.digiscope.me), nơi sẽ báo cáo số tiền trên các địa chỉ đó. Không cần thiết cho cụm từ từ HoldFast Wallet hoặc ứng dụng DigiByte cũ. Bạn cũng có thể chạy sau trong Cài đặt → Khôi phục tiền từ ví khác.</string>
     <string name="restore_other_check">Kiểm tra các định dạng khác</string>
     <string name="restore_nudge_title">Đã khôi phục nhưng không thấy tiền?</string>
-    <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. Bạn có thể kiểm tra chúng. Việc kiểm tra gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến DigiScope (api.digiscope.me), nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
+    <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” tìm hai định dạng mà các ứng dụng đó dùng nhiều nhất, ngay trên điện thoại này, và không gửi gì đến máy chủ nào. “%2$s” kiểm tra mọi định dạng: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %3$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
+    <string name="restore_nudge_look_here">Tìm trong ví này</string>
     <string name="restore_scan_deriving">Đang dẫn xuất địa chỉ…</string>
     <string name="restore_scan_duration">Việc này có thể mất 30-90 giây tùy vào node.</string>
     <string name="restore_scan_failed">Quét thất bại</string>

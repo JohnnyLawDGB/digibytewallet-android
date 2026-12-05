@@ -400,6 +400,10 @@
     <string name="rf_notice_server">Server na tatanungin: %1$s</string>
     <string name="rf_notice_server_custom">Server na tatanungin: %1$s (itinakda mo sa “%2$s”)</string>
     <string name="rf_notice_sweep">Kapag inililipat ang mga coin, ipinapadala rin ang mga transaction ID ng mga ito, at ang mga ID ng anumang DigiAsset na nasa mga ito, sa %1$s at, kung kailangan, sa %2$s, kahit nagtakda ka ng sarili mong server.</string>
+    <string name="rf_notice_sweep_rules">Ang pagsusuri sa mga patakaran sa paglilipat ng isang asset ay maaari ring magpadala ng mga ID ng mga naunang transaksyon sa kasaysayan ng asset na iyon sa mga server na iyon.</string>
+    <string name="recover_count_here">Bilangin ang mga ito sa wallet na ito</string>
+    <string name="recover_count_here_sub">Walang sweep at walang fee. Mananatili ang mga coin kung nasaan sila at gagastusin ito ng wallet na ito.</string>
+    <string name="recover_beyond_window">Nakita nang mas malayo kaysa tinitingnan ng wallet na ito</string>
 
     <string name="ni_sync_status">Katayuan ng sync</string>
     <string name="ni_connected_peers">Mga nakakonektang peer</string>
@@ -694,7 +698,8 @@
     <string name="restore_other_body">Ang Securus, Coinomi, Ledger, Trezor at ilang lumang wallet ay naglalagay ng coin sa mga address format na hindi ginagamit ng wallet na ito, kaya hindi ito nakikita ng sync. Mahahanap ito ng isang pagsusuri, pero ipinapadala nito ang mga address na nagmumula sa iyong phrase sa DigiScope (api.digiscope.me), na mag-uulat ng anumang pondo sa mga ito. Hindi kailangan para sa phrase mula sa HoldFast Wallet o sa lumang DigiByte app. Maaari mo rin itong patakbuhin mamaya mula sa Mga Setting → Bawiin ang pondo mula sa ibang wallet.</string>
     <string name="restore_other_check">Suriin ang ibang format</string>
     <string name="restore_nudge_title">Na-restore, pero walang nakitang pondo?</string>
-    <string name="restore_nudge_body">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Maaari mo itong ipasuri. Ipinapadala ng pagsusuri ang mga address na nagmumula sa iyong phrase sa DigiScope (api.digiscope.me), na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
+    <string name="restore_nudge_body">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Hinahanap ng “%1$s” ang dalawang format na pinakaginagamit ng mga app na iyon, dito sa phone na ito, at walang ipinapadala sa anumang server. Tinitingnan ng “%2$s” ang bawat format: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %3$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
+    <string name="restore_nudge_look_here">Hanapin sa wallet na ito</string>
     <string name="restore_scan_deriving">Dine-derive ang mga address…</string>
     <string name="restore_scan_duration">Maaaring tumagal ito nang 30-90 segundo depende sa node.</string>
     <string name="restore_scan_failed">Nabigo ang scan</string>

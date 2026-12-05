@@ -561,7 +561,7 @@ class RecoveryScanService(
             // Every encoding this profile can appear as, not just its default. A format is a way
             // of writing a key, not a different key — coins at a non-default encoding were
             // invisible, and recovery reported "no funds found" rather than admitting it had not
-            // looked. See DerivationProfile.extraAddressFormats for why P2SH is excluded.
+            // looked. See DerivationProfile.extraAddressFormats on P2SH.
             val formats = listOf(profile.addressFormat) + profile.extraAddressFormats
             val derived = LinkedHashMap<String, DerivedAddress>()
             for (format in formats) {
