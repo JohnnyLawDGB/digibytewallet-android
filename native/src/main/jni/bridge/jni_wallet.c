@@ -40,8 +40,57 @@ double bridge_now_ms(void) {
     gettimeofday(&tv, NULL);
     return (double)tv.tv_sec * 1000.0 + (double)tv.tv_usec / 1000.0;
 }
+/* The session seed. Every read and every write of g_seed and g_seedValid holds g_seedLock, and goes
+ * through one of three functions below: seed_install (create/restore), seed_zero (lock, wipe) and
+ * seed_snapshot (every reader). A reader never derives from g_seed itself: it copies it under the
+ * lock, derives from the copy and zeroes it. So a sign that races a lock either took its copy before
+ * the clear (signs with the intact seed) or after it (refuses); it never sees bytes being zeroed or
+ * overwritten.
+ *
+ * Lock order: g_seedLock is a LEAF. Nothing runs while it is held but memcpy/secure_zero, so it nests
+ * inside PEER_GUARD and WALLET_READ_GUARD and never the other way round, and no derivation or signing
+ * runs under it. seed_read_lock_kat gates the rule.
+ * SEED_READ_LOCK_UNFIXED compiles the lock out for that KAT's red arm only; SEED_LOCK_SEAM gives the
+ * KAT a hook between seed_snapshot's validity check and its copy. Neither is set in any app build. */
 static uint8_t  g_seed[64];
 static int      g_seedValid = 0;
+static pthread_mutex_t g_seedLock = PTHREAD_MUTEX_INITIALIZER;
+#ifdef SEED_READ_LOCK_UNFIXED
+#define SEED_LOCK()   ((void)0)
+#define SEED_UNLOCK() ((void)0)
+#else
+#define SEED_LOCK()   pthread_mutex_lock(&g_seedLock)
+#define SEED_UNLOCK() pthread_mutex_unlock(&g_seedLock)
+#endif
+#ifdef SEED_LOCK_SEAM
+void seed_lock_seam(void);   /* defined by seed_read_lock_kat only */
+#define SEED_SEAM() seed_lock_seam()
+#else
+#define SEED_SEAM() ((void)0)
+#endif
+
+/* Copy the seed into out[64] under the lock. 1: out holds the seed, and the caller secure_zeroes it.
+ * 0: the session is locked, and out is zeroed. */
+static int seed_snapshot(uint8_t out[64]) {
+    SEED_LOCK();
+    int valid = g_seedValid;
+    if (valid) {
+        SEED_SEAM();
+        memcpy(out, g_seed, 64);
+    }
+    SEED_UNLOCK();
+    if (!valid) secure_zero(out, 64);
+    return valid;
+}
+
+/* Install a new session seed (create/restore). */
+static void seed_install(const uint8_t seed[64]) {
+    SEED_LOCK();
+    memcpy(g_seed, seed, 64);
+    g_seedValid = 1;
+    SEED_UNLOCK();
+}
+
 BRMasterPubKey g_mpk;
 int           g_mpkValid     = 0;
 uint32_t      g_walletCreationTime = 0;
@@ -317,8 +366,7 @@ NativeBridge_createWalletFromBytes(JNIEnv *env, jobject thiz,
         return JNI_FALSE;
     }
 
-    memcpy(g_seed, seed, sizeof(seed));
-    g_seedValid = 1;
+    seed_install(seed);
     g_mpk = keys.bip84;
     g_mpkValid = 1;
     /* A freshly-created wallet has no history before now, so stamp the real
@@ -508,8 +556,7 @@ NativeBridge_restoreWalletFromBytes(JNIEnv *env, jobject thiz,
         return JNI_FALSE;
     }
 
-    memcpy(g_seed, seed, sizeof(seed));
-    g_seedValid = 1;
+    seed_install(seed);
     g_mpk = keys.bip84;
     g_mpkValid = 1;
 
@@ -538,18 +585,25 @@ NativeBridge_lockSession(JNIEnv *env, jobject thiz) {
  * never touch the global directly. */
 
 int seed_is_valid(void) {
-    return g_seedValid;
+    SEED_LOCK();
+    int valid = g_seedValid;
+    SEED_UNLOCK();
+    return valid;
 }
 
 int seed_sign_transaction(BRWallet *wallet, BRTransaction *tx, int forkId) {
-    if (!g_seedValid) return 0;
+    uint8_t seed[64];
+    if (!seed_snapshot(seed)) return 0;
     /* A coin the wallet already holds as spent is never signed again (spend_guard.h): the reservation
      * below ends when a send registers, and a signer handed its coins never asked the wallet. */
     if (!spend_guard_inputs_unspent(wallet, tx)) {
+        secure_zero(seed, sizeof(seed));
         LOGW("seed_sign_transaction: a coin it spends is already spent by a registered send; not signed");
         return 0;
     }
-    if (!BRWalletSignTransaction(wallet, tx, forkId, g_seed, sizeof(g_seed))) return 0;
+    int signedOk = BRWalletSignTransaction(wallet, tx, forkId, seed, sizeof(seed));
+    secure_zero(seed, sizeof(seed));
+    if (!signedOk) return 0;
     /* A coin signed for one send is never signed into another before the first is published
      * (coin_reservation.h). Refused: the caller frees the transaction; its signature never leaves. */
     if (!coin_reservation_claim(tx->txHash, tx->inputs, tx->inCount, coin_reservation_now())) {
@@ -591,23 +645,28 @@ int wallet_signed_spend_gate(BRTransaction *tx, const char *who) {
 }
 
 int seed_derive_key(BRKey *outKey, uint32_t chain, uint32_t index) {
-    if (!g_seedValid) return 0;
-    BRBIP32PrivKey(outKey, g_seed, sizeof(g_seed), chain, index);
+    uint8_t seed[64];
+    if (!seed_snapshot(seed)) return 0;
+    BRBIP32PrivKey(outKey, seed, sizeof(seed), chain, index);
+    secure_zero(seed, sizeof(seed));
     return 1;
 }
 
 int seed_derive_identity_key(BRKey *outKey, const char *uri, uint32_t index) {
-    if (!g_seedValid || !outKey || !uri) return 0;
+    if (!outKey || !uri) return 0;
 
     uint32_t idx[4];
     if (!slip13_indexes(idx, uri, strlen(uri), index)) return 0;
 
-    BRBIP32PrivKeyPath(outKey, g_seed, sizeof(g_seed), 5,
+    uint8_t seed[64];
+    if (!seed_snapshot(seed)) return 0;
+    BRBIP32PrivKeyPath(outKey, seed, sizeof(seed), 5,
                        13 | BIP32_HARD,
                        idx[0] | BIP32_HARD,
                        idx[1] | BIP32_HARD,
                        idx[2] | BIP32_HARD,
                        idx[3] | BIP32_HARD);
+    secure_zero(seed, sizeof(seed));
     return 1;
 }
 
@@ -660,8 +719,10 @@ int seed_digiid_site_address(char *out, size_t outCap, BRDigiIdRoot root, const 
 }
 
 void seed_zero(void) {
+    SEED_LOCK();
     secure_zero(g_seed, sizeof(g_seed));
     g_seedValid = 0;
+    SEED_UNLOCK();
 }
 
 /* ---------- getReceiveAddress ---------- */
@@ -722,19 +783,21 @@ NativeBridge_addWatchedAddresses(JNIEnv *env, jobject thiz,
  * "DD…" (mainnet) for the active runtime network. This is the SAME output key as the
  * wallet's first dgbt1p… P2TR address, so DigiDollar sent here is detected and spendable
  * with the key we sign with (seed_sign_transaction derives the same path). Requires an
- * unlocked session (g_seedValid). Returns null if locked or on derivation failure. */
+ * unlocked session (seed_snapshot). Returns null if locked or on derivation failure. */
 jstring JNICALL
 NativeBridge_getDigiDollarReceiveAddress(JNIEnv *env, jobject thiz) {
     (void)thiz;
 
-    if (!g_seedValid) {
+    uint8_t seed[64];
+    if (!seed_snapshot(seed)) {
         LOGW("getDigiDollarReceiveAddress: session locked (no seed)");
         return NULL;
     }
 
     BRKey key;
     memset(&key, 0, sizeof(key));
-    BRBIP32PrivKeyBIP86(&key, g_seed, sizeof(g_seed), 0, 0); /* m/86'/20'/0'/0/0 owner key */
+    BRBIP32PrivKeyBIP86(&key, seed, sizeof(seed), 0, 0); /* m/86'/20'/0'/0/0 owner key */
+    secure_zero(seed, sizeof(seed));
 
     uint8_t outputKey[32];
     int ok = BRKeyTaprootOutputKey(&key, outputKey); /* X(Q): BIP341 tap-tweaked output key */
@@ -1360,13 +1423,15 @@ NativeBridge_balanceCoinsNotListed(JNIEnv *env, jobject thiz,
 jstring JNICALL
 NativeBridge_getDigiDollarTaprootKeyHex(JNIEnv *env, jobject thiz) {
     (void)thiz;
-    if (!g_seedValid) {
+    uint8_t seed[64];
+    if (!seed_snapshot(seed)) {
         LOGW("getDigiDollarTaprootKeyHex: session locked (no seed)");
         return NULL;
     }
     BRKey key;
     memset(&key, 0, sizeof(key));
-    BRBIP32PrivKeyBIP86(&key, g_seed, sizeof(g_seed), 0, 0); /* m/86'/20'/0'/0/0 owner key */
+    BRBIP32PrivKeyBIP86(&key, seed, sizeof(seed), 0, 0); /* m/86'/20'/0'/0/0 owner key */
+    secure_zero(seed, sizeof(seed));
 
     uint8_t outputKey[32];
     int ok = BRKeyTaprootOutputKey(&key, outputKey); /* X(Q): BIP341 tap-tweaked output key */

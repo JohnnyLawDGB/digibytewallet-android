@@ -1,7 +1,10 @@
 package app.aroundtheblock.wallet.ui.settings
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,7 +62,7 @@ interface ReconcileScreenEntryPoint {
  *  - Button kicks off ChainReconciliationService.reconcile()
  *  - Progress shown live; final result shows addresses/UTXOs/imported counts
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -278,6 +281,239 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                 )
             }
 
+            // The scan's progress and result, directly under the button that starts it
+            // (RECONCILE-RESULT-IN-VIEW). They used to sit at the end of the screen, below the
+            // stuck-send and rebuild sections, so a tap looked like it did nothing. Brought into
+            // view once per phase (the scan starting, then its result), keyed on the kind of
+            // state so a progress tick never drags back a user who scrolled away.
+            val statusInView = remember { BringIntoViewRequester() }
+            LaunchedEffect(state::class) {
+                if (state !is ChainReconciliationService.State.Idle) {
+                    withFrameNanos { } // laid out first, so the scroll targets the new block
+                    statusInView.bringIntoView()
+                }
+            }
+            if (state !is ChainReconciliationService.State.Idle) Column(
+                Modifier.fillMaxWidth().bringIntoViewRequester(statusInView)
+            ) {
+                when (val s = state) {
+                    is ChainReconciliationService.State.Idle -> Unit
+
+                    is ChainReconciliationService.State.Scanning -> {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Color(0xFF1A2742),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                // Every stage is worded here: the service only names it.
+                                when (s.stage) {
+                                    Stage.CHECKING_PENDING -> stringResource(R.string.reconcile_stage_pending)
+                                    Stage.SCANNING_HISTORY -> stringResource(R.string.reconcile_stage_history)
+                                    Stage.READING_HISTORY -> stringResource(R.string.reconcile_stage_reading_history)
+                                    Stage.RECOVERING_TX -> stringResource(R.string.reconcile_stage_recovering, s.current, s.total)
+                                    Stage.LISTING_ADDRESSES -> stringResource(R.string.reconcile_stage_addresses)
+                                    Stage.TIDYING_ASSETS -> stringResource(R.string.reconcile_stage_assets)
+                                    Stage.QUERYING_NODE -> pluralStringResource(R.plurals.reconcile_stage_querying, s.total, s.total)
+                                    Stage.IMPORTING_TX -> stringResource(R.string.reconcile_stage_importing, s.current, s.total)
+                                    Stage.COMPARING -> stringResource(R.string.reconcile_stage_comparing)
+                                },
+                                color = Color.White,
+                                fontSize = 14.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = s.progress.coerceIn(0f, 1f),
+                                modifier = Modifier.fillMaxWidth(),
+                                color = DigiByteAccent,
+                                trackColor = Color(0xFF243352)
+                            )
+                        }
+                    }
+
+                    is ChainReconciliationService.State.Done -> {
+                        val fmt = NumberFormat.getNumberInstance(Locale.US).apply {
+                            minimumFractionDigits = 2
+                            maximumFractionDigits = 8
+                        }
+                        // A value and the ticker; a count and that. Nothing here is a sentence.
+                        fun dgb(sat: Long) = "${fmt.format(sat / 100_000_000.0)} DGB"
+                        fun line(t: ClassTotal) = "${t.count} · ${dgb(t.sat)}"
+                        val p = s.partition
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Color(0x3348B76D),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.reconcile_done_title),
+                                color = Color(0xFF6BE8A3),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            ResultRow(stringResource(R.string.reconcile_addresses_scanned), s.scannedAddresses.toString())
+                            ResultRow(stringResource(R.string.reconcile_outputs_found), s.utxosSeenOnChain.toString())
+                            if (p == null) {
+                                // No wallet to compare with: say so rather than show a raw sum as a balance.
+                                ResultRow(stringResource(R.string.reconcile_found_not_compared), dgb(s.totalChainBalanceSat))
+                            } else {
+                                Spacer(Modifier.height(8.dp))
+                                ResultRow(stringResource(R.string.reconcile_in_balance), dgb(p.inBalanceSat), emphasize = true)
+                                ResultRow(stringResource(R.string.reconcile_wallet_balance), dgb(p.walletBalanceSat))
+                                Text(
+                                    if (p.matchesWallet) stringResource(R.string.reconcile_matches_wallet_balance)
+                                    else stringResource(R.string.reconcile_does_not_match_wallet_balance),
+                                    color = if (p.matchesWallet) Color(0xFF6BE8A3) else Color(0xFFFFB74D),
+                                    fontSize = 12.sp
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                val held = p.total(ScanClass.HELD_ASSET)
+                                if (held.count > 0) ResultRow(stringResource(R.string.reconcile_held_asset), line(held))
+                                val unknown = p.total(ScanClass.HELD_UNKNOWN)
+                                if (unknown.count > 0) ResultRow(stringResource(R.string.reconcile_held_unknown), line(unknown))
+                                val proven = p.total(ScanClass.PROVEN_PLAIN)
+                                if (proven.count > 0) ResultRow(stringResource(R.string.reconcile_proven_plain), line(proven))
+                                val dd = p.total(ScanClass.DIGIDOLLAR)
+                                if (dd.count > 0) ResultRow(stringResource(R.string.reconcile_digidollar_outputs), dd.count.toString())
+                                val immature = p.total(ScanClass.IMMATURE)
+                                if (immature.count > 0) ResultRow(stringResource(R.string.reconcile_immature), line(immature))
+                                val pending = p.total(ScanClass.PENDING)
+                                if (pending.count > 0) ResultRow(stringResource(R.string.reconcile_pending), line(pending))
+                                val missing = p.total(ScanClass.NOT_IN_WALLET)
+                                ResultRow(stringResource(R.string.reconcile_not_in_wallet), line(missing), emphasize = missing.count > 0)
+                                if (p.walletOnly.count > 0) {
+                                    ResultRow(stringResource(R.string.reconcile_wallet_only), line(p.walletOnly))
+                                }
+                                if (missing.count == 0) {
+                                    Text(
+                                        stringResource(R.string.reconcile_no_missing_funds),
+                                        color = Color(0xFFB0BEC5),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            ResultRow(
+                                stringResource(R.string.reconcile_txs_imported),
+                                s.txsImported.toString(),
+                                emphasize = s.txsImported > 0
+                            )
+                            ResultRow(stringResource(R.string.reconcile_txs_already_in_wallet), s.alreadyKnown.toString())
+                            if (s.txsNotAdded > 0) {
+                                ResultRow(stringResource(R.string.reconcile_txs_not_added), s.txsNotAdded.toString())
+                            }
+                            if (s.historyTxsImported > 0) {
+                                ResultRow(
+                                    stringResource(R.string.reconcile_history_recovered),
+                                    s.historyTxsImported.toString(),
+                                    emphasize = true
+                                )
+                            }
+                            if (s.txsImported > 0 || s.historyTxsImported > 0) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    stringResource(R.string.reconcile_balance_updates),
+                                    color = Color(0xFFB0BEC5),
+                                    fontSize = 12.sp
+                                )
+                            }
+                            // The node named heights this wallet cannot check against its own chain:
+                            // those transactions were not added on its word. A rescan from that block
+                            // finds the real ones over the peer-to-peer network (4.1.3 row 1).
+                            if (s.unprovableFromHeight > 0L) {
+                                val height = NumberFormat.getIntegerInstance(Locale.US).format(s.unprovableFromHeight)
+                                var armRescanFrom by remember { mutableStateOf(false) }
+                                var rescanningFrom by remember { mutableStateOf(false) }
+                                var rescanFromNotStarted by remember { mutableStateOf(false) }
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    stringResource(R.string.reconcile_unprovable_body, height),
+                                    color = Color(0xFFFFC46B),
+                                    fontSize = 13.sp
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    enabled = !rescanningFrom,
+                                    onClick = {
+                                        if (!armRescanFrom) {
+                                            armRescanFrom = true
+                                            rescanFromNotStarted = false
+                                        } else {
+                                            // Off the main thread, then restart: as for the full rebuild below.
+                                            rescanningFrom = true
+                                            scope.launch {
+                                                val rebuilt = withContext(Dispatchers.IO) {
+                                                    walletManager.rebuildFromChainRescanFrom(s.unprovableFromHeight)
+                                                }
+                                                if (!rebuilt) {
+                                                    // Stopped before anything was cleared: no restart.
+                                                    rescanningFrom = false
+                                                    armRescanFrom = false
+                                                    rescanFromNotStarted = true
+                                                    requestSyncResumeNearTip(context)
+                                                    return@launch
+                                                }
+                                                app.aroundtheblock.wallet.AppRestart.restart(context)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text(
+                                        if (armRescanFrom) stringResource(R.string.reconcile_unprovable_confirm)
+                                        else stringResource(R.string.reconcile_unprovable_rescan, height)
+                                    )
+                                }
+                                if (rescanFromNotStarted) {
+                                    Text(stringResource(R.string.reconcile_rebuild_not_started), color = Color(0xFFFF8A80), fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    is ChainReconciliationService.State.Failed -> {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Color(0x33FF5252),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.reconcile_failed_title),
+                                color = Color(0xFFFF8A80),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                when (s.failure) {
+                                    Failure.NO_ADDRESSES -> stringResource(R.string.reconcile_fail_no_addresses)
+                                    Failure.NODE_REQUEST -> stringResource(R.string.reconcile_fail_node)
+                                    // The detail is an exception's own text: shown as it is, after
+                                    // a line the user can read.
+                                    Failure.ERROR -> stringResource(R.string.reconcile_fail_error, s.detail)
+                                },
+                                color = Color(0xFFB0BEC5),
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
             // --- Stuck / phantom-chain send recovery ---
             HorizontalDivider(color = Color(0xFF243352))
             Text(
@@ -392,223 +628,6 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
             }
             if (rebuildNotStarted) {
                 Text(stringResource(R.string.reconcile_rebuild_not_started), color = Color(0xFFFF8A80), fontSize = 13.sp)
-            }
-
-            when (val s = state) {
-                is ChainReconciliationService.State.Idle -> Unit
-
-                is ChainReconciliationService.State.Scanning -> {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Color(0xFF1A2742),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            // Every stage is worded here: the service only names it.
-                            when (s.stage) {
-                                Stage.CHECKING_PENDING -> stringResource(R.string.reconcile_stage_pending)
-                                Stage.SCANNING_HISTORY -> stringResource(R.string.reconcile_stage_history)
-                                Stage.READING_HISTORY -> stringResource(R.string.reconcile_stage_reading_history)
-                                Stage.RECOVERING_TX -> stringResource(R.string.reconcile_stage_recovering, s.current, s.total)
-                                Stage.LISTING_ADDRESSES -> stringResource(R.string.reconcile_stage_addresses)
-                                Stage.TIDYING_ASSETS -> stringResource(R.string.reconcile_stage_assets)
-                                Stage.QUERYING_NODE -> pluralStringResource(R.plurals.reconcile_stage_querying, s.total, s.total)
-                                Stage.IMPORTING_TX -> stringResource(R.string.reconcile_stage_importing, s.current, s.total)
-                                Stage.COMPARING -> stringResource(R.string.reconcile_stage_comparing)
-                            },
-                            color = Color.White,
-                            fontSize = 14.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = s.progress.coerceIn(0f, 1f),
-                            modifier = Modifier.fillMaxWidth(),
-                            color = DigiByteAccent,
-                            trackColor = Color(0xFF243352)
-                        )
-                    }
-                }
-
-                is ChainReconciliationService.State.Done -> {
-                    val fmt = NumberFormat.getNumberInstance(Locale.US).apply {
-                        minimumFractionDigits = 2
-                        maximumFractionDigits = 8
-                    }
-                    // A value and the ticker; a count and that. Nothing here is a sentence.
-                    fun dgb(sat: Long) = "${fmt.format(sat / 100_000_000.0)} DGB"
-                    fun line(t: ClassTotal) = "${t.count} · ${dgb(t.sat)}"
-                    val p = s.partition
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Color(0x3348B76D),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.reconcile_done_title),
-                            color = Color(0xFF6BE8A3),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        ResultRow(stringResource(R.string.reconcile_addresses_scanned), s.scannedAddresses.toString())
-                        ResultRow(stringResource(R.string.reconcile_outputs_found), s.utxosSeenOnChain.toString())
-                        if (p == null) {
-                            // No wallet to compare with: say so rather than show a raw sum as a balance.
-                            ResultRow(stringResource(R.string.reconcile_found_not_compared), dgb(s.totalChainBalanceSat))
-                        } else {
-                            Spacer(Modifier.height(8.dp))
-                            ResultRow(stringResource(R.string.reconcile_in_balance), dgb(p.inBalanceSat), emphasize = true)
-                            ResultRow(stringResource(R.string.reconcile_wallet_balance), dgb(p.walletBalanceSat))
-                            Text(
-                                if (p.matchesWallet) stringResource(R.string.reconcile_matches_wallet_balance)
-                                else stringResource(R.string.reconcile_does_not_match_wallet_balance),
-                                color = if (p.matchesWallet) Color(0xFF6BE8A3) else Color(0xFFFFB74D),
-                                fontSize = 12.sp
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            val held = p.total(ScanClass.HELD_ASSET)
-                            if (held.count > 0) ResultRow(stringResource(R.string.reconcile_held_asset), line(held))
-                            val unknown = p.total(ScanClass.HELD_UNKNOWN)
-                            if (unknown.count > 0) ResultRow(stringResource(R.string.reconcile_held_unknown), line(unknown))
-                            val proven = p.total(ScanClass.PROVEN_PLAIN)
-                            if (proven.count > 0) ResultRow(stringResource(R.string.reconcile_proven_plain), line(proven))
-                            val dd = p.total(ScanClass.DIGIDOLLAR)
-                            if (dd.count > 0) ResultRow(stringResource(R.string.reconcile_digidollar_outputs), dd.count.toString())
-                            val immature = p.total(ScanClass.IMMATURE)
-                            if (immature.count > 0) ResultRow(stringResource(R.string.reconcile_immature), line(immature))
-                            val pending = p.total(ScanClass.PENDING)
-                            if (pending.count > 0) ResultRow(stringResource(R.string.reconcile_pending), line(pending))
-                            val missing = p.total(ScanClass.NOT_IN_WALLET)
-                            ResultRow(stringResource(R.string.reconcile_not_in_wallet), line(missing), emphasize = missing.count > 0)
-                            if (p.walletOnly.count > 0) {
-                                ResultRow(stringResource(R.string.reconcile_wallet_only), line(p.walletOnly))
-                            }
-                            if (missing.count == 0) {
-                                Text(
-                                    stringResource(R.string.reconcile_no_missing_funds),
-                                    color = Color(0xFFB0BEC5),
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        ResultRow(
-                            stringResource(R.string.reconcile_txs_imported),
-                            s.txsImported.toString(),
-                            emphasize = s.txsImported > 0
-                        )
-                        ResultRow(stringResource(R.string.reconcile_txs_already_in_wallet), s.alreadyKnown.toString())
-                        if (s.txsNotAdded > 0) {
-                            ResultRow(stringResource(R.string.reconcile_txs_not_added), s.txsNotAdded.toString())
-                        }
-                        if (s.historyTxsImported > 0) {
-                            ResultRow(
-                                stringResource(R.string.reconcile_history_recovered),
-                                s.historyTxsImported.toString(),
-                                emphasize = true
-                            )
-                        }
-                        if (s.txsImported > 0 || s.historyTxsImported > 0) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                stringResource(R.string.reconcile_balance_updates),
-                                color = Color(0xFFB0BEC5),
-                                fontSize = 12.sp
-                            )
-                        }
-                        // The node named heights this wallet cannot check against its own chain:
-                        // those transactions were not added on its word. A rescan from that block
-                        // finds the real ones over the peer-to-peer network (4.1.3 row 1).
-                        if (s.unprovableFromHeight > 0L) {
-                            val height = NumberFormat.getIntegerInstance(Locale.US).format(s.unprovableFromHeight)
-                            var armRescanFrom by remember { mutableStateOf(false) }
-                            var rescanningFrom by remember { mutableStateOf(false) }
-                            var rescanFromNotStarted by remember { mutableStateOf(false) }
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                stringResource(R.string.reconcile_unprovable_body, height),
-                                color = Color(0xFFFFC46B),
-                                fontSize = 13.sp
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                enabled = !rescanningFrom,
-                                onClick = {
-                                    if (!armRescanFrom) {
-                                        armRescanFrom = true
-                                        rescanFromNotStarted = false
-                                    } else {
-                                        // Off the main thread, then restart: as for the full rebuild below.
-                                        rescanningFrom = true
-                                        scope.launch {
-                                            val rebuilt = withContext(Dispatchers.IO) {
-                                                walletManager.rebuildFromChainRescanFrom(s.unprovableFromHeight)
-                                            }
-                                            if (!rebuilt) {
-                                                // Stopped before anything was cleared: no restart.
-                                                rescanningFrom = false
-                                                armRescanFrom = false
-                                                rescanFromNotStarted = true
-                                                requestSyncResumeNearTip(context)
-                                                return@launch
-                                            }
-                                            app.aroundtheblock.wallet.AppRestart.restart(context)
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Text(
-                                    if (armRescanFrom) stringResource(R.string.reconcile_unprovable_confirm)
-                                    else stringResource(R.string.reconcile_unprovable_rescan, height)
-                                )
-                            }
-                            if (rescanFromNotStarted) {
-                                Text(stringResource(R.string.reconcile_rebuild_not_started), color = Color(0xFFFF8A80), fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-
-                is ChainReconciliationService.State.Failed -> {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Color(0x33FF5252),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.reconcile_failed_title),
-                            color = Color(0xFFFF8A80),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            when (s.failure) {
-                                Failure.NO_ADDRESSES -> stringResource(R.string.reconcile_fail_no_addresses)
-                                Failure.NODE_REQUEST -> stringResource(R.string.reconcile_fail_node)
-                                // The detail is an exception's own text: shown as it is, after
-                                // a line the user can read.
-                                Failure.ERROR -> stringResource(R.string.reconcile_fail_error, s.detail)
-                            },
-                            color = Color(0xFFB0BEC5),
-                            fontSize = 13.sp,
-                        )
-                    }
-                }
             }
         }
     }

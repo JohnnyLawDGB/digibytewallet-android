@@ -624,6 +624,8 @@ open PR at a time: U3, then U1, then U2.
 
 ## 6. Open questions for the owner
 
+**ANSWERED 2026-12-05: the owner took every recommendation below ("go with recommended").** Questions 2, 3, 4, 6, 7, 9 to 16 are decided as recommended; 1, 5 and 8 were answered on 2026-11-22.
+
 1. **ANSWERED 2026-11-22: inside the existing seed-record file.** Where do the properties live? Recommended: four keys in the wallet's seed-record file
    (`dgb_wallet_seed[_<id>]`), written in the record's own commit. Truly atomic, already erased by
    every shipped wipe and by removal, no new store name. The alternative, a new per-wallet store,
