@@ -879,11 +879,14 @@ class SyncService : Service() {
             // Rate-limited rather than every tick: a republish is real network traffic, and
             // the common case is that there is nothing to do. It also costs nothing when
             // the store is empty, which is the overwhelming majority of ticks.
+            //
+            // A handshaken peer is required, not a dial in flight (PEER-COUNT-FOLLOWUPS):
+            // StrandedSendSweepGate decides.
             runCatching {
                 val now = System.currentTimeMillis()
-                if (now - lastStrandedRebroadcastMs >= STRANDED_REBROADCAST_INTERVAL_MS &&
-                    NativeBridge.getPeerCount() > 0 &&
-                    OutgoingTxStore(this@SyncService).pendingTxids().isNotEmpty()
+                if (StrandedSendSweepGate.periodicDue(now, lastStrandedRebroadcastMs, STRANDED_REBROADCAST_INTERVAL_MS, sweepPeerCounts) {
+                        OutgoingTxStore(this@SyncService).pendingTxids().isNotEmpty()
+                    }
                 ) {
                     lastStrandedRebroadcastMs = now
                     rebroadcastStrandedSends()
@@ -2537,16 +2540,13 @@ class SyncService : Service() {
         // wallet still sees as unconfirmed. A stem killed mid-embargo (process
         // death before the in-memory fluff timer fires) strands the tx — never
         // on-chain, never in mempool — because stem'd txs aren't in the C core's
-        // re-broadcast set. Wait for peers so the fluff can actually propagate.
-        // Wait up to 150s for peers — long enough to cover a Tor bootstrap
-        // (~90s) before the SOCKS dials land, so the recovery still fires when
-        // Tor is on.
+        // re-broadcast set. Wait for a handshaken peer so the fluff can actually
+        // propagate: a dial in flight cannot carry it (PEER-COUNT-FOLLOWUPS). Wait up
+        // to 150s, long enough to cover a Tor bootstrap (~90s) and its handshakes, so
+        // the recovery still fires when Tor is on; if none arrives, the periodic sweep
+        // tries again later.
         serviceScope.launch {
-            var waited = 0
-            while (NativeBridge.getPeerCount() <= 0 && waited < 150_000) {
-                delay(2000L); waited += 2000
-            }
-            if (NativeBridge.getPeerCount() > 0) rebroadcastStrandedSends()
+            if (StrandedSendSweepGate.awaitPublishablePeer(sweepPeerCounts)) rebroadcastStrandedSends()
         }
 
         // Watchdog must snapshot cfTip AFTER startSync — otherwise it reads
@@ -3727,9 +3727,9 @@ class SyncService : Service() {
      * on later ticks. A re-announced confirmed tx is not harmless: every peer sees this wallet
      * announce an old send of its own, on a timer, for as long as it runs.
      *
-     * One publish per sweep, with verification: getPeerCount counts peers that are
-     * merely connecting (not yet relay-ready, especially over Tor), so a fluff can
-     * fire before any peer can carry it. After the publish we wait and check
+     * One publish per sweep, with verification. Both callers wait for a handshaken
+     * peer ([StrandedSendSweepGate]), but a handshaken peer is not proof of relay
+     * (especially over Tor), so after the publish we wait and check
      * getRelayCount(txid) — once the network relays it back the tx has propagated.
      * The retry is the next sweep, under the store's persisted attempt count; a send
      * that never relays back and never confirms is likely an unrecoverable
@@ -3940,6 +3940,9 @@ class SyncService : Service() {
      *  the tip, so this is the last boundary window — sub-boundary catch-up isn't
      *  captured here, but the recent bundled checkpoint makes re-syncing that gap
      *  near-instant. */
+    /** The peer counts the stranded-send sweep is gated on ([StrandedSendSweepGate]). */
+    private val sweepPeerCounts = PeerCounts(inFlight = { NativeBridge.getPeerCount() }, handshaken = { NativeBridge.getHandshakedPeerCount() })
+
     /** Last time the periodic stranded-send sweep ran. 0 = never this process. */
     @Volatile private var lastStrandedRebroadcastMs: Long = 0L
 
