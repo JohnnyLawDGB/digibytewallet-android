@@ -571,9 +571,9 @@ MODEL_ROWS=(
     'shared.empty.answer|-|above|EMPTY_ANSWER ='
     'shared.request.answer|-|above|REQUEST_SHARED_ANSWER ='
 )
-# bridge_golden.txt's ADDRESS and SIGN lines the model does not give, by name: the P2WPKH answer (the model
-# writes no bech32; its signature is the format 0 line's, which the model gives).
-MODEL_NOT_GOLDEN=('SIGN shared login format 2')
+# bridge_golden.txt's ADDRESS and SIGN lines the model does not give, by name. None since Coinomi step 2 retired the
+# one there was (the P2WPKH answer of `SIGN shared login format 2`: the model writes no bech32).
+MODEL_NOT_GOLDEN=()
 # model_verdict <the model's output>: one "REFUSED<tab><id><tab><why>" line for each line of the model's that
 # the literals do not hold (a GOLDEN line's id is "GOLDEN <the line but its last field>"); returns 0 when none.
 model_verdict() {
