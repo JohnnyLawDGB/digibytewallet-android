@@ -162,6 +162,17 @@ class RecoverFundsAccountsOfferTest {
             .filter { it != "done.nonNativeWithFunds" }.toList())
     }
 
+    /** The English text promises only what holds: the wallet counts what its search reaches. */
+    @Test fun `the offer and the label say what the wallet really counts`() {
+        val xml = File("src/main/res/values/strings_wallet.xml").readText()
+        fun en(key: String) = Regex("""<string name="$key">([^<]*)</string>""").find(xml)!!.groupValues[1]
+        val sub = en("recover_count_here_sub")
+        assertFalse(sub, sub.contains("this wallet spends them"))
+        assertTrue(sub, sub.contains("within its search") && sub.contains("still offers"))
+        val beyond = en("recover_beyond_window")
+        assertTrue(beyond, beyond.contains("date you chose") && beyond.contains("not finished"))
+    }
+
     /** The offer only navigates: the flow behind it asks for the date and the PIN, and sends nothing. */
     @Test fun `count here opens the account-trees flow and nothing else`() {
         val screen = KotlinSourceGate.of(

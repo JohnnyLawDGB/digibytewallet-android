@@ -399,8 +399,8 @@
     <string name="rf_notice_sweep">コインを移すときは、その取引の ID と、含まれる DigiAsset の ID も %1$s に、必要に応じて %2$s にも送信されます。自分のサーバーを設定していても同じです。</string>
     <string name="rf_notice_sweep_rules">アセットの移転ルールを確認する際、そのアセットの履歴にある以前の取引の ID も同じサーバーに送信されることがあります。</string>
     <string name="recover_count_here">このウォレットで数える</string>
-    <string name="recover_count_here_sub">スイープも手数料も不要です。コインはそのままの場所にあり、このウォレットが使います。</string>
-    <string name="recover_beyond_window">このウォレットが確認する範囲より先で見つかりました</string>
+    <string name="recover_count_here_sub">スイープも手数料も不要です。このウォレットは、検索範囲内にあるここのコインを数え、その場所のまま使います。数えられないコインは、引き続きこの画面でスイープできます。</string>
+    <string name="recover_beyond_window">このウォレットでは数えていません：確認する範囲より先にある、選んだ日付より古い、または検索がまだ終わっていません</string>
 
     <string name="ni_sync_status">同期状況</string>
     <string name="ni_connected_peers">接続中のピア</string>
@@ -695,8 +695,8 @@
     <string name="restore_other_body">Securus、Coinomi、Ledger、Trezor や一部の古いウォレットは、このウォレットが使わないアドレス形式でコインを保管しているため、同期では見つけられません。チェックを実行すると見つけられますが、その際、フレーズから導出したアドレスを DigiScope (api.digiscope.me) に送信し、DigiScope がそれらのアドレス上の資金を報告します。HoldFast Wallet または旧アプリ DigiByte のフレーズであれば不要です。後から「設定 → 別のウォレットから資金を復元」で実行することもできます。</string>
     <string name="restore_other_check">他の形式をチェック</string>
     <string name="restore_nudge_title">復元したのに資金が見つかりませんか？</string>
-    <string name="restore_nudge_body">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」は、それらのアプリが最もよく使う 2 つの形式をこのスマートフォン上で探し、サーバーには何も送信しません。「%2$s」はすべての形式を確認します。フレーズから導出したアドレスを %3$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
-    <string name="restore_nudge_body_on">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」はすべての形式を確認します。フレーズから導出したアドレスを %2$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
+    <string name="restore_nudge_body">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」は、それらのアプリが最もよく使う 2 つの形式をこのスマートフォン上で探し、サーバーには何も送信しません。「%2$s」は、古い DigiByte ウォレットの形式を含む、より多くの形式を確認します。フレーズから導出したアドレスを %3$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
+    <string name="restore_nudge_body_on">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」は、古い DigiByte ウォレットの形式を含む、より多くの形式を確認します。フレーズから導出したアドレスを %2$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
     <string name="restore_nudge_look_here">このウォレットで探す</string>
     <string name="restore_scan_deriving">アドレスを導出しています…</string>
     <string name="restore_scan_duration">ノードによっては 30〜90 秒かかることがあります。</string>

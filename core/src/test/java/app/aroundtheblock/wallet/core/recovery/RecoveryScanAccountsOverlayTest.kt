@@ -127,10 +127,22 @@ class RecoveryScanAccountsOverlayTest {
             assertTrue(out.done.results.single().utxos.isEmpty())
             assertEquals(listOf(bip44.label), out.done.unreachableProfileLabels)
         }
-        // An answer that is neither held nor not held: withheld, and the path is not called checked.
-        val out = OwnAccountsOverlay.apply(done, both) { IntArray(1) { WalletOutpointCode.CONFLICTED } }
+        // A line the wallet could not read: withheld, and the path is not called checked.
+        val out = OwnAccountsOverlay.apply(done, both) { IntArray(1) { WalletOutpointCode.UNREADABLE } }
         assertTrue(out.done.results.single().utxos.isEmpty())
         assertEquals(listOf(bip44.label), out.done.unreachableProfileLabels)
+    }
+
+    /** CONFLICTED: the wallet holds the making transaction as invalid and counts the output nowhere. */
+    @Test fun `a coin the wallet holds only in an invalid transaction is offered like any coin it does not hold`() {
+        val u = utxo(12)
+        val out = OwnAccountsOverlay.apply(
+            RecoveryScanService.State.Done(listOf(result(bip44, u))), both,
+        ) { IntArray(1) { WalletOutpointCode.CONFLICTED } }
+        assertEquals(listOf(u), out.done.results.single().utxos)
+        assertTrue("reported as not checked", out.done.unreachableProfileLabels.isEmpty())
+        assertFalse(out.done.anyBackendUnreachable)
+        assertEquals(listOf(bip44.label), out.beyondWindow)
     }
 
     @Test fun `the wallet is asked in its own spelling of each outpoint`() {

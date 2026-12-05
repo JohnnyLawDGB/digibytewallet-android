@@ -32,8 +32,10 @@ import org.junit.rules.TemporaryFolder
  * public test address [P2SH] (`POST https://api.digiscope.me/api/wallet/reconcile` and
  * `POST …/rpc/address-history`, body `{"addresses":["SZZTyPZE…"]}`): HTTP 200 both times. Before the
  * backend's address allowlist learned `S…` the reconcile answered HTTP 400 `invalid address` and
- * failed the whole batch (docs/RESTORE-VERIFICATION.md, Run H). A client that drops or splits off
- * `S…` addresses, or a server that refuses them again, fails here or on the device run.
+ * failed the whole batch (docs/RESTORE-VERIFICATION.md, Run H). This test replays those recorded
+ * answers: it fails when the client drops or splits off `S…` addresses, or cannot read the answer.
+ * It does not ask the server, so it cannot see the server change; a device run or a new manual
+ * request can.
  */
 class ReconcileP2shContractTest {
 

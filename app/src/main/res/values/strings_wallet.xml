@@ -491,8 +491,8 @@
     <string name="rf_notice_sweep">Moving coins also sends their transaction IDs, and the IDs of any DigiAssets on them, to %1$s and, when needed, to %2$s, even if you set your own server.</string>
     <string name="rf_notice_sweep_rules">Checking an asset\'s transfer rules can also send the IDs of earlier transactions in that asset\'s history to those servers.</string>
     <string name="recover_count_here">Count these in this wallet</string>
-    <string name="recover_count_here_sub">No sweep and no fee. The coins stay where they are and this wallet spends them.</string>
-    <string name="recover_beyond_window">Found further out than this wallet looks</string>
+    <string name="recover_count_here_sub">No sweep and no fee. This wallet counts the coins here that are within its search and spends them where they are. This screen still offers to sweep any it does not count.</string>
+    <string name="recover_beyond_window">Not counted by this wallet: further out than it looks, older than the date you chose, or its search has not finished</string>
 
     <!-- ── Network info ─────────────────────────────────────────────────────────── -->
     <string name="ni_sync_status">Sync Status</string>
@@ -844,8 +844,8 @@
          "DigiScope (api.digiscope.me)"). %1$s and %2$s are the two buttons; the first searches on
          the phone and sends nothing. Translate faithfully; never soften it. -->
     <string name="restore_nudge_title">Restored, but no funds found?</string>
-    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone, and sends nothing to a server. “%2$s” looks at every format: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
-    <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” looks at every format: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone, and sends nothing to a server. “%2$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_nudge_look_here">Look in this wallet</string>
     <string name="restore_scan_deriving">Deriving addresses…</string>
     <string name="restore_scan_duration">This can take 30-90 seconds depending on the node.</string>

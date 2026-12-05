@@ -248,6 +248,11 @@ class RestoreNudgeTest {
                 assertFalse("$lang names DigiScope for an own server: $withOwn", withOwn.contains("digiscope", ignoreCase = true))
             }
             if (lang != "values") assertFalse("$lang: the button is English", look == "Look in this wallet")
+            else for (lookHere in listOf(true, false)) {
+                val body = restoreNudgeBody(digiScope, lookHere, text)
+                assertFalse("the check does not look at every format: $body", body.contains("every format"))
+                assertTrue(body, body.contains("checks more formats"))
+            }
         }
     }
 }

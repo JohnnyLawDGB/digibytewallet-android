@@ -25,8 +25,22 @@ object OwnAccountsOverlay {
         WalletOutpointCode.PENDING,
     )
 
-    /** The wallet does not hold the output: offered. */
-    private val NOT_THE_WALLETS = setOf(WalletOutpointCode.NOT_HELD, WalletOutpointCode.NOT_CREDITED)
+    /**
+     * The wallet does not count the output: offered.
+     *
+     * CONFLICTED is here too. It means the wallet holds the transaction that made the output but
+     * judges it invalid (`BRWalletTransactionIsValid`: only an unconfirmed transaction can be, e.g.
+     * one whose inputs another wallet transaction spends). Such an output is in no balance and no
+     * coin selection, and any wallet transaction spending it descends from an invalid one and is
+     * invalid itself, so the wallet never selects or counts it. The server reports it unspent on
+     * chain, so the wallet's view is the stale one. A sweep of it cannot spend twice anything the
+     * wallet counts; at worst the network refuses the sweep, and nothing is lost.
+     */
+    private val NOT_THE_WALLETS = setOf(
+        WalletOutpointCode.NOT_HELD,
+        WalletOutpointCode.NOT_CREDITED,
+        WalletOutpointCode.CONFLICTED,
+    )
 
     /** `m/44'/20'/0'` and `m/49'/20'/0'`, hardened, as [DerivationProfile.prefixPath] holds them. */
     private val BIP44_DGB = intArrayOf(44 or HARD, 20 or HARD, 0 or HARD)
@@ -55,7 +69,7 @@ object OwnAccountsOverlay {
      *
      * A path the wallet could not be asked about offers nothing and is reported as not checked
      * ([RecoveryScanService.ProfileResult.reachableBackend] false), as is a path with an output the
-     * wallet answered for in a way that is neither "held" nor "not held".
+     * wallet could not read (UNREADABLE, or a code this build does not know).
      */
     fun apply(
         done: RecoveryScanService.State.Done,
