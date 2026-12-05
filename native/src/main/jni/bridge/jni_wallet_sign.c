@@ -334,7 +334,8 @@ NativeBridge_identityAddress(JNIEnv *env, jobject thiz, jstring siteUri, jint in
  * (digiid_core_kat, NATIVES leg). The host and callback are read with GetStringUTFChars, as
  * signIdentityMessage reads its URI, so the URI bytes hashed are unchanged; the message with message_utf8.
  * Refused (null, or kind 0): no wallet; a locked session (sign and address only); a property but 1 or 2; a
- * null or empty host; a host off the list with no callback. digiIdIdentityKind and isDigiScopeHost need no
+ * null or empty host; a host off the list with no callback; a callback that does not name `host`
+ * (digiid_callback_names_host), so a DigiScope host cannot be paired with another site's callback. digiIdIdentityKind and isDigiScopeHost need no
  * seed and no wallet, and answer while locked.
  * The three natives above stay until task A3 moves every caller here and removes them. */
 
@@ -352,6 +353,27 @@ static void digiid_release(JNIEnv *env, jstring host, jstring callbackUri, DigiI
     memset(&a->choice, 0, sizeof(a->choice));
 }
 
+static char digiid_lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
+
+/* 1 when callback[0, cbLen) is "https://" or "http://" and then an authority (its bytes up to the first '/' or
+ * the end) that is, ignoring ASCII letter case, exactly host[0, hostLen) or host, ':' and one or more digits.
+ * DigiIdRequest.parse builds every callback so (scheme://authority/path, the authority accepted only when it
+ * is the parsed host or host:port up to letter case), and its domain is that host: a real request always
+ * passes. A pair that fails is a caller mixing two requests, and is refused, never signed. */
+static int digiid_callback_names_host(const char *cb, size_t cbLen, const char *host, size_t hostLen) {
+    size_t p, end, i;
+    if (cbLen >= 8 && memcmp(cb, "https://", 8) == 0) p = 8;
+    else if (cbLen >= 7 && memcmp(cb, "http://", 7) == 0) p = 7;
+    else return 0;
+    for (end = p; end < cbLen && cb[end] != '/'; end++) {}
+    if (hostLen == 0 || end - p < hostLen) return 0;
+    for (i = 0; i < hostLen; i++) if (digiid_lower(cb[p + i]) != host[i]) return 0;
+    if (end - p == hostLen) return 1;
+    if (cb[p + hostLen] != ':' || end - p == hostLen + 1) return 0;
+    for (i = p + hostLen + 1; i < end; i++) if (cb[i] < '0' || cb[i] > '9') return 0;
+    return 1;
+}
+
 /* Reads the request and asks THE CHOICE once. 1 with a->choice the identity to sign with; 0 refused
  * (a->choice all zero). The caller calls digiid_release either way. */
 static int digiid_choose(JNIEnv *env, jstring host, jstring callbackUri, jint digiScopeIdentity,
@@ -365,6 +387,9 @@ static int digiid_choose(JNIEnv *env, jstring host, jstring callbackUri, jint di
         if (!a->uri) return 0;
     }
     size_t hostLen = strlen(a->host), uriLen = a->uri ? strlen(a->uri) : 0;
+#if !(DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_HOST_UNCHECKED)
+    if (uriLen > 0 && !digiid_callback_names_host(a->uri, uriLen, a->host, hostLen)) return 0;
+#endif
 #if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_PROPERTIES_SWAPPED)
     BRDigiIdStatus status = BRDigiIdChooseIdentity(&a->choice, a->host, hostLen, a->uri, uriLen,
                                                    (BRDigiIdScopeIdentity)siteKeyRoot, (BRDigiIdRoot)digiScopeIdentity);
@@ -444,9 +469,16 @@ NativeBridge_digiIdSign(JNIEnv *env, jobject thiz, jstring message, jstring host
 #else
         BRDigiIdRoot root = a.choice.root;
 #endif
+#if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_SIGNS_REQUEST_URI)
+        const char *siteUri = a.uri;
+        size_t siteUriLen = a.uri ? strlen(a.uri) : 0;
+#else
+        const char *siteUri = a.choice.uri;   /* the URI THE CHOICE named: DigiScope's login URL on a DigiScope host */
+        size_t siteUriLen = a.choice.uriLen;
+#endif
         char answer[BR_DIGIID_ANSWER_CAPACITY];
         if (seed_digiid_sign_site(answer, sizeof(answer), root, (const uint8_t *)msgChars, msgLen,
-                                  a.choice.uri, a.choice.uriLen)) {
+                                  siteUri, siteUriLen)) {
             out = (*env)->NewStringUTF(env, answer);
         } else {
             LOGW("digiIdSign: per-site signing refused");

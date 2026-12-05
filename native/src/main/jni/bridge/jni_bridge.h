@@ -177,7 +177,9 @@ void seed_zero(void);
  *       address and signing with another)
  *   4   a DigiScope host whose wallet is SITE takes the shared path
  *   8   the two properties are swapped at the BRDigiIdChooseIdentity call
- *   16  a locked session still derives (the per-site path's seed check is gone) */
+ *   16  a locked session still derives (the per-site path's seed check is gone)
+ *   32  a callback that names another host than `host` is accepted (the two are not cross-checked)
+ *   64  the sign native signs with the request's own callback, not the URI the choice named */
 #ifndef DIGIID_BRIDGE_UNFIXED
 #define DIGIID_BRIDGE_UNFIXED 0
 #endif
@@ -186,6 +188,8 @@ void seed_zero(void);
 #define DIGIID_BRIDGE_RED_SITE_TAKES_SHARED     4
 #define DIGIID_BRIDGE_RED_PROPERTIES_SWAPPED    8
 #define DIGIID_BRIDGE_RED_LOCKED_DERIVES        16
+#define DIGIID_BRIDGE_RED_HOST_UNCHECKED        32
+#define DIGIID_BRIDGE_RED_SIGNS_REQUEST_URI     64
 
 /* Master public key — derived once from seed */
 extern BRMasterPubKey g_mpk;

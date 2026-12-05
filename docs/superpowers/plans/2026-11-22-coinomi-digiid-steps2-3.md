@@ -276,7 +276,7 @@ the adoption's own characterization (question 15).
 > Q2 and Q11 as recommended. Built as: the Kotlin wire numbers are `core/…/digiid/DigiIdWire.kt`
 > (A1's enums store names only; A3 maps them to these); the arms' seam is
 > `DIGIID_BRIDGE_UNFIXED` in `jni_bridge.h`; the tests are `digiid_core_kat`'s NATIVES leg
-> (`digiid_core_bridge natives <case>`, six cases) and `IdentityWireValuesTest`. A2 does not need
+> (`digiid_core_bridge natives <case>`, seven cases; host and callback must be one request's) and `IdentityWireValuesTest`. A2 does not need
 > A1. The golden file and the MODEL leg are unchanged.
 
 **Recommended shape (question 2).** The natives take the request's host and callback and the

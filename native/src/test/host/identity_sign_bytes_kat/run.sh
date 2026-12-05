@@ -44,8 +44,9 @@ gate_fail() { echo "GATE FAILED: $*"; exit 1; }
 SIGN_C="$BRIDGE_DIR/jni_wallet_sign.c"
 [ "$(grep -c "#ifdef SIGN_MESSAGE_BYTES_UNFIXED" "$SIGN_C")" -eq 1 ] ||
     gate_fail "SIGN_MESSAGE_BYTES_UNFIXED does not select exactly one block in jni_wallet_sign.c -- the -D would select nothing."
-# Three readers: signMessage, signIdentityMessage and (Coinomi step 2, task A2) digiIdSign, whose per-site and
-# shared answers digiid_core_kat's NATIVES leg holds to the first two byte for byte.
+# Three readers: signMessage, signIdentityMessage and (Coinomi step 2, task A2) digiIdSign. This suite tests the
+# first two; digiIdSign is counted here only. digiid_core_kat's native_neutral holds digiIdSign's answers to theirs
+# byte for byte over ASCII, emoji, U+0000 and lone-surrogate messages.
 [ "$(grep -c "read_message(env, message, &msgLen)" "$SIGN_C")" -eq 3 ] ||
     gate_fail "signMessage, signIdentityMessage and digiIdSign must each read their message through read_message."
 [ "$(grep -c "GetStringUTFChars(env, message," "$SIGN_C")" -eq 1 ] ||

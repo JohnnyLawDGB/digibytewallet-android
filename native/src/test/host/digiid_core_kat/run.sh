@@ -105,7 +105,11 @@
 #                     NATIVE_CASES lists for it: 1 the address native passes DIGIBYTE whatever root it was given; 2 the
 #                     sign native does (1 and 2: two natives on different roots, showing one address and signing with
 #                     another); 4 a DigiScope host with SITE takes the shared path; 8 the two properties swapped at
-#                     the header call; 16 a locked session still derives. Shipped again 32-bit and under LeakSanitizer.
+#                     the header call; 16 a locked session still derives; 32 a callback that names another host than
+#                     the request's is accepted (native_host_callback_mismatch: host and callback must be one request's);
+#                     64 the sign native signs with the request's own callback, not the URI the choice named. Neutrality
+#                     runs over ASCII and non-ASCII messages (an emoji, U+0000, lone surrogates). Shipped again 32-bit
+#                     and under LeakSanitizer.
 #   GOLDEN            bridge_golden.txt: every ADDRESS and SIGN line `digiid_core_bridge print` answers and every
 #                     SWEEP line of its sweep (the count and SHA-256 of the bridge's answers over the fixed stream,
 #                     refusals included), written once from the bridge of 4.1.5 and compared byte for byte, 64-bit
@@ -842,13 +846,15 @@ fi
 # <case>:<the bits of -DDIGIID_BRIDGE_UNFIXED (jni_bridge.h) whose bridge must fail it, comma-separated; at least one>
 NATIVE_CASES=(
     native_neutral:8
-    native_coinomi:1,2,4
-    native_shown_is_signed:1,2,4,8
+    native_coinomi:1,2,4,64
+    native_shown_is_signed:1,2,4,8,64
     native_off_list_standard:1,2,8
     native_refusals:16
-    native_digiscope_list:4,8
+    native_digiscope_list:4,8,32
+    native_host_callback_mismatch:32
 )
-NATIVE_ARMS=(1:address-root-digibyte 2:sign-root-digibyte 4:site-takes-shared 8:properties-swapped 16:locked-derives)
+NATIVE_ARMS=(1:address-root-digibyte 2:sign-root-digibyte 4:site-takes-shared 8:properties-swapped 16:locked-derives
+             32:host-unchecked 64:signs-request-uri)
 BRIDGE_H="$BRIDGE_DIR/jni_bridge.h"
 natives_note="FAILED"
 run_natives() {   # <binary> <label>: every case passes, no sanitizer report

@@ -627,7 +627,8 @@ object NativeBridge {
     // caller of signMessage, signIdentityMessage and identityAddress here and removes those three.
 
     /** "address|base64signature" for [message], signed with the identity THE CHOICE names, or
-     *  null: no wallet, locked, an unknown property, no host, or a host off the list with no callback. */
+     *  null: no wallet, locked, an unknown property, no host, a host off the list with no callback, or a
+     *  callback whose authority is not [host] (or [host]:port): host and callback must be one request's. */
     external fun digiIdSign(message: String, host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String?
 
     /** The P2PKH address [digiIdSign] would sign with for the same arguments, nothing signed; null as there. */
