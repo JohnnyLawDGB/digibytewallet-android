@@ -618,6 +618,8 @@ fun SendScreen(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
+        app.aroundtheblock.wallet.ui.components.AccountScanWaitNotice()
+
         // ── Confirm button ────────────────────────────────────────────────
         if (effectiveDdMode) {
             val ddCents = SendViewModel.parseUsdToCents(amountFiat) ?: -1L

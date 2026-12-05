@@ -908,4 +908,29 @@
         <item quantity="one">Düğüme %1$d adresteki UTXO\'lar soruluyor…</item>
         <item quantity="other">Düğüme %1$d adresteki UTXO\'lar soruluyor…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">Bu ifade başka bir cüzdan uygulamasından geliyor</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus ve diğerleri coinleri eski adres türlerinde tutar. Bunu açarsanız bu cüzdan onları da sayar ve harcar. Arama bu telefonda çalışır ve bir sunucuya hiçbir şey göndermez. Daha sonra kapatılamaz. İfadeyi diğer uygulamada kullanmayı bırakın.</string>
+    <string name="restore_other_app_failed">Cüzdan geri yüklenmedi. Geri dönün, ifadenizi yeniden girin ve bir kez daha deneyin. Coinleriniz güvende.</string>
+    <string name="set_watch_accounts">Başka bir cüzdan uygulamasındaki coinleri de ara</string>
+    <string name="set_watch_accounts_sub">İlk olarak Coinomi, Ledger, Trezor veya Securus ile kullanılan bir ifade için</string>
+    <string name="set_watch_accounts_on">Başka bir cüzdan uygulamasındaki coinler sayılıyor</string>
+    <string name="set_watch_accounts_on_sub">Eski adreslerde hâlâ %1$s var. Oradaki coinler siz harcadıkça bu cüzdanın kendi adreslerine geçer.</string>
+    <string name="set_watch_accounts_owed">Eski coinler için arama bu ağda henüz yapılmadı. Yapılana kadar gönderemezsiniz. Başlatmak için dokunun.</string>
+    <string name="set_watch_accounts_unreadable">Bu ayar okunamadı, bu yüzden gönderemezsiniz. Coinleriniz güvende. Uygulamayı yeniden başlatın veya ifadenizle geri yükleyin.</string>
+    <string name="set_watch_accounts_restart">Gönderebilmeniz için uygulamanın yeniden başlaması gerekir. Yeniden başlatmak için Ayarlar, Kurtarma bölümünde bu satıra dokunun.</string>
+    <string name="watch_accounts_running">Başka bir cüzdan uygulamasındaki coinler aranıyor</string>
+    <string name="set_watch_accounts_running_sub">Arama sürüyor. Bittiğinde gönderebilirsiniz.</string>
+    <string name="watch_accounts_title">Eski coinleri ara</string>
+    <string name="watch_accounts_when">Bu ifade ilk ne zaman kullanıldı?</string>
+    <string name="watch_accounts_cost">Cüzdan o zamandan beri olan her bloğu bu telefonda denetler. Bu saatler sürebilir. Bitene kadar gönderemezsiniz. Arama bir sunucuya hiçbir şey göndermez.</string>
+    <string name="watch_accounts_cannot_undo">Bu daha sonra kapatılamaz.</string>
+    <string name="watch_accounts_start">Başlat</string>
+    <string name="watch_accounts_not_started">Arama başlamadı. Hiçbir şey değiştirilmedi. Tekrar deneyin.</string>
+    <string name="watch_accounts_on_scan_pending">Eski adres türleri artık bu cüzdan için açık, ama arama henüz yapılmadı. Yapılana kadar gönderemezsiniz. Uygulama bir sonraki açılışta yeniden dener, ya da Yeniden ara öğesine dokunun.</string>
+    <string name="watch_accounts_sends_pending">Eski adres türleri artık bu cüzdan için açık, ama gönderdiğiniz bir ödeme henüz tamamlanmadı. Tamamlanmasını bekleyin, sonra uygulamayı yeniden başlatın. Arama kendiliğinden başlar. Yapılana kadar gönderemezsiniz.</string>
+    <string name="watch_accounts_scan_again">Yeniden ara</string>
+    <string name="accounts_search_notice_body">Cüzdan bu telefonda eski blokları denetliyor. Bakiyeniz ilerledikçe dolar. Bittiğinde gönderebilirsiniz.</string>
+    <string name="send_wait_accounts_scan">Henüz gönderemezsiniz. Başka bir cüzdan uygulamasındaki coinler için arama yapılmadı. Başlatmak için Ayarlar, Kurtarma bölümünü açın.</string>
 </resources>

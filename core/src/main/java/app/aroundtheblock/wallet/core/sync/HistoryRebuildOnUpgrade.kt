@@ -595,7 +595,7 @@ object HistoryRebuildOnUpgrade {
     internal fun holdAccountsRecord(context: Context, scope: WalletScope): () -> Boolean {
         val p = statePrefs(context, scope)
         val held = listOf(
-            KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_COVERED_FLOOR, KEY_ACCOUNTS_COVERED,
+            KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_DATE_SETTLED, KEY_ACCOUNTS_COVERED_FLOOR, KEY_ACCOUNTS_COVERED,
         ).map { HeldValue.of(p, it) }
         // Coverage last: it comes back only once the floor and date it stands on have.
         return { held.all { it.putBack(p) } }
@@ -654,6 +654,24 @@ object HistoryRebuildOnUpgrade {
             if (dropDate) remove(KEY_ACCOUNTS_SCAN_DATE)
             if (settledDate != null) putLong(KEY_ACCOUNTS_DATE_SETTLED, minOf(settledDate, p.getLong(KEY_ACCOUNTS_DATE_SETTLED, settledDate)))
             keepCovered(p, stillCovered)
+        }
+    }
+
+    /**
+     * Start this network's account scan record over, for a restore that chose account trees: exactly one
+     * of [floor] (this network's own height) and [dateSecs] (a network this process does not run), and
+     * nothing of an earlier wallet's record. Written BEFORE the seed record names the trees; alone it
+     * changes nothing. One checked commit; on a refused one this process is put back to what the file holds.
+     */
+    internal fun startAccountsRecord(context: Context, scope: WalletScope, floor: Long? = null, dateSecs: Long? = null): Boolean {
+        if ((floor == null) == (dateSecs == null) || (floor ?: dateSecs ?: 0L) <= 0L) return false
+        val keys = arrayOf(
+            KEY_ACCOUNTS_SCAN_FLOOR, KEY_ACCOUNTS_SCAN_DATE, KEY_ACCOUNTS_DATE_SETTLED, KEY_ACCOUNTS_COVERED_FLOOR, KEY_ACCOUNTS_COVERED,
+        )
+        return commitOrPutBack(statePrefs(context, scope), *keys) {
+            keys.forEach { remove(it) }
+            floor?.let { putLong(KEY_ACCOUNTS_SCAN_FLOOR, it) }
+            dateSecs?.let { putLong(KEY_ACCOUNTS_SCAN_DATE, it) }
         }
     }
 

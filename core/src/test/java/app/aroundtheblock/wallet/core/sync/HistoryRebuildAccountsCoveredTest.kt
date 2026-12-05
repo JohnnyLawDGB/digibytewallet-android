@@ -96,6 +96,7 @@ class HistoryRebuildAccountsCoveredTest {
         HistoryRebuildOnUpgrade.resetProcessStateForTest()
         assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, f.scope) { 5L }.kind)
         assertEquals(both, f.covered())
+        assertFalse("the search has not reached the tip", f.sendAllowed()); f.reachTip()
         assertTrue(AccountScan.sendAllowed(f.ctx, f.scope) { 3 })
     }
 
@@ -342,6 +343,7 @@ class HistoryRebuildAccountsCoveredTest {
         assertFalse("the older blocks were never scanned", f.sendAllowed())
         assertTrue(AccountScan.owed(f.ctx, f.scope))
         assertEquals(AccountsRebuild.STARTED, f.walletManager().rebuildForAccounts(5L))
+        assertFalse("the search has not reached the tip", f.sendAllowed()); f.reachTip()
         assertTrue(f.sendAllowed())
         // Really scanned now: the same pick again takes nothing back.
         assertTrue(HistoryRebuildOnUpgrade.setAccountsScanFloor(f.ctx, 5L, f.scope))
@@ -351,6 +353,7 @@ class HistoryRebuildAccountsCoveredTest {
     @Test fun `a repeat pick with an earlier date reaches the other network too`() {
         val f = enabledOnMainnet(1_000_000_000L + 150 * day)
         assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, testnet, table).kind)
+        assertFalse("the search has not reached the tip", f.sendAllowed()); f.reachTip()
         assertTrue("precondition", f.sendAllowed())
         val main = WalletManager(f.ctx, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), scope = WalletScope.legacy(false))
         fun pick(days: Long) = assertTrue(main.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), floor, 1_000_000_000L + days * day))
@@ -363,6 +366,7 @@ class HistoryRebuildAccountsCoveredTest {
         HistoryRebuildOnUpgrade.resetProcessStateForTest()
         assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, testnet, table).kind)
         assertEquals(1L, HistoryRebuildOnUpgrade.accountsScanFloor(f.ctx, testnet))
+        f.reachTip()
         assertTrue(f.sendAllowed())
     }
 
@@ -618,6 +622,7 @@ class HistoryRebuildAccountsCoveredTest {
         seedNative = { m, p -> MessageDigest.getInstance("SHA-512").apply { update(m); p?.let { update(it) } }.digest() },
         rescanNative = { },
         birthHeightNative = { 21_500_000L },
+        checkpointTimeNative = { 1_400_000_000L + it },
         releaseDatabaseKey = { true },
         scope = f.scope,
     )
@@ -655,6 +660,7 @@ class HistoryRebuildAccountsCoveredTest {
         assertFalse("a send before the first sync recorded what it covers", f.sendAllowed())
         assertEquals(both, f.firstSync())
         assertEquals(both, f.covered())
+        assertFalse("the search has not reached the tip", f.sendAllowed()); f.reachTip()
         assertTrue(f.sendAllowed())
     }
 
@@ -663,6 +669,7 @@ class HistoryRebuildAccountsCoveredTest {
             val f = AccountScanFixture(tmp.newFolder()).watch("coinomi_bip44", "coinomi_bip49")
             assertEquals("loaded $loaded", expected, f.firstSync(loaded = loaded))
             assertEquals(expected, f.covered())
+            f.reachTip()
             assertEquals(loaded == 3, f.sendAllowed(loaded))
         }
         // A native library that cannot answer covers nothing.
@@ -681,6 +688,7 @@ class HistoryRebuildAccountsCoveredTest {
 
         assertFalse(f.sendAllowed(0))
         assertEquals(HistoryRebuildOnUpgrade.OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(f.ctx, 1L, f.scope) { 5L }.kind)
+        assertFalse("the search has not reached the tip", f.sendAllowed()); f.reachTip()
         assertTrue(f.sendAllowed(3))
     }
 

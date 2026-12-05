@@ -921,4 +921,29 @@
         <item quantity="many">Consultando al nodo los UTXO de %1$d direcciones…</item>
         <item quantity="other">Consultando al nodo los UTXO de %1$d direcciones…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">Esta frase viene de otra aplicación de billetera</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus y otras guardan monedas en tipos de dirección más antiguos. Activa esto y esta billetera también las contará y gastará. La búsqueda se hace en este teléfono y no envía nada a un servidor. No se puede desactivar después. Deja de usar la frase en la otra aplicación.</string>
+    <string name="restore_other_app_failed">La billetera no se restauró. Vuelve atrás, escribe tu frase de nuevo e inténtalo otra vez. Tus monedas están a salvo.</string>
+    <string name="set_watch_accounts">Buscar también monedas de otra aplicación de billetera</string>
+    <string name="set_watch_accounts_sub">Para una frase usada primero en Coinomi, Ledger, Trezor o Securus</string>
+    <string name="set_watch_accounts_on">Contando monedas de otra aplicación de billetera</string>
+    <string name="set_watch_accounts_on_sub">Aún hay %1$s en direcciones antiguas. Esas monedas pasan a las direcciones propias de esta billetera a medida que gastas.</string>
+    <string name="set_watch_accounts_owed">La búsqueda de monedas antiguas no se ha hecho en esta red. No puedes enviar hasta que se haga. Toca para iniciarla.</string>
+    <string name="set_watch_accounts_unreadable">No se pudo leer este ajuste, así que no puedes enviar. Tus monedas están a salvo. Reinicia la aplicación o restaura desde tu frase.</string>
+    <string name="set_watch_accounts_restart">La aplicación debe reiniciarse antes de que puedas enviar. Toca esta línea en Ajustes, Recuperación, para reiniciarla.</string>
+    <string name="watch_accounts_running">Buscando monedas de otra aplicación de billetera</string>
+    <string name="set_watch_accounts_running_sub">La búsqueda está en curso. Podrás enviar cuando termine.</string>
+    <string name="watch_accounts_title">Buscar monedas antiguas</string>
+    <string name="watch_accounts_when">¿Cuándo se usó esta frase por primera vez?</string>
+    <string name="watch_accounts_cost">La billetera revisa en este teléfono cada bloque desde entonces. Puede tardar horas. No puedes enviar hasta que termine. La búsqueda no envía nada a un servidor.</string>
+    <string name="watch_accounts_cannot_undo">Esto no se puede desactivar después.</string>
+    <string name="watch_accounts_start">Iniciar</string>
+    <string name="watch_accounts_not_started">La búsqueda no empezó. No se cambió nada. Inténtalo de nuevo.</string>
+    <string name="watch_accounts_on_scan_pending">Los tipos de dirección antiguos ya están activados en esta billetera, pero la búsqueda aún no se ha hecho. No puedes enviar hasta que se haga. La aplicación lo intentará de nuevo la próxima vez que se inicie, o toca Buscar de nuevo.</string>
+    <string name="watch_accounts_sends_pending">Los tipos de dirección antiguos ya están activados en esta billetera, pero un pago que enviaste aún no se ha completado. Espera a que se complete y luego reinicia la aplicación. La búsqueda empieza sola. No puedes enviar hasta que se haga.</string>
+    <string name="watch_accounts_scan_again">Buscar de nuevo</string>
+    <string name="accounts_search_notice_body">La billetera está revisando bloques antiguos en este teléfono. Tu saldo se completa a medida que avanza. Podrás enviar cuando termine.</string>
+    <string name="send_wait_accounts_scan">Aún no puedes enviar. La búsqueda de monedas de otra aplicación de billetera no se ha hecho. Abre Ajustes, Recuperación, para iniciarla.</string>
 </resources>

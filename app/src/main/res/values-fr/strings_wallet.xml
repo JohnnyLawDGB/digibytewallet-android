@@ -899,4 +899,29 @@
         <item quantity="many">Interrogation du nœud pour les UTXO de %1$d adresses…</item>
         <item quantity="other">Interrogation du nœud pour les UTXO de %1$d adresses…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">Cette phrase vient d’une autre application de portefeuille</string>
+    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Activez ceci et ce portefeuille les comptera et les dépensera aussi. La recherche se fait sur ce téléphone et n’envoie rien à un serveur. Ce choix ne peut pas être désactivé ensuite. N’utilisez plus la phrase dans l’autre application.</string>
+    <string name="restore_other_app_failed">Le portefeuille n’a pas été restauré. Revenez en arrière, saisissez à nouveau votre phrase et réessayez. Vos pièces sont en sécurité.</string>
+    <string name="set_watch_accounts">Chercher aussi les pièces d’une autre application de portefeuille</string>
+    <string name="set_watch_accounts_sub">Pour une phrase d’abord utilisée dans Coinomi, Ledger, Trezor ou Securus</string>
+    <string name="set_watch_accounts_on">Pièces d’une autre application de portefeuille comptées</string>
+    <string name="set_watch_accounts_on_sub">Encore %1$s sur d’anciennes adresses. Ces pièces passent sur les adresses propres à ce portefeuille au fil de vos dépenses.</string>
+    <string name="set_watch_accounts_owed">La recherche des anciennes pièces n’a pas eu lieu sur ce réseau. Vous ne pouvez pas envoyer avant. Touchez pour la lancer.</string>
+    <string name="set_watch_accounts_unreadable">Ce réglage n’a pas pu être lu, vous ne pouvez donc pas envoyer. Vos pièces sont en sécurité. Redémarrez l’application ou restaurez à partir de votre phrase.</string>
+    <string name="set_watch_accounts_restart">L’application doit redémarrer avant que vous puissiez envoyer. Touchez cette ligne dans Paramètres, Récupération, pour la redémarrer.</string>
+    <string name="watch_accounts_running">Recherche de pièces d’une autre application de portefeuille</string>
+    <string name="set_watch_accounts_running_sub">La recherche est en cours. Vous pourrez envoyer quand elle sera terminée.</string>
+    <string name="watch_accounts_title">Chercher les anciennes pièces</string>
+    <string name="watch_accounts_when">Quand cette phrase a-t-elle été utilisée pour la première fois ?</string>
+    <string name="watch_accounts_cost">Le portefeuille vérifie sur ce téléphone chaque bloc depuis cette date. Cela peut prendre des heures. Vous ne pouvez pas envoyer avant la fin. La recherche n’envoie rien à un serveur.</string>
+    <string name="watch_accounts_cannot_undo">Ce choix ne peut pas être désactivé ensuite.</string>
+    <string name="watch_accounts_start">Démarrer</string>
+    <string name="watch_accounts_not_started">La recherche n’a pas démarré. Rien n’a été modifié. Réessayez.</string>
+    <string name="watch_accounts_on_scan_pending">Les anciens types d’adresse sont maintenant activés pour ce portefeuille, mais la recherche n’a pas encore eu lieu. Vous ne pouvez pas envoyer avant. L’application réessaiera à son prochain démarrage, ou touchez Chercher à nouveau.</string>
+    <string name="watch_accounts_sends_pending">Les anciens types d’adresse sont maintenant activés pour ce portefeuille, mais un paiement que vous avez envoyé n’est pas encore finalisé. Attendez qu’il le soit, puis redémarrez l’application. La recherche démarre toute seule. Vous ne pouvez pas envoyer avant qu’elle ait eu lieu.</string>
+    <string name="watch_accounts_scan_again">Chercher à nouveau</string>
+    <string name="accounts_search_notice_body">Le portefeuille vérifie d’anciens blocs sur ce téléphone. Votre solde se complète au fur et à mesure. Vous pourrez envoyer quand ce sera terminé.</string>
+    <string name="send_wait_accounts_scan">Vous ne pouvez pas encore envoyer. La recherche de pièces d’une autre application de portefeuille n’a pas eu lieu. Ouvrez Paramètres, Récupération, pour la lancer.</string>
 </resources>

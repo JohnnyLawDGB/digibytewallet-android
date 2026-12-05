@@ -897,4 +897,29 @@
     <plurals name="reconcile_stage_querying">
         <item quantity="other">正在向节点查询 %1$d 个地址上的 UTXO…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">此助记词来自其他钱包应用</string>
+    <string name="restore_other_app_body">Coinomi、Ledger、Trezor、Securus 等会把币存放在较旧类型的地址上。开启后，此钱包也会统计并花费这些币。搜索在本手机上进行，不会向服务器发送任何内容。之后无法关闭。请不要再在其他应用中使用此助记词。</string>
+    <string name="restore_other_app_failed">钱包未恢复。请返回，重新输入助记词，再试一次。您的币是安全的。</string>
+    <string name="set_watch_accounts">同时查找来自其他钱包应用的币</string>
+    <string name="set_watch_accounts_sub">适用于最初在 Coinomi、Ledger、Trezor 或 Securus 中使用的助记词</string>
+    <string name="set_watch_accounts_on">正在统计来自其他钱包应用的币</string>
+    <string name="set_watch_accounts_on_sub">旧地址上仍有 %1$s。您花费时，那里的币会转到此钱包自己的地址。</string>
+    <string name="set_watch_accounts_owed">此网络上尚未搜索旧币。搜索之前您无法发送。点按即可开始。</string>
+    <string name="set_watch_accounts_unreadable">无法读取此设置，因此您无法发送。您的币是安全的。请重启应用，或用助记词恢复。</string>
+    <string name="set_watch_accounts_restart">应用必须重启后您才能发送。请在“设置”的“恢复”中点按此行以重启。</string>
+    <string name="watch_accounts_running">正在查找来自其他钱包应用的币</string>
+    <string name="set_watch_accounts_running_sub">搜索正在进行。完成后即可发送。</string>
+    <string name="watch_accounts_title">查找旧币</string>
+    <string name="watch_accounts_when">此助记词最初是什么时候使用的？</string>
+    <string name="watch_accounts_cost">钱包会在本手机上检查从那时起的每个区块。这可能需要数小时。完成之前您无法发送。搜索不会向服务器发送任何内容。</string>
+    <string name="watch_accounts_cannot_undo">之后无法关闭此项。</string>
+    <string name="watch_accounts_start">开始</string>
+    <string name="watch_accounts_not_started">搜索未开始。没有任何更改。请重试。</string>
+    <string name="watch_accounts_on_scan_pending">此钱包现已启用旧类型地址，但搜索尚未进行。搜索之前您无法发送。应用下次启动时会再次尝试，或点按“重新搜索”。</string>
+    <string name="watch_accounts_sends_pending">此钱包现已启用旧类型地址，但您发送的一笔付款尚未完成。请等它完成后重启应用，搜索会自动开始。搜索之前您无法发送。</string>
+    <string name="watch_accounts_scan_again">重新搜索</string>
+    <string name="accounts_search_notice_body">钱包正在本手机上检查较早的区块。余额会随之逐步补全。完成后即可发送。</string>
+    <string name="send_wait_accounts_scan">您还不能发送。尚未搜索来自其他钱包应用的币。请打开“设置”的“恢复”来开始搜索。</string>
 </resources>
