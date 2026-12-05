@@ -703,13 +703,14 @@ not — but the coupling ran through the duress PIN, which was cancelled
    `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
    Step 4 (watching Coinomi's fund paths) no longer rides multi-wallet
    step 2: it is NATIVE-FOREIGN-FAMILIES in 4.1.6, in progress. Step 2 is
-   done only with a bridge test that holds the bridge's
-   `identityAddress` under `STANDARD` to the address its
-   `signIdentityMessage` signs with, as `digiid_core_kat`'s
-   `address_root_hasuri_swapped` holds `BRDigiIdAddress` to
-   `BRDigiIdSignSite`. Until then the bridge is held to the header under
-   `DIGIBYTE` only, so two natives wired to different roots would show
-   one address and sign with another.
+   done only with a bridge test that holds the address the bridge shows
+   under `STANDARD` to the address it signs with. A2 (in review, gated)
+   adds it with the choice-driven natives (`digiIdSign`, `digiIdAddress`,
+   `digiIdIdentityKind`, `isDigiScopeHost`; C makes the choice and signs
+   in one call): `digiid_core_kat`'s NATIVES leg holds the address shown
+   to the address signed, and both to the header, over both roots and
+   both DigiScope identities, and its arms 1 and 2 (two natives wired to
+   different roots) each fail it. Nothing calls those natives until A3.
 
 **Effort:** S–M, reduced by the duress cancellation. Item 1 is shipped;
 5 is days; 3 is the riskiest (device-matrix testing); 4 is

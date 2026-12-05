@@ -272,6 +272,13 @@ the adoption's own characterization (question 15).
 
 ### Task A2: the bridge on `BRDigiId.h` [gated · registry PR · bridge cluster]
 
+> **Status 2026-12-05: built, in review (gated), branch `feat/coinomi-a2-natives`.** As below, with
+> Q2 and Q11 as recommended. Built as: the Kotlin wire numbers are `core/…/digiid/DigiIdWire.kt`
+> (A1's enums store names only; A3 maps them to these); the arms' seam is
+> `DIGIID_BRIDGE_UNFIXED` in `jni_bridge.h`; the tests are `digiid_core_kat`'s NATIVES leg
+> (`digiid_core_bridge natives <case>`, six cases) and `IdentityWireValuesTest`. A2 does not need
+> A1. The golden file and the MODEL leg are unchanged.
+
 **Recommended shape (question 2).** The natives take the request's host and callback and the
 wallet's two properties, and the C side makes the choice and signs in one call. The app then cannot
 sign with a key the choice did not name.

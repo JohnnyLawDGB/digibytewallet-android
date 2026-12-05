@@ -31,6 +31,7 @@
 #include "BRCrypto.h"
 #include "BRChainParams.h"
 #include "BRMerkleBlock.h"
+#include "BRDigiId.h"
 
 /* ---------- Logging macros ---------- */
 
@@ -155,7 +156,36 @@ int seed_derive_key(BRKey *outKey, uint32_t chain, uint32_t index);
 /* Digi-ID per-site identity key: SLIP-0013 path m/13'/A'/B'/C'/D' derived from
  * SHA256(LE32(index) || uri). Same encapsulation contract as seed_derive_key. */
 int seed_derive_identity_key(BRKey *outKey, const char *uri, uint32_t index);
+/* Digi-ID per-site identity through the core's BRDigiId.h (Coinomi design step 2, task A2): the
+ * identity of uri[0, uriLen) at account index 0 under `root`, from g_seed. Both write a
+ * NUL-terminated answer into out[0, outCap) and return 1, or return 0 with out[0] NUL: locked, an
+ * unknown root, no uri, or a buffer too small (BR_DIGIID_ANSWER_CAPACITY and
+ * BR_DIGIID_ADDRESS_CAPACITY always suffice). The key is wiped inside the header on every path.
+ *   seed_digiid_sign_site     "<address>|<base64 signature>" over msg[0, msgLen) (BRDigiIdSignSite)
+ *   seed_digiid_site_address  the P2PKH address alone, nothing signed (BRDigiIdAddress, hasUri 1)
+ * Multi-wallet B3 later gives each a ctx first argument. */
+int seed_digiid_sign_site(char *out, size_t outCap, BRDigiIdRoot root, const uint8_t *msg, size_t msgLen,
+                          const char *uri, size_t uriLen);
+int seed_digiid_site_address(char *out, size_t outCap, BRDigiIdRoot root, const char *uri, size_t uriLen);
 void seed_zero(void);
+
+/* Comparison arms of digiid_core_kat's NATIVES leg (the choice-driven Digi-ID natives in
+ * jni_wallet_sign.c and the two accessors above), tested by VALUE as a set of bits. Unset or =0 is
+ * what ships; nothing but the host KAT sets it.
+ *   1   the address native passes DIGIBYTE whatever root the choice named
+ *   2   the sign native does (1 and 2 together: two natives wired to different roots, showing one
+ *       address and signing with another)
+ *   4   a DigiScope host whose wallet is SITE takes the shared path
+ *   8   the two properties are swapped at the BRDigiIdChooseIdentity call
+ *   16  a locked session still derives (the per-site path's seed check is gone) */
+#ifndef DIGIID_BRIDGE_UNFIXED
+#define DIGIID_BRIDGE_UNFIXED 0
+#endif
+#define DIGIID_BRIDGE_RED_ADDRESS_ROOT_DIGIBYTE 1
+#define DIGIID_BRIDGE_RED_SIGN_ROOT_DIGIBYTE    2
+#define DIGIID_BRIDGE_RED_SITE_TAKES_SHARED     4
+#define DIGIID_BRIDGE_RED_PROPERTIES_SWAPPED    8
+#define DIGIID_BRIDGE_RED_LOCKED_DERIVES        16
 
 /* Master public key — derived once from seed */
 extern BRMasterPubKey g_mpk;

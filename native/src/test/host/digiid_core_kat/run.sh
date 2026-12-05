@@ -90,6 +90,22 @@
 #                     run the model with one root's HMAC key replaced (STANDARD with "DigiByte seed", DIGIBYTE with
 #                     "Bitcoin seed", the shared identity with "Bitcoin seed"): exactly that root's lines must be
 #                     refused, each by name, and every other line held. No python3 is a failure, not a skip.
+#   NATIVES           the choice-driven natives of Coinomi step 2 (task A2: digiIdSign, digiIdAddress,
+#                     digiIdIdentityKind, isDigiScopeHost in jni_wallet_sign.c, over jni_wallet.c's accessors
+#                     seed_digiid_sign_site and seed_digiid_site_address), through the real bridge over the host JNI
+#                     (digiid_core_bridge natives <case>): NEUTRALITY, for SHARED + DIGIBYTE the answers of
+#                     signMessage(..., 0), signIdentityMessage(..., callback, 0) and identityAddress, byte for byte;
+#                     Coinomi's DigiScope address DSsC7WWi... and the whole committed login answer through the
+#                     bridge; THE ADDRESS SHOWN IS THE ADDRESS SIGNED, over hosts on and off the list, both values of
+#                     each property, with and without a callback, both equal to the header's choose-then-derive;
+#                     BitID's published vector by its hash160 and the model's values off the list; every refusal
+#                     (a property of 0, 3 or -1, no host, no callback off the list, locked, no wallet; the kind and
+#                     the list still answer while locked); isDigiScopeHost over the list cases value for value.
+#                     Comparison arms, -DDIGIID_BRIDGE_UNFIXED=<bit> (jni_bridge.h), each failing exactly the cases
+#                     NATIVE_CASES lists for it: 1 the address native passes DIGIBYTE whatever root it was given; 2 the
+#                     sign native does (1 and 2: two natives on different roots, showing one address and signing with
+#                     another); 4 a DigiScope host with SITE takes the shared path; 8 the two properties swapped at
+#                     the header call; 16 a locked session still derives. Shipped again 32-bit and under LeakSanitizer.
 #   GOLDEN            bridge_golden.txt: every ADDRESS and SIGN line `digiid_core_bridge print` answers and every
 #                     SWEEP line of its sweep (the count and SHA-256 of the bridge's answers over the fixed stream,
 #                     refusals included), written once from the bridge of 4.1.5 and compared byte for byte, 64-bit
@@ -822,12 +838,109 @@ else
     echo "GATE FAILURE: the bridge comparison did not compile (a build error is not evidence)."; FAIL=1
 fi
 
+# ---- NATIVES: the choice-driven natives (task A2) ------------------------------------------
+# <case>:<the bits of -DDIGIID_BRIDGE_UNFIXED (jni_bridge.h) whose bridge must fail it, comma-separated; at least one>
+NATIVE_CASES=(
+    native_neutral:8
+    native_coinomi:1,2,4
+    native_shown_is_signed:1,2,4,8
+    native_off_list_standard:1,2,8
+    native_refusals:16
+    native_digiscope_list:4,8
+)
+NATIVE_ARMS=(1:address-root-digibyte 2:sign-root-digibyte 4:site-takes-shared 8:properties-swapped 16:locked-derives)
+BRIDGE_H="$BRIDGE_DIR/jni_bridge.h"
+natives_note="FAILED"
+run_natives() {   # <binary> <label>: every case passes, no sanitizer report
+    local entry c out rc
+    echo "--- NATIVES ($2): digiIdSign, digiIdAddress, digiIdIdentityKind, isDigiScopeHost, shipped (-DDIGIID_BRIDGE_UNFIXED=0) ---"
+    for entry in "${NATIVE_CASES[@]}"; do
+        c="${entry%%:*}"
+        out="$(timeout 300 "$1" natives "$c" 2>&1)"; rc=$?
+        if [ $rc -eq 0 ] && ! grep -Eq "$SAN_RE" <<<"$out" && grep -q "^RESULT $c pass$" <<<"$out"; then
+            echo "  [$2 $c] passed ($(grep -c '^PASS:' <<<"$out") checks)"
+        else
+            echo "  [$2 $c] GATE FAILURE (rc=$rc)"; grep -E "^FAIL:|$SAN_RE" <<<"$out" | cut -c1-240 | sed 's/^/      /'; FAIL=1
+        fi
+    done
+}
+natives_gates() {   # the seam is real, and every case has an arm this leg runs
+    local entry arms_of bit
+    for entry in "${NATIVE_CASES[@]}"; do
+        arms_of="${entry##*:}"
+        if [ -z "$arms_of" ] || [ "$arms_of" = "$entry" ]; then echo "  GATE FAILURE: case ${entry%%:*} lists no arm; nothing shows it can fail"; return 1; fi
+        for bit in ${arms_of//,/ }; do
+            case " ${NATIVE_ARMS[*]%%:*} " in *" $bit "*) ;; *) echo "  GATE FAILURE: case ${entry%%:*} lists arm $bit, which is not in NATIVE_ARMS"; return 1 ;; esac
+        done
+    done
+    if ! grep -Eq '^[[:space:]]*#[[:space:]]*ifndef[[:space:]]+DIGIID_BRIDGE_UNFIXED' "$BRIDGE_H" ||
+       grep -Eq '^[[:space:]]*#[[:space:]]*if(n?def)?[[:space:]]+DIGIID_BRIDGE_UNFIXED[[:space:]]*$' "$BRIDGE_DIR/jni_wallet.c" "$BRIDGE_DIR/jni_wallet_sign.c"; then
+        echo "  GATE FAILURE: DIGIID_BRIDGE_UNFIXED has no #ifndef default in jni_bridge.h, or an arm is chosen by the macro's presence"; return 1
+    fi
+    for entry in "${NATIVE_ARMS[@]}"; do
+        bit="${entry%%:*}"
+        if ! grep -Eq "^[[:space:]]*#[[:space:]]*define[[:space:]]+DIGIID_BRIDGE_RED_[A-Z0-9_]+[[:space:]]+$bit[[:space:]]*$" "$BRIDGE_H"; then
+            echo "  GATE FAILURE: jni_bridge.h names no DIGIID_BRIDGE_RED_* seam of value $bit; that arm would be the shipped code"; return 1
+        fi
+    done
+    for name in $(sed -nE 's/^[[:space:]]*#[[:space:]]*define[[:space:]]+(DIGIID_BRIDGE_RED_[A-Z0-9_]+)[[:space:]]+[0-9]+.*/\1/p' "$BRIDGE_H"); do
+        if ! grep -Eq "^[[:space:]]*#[[:space:]]*if[[:space:]]+!?[[:space:]]*\(DIGIID_BRIDGE_UNFIXED[[:space:]]*&[[:space:]]*$name\)" \
+               "$BRIDGE_DIR/jni_wallet.c" "$BRIDGE_DIR/jni_wallet_sign.c"; then
+            echo "  GATE FAILURE: $name is read by no #if in jni_wallet.c or jni_wallet_sign.c; its arm would be the shipped code"; return 1
+        fi
+    done
+    return 0
+}
+echo "--- NATIVES: the seam (jni_bridge.h) and the case list ---"
+if ! natives_gates; then
+    FAIL=1
+elif [ ! -x "$BUILD_DIR/bridge" ]; then
+    echo "  GATE FAILURE: the bridge did not build; nothing to run the natives on"; FAIL=1
+else
+    before=$FAIL
+    known="$("$BUILD_DIR/bridge" natives list | sort | tr '\n' ' ')"
+    listed="$(printf '%s\n' "${NATIVE_CASES[@]%%:*}" | sort | tr '\n' ' ')"
+    if [ "$known" != "$listed" ]; then
+        echo "  GATE FAILURE: native case lists disagree"; echo "    binary: $known"; echo "    run.sh: $listed"; FAIL=1
+    else
+        run_natives "$BUILD_DIR/bridge" 64-bit
+        for arm in "${NATIVE_ARMS[@]}"; do
+            bit="${arm%%:*}"; name="${arm#*:}"
+            echo "--- NATIVES COMPARISON ARM -DDIGIID_BRIDGE_UNFIXED=$bit ($name): fails exactly its cases ---"
+            if ! build_bridge "$BUILD_DIR/bridge_red_$bit" "$BUILD_DIR/core_san" "${SAN[@]}" -DDIGIID_BRIDGE_UNFIXED="$bit"; then
+                echo "  GATE FAILURE: natives arm $bit did not compile (a build error is not evidence)"; FAIL=1; continue
+            fi
+            red_any=0
+            for entry in "${NATIVE_CASES[@]}"; do
+                c="${entry%%:*}"; arms_of="${entry##*:}"
+                want=pass
+                case ",$arms_of," in *",$bit,"*) want=fail ;; esac
+                out="$(timeout 300 "$BUILD_DIR/bridge_red_$bit" natives "$c" 2>&1)"; rc=$?
+                if grep -Eq "$SAN_RE" <<<"$out"; then echo "  [nred$bit $c] GATE FAILURE: sanitizer report"; grep -E "$SAN_RE" <<<"$out" | head -3; FAIL=1; continue; fi
+                if [ "$want" = fail ]; then
+                    red_any=1
+                    if [ $rc -ne 0 ] && grep -q "^RESULT $c fail$" <<<"$out"; then
+                        first="$(grep -m1 '^FAIL:' <<<"$out")"
+                        echo "  [nred$bit $c] failed, as it must: ${first:6:150}"
+                    else
+                        echo "  [nred$bit $c] GATE FAILURE: this arm did not fail the case -- it cannot see the rule"; FAIL=1
+                    fi
+                elif [ $rc -ne 0 ] || ! grep -q "^RESULT $c pass$" <<<"$out"; then
+                    echo "  [nred$bit $c] GATE FAILURE: failed in an arm that is not its own"; grep '^FAIL:' <<<"$out" | cut -c1-200 | sed 's/^/      /'; FAIL=1
+                fi
+            done
+            [ $red_any -eq 0 ] && { echo "  [nred$bit] GATE FAILURE: no case is listed for this arm; it proves nothing"; FAIL=1; }
+        done
+    fi
+    [ $FAIL -eq $before ] && natives_note="${#NATIVE_CASES[@]} cases, ${#NATIVE_ARMS[@]} arms each failing exactly its cases"
+fi
+
 # ---- 32-bit --------------------------------------------------------------------------------
 M32=(-m32 -g -fsanitize=address -fno-omit-frame-pointer)
 bits_note="skipped: no 32-bit link here"
 printf 'int main(void){return 0;}\n' > "$BUILD_DIR/probe32.c"
 if "$CC" "${M32[@]}" "$BUILD_DIR/probe32.c" -o "$BUILD_DIR/probe32" >/dev/null 2>&1 && "$BUILD_DIR/probe32"; then
-    bits_note="shipped arm and bridge comparison pass"
+    bits_note="shipped arm, bridge comparison and natives pass"
     if core_objs "$BUILD_DIR/core_32" "${M32[@]}" &&
        "$CC" -w -std=c99 -include stdint.h "${M32[@]}" -DDIGIID_UNFIXED=0 -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" -I "$BRIDGE_DIR" \
            "$SCRIPT_DIR/digiid_core_kat_main.c" "$BUILD_DIR/tu2.c" "$BRIDGE_DIR/slip13.c" "$BUILD_DIR"/core_32/*.o -lm -lpthread -o "$BUILD_DIR/green32" &&
@@ -838,6 +951,7 @@ if "$CC" "${M32[@]}" "$BUILD_DIR/probe32.c" -o "$BUILD_DIR/probe32" >/dev/null 2
         run_shipped "$BUILD_DIR/green32" 32-bit
         run_bridge "$BUILD_DIR/bridge32" 32-bit
         run_golden "$BUILD_DIR/bridge32" 32-bit || golden_note="FAILED"
+        run_natives "$BUILD_DIR/bridge32" 32-bit
         [ $FAIL -ne 0 ] && bits_note="FAILED"
         [ $before -ne 0 ] && FAIL=1
     else
@@ -850,8 +964,8 @@ echo "32-bit: $bits_note"
 leak_note="skipped: this platform's AddressSanitizer has no LeakSanitizer"
 leak_probe="$(ASAN_OPTIONS="$ASAN_LEAK" "$BUILD_DIR/green" list 2>&1)"
 if ! grep -q "detect_leaks is not supported" <<<"$leak_probe"; then
-    leak_note="every case and the bridge comparison clean"
-    echo "--- LEAK CHECK: every case on the shipped arm, and the bridge comparison, under detect_leaks=1 ---"
+    leak_note="every case, the bridge comparison and the natives clean"
+    echo "--- LEAK CHECK: every case on the shipped arm, the bridge comparison and the natives, under detect_leaks=1 ---"
     for entry in "${CASES[@]}"; do
         c="${entry%%:*}"
         out="$(ASAN_OPTIONS="$ASAN_LEAK" "$BUILD_DIR/green" "$c" 2>&1)"; rc=$?
@@ -865,9 +979,17 @@ if ! grep -q "detect_leaks is not supported" <<<"$leak_probe"; then
         echo "  [leak bridge] GATE FAILURE (rc=$rc)"; grep -E "$SAN_RE|^FAIL:" <<<"$out" | head -6 | sed 's/^/      /'; FAIL=1
         leak_note="FAILED"
     fi
+    for entry in "${NATIVE_CASES[@]}"; do
+        c="${entry%%:*}"
+        out="$(ASAN_OPTIONS="$ASAN_LEAK" timeout 300 "$BUILD_DIR/bridge" natives "$c" 2>&1)"; rc=$?
+        if [ $rc -ne 0 ] || grep -Eq "$SAN_RE" <<<"$out" || ! grep -q "^RESULT $c pass$" <<<"$out"; then
+            echo "  [leak $c] GATE FAILURE (rc=$rc)"; grep -E "$SAN_RE|^FAIL:" <<<"$out" | head -6 | sed 's/^/      /'; FAIL=1
+            leak_note="FAILED"
+        fi
+    done
 fi
 echo "leak check: $leak_note"
 
-[ $FAIL -eq 0 ] && echo "PASS: digiid_core_kat (${#CASES[@]} cases: ${#ARMS[@]} comparison arms each failing exactly its cases, shipped arm clean under ASan + UBSan and unsanitized; the bridge's own answers matched; 32-bit $bits_note; leak check $leak_note; one DigiScope list in BRDigiId.h and IdentityKeyPolicy.kt; the independent model: $model_note; bridge_golden.txt: $golden_note; portability)"
+[ $FAIL -eq 0 ] && echo "PASS: digiid_core_kat (${#CASES[@]} cases: ${#ARMS[@]} comparison arms each failing exactly its cases, shipped arm clean under ASan + UBSan and unsanitized; the bridge's own answers matched; 32-bit $bits_note; leak check $leak_note; one DigiScope list in BRDigiId.h and IdentityKeyPolicy.kt; the independent model: $model_note; bridge_golden.txt: $golden_note; the choice-driven natives: $natives_note; portability)"
 [ $FAIL -ne 0 ] && echo "FAIL: digiid_core_kat"
 exit $FAIL
