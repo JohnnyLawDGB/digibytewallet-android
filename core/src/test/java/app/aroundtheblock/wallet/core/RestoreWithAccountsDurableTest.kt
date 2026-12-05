@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core
 
 import android.util.Log
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.sync.AccountScan
 import app.aroundtheblock.wallet.core.sync.AccountScanPolicy
 import app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade
@@ -93,7 +94,7 @@ class RestoreWithAccountsDurableTest {
             checkpointTimeNative = { checkpointTime(it) },
         )
 
-        fun restore(accounts: Set<WatchedAccount> = both) = wm().recoverWallet(phrase, quarter, null, accounts)
+        fun restore(accounts: Set<WatchedAccount> = both) = wm().recoverWallet(phrase, quarter, null, WalletIdentityProperties.forRestoredUnasked(accounts))
         fun reachTip() = prefs.prefsFor("dgb_sync_data").seed("has_synced", true)
         fun wait(loaded: Int) = AccountScan.sendWait(ctx, scope) { loaded }
         fun sendAllowed(loaded: Int) = AccountScan.sendAllowed(ctx, scope) { loaded }
@@ -204,7 +205,7 @@ class RestoreWithAccountsDurableTest {
 
     @Test fun `a blank phrase writes nothing`() {
         val h = Harness()
-        assertFalse(h.wm().recoverWallet("", quarter, null, both))
+        assertFalse(h.wm().recoverWallet("", quarter, null, WalletIdentityProperties.forRestoredUnasked(both)))
         assertTrue(h.record.durable.isEmpty())
         assertTrue(h.opens.isEmpty())
     }
@@ -267,10 +268,10 @@ class RestoreWithAccountsDurableTest {
             } else true
         }
         // Two managers, as two screens' worth of callers: the lock is the process's.
-        val a = Thread { h.wm().recoverWallet(phrase, quarter, null, both) }.apply { start() }
+        val a = Thread { h.wm().recoverWallet(phrase, quarter, null, WalletIdentityProperties.forRestoredUnasked(both)) }.apply { start() }
         assertTrue(firstOpen.await(5, java.util.concurrent.TimeUnit.SECONDS))
         var second = false
-        val b = Thread { second = h.wm().recoverWallet(other, quarter, null, both) }.apply { start() }
+        val b = Thread { second = h.wm().recoverWallet(other, quarter, null, WalletIdentityProperties.forRestoredUnasked(both)) }.apply { start() }
         awaitBlocked(b)
         assertEquals("two restores ran at once", 1, opens.get())
         letFirstFail.countDown()
@@ -296,7 +297,7 @@ class RestoreWithAccountsDurableTest {
 
     @Test fun `a failed restore puts an earlier wallet's record and all of its scan record back`() {
         val h = Harness()
-        assertTrue(h.wm().recoverWallet(other, quarter, null, both))
+        assertTrue(h.wm().recoverWallet(other, quarter, null, WalletIdentityProperties.forRestoredUnasked(both)))
         h.rebuild.seed("accounts_date_settled", 1_500_000_000L)
         h.rebuildTest.seed("accounts_date_settled", 1_500_000_001L)
         val record = LinkedHashMap(h.record.durable)
@@ -335,24 +336,24 @@ class RestoreWithAccountsDurableTest {
     @Test fun `an added wallet's height is stored with its record, in its own scope only, and not for an unticked one`() {
         val scope = WalletScope("0123456789abcdef", false)
         val h = Harness(scope)
-        assertTrue(h.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED, both))
+        assertTrue(h.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED, WalletIdentityProperties.forRestoredUnasked(both)))
         assertEquals(floor, h.rebuild.durable["accounts_scan_floor"])
         assertTrue(h.opens.isEmpty())
         assertTrue(h.prefs.prefsFor("dgb_history_rebuild").durable.isEmpty())
         assertFalse(h.sendAllowed(3))
 
         val plain = Harness(scope)
-        assertTrue(plain.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED))
+        assertTrue(plain.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED, WalletIdentityProperties.UPGRADE_ROW))
         assertTrue(plain.rebuild.durable.isEmpty())
 
         val refused = Harness(scope)
         refused.prefs.refuseWritesTo("dgb_history_rebuild_0123456789abcdef")
-        assertFalse(refused.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED, both))
+        assertFalse(refused.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED, WalletIdentityProperties.forRestoredUnasked(both)))
         assertTrue(refused.record.durable.isEmpty())
 
         val noRecord = Harness(scope)
         noRecord.prefs.refuseWritesTo("dgb_wallet_seed_0123456789abcdef")
-        assertFalse(noRecord.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED, both))
+        assertFalse(noRecord.wm().storeRecordOnly(phrase, null, quarter, WalletOrigin.RESTORED, WalletIdentityProperties.forRestoredUnasked(both)))
         assertFalse(noRecord.rebuild.durable.containsKey("accounts_scan_floor"))
     }
 

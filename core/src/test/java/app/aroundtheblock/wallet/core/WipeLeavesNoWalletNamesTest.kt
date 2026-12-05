@@ -380,4 +380,30 @@ class WipeLeavesNoWalletNamesTest {
         assertFalse("dgb_history_rebuild.xml" in d.prefs.files())
         assertEquals(emptyList<String>(), d.leftWith(d.b.walletId))
     }
+
+    // COINOMI-DIGIID-APP A1: the four identity properties live in the seed record, a file the wipe
+    // already removes. Nothing on disk spells any of their names afterwards.
+    @Test fun `a verified wipe leaves no file holding a Digi-ID identity property`() = runTest {
+        val d = Device().apply { populate() }
+        val names = listOf("digiid_site_key_root", "digiid_digiscope_identity", "digiid_previous_site_key_root", "watched_accounts")
+        for (scope in listOf(WalletScope.legacy(false), d.b)) {
+            d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).apply {
+                seed("digiid_site_key_root", "standard")
+                seed("digiid_digiscope_identity", "site")
+                seed("digiid_previous_site_key_root", "digibyte")
+                seed("watched_accounts", mutableSetOf("coinomi_bip44", "coinomi_bip49"))
+            }
+        }
+        fun filesSpelling(): List<String> = d.root.walkTopDown().filter { it.isFile }
+            .filter { f -> f.readText().let { text -> names.any { it in text } } }
+            .map { it.relativeTo(d.root).path }.toList()
+        assertEquals("precondition: two records hold them", 2, filesSpelling().size)
+        val runningHub = d.hubStoreOf(d.b).also { it.load() }
+        val pin = PinManager(RecordingPinStore().apply { map["pin_hash"] = "00"; map["pin_salt"] = "00"; map["pin_method"] = "pbkdf2" })
+
+        val report = d.walletManager(IdentitySessionWipe { runningHub.clear(); true }).wipeThenReleasePin(pin)
+
+        assertTrue("$report", report.verified)
+        assertEquals(emptyList<String>(), filesSpelling())
+    }
 }

@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.onboarding
 
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.WalletState
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
@@ -47,7 +48,7 @@ class OnboardingKeepsPinTest {
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { walletManager.createWallet(any(), any()) } returns true
-        every { walletManager.recoverWallet(any(), any(), any()) } returns true
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
         every { walletManager.prepareSeedKeyForNewRecord() } returns SeedKeyReadiness.READY
     }
 
@@ -112,12 +113,12 @@ class OnboardingKeepsPinTest {
         anotherWalletWithItsPin()
         val vm = vm()
         assertFalse(await { vm.recoverWallet(it) })
-        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any()) }
+        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
         verify(exactly = 0) { walletManager.prepareSeedKeyForNewRecord() }
 
         val entered = vm().also { it.onCurrentPinVerified() }
         assertTrue(await { entered.recoverWallet(seedKeyPrompt = {}, onResult = it) })
-        verify(exactly = 1) { walletManager.recoverWallet(phrase, any(), any()) }
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, any(), any(), any()) }
     }
 
     @Test fun `a PIN store that cannot be read beside a wallet is treated as guarding it`() = runBlocking {
@@ -146,7 +147,7 @@ class OnboardingKeepsPinTest {
         assertFalse("a create went through on a PIN entered before the app was left", await { vm.createWallet(it) })
         assertFalse("a restore went through on a PIN entered before the app was left", await { vm.recoverWallet(it) })
         verify(exactly = 0) { walletManager.createWallet(any(), any()) }
-        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any()) }
+        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
 
         // Entered again, at the write: it goes through.
         vm.onCurrentPinVerified()
