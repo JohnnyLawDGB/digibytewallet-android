@@ -897,4 +897,29 @@
     <plurals name="reconcile_stage_querying">
         <item quantity="other">%1$d 件のアドレスの UTXO をノードに問い合わせています…</item>
     </plurals>
+
+    <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
+    <string name="restore_other_app_title">このフレーズは別のウォレットアプリのものです</string>
+    <string name="restore_other_app_body">Coinomi、Ledger、Trezor、Securus などは、古い種類のアドレスにコインを保管します。オンにすると、このウォレットでもそれらを残高に含め、使えるようになります。検索はこのスマートフォン上で行われ、サーバーには何も送信しません。後でオフにすることはできません。別のアプリではこのフレーズを使わないでください。</string>
+    <string name="restore_other_app_failed">ウォレットは復元されませんでした。前に戻り、フレーズをもう一度入力してやり直してください。コインは安全です。</string>
+    <string name="set_watch_accounts">別のウォレットアプリのコインも探す</string>
+    <string name="set_watch_accounts_sub">Coinomi、Ledger、Trezor、Securus で最初に使ったフレーズ向け</string>
+    <string name="set_watch_accounts_on">別のウォレットアプリのコインも残高に含めています</string>
+    <string name="set_watch_accounts_on_sub">古いアドレスにまだ %1$s あります。そのコインは、使うたびにこのウォレット自身のアドレスへ移ります。</string>
+    <string name="set_watch_accounts_owed">このネットワークでは古いコインの検索がまだ行われていません。検索するまで送金できません。タップして検索を開始してください。</string>
+    <string name="set_watch_accounts_unreadable">この設定を読み取れないため、送金できません。コインは安全です。アプリを再起動するか、フレーズから復元してください。</string>
+    <string name="set_watch_accounts_restart">送金するにはアプリの再起動が必要です。「設定」の「復元」でこの行をタップすると再起動します。</string>
+    <string name="watch_accounts_running">別のウォレットアプリのコインを探しています</string>
+    <string name="set_watch_accounts_running_sub">検索中です。終わると送金できます。</string>
+    <string name="watch_accounts_title">古いコインを探す</string>
+    <string name="watch_accounts_when">このフレーズを最初に使ったのはいつですか？</string>
+    <string name="watch_accounts_cost">ウォレットは、その時点以降のすべてのブロックをこのスマートフォン上で確認します。数時間かかることがあります。終わるまで送金できません。検索はサーバーに何も送信しません。</string>
+    <string name="watch_accounts_cannot_undo">後でオフにすることはできません。</string>
+    <string name="watch_accounts_start">開始</string>
+    <string name="watch_accounts_not_started">検索は開始されませんでした。何も変更されていません。もう一度お試しください。</string>
+    <string name="watch_accounts_on_scan_pending">このウォレットで古い種類のアドレスが有効になりましたが、検索はまだ行われていません。検索するまで送金できません。次回アプリの起動時に再試行します。または「もう一度検索」をタップしてください。</string>
+    <string name="watch_accounts_sends_pending">このウォレットで古い種類のアドレスが有効になりましたが、送金した支払いがまだ完了していません。完了を待ってからアプリを再起動してください。検索は自動的に始まります。検索するまで送金できません。</string>
+    <string name="watch_accounts_scan_again">もう一度検索</string>
+    <string name="accounts_search_notice_body">ウォレットはこのスマートフォン上で古いブロックを確認しています。残高は進むにつれて反映されます。終わると送金できます。</string>
+    <string name="send_wait_accounts_scan">まだ送金できません。別のウォレットアプリのコインの検索が行われていません。「設定」の「復元」を開いて開始してください。</string>
 </resources>

@@ -498,6 +498,7 @@ fun AssetSendScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             // ── Review button ─────────────────────────────────────────────
+            app.aroundtheblock.wallet.ui.components.AccountScanWaitNotice()
             Button(
                 onClick = {
                     if (recipientAddress.isBlank()) addressError = errRecipient

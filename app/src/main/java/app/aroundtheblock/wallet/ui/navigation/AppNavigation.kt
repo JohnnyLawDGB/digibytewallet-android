@@ -100,7 +100,8 @@ private val fullScreenRoutes = setOf(
     "node_pair_confirm/{uri}",
     "digirunner",
     "digirunner_leaderboard",
-    "recover_funds"
+    "recover_funds",
+    "watch_accounts"
 )
 
 @Composable
@@ -613,6 +614,10 @@ fun AppNavigation(
                     navController = navController,
                     autoStart = backStackEntry.arguments?.getBoolean("autostart") ?: false,
                 )
+            }
+
+            composable("watch_accounts") {
+                app.aroundtheblock.wallet.ui.settings.WatchAccountsScreen(navController)
             }
 
             composable("recover_funds") {

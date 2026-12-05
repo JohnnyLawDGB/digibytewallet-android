@@ -29,6 +29,9 @@ internal class AccountScanFixture(filesDir: File, val scope: WalletScope = Walle
     /** The setting, as the enable flow's commit leaves it. */
     fun watch(vararg names: String) = apply { record.edit().putStringSet("watched_accounts", names.toMutableSet()).commit() }
 
+    /** The scan has reached the tip on this network. */
+    fun reachTip() = apply { sync.edit().putBoolean("has_synced", true).commit() }
+
     fun scanFloor(height: Long) = apply { rebuild.edit().putLong("accounts_scan_floor", height).commit() }
 
     /** A recorded send of the wallet's own that is not settled, as the send path leaves it. */

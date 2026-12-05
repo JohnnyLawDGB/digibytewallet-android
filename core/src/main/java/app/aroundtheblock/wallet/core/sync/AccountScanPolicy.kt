@@ -55,13 +55,16 @@ object AccountScanPolicy {
      *
      * Nor while the wallet in memory was not opened with every account the setting names ([treesLoaded]
      * false): it does not see those coins, whatever the records say.
+     *
+     * Nor while the scan has not reached the tip ([searched] false): the older coins may still be missing.
      */
     fun sendAllowed(
         owed: Boolean,
         settingReadable: Boolean = true,
         allCovered: Boolean = true,
         treesLoaded: Boolean = true,
-    ): Boolean = settingReadable && !owed && allCovered && treesLoaded
+        searched: Boolean = true,
+    ): Boolean = settingReadable && !owed && allCovered && treesLoaded && searched
 
     /** An owed scan, or a setting that cannot be read, is "history not complete", whatever the sync says. */
     fun historyComplete(owed: Boolean, syncedToTip: Boolean, settingReadable: Boolean = true): Boolean =

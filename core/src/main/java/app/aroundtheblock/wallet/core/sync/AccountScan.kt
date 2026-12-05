@@ -28,6 +28,8 @@ object AccountScan {
         val datePending: Boolean = false,
         /** An account was turned on after the restore: the wallet's birth says nothing about its floor. */
         val addedLater: Boolean = false,
+        /** This network has reached the tip since its history was last started over (a rebuild drops the mark). */
+        val reachedTip: Boolean = false,
     ) {
         /** The accounts the record names; none when it names none or cannot be read (the wallet then opens with its three trees). */
         val watchedKnown: Set<WatchedAccount> get() = (watched as? WatchedAccounts.Read.Known)?.accounts ?: emptySet()
@@ -43,6 +45,7 @@ object AccountScan {
         fun sendAllowed(loadedBits: () -> Int): Boolean = AccountScanPolicy.sendAllowed(
             owed, settingReadable, allCovered,
             treesLoaded = watchedKnown.isEmpty() || WatchedAccount.bits(watchedKnown).let { (loadedBits() and it) == it },
+            searched = watchedKnown.isEmpty() || reachedTip,
         )
 
         val rescanCover: AccountScanPolicy.RescanCover
@@ -63,6 +66,8 @@ object AccountScan {
             hasStoredSyncState = hasStoredSyncState(context, scope),
             datePending = HistoryRebuildOnUpgrade.accountsScanDatePending(context, scope),
             addedLater = record.contains(WatchedAccounts.ADDED_LATER_KEY),
+            reachedTip = context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE)
+                .getBoolean("has_synced", false),
         )
     }
 
@@ -82,6 +87,37 @@ object AccountScan {
         ).any { runCatching { it.exists() }.getOrDefault(true) }   // a file that cannot be asked counts as there
     }
 
+    /** Why [sendAllowed] refuses, for a screen to say. */
+    enum class SendWait {
+        /** The setting, or the scan record, cannot be read. */
+        UNREADABLE,
+
+        /** A watched account's scan has not run on this network. */
+        SCAN_OWED,
+
+        /** The scan is recorded, but the wallet in memory was opened without one of its trees. */
+        RESTART,
+
+        /** The scan is running: the history has not reached the tip since it was started over. */
+        SEARCHING,
+    }
+
+    /** The reason no spend may start now, or null when one may: [sendAllowed]'s rule, with the reason kept. */
+    fun sendWait(
+        context: Context,
+        scope: WalletScope = ActiveWallet.scope(context),
+        loadedBits: () -> Int = { NativeBridge.walletAccounts() },
+    ): SendWait? {
+        val scan = try { state(context, scope) } catch (e: Throwable) { return SendWait.UNREADABLE }
+        return when {
+            !scan.settingReadable -> SendWait.UNREADABLE
+            scan.owed || !scan.allCovered -> SendWait.SCAN_OWED
+            runCatching { scan.sendAllowed(loadedBits) }.getOrDefault(false) -> null
+            runCatching { scan.copy(reachedTip = true).sendAllowed(loadedBits) }.getOrDefault(false) -> SendWait.SEARCHING
+            else -> SendWait.RESTART
+        }
+    }
+
     fun owed(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean = state(context, scope).owed
 
     /**
@@ -89,6 +125,7 @@ object AccountScan {
      * start for this wallet on this network: [AccountScanPolicy.sendAllowed]. Refused while a scan is
      * owed, while the setting is there and cannot be read, while a watched account is not recorded as
      * scanned, while the wallet in memory was opened without one of the account trees the setting names,
+     * while the scan has not reached the tip,
      * and when any of that cannot be read. Asked before the credential prompt (the app's
      * `SpendAuth.authorizeSpend`) and before anything is built from the wallet's coins
      * ([SpendPreflight.completed]).
