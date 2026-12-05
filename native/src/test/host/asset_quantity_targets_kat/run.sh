@@ -18,7 +18,8 @@
 #               as assigning nothing; 512 a carrier that is not classified targets no output; 1024 an
 #               issuance's remainder is not counted; 2048 an issuance with rules, or before version 3, is
 #               allocated; 4096 an issuance's instruction to a missing output does not void; 8192 an
-#               issuance's first non-OP_RETURN output is not a target. Each arm fails exactly the cases
+#               issuance's first non-OP_RETURN output is not a target; 16384 an issuance with rules
+#               targets only what its instructions name. Each arm fails exactly the cases
 #               CASES lists for its bit and passes every other.
 #   shipped     -DASSET_TARGETS_UNFIXED=0: every case passes, exit 0.
 # All arms under ASan + UBSan, 64-bit. The header is the whole unit under test: nothing of the core is
@@ -102,18 +103,19 @@ CASES=(
     issuance_instructions:128,1024,4096
     issuance_skip:1024
     targets_named:1,2
-    targets_issuance:1024,2048,8192
+    targets_issuance:1024,2048,8192,16384
     targets_last_output:16,32,64,256,512
     edges:1024
     arguments:1,2,4,16,256,512,1024,2048,8192
     sweep_destroys_may_void:2,4,8
     sweep_assigned:128,256
     sweep_issuance:128,1024,2048,4096
-    sweep_targets:1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192
+    sweep_targets:1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384
 )
 ARMS=(1:range-end-only 2:destroy-any-op 4:missing-output-kept 8:zero-amount-kept 16:void-without-units
       32:unknown-not-held 64:overdrawn-nothing 128:range-wraps 256:percent-counted 512:unclassifiable-open
-      1024:issuance-no-remainder 2048:issuance-rules-read 4096:issuance-no-void 8192:issuer-output-open)
+      1024:issuance-no-remainder 2048:issuance-rules-read 4096:issuance-no-void 8192:issuer-output-open
+      16384:rules-issuance-open)
 
 # ---- the seam is real ----------------------------------------------------------------------
 if [ ! -f "$HEADER" ]; then

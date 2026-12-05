@@ -189,7 +189,8 @@ object AssetTxQuantity {
      * exists once a transaction has 32 or more outputs) and is a target like any other.
      *
      * An UNCLASSIFIABLE carrier targets every output: which ones the protocol credits cannot be
-     * read from it, so every owned output of the transaction is held, whatever came in.
+     * read from it, so every owned output of the transaction is held, whatever came in. So does
+     * an ISSUANCE with rules (opcode 3 or 4): its rules are not read, so neither are its targets.
      */
     fun targetsOutput(
         header: DecodedAssetHeader,
@@ -209,6 +210,11 @@ object AssetTxQuantity {
         if (instructionTargets) return true
         // The issuer's marker: [forOutput] credits the issued supply here.
         if (header.operation == AssetOperation.ISSUANCE && vout == firstNonOpReturnVout) return true
+        // An issuance with rules (opcode 3 or 4): the rules are not parsed, so which outputs it
+        // credits cannot be read, and every output is held (INT-2026-12-04-A). The last output is
+        // left to [issuanceMayCreditLastOutput], which answers true for rules too.
+        // C: BRAssetTargetsOutput (BRAssetQuantity.h).
+        if (header.operation == AssetOperation.ISSUANCE && header.hasRules && vout != implicitChangeVout(outputCount)) return true
         if (vout == implicitChangeVout(outputCount)) {
             // An issuance's remainder: what its instructions do not place lands here.
             if (header.operation == AssetOperation.ISSUANCE) return issuanceMayCreditLastOutput(header, outputCount)

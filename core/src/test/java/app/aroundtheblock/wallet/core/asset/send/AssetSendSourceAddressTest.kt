@@ -41,12 +41,16 @@ class AssetSendSourceAddressTest {
 
     private fun addr(script: ByteArray) = script.joinToString("") { "%02x".format(it) }
 
+    /** The wallet's BIP84 internal change address, which the DGB change pays (AssetManager.sendAsset). */
+    private val changeAddress = "bip84-internal-change"
+
     /** The plan's outputs as the model sees them: who each pays. */
     private fun outputAddresses(p: AssetTransferPlan) = p.outputs.map {
         when (it.role) {
             PlannedOutput.Role.RECIPIENT_MARKER -> "recipient"
             PlannedOutput.Role.ASSET_DATA -> ""
-            PlannedOutput.Role.DGB_CHANGE, PlannedOutput.Role.ASSET_CHANGE_MARKER -> addr(p.sourceScript)
+            PlannedOutput.Role.DGB_CHANGE -> changeAddress
+            PlannedOutput.Role.ASSET_CHANGE_MARKER -> addr(p.sourceScript)
         }
     }
 
@@ -73,6 +77,50 @@ class AssetSendSourceAddressTest {
         assertEquals(listOf(asset to 2L), r.outputs[0])
         assertEquals(listOf(asset to 3L, otherAsset to 3L), r.outputs.last())
         assertEquals(addr(source), outputAddresses(p).last())
+    }
+
+    /** The DGB change pays the wallet's change address, not the source (owner decision 2026-12-04).
+     *  It is never the last output, so no unit lands on it, the address it pays gains nothing, and
+     *  the rule check of a rule-bearing entry on the input still passes: every unit stays at the source. */
+    @Test fun the_dgb_change_at_the_change_address_carries_no_units() {
+        for (qty in listOf(2L, 5L)) {
+            val p = plan(listOf(assetRow("p", 5)), listOf(feeCoin("f", source)), qty = qty)
+            val roles = p.outputs.map { it.role }
+            assertEquals(4, roles.size)
+            assertEquals(PlannedOutput.Role.DGB_CHANGE, roles[2])
+            assertEquals(PlannedOutput.Role.ASSET_CHANGE_MARKER, roles.last())
+
+            val r = run(p, mapOf("p" to listOf(asset to 5L, otherAsset to 3L)))
+            assertFalse(r.ruleCheckFailed)
+            assertEquals(changeAddress, outputAddresses(p)[2])
+            assertTrue("units landed on the DGB change", r.outputs[2].isEmpty())
+            assertEquals(listOf(asset to qty), r.outputs[0])
+            val rest = listOfNotNull((asset to 5L - qty).takeIf { it.second > 0 }, otherAsset to 3L)
+            assertEquals(rest, r.outputs.last())
+            assertEquals(addr(source), outputAddresses(p).last())
+        }
+    }
+
+    /** Two sends in a row, the wallet's only DGB after the first being the first send's DGB change
+     *  at the change address (its parent has a data output and it is not at the source). Its parent
+     *  directs no unit to it (output 2 of 4, named by no instruction, not the last), so it pays the
+     *  second send's fee. The parent's other outputs may carry units and stay ineligible. */
+    @Test fun the_dgb_change_of_one_send_pays_the_fee_of_the_next() {
+        val first = plan(listOf(assetRow("p", 5)), listOf(feeCoin("f", source)), qty = 2)
+        assertEquals(4, first.outputs.size)
+        // The first send as the wallet holds it: recipient, carrier, DGB change, asset change.
+        val scripts = listOf(elsewhere, first.opReturnScript, elsewhere, source)
+        val mayCredit = { vout: Int -> app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(scripts, 1, vout) }
+        assertEquals(false, mayCredit(2))
+        assertEquals(true, mayCredit(3))
+        assertEquals(true, mayCredit(0))
+        assertEquals(null, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(null, 1, 2))
+        assertEquals(false, app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit(listOf(source, elsewhere), 1, 0))
+
+        val change = feeCoin("firstChange", elsewhere, sats = first.outputs[2].sats)   // the first send's output 2
+        assertTrue(AssetTransferPlanner.feeCoinEligible(change, source, mayCredit(2)))
+        val second = plan(listOf(assetRow("first", 3)), listOf(change), qty = 1)
+        assertEquals(listOf("firstChange"), second.dgbInputs.map { it.txid })
     }
 
     /** Red arm, the layout this replaces: asset change at a change address and DGB change last at
@@ -139,10 +187,10 @@ class AssetSendSourceAddressTest {
         assertTrue("an entry on a fee coin from elsewhere arrives at the source", r.ruleCheckFailed)
 
         val z = feeCoin("z", elsewhere)
-        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentHasDataOutput = true))
-        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentHasDataOutput = null))
-        assertTrue(AssetTransferPlanner.feeCoinEligible(z, source, parentHasDataOutput = false))
-        assertTrue(AssetTransferPlanner.feeCoinEligible(feeCoin("x", source), source, parentHasDataOutput = true))
+        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentMayCredit = true))
+        assertFalse(AssetTransferPlanner.feeCoinEligible(z, source, parentMayCredit = null))
+        assertTrue(AssetTransferPlanner.feeCoinEligible(z, source, parentMayCredit = false))
+        assertTrue(AssetTransferPlanner.feeCoinEligible(feeCoin("x", source), source, parentMayCredit = true))
     }
 
     /** A fee coin at the source itself keeps whatever it holds at the source. */

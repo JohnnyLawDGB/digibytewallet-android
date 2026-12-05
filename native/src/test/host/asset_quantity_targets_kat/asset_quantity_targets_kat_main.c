@@ -587,6 +587,7 @@ static int mTargetsOutput(const Header *h, int32_t vout, OptInt firstNonOpReturn
 
     if (instructionTargets) return 1;
     if (h->operation == M_ISSUANCE && firstNonOpReturnVout.has && vout == firstNonOpReturnVout.v) return 1;
+    if (h->operation == M_ISSUANCE && mHasRules(h) && vout != mImplicitChangeVout(outputCount)) return 1;
 
     if (vout == mImplicitChangeVout(outputCount)) {
         OptLong change;
@@ -1612,7 +1613,14 @@ static void targets_issuance(void)
     targets("the last output of an issuance of 4 that assigns 4", &h, 2, someInt(0), none(), 3, 0);
     h.opcode = 3;
     targets("the last output of the same issuance with rules", &h, 2, someInt(0), some(100), 3, 1);
-    targets("the middle output of the same issuance with rules", &h, 1, someInt(0), some(100), 3, 0);
+    // INT-2026-12-04-A: the rules are not read, so every output of an issuance with rules is held.
+    targets("the middle output of the same issuance with rules", &h, 1, someInt(0), some(100), 3, 1);
+    targets("the middle output of the same issuance with rules", &h, 1, someInt(0), none(), 3, 1);
+    h.opcode = 4;
+    targets("the middle output of the same issuance with immutable rules", &h, 1, someInt(0), none(), 3, 1);
+    targets("output 4 of six of the same issuance with immutable rules", &h, 4, someInt(0), none(), 6, 1);
+    h.opcode = 2;
+    targets("the middle output of the same issuance without rules", &h, 1, someInt(0), none(), 3, 0);
 }
 
 // targetsOutput: the last output of a transfer or burn.

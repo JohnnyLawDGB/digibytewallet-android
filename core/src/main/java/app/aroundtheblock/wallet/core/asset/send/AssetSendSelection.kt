@@ -21,9 +21,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class AssetSendSelection(
     private val stackSource: AssetStackSource?,
-    /** True when the transaction that created [txid] has a data (OP_RETURN) output, false when it
-     *  has none, null when it cannot be read. */
-    private val parentHasDataOutput: (txid: String) -> Boolean?,
+    /** Whether the transaction that created [txid]:[vout] may have put asset units on it: false
+     *  when it has no data (OP_RETURN) output or its carrier directs none there
+     *  ([app.aroundtheblock.wallet.core.asset.feeCoinParentMayCredit]), true when it may, null when
+     *  it cannot be read. */
+    private val parentMayCredit: (txid: String, vout: Int) -> Boolean?,
     /** ONE-FAMILY: true when [txid]:[vout] may be spent by no asset send, false when it may, null when
      *  it cannot be judged. Only `false` is offered. No default: a caller must answer it. */
     private val outpointOtherFamily: (txid: String, vout: Int) -> Boolean?,
@@ -80,7 +82,7 @@ class AssetSendSelection(
             val group = groups.first()
             val sourceScript = group.first().scriptPubKey
             val feeCoins = dgbUtxos.filter {
-                AssetTransferPlanner.feeCoinEligible(it, sourceScript, parentHasDataOutput(it.txid))
+                AssetTransferPlanner.feeCoinEligible(it, sourceScript, parentMayCredit(it.txid, it.vout))
             }
             val plan = when (val r = AssetTransferPlanner.plan(group, feeCoins, quantity, feePerKb)) {
                 is AssetTransferPlanner.Result.Refused -> return Outcome.NotPlanned(

@@ -69,7 +69,8 @@ KT="$(cat "$SEND_KT")"
 for line in 'val allInputs = plan.inputs' 'inputTxidsHex = allInputs.map { it.txid }.toTypedArray(),' \
             'inputVouts = allInputs.map { it.vout }.toIntArray(),' 'inputAmounts = allInputs.map { it.satoshis }.toLongArray(),' \
             'inputScriptPubKeysHex = allInputs.map { it.scriptPubKey.toHex() }.toTypedArray(),' \
-            'outAddresses += toAddress' 'outScripts += plan.opReturnScript.toHex()' 'outScripts += plan.sourceScript.toHex()'; do
+            'outAddresses += toAddress' 'outScripts += plan.opReturnScript.toHex()' 'outScripts += plan.sourceScript.toHex()' \
+            'NativeBridge.getChangeAddress(0, 0)' 'outAddresses += changeAddress'; do
     grep -qF -- "$line" <<<"$KT" || gate_fail "AssetManager.sendAsset no longer writes '$line': re-derive the KAT's bridge arrays"
 done
 # Android compiles the new unit and the reservation it calls.
@@ -249,7 +250,7 @@ red 256   conflicted     "conflicted_stuck_change"
 red 512   unknown        "conflicted_undetected"
 red 1024  record         "record_mismatch"
 red 2048  held           "held_fee_coin fuzz"
-red 4096  not-plain      "fee_coin_not_plain"
+red 4096  not-plain      "fee_coin_not_plain fee_coin_parent_carrier"
 red 8192  prespent       "conflicted_spent_funding spent_before_sign"
 red 16384 gate           "gate_claims"
 red 32768 duplicate      "duplicate_input"
@@ -271,6 +272,12 @@ SURVIVORS=(
     "if (h->operation != DA_TRANSFER || h->version != 3 || BRAssetHeaderHasRules(h)) return 0;@@in the shipped arm check 12's byte comparison refuses every such carrier too (the plan's encoding is a version-3 transfer); this is the refusal where the bytes are not compared (arm 16 passes carrier_not_transfer because of it)"
     "if (! BRAssetPayloadReadsExactly(plan->opReturnScript, plan->opReturnLen, h, insts, count)) return 0;@@in the shipped arm equal bytes read as the same list; the reading decides where the bytes are not compared (arm 16)"
     "if (! BRSpendGuardInputsUnspent(wallet, tx)) { r = BR_ASSET_TRANSFER_INPUT_SPENT; goto out; }@@it closes a race (a send registered after check 15); single-threaded, check 15 refuses the same coins first"
+    "if (! funding || n >= funding->outCount) return BR_ASSET_FACT_UNKNOWN;@@BRAssetFeeCoinParentFact's own argument guard: check 15 asks it only with the funding transaction it read and an output index below its count"
+    "if (BRDigiDollarTxMarked(funding)) return BR_ASSET_FACT_YES;   // ONE-FAMILY: never a DigiAsset fee coin@@a DigiDollar-marked transaction's outputs are never among the plain coins (BRWalletSelectableUTXOs leaves ONE-FAMILY outputs out), which check 15 asks before this rule; asset_send_dgb_change_kat's fee_parent_vectors asks it directly"
+    "if (BRAssetDecodeInstructions(funding->outputs[carrier].script, funding->outputs[carrier].scriptLen, &h, insts,@@a carrier BRTxAssetCarrier accepts that BRAssetDecode does not classify; no fee coin here sits under one (asset_unclassifiable_carrier_kat covers that split for the hold)"
+    "if (h.operation != DA_TRANSFER || BRAssetHeaderHasRules(&h) ||@@its scenario here is a parent that is an issuance with rules, and since INT-2026-12-04-A BRAssetTargetsOutput on the line below holds every output of one too; asset_send_dgb_change_kat's BR_ASSET_SEND_FEE_PARENT_ANY_OP_UNFIXED arm shows this line refuses on its own (fee_parent_vectors)"
+    "if (BRTxOutputIsAsset(funding, &funding->outputs[n])) return BR_ASSET_FACT_YES;@@for a transfer read exactly (the only carrier that reaches it), the classifier names exactly the outputs an instruction or range names (_BRCarrierNames), and BRAssetTargetsOutput on the line above already targets each of them"
+    "if (changeLen == 0) { r = BR_ASSET_TRANSFER_NO_CHANGE_ADDRESS; goto out; }@@BRWalletInternalChangeAddress always answers an address on a wallet (its BIP84 internal chain is always derived), so no scenario can reach it"
     "if (plan->paidFeeSats <= 0 || approvedFeeSats <= 0) { r = BR_ASSET_TRANSFER_NOT_APPROVED; goto out; }@@in the shipped arm checks 13 and 14 refuse every such fee first; arms 64+524288 and 128+524288 show it refuses one on its own (fee_sign_plan, fee_sign_approval)"
 )
 mutate() {   # <line> <in> <out>: the `if (` condition on <line> wrapped as `0 && (...)`

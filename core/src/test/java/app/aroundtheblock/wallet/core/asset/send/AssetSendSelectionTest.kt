@@ -38,7 +38,7 @@ class AssetSendSelectionTest {
 
     private fun choose(
         source: AssetStackSource?, rows: List<UtxoEntity>, qty: Long,
-        fees: List<UtxoEntity> = listOf(fee("f")), parentHasData: (String) -> Boolean? = { false },
+        fees: List<UtxoEntity> = listOf(fee("f")), parentHasData: (String, Int) -> Boolean? = { _, _ -> false },
         otherFamily: (String, Int) -> Boolean? = { _, _ -> false },
     ) = runBlocking { AssetSendSelection(source, parentHasData, otherFamily).choose(asset, rows, fees, qty, 100_000L) }
 
@@ -75,7 +75,7 @@ class AssetSendSelectionTest {
         for (l in listOf(StackLookup.NotYet(indexSyncing = true, blocksBehind = 23_871), StackLookup.Refused)) {
             val answers = HashMap<String, StackLookup>().apply { put("a", l) }
             val selection = AssetSendSelection(
-                AssetStackSource { t, _ -> answers[t] ?: StackLookup.Unavailable }, { false }, { _, _ -> false },
+                AssetStackSource { t, _ -> answers[t] ?: StackLookup.Unavailable }, { _, _ -> false }, { _, _ -> false },
             )
             val first = runBlocking { selection.choose(asset, listOf(row("a", 5)), listOf(fee("f")), 3, 100_000L) }
             assertEquals("$l", AssetSendSelection.Outcome.Unverified, first)
@@ -161,21 +161,21 @@ class AssetSendSelectionTest {
     @Test fun fee_coins_from_elsewhere_must_come_from_transactions_without_data() {
         val src = FakeSource(mapOf("a" to found(asset to 5)))
         val fees = listOf(fee("plain", y), fee("fromAssetTx", y))
-        val out = choose(src, listOf(row("a", 5)), 3, fees, parentHasData = { it == "fromAssetTx" })
+        val out = choose(src, listOf(row("a", 5)), 3, fees, parentHasData = { t, _ -> t == "fromAssetTx" })
         val plan = (out as AssetSendSelection.Outcome.Planned).plan
         assertTrue(plan.dgbInputs.none { it.txid == "fromAssetTx" })
     }
 
     @Test fun a_shortfall_caused_by_the_fee_coin_rule_says_so() {
         val src = FakeSource(mapOf("a" to found(asset to 5)))
-        val out = choose(src, listOf(row("a", 5)), 3, listOf(fee("fromAssetTx", y)), parentHasData = { true })
+        val out = choose(src, listOf(row("a", 5)), 3, listOf(fee("fromAssetTx", y)), parentHasData = { _, _ -> true })
         assertTrue(out is AssetSendSelection.Outcome.NotPlanned)
         assertTrue((out as AssetSendSelection.Outcome.NotPlanned).message.contains("ordinary payments"))
     }
 
     @Test fun a_confirmed_output_is_not_asked_again_in_the_same_process() {
         val src = FakeSource(mapOf("a" to found(asset to 5)))
-        val sel = AssetSendSelection(src, { false }) { _, _ -> false }
+        val sel = AssetSendSelection(src, { _, _ -> false }) { _, _ -> false }
         runBlocking {
             sel.choose(asset, listOf(row("a", 5)), listOf(fee("f")), 3, 100_000L)
             sel.choose(asset, listOf(row("a", 5)), listOf(fee("f")), 2, 100_000L)
@@ -192,7 +192,7 @@ class AssetSendSelectionTest {
             override suspend fun stackOf(txid: String, vout: Int) =
                 if (txid == "new") answer else found(other to 9)
         }
-        val sel = AssetSendSelection(src, { false }) { _, _ -> false }
+        val sel = AssetSendSelection(src, { _, _ -> false }) { _, _ -> false }
         runBlocking {
             assertEquals(AssetSendSelection.Outcome.Unconfirmed, sel.choose(asset, listOf(row("new", 5)), listOf(fee("f")), 3, 100_000L))
             answer = found(asset to 5)
