@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.wallets
 
 import android.util.Log
 import app.aroundtheblock.wallet.core.SeedFingerprint
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
 
 sealed class AddResult {
@@ -88,16 +89,18 @@ class WalletProvisioner(
      *
      * @param creationTimeSecs the wallet's birth: now for a create, the chosen recovery date for a restore.
      * @param passphrase NFKD UTF-8 bytes, or null. The CALLER owns and zeroes them.
-     * @param watchedAccounts the account trees a restore said its phrase has coins on, written in the
-     *   record's one commit ([WalletManager.storeRecordOnly][app.aroundtheblock.wallet.core.WalletManager.storeRecordOnly]);
-     *   Failed, with nothing left behind, when any is given for an entry that is not a restore.
+     * @param identity the new wallet's properties (its Digi-ID keys and the account trees a restore
+     *   said its phrase has coins on), written in the record's one commit
+     *   ([WalletManager.storeRecordOnly][app.aroundtheblock.wallet.core.WalletManager.storeRecordOnly]).
+     *   No default. Failed, with nothing left behind, when an entry that is not a restore is given
+     *   anything but the created row.
      */
     fun add(
         entry: WalletEntry,
         mnemonic: String,
         passphrase: ByteArray?,
         creationTimeSecs: Long,
-        watchedAccounts: Set<WatchedAccount> = emptySet(),
+        identity: WalletIdentityProperties,
     ): AddResult {
         val testnet = entry.testnet ?: return AddResult.Failed
         val scope = scopeOf(entry)
@@ -114,7 +117,7 @@ class WalletProvisioner(
             Match.None -> Unit
         }
         val stored = try {
-            managerFactory.forScope(scope).storeRecordOnly(mnemonic, passphrase, creationTimeSecs, entry.origin, watchedAccounts)
+            managerFactory.forScope(scope).storeRecordOnly(mnemonic, passphrase, creationTimeSecs, entry.origin, identity)
         } catch (t: Throwable) {
             Log.w(TAG, "wallet record: ${t.javaClass.simpleName}")
             false

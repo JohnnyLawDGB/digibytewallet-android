@@ -6,6 +6,7 @@ import app.aroundtheblock.wallet.core.asset.AssetManager
 import app.aroundtheblock.wallet.core.asset.DeadSendPredicate
 import app.aroundtheblock.wallet.core.asset.OrphanSendPredicate
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.model.SyncFrontierSession
 import app.aroundtheblock.wallet.core.model.SyncState
 import app.aroundtheblock.wallet.core.sync.AccountScan
@@ -28,6 +29,7 @@ import app.aroundtheblock.wallet.core.security.seedKeyStatusFor
 import app.aroundtheblock.wallet.core.security.boundKeyStateOnFailure
 import app.aroundtheblock.wallet.core.security.neverOpens
 import app.aroundtheblock.wallet.core.wallets.StoreScope
+import app.aroundtheblock.wallet.core.wallets.WalletIdentityStore
 import app.aroundtheblock.wallet.core.wallets.WalletIds
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
@@ -112,15 +114,19 @@ private val V2_ENVELOPE_FIELDS = listOf("encrypted_seed_v2", "encrypted_seed_iv_
 private val LEGACY_ENVELOPE_FIELDS = listOf("encrypted_seed", "encrypted_seed_iv", "encrypted_pass", "encrypted_pass_iv")
 
 /**
- * What a write of the seed record does with `watched_accounts` ([WatchedAccounts.KEY]). The key is
- * not one of [SEED_RECORD_FIELDS]: a record write never drops it by being "written whole".
+ * What a write of the seed record does with the wallet's properties: `watched_accounts`
+ * ([WatchedAccounts.KEY]) and the Digi-ID keys ([WalletIdentityStore.KEYS]). None of them is one of
+ * [SEED_RECORD_FIELDS]: a record write never drops them by being "written whole".
  */
-private sealed class WatchedWrite {
-    /** A rewrite of the same wallet (a migration): the key stays exactly as the store holds it, readable or not. */
-    data object Keep : WatchedWrite()
+private sealed class PropertiesWrite {
+    /** A rewrite of the same wallet (a migration): every property stays exactly as the store holds it, readable or not. */
+    data object Keep : PropertiesWrite()
 
-    /** A new record: the key holds exactly [accounts], absent when empty. Nothing of an earlier record's survives. */
-    data class New(val accounts: Set<WatchedAccount>) : WatchedWrite()
+    /**
+     * A new record: the properties hold exactly [properties] (`watched_accounts` absent when empty).
+     * Nothing of an earlier record's survives.
+     */
+    data class New(val properties: WalletIdentityProperties) : PropertiesWrite()
 }
 
 /** Every field of the seed record. */
@@ -335,7 +341,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val created = createNative(mnemonicBytes, passphrase) &&
                 // A created wallet never has account trees: the native create takes no such argument,
                 // and the record is written with none (a stale key in the file does not survive it).
-                storeSeedRecord(sealed, mnemonicBytes, passphrase, System.currentTimeMillis() / 1000, ORIGIN_CREATED, WatchedWrite.New(emptySet()))
+                // Its Digi-ID properties are the created row, whatever the file held.
+                storeSeedRecord(sealed, mnemonicBytes, passphrase, System.currentTimeMillis() / 1000, ORIGIN_CREATED, PropertiesWrite.New(WalletIdentityProperties.forCreated()))
             if (created) {
                 _walletState.value = WalletState.Unlocked
                 clearSyncData()
@@ -351,26 +358,29 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * Recover wallet from mnemonic and creation timestamp, and store its record — one checked write,
      * as [createWallet]; a write that did not land answers false and leaves "wallet exists" false.
      *
-     * [watchedAccounts] (NATIVE-FOREIGN-FAMILIES): the account trees the user said this phrase has
-     * coins on. They are written in the record's one commit, the wallet is opened with them, and this
-     * network's scan, which starts at the chosen date, is recorded as covering them.
+     * [identity]: the wallet's properties, written in the record's one commit. No default: a restore
+     * says what it is (COINOMI-DIGIID-APP A1). Its [WalletIdentityProperties.watchedAccounts]
+     * (NATIVE-FOREIGN-FAMILIES) are the account trees the user said this phrase has coins on: the
+     * wallet is opened with them, and this network's scan, which starts at the chosen date, is
+     * recorded as covering them.
      */
     fun recoverWallet(
         mnemonic: String,
         creationTimestamp: Long,
         /** NFKD UTF-8 bytes, or null. Caller owns and zeroes them; see [createWallet]. */
-        passphrase: ByteArray? = null,
-        watchedAccounts: Set<WatchedAccount> = emptySet(),
+        passphrase: ByteArray?,
+        identity: WalletIdentityProperties,
     ): Boolean = synchronized(WALLET_WRITE_LOCK) {
-        recoverWalletLocked(mnemonic, creationTimestamp, passphrase, watchedAccounts)
+        recoverWalletLocked(mnemonic, creationTimestamp, passphrase, identity)
     }
 
     private fun recoverWalletLocked(
         mnemonic: String,
         creationTimestamp: Long,
         passphrase: ByteArray?,
-        watchedAccounts: Set<WatchedAccount>,
+        identity: WalletIdentityProperties,
     ): Boolean {
+        val watchedAccounts = identity.watchedAccounts
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
         val mnemonicBytes = mnemonic.toByteArray(Charsets.UTF_8)
         try {
@@ -387,9 +397,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
             if (!forgetAccountsCovered()) return false
             val recovered = if (watchedAccounts.isEmpty()) {
                 recoverNative(mnemonicBytes, creationTimestamp, passphrase, 0) &&
-                    storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, WatchedWrite.New(emptySet()))
+                    storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, PropertiesWrite.New(identity))
             } else {
-                recordThenOpen(sealed, mnemonicBytes, passphrase, creationTimestamp, creationTimeSecs, watchedAccounts)
+                recordThenOpen(sealed, mnemonicBytes, passphrase, creationTimestamp, creationTimeSecs, identity)
             }
             if (recovered) {
                 _walletState.value = WalletState.Unlocked
@@ -449,8 +459,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
         passphrase: ByteArray?,
         creationTimestamp: Long,
         creationTimeSecs: Long,
-        accounts: Set<WatchedAccount>,
+        identity: WalletIdentityProperties,
     ): Boolean {
+        val accounts = identity.watchedAccounts
         // The record is written before the native open has checked the phrase: never for none.
         if (mnemonicBytes.isEmpty()) return false
         val held = HashMap<String, Any?>(prefs.all)
@@ -459,7 +470,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         var stored = false
         var written: Map<String, Any?>? = null
         try {
-            stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, WatchedWrite.New(accounts))
+            stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, PropertiesWrite.New(identity))
             if (stored) written = HashMap<String, Any?>(prefs.all)
             opened = stored && recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(accounts))
         } finally {
@@ -508,8 +519,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * ([app.aroundtheblock.wallet.core.wallets.WalletStoreEraser.storesLeft]): a record is never
      * stored over a wallet's existing state. A leftover Keystore alias does not block it.
      *
-     * [watchedAccounts]: as for [recoverWallet], written in the record's one commit. False, and nothing
-     * written, when any is given for a wallet that is not [WalletOrigin.RESTORED].
+     * [identity]: as for [recoverWallet], written in the record's one commit. No default. False, and
+     * nothing written, when a wallet that is not [WalletOrigin.RESTORED] is given anything but
+     * [WalletIdentityProperties.forCreated] (account trees included).
      *
      * @param passphrase NFKD UTF-8 bytes, or null. The CALLER owns and zeroes them; see [createWallet].
      */
@@ -518,11 +530,12 @@ class WalletManager @Suppress("LongParameterList") constructor(
         passphrase: ByteArray?,
         creationTimeSecs: Long,
         origin: WalletOrigin,
-        watchedAccounts: Set<WatchedAccount> = emptySet(),
+        identity: WalletIdentityProperties,
     ): Boolean {
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
-        if (watchedAccounts.isNotEmpty() && origin != WalletOrigin.RESTORED) {
-            android.util.Log.w("WalletManager", "wallet record not stored: account trees were given for a wallet that was not restored")
+        val watchedAccounts = identity.watchedAccounts
+        if (origin != WalletOrigin.RESTORED && identity != WalletIdentityProperties.forCreated()) {
+            android.util.Log.w("WalletManager", "wallet record not stored: restore-only properties were given for a wallet that was not restored")
             return false
         }
         if (storesLeft(scope)) {
@@ -537,7 +550,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 WalletOrigin.RESTORED -> ORIGIN_RESTORED
             }
             val putScanStartBack = if (watchedAccounts.isEmpty()) ({ }) else startAccountsScan(creationTimeSecs) ?: return false
-            val stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, originValue, WatchedWrite.New(watchedAccounts))
+            val stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, originValue, PropertiesWrite.New(identity))
             if (!stored) putScanStartBack()
             // A stored wallet that is not loaded is a locked one, as [init] reads it on the next start.
             if (stored) _walletState.value = WalletState.Locked
@@ -1758,7 +1771,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun writeSeedRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, creationTimeSecs: Long, origin: String): Boolean {
         val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
         // Its one caller rewrites the record of the SAME wallet: every key the record does not own stays.
-        return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin, WatchedWrite.Keep)
+        return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin, PropertiesWrite.Keep)
     }
 
     /** The seal half of [writeSeedRecord]: null (logged) when nothing could seal the record. */
@@ -1776,11 +1789,11 @@ class WalletManager @Suppress("LongParameterList") constructor(
         passphrase: ByteArray?,
         creationTimeSecs: Long,
         origin: String,
-        watched: WatchedWrite,
+        properties: PropertiesWrite,
     ): Boolean {
-        // A created wallet can never have account trees, whatever asks.
-        if (watched is WatchedWrite.New && watched.accounts.isNotEmpty() && origin != ORIGIN_RESTORED) {
-            android.util.Log.e("WalletManager", "wallet record not stored: account trees were given for a wallet that was not restored")
+        // A created wallet has the created row, whatever asks: never account trees, never another root.
+        if (properties is PropertiesWrite.New && origin != ORIGIN_RESTORED && properties.properties != WalletIdentityProperties.forCreated()) {
+            android.util.Log.e("WalletManager", "wallet record not stored: restore-only properties were given for a wallet that was not restored")
             return false
         }
         val pass = passphrase?.takeIf { it.isNotEmpty() }
@@ -1801,12 +1814,14 @@ class WalletManager @Suppress("LongParameterList") constructor(
             .putInt(KEY_RECORD_VERSION, SEED_RECORD_VERSION)
             .putString(KEY_ORIGIN, origin)
         if (!scope.isLegacy) edit.putString(KEY_NETWORK, if (scope.testnet) WalletStores.NETWORK_TESTNET else WalletStores.NETWORK_MAINNET)
-        // `watched_accounts`, in the record's one commit. A new record holds exactly what it was given,
-        // so a key left in the file by an earlier wallet does not reach this one; a rewrite of the same
-        // wallet does not touch the key at all.
-        if (watched is WatchedWrite.New) {
+        // The properties (`watched_accounts` and the Digi-ID keys), in the record's one commit. A new
+        // record holds exactly what it was given, so a key left in the file by an earlier wallet does
+        // not reach this one; a rewrite of the same wallet does not touch any of them.
+        if (properties is PropertiesWrite.New) {
+            val accounts = properties.properties.watchedAccounts
             edit.remove(WatchedAccounts.KEY).remove(WatchedAccounts.ADDED_LATER_KEY)
-            if (watched.accounts.isNotEmpty()) edit.putStringSet(WatchedAccounts.KEY, WatchedAccount.storedNames(watched.accounts).toMutableSet())
+            if (accounts.isNotEmpty()) edit.putStringSet(WatchedAccounts.KEY, WatchedAccount.storedNames(accounts).toMutableSet())
+            WalletIdentityStore.stage(edit, properties.properties)
         }
         val landed = edit.commit()
         val readsBack = landed &&
@@ -1814,7 +1829,12 @@ class WalletManager @Suppress("LongParameterList") constructor(
             prefs.getString(seedCt, null) == seedHex &&
             prefs.contains(KEY_HAS_PASSPHRASE) && prefs.getBoolean(KEY_HAS_PASSPHRASE, false) == (sealed.passphrase != null) &&
             prefs.getLong(KEY_CREATION_TIME, -1L) == creationTimeSecs &&
-            (watched !is WatchedWrite.New || WatchedAccounts.read(prefs) == WatchedAccounts.Read.Known(watched.accounts))
+            (
+                properties !is PropertiesWrite.New || (
+                    WatchedAccounts.read(prefs) == WatchedAccounts.Read.Known(properties.properties.watchedAccounts) &&
+                        WalletIdentityStore.readsBack(prefs, properties.properties)
+                    )
+                )
         if (readsBack) return true
         android.util.Log.e("WalletManager", "wallet record not stored (landed=$landed); no wallet was made")
         putBack(held)
@@ -2091,6 +2111,32 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * could not be read. A plain field: no key is asked and nothing is decrypted.
      */
     fun watchedAccounts(): WatchedAccounts.Read = WatchedAccounts.read(prefs)
+
+    /**
+     * This wallet's Digi-ID properties and account trees (COINOMI-DIGIID-APP A1): absent keys read as
+     * [WalletIdentityProperties.UPGRADE_ROW]'s values; a value that is there and cannot be read
+     * answers [WalletIdentityStore.Read.Unreadable], never a default. Reading writes nothing. A plain
+     * field: no key is asked and nothing is decrypted.
+     */
+    fun identityProperties(): WalletIdentityStore.Read = WalletIdentityStore.read(prefs)
+
+    /**
+     * Turn Coinomi-compatible sign-in [on] or off for this wallet
+     * ([WalletIdentityProperties.withCoinomiSignIn]): one checked commit of the Digi-ID keys, read
+     * back, and put back when it did not land. `watched_accounts` and every other key of the record
+     * stay as they are. False, with nothing written, when there is no record or any property cannot
+     * be read. Ending sessions signed with the old identity is the caller's, before this.
+     */
+    fun setCoinomiSignIn(on: Boolean): Boolean = synchronized(WALLET_WRITE_LOCK) {
+        val current = (WalletIdentityStore.read(prefs) as? WalletIdentityStore.Read.Known)?.properties
+        if (current == null) {
+            android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: a stored property cannot be read")
+            return false
+        }
+        val landed = WalletIdentityStore.write(prefs, current.withCoinomiSignIn(on), holdsRecord = hasSavedWallet())
+        if (!landed) android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: the write did not land")
+        landed
+    }
 
     /**
      * Add account trees to this wallet's record: add-only, one checked commit ([WatchedAccounts.add]),

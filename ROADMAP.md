@@ -698,18 +698,21 @@ not — but the coupling ran through the duress PIN, which was cancelled
    (`slip13_model.py`, its MODEL leg), and `bridge_golden.txt` holds
    what the bridge of 4.1.5 answers, compared byte for byte on every run
    (its GOLDEN leg), so step 2 can show it moves no identity.
-   Steps 2 (the app) and 3 (the UI) are in 4.1.6 and not started beyond
-   the A0 vectors (#305); plan
+   Steps 2 (the app) and 3 (the UI) are in 4.1.6. Done so far: the A0
+   vectors (#305) and, in review, A1: each wallet's identity properties
+   in its seed record (`WalletIdentityStore`), which nothing signs with
+   until A3. Plan
    `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
    Step 4 (watching Coinomi's fund paths) no longer rides multi-wallet
    step 2: it is NATIVE-FOREIGN-FAMILIES in 4.1.6, in progress. Step 2 is
-   done only with a bridge test that holds the bridge's
-   `identityAddress` under `STANDARD` to the address its
-   `signIdentityMessage` signs with, as `digiid_core_kat`'s
-   `address_root_hasuri_swapped` holds `BRDigiIdAddress` to
-   `BRDigiIdSignSite`. Until then the bridge is held to the header under
-   `DIGIBYTE` only, so two natives wired to different roots would show
-   one address and sign with another.
+   done only with a bridge test that holds the address the bridge shows
+   under `STANDARD` to the address it signs with. A2 (in review, gated)
+   adds it with the choice-driven natives (`digiIdSign`, `digiIdAddress`,
+   `digiIdIdentityKind`, `isDigiScopeHost`; C makes the choice and signs
+   in one call): `digiid_core_kat`'s NATIVES leg holds the address shown
+   to the address signed, and both to the header, over both roots and
+   both DigiScope identities, and its arms 1 and 2 (two natives wired to
+   different roots) each fail it. Nothing calls those natives until A3.
 
 **Effort:** S–M, reduced by the duress cancellation. Item 1 is shipped;
 5 is days; 3 is the riskiest (device-matrix testing); 4 is

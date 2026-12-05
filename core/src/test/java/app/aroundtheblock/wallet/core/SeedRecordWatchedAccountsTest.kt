@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core
 
 import android.util.Log
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WatchedAccount
 import app.aroundtheblock.wallet.core.wallets.WatchedAccounts
@@ -95,7 +96,7 @@ class SeedRecordWatchedAccountsTest {
 
     @Test fun `a restore with the choice writes the record and the set in one commit`() {
         val h = Harness()
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, both))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(both)))
 
         val recordWrites = h.seedStore.writes.filter { "encrypted_seed_v2" in it.keys || WatchedAccounts.KEY in it.keys }
         assertEquals("the record and the set were not one write: ${recordWrites.map { it.keys }}", 1, recordWrites.size)
@@ -110,7 +111,7 @@ class SeedRecordWatchedAccountsTest {
 
     @Test fun `a restore without the choice writes no key and opens three trees`() {
         val h = Harness()
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, passphrase))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, passphrase, WalletIdentityProperties.UPGRADE_ROW))
         assertFalse(h.durable.containsKey(WatchedAccounts.KEY))
         assertEquals(listOf("recover:0"), h.opens)
         assertEquals(WatchedAccounts.Read.Known(emptySet()), h.walletManager().watchedAccounts())
@@ -121,7 +122,7 @@ class SeedRecordWatchedAccountsTest {
         h.prefs.refuseWritesTo("dgb_wallet_seed")
         val wm = h.walletManager()
 
-        assertFalse(wm.recoverWallet(phrase, 1_600_000_000L, null, both))
+        assertFalse(wm.recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(both)))
 
         assertFalse("'wallet exists' over a record that never reached the disk", wm.hasSavedWallet())
         assertTrue("part of the record is on disk: ${h.durable.keys}", h.durable.isEmpty())
@@ -130,7 +131,7 @@ class SeedRecordWatchedAccountsTest {
 
     @Test fun `every later open passes the bits the record names`() {
         val h = Harness()
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, setOf(WatchedAccount.COINOMI_BIP49)))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP49))))
         h.opens.clear()
 
         assertTrue(h.walletManager(reopened(h.seedStore.inner)).restoreFromDisk())
@@ -140,7 +141,7 @@ class SeedRecordWatchedAccountsTest {
 
     @Test fun `a record with no key opens exactly as before - accounts 0`() {
         val h = Harness()
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         h.opens.clear()
         assertTrue(h.walletManager(reopened(h.seedStore.inner)).restoreFromDisk())
         assertEquals(listOf("restore:0"), h.opens)
@@ -148,7 +149,7 @@ class SeedRecordWatchedAccountsTest {
 
     @Test fun `an unreadable value opens the three trees and is left exactly as it is`() {
         val h = Harness()
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, both))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(both)))
         val onDisk = reopened(h.seedStore.inner)
         val unreadable = mutableSetOf("coinomi_bip44", "a_later_account")
         onDisk.seed(WatchedAccounts.KEY, unreadable)
@@ -167,7 +168,7 @@ class SeedRecordWatchedAccountsTest {
     // with three trees, and the wallet is not opened until that write has landed.
 
     private fun Harness.unreadableRecordWithCovered(): InMemoryPrefs {
-        assertTrue(walletManager().recoverWallet(phrase, 1_600_000_000L, null, both))
+        assertTrue(walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(both)))
         assertEquals("precondition: the restore recorded the accounts as covered", bothNames, prefs.prefsFor("dgb_history_rebuild").durable["accounts_covered"])
         val onDisk = reopened(seedStore.inner)
         onDisk.seed(WatchedAccounts.KEY, mutableSetOf("coinomi_bip44", "a_later_account"))
@@ -223,7 +224,7 @@ class SeedRecordWatchedAccountsTest {
     @Test fun `a changed seed drops the other wallet's coverage before the open, and is not opened when that fails`() {
         for (refuse in listOf(true, false)) {
             val h = Harness()
-            assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, passphrase, both))
+            assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, passphrase, WalletIdentityProperties.forRestoredUnasked(both)))
             val onDisk = reopened(h.seedStore.inner)
             onDisk.seed("seed_fingerprint_v2", "another wallet's")
             onDisk.seed("seed_fingerprint", "another wallet's")
@@ -246,7 +247,7 @@ class SeedRecordWatchedAccountsTest {
 
     /** A restored record with the set, whose stored passphrase is then [stored] (as an old build could leave it). */
     private fun Harness.restoredWithStoredPassphrase(stored: ByteArray): Pair<WalletManager, InMemoryPrefs> {
-        assertTrue(walletManager().recoverWallet(phrase, 1_600_000_000L, passphrase, both))
+        assertTrue(walletManager().recoverWallet(phrase, 1_600_000_000L, passphrase, WalletIdentityProperties.forRestoredUnasked(both)))
         val onDisk = reopened(seedStore.inner)
         val enc = vault.encrypt(BOUND_ALIAS, stored)
         onDisk.edit().putString("encrypted_pass_v2", hex(enc.ciphertext)).putString("encrypted_pass_iv_v2", hex(enc.iv)).commit()
@@ -280,7 +281,7 @@ class SeedRecordWatchedAccountsTest {
     @Test fun `the seed-key migration keeps the key`() {
         val h = Harness()
         // A record sealed under the legacy key (a device where binding was unavailable when it was made).
-        assertTrue(h.walletManager(authBound = false).recoverWallet(phrase, 1_600_000_000L, passphrase, both))
+        assertTrue(h.walletManager(authBound = false).recoverWallet(phrase, 1_600_000_000L, passphrase, WalletIdentityProperties.forRestoredUnasked(both)))
         assertTrue("precondition: the record is under the legacy key", h.durable.containsKey("encrypted_seed"))
         val onDisk = reopened(h.seedStore.inner)
 
@@ -314,12 +315,12 @@ class SeedRecordWatchedAccountsTest {
     @Test fun `a restore over a file holding a stale key holds exactly what it was given`() {
         val h = Harness()
         h.seedStore.inner.seed(WatchedAccounts.KEY, mutableSetOf("coinomi_bip44", "coinomi_bip49"))
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, setOf(WatchedAccount.COINOMI_BIP44)))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP44))))
         assertEquals(setOf("coinomi_bip44"), h.durable[WatchedAccounts.KEY])
 
         val h2 = Harness()
         h2.seedStore.inner.seed(WatchedAccounts.KEY, mutableSetOf("coinomi_bip44"))
-        assertTrue(h2.walletManager().recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(h2.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         assertFalse(h2.durable.containsKey(WatchedAccounts.KEY))
     }
 
@@ -347,7 +348,7 @@ class SeedRecordWatchedAccountsTest {
     @Test fun `adding to a restored record lands once and only adds`() {
         val h = Harness()
         val wm = h.walletManager()
-        assertTrue(wm.recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(wm.recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         val before = h.seedStore.inner.durable.filterKeys { it != WatchedAccounts.KEY && it != WatchedAccounts.ADDED_LATER_KEY }
 
         assertTrue(wm.addWatchedAccounts(setOf(WatchedAccount.COINOMI_BIP44), 20_000_000L, 1_500_000_000L))
@@ -363,7 +364,7 @@ class SeedRecordWatchedAccountsTest {
         val h = Harness()
         val wm = h.walletManager()
 
-        assertFalse(wm.storeRecordOnly(phrase, null, 1_600_000_000L, WalletOrigin.CREATED, both))
+        assertFalse(wm.storeRecordOnly(phrase, null, 1_600_000_000L, WalletOrigin.CREATED, WalletIdentityProperties.forRestoredUnasked(both)))
 
         assertTrue("something was written: ${h.durable.keys}", h.durable.isEmpty())
         assertTrue("a key was made for a record that was refused: ${h.vault.keys.keys}", h.vault.keys.isEmpty())
@@ -372,7 +373,7 @@ class SeedRecordWatchedAccountsTest {
 
     @Test fun `a record stored for a restored wallet carries the set in its one commit`() {
         val h = Harness()
-        assertTrue(h.walletManager().storeRecordOnly(phrase, null, 1_600_000_000L, WalletOrigin.RESTORED, both))
+        assertTrue(h.walletManager().storeRecordOnly(phrase, null, 1_600_000_000L, WalletOrigin.RESTORED, WalletIdentityProperties.forRestoredUnasked(both)))
 
         val recordWrites = h.seedStore.writes.filter { "encrypted_seed_v2" in it.keys || WatchedAccounts.KEY in it.keys }
         assertEquals(1, recordWrites.size)
