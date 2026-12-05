@@ -702,6 +702,7 @@
     <string name="restore_other_check">Verificar outros formatos</string>
     <string name="restore_nudge_title">Restaurada, mas nenhum fundo encontrado?</string>
     <string name="restore_nudge_body">Se esta frase veio de outro app de carteira (Securus, Coinomi, Ledger, Trezor), as moedas podem estar em formatos de endereço que uma restauração normal não verifica. “%1$s” procura os dois formatos mais usados por esses apps, aqui no celular, e não envia nada a nenhum servidor. “%2$s” verifica todos os formatos: envia os endereços derivados da sua frase para %3$s, que informa os fundos que houver neles. Se você definiu uma frase-senha no outro app, restaure novamente e digite-a.</string>
+    <string name="restore_nudge_body_on">Se esta frase veio de outro app de carteira (Securus, Coinomi, Ledger, Trezor), as moedas podem estar em formatos de endereço que uma restauração normal não verifica. “%1$s” verifica todos os formatos: envia os endereços derivados da sua frase para %2$s, que informa os fundos que houver neles. Se você definiu uma frase-senha no outro app, restaure novamente e digite-a.</string>
     <string name="restore_nudge_look_here">Procurar nesta carteira</string>
     <string name="restore_scan_deriving">Derivando endereços…</string>
     <string name="restore_scan_duration">Isso pode levar de 30 a 90 segundos, dependendo do nó.</string>

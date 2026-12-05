@@ -704,6 +704,7 @@
     <string name="restore_other_check">Comprobar otros formatos</string>
     <string name="restore_nudge_title">¿Restaurada, pero sin fondos?</string>
     <string name="restore_nudge_body">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. “%1$s” busca los dos formatos que más usan esas apps, aquí en el teléfono, y no envía nada a ningún servidor. “%2$s” revisa todos los formatos: envía las direcciones que derivan de tu frase a %3$s, que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
+    <string name="restore_nudge_body_on">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. “%1$s” revisa todos los formatos: envía las direcciones que derivan de tu frase a %2$s, que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
     <string name="restore_nudge_look_here">Buscar en esta billetera</string>
     <string name="restore_scan_deriving">Derivando direcciones…</string>
     <string name="restore_scan_duration">Esto puede tardar entre 30 y 90 segundos según el nodo.</string>

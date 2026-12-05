@@ -699,6 +699,7 @@
     <string name="restore_other_check">Suriin ang ibang format</string>
     <string name="restore_nudge_title">Na-restore, pero walang nakitang pondo?</string>
     <string name="restore_nudge_body">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Hinahanap ng “%1$s” ang dalawang format na pinakaginagamit ng mga app na iyon, dito sa phone na ito, at walang ipinapadala sa anumang server. Tinitingnan ng “%2$s” ang bawat format: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %3$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
+    <string name="restore_nudge_body_on">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Tinitingnan ng “%1$s” ang bawat format: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %2$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
     <string name="restore_nudge_look_here">Hanapin sa wallet na ito</string>
     <string name="restore_scan_deriving">Dine-derive ang mga address…</string>
     <string name="restore_scan_duration">Maaaring tumagal ito nang 30-90 segundo depende sa node.</string>

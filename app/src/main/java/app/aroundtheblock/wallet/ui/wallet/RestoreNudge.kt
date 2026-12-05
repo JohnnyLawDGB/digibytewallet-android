@@ -8,7 +8,8 @@ import app.aroundtheblock.wallet.R
  * card offers two things, and starts neither: "Look in this wallet" opens the account-trees flow
  * (design 9.4; it searches on the phone and sends nothing), and the existing other-formats check
  * opens Recover funds, which sends the phrase's derived addresses to the lookup server it names and
- * asks nothing before its own tap. Shown only while the account trees are off.
+ * asks nothing before its own tap. With the account trees on the card still shows (design 9.4: the
+ * coins may be on a format the wallet does not track), without "Look in this wallet".
  */
 enum class RestoreNudge {
     /** Show the card. */
@@ -37,14 +38,8 @@ enum class RestoreNudge {
             balanceSat: Long,
             digiDollarCents: Long,
             closed: Boolean,
-            /**
-             * The wallet's account-tree setting reads, and holds none (NATIVE-FOREIGN-FAMILIES).
-             * Once the trees are on, the wallet itself looks where the card's first button would.
-             */
-            accountTreesOff: Boolean,
         ): RestoreNudge = when {
             closed || !restored -> CLOSED
-            !accountTreesOff -> HIDE
             !walletLoaded -> HIDE
             // Found something, synced or not: the restore looked in the right place.
             transactionCount > 0 || balanceSat > 0L || digiDollarCents > 0L -> CLOSED
@@ -79,15 +74,16 @@ class OwedWrite(private val write: () -> Boolean) {
 }
 
 /**
- * The card's text: what each of its two buttons does, and the server the second one's check really
- * asks ([serverName], `LookupServer.of(DgbNodeClient.endpoint()).name`). [text] resolves a string.
+ * The card's text: what each of its buttons does, and the server the check really asks
+ * ([serverName], `LookupServer.of(DgbNodeClient.endpoint()).name`). [lookHere] is whether the card
+ * offers "Look in this wallet" (the account trees are off); without it the text does not mention
+ * it. [text] resolves a string.
  */
-internal fun restoreNudgeBody(serverName: String, text: (Int, Array<out Any>) -> String): String =
-    text(
-        R.string.restore_nudge_body,
-        arrayOf(
-            text(R.string.restore_nudge_look_here, emptyArray()),
-            text(R.string.restore_other_check, emptyArray()),
-            serverName,
-        ),
-    )
+internal fun restoreNudgeBody(serverName: String, lookHere: Boolean, text: (Int, Array<out Any>) -> String): String {
+    val check = text(R.string.restore_other_check, emptyArray())
+    return if (lookHere) {
+        text(R.string.restore_nudge_body, arrayOf(text(R.string.restore_nudge_look_here, emptyArray()), check, serverName))
+    } else {
+        text(R.string.restore_nudge_body_on, arrayOf(check, serverName))
+    }
+}

@@ -707,6 +707,7 @@
     <string name="restore_other_check">Andere Formate prüfen</string>
     <string name="restore_nudge_title">Wiederhergestellt, aber kein Guthaben gefunden?</string>
     <string name="restore_nudge_body">Wenn diese Phrase aus einer anderen Wallet-App stammt (Securus, Coinomi, Ledger, Trezor), liegen ihre Coins möglicherweise auf Adressformaten, die eine normale Wiederherstellung nicht prüft. „%1$s“ sucht die zwei Formate, die diese Apps am häufigsten nutzen, hier auf dem Telefon und sendet nichts an einen Server. „%2$s“ prüft alle Formate: Es sendet die aus Ihrer Phrase abgeleiteten Adressen an %3$s, das etwaiges Guthaben darauf meldet. Wenn Sie in der anderen App eine Passphrase festgelegt haben, stellen Sie die Wallet erneut wieder her und geben Sie sie ein.</string>
+    <string name="restore_nudge_body_on">Wenn diese Phrase aus einer anderen Wallet-App stammt (Securus, Coinomi, Ledger, Trezor), liegen ihre Coins möglicherweise auf Adressformaten, die eine normale Wiederherstellung nicht prüft. „%1$s“ prüft alle Formate: Es sendet die aus Ihrer Phrase abgeleiteten Adressen an %2$s, das etwaiges Guthaben darauf meldet. Wenn Sie in der anderen App eine Passphrase festgelegt haben, stellen Sie die Wallet erneut wieder her und geben Sie sie ein.</string>
     <string name="restore_nudge_look_here">In dieser Wallet suchen</string>
     <string name="restore_scan_deriving">Adressen werden abgeleitet…</string>
     <string name="restore_scan_duration">Dies kann je nach Node 30–90 Sekunden dauern.</string>

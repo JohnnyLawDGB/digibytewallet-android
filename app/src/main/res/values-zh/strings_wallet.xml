@@ -696,6 +696,7 @@
     <string name="restore_other_check">检查其他格式</string>
     <string name="restore_nudge_title">已恢复，但没有找到资金？</string>
     <string name="restore_nudge_body">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会在本手机上查找这些应用最常用的两种格式，不向任何服务器发送内容。“%2$s”会查看所有格式：它把由您的助记词派生的地址发送给 %3$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
+    <string name="restore_nudge_body_on">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会查看所有格式：它把由您的助记词派生的地址发送给 %2$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
     <string name="restore_nudge_look_here">在此钱包中查找</string>
     <string name="restore_scan_deriving">正在派生地址…</string>
     <string name="restore_scan_duration">根据节点不同，这可能需要 30-90 秒。</string>

@@ -845,6 +845,7 @@
          the phone and sends nothing. Translate faithfully; never soften it. -->
     <string name="restore_nudge_title">Restored, but no funds found?</string>
     <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone, and sends nothing to a server. “%2$s” looks at every format: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” looks at every format: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_nudge_look_here">Look in this wallet</string>
     <string name="restore_scan_deriving">Deriving addresses…</string>
     <string name="restore_scan_duration">This can take 30-90 seconds depending on the node.</string>

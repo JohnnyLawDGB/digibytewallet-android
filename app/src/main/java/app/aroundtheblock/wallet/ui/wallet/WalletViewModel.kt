@@ -94,6 +94,10 @@ class WalletViewModel @Inject constructor(
     )
     val restoreNudgeServer: StateFlow<String> = _restoreNudgeServer.asStateFlow()
 
+    /** The card offers "Look in this wallet": the account trees are off (design 9.4). */
+    private val _restoreNudgeLookHere = MutableStateFlow(false)
+    val restoreNudgeLookHere: StateFlow<Boolean> = _restoreNudgeLookHere.asStateFlow()
+
     /** The card's answer is final for this wallet (stored, or not a restored wallet); null until first asked. */
     @Volatile private var restoreNudgeClosed: Boolean? = null
 
@@ -133,14 +137,15 @@ class WalletViewModel @Inject constructor(
             balanceSat = balanceSat,
             digiDollarCents = digiDollarCents,
             closed = false,
-            accountTreesOff = runCatching {
-                (walletManager.watchedAccounts() as? app.aroundtheblock.wallet.core.wallets.WatchedAccounts.Read.Known)
-                    ?.accounts?.isEmpty() == true
-            }.getOrDefault(false),
         )
-        // The server the card's second button would have asked, as configured now.
+        // The server the check would ask, as configured now, and whether "Look in this wallet" is
+        // offered: only with the account trees off (a setting that cannot be read offers nothing).
         if (decision == RestoreNudge.SHOW) {
             _restoreNudgeServer.value = app.aroundtheblock.wallet.ui.recovery.LookupServer.of(dgbNodeClient.endpoint()).name
+            _restoreNudgeLookHere.value = runCatching {
+                (walletManager.watchedAccounts() as? app.aroundtheblock.wallet.core.wallets.WatchedAccounts.Read.Known)
+                    ?.accounts?.isEmpty() == true
+            }.getOrDefault(false)
         }
         synchronized(restoreNudgeLock) {
             // A Dismiss that landed while this poll ran stands: closed always leaves the card hidden.

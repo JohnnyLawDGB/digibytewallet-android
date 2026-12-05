@@ -22,8 +22,7 @@ class RestoreNudgeTest {
         balanceSat: Long = 0L,
         digiDollarCents: Long = 0L,
         closed: Boolean = false,
-        accountTreesOff: Boolean = true,
-    ) = RestoreNudge.of(restored, synced, walletLoaded, transactionCount, balanceSat, digiDollarCents, closed, accountTreesOff)
+    ) = RestoreNudge.of(restored, synced, walletLoaded, transactionCount, balanceSat, digiDollarCents, closed)
 
     @Test fun `a restored wallet that synced and holds nothing is shown the card`() {
         assertEquals(RestoreNudge.SHOW, decide())
@@ -41,15 +40,6 @@ class RestoreNudgeTest {
         assertEquals(RestoreNudge.HIDE, decide(walletLoaded = false))
         // And an unloaded wallet's zeros do not close the card either way.
         assertEquals(RestoreNudge.HIDE, decide(walletLoaded = false, synced = false))
-    }
-
-    /** Design 9.4 as briefed: once the account trees are on, the wallet itself looks there. */
-    @Test fun `hidden once the account trees are on, and shown as today while they are off`() {
-        assertEquals(RestoreNudge.HIDE, decide(accountTreesOff = false))
-        assertEquals(RestoreNudge.SHOW, decide(accountTreesOff = true))
-        // Closed outranks it; funds still close it for good.
-        assertEquals(RestoreNudge.CLOSED, decide(accountTreesOff = false, closed = true))
-        assertEquals(RestoreNudge.CLOSED, decide(accountTreesOff = false, restored = false))
     }
 
     @Test fun `a dismissed card stays away`() {
@@ -134,13 +124,17 @@ class RestoreNudgeTest {
         assertEquals(1, viewModel.calls("RestoreNudge.of").size)
         assertEquals(1, screen.calls("RestoreNudgeBanner").size)
         val banner = screen.calls("RestoreNudgeBanner").single()
-        assertEquals("onNavigateWatchAccounts", banner.named["onLookHere"])
+        // Design 9.4: the card stays with the trees on (coins may be on a format not tracked), and
+        // only "Look in this wallet" goes; the decision itself does not read the trees.
+        assertEquals("if (restoreNudgeLookHere) onNavigateWatchAccounts else null", banner.named["onLookHere"])
+        assertFalse(viewModel.calls("RestoreNudge.of").single().named.containsKey("accountTreesOff"))
         assertEquals("onNavigateRecoverFunds", banner.named["onCheck"])
         assertEquals("viewModel::dismissRestoreNudge", banner.named["onDismiss"])
         assertEquals("restoreNudgeServer", banner.named["server"])
-        // The trees' setting is an input of the decision; a setting that cannot be read hides the card.
-        val decided = viewModel.calls("RestoreNudge.of").single().named.getValue("accountTreesOff")
-        assertTrue(decided, decided.contains("walletManager.watchedAccounts()") && decided.contains("getOrDefault(false)"))
+        // The button is offered only when the setting reads and holds none.
+        assertTrue(Regex("""_restoreNudgeLookHere\.value = runCatching \{\s*\(walletManager\.watchedAccounts\(\) as\? app\.aroundtheblock\.wallet\.core\.wallets\.WatchedAccounts\.Read\.Known\)\s*\?\.accounts\?\.isEmpty\(\) == true\s*\}\.getOrDefault\(false\)""").containsMatchIn(viewModel.code))
+        assertTrue(screen.code.contains("restoreNudgeBody(server, lookHere = onLookHere != null)"))
+        assertTrue(screen.code.contains("if (onLookHere != null) {"))
         // The server named is the one Recover funds would ask.
         assertTrue(viewModel.code.contains("LookupServer.of(dgbNodeClient.endpoint()).name"))
         // Look in this wallet comes first.
@@ -240,15 +234,19 @@ class RestoreNudgeTest {
             val lang = file.parentFile.name
             val look = raw(file, "restore_nudge_look_here")
             val check = raw(file, "restore_other_check")
-            val withDigiScope = restoreNudgeBody(digiScope, text)
-            val withOwn = restoreNudgeBody(own, text)
-            for (body in listOf(withDigiScope, withOwn)) {
-                assertTrue("$lang: $body", body.contains("Securus") && body.contains(look) && body.contains(check))
-                assertFalse("$lang: an argument was not filled: $body", body.contains("%"))
+            for (lookHere in listOf(true, false)) {
+                val withDigiScope = restoreNudgeBody(digiScope, lookHere, text)
+                val withOwn = restoreNudgeBody(own, lookHere, text)
+                for (body in listOf(withDigiScope, withOwn)) {
+                    assertTrue("$lang: $body", body.contains("Securus") && body.contains(check))
+                    // The text mentions "Look in this wallet" exactly when the card offers it.
+                    assertEquals("$lang lookHere=$lookHere: $body", lookHere, body.contains(look))
+                    assertFalse("$lang: an argument was not filled: $body", body.contains("%"))
+                }
+                assertTrue("$lang: $withDigiScope", withDigiScope.contains("DigiScope (api.digiscope.me)"))
+                assertTrue("$lang: $withOwn", withOwn.contains("node.example:8443"))
+                assertFalse("$lang names DigiScope for an own server: $withOwn", withOwn.contains("digiscope", ignoreCase = true))
             }
-            assertTrue("$lang: $withDigiScope", withDigiScope.contains("DigiScope (api.digiscope.me)"))
-            assertTrue("$lang: $withOwn", withOwn.contains("node.example:8443"))
-            assertFalse("$lang names DigiScope for an own server: $withOwn", withOwn.contains("digiscope", ignoreCase = true))
             if (lang != "values") assertFalse("$lang: the button is English", look == "Look in this wallet")
         }
     }

@@ -696,6 +696,7 @@
     <string name="restore_other_check">他の形式をチェック</string>
     <string name="restore_nudge_title">復元したのに資金が見つかりませんか？</string>
     <string name="restore_nudge_body">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」は、それらのアプリが最もよく使う 2 つの形式をこのスマートフォン上で探し、サーバーには何も送信しません。「%2$s」はすべての形式を確認します。フレーズから導出したアドレスを %3$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
+    <string name="restore_nudge_body_on">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」はすべての形式を確認します。フレーズから導出したアドレスを %2$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
     <string name="restore_nudge_look_here">このウォレットで探す</string>
     <string name="restore_scan_deriving">アドレスを導出しています…</string>
     <string name="restore_scan_duration">ノードによっては 30〜90 秒かかることがあります。</string>

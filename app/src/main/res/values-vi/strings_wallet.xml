@@ -696,6 +696,7 @@
     <string name="restore_other_check">Kiểm tra các định dạng khác</string>
     <string name="restore_nudge_title">Đã khôi phục nhưng không thấy tiền?</string>
     <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” tìm hai định dạng mà các ứng dụng đó dùng nhiều nhất, ngay trên điện thoại này, và không gửi gì đến máy chủ nào. “%2$s” kiểm tra mọi định dạng: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %3$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
+    <string name="restore_nudge_body_on">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” kiểm tra mọi định dạng: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %2$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
     <string name="restore_nudge_look_here">Tìm trong ví này</string>
     <string name="restore_scan_deriving">Đang dẫn xuất địa chỉ…</string>
     <string name="restore_scan_duration">Việc này có thể mất 30-90 giây tùy vào node.</string>

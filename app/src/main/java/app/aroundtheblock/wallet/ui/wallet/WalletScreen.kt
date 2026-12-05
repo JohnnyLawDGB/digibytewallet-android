@@ -75,6 +75,7 @@ fun WalletScreen(
     val unverified by viewModel.unverified.collectAsStateWithLifecycle()
     val restoreNudge by viewModel.restoreNudge.collectAsStateWithLifecycle()
     val restoreNudgeServer by viewModel.restoreNudgeServer.collectAsStateWithLifecycle()
+    val restoreNudgeLookHere by viewModel.restoreNudgeLookHere.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val fiatBalance by viewModel.fiatBalance.collectAsStateWithLifecycle()
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
@@ -235,14 +236,14 @@ fun WalletScreen(
             }
         }
 
-        // Restored, synced, empty, account trees off: offer to look in this wallet (the account-trees
-        // flow, on the phone) and the other-formats check (RestoreNudge). Offers only: each opens a
-        // screen that asks again before anything runs; the card names the server the check asks.
+        // Restored, synced and empty: the other-formats check, and with the account trees off also
+        // "Look in this wallet" (the account-trees flow, on the phone) (RestoreNudge). Offers only:
+        // each opens a screen that asks again before anything runs; the card names the server asked.
         if (restoreNudge) {
             item {
                 RestoreNudgeBanner(
                     server = restoreNudgeServer,
-                    onLookHere = onNavigateWatchAccounts,
+                    onLookHere = if (restoreNudgeLookHere) onNavigateWatchAccounts else null,
                     // Stays until dismissed or until the wallet shows funds: a check that could
                     // not reach the service must not take the offer away with it.
                     onCheck = onNavigateRecoverFunds,
@@ -1050,7 +1051,8 @@ private fun AbandonedBandBanner(
 @androidx.compose.runtime.Composable
 private fun RestoreNudgeBanner(
     server: String,
-    onLookHere: () -> Unit,
+    /** "Look in this wallet"; null with the account trees on, and the text then does not mention it. */
+    onLookHere: (() -> Unit)?,
     onCheck: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1086,17 +1088,19 @@ private fun RestoreNudgeBanner(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = restoreNudgeBody(server) { id, args -> res.getString(id, *args) },
+                text = restoreNudgeBody(server, lookHere = onLookHere != null) { id, args -> res.getString(id, *args) },
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )
             // First the private one: it looks on this phone and sends nothing.
-            androidx.compose.material3.TextButton(onClick = onLookHere, modifier = Modifier.align(Alignment.End)) {
-                Text(
-                    text = stringResource(R.string.restore_nudge_look_here),
-                    color = DigiByteAccent,
-                    style = MaterialTheme.typography.labelLarge,
-                )
+            if (onLookHere != null) {
+                androidx.compose.material3.TextButton(onClick = onLookHere, modifier = Modifier.align(Alignment.End)) {
+                    Text(
+                        text = stringResource(R.string.restore_nudge_look_here),
+                        color = DigiByteAccent,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
             Row(modifier = Modifier.align(Alignment.End)) {
                 androidx.compose.material3.TextButton(onClick = onDismiss) {

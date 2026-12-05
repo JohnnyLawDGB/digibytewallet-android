@@ -682,6 +682,7 @@
     <string name="restore_other_check">Vérifier d’autres formats</string>
     <string name="restore_nudge_title">Restauré, mais aucun fonds trouvé ?</string>
     <string name="restore_nudge_body">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. « %1$s » cherche les deux formats que ces applis utilisent le plus, ici sur ce téléphone, et n’envoie rien à aucun serveur. « %2$s » regarde tous les formats : il envoie les adresses dérivées de votre phrase à %3$s, qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
+    <string name="restore_nudge_body_on">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. « %1$s » regarde tous les formats : il envoie les adresses dérivées de votre phrase à %2$s, qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
     <string name="restore_nudge_look_here">Chercher dans ce portefeuille</string>
     <string name="restore_scan_deriving">Dérivation des adresses…</string>
     <string name="restore_scan_duration">Cela peut prendre 30 à 90 secondes selon le nœud.</string>

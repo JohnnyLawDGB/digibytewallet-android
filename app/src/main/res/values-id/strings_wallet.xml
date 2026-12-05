@@ -696,6 +696,7 @@
     <string name="restore_other_check">Periksa format lain</string>
     <string name="restore_nudge_title">Sudah dipulihkan, tetapi tidak ada dana?</string>
     <string name="restore_nudge_body">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” mencari dua format yang paling sering dipakai aplikasi tersebut, di ponsel ini, dan tidak mengirim apa pun ke server. “%2$s” memeriksa semua format: ia mengirim alamat yang diturunkan dari frasa Anda ke %3$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
+    <string name="restore_nudge_body_on">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” memeriksa semua format: ia mengirim alamat yang diturunkan dari frasa Anda ke %2$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
     <string name="restore_nudge_look_here">Cari di dompet ini</string>
     <string name="restore_scan_deriving">Menurunkan alamat…</string>
     <string name="restore_scan_duration">Ini bisa memakan waktu 30-90 detik, tergantung node.</string>

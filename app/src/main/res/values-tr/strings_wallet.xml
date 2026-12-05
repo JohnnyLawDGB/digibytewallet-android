@@ -699,6 +699,7 @@
     <string name="restore_other_check">Diğer biçimleri kontrol et</string>
     <string name="restore_nudge_title">Geri yüklendi ama bakiye bulunamadı mı?</string>
     <string name="restore_nudge_body">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. “%1$s”, bu uygulamaların en çok kullandığı iki biçimi bu telefonda arar ve hiçbir sunucuya bir şey göndermez. “%2$s” tüm biçimlere bakar: ifadenizden türetilen adresleri %3$s sunucusuna gönderir; sunucu bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
+    <string name="restore_nudge_body_on">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. “%1$s” tüm biçimlere bakar: ifadenizden türetilen adresleri %2$s sunucusuna gönderir; sunucu bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
     <string name="restore_nudge_look_here">Bu cüzdanda ara</string>
     <string name="restore_scan_deriving">Adresler türetiliyor…</string>
     <string name="restore_scan_duration">Bu, düğüme bağlı olarak 30-90 saniye sürebilir.</string>
