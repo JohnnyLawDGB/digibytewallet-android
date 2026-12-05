@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.FakeVault
 import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.asKeystoreAliases
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.digiscope.HubTokenStore
 import app.aroundtheblock.wallet.core.hex
 import app.aroundtheblock.wallet.core.keyStoreManagerOver
@@ -118,7 +119,7 @@ class WalletHousekeepingTest {
         /** A wallet added to the end: its record and key written, its entry READY. */
         fun addReady(testnet: Boolean = false): WalletEntry {
             val entry = registry.reserve(testnet, WalletOrigin.CREATED, 1L)!!
-            assertTrue(manager(WalletScope(entry.id, testnet)).storeRecordOnly(phrase, null, 1L, WalletOrigin.CREATED))
+            assertTrue(manager(WalletScope(entry.id, testnet)).storeRecordOnly(phrase, null, 1L, WalletOrigin.CREATED, WalletIdentityProperties.UPGRADE_ROW))
             assertTrue(registry.complete(entry.id, makeActive = false))
             return entry
         }
@@ -152,7 +153,7 @@ class WalletHousekeepingTest {
         d.installLegacy()
         val entry = d.registry.reserve(false, WalletOrigin.RESTORED, 1L)!!
         val scope = WalletScope(entry.id, false)
-        assertTrue(d.manager(scope).storeRecordOnly(phrase, null, 1L, WalletOrigin.RESTORED))
+        assertTrue(d.manager(scope).storeRecordOnly(phrase, null, 1L, WalletOrigin.RESTORED, WalletIdentityProperties.UPGRADE_ROW))
         assertTrue(d.eraser().anythingLeft(scope))
 
         assertEquals(1, d.housekeeping().run())
@@ -186,7 +187,7 @@ class WalletHousekeepingTest {
         d.installLegacy()
         val entry = d.registry.reserve(false, WalletOrigin.RESTORED, 1L)!!
         val scope = WalletScope(entry.id, false)
-        assertTrue(d.manager(scope).storeRecordOnly(phrase, null, 1L, WalletOrigin.RESTORED))
+        assertTrue(d.manager(scope).storeRecordOnly(phrase, null, 1L, WalletOrigin.RESTORED, WalletIdentityProperties.UPGRADE_ROW))
         assertTrue(d.registry.complete(entry.id, makeActive = true))
         val before = d.prefs.names().associateWith { d.prefs.prefsFor(it).all.toMap() }
         val keys = d.vault.keys.keys.toSet()
