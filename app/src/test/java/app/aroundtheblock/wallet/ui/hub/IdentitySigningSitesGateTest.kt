@@ -39,8 +39,33 @@ class IdentitySigningSitesGateTest {
 
     private val natives = Regex("""(?<!\w)NativeBridge\s*\.\s*(digiIdSign|digiIdAddress|digiIdIdentityKind|isDigiScopeHost)\s*\(""")
 
+    /**
+     * Any reference to a Digi-ID native, however it is reached: a call or a callable reference on NativeBridge
+     * (`NativeBridge.digiIdSign(`, `NativeBridge::digiIdSign`), an import of one (`import ….NativeBridge.digiIdSign`,
+     * aliased or not), or a bare call in a file that imports one.
+     */
+    private val nativeNames = "digiIdSign|digiIdAddress|digiIdIdentityKind|isDigiScopeHost"
+    private val anyReference = listOf(
+        Regex("""(?<!\w)NativeBridge\s*(?:\.|::)\s*($nativeNames)(?!\w)"""),
+        Regex("""import\s+[\w.]*NativeBridge\s*\.\s*($nativeNames)(?!\w)"""),
+        Regex("""import\s+[\w.]*NativeBridge\s*\.\s*\*"""),
+    )
+    private fun referencesANative(code: String) = anyReference.any { it.containsMatchIn(code) }
+
+    @Test fun `the reference census sees every spelling`() {
+        for (planted in listOf(
+            "val f = NativeBridge::digiIdSign",
+            "val f = NativeBridge :: digiIdAddress",
+            "import app.aroundtheblock.wallet.core.bridge.NativeBridge.digiIdSign",
+            "import app.aroundtheblock.wallet.core.bridge.NativeBridge.isDigiScopeHost as onList",
+            "import app.aroundtheblock.wallet.core.bridge.NativeBridge.*",
+            "val a = NativeBridge.digiIdIdentityKind(h, null, 1, 1)",
+        )) assertTrue("not seen: $planted", referencesANative(KotlinSourceGate.of(planted).code))
+        assertTrue("a comment is no reference", !referencesANative(KotlinSourceGate.of("// NativeBridge::digiIdSign\nval x = 1").code))
+    }
+
     @Test fun `the Digi-ID natives are called in exactly one file`() {
-        val found = sources.filterValues { natives.containsMatchIn(it.code) }.keys.map { it.substringAfterLast('/') }.toSet()
+        val found = sources.filterValues { referencesANative(it.code) }.keys.map { it.substringAfterLast('/') }.toSet()
         assertEquals(setOf("DigiIdSigner.kt"), found)
         val signer = sources.entries.single { it.key.endsWith("/core/digiid/DigiIdSigner.kt") }.value
         assertEquals(
@@ -57,19 +82,40 @@ class IdentitySigningSitesGateTest {
         assertEquals(emptyList<String>(), found)
     }
 
-    @Test fun `Hub posts are signed only in the chat posting action`() {
+    /**
+     * Every call of `.sign(` on a value of type DigiScopeIdentity, whatever the variable is named (the names a file
+     * declares with that type: a parameter, a property, a local), and the type's own `DigiScopeIdentity(…).sign(`;
+     * as "<file>:<enclosing function>".
+     */
+    private fun postSites(files: Map<String, KotlinSourceGate>): List<String> {
         val declared = Regex("""(?<!\w)fun\s+(\w+)\s*\(""")
+        val typed = Regex("""(?<!\w)(\w+)\s*:\s*(?:[\w.]*\.)?DigiScopeIdentity(?!\w)""")
         val sites = mutableListOf<String>()
-        for ((path, file) in sources) {
-            for (call in file.calls("digiScopeIdentity.sign")) {
+        for ((path, file) in files) {
+            if (path.endsWith("/DigiScopeIdentity.kt")) continue   // the type itself
+            val names = typed.findAll(file.code).map { it.groupValues[1] }.toSet()
+            val calls = names.flatMap { file.calls("$it.sign") } +
+                Regex("""DigiScopeIdentity\s*\([^)]*\)\s*\.\s*sign\s*\(""").findAll(file.code)
+                    .mapNotNull { m -> file.calls("sign").firstOrNull { it.range.first >= m.range.first } }.toList()
+            for (call in calls) {
                 val function = declared.findAll(file.code.substring(0, call.range.first)).lastOrNull()?.groupValues?.get(1)
                 sites += "${path.substringAfterLast('/')}:$function"
             }
         }
-        assertEquals(
-            listOf("ChatViewModel.kt:sendMessage"),
-            sites.sorted(),
+        return sites.sorted()
+    }
+
+    @Test fun `the post census does not depend on the variable's name`() {
+        val planted = mapOf(
+            "x/Renamed.kt" to KotlinSourceGate.of("class R(private val who: DigiScopeIdentity) { fun post() { who.sign(\"x\") } }"),
+            "x/Local.kt" to KotlinSourceGate.of("fun relay(s: DigiIdSigner) { val id: app.x.DigiScopeIdentity = make(); id.sign(\"x\") }"),
+            "x/Direct.kt" to KotlinSourceGate.of("fun direct(s: DigiIdSigner) { DigiScopeIdentity(s).sign(\"x\") }"),
         )
+        assertEquals(listOf("Direct.kt:direct", "Local.kt:relay", "Renamed.kt:post"), postSites(planted))
+    }
+
+    @Test fun `Hub posts are signed only in the chat posting action`() {
+        assertEquals(listOf("ChatViewModel.kt:sendMessage"), postSites(sources))
     }
 
     /** Quick login signs through the DigiScope identity, handed to its client in one place (AppModule). */

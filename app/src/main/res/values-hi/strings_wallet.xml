@@ -513,6 +513,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">बातचीत में शामिल होने के लिए Digi-ID से साइन इन करें।</string>
     <string name="hub_signin_button">Digi-ID से साइन इन करें</string>
+    <string name="hub_sign_refused">कुछ भी हस्ताक्षरित नहीं हुआ: वॉलेट अनलॉक करें और फिर से कोशिश करें। अगर ऐसा होता रहे, तो इस वॉलेट की Digi-ID सेटिंग पढ़ी नहीं जा सकती।</string>
     <string name="hub_handle_prompt">एक हैंडल चुनें ताकि दूसरे आपका उल्लेख कर सकें और आपको टिप भेज सकें।</string>
     <string name="hub_handle_button">हैंडल चुनें</string>
     <string name="hub_menu_more">और विकल्प</string>

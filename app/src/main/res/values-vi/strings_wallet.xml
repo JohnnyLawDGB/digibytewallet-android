@@ -510,6 +510,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Đăng nhập bằng Digi-ID để tham gia cuộc trò chuyện.</string>
     <string name="hub_signin_button">Đăng nhập bằng Digi-ID</string>
+    <string name="hub_sign_refused">Không có gì được ký: hãy mở khóa ví và thử lại. Nếu vẫn xảy ra, không đọc được cài đặt Digi-ID của ví này.</string>
     <string name="hub_handle_prompt">Chọn một tên định danh để người khác có thể nhắc đến và gửi tiền tip cho bạn.</string>
     <string name="hub_handle_button">Chọn tên định danh</string>
     <string name="hub_menu_more">Tùy chọn khác</string>

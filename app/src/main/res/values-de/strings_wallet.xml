@@ -521,6 +521,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Melde dich mit Digi-ID an, um mitzuschreiben.</string>
     <string name="hub_signin_button">Mit Digi-ID anmelden</string>
+    <string name="hub_sign_refused">Es wurde nichts signiert: Entsperren Sie die Wallet und versuchen Sie es erneut. Wenn das wiederholt passiert, kann die Digi-ID-Einstellung dieser Wallet nicht gelesen werden.</string>
     <string name="hub_handle_prompt">Wähle einen Handle, damit andere dich erwähnen und dir Trinkgeld geben können.</string>
     <string name="hub_handle_button">Handle wählen</string>
     <string name="hub_menu_more">Weitere Optionen</string>

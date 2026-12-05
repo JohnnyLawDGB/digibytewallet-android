@@ -510,6 +510,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">使用 Digi-ID 登录即可加入对话。</string>
     <string name="hub_signin_button">使用 Digi-ID 登录</string>
+    <string name="hub_sign_refused">未签署任何内容：请解锁钱包后重试。如果仍然如此，则无法读取此钱包的 Digi-ID 设置。</string>
     <string name="hub_handle_prompt">选择一个用户名，方便他人提及你并给你打赏。</string>
     <string name="hub_handle_button">选择用户名</string>
     <string name="hub_menu_more">更多选项</string>

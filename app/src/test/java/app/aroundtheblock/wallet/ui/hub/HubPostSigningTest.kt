@@ -69,14 +69,32 @@ class HubPostSigningTest {
      */
     @Test fun `the chat's own address is the identity its posts are signed with`() {
         val vm = chat()
-        assertEquals("Didentity", vm.myAddress)
+        assertEquals("Didentity", vm.myAddress.value)
         vm.sendMessage("gm")
-        assertEquals(vm.myAddress, signature.substringBefore('|'))
+        assertEquals(vm.myAddress.value, signature.substringBefore('|'))
     }
 
-    @Test fun `the chat's own address is empty while the identity cannot be derived`() {
+    /** Locked at first: no own address, so no message is marked as the user's; after the unlock it is derived again. */
+    @Test fun `the chat's own address comes back after an unlock`() {
         every { identity.address() } returns null
-        assertEquals("", chat().myAddress)
+        val vm = chat()
+        assertEquals("", vm.myAddress.value)
+        vm.refreshMyAddress()
+        assertEquals("still locked", "", vm.myAddress.value)
+        every { identity.address() } returns "Didentity"
+        vm.refreshMyAddress()
+        assertEquals("Didentity", vm.myAddress.value)
+    }
+
+    /** A post the wallet cannot sign (locked, or its Digi-ID setting unreadable) is not sent, and the screen says so. */
+    @Test fun `a post that cannot be signed is not sent`() {
+        every { identity.sign(any()) } returns null
+        val vm = chat()
+        vm.sendMessage("gm")
+        verify(exactly = 0) { socket.sendMessage(any(), any(), any()) }
+        assertEquals(true, vm.signRefused.value)
+        vm.clearSendError()
+        assertEquals(false, vm.signRefused.value)
     }
 
     @Test fun `a chat message with spaces around it is signed exactly as it is sent`() {

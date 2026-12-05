@@ -617,6 +617,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Sign in with Digi-ID to join the conversation.</string>
     <string name="hub_signin_button">Sign in with Digi-ID</string>
+    <string name="hub_sign_refused">Nothing was signed: unlock the wallet and try again. If this keeps happening, this wallet\'s Digi-ID setting cannot be read.</string>
     <string name="hub_handle_prompt">Choose a handle so others can mention and tip you.</string>
     <string name="hub_handle_button">Choose a handle</string>
     <string name="hub_menu_more">More options</string>

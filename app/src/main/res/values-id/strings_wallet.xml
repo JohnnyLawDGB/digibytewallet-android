@@ -510,6 +510,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Masuk dengan Digi-ID untuk ikut dalam percakapan.</string>
     <string name="hub_signin_button">Masuk dengan Digi-ID</string>
+    <string name="hub_sign_refused">Tidak ada yang ditandatangani: buka kunci dompet dan coba lagi. Jika terus terjadi, pengaturan Digi-ID dompet ini tidak dapat dibaca.</string>
     <string name="hub_handle_prompt">Pilih handle agar orang lain bisa menyebut dan memberi tip kepada Anda.</string>
     <string name="hub_handle_button">Pilih handle</string>
     <string name="hub_menu_more">Opsi lainnya</string>

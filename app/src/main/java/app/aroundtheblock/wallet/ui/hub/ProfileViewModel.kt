@@ -17,6 +17,9 @@ sealed class ProfileState {
     data class NoHandle(val address: String, val tipBalance: Long) : ProfileState()
     data class HasProfile(val profile: DigiScopeProfile) : ProfileState()
     data class Error(val message: String) : ProfileState()
+
+    /** Quick login signed nothing: the wallet is locked, or its Digi-ID setting cannot be read. */
+    data object SignRefused : ProfileState()
 }
 
 @HiltViewModel
@@ -24,6 +27,7 @@ class ProfileViewModel @Inject constructor(
     private val digiScopeClient: DigiScopeClient,
     private val hubWebSocket: app.aroundtheblock.wallet.core.hub.HubWebSocket,
     private val cachedMessageDao: app.aroundtheblock.wallet.core.db.dao.CachedMessageDao,
+    private val digiScopeIdentity: app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity,
 ) : ViewModel() {
 
     private val _profileState = MutableStateFlow<ProfileState>(ProfileState.Loading)
@@ -60,6 +64,9 @@ class ProfileViewModel @Inject constructor(
             val success = digiScopeClient.quickLogin()
             if (success) {
                 loadProfile()
+            } else if (digiScopeIdentity.address() == null) {
+                // Nothing could be signed (locked, or the Digi-ID setting unreadable): say that, not "connection".
+                _profileState.value = ProfileState.SignRefused
             } else {
                 _profileState.value = ProfileState.Error("Login failed. Check your connection.")
             }

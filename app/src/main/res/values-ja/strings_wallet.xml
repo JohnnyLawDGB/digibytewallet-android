@@ -510,6 +510,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">会話に参加するには Digi-ID でサインインしてください。</string>
     <string name="hub_signin_button">Digi-ID でサインイン</string>
+    <string name="hub_sign_refused">何も署名されていません。ウォレットのロックを解除してもう一度お試しください。繰り返す場合は、このウォレットの Digi-ID 設定を読み取れません。</string>
     <string name="hub_handle_prompt">ハンドルを選ぶと、ほかのユーザーがあなたにメンションやチップを送れます。</string>
     <string name="hub_handle_button">ハンドルを選ぶ</string>
     <string name="hub_menu_more">その他のオプション</string>

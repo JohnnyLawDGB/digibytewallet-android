@@ -513,6 +513,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Mag-sign in gamit ang Digi-ID para sumali sa usapan.</string>
     <string name="hub_signin_button">Mag-sign in gamit ang Digi-ID</string>
+    <string name="hub_sign_refused">Walang nilagdaan: i-unlock ang wallet at subukan muli. Kung paulit-ulit ito, hindi mabasa ang setting ng Digi-ID ng wallet na ito.</string>
     <string name="hub_handle_prompt">Pumili ng handle para ma-mention at ma-tip-an ka ng iba.</string>
     <string name="hub_handle_button">Pumili ng handle</string>
     <string name="hub_menu_more">Iba pang opsyon</string>

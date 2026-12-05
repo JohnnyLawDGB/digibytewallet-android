@@ -513,6 +513,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Sohbete katılmak için Digi-ID ile oturum açın.</string>
     <string name="hub_signin_button">Digi-ID ile oturum aç</string>
+    <string name="hub_sign_refused">Hiçbir şey imzalanmadı: cüzdanın kilidini açıp tekrar deneyin. Bu tekrarlanırsa bu cüzdanın Digi-ID ayarı okunamıyor.</string>
     <string name="hub_handle_prompt">Başkalarının sizi anabilmesi ve bahşiş gönderebilmesi için bir kullanıcı adı seçin.</string>
     <string name="hub_handle_button">Kullanıcı adı seç</string>
     <string name="hub_menu_more">Diğer seçenekler</string>

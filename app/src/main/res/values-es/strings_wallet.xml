@@ -518,6 +518,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Inicia sesión con Digi-ID para unirte a la conversación.</string>
     <string name="hub_signin_button">Iniciar sesión con Digi-ID</string>
+    <string name="hub_sign_refused">No se firmó nada: desbloquea la billetera e inténtalo de nuevo. Si sigue pasando, no se puede leer la configuración de Digi-ID de esta billetera.</string>
     <string name="hub_handle_prompt">Elige un alias para que otros puedan mencionarte y enviarte propinas.</string>
     <string name="hub_handle_button">Elegir un alias</string>
     <string name="hub_menu_more">Más opciones</string>

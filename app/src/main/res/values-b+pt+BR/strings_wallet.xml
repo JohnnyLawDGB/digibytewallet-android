@@ -516,6 +516,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Entre com o Digi-ID para participar da conversa.</string>
     <string name="hub_signin_button">Entrar com o Digi-ID</string>
+    <string name="hub_sign_refused">Nada foi assinado: desbloqueie a carteira e tente de novo. Se isso continuar, a configuração de Digi-ID desta carteira não pode ser lida.</string>
     <string name="hub_handle_prompt">Escolha um identificador para que outras pessoas possam mencionar você e enviar gorjetas.</string>
     <string name="hub_handle_button">Escolher identificador</string>
     <string name="hub_menu_more">Mais opções</string>

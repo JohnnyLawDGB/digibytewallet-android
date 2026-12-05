@@ -519,6 +519,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Войдите через Digi-ID, чтобы присоединиться к разговору.</string>
     <string name="hub_signin_button">Войти через Digi-ID</string>
+    <string name="hub_sign_refused">Ничего не подписано: разблокируйте кошелёк и попробуйте снова. Если это повторяется, настройку Digi-ID этого кошелька не удаётся прочитать.</string>
     <string name="hub_handle_prompt">Выберите ник, чтобы другие могли упоминать вас и отправлять чаевые.</string>
     <string name="hub_handle_button">Выбрать ник</string>
     <string name="hub_menu_more">Другие действия</string>

@@ -503,6 +503,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Connectez-vous avec Digi-ID pour participer à la conversation.</string>
     <string name="hub_signin_button">Se connecter avec Digi-ID</string>
+    <string name="hub_sign_refused">Rien n\'a été signé : déverrouillez le portefeuille et réessayez. Si cela se répète, le réglage Digi-ID de ce portefeuille est illisible.</string>
     <string name="hub_handle_prompt">Choisissez un pseudo pour que les autres puissent vous mentionner et vous envoyer des pourboires.</string>
     <string name="hub_handle_button">Choisir un pseudo</string>
     <string name="hub_menu_more">Plus d\'options</string>
