@@ -83,6 +83,7 @@ class RecoverFundsSeedAuthTest {
             assetNetworkClient = assets,
             assetManager = mockk(relaxed = true),
             nodeClient = mockk(relaxed = true),
+            walletManager = mockk(relaxed = true),
         ).also { vm ->
             vm.destinationResolver = { DestResolution.Ok("dgb1qtestdestination") }
         },

@@ -489,6 +489,10 @@
     <string name="rf_notice_server">Server asked: %1$s</string>
     <string name="rf_notice_server_custom">Server asked: %1$s (set by you in “%2$s”)</string>
     <string name="rf_notice_sweep">Moving coins also sends their transaction IDs, and the IDs of any DigiAssets on them, to %1$s and, when needed, to %2$s, even if you set your own server.</string>
+    <string name="rf_notice_sweep_rules">Checking an asset\'s transfer rules can also send the IDs of earlier transactions in that asset\'s history to those servers.</string>
+    <string name="recover_count_here">Count these in this wallet</string>
+    <string name="recover_count_here_sub">No sweep and no fee. This wallet counts the coins here that are within its search and spends them where they are. This screen still offers to sweep any it does not count.</string>
+    <string name="recover_beyond_window">Not counted by this wallet. For example: further out than it looks, older than the date you chose, or its search has not finished</string>
 
     <!-- ── Network info ─────────────────────────────────────────────────────────── -->
     <string name="ni_sync_status">Sync Status</string>
@@ -834,11 +838,15 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor and some older wallets keep coins on address formats this wallet does not use, so sync cannot see them. A check can find them, but it sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. Not needed for a phrase from HoldFast Wallet or the older DigiByte app. You can also run it later from Settings → Recover funds.</string>
     <string name="restore_other_check">Check other formats</string>
     <!-- The wallet screen's card for a restored wallet that synced and holds nothing (RestoreNudge).
-         WARNING: restore_nudge_body is a privacy disclosure, as restore_other_body is: its button
-         opens the check, so it must keep saying that the check SENDS the addresses the phrase
-         derives to DigiScope (api.digiscope.me). Translate faithfully; never soften it. -->
+         WARNING: restore_nudge_body is a privacy disclosure, as restore_other_body is: its second
+         button opens the check, so it must keep saying that the check SENDS the addresses the
+         phrase derives to the server named (%3$s: the server that check really asks, e.g.
+         "DigiScope (api.digiscope.me)"). %1$s and %2$s are the two buttons; the first searches on
+         the phone and sends nothing. Translate faithfully; never soften it. -->
     <string name="restore_nudge_title">Restored, but no funds found?</string>
-    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. You can check for them. The check sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone, and sends nothing to a server. “%2$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_look_here">Look in this wallet</string>
     <string name="restore_scan_deriving">Deriving addresses…</string>
     <string name="restore_scan_duration">This can take 30-90 seconds depending on the node.</string>
     <string name="restore_scan_failed">Scan failed</string>

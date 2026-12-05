@@ -461,6 +461,7 @@ fun AppNavigation(
                     onNavigateManageWallets = { navController.navigate("manage_wallets") },
                     // Single top: a double tap on the card's button opens the screen (and its check) once.
                     onNavigateRecoverFunds = { navController.navigate("recover_funds") { launchSingleTop = true } },
+                    onNavigateWatchAccounts = { navController.navigate("watch_accounts") { launchSingleTop = true } },
                 )
             }
 

@@ -33,10 +33,12 @@ data class DerivationProfile(
      * the Legacy tab has coins a bech32-only scan cannot see — and recovery answers "no funds
      * found". Silently, about their money.
      *
-     * NOT P2SH-P2WPKH (format 2), deliberately: the reconcile backend rejects DigiByte S…
-     * addresses with `invalid address` / HTTP 400, and one bad address fails the WHOLE batch —
-     * so probing it does not merely miss those coins, it blinds the entire profile. Revisit if
-     * the backend learns to accept them.
+     * NOT P2SH-P2WPKH (format 2) as an extra encoding. The reason first given here is gone: the
+     * reconcile backend once refused DigiByte S… addresses (`invalid address`, HTTP 400, failing
+     * the whole batch), but its allowlist was aligned (docs/RESTORE-VERIFICATION.md, Run H), and a
+     * request with an S… address answered HTTP 200 on 2026-12-05 (ReconcileP2shContractTest). The
+     * BIP49 profile asks for S… addresses itself. Whether to add S… as an extra encoding of other
+     * paths is a separate decision, not made here; it would grow every batch.
      *
      * Set only where the wallet actually hands out more than one encoding; probing every format
      * everywhere would multiply the address set for paths that never had the option.

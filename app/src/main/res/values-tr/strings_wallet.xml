@@ -400,6 +400,10 @@
     <string name="rf_notice_server">Sorulan sunucu: %1$s</string>
     <string name="rf_notice_server_custom">Sorulan sunucu: %1$s (“%2$s” bölümünde sizin ayarladığınız)</string>
     <string name="rf_notice_sweep">Coin\'leri taşımak, işlem kimliklerini ve üzerlerindeki DigiAsset\'lerin kimliklerini de %1$s sunucusuna ve gerekirse %2$s sunucusuna gönderir; kendi sunucunuzu ayarlamış olsanız bile.</string>
+    <string name="rf_notice_sweep_rules">Bir varlığın transfer kurallarını kontrol etmek, o varlığın geçmişindeki önceki işlemlerin kimliklerini de aynı sunuculara gönderebilir.</string>
+    <string name="recover_count_here">Bunları bu cüzdanda say</string>
+    <string name="recover_count_here_sub">Süpürme yok, ücret yok. Bu cüzdan, aramasının erişebildiği coin\'leri sayar ve onları oldukları yerden harcar. Saymadıklarını süpürmeyi bu ekran yine sunar.</string>
+    <string name="recover_beyond_window">Bu cüzdan saymıyor. Örneğin: baktığı yerden daha ileride, seçtiğiniz tarihten daha eski ya da araması henüz bitmedi</string>
 
     <string name="ni_sync_status">Eşitleme durumu</string>
     <string name="ni_connected_peers">Bağlı eşler</string>
@@ -694,7 +698,9 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor ve bazı eski cüzdanlar coin\'leri bu cüzdanın kullanmadığı adres biçimlerinde tutar, bu yüzden eşitleme onları göremez. Bir kontrol onları bulabilir, ancak ifadenizden türetilen adresleri DigiScope\'a (api.digiscope.me) gönderir; DigiScope bu adreslerdeki bakiyeleri bildirir. HoldFast Wallet\'tan ya da eski DigiByte uygulamasından gelen bir ifade için gerekmez. Kontrolü daha sonra Ayarlar → Başka bir cüzdandan bakiye kurtar bölümünden de çalıştırabilirsiniz.</string>
     <string name="restore_other_check">Diğer biçimleri kontrol et</string>
     <string name="restore_nudge_title">Geri yüklendi ama bakiye bulunamadı mı?</string>
-    <string name="restore_nudge_body">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. Bunları kontrol edebilirsiniz. Kontrol, ifadenizden türetilen adresleri DigiScope\'a (api.digiscope.me) gönderir; DigiScope bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
+    <string name="restore_nudge_body">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. “%1$s”, bu uygulamaların en çok kullandığı iki biçimi bu telefonda arar ve hiçbir sunucuya bir şey göndermez. “%2$s” eski DigiByte cüzdanlarınınkiler dahil daha fazla biçime bakar: ifadenizden türetilen adresleri %3$s sunucusuna gönderir; sunucu bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
+    <string name="restore_nudge_body_on">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. “%1$s” eski DigiByte cüzdanlarınınkiler dahil daha fazla biçime bakar: ifadenizden türetilen adresleri %2$s sunucusuna gönderir; sunucu bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
+    <string name="restore_nudge_look_here">Bu cüzdanda ara</string>
     <string name="restore_scan_deriving">Adresler türetiliyor…</string>
     <string name="restore_scan_duration">Bu, düğüme bağlı olarak 30-90 saniye sürebilir.</string>
     <string name="restore_scan_failed">Tarama başarısız</string>

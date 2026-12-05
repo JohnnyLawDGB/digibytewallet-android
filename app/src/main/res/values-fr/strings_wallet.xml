@@ -392,6 +392,10 @@
     <string name="rf_notice_server">Serveur interrogé : %1$s</string>
     <string name="rf_notice_server_custom">Serveur interrogé : %1$s (défini par vous dans « %2$s »)</string>
     <string name="rf_notice_sweep">Déplacer des pièces envoie aussi les identifiants de leurs transactions, et ceux des DigiAssets qu’elles portent, à %1$s et, si nécessaire, à %2$s, même si vous avez défini votre propre serveur.</string>
+    <string name="rf_notice_sweep_rules">La vérification des règles de transfert d’un actif peut aussi envoyer à ces serveurs les identifiants de transactions antérieures de son historique.</string>
+    <string name="recover_count_here">Les compter dans ce portefeuille</string>
+    <string name="recover_count_here_sub">Pas de balayage, pas de frais. Ce portefeuille compte les pièces d’ici qui sont à portée de sa recherche et les dépense là où elles sont. Cet écran propose toujours de balayer celles qu’il ne compte pas.</string>
+    <string name="recover_beyond_window">Non compté par ce portefeuille. Par exemple : plus loin que là où il regarde, plus ancien que la date choisie, ou sa recherche n’est pas terminée</string>
     <string name="ni_sync_status">État de la synchronisation</string>
     <string name="ni_connected_peers">Pairs connectés</string>
     <string name="ni_synced_block">Bloc synchronisé (filtres)</string>
@@ -677,7 +681,9 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor et certains anciens portefeuilles conservent les pièces sur des formats d’adresse que ce portefeuille n’utilise pas, la synchronisation ne peut donc pas les voir. Une vérification peut les trouver, mais elle envoie les adresses dérivées de votre phrase à DigiScope (api.digiscope.me), qui signale les fonds qu’elles détiennent. Inutile pour une phrase issue de HoldFast Wallet ou de l’ancienne appli DigiByte. Vous pouvez aussi la lancer plus tard depuis Paramètres → Récupérer les fonds d’un autre portefeuille.</string>
     <string name="restore_other_check">Vérifier d’autres formats</string>
     <string name="restore_nudge_title">Restauré, mais aucun fonds trouvé ?</string>
-    <string name="restore_nudge_body">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. Vous pouvez les rechercher. La vérification envoie les adresses dérivées de votre phrase à DigiScope (api.digiscope.me), qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
+    <string name="restore_nudge_body">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. « %1$s » cherche les deux formats que ces applis utilisent le plus, ici sur ce téléphone, et n’envoie rien à aucun serveur. « %2$s » vérifie d’autres formats, dont ceux d’anciens portefeuilles DigiByte : il envoie les adresses dérivées de votre phrase à %3$s, qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
+    <string name="restore_nudge_body_on">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. « %1$s » vérifie d’autres formats, dont ceux d’anciens portefeuilles DigiByte : il envoie les adresses dérivées de votre phrase à %2$s, qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
+    <string name="restore_nudge_look_here">Chercher dans ce portefeuille</string>
     <string name="restore_scan_deriving">Dérivation des adresses…</string>
     <string name="restore_scan_duration">Cela peut prendre 30 à 90 secondes selon le nœud.</string>
     <string name="restore_scan_failed">Échec de l’analyse</string>

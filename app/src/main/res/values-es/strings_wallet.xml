@@ -405,6 +405,10 @@
     <string name="rf_notice_server">Servidor consultado: %1$s</string>
     <string name="rf_notice_server_custom">Servidor consultado: %1$s (configurado por ti en «%2$s»)</string>
     <string name="rf_notice_sweep">Al mover monedas también se envían los ID de sus transacciones, y los ID de los DigiAssets que contengan, a %1$s y, si hace falta, a %2$s, aunque hayas configurado tu propio servidor.</string>
+    <string name="rf_notice_sweep_rules">Comprobar las reglas de transferencia de un activo también puede enviar a esos servidores los ID de transacciones anteriores de su historial.</string>
+    <string name="recover_count_here">Contarlas en esta billetera</string>
+    <string name="recover_count_here_sub">Sin barrido y sin comisión. Esta billetera cuenta las monedas de aquí que están al alcance de su búsqueda y las gasta donde están. Esta pantalla sigue ofreciendo barrer las que no cuente.</string>
+    <string name="recover_beyond_window">Esta billetera no lo cuenta. Por ejemplo: está más allá de donde mira, es anterior a la fecha que elegiste o su búsqueda aún no ha terminado</string>
 
     <string name="ni_sync_status">Estado de sincronización</string>
     <string name="ni_connected_peers">Pares conectados</string>
@@ -699,7 +703,9 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor y algunas billeteras antiguas guardan monedas en formatos de dirección que esta billetera no usa, así que la sincronización no puede verlas. Una comprobación puede encontrarlas, pero envía las direcciones que derivan de tu frase a DigiScope (api.digiscope.me), que informa de los fondos que tengan. No es necesaria para una frase de HoldFast Wallet o de la antigua app DigiByte. También puedes ejecutarla más tarde desde Ajustes → Recuperar fondos de otra billetera.</string>
     <string name="restore_other_check">Comprobar otros formatos</string>
     <string name="restore_nudge_title">¿Restaurada, pero sin fondos?</string>
-    <string name="restore_nudge_body">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. Puedes buscarlas. La comprobación envía las direcciones que derivan de tu frase a DigiScope (api.digiscope.me), que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
+    <string name="restore_nudge_body">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. “%1$s” busca los dos formatos que más usan esas apps, aquí en el teléfono, y no envía nada a ningún servidor. “%2$s” revisa más formatos, incluidos los de billeteras DigiByte antiguas: envía las direcciones que derivan de tu frase a %3$s, que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
+    <string name="restore_nudge_body_on">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. “%1$s” revisa más formatos, incluidos los de billeteras DigiByte antiguas: envía las direcciones que derivan de tu frase a %2$s, que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
+    <string name="restore_nudge_look_here">Buscar en esta billetera</string>
     <string name="restore_scan_deriving">Derivando direcciones…</string>
     <string name="restore_scan_duration">Esto puede tardar entre 30 y 90 segundos según el nodo.</string>
     <string name="restore_scan_failed">Falló el escaneo</string>

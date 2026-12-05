@@ -1,10 +1,15 @@
 package app.aroundtheblock.wallet.ui.wallet
 
+import app.aroundtheblock.wallet.R
+
 /**
  * The "restored, but no funds found?" card on the wallet screen (SECURUS-MIGRATION). A phrase from
- * another wallet app can hold its coins on address formats a normal restore does not look at; the
- * card offers the existing other-formats check. It only OFFERS: the check sends the phrase's
- * derived addresses to the lookup service, so nothing here ever starts it.
+ * another wallet app can hold its coins on address formats a normal restore does not look at. The
+ * card offers two things, and starts neither: "Look in this wallet" opens the account-trees flow
+ * (design 9.4; it searches on the phone and sends nothing), and the existing other-formats check
+ * opens Recover funds, which sends the phrase's derived addresses to the lookup server it names and
+ * asks nothing before its own tap. With the account trees on the card still shows (design 9.4: the
+ * coins may be on a format the wallet does not track), without "Look in this wallet".
  */
 enum class RestoreNudge {
     /** Show the card. */
@@ -65,5 +70,20 @@ class OwedWrite(private val write: () -> Boolean) {
         val landed = runCatching { write() }.getOrDefault(false)
         if (landed) owed = false
         return landed
+    }
+}
+
+/**
+ * The card's text: what each of its buttons does, and the server the check really asks
+ * ([serverName], `LookupServer.of(DgbNodeClient.endpoint()).name`). [lookHere] is whether the card
+ * offers "Look in this wallet" (the account trees are off); without it the text does not mention
+ * it. [text] resolves a string.
+ */
+internal fun restoreNudgeBody(serverName: String, lookHere: Boolean, text: (Int, Array<out Any>) -> String): String {
+    val check = text(R.string.restore_other_check, emptyArray())
+    return if (lookHere) {
+        text(R.string.restore_nudge_body, arrayOf(text(R.string.restore_nudge_look_here, emptyArray()), check, serverName))
+    } else {
+        text(R.string.restore_nudge_body_on, arrayOf(check, serverName))
     }
 }
