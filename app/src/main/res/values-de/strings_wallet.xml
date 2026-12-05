@@ -411,7 +411,7 @@
     <string name="rf_notice_sweep_rules">Die Prüfung der Übertragungsregeln eines Assets kann auch die IDs früherer Transaktionen aus dessen Verlauf an diese Server senden.</string>
     <string name="recover_count_here">In dieser Wallet zählen</string>
     <string name="recover_count_here_sub">Kein Übertrag und keine Gebühr. Diese Wallet zählt die Coins hier, die ihre Suche erreicht, und gibt sie dort aus, wo sie liegen. Was sie nicht zählt, bietet dieser Bildschirm weiterhin zum Übertragen an.</string>
-    <string name="recover_beyond_window">Von dieser Wallet nicht gezählt: weiter draußen, als sie sucht, älter als das gewählte Datum, oder ihre Suche ist noch nicht fertig</string>
+    <string name="recover_beyond_window">Von dieser Wallet nicht gezählt. Zum Beispiel: weiter draußen, als sie sucht, älter als das gewählte Datum, oder ihre Suche ist noch nicht fertig</string>
 
     <string name="ni_sync_status">Sync-Status</string>
     <string name="ni_connected_peers">Verbundene Peers</string>

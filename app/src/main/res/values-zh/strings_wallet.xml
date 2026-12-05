@@ -400,7 +400,7 @@
     <string name="rf_notice_sweep_rules">检查资产的转移规则时，还可能把该资产历史中较早交易的 ID 发送给这些服务器。</string>
     <string name="recover_count_here">在此钱包中计入这些币</string>
     <string name="recover_count_here_sub">无需转移，也无手续费。此钱包会计入这里在其搜索范围内的币，并在原处花费它们。它不计入的币，此页面仍会提供转移。</string>
-    <string name="recover_beyond_window">此钱包未计入：超出其查看范围、早于您选择的日期，或其搜索尚未完成</string>
+    <string name="recover_beyond_window">此钱包未计入。例如：超出其查看范围、早于您选择的日期，或其搜索尚未完成</string>
 
     <string name="ni_sync_status">同步状态</string>
     <string name="ni_connected_peers">已连接节点</string>

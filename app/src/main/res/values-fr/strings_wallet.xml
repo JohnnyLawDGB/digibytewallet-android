@@ -395,7 +395,7 @@
     <string name="rf_notice_sweep_rules">La vérification des règles de transfert d’un actif peut aussi envoyer à ces serveurs les identifiants de transactions antérieures de son historique.</string>
     <string name="recover_count_here">Les compter dans ce portefeuille</string>
     <string name="recover_count_here_sub">Pas de balayage, pas de frais. Ce portefeuille compte les pièces d’ici qui sont à portée de sa recherche et les dépense là où elles sont. Cet écran propose toujours de balayer celles qu’il ne compte pas.</string>
-    <string name="recover_beyond_window">Non compté par ce portefeuille : plus loin que là où il regarde, plus ancien que la date choisie, ou sa recherche n’est pas terminée</string>
+    <string name="recover_beyond_window">Non compté par ce portefeuille. Par exemple : plus loin que là où il regarde, plus ancien que la date choisie, ou sa recherche n’est pas terminée</string>
     <string name="ni_sync_status">État de la synchronisation</string>
     <string name="ni_connected_peers">Pairs connectés</string>
     <string name="ni_synced_block">Bloc synchronisé (filtres)</string>

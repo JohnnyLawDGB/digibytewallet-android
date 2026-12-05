@@ -400,7 +400,7 @@
     <string name="rf_notice_sweep_rules">Việc kiểm tra quy tắc chuyển của một tài sản cũng có thể gửi mã của các giao dịch trước đó trong lịch sử tài sản đó đến các máy chủ này.</string>
     <string name="recover_count_here">Tính các coin này trong ví này</string>
     <string name="recover_count_here_sub">Không quét và không mất phí. Ví này tính các coin ở đây nằm trong phạm vi tìm kiếm của nó và chi tiêu chúng tại chỗ. Màn hình này vẫn đề nghị quét những coin mà ví không tính.</string>
-    <string name="recover_beyond_window">Ví này chưa tính: nằm xa hơn phạm vi ví xem, cũ hơn ngày bạn chọn, hoặc việc tìm kiếm của ví chưa xong</string>
+    <string name="recover_beyond_window">Ví này chưa tính. Ví dụ: nằm xa hơn phạm vi ví xem, cũ hơn ngày bạn chọn, hoặc việc tìm kiếm của ví chưa xong</string>
 
     <string name="ni_sync_status">Trạng thái đồng bộ</string>
     <string name="ni_connected_peers">Peer đã kết nối</string>

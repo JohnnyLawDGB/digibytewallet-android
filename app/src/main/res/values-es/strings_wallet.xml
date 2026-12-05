@@ -408,7 +408,7 @@
     <string name="rf_notice_sweep_rules">Comprobar las reglas de transferencia de un activo también puede enviar a esos servidores los ID de transacciones anteriores de su historial.</string>
     <string name="recover_count_here">Contarlas en esta billetera</string>
     <string name="recover_count_here_sub">Sin barrido y sin comisión. Esta billetera cuenta las monedas de aquí que están al alcance de su búsqueda y las gasta donde están. Esta pantalla sigue ofreciendo barrer las que no cuente.</string>
-    <string name="recover_beyond_window">Esta billetera no lo cuenta: está más allá de donde mira, es anterior a la fecha que elegiste o su búsqueda aún no ha terminado</string>
+    <string name="recover_beyond_window">Esta billetera no lo cuenta. Por ejemplo: está más allá de donde mira, es anterior a la fecha que elegiste o su búsqueda aún no ha terminado</string>
 
     <string name="ni_sync_status">Estado de sincronización</string>
     <string name="ni_connected_peers">Pares conectados</string>

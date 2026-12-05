@@ -400,7 +400,7 @@
     <string name="rf_notice_sweep_rules">Memeriksa aturan transfer suatu aset juga dapat mengirim ID transaksi sebelumnya dalam riwayat aset itu ke server-server tersebut.</string>
     <string name="recover_count_here">Hitung di dompet ini</string>
     <string name="recover_count_here_sub">Tanpa sapu dan tanpa biaya. Dompet ini menghitung koin di sini yang terjangkau pencariannya dan membelanjakannya di tempatnya. Layar ini tetap menawarkan untuk menyapu koin yang tidak dihitungnya.</string>
-    <string name="recover_beyond_window">Tidak dihitung dompet ini: lebih jauh dari jangkauannya, lebih lama dari tanggal yang Anda pilih, atau pencariannya belum selesai</string>
+    <string name="recover_beyond_window">Tidak dihitung dompet ini. Misalnya: lebih jauh dari jangkauannya, lebih lama dari tanggal yang Anda pilih, atau pencariannya belum selesai</string>
 
     <string name="ni_sync_status">Status sinkronisasi</string>
     <string name="ni_connected_peers">Peer terhubung</string>

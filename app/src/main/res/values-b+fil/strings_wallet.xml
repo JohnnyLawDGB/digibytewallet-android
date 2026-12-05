@@ -403,7 +403,7 @@
     <string name="rf_notice_sweep_rules">Ang pagsusuri sa mga patakaran sa paglilipat ng isang asset ay maaari ring magpadala ng mga ID ng mga naunang transaksyon sa kasaysayan ng asset na iyon sa mga server na iyon.</string>
     <string name="recover_count_here">Bilangin ang mga ito sa wallet na ito</string>
     <string name="recover_count_here_sub">Walang sweep at walang fee. Binibilang ng wallet na ito ang mga coin dito na abot ng paghahanap nito at ginagastos ang mga ito kung nasaan sila. Inaalok pa rin ng screen na ito na i-sweep ang mga hindi nito binibilang.</string>
-    <string name="recover_beyond_window">Hindi binibilang ng wallet na ito: mas malayo kaysa tinitingnan nito, mas luma kaysa petsang pinili mo, o hindi pa tapos ang paghahanap nito</string>
+    <string name="recover_beyond_window">Hindi binibilang ng wallet na ito. Halimbawa: mas malayo kaysa tinitingnan nito, mas luma kaysa petsang pinili mo, o hindi pa tapos ang paghahanap nito</string>
 
     <string name="ni_sync_status">Katayuan ng sync</string>
     <string name="ni_connected_peers">Mga nakakonektang peer</string>

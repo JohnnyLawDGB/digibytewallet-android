@@ -492,7 +492,7 @@
     <string name="rf_notice_sweep_rules">Checking an asset\'s transfer rules can also send the IDs of earlier transactions in that asset\'s history to those servers.</string>
     <string name="recover_count_here">Count these in this wallet</string>
     <string name="recover_count_here_sub">No sweep and no fee. This wallet counts the coins here that are within its search and spends them where they are. This screen still offers to sweep any it does not count.</string>
-    <string name="recover_beyond_window">Not counted by this wallet: further out than it looks, older than the date you chose, or its search has not finished</string>
+    <string name="recover_beyond_window">Not counted by this wallet. For example: further out than it looks, older than the date you chose, or its search has not finished</string>
 
     <!-- ── Network info ─────────────────────────────────────────────────────────── -->
     <string name="ni_sync_status">Sync Status</string>

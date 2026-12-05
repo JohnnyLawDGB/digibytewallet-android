@@ -400,7 +400,7 @@
     <string name="rf_notice_sweep_rules">アセットの移転ルールを確認する際、そのアセットの履歴にある以前の取引の ID も同じサーバーに送信されることがあります。</string>
     <string name="recover_count_here">このウォレットで数える</string>
     <string name="recover_count_here_sub">スイープも手数料も不要です。このウォレットは、検索範囲内にあるここのコインを数え、その場所のまま使います。数えられないコインは、引き続きこの画面でスイープできます。</string>
-    <string name="recover_beyond_window">このウォレットでは数えていません：確認する範囲より先にある、選んだ日付より古い、または検索がまだ終わっていません</string>
+    <string name="recover_beyond_window">このウォレットでは数えていません。例：確認する範囲より先にある、選んだ日付より古い、または検索がまだ終わっていません</string>
 
     <string name="ni_sync_status">同期状況</string>
     <string name="ni_connected_peers">接続中のピア</string>

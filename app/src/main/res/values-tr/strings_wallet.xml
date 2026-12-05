@@ -403,7 +403,7 @@
     <string name="rf_notice_sweep_rules">Bir varlığın transfer kurallarını kontrol etmek, o varlığın geçmişindeki önceki işlemlerin kimliklerini de aynı sunuculara gönderebilir.</string>
     <string name="recover_count_here">Bunları bu cüzdanda say</string>
     <string name="recover_count_here_sub">Süpürme yok, ücret yok. Bu cüzdan, aramasının erişebildiği coin\'leri sayar ve onları oldukları yerden harcar. Saymadıklarını süpürmeyi bu ekran yine sunar.</string>
-    <string name="recover_beyond_window">Bu cüzdan saymıyor: baktığı yerden daha ileride, seçtiğiniz tarihten daha eski ya da araması henüz bitmedi</string>
+    <string name="recover_beyond_window">Bu cüzdan saymıyor. Örneğin: baktığı yerden daha ileride, seçtiğiniz tarihten daha eski ya da araması henüz bitmedi</string>
 
     <string name="ni_sync_status">Eşitleme durumu</string>
     <string name="ni_connected_peers">Bağlı eşler</string>

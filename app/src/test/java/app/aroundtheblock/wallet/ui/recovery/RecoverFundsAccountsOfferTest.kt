@@ -171,6 +171,8 @@ class RecoverFundsAccountsOfferTest {
         assertTrue(sub, sub.contains("within its search") && sub.contains("still offers"))
         val beyond = en("recover_beyond_window")
         assertTrue(beyond, beyond.contains("date you chose") && beyond.contains("not finished"))
+        // Examples, not a closed list: a coin the wallet holds only in an invalid transaction fits none.
+        assertTrue(beyond, beyond.contains("For example:"))
     }
 
     /** The offer only navigates: the flow behind it asks for the date and the PIN, and sends nothing. */

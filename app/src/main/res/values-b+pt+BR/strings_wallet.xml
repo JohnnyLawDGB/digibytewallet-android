@@ -406,7 +406,7 @@
     <string name="rf_notice_sweep_rules">Verificar as regras de transferência de um ativo também pode enviar os IDs de transações anteriores do histórico desse ativo para esses servidores.</string>
     <string name="recover_count_here">Contar nesta carteira</string>
     <string name="recover_count_here_sub">Sem varredura e sem taxa. Esta carteira conta as moedas daqui que estão ao alcance da busca dela e as gasta onde estão. Esta tela continua oferecendo a varredura das que ela não contar.</string>
-    <string name="recover_beyond_window">Não contado por esta carteira: além de onde ela procura, anterior à data que você escolheu, ou a busca dela ainda não terminou</string>
+    <string name="recover_beyond_window">Não contado por esta carteira. Por exemplo: além de onde ela procura, anterior à data que você escolheu, ou a busca dela ainda não terminou</string>
 
     <string name="ni_sync_status">Status da sincronização</string>
     <string name="ni_connected_peers">Pares conectados</string>
