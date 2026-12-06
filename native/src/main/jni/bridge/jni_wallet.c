@@ -670,27 +670,36 @@ int seed_derive_identity_key(BRKey *outKey, const char *uri, uint32_t index) {
     return 1;
 }
 
-/* The per-site identity through BRDigiId.h (jni_bridge.h). The `work` bytes the header hashes are the
- * URI (and, to sign, the message): not secret, but zeroed before they are freed all the same. */
-static int digiid_seed_ready(void) {
+/* The per-site identity through BRDigiId.h (jni_bridge.h). Each takes its own copy of the seed with
+ * seed_snapshot (never the global seed itself, never its lock), derives from the copy and zeroes it on every return.
+ * The `work` bytes the header hashes are the URI (and, to sign, the message): not secret, but zeroed
+ * before they are freed all the same. */
+static int digiid_take_seed(uint8_t seed[64]) {
 #if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_LOCKED_DERIVES)
+    (void)seed_snapshot(seed);   /* comparison arm: a locked session derives from the zeroed copy */
     return 1;
 #else
-    return g_seedValid;
+    return seed_snapshot(seed);
 #endif
 }
 
 int seed_digiid_sign_site(char *out, size_t outCap, BRDigiIdRoot root, const uint8_t *msg, size_t msgLen,
                           const char *uri, size_t uriLen) {
     if (out && outCap > 0) out[0] = '\0';
-    if (!out || !msg || !uri || !digiid_seed_ready()) return 0;
+    if (!out || !msg || !uri) return 0;
 
     size_t workCap = BRDigiIdSignSiteWorkSize(uriLen, msgLen);
     if (workCap == 0) return 0;
     uint8_t *work = malloc(workCap);
     if (!work) return 0;
-    BRDigiIdStatus status = BRDigiIdSignSite(out, outCap, g_seed, sizeof(g_seed), root, msg, msgLen, uri, uriLen, 0,
+    uint8_t seed[64];
+    if (!digiid_take_seed(seed)) {
+        free(work);
+        return 0;
+    }
+    BRDigiIdStatus status = BRDigiIdSignSite(out, outCap, seed, sizeof(seed), root, msg, msgLen, uri, uriLen, 0,
                                              work, workCap);
+    secure_zero(seed, sizeof(seed));
     secure_zero(work, workCap);
     free(work);
     if (status != BR_DIGIID_OK) {
@@ -702,13 +711,19 @@ int seed_digiid_sign_site(char *out, size_t outCap, BRDigiIdRoot root, const uin
 
 int seed_digiid_site_address(char *out, size_t outCap, BRDigiIdRoot root, const char *uri, size_t uriLen) {
     if (out && outCap > 0) out[0] = '\0';
-    if (!out || !uri || !digiid_seed_ready()) return 0;
+    if (!out || !uri) return 0;
 
     size_t workCap = BRDigiIdIndexesWorkSize(uriLen);
     if (workCap == 0) return 0;
     uint8_t *work = malloc(workCap);
     if (!work) return 0;
-    BRDigiIdStatus status = BRDigiIdAddress(out, outCap, g_seed, sizeof(g_seed), root, 1, uri, uriLen, 0, work, workCap);
+    uint8_t seed[64];
+    if (!digiid_take_seed(seed)) {
+        free(work);
+        return 0;
+    }
+    BRDigiIdStatus status = BRDigiIdAddress(out, outCap, seed, sizeof(seed), root, 1, uri, uriLen, 0, work, workCap);
+    secure_zero(seed, sizeof(seed));
     secure_zero(work, workCap);
     free(work);
     if (status != BR_DIGIID_OK) {
