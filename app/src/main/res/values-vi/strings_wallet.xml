@@ -935,6 +935,6 @@
     <string name="lost_pin_unchecked">Không thể kiểm tra cụm từ. Không có gì bị thay đổi. Hãy thử lại.</string>
     <string name="lost_pin_unreadable">Không thể đọc ví trên điện thoại này. Tiền của bạn vẫn an toàn với cụm từ khôi phục: hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục ví bằng cụm từ đó.</string>
     <string name="lost_pin_active_unreadable">Những từ này đúng, nhưng không thể đọc ví mà ứng dụng mở trên mạng này. Không có gì bị thay đổi.</string>
-    <string name="lost_pin_no_phrase">Không có cụm từ khôi phục thì không thể mở ví này trong ứng dụng. Xóa bộ nhớ ứng dụng hoặc gỡ cài đặt sẽ xóa ví khỏi điện thoại này, và chỉ cụm từ khôi phục mới lấy lại được tiền.</string>
+    <string name="lost_pin_no_phrase">Không có cụm từ khôi phục thì không thể mở ví này trong ứng dụng. Xóa bộ nhớ ứng dụng hoặc gỡ cài đặt sẽ xóa mọi ví của ứng dụng khỏi điện thoại này, và chỉ cụm từ khôi phục của từng ví mới lấy lại được tiền của ví đó.</string>
     <string name="lost_pin_prompt_subtitle">Xác nhận khóa màn hình để mở khóa ví</string>
 </resources>

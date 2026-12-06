@@ -274,6 +274,66 @@ class LostPinPhraseCheckTest {
         assertNull(LostPinMark.current())
     }
 
+    /**
+     * Review finding 1 (PR #342): "clear this app's storage" erases EVERY wallet on the phone, so it is
+     * never advised beside another wallet, even on the active wallet's own phrase.
+     */
+    @Test fun `the active wallet's own record unreadable beside another wallet advises no erase`() {
+        walletOf(other)
+        val active = wallet(false, v2 = v2Of(right), sealed = { SealedIdentity.UNREADABLE })
+        assertEquals(LostPinOutcome.Unchecked, runBlocking { prove(right, activeId = active) })
+        assertNull(LostPinMark.current())
+    }
+
+    @Test fun `the active wallet's own phrase that does not open beside another wallet advises no erase`() {
+        walletOf(other)
+        val active = walletOf(right)
+        assertEquals(LostPinOutcome.ActiveUnreadable, runBlocking { prove(right, opened = false, activeId = active) })
+        assertNull(LostPinMark.current())
+    }
+
+    @Test fun `the only wallet's record unreadable advises the erase`() {
+        val only = wallet(false, v2 = v2Of(right), sealed = { SealedIdentity.UNREADABLE })
+        assertEquals(LostPinOutcome.Unreadable, runBlocking { prove(right, activeId = only) })
+    }
+
+    /** Review finding 2: the routing question fails closed; a read that throws keeps the phrase screen. */
+    @Test fun `phraseOwed answers owed when its reads throw`() {
+        val broken = WalletRegistry(
+            prefs = InMemoryPrefsFactory().prefsFor(WalletRegistry.PREFS),
+            recordExists = { throw IllegalStateException("registry") },
+            recordsOnDisk = { throw IllegalStateException("registry") },
+        )
+        val r = LostPinRecovery(pinManager, broken, factory, derive)
+        assertTrue(r.phraseOwed())
+        // The check itself still refuses: nothing is answered from a registry it cannot read.
+        assertFalse(r.inLostPinState())
+    }
+
+    @Test fun `phraseOwed is not owed with a PIN stored or an unreadable store`() {
+        walletOf(right)
+        assertFalse(LostPinRecovery(PinManager(UnavailablePinStore), registry, factory, derive).phraseOwed())
+        pinManager.setPin("123456")
+        assertFalse(recovery.phraseOwed())
+    }
+
+    /**
+     * Review finding 5: a mark set while a PIN is stored (a first-run restore beside a kept PIN) must
+     * not outlive that PIN: if the PIN store is lost later in the same process, the phrase is owed.
+     */
+    @Test fun `a stored PIN, once seen, drops the mark`() {
+        val id = walletOf(right)
+        pinManager.setPin("123456")
+        LostPinMark.set(WalletScope(id, false), v2Of(right))
+        assertTrue(pinManager.hasPin())
+        assertNull("the mark survived a stored PIN", LostPinMark.current())
+        pinManager.clearPin()
+        assertTrue(recovery.phraseOwed())
+        val onboardingPin = OnboardingPin(pinManager, registry, factory)
+        assertTrue(runCatching { onboardingPin.setFirstPin("654321") }.exceptionOrNull() is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
     @Test fun `another wallet's phrase while the active one does not open switches, never advises erase`() {
         val active = walletOf(other)
         val matched = walletOf(right)

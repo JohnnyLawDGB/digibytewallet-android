@@ -959,6 +959,6 @@
     <string name="lost_pin_unchecked">No se pudo comprobar la frase. No se cambió nada. Inténtalo de nuevo.</string>
     <string name="lost_pin_unreadable">No se pudo leer la billetera de este teléfono. Tus fondos están seguros con tu frase de recuperación: borra el almacenamiento de esta app en los ajustes del teléfono y luego restaura la billetera con la frase.</string>
     <string name="lost_pin_active_unreadable">Estas palabras son correctas, pero no se pudo leer la billetera que esta app abre en esta red. No se cambió nada.</string>
-    <string name="lost_pin_no_phrase">Sin la frase de recuperación, esta billetera no se puede abrir en esta app. Borrar el almacenamiento de la app o desinstalarla elimina la billetera de este teléfono, y solo la frase de recuperación puede recuperar sus fondos.</string>
+    <string name="lost_pin_no_phrase">Sin una frase de recuperación, esta billetera no se puede abrir en esta app. Borrar el almacenamiento de la app o desinstalarla elimina todas las billeteras de esta app de este teléfono, y solo la frase de recuperación de cada billetera puede recuperar sus fondos.</string>
     <string name="lost_pin_prompt_subtitle">Confirma el bloqueo de pantalla para abrir la clave de la billetera</string>
 </resources>

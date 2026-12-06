@@ -935,6 +935,6 @@
     <string name="lost_pin_unchecked">Frasa tidak dapat diperiksa. Tidak ada yang diubah. Coba lagi.</string>
     <string name="lost_pin_unreadable">Dompet di ponsel ini tidak dapat dibaca. Dana Anda aman dengan frasa pemulihan Anda: hapus penyimpanan aplikasi ini di pengaturan ponsel, lalu pulihkan dompet dengan frasa tersebut.</string>
     <string name="lost_pin_active_unreadable">Kata-kata ini benar, tetapi dompet yang dibuka aplikasi ini di jaringan ini tidak dapat dibaca. Tidak ada yang diubah.</string>
-    <string name="lost_pin_no_phrase">Tanpa frasa pemulihan, dompet ini tidak dapat dibuka di aplikasi ini. Menghapus penyimpanan aplikasi atau mencopot pemasangannya akan menghapus dompet dari ponsel ini, dan hanya frasa pemulihan yang dapat mengembalikan dananya.</string>
+    <string name="lost_pin_no_phrase">Tanpa frasa pemulihan, dompet ini tidak dapat dibuka di aplikasi ini. Menghapus penyimpanan aplikasi atau mencopot pemasangannya akan menghapus setiap dompet di aplikasi ini dari ponsel ini, dan hanya frasa pemulihan masing-masing dompet yang dapat mengembalikan dananya.</string>
     <string name="lost_pin_prompt_subtitle">Konfirmasi kunci layar untuk membuka kunci dompet</string>
 </resources>

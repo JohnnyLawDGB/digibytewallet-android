@@ -83,12 +83,15 @@ class LostPinPhraseViewModel @Inject constructor(
                 phrase.fill(0)
                 passphrase?.fill(0)
             }
-            if (outcome is LostPinOutcome.SwitchTo) {
+            val shown = if (outcome is LostPinOutcome.SwitchTo) {
                 // The active wallet did not read; the one whose phrase matched is made active and the
                 // app restarts into it. A new process asks for the phrase again: nothing carries over.
-                runCatching { switcher.switchTo(outcome.id) }
+                // A switch that did not happen says so instead of ending in silence.
+                afterSwitch(outcome, runCatching { switcher.switchTo(outcome.id) }.getOrNull())
+            } else {
+                outcome
             }
-            _state.value = State.Done(outcome)
+            _state.value = State.Done(shown)
         }
     }
 
@@ -96,3 +99,11 @@ class LostPinPhraseViewModel @Inject constructor(
         const val TAG = "LostPinPhrase"
     }
 }
+
+/**
+ * What the screen shows after a [LostPinOutcome.SwitchTo]: nothing while the app restarts into the
+ * matched wallet; otherwise ([result] another answer, or null when the switch threw) the active
+ * wallet could not be read and nothing changed.
+ */
+internal fun afterSwitch(outcome: LostPinOutcome.SwitchTo, result: WalletSwitcher.Result?): LostPinOutcome =
+    if (result == WalletSwitcher.Result.RESTARTING) outcome else LostPinOutcome.ActiveUnreadable

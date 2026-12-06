@@ -384,7 +384,13 @@ class PinManager internal constructor(
         setPin(newPin)
     }
 
-    fun hasPin(): Boolean = store.contains(KEY_HASH)
+    /**
+     * Whether a PIN is stored. LOST-PIN-PHRASE-FIRST: a stored PIN, once seen, drops the process mark
+     * ([LostPinMark]). The mark stands in for a phrase typed in this process only while there is no PIN
+     * to set; one set while a PIN was stored (a first-run restore beside a kept PIN) must not outlive
+     * that PIN if the store is later lost in the same process.
+     */
+    fun hasPin(): Boolean = store.contains(KEY_HASH).also { if (it) LostPinMark.clear() }
 
     /** Clears the ENTIRE pin store — hash AND every rate-limit counter/flag —
      *  atomically. Used on wallet wipe / PIN reset. THROWS [PinStoreWriteException] when the store is

@@ -1092,6 +1092,6 @@
     <string name="lost_pin_unchecked">The phrase could not be checked. Nothing was changed. Try again.</string>
     <string name="lost_pin_unreadable">The wallet on this phone could not be read. Your funds are safe with your recovery phrase: clear this app\'s storage in the phone\'s settings, then restore the wallet with the phrase.</string>
     <string name="lost_pin_active_unreadable">These words are right, but the wallet this app opens on this network could not be read. Nothing was changed.</string>
-    <string name="lost_pin_no_phrase">Without the recovery phrase this wallet cannot be opened in this app. Clearing the app\'s storage or uninstalling it erases the wallet from this phone, and only the recovery phrase can bring its funds back.</string>
+    <string name="lost_pin_no_phrase">Without a recovery phrase this wallet cannot be opened in this app. Clearing the app\'s storage or uninstalling it erases every wallet in this app from this phone, and only each wallet\'s own recovery phrase can bring its funds back.</string>
     <string name="lost_pin_prompt_subtitle">Confirm your screen lock to open the wallet key</string>
 </resources>

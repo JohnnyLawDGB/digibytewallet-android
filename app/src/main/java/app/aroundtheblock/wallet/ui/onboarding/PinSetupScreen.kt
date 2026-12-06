@@ -263,7 +263,7 @@ fun PinSetupScreen(
                                             if (currentInput == firstPin) {
                                                 // No PIN is stored over a stored wallet that is not
                                                 // open (LOST-PIN-PHRASE-FIRST): the wallet comes first.
-                                                if (!pinOnly && walletManager.hasSavedWallet() && !walletManager.isWalletReady()) {
+                                                if (pinStoreRefused(pinOnly, walletManager.hasSavedWallet(), walletManager.isWalletReady())) {
                                                     errorMessage = walletFailedMsg
                                                     currentInput = ""
                                                     firstPin = ""
@@ -661,3 +661,11 @@ private fun BiometricOptInContent(
         }
     }
 }
+
+/**
+ * LOST-PIN-PHRASE-FIRST: no PIN is stored over a stored wallet that is not open. In PIN-only mode (4c:
+ * the phrase matched a wallet of the other network and this one holds none) nothing is opened here, so
+ * the wallet's state is not asked and `pin_err_wallet` is never shown.
+ */
+internal fun pinStoreRefused(pinOnly: Boolean, hasSavedWallet: Boolean, walletReady: Boolean): Boolean =
+    !pinOnly && hasSavedWallet && !walletReady

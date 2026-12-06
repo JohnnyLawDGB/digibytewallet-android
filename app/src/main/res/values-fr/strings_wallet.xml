@@ -937,6 +937,6 @@
     <string name="lost_pin_unchecked">La phrase n\'a pas pu être vérifiée. Rien n\'a été modifié. Réessayez.</string>
     <string name="lost_pin_unreadable">Le portefeuille de ce téléphone n\'a pas pu être lu. Vos fonds sont en sécurité avec votre phrase de récupération : effacez le stockage de cette appli dans les paramètres du téléphone, puis restaurez le portefeuille avec la phrase.</string>
     <string name="lost_pin_active_unreadable">Ces mots sont corrects, mais le portefeuille que cette appli ouvre sur ce réseau n\'a pas pu être lu. Rien n\'a été modifié.</string>
-    <string name="lost_pin_no_phrase">Sans la phrase de récupération, ce portefeuille ne peut pas être ouvert dans cette appli. Effacer le stockage de l\'appli ou la désinstaller supprime le portefeuille de ce téléphone, et seule la phrase de récupération peut récupérer ses fonds.</string>
+    <string name="lost_pin_no_phrase">Sans phrase de récupération, ce portefeuille ne peut pas être ouvert dans cette appli. Effacer le stockage de l\'appli ou la désinstaller supprime de ce téléphone tous les portefeuilles de cette appli, et seule la phrase de récupération de chaque portefeuille peut récupérer ses fonds.</string>
     <string name="lost_pin_prompt_subtitle">Confirmez le verrouillage de l\'écran pour ouvrir la clé du portefeuille</string>
 </resources>

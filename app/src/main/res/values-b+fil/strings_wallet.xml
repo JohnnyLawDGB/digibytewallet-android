@@ -946,6 +946,6 @@
     <string name="lost_pin_unchecked">Hindi masuri ang phrase. Walang binago. Subukan ulit.</string>
     <string name="lost_pin_unreadable">Hindi mabasa ang wallet sa teleponong ito. Ligtas ang pondo mo hangga\'t hawak mo ang recovery phrase: burahin ang storage ng app na ito sa settings ng telepono, saka i-restore ang wallet gamit ang phrase.</string>
     <string name="lost_pin_active_unreadable">Tama ang mga salitang ito, pero hindi mabasa ang wallet na binubuksan ng app sa network na ito. Walang binago.</string>
-    <string name="lost_pin_no_phrase">Kung wala ang recovery phrase, hindi mabubuksan ang wallet na ito sa app na ito. Ang pagbura ng storage ng app o pag-uninstall nito ay nagbubura sa wallet mula sa teleponong ito, at ang recovery phrase lang ang makakapagbalik ng pondo nito.</string>
+    <string name="lost_pin_no_phrase">Kung walang recovery phrase, hindi mabubuksan ang wallet na ito sa app na ito. Ang pagbura ng storage ng app o pag-uninstall nito ay nagbubura sa bawat wallet ng app na ito mula sa teleponong ito, at ang sariling recovery phrase lang ng bawat wallet ang makakapagbalik ng pondo nito.</string>
     <string name="lost_pin_prompt_subtitle">Kumpirmahin ang screen lock para buksan ang key ng wallet</string>
 </resources>

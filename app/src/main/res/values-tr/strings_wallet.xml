@@ -946,6 +946,6 @@
     <string name="lost_pin_unchecked">İfade kontrol edilemedi. Hiçbir şey değiştirilmedi. Tekrar deneyin.</string>
     <string name="lost_pin_unreadable">Bu telefondaki cüzdan okunamadı. Fonlarınız kurtarma ifadenizle güvende: telefon ayarlarından bu uygulamanın depolamasını temizleyin, sonra cüzdanı ifadeyle geri yükleyin.</string>
     <string name="lost_pin_active_unreadable">Bu kelimeler doğru, ancak uygulamanın bu ağda açtığı cüzdan okunamadı. Hiçbir şey değiştirilmedi.</string>
-    <string name="lost_pin_no_phrase">Kurtarma ifadesi olmadan bu cüzdan bu uygulamada açılamaz. Uygulamanın depolamasını temizlemek veya uygulamayı kaldırmak cüzdanı bu telefondan siler ve fonları yalnızca kurtarma ifadesi geri getirebilir.</string>
+    <string name="lost_pin_no_phrase">Kurtarma ifadesi olmadan bu cüzdan bu uygulamada açılamaz. Uygulamanın depolamasını temizlemek veya uygulamayı kaldırmak bu uygulamadaki her cüzdanı bu telefondan siler ve her cüzdanın fonlarını yalnızca kendi kurtarma ifadesi geri getirebilir.</string>
     <string name="lost_pin_prompt_subtitle">Cüzdan anahtarını açmak için ekran kilidinizi onaylayın</string>
 </resources>

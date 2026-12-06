@@ -88,11 +88,14 @@ sealed class LostPinOutcome {
     object Unchecked : LostPinOutcome()
     /** The wallet key is gone with the device lock: only a restore from the phrase recovers it. */
     object KeyLost : LostPinOutcome()
-    /** The wallet on this phone (the matched one, or the only one) could not be read: erase and restore. */
+    /** The only wallet on this phone could not be read: erase and restore. Never with another wallet stored. */
     object Unreadable : LostPinOutcome()
     /** The active wallet could not be read; [id], whose phrase matched, is on this network: restart into it. */
     data class SwitchTo(val id: String) : LostPinOutcome()
-    /** The phrase is right, but the active wallet (another network's) could not be read. Nothing changed. */
+    /**
+     * The phrase is right, but the active wallet could not be read and no switch is offered (it is the
+     * matched one beside other wallets, or the match is another network's). Nothing changed.
+     */
     object ActiveUnreadable : LostPinOutcome()
     object NotNeeded : LostPinOutcome()
 }
@@ -132,8 +135,18 @@ class LostPinRecovery(
     /** The process mark lets PIN setup go on without the phrase (design §3; Q5). */
     fun markHonoured(): Boolean = LostPinMark.honoured(::identityOf)
 
-    /** The phrase screen is owed: the lost-PIN state, with no honoured mark. */
-    fun phraseOwed(): Boolean = inLostPinState() && !markHonoured()
+    /**
+     * The phrase screen is owed: the lost-PIN state, with no honoured mark. The routing question, so
+     * it fails closed: a read that throws answers "owed" (the screen then refuses on its own check),
+     * never "a wallet route may stay". A PIN store that cannot be read is not this state: the caller
+     * routes that one to the store-unavailable screen before asking.
+     */
+    fun phraseOwed(): Boolean = try {
+        pinManager.storeAvailable && registry.anyRecordExists() && !pinManager.hasPin() &&
+            !pinManager.isWipePending() && !markHonoured()
+    } catch (t: Throwable) {
+        true
+    }
 
     /**
      * Steps 3 and 4a: which wallet, if any, [mnemonic] + [passphrase] is. The caller owns both arrays.
@@ -235,8 +248,9 @@ class LostPinRecovery(
                 LostPinCheck.Mismatch -> return LostPinOutcome.Mismatch
                 LostPinCheck.Unknown -> return LostPinOutcome.Unchecked
                 LostPinCheck.NotNeeded -> return LostPinOutcome.NotNeeded
+                // "Clear storage" erases every wallet on the phone: advised only when there is one.
                 is LostPinCheck.RecordUnreadable ->
-                    return if (c.entry.id == activeId || onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.Unchecked
+                    return if (onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.Unchecked
             }
         }
         if (!activeHasWallet) {
@@ -248,17 +262,19 @@ class LostPinRecovery(
             is Authed.Ok -> o.value
         }
         if (opened) return if (accept(match)) LostPinOutcome.Opened(pinOnly = false) else LostPinOutcome.NotNeeded
-        // The active wallet did not open. Never advise erasing storage on the proof of ANOTHER wallet's
-        // phrase: that would erase every wallet on the phone.
+        // The active wallet did not open. "Clear this app's storage" erases EVERY wallet on the phone,
+        // so it is advised only when the phone holds one wallet, never on the proof of one phrase
+        // beside others, even the active wallet's own.
         return when {
-            match.entry.id == activeId || onlyOneWallet() -> LostPinOutcome.Unreadable
-            match.scope.testnet == activeTestnet -> LostPinOutcome.SwitchTo(match.entry.id)
+            onlyOneWallet() -> LostPinOutcome.Unreadable
+            match.entry.id != activeId && match.scope.testnet == activeTestnet -> LostPinOutcome.SwitchTo(match.entry.id)
             else -> LostPinOutcome.ActiveUnreadable
         }
     }
 
+    /** One wallet on the phone, either network. A registry that cannot be read is not "one". */
     private fun onlyOneWallet(): Boolean =
-        runCatching { (registry.list(false) + registry.list(true)).distinctBy { it.id }.size <= 1 }.getOrDefault(true)
+        runCatching { (registry.list(false) + registry.list(true)).distinctBy { it.id }.size <= 1 }.getOrDefault(false)
 
     private sealed class Authed<out T> {
         class Ok<T>(val value: T) : Authed<T>()

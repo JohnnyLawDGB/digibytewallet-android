@@ -954,6 +954,6 @@
     <string name="lost_pin_unchecked">Die Phrase konnte nicht geprüft werden. Es wurde nichts geändert. Versuche es erneut.</string>
     <string name="lost_pin_unreadable">Die Wallet auf diesem Telefon konnte nicht gelesen werden. Dein Guthaben ist mit deiner Wiederherstellungsphrase sicher: Lösche den Speicher dieser App in den Telefoneinstellungen und stelle die Wallet dann mit der Phrase wieder her.</string>
     <string name="lost_pin_active_unreadable">Diese Wörter sind richtig, aber die Wallet, die diese App in diesem Netzwerk öffnet, konnte nicht gelesen werden. Es wurde nichts geändert.</string>
-    <string name="lost_pin_no_phrase">Ohne die Wiederherstellungsphrase lässt sich diese Wallet in dieser App nicht öffnen. Das Löschen des App-Speichers oder das Deinstallieren entfernt die Wallet von diesem Telefon, und nur die Wiederherstellungsphrase kann ihr Guthaben zurückholen.</string>
+    <string name="lost_pin_no_phrase">Ohne eine Wiederherstellungsphrase lässt sich diese Wallet in dieser App nicht öffnen. Das Löschen des App-Speichers oder das Deinstallieren entfernt jede Wallet dieser App von diesem Telefon, und nur die eigene Wiederherstellungsphrase jeder Wallet kann ihr Guthaben zurückholen.</string>
     <string name="lost_pin_prompt_subtitle">Bestätige deine Displaysperre, um den Wallet-Schlüssel zu öffnen</string>
 </resources>

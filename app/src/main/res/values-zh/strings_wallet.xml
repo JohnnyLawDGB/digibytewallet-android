@@ -935,6 +935,6 @@
     <string name="lost_pin_unchecked">无法检查该短语。没有任何更改。请重试。</string>
     <string name="lost_pin_unreadable">无法读取这部手机上的钱包。您的资金凭恢复短语是安全的：请在手机设置中清除此应用的存储，然后用该短语恢复钱包。</string>
     <string name="lost_pin_active_unreadable">这些单词是正确的，但此应用在该网络上打开的钱包无法读取。没有任何更改。</string>
-    <string name="lost_pin_no_phrase">没有恢复短语，就无法在此应用中打开这个钱包。清除应用存储或卸载应用会将钱包从这部手机上删除，只有恢复短语才能找回其中的资金。</string>
+    <string name="lost_pin_no_phrase">没有恢复短语，就无法在此应用中打开这个钱包。清除应用存储或卸载应用会将此应用中的每一个钱包从这部手机上删除，只有每个钱包各自的恢复短语才能找回其中的资金。</string>
     <string name="lost_pin_prompt_subtitle">确认您的屏幕锁以打开钱包密钥</string>
 </resources>

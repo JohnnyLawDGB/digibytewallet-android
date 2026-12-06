@@ -957,6 +957,6 @@
     <string name="lost_pin_unchecked">Não foi possível verificar a frase. Nada foi alterado. Tente de novo.</string>
     <string name="lost_pin_unreadable">Não foi possível ler a carteira deste celular. Seus fundos estão seguros com sua frase de recuperação: limpe o armazenamento deste app nas configurações do celular e depois restaure a carteira com a frase.</string>
     <string name="lost_pin_active_unreadable">Estas palavras estão certas, mas a carteira que este app abre nesta rede não pôde ser lida. Nada foi alterado.</string>
-    <string name="lost_pin_no_phrase">Sem a frase de recuperação, esta carteira não pode ser aberta neste app. Limpar o armazenamento do app ou desinstalá-lo apaga a carteira deste celular, e só a frase de recuperação pode trazer os fundos de volta.</string>
+    <string name="lost_pin_no_phrase">Sem uma frase de recuperação, esta carteira não pode ser aberta neste app. Limpar o armazenamento do app ou desinstalá-lo apaga todas as carteiras deste app neste celular, e só a frase de recuperação de cada carteira pode trazer os fundos dela de volta.</string>
     <string name="lost_pin_prompt_subtitle">Confirme o bloqueio de tela para abrir a chave da carteira</string>
 </resources>
