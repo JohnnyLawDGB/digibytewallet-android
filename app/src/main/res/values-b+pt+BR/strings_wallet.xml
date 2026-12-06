@@ -626,6 +626,8 @@
     <string name="send_fail_address">Esse endereço de destinatário não é válido. Confira e tente de novo.</string>
     <string name="send_fail_amount">Informe um valor maior que zero.</string>
     <string name="send_fail_unknown">Não foi possível enviar a transação.</string>
+    <string name="send_fail_unsure_title">Envio não confirmado</string>
+    <string name="send_fail_unsure">Este envio foi interrompido, mas a carteira não conseguiu confirmar que a cópia salva foi removida. Ele ainda pode sair. Verifique sua atividade antes de enviar de novo.</string>
     <string name="send_fail_try_again">Tentar de novo</string>
     <string name="rf_splitting_for_assets">Preparando para mover %1$d DigiAssets: seus DGB estão sendo divididos para que cada um pague sua própria taxa de transferência. Aguarda uma confirmação, normalmente menos de um minuto.</string>
     <string name="rf_fanout_short">Seus DigiAssets ficaram na carteira antiga: movê-los exige %1$s nela para as taxas. Seus DGB foram movidos. Para mover os ativos, envie %1$s para a carteira antiga em uma única transação e execute Recuperar fundos novamente.</string>

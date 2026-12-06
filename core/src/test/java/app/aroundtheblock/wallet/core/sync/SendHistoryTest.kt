@@ -210,6 +210,40 @@ class SendHistoryTest {
         assertTrue(SendHistory.overCheckpointLimit(f.ctx, f.scope))
     }
 
+    /**
+     * Review 2 of PR 4 (medium): a wallet that synced and later grew past the limit keeps `has_synced`. The
+     * sync loop's "ask again" at the tip (place 2) used to arm it and write the key while its in-flight record
+     * still waited to be placed. Place 2 refuses every wallet above the limit; place 3 is its only place.
+     */
+    @Test fun `D7 - place 2 never arms a wallet above the limit, whatever has_synced says`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().remove(SendHistory.KEY).commit()
+        assertTrue("precondition: has_synced committed before it went over", f.sync.getBoolean("has_synced", false))
+        app.aroundtheblock.wallet.core.send.InFlightSend.write(
+            f.ctx, app.aroundtheblock.wallet.core.send.InFlightSend.Record("cd".repeat(32), byteArrayOf(1), 1L), f.scope,
+        )
+        var sets = 0
+        assertFalse(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope) { sets++; true })
+        assertEquals(0, sets)
+        assertFalse("no key for a wallet above the limit", f.sync.contains(SendHistory.KEY))
+        // The writer's refusal alone says so too.
+        app.aroundtheblock.wallet.core.send.InFlightSend.delete(f.ctx, f.scope)
+        f.ctx.getSharedPreferences("dgb_diag", android.content.Context.MODE_PRIVATE).edit()
+            .putBoolean(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED, true).commit()
+        assertFalse(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope) { sets++; true })
+        assertEquals(0, sets)
+    }
+
+    @Test fun `place 2 waits while a rolled-back send is still held, as at load`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        app.aroundtheblock.wallet.core.RolledBackSends(f.sync).add("ef".repeat(32))
+        var sets = 0
+        assertFalse(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope, holds = { true }) { sets++; true })
+        assertFalse(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope, holds = { throw UnsatisfiedLinkError("x") }) { sets++; true })
+        assertEquals(0, sets)
+        assertTrue(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope, holds = { false }) { sets++; true })
+    }
+
     @Test fun `the sync service arms an over-limit wallet at the tip`() {
         val src = java.io.File("../app/src/main/java/app/aroundtheblock/wallet/service/SyncService.kt").readText()
         assertTrue(src.contains("lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT"))

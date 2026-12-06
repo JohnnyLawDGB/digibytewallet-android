@@ -606,6 +606,8 @@
     <string name="send_fail_address">Cette adresse de destinataire n\'est pas valide. Vérifiez-la et réessayez.</string>
     <string name="send_fail_amount">Saisissez un montant supérieur à zéro.</string>
     <string name="send_fail_unknown">La transaction n\'a pas pu être envoyée.</string>
+    <string name="send_fail_unsure_title">Envoi non confirmé</string>
+    <string name="send_fail_unsure">Cet envoi a été arrêté, mais le portefeuille n\'a pas pu confirmer que sa copie enregistrée a été supprimée. Il pourrait encore partir. Vérifiez votre activité avant d\'envoyer à nouveau.</string>
     <string name="send_fail_try_again">Réessayer</string>
     <string name="rf_splitting_for_assets">Préparation du déplacement de %1$d DigiAssets : vos DGB sont répartis pour que chacun puisse payer ses propres frais de transfert. Attente d\'une confirmation, généralement moins d\'une minute.</string>
     <string name="rf_fanout_short">Vos DigiAssets sont restés dans l\'ancien portefeuille : les déplacer demande %1$s sur celui-ci pour les frais. Vos DGB ont été déplacés. Pour déplacer les actifs, envoyez %1$s à l\'ancien portefeuille en une seule transaction et relancez Récupérer des fonds.</string>

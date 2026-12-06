@@ -64,6 +64,42 @@ class SendOrderTest {
             if (inFlightClears) inFlight = null
             return inFlightClears
         }
+
+        /** D7: whether the stored record may be replaced (it holds no other send still in flight). */
+        var mayReplace = true
+        override fun inFlightMayReplace(txid: String): Boolean = mayReplace
+
+        /** Step 3: the intents the sweep would see, and when each was noted. */
+        var intentLands = true
+        val intents = mutableSetOf<String>()
+        val intentLog = mutableListOf<String>()
+        override fun noteIntent(txid: String): Boolean {
+            intentLog += "intent $txid lock=$depth held=${txid in native.held} saves=${events.count { it.startsWith("save") }}"
+            if (intentLands) intents += txid
+            return intentLands
+        }
+        override fun dropIntent(txid: String): Boolean {
+            intentLog += "drop $txid lock=$depth"
+            intents -= txid
+            return true
+        }
+    }
+
+    /** Preferences whose every commit fails and writes nothing: a mark that does not land. */
+    private class FailingCommitPrefs(private val inner: FakeSharedPreferences = FakeSharedPreferences()) :
+        android.content.SharedPreferences by inner {
+        override fun edit(): android.content.SharedPreferences.Editor = object : android.content.SharedPreferences.Editor {
+            override fun putString(key: String?, value: String?) = this
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+            override fun putInt(key: String?, value: Int) = this
+            override fun putLong(key: String?, value: Long) = this
+            override fun putFloat(key: String?, value: Float) = this
+            override fun putBoolean(key: String?, value: Boolean) = this
+            override fun remove(key: String?) = this
+            override fun clear() = this
+            override fun commit() = false
+            override fun apply() {}
+        }
     }
 
     private val saver = FakeSaver()
@@ -164,6 +200,93 @@ class SendOrderTest {
         assertEquals("tx0's disk state is not proven by tx1's take-back", setOf("tx0"), marks.all())
     }
 
+    // ── review 2 of PR 4 ──────────────────────────────────────────────
+
+    /**
+     * High: one in-flight record, and a send the gate admits although the wallet's own send is still confirming (a
+     * sweep or recovery move spends no coin of the wallet). Overwriting the record would leave that earlier send on
+     * the network with no saved copy. Refused: removed, nothing written, recorded or published.
+     */
+    @Test fun `above the limit a record that holds another send still in flight is never overwritten`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlight = "tx0"
+        saver.mayReplace = false
+        assertEquals(SendOrder.Outcome.GateRefused, send())
+        assertEquals("tx0", saver.inFlight)
+        assertFalse(events.any { it.startsWith("in-flight") || it.startsWith("record") || it.startsWith("publish") })
+        assertFalse(native.held.contains("tx1"))
+        assertTrue("its intent goes with it", saver.intents.isEmpty())
+        assertTrue("the disk never held it: no mark", marks.all().isEmpty())
+    }
+
+    @Test fun `above the limit a refused send that cannot be removed is a take-back, marked`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlight = "tx0"
+        saver.mayReplace = false
+        val stuck = object : SendOrder.Native by native {
+            override fun removeTransaction(txid: String): Boolean = false
+        }
+        val o = SendOrder.send("tx1".toByteArray(), stuck, saver, marks, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), o)
+        assertEquals(setOf("tx1"), marks.all())
+        assertEquals("tx0", saver.inFlight)
+        assertFalse(events.any { it == "record" || it == "publish" })
+    }
+
+    /** Low: right after a HELD answer an EMPTY save means the set was read from another wallet object; nothing was written. */
+    @Test fun `an EMPTY first save is not a save - the send is taken back and nothing is published`() {
+        saver.answers = mutableListOf(Result.EMPTY, Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertFalse(events.any { it.startsWith("record") || it.startsWith("publish") })
+    }
+
+    /** Medium: the intent is durable before the save, so a death between the save and the publish leaves a send the sweep publishes. */
+    @Test fun `the intent is noted under the lock after the register and before the save, and kept once sent`() {
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(listOf("intent tx1 lock=1 held=true saves=0"), saver.intentLog)
+        assertEquals(setOf("tx1"), saver.intents)
+    }
+
+    @Test fun `an intent that does not land takes the send back before any save of it`() {
+        saver.intentLands = false
+        saver.answers = mutableListOf(Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertEquals(listOf("register lock=1", "remove marked=true lock=1", "save WRITTEN lock=1"), events)
+        assertFalse(native.held.contains("tx1"))
+    }
+
+    @Test fun `a taken-back send's intent is dropped, so no sweep publishes it`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.FAILED)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertTrue(saver.intents.isEmpty())
+        assertEquals(setOf("tx1"), marks.all())
+    }
+
+    /** Low: a mark that did not land, with no save proving the disk free of the send: never "nothing was sent". */
+    @Test fun `a mark that does not land and no proof - unsure, the intent stays, the screen is not told nothing was sent`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.FAILED)
+        val failing = RolledBackSends(FailingCommitPrefs())
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, failing, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false, marked = false), o)
+        assertTrue((o as SendOrder.Outcome.TakenBack).unsure)
+        assertEquals(setOf("tx1"), saver.intents)
+        assertEquals(
+            app.aroundtheblock.wallet.core.TxResult.Error(SendFailure.UNSURE_REASON),
+            o.asTx(),
+        )
+        assertEquals(SendFailure.Kind.UNSURE, SendFailure.of(SendFailure.UNSURE_REASON).kind)
+        assertFalse(SendFailure.of(SendFailure.UNSURE_REASON).nothingSent)
+        assertFalse(SendFailure.of(SendFailure.UNSURE_REASON).retryable)
+        assertFalse(events.any { it == "record" || it == "publish" })
+    }
+
+    @Test fun `a mark that does not land but a save that proves the disk free - durable, not unsure`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, RolledBackSends(FailingCommitPrefs()), record = {}, publish = { "x" })
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true, marked = true), o)
+        assertTrue(saver.intents.isEmpty())
+    }
+
     @Test fun `a send that is not the wallet's own (a sweep to another wallet) is published with nothing to save`() {
         native.register = SendOrder.NOT_OWN
         assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
@@ -201,11 +324,30 @@ class SendOrderTest {
     @Test fun `no send path publishes around the order`() {
         val roots = listOf(File("src/main/java/app/aroundtheblock/wallet"), File("../app/src/main/java/app/aroundtheblock/wallet"))
         roots.forEach { assertTrue("the scan is blind: ${it.absolutePath}", it.isDirectory) }
-        val offenders = roots.asSequence().flatMap { it.walkTopDown() }.filter { it.isFile && it.extension == "kt" }
-            .filter { it.name != "SendOrder.kt" && it.name != "Broadcaster.kt" }
-            .filter { f -> f.readLines().any { l -> !l.trimStart().startsWith("*") && !l.trimStart().startsWith("//") && "Broadcaster.broadcast(" in l } }
-            .map { it.name }.toList()
-        assertEquals("these publish around the send order (design 5.6): $offenders", emptyList<String>(), offenders)
+        val found = roots.asSequence().flatMap { it.walkTopDown() }.filter { it.isFile && it.extension == "kt" }
+            .filter { it.name != "SendOrder.kt" && it.name != "Broadcaster.kt" && it.name != "NativeBridge.kt" }
+            .associate { f -> f.name to f.readLines().count(::publishesSignedBytes) }
+            .filterValues { it > 0 }
+        // The one exception: the stranded-send sweep republishes a send the wallet already holds, from the
+        // wallet's own copy (NativeBridge.getSerializedTransactionForHash), once per sweep.
+        assertEquals("these publish around the send order (design 5.6): $found", mapOf("SyncService.kt" to 1), found)
+    }
+
+    /** Every way a Kotlin line can hand signed bytes to the network. */
+    private fun publishesSignedBytes(line: String): Boolean {
+        val l = line.trimStart()
+        if (l.startsWith("*") || l.startsWith("//") || l.startsWith("/*")) return false
+        return listOf("Broadcaster.broadcast", "Broadcaster::broadcast", "publishTransaction(", "publishTransactionStem(",
+            "::publishTransaction").any { it in l }
+    }
+
+    @Test fun `the publish scan sees each spelling of a publish`() {
+        for (line in listOf("NativeBridge.publishTransaction(raw)", "val t = NativeBridge.publishTransactionStem(tx, out)",
+            "broadcast = Broadcaster::broadcast", "Broadcaster.broadcast(signed)", "send(NativeBridge::publishTransaction)")) {
+            assertTrue(line, publishesSignedBytes(line))
+        }
+        assertFalse(publishesSignedBytes(" * NativeBridge.publishTransaction(raw)"))
+        assertFalse(publishesSignedBytes("// Broadcaster.broadcast(x)"))
     }
 
     @Test fun `what a send screen is told for each outcome`() {

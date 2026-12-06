@@ -620,6 +620,8 @@
     <string name="send_fail_address">该收款地址无效。请检查后重试。</string>
     <string name="send_fail_amount">请输入大于零的金额。</string>
     <string name="send_fail_unknown">交易无法发送。</string>
+    <string name="send_fail_unsure_title">发送未确认</string>
+    <string name="send_fail_unsure">此发送已停止，但钱包无法确认其已保存的副本已被删除。它仍可能被发出。再次发送前请先查看您的活动记录。</string>
     <string name="send_fail_try_again">重试</string>
     <string name="rf_splitting_for_assets">正在准备转移 %1$d 项 DigiAssets，正在拆分您的 DGB，使每一项都能支付自己的转账手续费。需等待一次确认，通常不到一分钟。</string>
     <string name="rf_fanout_short">您的 DigiAssets 仍留在旧钱包中：转移它们需要旧钱包中有 %1$s 用于手续费。您的 DGB 已转移。要转移这些资产，请通过一笔交易向旧钱包发送 %1$s，然后再次运行找回资金。</string>

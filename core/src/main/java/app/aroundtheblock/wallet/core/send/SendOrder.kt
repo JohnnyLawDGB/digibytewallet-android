@@ -9,9 +9,13 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
  * the wallet's saved set before it goes on the network:
  *
  *  3. take the save lock, then **register** the send ([NativeBridge.registerSend], the core's verdict, G2).
- *     Refused by the gate: release the lock, stop. Nothing is held and nothing is published;
- *  4. **save** the checkpoint, still holding the lock. Landed: release it and go on. Not landed: the send is
- *     **taken back** (below), and nothing is published;
+ *     Refused by the gate: release the lock, stop. Nothing is held and nothing is published. Held: its
+ *     **intent** is written ([Saver.noteIntent], `commit()`), so a death after the save and before the publish
+ *     leaves a send the stranded-send sweep publishes from the wallet's own copy (the death table, row 4).
+ *     An intent that does not land takes the send back;
+ *  4. **save** the checkpoint, still holding the lock. WRITTEN only: release it and go on. Anything else (EMPTY
+ *     too: right after a HELD answer the set cannot be empty, so it was read from another wallet object and
+ *     nothing was written) the send is **taken back** (below), and nothing is published;
  *  5. **record** it (the caller's [record], for the activity list and the stranded-send sweep);
  *  6. **publish** it. The publish entry finds it held, so its own registration is a no-op.
  *
@@ -22,14 +26,21 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
  * send is removed from the wallet (through the peer manager, as every removal), and the wallet is saved
  * again. That checkpoint, written, proves the disk does not hold the send, and the mark goes. If it is not
  * written the mark stays: no start publishes a marked send (it is removed before any peer manager exists), and the
- * next checkpoint written deletes it. Either way the user is told nothing was sent, which is true.
+ * next checkpoint written deletes it. Either way the user is told nothing was sent, which is true. Its intent is
+ * dropped. One exception: when the mark did not land either (asked twice) and no later save proved the disk free
+ * of the send, the disk may hold it with nothing to remove it at a start. That outcome is [Outcome.TakenBack]
+ * with `marked` false: the screen must not say nothing was sent, and the intent stays, so a start that finds the
+ * send held publishes it rather than waiting on it for good.
  *
  * **A wallet above the checkpoint limit (D7, option A).** Its checkpoint save is refused (`REFUSED_OVER_LIMIT`:
  * nothing is written). Its "saved" is then the in-flight record ([InFlightSend]): this send's signed bytes in a
  * small file of their own, written durably under the same lock. Written: the order goes on (record, publish).
  * Not written: the send is taken back as above, and the "save again" is the deletion of that file; it lands when
  * the file is gone, and since the refused checkpoint wrote nothing, the disk then certainly does not hold the
- * send and the mark goes. At the next start the record is appended last to the checkpoint the wallet is built
+ * send and the mark goes. The record holds one send: while it holds another send of this wallet that still needs
+ * it ([InFlightSend.mayReplace]), the new send is refused and taken back (it is not written anywhere: the refused
+ * checkpoint wrote nothing), even when the gate admitted it, as it admits a send that spends no coin of the
+ * wallet. At the next start the record is appended last to the checkpoint the wallet is built
  * from ([InFlightSend.appendLast]). Its "history complete" is set in memory only, at the tip, and not while
  * the record is not placed ([app.aroundtheblock.wallet.core.sync.SendHistory]).
  */
@@ -70,7 +81,19 @@ object SendOrder {
         /** D7: deletes the in-flight record. True when, read back, no file is left. */
         fun clearInFlight(): Boolean
 
+        /** D7: whether the in-flight record may now hold [txid] ([InFlightSend.mayReplace]). */
+        fun inFlightMayReplace(txid: String): Boolean
+
+        /** Step 3: the send's intent, durably ([app.aroundtheblock.wallet.core.OutgoingTxStore.noteIntent]). */
+        fun noteIntent(txid: String): Boolean
+
+        /** A send taken back: its intent goes. */
+        fun dropIntent(txid: String): Boolean
+
         class Of(private val persister: WalletTxPersister) : Saver {
+            override fun inFlightMayReplace(txid: String): Boolean = persister.inFlightMayReplace(txid)
+            override fun noteIntent(txid: String): Boolean = persister.noteSendIntent(txid)
+            override fun dropIntent(txid: String): Boolean = persister.dropSendIntent(txid)
             override fun <T> withSaveLock(block: () -> T): T = persister.withSaveLock(block)
             override fun save(): WalletTxPersister.Result = persister.persistCheckpoint()
             override fun saveInFlight(txid: String, signedTx: ByteArray): Boolean = persister.saveInFlight(txid, signedTx)
@@ -90,8 +113,12 @@ object SendOrder {
         data object NotSent : Outcome
 
         /** Its save did not land, so it was taken back: nothing was published. [durable]: a later save landed
-         *  without it, so the disk certainly does not hold it; otherwise a "rolled back" mark stands. */
-        data class TakenBack(val txid: String, val durable: Boolean) : Outcome
+         *  without it, so the disk certainly does not hold it; otherwise a "rolled back" mark stands, when
+         *  [marked]. Neither: the disk may hold it with no mark ([unsure]); the user must not be told nothing
+         *  was sent. */
+        data class TakenBack(val txid: String, val durable: Boolean, val marked: Boolean = true) : Outcome {
+            val unsure: Boolean get() = !durable && !marked
+        }
     }
 
     fun send(
@@ -105,12 +132,21 @@ object SendOrder {
         val txid = runCatching { native.txidOf(signedTx) }.getOrNull() ?: return Outcome.NotSent
         val stopped: Outcome? = saver.withSaveLock {
             when (runCatching { native.registerSend(signedTx) }.getOrDefault(-1)) {
-                HELD -> when (val saved = runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)) {
-                    // D7: the checkpoint writes nothing above the limit; the send's own record is its save.
-                    WalletTxPersister.Result.REFUSED_OVER_LIMIT ->
-                        if (runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false)) null
-                        else takeBackInFlight(txid, native, saver, marks)
-                    else -> if (saved.landed) null else takeBack(txid, native, saver, marks)
+                HELD -> if (!runCatching { saver.noteIntent(txid) }.getOrDefault(false)) {
+                    takeBack(txid, native, saver, marks)
+                } else when (runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)) {
+                    // WRITTEN only: EMPTY right after a HELD answer means the set was read from another wallet
+                    // object (freed or swapped) and nothing was written.
+                    WalletTxPersister.Result.WRITTEN -> null
+                    // D7: the checkpoint writes nothing above the limit; the send's own record is its save, when
+                    // that record does not hold another send of this wallet still in flight.
+                    WalletTxPersister.Result.REFUSED_OVER_LIMIT -> when {
+                        !runCatching { saver.inFlightMayReplace(txid) }.getOrDefault(false) ->
+                            refuseOverLimit(txid, native, saver, marks)
+                        runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false) -> null
+                        else -> takeBackInFlight(txid, native, saver, marks)
+                    }
+                    else -> takeBack(txid, native, saver, marks)
                 }
                 NOT_OWN -> null   // nothing of it is in the wallet's set: published as before
                 GATE_REFUSED -> Outcome.GateRefused
@@ -153,24 +189,50 @@ object SendOrder {
      * gone (and the wallet no longer holds the send) the disk certainly does not hold it, and its mark goes.
      */
     private fun takeBackInFlight(txid: String, native: Native, saver: Saver, marks: RolledBackSends): Outcome {
-        runCatching { marks.add(txid) }
+        val marked = mark(txid, marks)
         runCatching { native.removeTransaction(txid) }
         val gone = runCatching { saver.clearInFlight() }.getOrDefault(false) &&
             !runCatching { native.holds(txid) }.getOrDefault(true)
         if (gone) runCatching { marks.settle { it != txid || native.holds(it) } }
-        return Outcome.TakenBack(txid, durable = gone)
+        return finishTakeBack(txid, gone, marked, marks, saver)
     }
 
     /** Called with the save lock held. */
     private fun takeBack(txid: String, native: Native, saver: Saver, marks: RolledBackSends): Outcome {
         // The mark first: a death after it is read at the next start, which removes the send before any
         // peer manager can publish it. A mark that did not commit still takes the send back.
-        runCatching { marks.add(txid) }
+        val marked = mark(txid, marks)
         runCatching { native.removeTransaction(txid) }
         val again = runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)
         // WRITTEN only: EMPTY (the wallet now holds nothing) writes nothing, so it proves nothing about the file.
         val gone = again == WalletTxPersister.Result.WRITTEN && !runCatching { native.holds(txid) }.getOrDefault(true)
         if (gone) runCatching { marks.settle { native.holds(it) } }
-        return Outcome.TakenBack(txid, durable = gone)
+        return finishTakeBack(txid, gone, marked, marks, saver)
+    }
+
+    /**
+     * D7, called with the save lock held: the in-flight record holds another send of this wallet that still needs
+     * it. The refused checkpoint wrote nothing and the record was not touched, so the disk does not hold this send:
+     * removing it from the wallet is the whole take-back, and the gate's wording is the true answer (another send
+     * is still confirming). A removal that does not take is a take-back as any other.
+     */
+    private fun refuseOverLimit(txid: String, native: Native, saver: Saver, marks: RolledBackSends): Outcome {
+        runCatching { native.removeTransaction(txid) }
+        if (!runCatching { native.holds(txid) }.getOrDefault(true)) {
+            runCatching { saver.dropIntent(txid) }
+            return Outcome.GateRefused
+        }
+        return finishTakeBack(txid, gone = false, marked = mark(txid, marks), marks, saver)
+    }
+
+    /** [RolledBackSends.add]'s answer: false when its commit did not land. */
+    private fun mark(txid: String, marks: RolledBackSends): Boolean = runCatching { marks.add(txid) }.getOrDefault(false)
+
+    private fun finishTakeBack(txid: String, gone: Boolean, marked: Boolean, marks: RolledBackSends, saver: Saver): Outcome {
+        // A mark that did not land is asked once more, unless the disk is already proven free of the send.
+        val markedNow = gone || marked || mark(txid, marks)
+        // Unsure (no proof, no mark): the intent stays, so a start that finds the send held publishes it.
+        if (gone || markedNow) runCatching { saver.dropIntent(txid) }
+        return Outcome.TakenBack(txid, durable = gone, marked = markedNow)
     }
 }

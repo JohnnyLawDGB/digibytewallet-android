@@ -1,10 +1,10 @@
 package app.aroundtheblock.wallet.core.asset
 
 import app.aroundtheblock.wallet.core.LogTag
-
 import app.aroundtheblock.wallet.core.SendRefusal
 import app.aroundtheblock.wallet.core.SpendPreflight
 import app.aroundtheblock.wallet.core.TxResult
+import app.aroundtheblock.wallet.core.asTxResult
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
@@ -3364,7 +3364,7 @@ class AssetManager(
             is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent -> o.txid
             app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused ->
                 return TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE)
-            is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack -> return TxResult.Error(SpendPreflight.NOT_SENT)
+            is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack -> return o.asTxResult()
             app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent ->
                 return TxResult.Error("Broadcast failed — check peer connection")
         }

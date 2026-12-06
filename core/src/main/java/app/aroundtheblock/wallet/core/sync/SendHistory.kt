@@ -129,8 +129,8 @@ object SendHistory {
     }
 
     /**
-     * Place 3 (D7, design 5.2): a wallet above the transaction-checkpoint limit never commits `has_synced`, so
-     * place 2 never comes. Set in memory when [SyncTip.atTip] holds and the checkpoint writer has just
+     * Place 3 (D7, design 5.2): a wallet above the transaction-checkpoint limit never commits `has_synced` again,
+     * and place 2 refuses it whatever an older `has_synced` says ([armAtTip]). Set in memory when [SyncTip.atTip] holds and the checkpoint writer has just
      * refused the wallet's set as over the limit, with no account scan owed, and no in-flight record still
      * waiting to be placed ([inFlightPending], design 5.6 rule 4: the wallet would not yet hold the send the
      * record names). The key is never written: after each launch this wallet waits for its launch scan.
@@ -155,18 +155,37 @@ object SendHistory {
         return setSafely(setNative)
     }
 
-    /** Places 2 and 3, wired. Returns whether the flag is on after the call. */
+    /**
+     * Place 2, wired (and the sync loop's "ask again" while the flag is off). Returns whether the flag was set.
+     *
+     * Not for a wallet above the checkpoint limit ([overCheckpointLimit]): such a wallet may still carry a
+     * `has_synced` committed before it went over (nothing removes it when the writer starts refusing), so this
+     * place would arm it, and write the key, while an in-flight record still waits to be placed (D7). Its only
+     * place is 3 ([armOverLimitAtTip]). Nor while a send the user was told was not sent is still held
+     * ([rolledBackHeld], design 5.6), as at load.
+     */
     fun armAtTip(
         context: Context,
         prefs: SharedPreferences,
         atTip: Boolean,
         scope: WalletScope = ActiveWallet.scope(context),
+        overCheckpointLimit: Boolean = overCheckpointLimit(context, scope),
+        holds: (String) -> Boolean = { NativeBridge.heldTransactionHeight(it) >= 0L },
         setNative: () -> Boolean = { NativeBridge.setSendHistoryComplete() },
     ): Boolean {
+        if (overCheckpointLimit) return false
+        if (rolledBackHeld(prefs, holds)) return false
         if (!mayMarkCompleteAtTip(atTip, prefs.getBoolean("has_synced", false), accountScanClear(context, scope))) return false
         val on = setSafely(setNative)
         if (on) prefs.edit().putBoolean(KEY, true).commit()   // place 1 restores it at the next load
         return on
+    }
+
+    /** A "rolled back" send (design 5.6) the wallet still holds. Anything that cannot be read counts as held. */
+    fun rolledBackHeld(prefs: SharedPreferences, holds: (String) -> Boolean): Boolean = try {
+        app.aroundtheblock.wallet.core.RolledBackSends(prefs).all().any { runCatching { holds(it) }.getOrDefault(true) }
+    } catch (e: Throwable) {
+        true
     }
 
     /** The native clear [clearInMemory] calls; a JVM test replaces it (the library is absent there). */

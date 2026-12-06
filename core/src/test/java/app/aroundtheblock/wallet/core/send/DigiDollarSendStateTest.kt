@@ -74,6 +74,8 @@ class DigiDollarSendStateTest {
             SendOrder.Outcome.GateRefused to DigiDollarSendState.Refused,
             SendOrder.Outcome.NotSent to DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT),
             SendOrder.Outcome.TakenBack("dd1", durable = false) to DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT),
+            // Design 5.6: no mark and no proof: the disk may hold it, so the screen is not told nothing was sent.
+            SendOrder.Outcome.TakenBack("dd1", durable = false, marked = false) to DigiDollarSendState.NotSent(SendFailure.UNSURE_REASON),
         )
         for ((outcome, expected) in cases) {
             log.clear()

@@ -558,6 +558,11 @@ class SendViewModel @Inject constructor(
                     // TX-QUEUE: the send gate held it back; the screen shows the gate's wording, as for a DGB send.
                     DigiDollarSendState.Refused ->
                         _sendState.value = SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
+                    // Design 5.6: the disk may hold it with no mark; never "nothing was sent".
+                    is DigiDollarSendState.NotSent ->
+                        if (outcome.message == app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON) {
+                            _sendState.value = SendState.Error(outcome.message)
+                        } else onNotSent()
                     else -> onNotSent()
                 }
             }

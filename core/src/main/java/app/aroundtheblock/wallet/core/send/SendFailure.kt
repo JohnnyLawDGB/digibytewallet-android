@@ -36,7 +36,10 @@ data class SendFailure(
      *  anyone will have, and it is what a bug report needs to contain. */
     val rawReason: String,
 ) {
-    enum class Kind { INSUFFICIENT, BROADCAST, SIGNING, ADDRESS, AMOUNT, SEND_GATE, UNKNOWN }
+    enum class Kind { INSUFFICIENT, BROADCAST, SIGNING, ADDRESS, AMOUNT, SEND_GATE, UNSURE, UNKNOWN }
+
+    /** Whether the screen may say nothing left the wallet: not for [Kind.UNSURE]. */
+    val nothingSent: Boolean get() = kind != Kind.UNSURE
 
     companion object {
         /**
@@ -50,10 +53,21 @@ data class SendFailure(
          *  the gate's own wording for [Kind.SEND_GATE], never this text. */
         const val SEND_GATE_REASON = "The send gate held this send back: nothing was sent."
 
+        /**
+         * TX-QUEUE (design 5.6): a send whose save did not land was taken back, but neither its "rolled back"
+         * mark nor a later save landed, so the disk may still hold it. Not "nothing was sent": the screen says
+         * it may still go out ([Kind.UNSURE]).
+         */
+        const val UNSURE_REASON = "The send was taken back, but whether the wallet's saved copy still holds it is unknown."
+
         fun of(reason: String?): SendFailure {
             val raw = reason?.trim().orEmpty()
             val r = raw.lowercase()
             return when {
+                raw == UNSURE_REASON -> SendFailure(
+                    // Trying again could send twice: the first may still go out.
+                    Kind.UNSURE, retryable = false, guidanceKey = "send_fail_unsure", rawReason = raw,
+                )
                 raw == SEND_GATE_REASON -> SendFailure(
                     // Waiting for the last send's confirmations, or for the history: the same send works later.
                     Kind.SEND_GATE, retryable = true, guidanceKey = "send_gate", rawReason = raw,

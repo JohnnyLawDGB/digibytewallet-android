@@ -623,6 +623,8 @@
     <string name="send_fail_address">Hindi wasto ang address ng tatanggap. Suriin at subukan ulit.</string>
     <string name="send_fail_amount">Maglagay ng halagang mas malaki sa zero.</string>
     <string name="send_fail_unknown">Hindi naipadala ang transaksyon.</string>
+    <string name="send_fail_unsure_title">Hindi kumpirmado ang pagpapadala</string>
+    <string name="send_fail_unsure">Itinigil ang pagpapadalang ito, pero hindi makumpirma ng wallet na naalis na ang naka-save nitong kopya. Maaari pa rin itong maipadala. Tingnan ang iyong aktibidad bago magpadala ulit.</string>
     <string name="send_fail_try_again">Subukan ulit</string>
     <string name="rf_splitting_for_assets">Inihahanda ang paglipat ng %1$d DigiAssets: hinahati ang iyong DGB para makabayad ang bawat isa ng sarili nitong transfer fee. Naghihintay ng isang kumpirmasyon, karaniwang wala pang isang minuto.</string>
     <string name="rf_fanout_short">Naiwan ang iyong DigiAssets sa lumang wallet: para mailipat sila, kailangan ng %1$s doon para sa fees. Nailipat na ang iyong DGB. Para mailipat ang assets, magpadala ng %1$s sa lumang wallet sa iisang transaksyon at patakbuhin muli ang Recover funds.</string>

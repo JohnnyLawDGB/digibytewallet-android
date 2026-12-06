@@ -623,6 +623,8 @@
     <string name="send_fail_address">वह प्राप्तकर्ता पता मान्य नहीं है। जाँचें और पुनः प्रयास करें।</string>
     <string name="send_fail_amount">शून्य से अधिक राशि दर्ज करें।</string>
     <string name="send_fail_unknown">लेनदेन नहीं भेजा जा सका।</string>
+    <string name="send_fail_unsure_title">भेजना पुष्ट नहीं हुआ</string>
+    <string name="send_fail_unsure">यह भेजना रोक दिया गया, लेकिन वॉलेट पुष्टि नहीं कर सका कि इसकी सहेजी गई प्रति हटा दी गई है। यह अब भी भेजा जा सकता है। दोबारा भेजने से पहले अपनी गतिविधि जाँचें।</string>
     <string name="send_fail_try_again">पुनः प्रयास करें</string>
     <string name="rf_splitting_for_assets">%1$d DigiAssets भेजने की तैयारी: आपके DGB को बाँटा जा रहा है ताकि हर एक अपना स्थानांतरण शुल्क चुका सके। एक पुष्टि की प्रतीक्षा, आमतौर पर एक मिनट से कम।</string>
     <string name="rf_fanout_short">आपके DigiAssets पुराने वॉलेट में ही रहे: उन्हें भेजने के लिए वहाँ शुल्क हेतु %1$s चाहिए। आपके DGB भेज दिए गए। एसेट भेजने के लिए पुराने वॉलेट में %1$s एक ही ट्रांज़ैक्शन में भेजें और फ़ंड रिकवर करें फिर से चलाएँ।</string>

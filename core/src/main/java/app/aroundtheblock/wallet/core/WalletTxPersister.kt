@@ -147,6 +147,22 @@ class WalletTxPersister(
         InFlightSend.delete(context, scope).also { if (it) InFlightSend.placement = InFlightSend.Placement.NONE }
     }
 
+    /**
+     * TX-QUEUE D7: whether the in-flight record may now hold [txid] ([InFlightSend.mayReplace]): not while it
+     * holds another send of this wallet that is still confirming or not yet placed.
+     */
+    fun inFlightMayReplace(txid: String): Boolean = withSaveLock {
+        runCatching {
+            InFlightSend.mayReplace(InFlightSend.load(context, scope), txid, InFlightSend.placement, InFlightSend.Native.Bridge)
+        }.getOrDefault(false)
+    }
+
+    /** TX-QUEUE (design 5.6): the send about to be saved and published, for the stranded-send sweep. */
+    fun noteSendIntent(txid: String): Boolean = runCatching { OutgoingTxStore(context, scope).noteIntent(txid) }.getOrDefault(false)
+
+    /** TX-QUEUE (design 5.6): a send taken back is never published by the sweep. */
+    fun dropSendIntent(txid: String): Boolean = runCatching { OutgoingTxStore(context, scope).dropIntent(txid) }.getOrDefault(false)
+
     /** This wallet's "rolled back" marks (design 5.6). */
     fun rolledBackSends(): RolledBackSends = RolledBackSends(context, scope)
 

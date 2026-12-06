@@ -47,8 +47,21 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
             .putString("$txid.to", toAddress)
             .putBoolean("$txid.self", isSelfTransfer)
             .putBoolean("$txid.dd", isDigiDollar)
-            .apply()
+            .commit()   // TX-QUEUE (design 5.6, step 5): durable before the send is published
     }
+
+    /**
+     * TX-QUEUE (design 5.6, the death table): a send the order is about to save and publish. Written with
+     * `commit()` under the save lock, after the send is registered and BEFORE its save, so a process death
+     * anywhere between the save and the publish (or the caller's own [record]) leaves a send the stranded-send
+     * sweep still looks after: the sweep republishes it from the wallet's own copy (it never publishes a send
+     * the wallet does not hold, so an intent whose save never landed is given up and forgotten). Not a record:
+     * the activity list never sees it. False when the commit did not land.
+     */
+    fun noteIntent(txid: String): Boolean = prefs.edit().putBoolean("$txid$INTENT", true).commit()
+
+    /** The order took the send back: no sweep may publish it. True when the commit landed. */
+    fun dropIntent(txid: String): Boolean = prefs.edit().remove("$txid$INTENT").commit()
 
     fun lookup(txid: String): Record? {
         val sent = prefs.getLong("$txid.sent", -1L)
@@ -77,7 +90,9 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
      *  through [lookup] to name the send's recipient — but [pendingTxids] no
      *  longer lists it, so the sweep never re-publishes it again. */
     fun markSettled(txid: String) {
-        prefs.edit().putBoolean("$txid.settled", true).apply()
+        // An intent with no record (design 5.6) has nothing for the activity list to keep: it goes whole.
+        if (!prefs.contains("$txid.sent")) { remove(txid); return }
+        prefs.edit().putBoolean("$txid.settled", true).remove("$txid$INTENT").apply()
     }
 
     fun isSettled(txid: String): Boolean = prefs.getBoolean("$txid.settled", false)
@@ -117,11 +132,13 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
             .remove("$txid.settled")
             .remove("$txid.sweeps")
             .remove("$txid.sweptAt")
+            .remove("$txid$INTENT")
             .apply()
     }
 
     companion object {
         private const val PREFS_NAME = "dgb_outgoing_tx"
+        private const val INTENT = ".intent"
 
         /** The txids recorded among the store's keys: one `<txid>.sent` key per record. Pure. */
         fun recordedTxidsOf(keys: Collection<String>): Set<String> =
@@ -129,12 +146,16 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
                 if (key.endsWith(".sent")) key.removeSuffix(".sent") else null
             }
 
-        /** The recorded txids the sweep still has to look after: recorded and not settled. Pure. */
+        /** The txids the sweep still has to look after: recorded or about to be published ([noteIntent]), and
+         *  not settled. Pure. */
         fun pendingTxidsOf(keys: Collection<String>): Set<String> {
             val settled = keys.mapNotNullTo(HashSet()) { key ->
                 if (key.endsWith(".settled")) key.removeSuffix(".settled") else null
             }
-            return recordedTxidsOf(keys).filterNotTo(HashSet()) { it in settled }
+            val intents = keys.mapNotNullTo(HashSet()) { key ->
+                if (key.endsWith(INTENT)) key.removeSuffix(INTENT) else null
+            }
+            return (recordedTxidsOf(keys) + intents).filterNotTo(HashSet()) { it in settled }
         }
     }
 }

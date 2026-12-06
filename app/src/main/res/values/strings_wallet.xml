@@ -758,6 +758,8 @@
     <string name="send_fail_address">That recipient address is not valid. Check it and try again.</string>
     <string name="send_fail_amount">Enter an amount greater than zero.</string>
     <string name="send_fail_unknown">The transaction could not be sent.</string>
+    <string name="send_fail_unsure_title">Send not confirmed</string>
+    <string name="send_fail_unsure">This send was stopped, but the wallet could not confirm that its saved copy was removed. It may still go out. Check your activity before you send again.</string>
     <string name="send_fail_try_again">Try again</string>
     <string name="rf_splitting_for_assets">Preparing to move %1$d DigiAssets: splitting your DGB so each one can pay its own transfer fee. This waits for one confirmation, usually under a minute.</string>
     <!-- K1-RECOVERY: the DGB split for the assets' fees was refused or failed; no asset moved, but the plain DGB was still swept. %1$s is the FULL amount (with " DGB") the old wallet must then hold, not the shortfall; %2$d is a coin count. -->

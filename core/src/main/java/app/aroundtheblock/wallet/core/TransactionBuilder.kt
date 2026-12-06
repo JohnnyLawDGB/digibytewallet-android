@@ -38,8 +38,11 @@ fun SendOrder.Outcome.asTxResult(): TxResult = when (this) {
         if (published) TxResult.Success(txid) else TxResult.Success(txid, Delivery.NOT_YET_RELAYED)
     SendOrder.Outcome.GateRefused -> TxResult.Refused(SendRefusal.SEND_GATE)
     SendOrder.Outcome.NotSent -> TxResult.Error("Failed to broadcast transaction")
-    // Its save did not land, so it was taken back and never published: nothing was sent.
-    is SendOrder.Outcome.TakenBack -> TxResult.Error(SpendPreflight.NOT_SENT)
+    // Its save did not land, so it was taken back and never published: nothing was sent. Unless the disk may
+    // still hold it with no mark (design 5.6): then the screen must not say so.
+    is SendOrder.Outcome.TakenBack ->
+        if (unsure) TxResult.Error(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON)
+        else TxResult.Error(SpendPreflight.NOT_SENT)
 }
 
 /** What is known of a broadcast send: whether a peer has taken it. */

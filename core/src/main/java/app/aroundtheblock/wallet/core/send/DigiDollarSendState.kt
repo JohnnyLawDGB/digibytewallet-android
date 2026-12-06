@@ -58,7 +58,9 @@ class DigiDollarSend<P>(
                 if (sent.published && awaitVerdict(sent.txid) == Delivery.RELAYED) DigiDollarSendState.Sent(sent.txid)
                 else DigiDollarSendState.NotYetRelayed(sent.txid)
             SendOrder.Outcome.GateRefused -> DigiDollarSendState.Refused
-            SendOrder.Outcome.NotSent, is SendOrder.Outcome.TakenBack -> DigiDollarSendState.NotSent(NOT_SENT)
+            is SendOrder.Outcome.TakenBack ->
+                DigiDollarSendState.NotSent(if (sent.unsure) SendFailure.UNSURE_REASON else NOT_SENT)
+            SendOrder.Outcome.NotSent -> DigiDollarSendState.NotSent(NOT_SENT)
         }
         report(outcome)
         return outcome

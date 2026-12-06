@@ -17,8 +17,11 @@ import java.io.File
  * to a temporary file, synced, renamed. Only such a wallet ever has one.
  *
  * - **Saved** ([write]): the send order writes it, under the save lock, before the send is recorded and
- *   published. It replaces any earlier record: the send gate admitted this send, so an earlier one has its
- *   3 confirmations or is no longer held.
+ *   published. It replaces an earlier record only when [mayReplace] says that send no longer needs it (3
+ *   confirmations, or placed and no longer held). The send gate's admission does NOT prove that: a send that
+ *   spends no coin of the wallet (a legacy sweep, a recovery move into it) may start while the wallet's own
+ *   send is still confirming, and overwriting that send's record would leave it on the network with no saved
+ *   copy. Such a send is refused instead (the send order takes it back).
  * - **Taken back** ([delete]): when the record cannot be written the send is taken back; the "save again" is
  *   the deletion of this file, synced. It lands when the file is gone.
  * - **Loaded** ([appendLast]): at the next start, with a checkpoint that holds at least one record, the send is
@@ -212,7 +215,7 @@ object InFlightSend {
     }
 
     /** What [tend] did. */
-    enum class Tended { NOTHING, PLACED, STILL_PENDING, DELETED_CONFIRMED, DELETED_GONE, DELETED_UNPLACED_AT_TIP }
+    enum class Tended { NOTHING, PLACED, STILL_PENDING, DELETED_CONFIRMED, DELETED_GONE, DELETED_UNPLACED_AT_TIP, DELETED_ROLLED_BACK }
 
     /**
      * Each poll of the sync loop (and once more at the tip, [atTip] true):
@@ -220,11 +223,24 @@ object InFlightSend {
      *    deleted (design 5.6 rule 4: it cannot be a send of this wallet's known coins);
      *  - a placed record is deleted once its send has [CONFIRMATIONS], or once the wallet no longer holds it
      *    (removed, or beaten in a block).
+     *  - a record whose send was taken back ([rolledBack], design 5.6: the user was told nothing was sent) is
+     *    never placed: it is deleted, as [loadWith] does at a start.
      * [delete] is the file's deletion; it answers whether the file is gone. A record whose deletion did not land
      * keeps its placement (asked again at the next poll).
      */
-    fun tend(record: Record?, current: Placement, atTip: Boolean, native: Native, delete: () -> Boolean): Pair<Placement, Tended> {
+    fun tend(
+        record: Record?,
+        current: Placement,
+        atTip: Boolean,
+        native: Native,
+        rolledBack: Set<String> = emptySet(),
+        delete: () -> Boolean,
+    ): Pair<Placement, Tended> {
         if (record == null) return Placement.NONE to Tended.NOTHING
+        if (record.txid in rolledBack) {
+            if (runCatching(delete).getOrDefault(false)) return Placement.NONE to Tended.DELETED_ROLLED_BACK
+            return (if (current == Placement.PLACED) Placement.PLACED else Placement.PENDING) to Tended.NOTHING
+        }
         when (current) {
             Placement.NONE, Placement.PENDING -> {
                 val placed = runCatching { native.place(record.signedTx(), record.timestampSec) }.getOrDefault(-1) == 0
@@ -244,6 +260,20 @@ object InFlightSend {
         }
     }
 
+    /**
+     * Whether the in-flight record may now hold [txid] in place of [stored]: no record, the same send, or a
+     * record [tend] would delete (placed, and its send has [CONFIRMATIONS] or is no longer held). Anything
+     * else (a send still confirming, a record not yet placed, a height that cannot be read) is refused.
+     */
+    fun mayReplace(stored: Record?, txid: String, current: Placement, native: Native): Boolean {
+        if (stored == null || stored.txid == txid) return true
+        if (current != Placement.PLACED) return false
+        val h = runCatching { native.heldHeight(stored.txid) }.getOrNull() ?: return false
+        if (h < 0L) return true
+        val tip = runCatching { native.tipHeight() }.getOrDefault(0L)
+        return h > 0L && tip > 0L && tip - h + 1L >= CONFIRMATIONS
+    }
+
     /** "History complete" may go on for a wallet above the limit only when no record is waiting to be placed. */
     fun mayArmOverLimit(current: Placement): Boolean = current != Placement.PENDING
 
@@ -251,7 +281,11 @@ object InFlightSend {
     fun tend(ctx: Context, atTip: Boolean, scope: WalletScope = ActiveWallet.scope(ctx), native: Native = Native.Bridge): Tended =
         runCatching {
             val record = load(ctx, scope)
-            val (next, did) = tend(record, placement, atTip, native) { delete(ctx, scope) }
+            // The marks are read every time; unreadable, nothing is placed this poll (the refusing side).
+            val rolledBack = if (record == null) emptySet() else
+                runCatching { app.aroundtheblock.wallet.core.RolledBackSends(ctx, scope).all() }.getOrNull()
+                    ?: return@runCatching Tended.NOTHING
+            val (next, did) = tend(record, placement, atTip, native, rolledBack) { delete(ctx, scope) }
             placement = next
             if (did != Tended.NOTHING && did != Tended.STILL_PENDING) log("in-flight record: $did")
             did

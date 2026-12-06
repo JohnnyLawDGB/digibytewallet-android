@@ -244,6 +244,44 @@ class InFlightSendTest {
         assertEquals(2, deletes)
     }
 
+    // ── review 2 of PR 4 ──────────────────────────────────────────────
+
+    /** High: the record holds one send; a new send may replace it only once tend would delete it. */
+    @Test fun `the record is replaced only when its send no longer needs it`() {
+        val other = "cd".repeat(32)
+        fun may(held: Long, tip: Long = 1_000L, placement: InFlightSend.Placement = InFlightSend.Placement.PLACED) =
+            InFlightSend.mayReplace(record, other, placement, FakeNative(held = held, tip = tip))
+        assertTrue("no record", InFlightSend.mayReplace(null, other, InFlightSend.Placement.NONE, FakeNative()))
+        assertTrue("the same send", InFlightSend.mayReplace(record, txid, InFlightSend.Placement.PENDING, FakeNative()))
+        assertFalse("unconfirmed", may(held = 0L))
+        assertFalse("2 confirmations", may(held = 999L))
+        assertTrue("3 confirmations", may(held = 998L))
+        assertTrue("placed and no longer held", may(held = -1L))
+        assertFalse("not placed yet: the wallet may not know its coins are spent", may(held = -1L, placement = InFlightSend.Placement.PENDING))
+        assertFalse("placement unknown", may(held = 998L, placement = InFlightSend.Placement.NONE))
+        assertFalse("no tip", may(held = 998L, tip = 0L))
+        val throwing = object : InFlightSend.Native by FakeNative() {
+            override fun heldHeight(txid: String): Long = throw UnsatisfiedLinkError("x")
+        }
+        assertFalse("a height that cannot be read", InFlightSend.mayReplace(record, other, InFlightSend.Placement.PLACED, throwing))
+    }
+
+    /** Low: a record whose send was taken back is never placed by the tending pass, as at load. */
+    @Test fun `a rolled-back record is deleted, never placed`() {
+        val n = FakeNative(placeAnswer = 0)
+        var deleted = 0
+        assertEquals(
+            InFlightSend.Placement.NONE to InFlightSend.Tended.DELETED_ROLLED_BACK,
+            InFlightSend.tend(record, InFlightSend.Placement.PENDING, atTip = false, native = n, rolledBack = setOf(txid)) { deleted++; true },
+        )
+        assertEquals(1, deleted)
+        assertTrue("never offered to the wallet", n.calls.isEmpty())
+        // Its deletion did not land: still not placed, and it keeps the flag off.
+        val (kept, did) = InFlightSend.tend(record, InFlightSend.Placement.PENDING, atTip = true, native = n, rolledBack = setOf(txid)) { false }
+        assertEquals(InFlightSend.Placement.PENDING to InFlightSend.Tended.NOTHING, kept to did)
+        assertTrue(n.calls.isEmpty())
+    }
+
     @Test fun `with no record there is nothing to tend`() {
         val n = FakeNative()
         assertEquals(InFlightSend.Placement.NONE to InFlightSend.Tended.NOTHING,

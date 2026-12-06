@@ -94,6 +94,7 @@ class SendFailureTest {
                     SendFailure.Kind.ADDRESS -> "Invalid DigiByte address"
                     SendFailure.Kind.AMOUNT -> "Amount must be positive"
                     SendFailure.Kind.SEND_GATE -> SendFailure.SEND_GATE_REASON
+                    SendFailure.Kind.UNSURE -> SendFailure.UNSURE_REASON
                     SendFailure.Kind.UNKNOWN -> "???"
                 }
             ).guidanceKey

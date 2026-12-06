@@ -620,6 +620,8 @@
     <string name="send_fail_address">その宛先アドレスは無効です。ご確認のうえ再度お試しください。</string>
     <string name="send_fail_amount">0 より大きい金額を入力してください。</string>
     <string name="send_fail_unknown">取引を送信できませんでした。</string>
+    <string name="send_fail_unsure_title">送金は確認されていません</string>
+    <string name="send_fail_unsure">この送金は停止されましたが、保存されたコピーが削除されたことをウォレットで確認できませんでした。まだ送信される可能性があります。もう一度送る前にアクティビティを確認してください。</string>
     <string name="send_fail_try_again">再試行</string>
     <string name="rf_splitting_for_assets">%1$d 件の DigiAssets を移す準備中です。各資産が自分の送信手数料を支払えるよう DGB を分割しています。確認を 1 回待ちます（通常 1 分未満）。</string>
     <string name="rf_fanout_short">DigiAssets は古いウォレットに残りました。移すには、手数料としてそこに %1$s が必要です。DGB は移されました。資産を移すには、古いウォレットに %1$s を 1 回の送金でまとめて送ってから、もう一度資金の回収を実行してください。</string>
