@@ -698,8 +698,10 @@ not — but the coupling ran through the duress PIN, which was cancelled
    (`slip13_model.py`, its MODEL leg), and `bridge_golden.txt` holds
    what the bridge of 4.1.5 answers, compared byte for byte on every run
    (its GOLDEN leg), so step 2 can show it moves no identity.
-   Steps 2 (the app) and 3 (the UI) are in 4.1.6 and not started beyond
-   the A0 vectors (#305); plan
+   Steps 2 (the app) and 3 (the UI) are in 4.1.6. Done so far: the A0
+   vectors (#305) and, in review, A1: each wallet's identity properties
+   in its seed record (`WalletIdentityStore`), which nothing signs with
+   until A3. Plan
    `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
    Step 4 (watching Coinomi's fund paths) no longer rides multi-wallet
    step 2: it is NATIVE-FOREIGN-FAMILIES in 4.1.6, in progress. Step 2 is

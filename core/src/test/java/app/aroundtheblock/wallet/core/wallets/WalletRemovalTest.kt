@@ -443,4 +443,36 @@ class WalletRemovalTest {
         assertEquals(listOf("dgb_history_rebuild", "dgb_history_rebuild_$c"), holders("accounts_scan_floor"))
         assertEquals(listOf("dgb_history_rebuild", "dgb_history_rebuild_$c"), holders("accounts_scan_date"))
     }
+
+    // COINOMI-DIGIID-APP A1: the identity properties are erased with the removed wallet's seed record,
+    // and every other wallet's stay byte-identical.
+    @Test fun `removing a wallet erases its Digi-ID identity properties and leaves the others' byte-identical`() = runBlocking {
+        val d = Device()
+        d.installLegacy()
+        val b = d.addWallet(false)
+        val c = d.addWallet(false)
+        val keys = listOf("digiid_site_key_root", "digiid_digiscope_identity", "digiid_previous_site_key_root", "watched_accounts")
+        fun plant(scope: WalletScope, root: String) {
+            d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).apply {
+                seed("digiid_site_key_root", root)
+                seed("digiid_digiscope_identity", "site")
+                seed("digiid_previous_site_key_root", "digibyte")
+                seed("watched_accounts", mutableSetOf("coinomi_bip44", "coinomi_bip49"))
+            }
+        }
+        plant(legacyMain, "standard")
+        plant(WalletScope(b, false), "standard")
+        plant(WalletScope(c, false), "digibyte")
+        fun valuesOf(scope: WalletScope) = d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).durable.filterKeys { it in keys }
+        val legacyBefore = valuesOf(legacyMain)
+        val cBefore = valuesOf(WalletScope(c, false))
+        fun holders(key: String) = d.prefs.names().filter { d.prefs.prefsFor(it).all.containsKey(key) }.sorted()
+
+        assertEquals(RemoveResult.Removed, d.removal(active = legacyMain).remove(b, "Wallet 2", "Wallet 2"))
+
+        assertEquals(emptyList<String>(), d.namedFor(b))
+        for (key in keys) assertEquals(key, listOf("dgb_wallet_seed", "dgb_wallet_seed_$c"), holders(key))
+        assertEquals("legacy's properties changed", legacyBefore, valuesOf(legacyMain))
+        assertEquals("the other wallet's properties changed", cBefore, valuesOf(WalletScope(c, false)))
+    }
 }
