@@ -476,4 +476,67 @@ class SendOrderTest {
     }
 
     private fun SendOrder.Outcome.asTx() = asTxResult()
+
+    // ── review 6 of PR 4 ──────────────────────────────────────────────
+
+    /**
+     * Important: a rolled-back mark left standing (the save and the save-again both failed) must not outlive a
+     * later send of the same txid that is saved and published (a sweep, DigiDollar transfer or asset move signs
+     * the same bytes again). Otherwise the next start removes a send that is on the network from the wallet.
+     */
+    @Test fun `a later send of a marked txid that is saved deletes the mark before it is published`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.FAILED, Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertEquals(setOf("tx1"), marks.all())
+        events.clear()
+        var markedAtPublish: Boolean? = null
+        val o = SendOrder.send(
+            "tx1".toByteArray(), native, saver, marks,
+            record = { events += "record $it lock=${saver.depth}" },
+            publish = { markedAtPublish = "tx1" in marks.all(); events += "publish ${String(it)}"; String(it) },
+        )
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), o)
+        assertEquals("the mark goes before the publish", false, markedAtPublish)
+        assertTrue(marks.all().isEmpty())
+        // the next start keeps the published send
+        assertTrue(marks.settleAtLoad(holds = { native.holds(it) }, remove = { native.removeTransaction(it) }, save = { true }))
+        assertTrue("the wallet still holds the send it published", native.holds("tx1"))
+    }
+
+    @Test fun `a later send of a marked txid only clears its own mark`() {
+        marks.add("tx0")
+        marks.add("tx1")
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(setOf("tx0"), marks.all())
+    }
+
+    @Test fun `above the limit a later send of a marked txid whose record lands deletes the mark`() {
+        marks.add("tx1")
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals("tx1", saver.inFlight)
+        assertTrue("tend would otherwise delete the record of a published send", marks.all().isEmpty())
+    }
+
+    @Test fun `a mark that cannot be deleted after the save takes the send back - never published while marked`() {
+        val inner = FakeSharedPreferences()
+        RolledBackSends(inner).add("tx1")
+        val stuckMarks = RolledBackSends(FailingCommitPrefs(inner))
+        saver.answers = mutableListOf(Result.WRITTEN)
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, stuckMarks, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertTrue(o is SendOrder.Outcome.TakenBack)
+        assertFalse(events.any { it == "record" || it == "publish" })
+        assertFalse(native.held.contains("tx1"))
+    }
+
+    @Test fun `above the limit a mark that cannot be deleted takes the send back and clears its record`() {
+        val inner = FakeSharedPreferences()
+        RolledBackSends(inner).add("tx1")
+        val stuckMarks = RolledBackSends(FailingCommitPrefs(inner))
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, stuckMarks, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertTrue(o is SendOrder.Outcome.TakenBack)
+        assertEquals(null, saver.inFlight)
+        assertFalse(events.any { it == "record" || it == "publish" })
+    }
 }

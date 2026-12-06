@@ -26,6 +26,13 @@ class RolledBackSends(private val prefs: SharedPreferences) {
     /** Marks [txid], durably. False when the commit did not land: the caller must not say "nothing was sent". */
     fun add(txid: String): Boolean = prefs.edit().putStringSet(KEY, all() + txid).commit()
 
+    /**
+     * Deletes [txid]'s mark alone, durably: called under the save lock once a later send of the same txid has been
+     * saved (the checkpoint or, above the limit, its in-flight record holds it) and before it is published. True
+     * when, read back, no mark of [txid] stands.
+     */
+    fun clear(txid: String): Boolean = removeAll(setOf(txid)) && txid !in all()
+
     private fun removeAll(txids: Set<String>): Boolean {
         if (txids.isEmpty()) return true
         val left = all() - txids

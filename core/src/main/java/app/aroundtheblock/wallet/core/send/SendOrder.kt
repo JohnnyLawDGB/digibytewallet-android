@@ -16,6 +16,7 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
  *  4. **save** the checkpoint, still holding the lock. WRITTEN only: release it and go on. Anything else (EMPTY
  *     too: right after a HELD answer the set cannot be empty, so it was read from another wallet object and
  *     nothing was written) the send is **taken back** (below), and nothing is published;
+ *     A "rolled back" mark of the same txid, left by an earlier try, is deleted once it is saved ([unmarkSaved]);
  *  5. **record** it (the caller's [record], for the activity list and the stranded-send sweep);
  *  6. **publish** it. The publish entry finds it held, so its own registration is a no-op.
  *
@@ -156,13 +157,14 @@ object SendOrder {
                 } else when (runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)) {
                     // WRITTEN only: EMPTY right after a HELD answer means the set was read from another wallet
                     // object (freed or swapped) and nothing was written.
-                    WalletTxPersister.Result.WRITTEN -> null
+                    WalletTxPersister.Result.WRITTEN -> unmarkSaved(txid, native, saver, marks, inFlight = false)
                     // D7: the checkpoint writes nothing above the limit; the send's own record is its save, when
                     // that record does not hold another send of this wallet still in flight.
                     WalletTxPersister.Result.REFUSED_OVER_LIMIT -> when {
                         !runCatching { saver.inFlightMayReplace(txid) }.getOrDefault(false) ->
                             refuseOverLimit(txid, native, saver, marks)
-                        runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false) -> null
+                        runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false) ->
+                            unmarkSaved(txid, native, saver, marks, inFlight = true)
                         else -> takeBackInFlight(txid, native, saver, marks)
                     }
                     else -> takeBack(txid, native, saver, marks)
@@ -214,6 +216,21 @@ object SendOrder {
             !runCatching { native.holds(txid) }.getOrDefault(true)
         if (gone) runCatching { marks.settle { it != txid || native.holds(it) } }
         return finishTakeBack(txid, gone, marked, marks, saver)
+    }
+
+    /**
+     * Review 6 of PR 4, called with the save lock held once the send is saved (the checkpoint written, or above the
+     * limit its in-flight record): a "rolled back" mark of the same txid, left by an earlier try whose save and
+     * save-again both failed, is deleted before the send is recorded and published. A sweep, DigiDollar transfer or
+     * asset move signs the same bytes again, and a plain send often does. A mark left standing would make the next
+     * start remove a send that is on the network (above the limit, [InFlightSend.tend] would delete its record in
+     * this process). A mark that cannot be read or deleted: the send is taken back and nothing is published (the
+     * refusing side).
+     */
+    private fun unmarkSaved(txid: String, native: Native, saver: Saver, marks: RolledBackSends, inFlight: Boolean): Outcome? {
+        val clear = runCatching { txid !in marks.all() || marks.clear(txid) }.getOrDefault(false)
+        if (clear) return null
+        return if (inFlight) takeBackInFlight(txid, native, saver, marks) else takeBack(txid, native, saver, marks)
     }
 
     /** Called with the save lock held. */

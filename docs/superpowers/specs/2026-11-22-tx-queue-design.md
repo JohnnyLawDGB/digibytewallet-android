@@ -1018,6 +1018,13 @@ alone. Still holding the save lock:
 While a "rolled back" mark stands, nothing publishes that txid and nothing adopts it. The
 sweep, Try again and the start table of 5.3 all read the marks first.
 
+A new send of the same txid (the user sends again; a sweep, DigiDollar transfer or asset move
+signs the same bytes again) is the one exception, and it is a fresh order, not an adoption:
+once its own save has landed holding the send (above the limit, its in-flight record), still
+under the save lock and before it is recorded or published, its mark is deleted. A mark that
+cannot be deleted takes the send back and publishes nothing. Without this a mark left standing
+would make the next start remove a send that is on the network (review 6 of PR 4).
+
 At every start, each "rolled back" mark is read before the request table and before the first
 sweep: if the wallet holds the txid, it is removed (the existing removal; no peer manager is
 paired yet at that point, and the bridge then removes from the wallet alone,
