@@ -521,6 +521,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Melde dich mit Digi-ID an, um mitzuschreiben.</string>
     <string name="hub_signin_button">Mit Digi-ID anmelden</string>
+    <string name="hub_sign_refused">Es wurde nichts signiert: Entsperren Sie die Wallet und versuchen Sie es erneut. Wenn das wiederholt passiert, kann die Digi-ID-Einstellung dieser Wallet nicht gelesen werden.</string>
     <string name="hub_handle_prompt">Wähle einen Handle, damit andere dich erwähnen und dir Trinkgeld geben können.</string>
     <string name="hub_handle_button">Handle wählen</string>
     <string name="hub_menu_more">Weitere Optionen</string>
@@ -568,6 +569,7 @@
     <string name="sec_pins_mismatch">PINs stimmen nicht überein</string>
     <string name="sec_biometric_required">Biometrische Authentifizierung erforderlich</string>
     <string name="did_logged_in">Sie sind jetzt bei %1$s angemeldet</string>
+    <string name="did_identity_unreadable">Die Digi-ID-Einstellung dieser Wallet kann nicht gelesen werden, daher wurde nichts signiert. Ihr Guthaben ist nicht betroffen.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Hierarchisch deterministische Wallet, erstellt aus einer Seed-Phrase. Kann aus einem einzigen Backup viele Adressen erzeugen: wie unbegrenzt viele Kontonummern aus einem Hauptschlüssel.</string>
     <string name="ab_path_desc">Der Ableitungspfad, mit dem Ihre Adressen erzeugt werden. 84 = BIP84-Standard, 20 = DigiByte-Coin-Typ (SLIP44), 0 = erstes Konto. So kann jede BIP84-kompatible Wallet Ihre Adressen aus derselben Seed-Phrase wiederherstellen. Kompatibel mit Ian Colemans BIP39-Tool.</string>

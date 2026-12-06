@@ -241,6 +241,11 @@ PRINTED_URIS = [REQUEST_CALLBACK, 'https://example.com:8443/callback', 'https://
                 'https://example.com', 'https://sub.domain-with-dash.co.uk/digiid/login.php',
                 'http://192.168.1.10:3000/digiid', 'https://Example.COM/cb', 'https://site.example/login'] + COINOMI_URIS
 
+# The printed URIs whose per-site address is no longer a line of bridge_golden.txt: a DigiScope host's callback other
+# than its login URL (THE CHOICE never signs one per-site).
+RETIRED_GOLDEN_URIS = ['https://api.digiscope.me/api/digiid/callback', 'https://api.digiscope.me/api/digiid-probe/callback',
+                       'https://digiscope.me/api/digiid-probe/callback']
+
 # A callback URL with U+1F600 in its path: the bytes Android's runtime hands the bridge (the character's
 # four bytes), and the JNI specification's (each surrogate half as three), which Android does not write.
 # Then U+0000 and a lone U+D800, as that runtime writes them.
@@ -309,12 +314,12 @@ def main(argv):
     kat('shared.request.answer', signed_answer(shared(), REQUEST.encode()))
 
     # ---- what the bridge printed (bridge_golden.txt), line for line -------------------------------
+    # Not the per-site identities of DigiScope's own callbacks but its login URL, nor another account index, nor an
+    # empty URI: no native asks those since Coinomi step 2 (bridge_golden.txt's header says why each line went).
     for uri in PRINTED_URIS:
-        golden('ADDRESS %s %s' % (uri, address(site('DIGIBYTE', uri))))
+        if uri not in RETIRED_GOLDEN_URIS:
+            golden('ADDRESS %s %s' % (uri, address(site('DIGIBYTE', uri))))
     golden('ADDRESS shared %s' % address(shared()))
-    golden('ADDRESS example.com/callback index 1 %s' % address(site('DIGIBYTE', REQUEST_CALLBACK, 1)))
-    golden('ADDRESS example.com/callback index %d %s' % (INT32_MAX, address(site('DIGIBYTE', REQUEST_CALLBACK, INT32_MAX))))
-    golden('ADDRESS empty uri %s' % address(site('DIGIBYTE', b'')))
     golden('ADDRESS https://example.com/<U+1F600> %s' % address(site('DIGIBYTE', EMOJI_URI)))
     golden('ADDRESS https://example.com/a<U+0000>b %s' % address(site('DIGIBYTE', NUL_URI)))
     golden('ADDRESS https://example.com/a<U+D800>b %s' % address(site('DIGIBYTE', LONE_URI)))

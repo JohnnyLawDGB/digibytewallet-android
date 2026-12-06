@@ -31,7 +31,7 @@ class PinnedClientsNoRedirectTest {
         val clients = mapOf(
             "DigistampAssetClient" to clientOf(DigistampAssetClient(base)),
             "DigiScopeAssetClient" to clientOf(DigiScopeAssetClient(base)),
-            "DigiScopeClient" to clientOf(DigiScopeClient(base, ctx)),
+            "DigiScopeClient" to clientOf(DigiScopeClient(base, ctx, signAsDigiScope = { null })),
         )
         for ((name, c) in clients) {
             assertFalse("$name follows redirects", c.followRedirects)

@@ -1,6 +1,18 @@
 # Coinomi-compatible Digi-ID, app steps 2 and 3: build plan for 4.1.6
 
-> **Status 2026-12-02: A0 MERGED; every other piece not started.** P0 (4.1.5 merged back into
+> **Status 2026-12-05: A0 MERGED; A1 in review (gated); every other piece not started.**
+> A1 as built: the properties' writer owns three keys (`digiid_*`); `watched_accounts` stays
+> NATIVE-FOREIGN-FAMILIES' (`WatchedAccounts`), read into the row and written by the record's
+> writer from the same value. `createWallet` takes no identity (a create is always the created
+> row); `recoverWallet`, `storeRecordOnly` and `WalletProvisioner.add` take one with no default,
+> in place of the families' `watchedAccounts` argument. Until U1 the app passes
+> `forRestoredUnasked(watched)`: the upgrade row plus the families' choice.
+>
+> **Owner's answers recorded 2026-12-05** (every remaining question, as recommended): Q2
+> choice-driven natives; Q3 Settings → Security → Digi-ID row; Q4 PIN for the toggle; Q6 the
+> Coinomi line exactly for `STANDARD`+`SITE`; Q7 an unreadable value signs nothing; Q9 the
+> Market session ends when the root changes; Q14 refuse when the signing address differs;
+> Q12 M-A = A1 + A2 + A3, gated. P0 (4.1.5 merged back into
 > `develop`) is done: android #298, 2026-11-22. A0 is android #305 (2026-11-22, test only):
 > `slip13_model.py` and `bridge_golden.txt` are in `native/src/test/host/digiid_core_kat/`.
 > Not started: A1, A2, A3, U3, U1, U2, T1, C-doc, D1. They are in the 4.1.6 scope; the order
@@ -272,6 +284,13 @@ the adoption's own characterization (question 15).
 
 ### Task A2: the bridge on `BRDigiId.h` [gated · registry PR · bridge cluster]
 
+> **Status 2026-12-05: built, in review (gated), branch `feat/coinomi-a2-natives`.** As below, with
+> Q2 and Q11 as recommended. Built as: the Kotlin wire numbers are `core/…/digiid/DigiIdWire.kt`
+> (A1's enums store names only; A3 maps them to these); the arms' seam is
+> `DIGIID_BRIDGE_UNFIXED` in `jni_bridge.h`; the tests are `digiid_core_kat`'s NATIVES leg
+> (`digiid_core_bridge natives <case>`, seven cases; host and callback must be one request's) and `IdentityWireValuesTest`. A2 does not need
+> A1. The golden file and the MODEL leg are unchanged.
+
 **Recommended shape (question 2).** The natives take the request's host and callback and the
 wallet's two properties, and the C side makes the choice and signs in one call. The app then cannot
 sign with a key the choice did not name.
@@ -329,6 +348,18 @@ external fun isDigiScopeHost(host: String): Boolean                             
   in the pinned `BRDigiId.h`; it fails, not skips, when it cannot find them.
 
 ### Task A3: one signer, one DigiScope identity [gated · registry PR · G8 cluster]
+
+> **Status 2026-12-05: built, in review (gated), branch `feat/coinomi-a3-wiring`, stacked on A1 (#337) and A2
+> (#338).** As below, with these decisions: signing reads only the two Digi-ID keys
+> (`WalletIdentityStore.readSignIn`), so an unreadable `watched_accounts` or saved previous root does not stop it
+> (review note (a) on A1); an unreadable Digi-ID key signs nothing and the approval screen says so in 13 languages
+> (`did_identity_unreadable`, question 7); quick login signs through `DigiScopeIdentity` with no request, the core
+> choosing DigiScope's login URL for a SITE wallet (question 11: SHARED stays on `sign_with_key`). The golden sweep
+> was re-derived first in a test-only commit, from the 4.1.5 natives, as `bridge_golden.txt`'s rule requires; seven
+> lines no native can answer any more were retired, none changed, and every remaining line held through the
+> removal. `slip13.c`/`slip13.h` are frozen beside `digiid_core_kat` for its model of the old bridge. The chat's
+> own-message address is aligned with the signing identity, not reproduced on a device (question 16). Questions 6,
+> 9 and 14 are U3's and U2's.
 
 **Files**
 - Create `core/src/main/java/app/aroundtheblock/wallet/core/digiid/DigiIdSigner.kt`: the only Kotlin

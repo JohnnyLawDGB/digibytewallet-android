@@ -8,8 +8,12 @@
 //
 // The readers are driven through the bridge's own code, over the host JNI stand-ins of
 // identity_sign_bytes_kat (host_jni/ is shared), built under ThreadSanitizer:
-//   signMessage, signIdentityMessage, identityAddress (per-site and shared), getDigiDollarReceiveAddress,
-//   getDigiDollarTaprootKeyHex.
+//   digiIdSign and digiIdAddress (each for the shared identity on a DigiScope host and the per-site one on
+//   another host, with the 4.1.5 wallet properties: shared DigiScope identity, "DigiByte seed" site root),
+//   getDigiDollarReceiveAddress, getDigiDollarTaprootKeyHex.
+// COINOMI-DIGIID-APP A3 replaced signMessage, signIdentityMessage and identityAddress with the two
+// choice-driven natives. With those properties they answer byte for byte what the old three did
+// (digiid_core_kat's GOLDEN leg), so the four Digi-ID vectors below are the old ones, unchanged.
 // seed_sign_transaction takes its copy through the same seed_snapshot; run.sh's source gate holds every
 // g_seed reader to that one function.
 //
@@ -49,10 +53,10 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved);
 jboolean JNICALL NativeBridge_createWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
                                                     jbyteArray passphraseBytes);
 void JNICALL NativeBridge_lockSession(JNIEnv *env, jobject thiz);
-jstring JNICALL NativeBridge_signMessage(JNIEnv *env, jobject thiz, jstring message, jint addressFormat);
-jstring JNICALL NativeBridge_signIdentityMessage(JNIEnv *env, jobject thiz, jstring message, jstring siteUri,
-                                                 jint index);
-jstring JNICALL NativeBridge_identityAddress(JNIEnv *env, jobject thiz, jstring siteUri, jint index);
+jstring JNICALL NativeBridge_digiIdSign(JNIEnv *env, jobject thiz, jstring message, jstring host, jstring callbackUri,
+                                        jint digiScopeIdentity, jint siteKeyRoot);
+jstring JNICALL NativeBridge_digiIdAddress(JNIEnv *env, jobject thiz, jstring host, jstring callbackUri,
+                                           jint digiScopeIdentity, jint siteKeyRoot);
 jstring JNICALL NativeBridge_getDigiDollarReceiveAddress(JNIEnv *env, jobject thiz);
 jstring JNICALL NativeBridge_getDigiDollarTaprootKeyHex(JNIEnv *env, jobject thiz);
 
@@ -201,7 +205,10 @@ int __android_log_print(int prio, const char *tag, const char *fmt, ...)
 static const char *kMnemonic =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 static HostArray *g_phrase;
-static jstring g_message, g_siteUri;
+static jstring g_message, g_siteUri, g_siteHost, g_digiScopeHost;
+/* The wallet properties every wallet has before Coinomi step 3: BR_DIGIID_SCOPE_SHARED, BR_DIGIID_ROOT_DIGIBYTE. */
+#define SCOPE_SHARED 1
+#define ROOT_DIGIBYTE 1
 
 static jstring jstr(const char *ascii)
 {
@@ -214,14 +221,28 @@ static jstring jstr(const char *ascii)
 /* The answer of a call, as text, or NULL for a refusal. */
 static const char *text(jstring s) { return s ? ((HostString *)s)->text : NULL; }
 
-static const char *r_signMessage(void) { return text(NativeBridge_signMessage(env, NULL, g_message, 0)); }
-static const char *r_signIdentity(void) { return text(NativeBridge_signIdentityMessage(env, NULL, g_message, g_siteUri, 0)); }
-static const char *r_identitySite(void) { return text(NativeBridge_identityAddress(env, NULL, g_siteUri, 0)); }
-static const char *r_identityShared(void) { return text(NativeBridge_identityAddress(env, NULL, NULL, 0)); }
+static const char *r_signShared(void)
+{
+    return text(NativeBridge_digiIdSign(env, NULL, g_message, g_digiScopeHost, NULL, SCOPE_SHARED, ROOT_DIGIBYTE));
+}
+static const char *r_signSite(void)
+{
+    return text(NativeBridge_digiIdSign(env, NULL, g_message, g_siteHost, g_siteUri, SCOPE_SHARED, ROOT_DIGIBYTE));
+}
+static const char *r_addressSite(void)
+{
+    return text(NativeBridge_digiIdAddress(env, NULL, g_siteHost, g_siteUri, SCOPE_SHARED, ROOT_DIGIBYTE));
+}
+static const char *r_addressShared(void)
+{
+    return text(NativeBridge_digiIdAddress(env, NULL, g_digiScopeHost, NULL, SCOPE_SHARED, ROOT_DIGIBYTE));
+}
 static const char *r_ddAddress(void) { return text(NativeBridge_getDigiDollarReceiveAddress(env, NULL)); }
 static const char *r_ddKeyHex(void) { return text(NativeBridge_getDigiDollarTaprootKeyHex(env, NULL)); }
 
-/* Golden answers for the abandon…about wallet, captured from the code BEFORE this fix (develop 9866d171a):
+/* Golden answers for the abandon…about wallet, captured from the code BEFORE this fix (develop 9866d171a;
+ * the Digi-ID four from signMessage(…, 0), signIdentityMessage(…, siteUri, 0) and identityAddress, which the
+ * readers below replace):
  * the fix must not change one byte of any of them. */
 #define GOLDEN_SIGN_MESSAGE \
     "DGAf4MmtdP6D6QY1KREaznT3DZwxeAkWyn|IJfa83J6M26NUdVWygP+T7sgvXlLezRRDRIfYqRUVEMANdYC46ArRAAer1vZNb2FgEDnPr50b0tHI4YUYjgEVBU="
@@ -236,10 +257,10 @@ static const char *r_ddKeyHex(void) { return text(NativeBridge_getDigiDollarTapr
 #define GOLDEN_DD_KEYHEX \
     "c658b546f759d43b3472685c282f6024ab34109550cb8e7a23fd665bd19cd5d1"
 static const struct { const char *name; const char *(*call)(void); const char *golden; } kReaders[] = {
-    { "signMessage", r_signMessage, GOLDEN_SIGN_MESSAGE },
-    { "signIdentityMessage", r_signIdentity, GOLDEN_SIGN_IDENTITY },
-    { "identityAddressSite", r_identitySite, GOLDEN_IDENTITY_SITE },
-    { "identityAddressShared", r_identityShared, GOLDEN_IDENTITY_SHARED },
+    { "digiIdSignShared", r_signShared, GOLDEN_SIGN_MESSAGE },
+    { "digiIdSignSite", r_signSite, GOLDEN_SIGN_IDENTITY },
+    { "digiIdAddressSite", r_addressSite, GOLDEN_IDENTITY_SITE },
+    { "digiIdAddressShared", r_addressShared, GOLDEN_IDENTITY_SHARED },
     { "getDigiDollarReceiveAddress", r_ddAddress, GOLDEN_DD_ADDRESS },
     { "getDigiDollarTaprootKeyHex", r_ddKeyHex, GOLDEN_DD_KEYHEX },
 };
@@ -371,6 +392,8 @@ int main(int argc, char **argv)
     g_phrase = hostArray(kMnemonic, strlen(kMnemonic));
     g_message = jstr("digiid://example.com/callback?x=0123456789abcdef");
     g_siteUri = jstr("https://example.com/callback");
+    g_siteHost = jstr("example.com");
+    g_digiScopeHost = jstr("digiscope.me");
 
     const char *mode = argc > 1 ? argv[1] : "all";
     if (strcmp(mode, "print") == 0) {

@@ -513,6 +513,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Sohbete katılmak için Digi-ID ile oturum açın.</string>
     <string name="hub_signin_button">Digi-ID ile oturum aç</string>
+    <string name="hub_sign_refused">Hiçbir şey imzalanmadı: cüzdanın kilidini açıp tekrar deneyin. Bu tekrarlanırsa bu cüzdanın Digi-ID ayarı okunamıyor.</string>
     <string name="hub_handle_prompt">Başkalarının sizi anabilmesi ve bahşiş gönderebilmesi için bir kullanıcı adı seçin.</string>
     <string name="hub_handle_button">Kullanıcı adı seç</string>
     <string name="hub_menu_more">Diğer seçenekler</string>
@@ -560,6 +561,7 @@
     <string name="sec_pins_mismatch">PIN\'ler eşleşmiyor</string>
     <string name="sec_biometric_required">Biyometrik kimlik doğrulama gerekli</string>
     <string name="did_logged_in">Artık %1$s hesabına giriş yaptınız</string>
+    <string name="did_identity_unreadable">Bu cüzdanın Digi-ID ayarı okunamıyor, bu yüzden hiçbir şey imzalanmadı. Paranız etkilenmez.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Bir kurtarma ifadesinden oluşturulan Hiyerarşik Deterministik cüzdan. Tek bir yedekten birçok adres üretebilir: tek bir ana anahtardan sınırsız hesap numarası almak gibi.</string>
     <string name="ab_path_desc">Adreslerinizi üretmek için kullanılan türetme yolu. 84 = BIP84 standardı, 20 = DigiByte coin türü (SLIP44), 0 = ilk hesap. Böylece BIP84 uyumlu her cüzdan adreslerinizi aynı kurtarma ifadesinden geri getirebilir. Ian Coleman\'ın BIP39 aracıyla uyumludur.</string>

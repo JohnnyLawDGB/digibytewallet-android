@@ -31,6 +31,9 @@ jstring JNICALL NativeBridge_deriveIssuanceAssetId(JNIEnv *env, jobject thiz, js
 jstring JNICALL NativeBridge_derivePrivateKeyWIF(JNIEnv *env, jobject thiz, jbyteArray seedBytes, jstring hmacKey, jintArray fullPath);  /* jni_derive.c */
 jlongArray JNICALL NativeBridge_digiDollarEvent(JNIEnv *env, jobject thiz, jstring txHashHex);  /* jni_transaction.c */
 jint JNICALL NativeBridge_digiDollarTxType(JNIEnv *env, jobject thiz, jstring txHashHex);  /* jni_transaction.c */
+jstring JNICALL NativeBridge_digiIdAddress(JNIEnv *env, jobject thiz, jstring host, jstring callbackUri, jint digiScopeIdentity, jint siteKeyRoot);  /* jni_wallet_sign.c */
+jint JNICALL NativeBridge_digiIdIdentityKind(JNIEnv *env, jobject thiz, jstring host, jstring callbackUri, jint digiScopeIdentity, jint siteKeyRoot);  /* jni_wallet_sign.c */
+jstring JNICALL NativeBridge_digiIdSign(JNIEnv *env, jobject thiz, jstring message, jstring host, jstring callbackUri, jint digiScopeIdentity, jint siteKeyRoot);  /* jni_wallet_sign.c */
 void JNICALL NativeBridge_disableAutoCompactFilterFetch(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 jstring JNICALL NativeBridge_dumpAllAddresses(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
 jint JNICALL NativeBridge_dustDecide(JNIEnv *env, jobject thiz, jlong amount, jbyteArray script, jboolean txIsDigiDollar);  /* jni_dust_policy.c */
@@ -94,9 +97,9 @@ jstring JNICALL NativeBridge_getTransactionRows(JNIEnv *env, jobject thiz, jlong
 jlong JNICALL NativeBridge_getWalletBirthCheckpointHeight(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 jboolean JNICALL NativeBridge_hasDandelionPeer(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 jboolean JNICALL NativeBridge_hasLegacyFunds(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
-jstring JNICALL NativeBridge_identityAddress(JNIEnv *env, jobject thiz, jstring siteUri, jint index);  /* jni_wallet_sign.c */
 void JNICALL NativeBridge_injectPeerByIp(JNIEnv *env, jobject thiz, jstring ipStr, jint port, jlong servicesHex);  /* jni_peer.c */
 jboolean JNICALL NativeBridge_isAssetTransaction(JNIEnv *env, jobject thiz, jbyteArray rawTx);  /* jni_asset.c */
+jboolean JNICALL NativeBridge_isDigiScopeHost(JNIEnv *env, jobject thiz, jstring host);  /* jni_wallet_sign.c */
 jboolean JNICALL NativeBridge_isRawTransactionSigned(JNIEnv *env, jobject thiz, jstring rawTxHex);  /* jni_derive.c */
 jboolean JNICALL NativeBridge_isRefusedByNetwork(JNIEnv *env, jobject thiz, jstring jtxid);  /* jni_transaction.c */
 jboolean JNICALL NativeBridge_isStatusStale(JNIEnv *env, jobject thiz);  /* jni_peer.c */
@@ -169,8 +172,6 @@ void JNICALL NativeBridge_setPinnedPeer(JNIEnv *env, jobject thiz, jstring ipStr
 void JNICALL NativeBridge_setSocksProxy(JNIEnv *env, jobject thiz, jstring host, jint port);  /* jni_peer.c */
 void JNICALL NativeBridge_setSyncMode(JNIEnv *env, jobject thiz, jint mode);  /* jni_peer.c */
 void JNICALL NativeBridge_setTorRequired(JNIEnv *env, jobject thiz, jboolean required);  /* jni_peer.c */
-jstring JNICALL NativeBridge_signIdentityMessage(JNIEnv *env, jobject thiz, jstring message, jstring siteUri, jint index);  /* jni_wallet_sign.c */
-jstring JNICALL NativeBridge_signMessage(JNIEnv *env, jobject thiz, jstring message, jint addressFormat);  /* jni_wallet_sign.c */
 jbyteArray JNICALL NativeBridge_signPreparedTransaction(JNIEnv *env, jobject thiz, jbyteArray unsignedTx, jstring toAddress, jlong amountSats, jlong approvedFeeSats);  /* jni_transaction.c */
 jbyteArray JNICALL NativeBridge_signTransaction(JNIEnv *env, jobject thiz, jbyteArray unsignedTx);  /* jni_transaction.c */
 jlong JNICALL NativeBridge_snapAutoFetchThroughToScanFrontier(JNIEnv *env, jobject thiz);  /* jni_peer.c */
@@ -212,6 +213,9 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "derivePrivateKeyWIF", "([BLjava/lang/String;[I)Ljava/lang/String;", (void *) NativeBridge_derivePrivateKeyWIF }, \
     { "digiDollarEvent", "(Ljava/lang/String;)[J", (void *) NativeBridge_digiDollarEvent }, \
     { "digiDollarTxType", "(Ljava/lang/String;)I", (void *) NativeBridge_digiDollarTxType }, \
+    { "digiIdAddress", "(Ljava/lang/String;Ljava/lang/String;II)Ljava/lang/String;", (void *) NativeBridge_digiIdAddress }, \
+    { "digiIdIdentityKind", "(Ljava/lang/String;Ljava/lang/String;II)I", (void *) NativeBridge_digiIdIdentityKind }, \
+    { "digiIdSign", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Ljava/lang/String;", (void *) NativeBridge_digiIdSign }, \
     { "disableAutoCompactFilterFetch", "()V", (void *) NativeBridge_disableAutoCompactFilterFetch }, \
     { "dumpAllAddresses", "()Ljava/lang/String;", (void *) NativeBridge_dumpAllAddresses }, \
     { "dustDecide", "(J[BZ)I", (void *) NativeBridge_dustDecide }, \
@@ -275,9 +279,9 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "getWalletBirthCheckpointHeight", "()J", (void *) NativeBridge_getWalletBirthCheckpointHeight }, \
     { "hasDandelionPeer", "()Z", (void *) NativeBridge_hasDandelionPeer }, \
     { "hasLegacyFunds", "()Z", (void *) NativeBridge_hasLegacyFunds }, \
-    { "identityAddress", "(Ljava/lang/String;I)Ljava/lang/String;", (void *) NativeBridge_identityAddress }, \
     { "injectPeerByIp", "(Ljava/lang/String;IJ)V", (void *) NativeBridge_injectPeerByIp }, \
     { "isAssetTransaction", "([B)Z", (void *) NativeBridge_isAssetTransaction }, \
+    { "isDigiScopeHost", "(Ljava/lang/String;)Z", (void *) NativeBridge_isDigiScopeHost }, \
     { "isRawTransactionSigned", "(Ljava/lang/String;)Z", (void *) NativeBridge_isRawTransactionSigned }, \
     { "isRefusedByNetwork", "(Ljava/lang/String;)Z", (void *) NativeBridge_isRefusedByNetwork }, \
     { "isStatusStale", "()Z", (void *) NativeBridge_isStatusStale }, \
@@ -350,8 +354,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "setSocksProxy", "(Ljava/lang/String;I)V", (void *) NativeBridge_setSocksProxy }, \
     { "setSyncMode", "(I)V", (void *) NativeBridge_setSyncMode }, \
     { "setTorRequired", "(Z)V", (void *) NativeBridge_setTorRequired }, \
-    { "signIdentityMessage", "(Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/String;", (void *) NativeBridge_signIdentityMessage }, \
-    { "signMessage", "(Ljava/lang/String;I)Ljava/lang/String;", (void *) NativeBridge_signMessage }, \
     { "signPreparedTransaction", "([BLjava/lang/String;JJ)[B", (void *) NativeBridge_signPreparedTransaction }, \
     { "signTransaction", "([B)[B", (void *) NativeBridge_signTransaction }, \
     { "snapAutoFetchThroughToScanFrontier", "()J", (void *) NativeBridge_snapAutoFetchThroughToScanFrontier }, \
@@ -368,6 +370,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 179
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 180
 
 #endif

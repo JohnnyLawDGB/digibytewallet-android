@@ -598,25 +598,29 @@ object NativeBridge {
     /** The core's `DEFAULT_FEE_PER_KB`, so `FeeQuote.DEFAULT_FEE_PER_KB` is asserted against it. */
     external fun feeDefaultPerKb(): Long
 
-    // === Message signing ===
-    /**
-     * Sign an arbitrary message with the wallet's key at the given address index.
-     * format: 1=bech32. Returns a Base64-encoded signature, or null if the session
-     * is locked or the native implementation is not yet available.
-     */
-    external fun signMessage(message: String, addressFormat: Int): String?
+    // === Digi-ID signing: the choice-driven natives (Coinomi design steps 2, tasks A2 and A3) ===
+    // The only message-signing natives. C makes the choice (BRDigiIdChooseIdentity, the one copy of
+    // the DigiScope list) and signs in the same call, so no Kotlin code decides which key signs.
+    // [host] is the request's PARSED domain; [callbackUri] its callback URL (scheme://host/path, no
+    // query), or null for DigiScope with no request. [digiScopeIdentity] and [siteKeyRoot] are the
+    // signing wallet's two properties as their wire numbers (DigiIdWire). One Kotlin file calls them,
+    // core/digiid/DigiIdSigner.kt (IdentitySigningSitesGateTest). The three natives of 4.1.5 that
+    // signed with a key Kotlin picked were removed in A3.
 
-    /** Digi-ID per-site identity signing. Derives the SLIP-0013 key
-     *  m/13'/A'/B'/C'/D' from SHA256(LE32(index) || siteUri) — [siteUri] must be the
-     *  site's canonical callback URL (scheme://host/path, NO query, so the per-login
-     *  nonce never changes the identity) — and signs [message] with the same
-     *  "\x19DigiByte Signed Message:\n" compact-recoverable scheme as [signMessage].
-     *  Returns "address|base64signature" (legacy P2PKH address) or null when locked. */
-    external fun signIdentityMessage(message: String, siteUri: String, index: Int): String?
+    /** "address|base64signature" for [message], signed with the identity THE CHOICE names, or
+     *  null: no wallet, locked, an unknown property, no host, a host off the list with no callback, or a
+     *  callback whose authority is not [host] (or [host]:port): host and callback must be one request's. */
+    external fun digiIdSign(message: String, host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String?
 
-    /** The P2PKH address a Digi-ID login would sign with, without signing: the per-site identity
-     *  for [siteUri], or the shared m/0'/0/0 identity when [siteUri] is null. Null when locked. */
-    external fun identityAddress(siteUri: String?, index: Int): String?
+    /** The P2PKH address [digiIdSign] would sign with for the same arguments, nothing signed; null as there. */
+    external fun digiIdAddress(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String?
+
+    /** Which identity [digiIdSign] would sign with: DigiIdWire.KIND_REFUSED (0), KIND_SHARED (1) or
+     *  KIND_SITE (2). Needs no seed: answers while locked. */
+    external fun digiIdIdentityKind(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): Int
+
+    /** True when [host] is exactly one of DigiScope's two hosts (BRDigiIdIsDigiScopeHost). Needs no seed. */
+    external fun isDigiScopeHost(host: String): Boolean
 
     // === Wallet state ===
     /** Returns true if the C core wallet is initialized (g_wallet != NULL). */

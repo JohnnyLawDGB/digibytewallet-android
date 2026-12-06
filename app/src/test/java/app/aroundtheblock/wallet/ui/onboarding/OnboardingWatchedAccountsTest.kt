@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.ui.onboarding
 
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
@@ -78,34 +79,34 @@ class OnboardingWatchedAccountsTest {
         for ((tick, set) in listOf(true to both, false to emptySet())) {
             val vm = vm().apply { setRecoveryAnswer(quarter, tick) }
             assertTrue(settle { vm.recoverWallet(it) })
-            verify(exactly = 1) { walletManager.recoverWallet(phrase, quarter, null, set) }
+            verify(exactly = 1) { walletManager.recoverWallet(phrase, quarter, null, WalletIdentityProperties.forRestoredUnasked(set)) }
         }
         val untouched = vm().apply { setRecoveryTimestamp(7L) }
         assertTrue(settle { untouched.recoverWallet(it) })
-        verify(exactly = 1) { walletManager.recoverWallet(phrase, 7L, null, emptySet()) }
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, 7L, null, WalletIdentityProperties.forRestoredUnasked(emptySet())) }
     }
 
     @Test fun `an added wallet's record gets the tick`() {
         for ((tick, set) in listOf(true to both, false to emptySet())) {
             val vm = vm(OnboardingMode.ADD).apply { setRecoveryAnswer(9L, tick) }
             settle<AddResult> { vm.commitAdd(null, it) }
-            verify(exactly = 1) { provisioner.add(any(), phrase, null, 9L, set) }
+            verify(exactly = 1) { provisioner.add(any(), phrase, null, 9L, WalletIdentityProperties.forRestoredUnasked(set)) }
         }
     }
 
     @Test fun `a new phrase drops the answer, in both modes`() {
         val first = vm().apply { setRecoveryAnswer(9L, true); setRecoveryMnemonic(other) }
         settle<Boolean> { first.recoverWallet(it) }
-        verify(exactly = 1) { walletManager.recoverWallet(other, 9L, null, emptySet()) }
+        verify(exactly = 1) { walletManager.recoverWallet(other, 9L, null, WalletIdentityProperties.forRestoredUnasked(emptySet())) }
         val add = vm(OnboardingMode.ADD).apply { setRecoveryAnswer(9L, true); setRecoveryMnemonic(other) }
         settle<AddResult> { add.commitAdd(null, it) }
-        verify(exactly = 1) { provisioner.add(any(), other, null, 9L, emptySet()) }
+        verify(exactly = 1) { provisioner.add(any(), other, null, 9L, WalletIdentityProperties.forRestoredUnasked(emptySet())) }
     }
 
     @Test fun `pressing Start again replaces the answer, with another year or without the tick`() {
         val vm = vm().apply { setRecoveryAnswer(9L, true); setRecoveryAnswer(11L, false) }
         settle<Boolean> { vm.recoverWallet(it) }
-        verify(exactly = 1) { walletManager.recoverWallet(phrase, 11L, null, emptySet()) }
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, 11L, null, WalletIdentityProperties.forRestoredUnasked(emptySet())) }
     }
 
     @Test fun `a created wallet never gets it, whatever was answered`() {
@@ -113,7 +114,7 @@ class OnboardingWatchedAccountsTest {
         // The flow turned back to a create: its origin says so.
         OnboardingViewModel::class.java.getDeclaredField("_origin").apply { isAccessible = true }.set(vm, WalletOrigin.CREATED)
         settle<AddResult> { vm.commitAdd(null, it) }
-        verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), emptySet()) }
+        verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), WalletIdentityProperties.forRestoredUnasked(emptySet())) }
 
         val code = gate("ui/onboarding/OnboardingViewModel.kt").code
         assertTrue(Regex("""_origin = WalletOrigin\.CREATED\s+clearRestoreAnswer\(\)""").containsMatchIn(code))
@@ -126,7 +127,7 @@ class OnboardingWatchedAccountsTest {
         assertFalse(settle { vm.recoverWallet(it) })
         assertTrue((vm.uiState.value as OnboardingUiState.Error).otherAppRestore)
         settle<Boolean> { vm.recoverWallet(it) }
-        verify(exactly = 1) { walletManager.recoverWallet(any(), any(), any(), both) }
+        verify(exactly = 1) { walletManager.recoverWallet(any(), any(), any(), WalletIdentityProperties.forRestoredUnasked(both)) }
         assertEquals(OnboardingViewModel.RestoreAnswer(), vm.restoreAnswer.value)
 
         val plain = vm().apply { setRecoveryAnswer(9L, false) }

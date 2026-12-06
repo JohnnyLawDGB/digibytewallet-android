@@ -76,6 +76,18 @@ fun HubAccountStrip(viewModel: ProfileViewModel) {
             }
         )
 
+        is ProfileState.SignRefused -> AccountPromptCard(
+            text = stringResource(R.string.hub_sign_refused),
+            action = stringResource(R.string.hub_signin_button),
+            onAction = {
+                scope.launch {
+                    if (spendAuth.authorize(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) {
+                        viewModel.quickLogin()
+                    }
+                }
+            }
+        )
+
         is ProfileState.NoHandle -> {
             AccountPromptCard(
                 text = stringResource(R.string.hub_handle_prompt),

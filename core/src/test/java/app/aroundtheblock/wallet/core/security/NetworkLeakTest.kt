@@ -108,14 +108,16 @@ class NetworkLeakTest {
     }
 
     @Test
-    fun `signMessage return value contains only address and base64 signature`() {
-        // The JNI signMessage returns "address|base64sig" — verify the Kotlin side
-        // only uses .split("|") and doesn't treat parts as key material
+    fun `digiIdSign return value contains only address and base64 signature`() {
+        // The JNI digiIdSign returns "address|base64sig" — verify the Kotlin side (DigiIdSigner, the one
+        // caller) only uses .split("|") and doesn't treat parts as key material; DigiIdManager posts them.
+        val signer = findSource("core/src/main/java/app/aroundtheblock/wallet/core/digiid/DigiIdSigner.kt").readText()
+        assertTrue("DigiIdSigner should split the digiIdSign result with |",
+            signer.contains(".split(\"|\"") || signer.contains("split(\"|\""))
+        assertFalse("DigiIdSigner should never call NativeBridge.generateMnemonic", signer.contains("generateMnemonic"))
         val file = findSource("core/src/main/java/app/aroundtheblock/wallet/core/digiid/DigiIdManager.kt")
         val content = file.readText()
 
-        assertTrue("DigiIdManager should split signMessage result with |",
-            content.contains(".split(\"|\")") || content.contains("split(\"|\""))
         assertFalse("DigiIdManager should never call NativeBridge.generateMnemonic",
             content.contains("generateMnemonic"))
         assertFalse("DigiIdManager should never call NativeBridge.createWallet",

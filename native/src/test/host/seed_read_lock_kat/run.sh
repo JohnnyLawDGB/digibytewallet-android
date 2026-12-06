@@ -83,7 +83,7 @@ build() {   # <out> <sanitizer flags> <extra -D...>
         -I "$SCRIPT_DIR/../identity_sign_bytes_kat/host_jni" -I "$BRIDGE_DIR" -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" \
         "$SCRIPT_DIR/seed_read_lock_kat_main.c" \
         "$BRIDGE_DIR/jni_wallet_sign.c" "$BRIDGE_DIR/jni_transaction_persist.c" "$BRIDGE_DIR/jni_wallet.c" \
-        "$BRIDGE_DIR/coin_reservation.c" "$BRIDGE_DIR/slip13.c" \
+        "$BRIDGE_DIR/coin_reservation.c" \
         "$CORE_DIR/BRWallet.c" "$CORE_DIR/BRTransaction.c" "$CORE_DIR/BRMerkleBlock.c" "$CORE_DIR/BRWalletFilterElements.c" \
         "$CORE_DIR/BRNetwork.c" "$CORE_DIR/BRDigiDollar.c" "$CORE_DIR/BRDigiAsset.c" "$CORE_DIR/BRKey.c" "$CORE_DIR/BRAddress.c" \
         "$CORE_DIR/BRSet.c" "$CORE_DIR/BRBase58.c" "$CORE_DIR/BRBech32.c" "$CORE_DIR/BRCrypto.c" "$CORE_DIR/BRBIP32Sequence.c" \
@@ -97,7 +97,7 @@ RUNS="${RUNS:-1}"
 LIMIT_S="${LIMIT_S:-300}"
 export SEED_READ_LOCK_ALARM_S=$(( LIMIT_S > 30 ? LIMIT_S - 15 : (LIMIT_S > 1 ? LIMIT_S - 1 : 1) ))
 ALARM_MARK="[watchdog] stopped by the in-process alarm"
-READERS=(signMessage signIdentityMessage identityAddressSite identityAddressShared
+READERS=(digiIdSignShared digiIdSignSite digiIdAddressSite digiIdAddressShared
          getDigiDollarReceiveAddress getDigiDollarTaprootKeyHex)
 
 bounded() {   # <outfile> <cmd...>: the command's exit code, or 124 if it was killed at the limit

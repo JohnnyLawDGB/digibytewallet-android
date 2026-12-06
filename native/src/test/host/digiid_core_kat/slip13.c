@@ -1,3 +1,4 @@
+/* FROZEN COPY, test only: the bridge of 4.1.5's slip13.c, kept for digiid_core_kat_main.c (see slip13.h). */
 #include "slip13.h"
 #include "BRCrypto.h"
 

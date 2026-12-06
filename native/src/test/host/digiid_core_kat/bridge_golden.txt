@@ -17,20 +17,33 @@
 #
 # THE FIVE SWEEP LINES freeze more than the bridge's answers: each hash also depends on the driver's fixed
 # pseudo-random stream (the seed of RNG and the number and order of its draws in digiid_core_bridge_main.c's
-# sweep) and on the order in which the three current natives are called (signMessage, signIdentityMessage,
-# identityAddress; for the long messages signMessage, signIdentityMessage), so a changed SWEEP hash alone does
-# not show that an identity moved. A task that replaces those natives keeps the draws and the call order; if it
-# cannot, it re-derives the five lines first, in a commit of its own that changes no production file (bridge,
-# core pin): the changed driver still calling the 4.1.5 natives, every ADDRESS and SIGN line above unchanged,
-# `digiid_core_bridge sweep`'s new SWEEP lines the same on 64-bit and 32-bit, and the commit saying that the
-# stream moved and no identity did. Only then are the natives replaced, against the re-derived lines.
+# sweep) and on the order of the three questions each step asks (sweep_shared, sweep_site, sweep_address; for
+# the long messages sweep_shared, sweep_site_ascii), so a changed SWEEP hash alone does not show that an identity
+# moved. A task that changes those questions keeps the draws and the order; if it cannot, it re-derives the lines
+# first, in a commit of its own that changes no production file, as below.
+#
+# RE-DERIVED FOR COINOMI STEP 2, TASK A3 (2026-12-05), in a commit that changed no production file (bridge, core
+# pin, Kotlin): the driver still called the natives of 4.1.5. What changed, and why:
+#   - The sweep asks only the questions the choice-driven natives (digiIdSign, digiIdAddress) can be asked by a
+#     wallet on the upgrade row (SHARED + DIGIBYTE): a message signed with the shared identity; one signed with the
+#     per-site identity of an off-list site's callback; the address shown, a site's or DigiScope's. The 4.1.5
+#     stream also drew address formats 1 to 3 and negative ones, account indexes but 0, an empty URI and DigiScope's
+#     own callbacks for a per-site key: none is a question any native answers after A3. The four phrase lines were
+#     re-derived from the 4.1.5 natives with the new stream (64-bit and 32-bit the same). "SWEEP long messages" asks
+#     the same questions as before and did not change.
+#   - Seven ADDRESS and SIGN lines were retired, none changed: the per-site addresses of three DigiScope callbacks
+#     that are not its login URL (api.digiscope.me/api/digiid/callback, both digiid-probe callbacks: THE CHOICE never
+#     signs a DigiScope host per-site with its own callback), account indexes 1 and 2147483647, an empty URI, and
+#     the P2WPKH answer of address format 2. No 4.1.5 login signed with any of them: the app passed index 0 and
+#     format 0 or 1 (P2PKH), and signed DigiScope with the shared identity. The header's own vectors for them stay in
+#     digiid_core_kat_main.c (address_rules, site_key_digibyte_coinomi_uris).
+# A3 then replaces the natives against these lines, and every line must hold.
 ADDRESS https://example.com/callback DPeEMYki92jeUSDgjkrfrTMVpvGWCHYd68
 ADDRESS https://example.com:8443/callback D61WFJS2zyXYuKu8RD5YbCUq5uWorXKE3A
 ADDRESS https://example.com:443/callback DJU3pDBfF3ztr66tCELTaYKprGEhQueWiQ
 ADDRESS https://shop.example.com/digiid/callback/v1 DTQ4YVF2dQ3AMjh5nHvB5WZKb7RAwJTkjM
 ADDRESS http://example.com/auth D5jh6XUsURT9XdrpQqEB5TycRRBdQv5Rov
 ADDRESS http://localhost:8080/auth DPGQzPAtmrpVhR5v98UtCzAtnEwgTjQ25Y
-ADDRESS https://api.digiscope.me/api/digiid/callback D8CgmEXYGQKZsaCkUGgEKCjrSZHX9Q1okp
 ADDRESS https://example.com/cb DKc9iwJy6CRFVLgcM7LtCXCkvniZjwwNyz
 ADDRESS https://example.com/ D5mJfVt2vMAbvghSE9p5FGpG1f2DFZ7Xni
 ADDRESS https://example.com DATG5iNAU2akoYUbTEXTRsSbuwdUgTJFWk
@@ -38,27 +51,21 @@ ADDRESS https://sub.domain-with-dash.co.uk/digiid/login.php DDS7QSgsfFPL4xmFaEXG
 ADDRESS http://192.168.1.10:3000/digiid DKQcHvHov1j3x5JXiKJue3yJwqK6E2Phfw
 ADDRESS https://Example.COM/cb DJVAcR9bDZ4aqaPnnFXzuoo2juZyZeVDBN
 ADDRESS https://site.example/login DFfdC1dpu7GjqwbHBGwMbuHzwtfBE2r5Wx
-ADDRESS https://api.digiscope.me/api/digiid-probe/callback DHawr8VSh4T2iEM9NxJdubbDTra31RKU94
 ADDRESS https://api.digiscope.me/api/auth/digiid/callback DKBDZRPxPz6qGseZKNNzSwW3zfaRr1FQNA
-ADDRESS https://digiscope.me/api/digiid-probe/callback DS4cZJP33QZ2mc1bTy9RgHZ3nDznEzS5eh
 ADDRESS shared DGAf4MmtdP6D6QY1KREaznT3DZwxeAkWyn
-ADDRESS example.com/callback index 1 DK5YekRVwRMUFWscdgrKS31RVehh4eu9jK
-ADDRESS example.com/callback index 2147483647 DEPxtbrQd6i2xZGiXsy6iK7grw2u9g5KQW
-ADDRESS empty uri DMfBUzqdMH5X2WaEKNRHcvQ1n4Gk5RPDag
 ADDRESS https://example.com/<U+1F600> DJ7bsa92E89mALV8yB9x7d6K1icB8Q9KHP
 ADDRESS https://example.com/a<U+0000>b DC4WY65HLkjENNHiQLFq4vU2vDrb7L41d4
 ADDRESS https://example.com/a<U+D800>b DP7tdtpUk51YSBP5iWCWMXznSTSoKpHuva
 SIGN site emoji uri DJ7bsa92E89mALV8yB9x7d6K1icB8Q9KHP|H8PhhdIpZA4vNCMkr9DLjH5GyhqKOPPQoeE8e9DpJSXqbScat2Iwc3k2Utr6q1ZCc3ZRl1nk0vMMor4bQGx0D/s=
 SIGN shared login format 0 DGAf4MmtdP6D6QY1KREaznT3DZwxeAkWyn|IJLIETravKerVp4gJvRQ06/4Iply4OS/rx8qzRCV5MfVJxwTH0pm0cSkHYy8JvOYVUNrD+ldzl5b1qQZZ6CYmqU=
-SIGN shared login format 2 dgb1q0r60rmemrz7gk0xljrtvd6vt7cek7mmfsqjh3z|IJLIETravKerVp4gJvRQ06/4Iply4OS/rx8qzRCV5MfVJxwTH0pm0cSkHYy8JvOYVUNrD+ldzl5b1qQZZ6CYmqU=
 SIGN shared empty format 0 DGAf4MmtdP6D6QY1KREaznT3DZwxeAkWyn|H8FWF4XbSvrhxdYGp4k7w5C0eibZUum5mhSZdR3VAU8kNWT9jfOVlRaBwLFOL6fGnwwiHO9Iz5bebcFxAfrKgVk=
 SIGN site request DPeEMYki92jeUSDgjkrfrTMVpvGWCHYd68|H04hUIUu+y0CNyLxVH35AVWVzTxQgDJxiRyH7JP9RUHnEZfnLkA70TurMuFs1A1YTbYfC5y0WF6fROn2Z7SA1dI=
 SIGN site login DKBDZRPxPz6qGseZKNNzSwW3zfaRr1FQNA|H6Y5Lov+rhzj1oz38NlPjC1XM80aNswPBThCuh4bS/SSFi9VH4xMrN317Cx/mtcsLAwNZt50r431nlfMGb741y4=
 SIGN shared request DGAf4MmtdP6D6QY1KREaznT3DZwxeAkWyn|H8xIXGJ7lXa6l/eDeVwtkusc6h0Aa8CN7s9FQoEDUBzrTGwOe+xF2oes1/uS/qf2La+8L1tjP4R3fqeHQyc84fk=
 SIGN site emoji DFfdC1dpu7GjqwbHBGwMbuHzwtfBE2r5Wx|IEjMM6/dfsv1K8w5HKPNCFHV/bjkzpPkLyi9KRdyyqm5a70pMTDcL5Bc+HjtmX+FblU+9Up/NIXxIVDNNLfAbDE=
 ADDRESS bitid inhale DSFBMsXMiph22GAvPaqSKqnfm6n2ELUPMi
-SWEEP phrase 0: 450 answers, sha256 a1bdccb418eb164e1299d32e2c152e81bea56215d2cc26011af73978b31af22a
-SWEEP phrase 1: 450 answers, sha256 7cab131e3fc5572a3c8cae73d2998fd7646b678a5dc9f54c37022fdeb2a3d048
-SWEEP phrase 2: 450 answers, sha256 b18455cb88ded07450ca0cbafdcb58c9d7baaa044fe5f7d0091fb59ac68accc0
-SWEEP phrase 3: 450 answers, sha256 d723ab2962f6a8a8742c40ee21a34d1a67919fc8b19324960b7eebdcbc553c3d
+SWEEP phrase 0: 450 answers, sha256 132f2379426e3b7ba8aef6823eb900e13109cb86e9dafc18bbe3e225bc0bb1e7
+SWEEP phrase 1: 450 answers, sha256 8fa97904f5c556083ff26af7d105988711598b434aefd9a7624c9f8cfec525b7
+SWEEP phrase 2: 450 answers, sha256 cd7e3f44b75c19969ce7475b4dfe077bcf77e83d45ac869afd8a5a458f68c8a3
+SWEEP phrase 3: 450 answers, sha256 b7be3b3be53e70ad9df0c8f38cf2e672e4e3ae249fcce214c29e47f6c5b2b39a
 SWEEP long messages: 16 answers, sha256 039e6657f807fce519d07cd91273b6882eefe6bdc7c560409857142740091d35

@@ -39,13 +39,12 @@ class DigiScopeClient(
     baseClient: OkHttpClient,
     context: Context,
     /**
-     * Signs a quick-login challenge with the shared identity key, m/0'/0/0, and answers
-     * "address|signature", or null when the wallet cannot sign. A parameter only so the login can
-     * be driven without the native library; the app always takes this default.
+     * Signs a quick-login challenge as this wallet's DigiScope identity and answers
+     * "address|signature", or null when the wallet cannot sign. The app passes
+     * [DigiScopeIdentity.sign], so quick login signs as the same account a QR login to DigiScope
+     * and a Hub post do; a test passes its own. No default: there is no other signer.
      */
-    private val signWithSharedIdentity: (String) -> String? = {
-        app.aroundtheblock.wallet.core.bridge.NativeBridge.signMessage(it, 0)
-    },
+    private val signAsDigiScope: (String) -> String?,
 ) {
     companion object {
         const val BASE_URL = "https://api.digiscope.me/api"
@@ -173,10 +172,10 @@ class DigiScopeClient(
             }
             android.util.Log.i("DigiScope", "quickLogin: got challenge, signing")
 
-            // 3. Sign with wallet key
-            val signResult = signWithSharedIdentity(uri)
+            // 3. Sign as the wallet's DigiScope identity
+            val signResult = signAsDigiScope(uri)
             if (signResult == null) {
-                android.util.Log.e("DigiScope", "quickLogin: signMessage returned null — wallet locked?")
+                android.util.Log.e("DigiScope", "quickLogin: nothing signed — wallet locked, or its Digi-ID setting unreadable")
                 return@withContext false
             }
             val parts = signResult.split("|", limit = 2)
