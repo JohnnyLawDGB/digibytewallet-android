@@ -112,16 +112,36 @@ object InFlightSend {
         runCatching { DurableFile.write(file(ctx, scope), tmpFile(ctx, scope), encode(r)) }.getOrDefault(false)
     }
 
+    /** [load] could not read the file (an I/O error, not a bad record): whether a record is there is unknown. */
+    class UnreadableRecord(cause: Throwable?) : java.io.IOException("the in-flight record could not be read", cause)
+
     /**
-     * The stored record, or null. A file that is not one whole record is deleted (it can only be a write that
-     * never landed, or a newer build's record), so loading it can never stop a start.
+     * The stored record, or null when there is none. A file that was read whole and is not one whole record is
+     * deleted (it can only be a write that never landed, or a newer build's record), so loading it can never stop
+     * a start. A file that cannot be read is NOT such a file: it may hold the record of a send in flight, so it is
+     * kept and [UnreadableRecord] is thrown. Every caller reads that as "unknown", the refusing side: no
+     * replacement ([mayReplace] is never asked), nothing placed or deleted, "history complete" stays off.
      */
     fun load(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): Record? = synchronized(ioLock) {
         val f = file(ctx, scope)
-        if (!runCatching { f.isFile }.getOrDefault(false)) return null
-        val r = runCatching { decode(f.readBytes()) }.getOrNull()
+        val present = try { f.exists() } catch (e: Exception) { throw UnreadableRecord(e) }
+        if (!present) return null
+        val bytes = try { f.readBytes() } catch (e: Exception) { throw UnreadableRecord(e) }
+        val r = runCatching { decode(bytes) }.getOrNull()
         if (r == null) runCatching { DurableFile.delete(f, tmpFile(ctx, scope)) }
         r
+    }
+
+    /**
+     * Deletes the record only while it still holds [txid]'s send. True when no record of [txid] is left: deleted
+     * here, or already gone. False when the file now holds another send (written after the caller read it), or
+     * cannot be read: that record stays.
+     */
+    fun deleteIf(ctx: Context, txid: String, scope: WalletScope = ActiveWallet.scope(ctx)): Boolean = synchronized(ioLock) {
+        val stored = try { load(ctx, scope) } catch (e: UnreadableRecord) { return false }
+        if (stored == null) return delete(ctx, scope)
+        if (stored.txid != txid) return false
+        delete(ctx, scope)
     }
 
     /** Deletes the record, tmp first. True when, read back, neither file is left. */
@@ -277,18 +297,30 @@ object InFlightSend {
     /** "History complete" may go on for a wallet above the limit only when no record is waiting to be placed. */
     fun mayArmOverLimit(current: Placement): Boolean = current != Placement.PENDING
 
-    /** [tend], wired: reads the file, keeps [placement]. Never throws. */
+    /**
+     * [tend], wired: reads the file, keeps [placement]. Never throws.
+     *
+     * The whole pass (the read, the decision, the deletion and the placement) runs under the wallet's save lock,
+     * the lock the send order holds while it asks [mayReplace] and writes a new record. Without it the pass could
+     * read send A, the order could replace A by B, and the pass would then delete B's record and set [placement]
+     * over B's: B on the network with nothing on disk. The deletion is also by txid ([deleteIf]): a record that is
+     * no longer the one read is never deleted. An unreadable record ([UnreadableRecord]) does nothing this poll.
+     */
     fun tend(ctx: Context, atTip: Boolean, scope: WalletScope = ActiveWallet.scope(ctx), native: Native = Native.Bridge): Tended =
         runCatching {
-            val record = load(ctx, scope)
-            // The marks are read every time; unreadable, nothing is placed this poll (the refusing side).
-            val rolledBack = if (record == null) emptySet() else
-                runCatching { app.aroundtheblock.wallet.core.RolledBackSends(ctx, scope).all() }.getOrNull()
-                    ?: return@runCatching Tended.NOTHING
-            val (next, did) = tend(record, placement, atTip, native, rolledBack) { delete(ctx, scope) }
-            placement = next
-            if (did != Tended.NOTHING && did != Tended.STILL_PENDING) log("in-flight record: $did")
-            did
+            app.aroundtheblock.wallet.core.WalletTxPersister.withSaveLock(scope) {
+                val record = load(ctx, scope)
+                // The marks are read every time; unreadable, nothing is placed this poll (the refusing side).
+                val rolledBack = if (record == null) emptySet() else
+                    runCatching { app.aroundtheblock.wallet.core.RolledBackSends(ctx, scope).all() }.getOrNull()
+                        ?: return@withSaveLock Tended.NOTHING
+                val (next, did) = tend(record, placement, atTip, native, rolledBack) {
+                    record != null && deleteIf(ctx, record.txid, scope)
+                }
+                placement = next
+                if (did != Tended.NOTHING && did != Tended.STILL_PENDING) log("in-flight record: $did")
+                did
+            }
         }.getOrDefault(Tended.NOTHING)
 
     /** At a start, after the wallet is built: [placementAtLoad], kept. */

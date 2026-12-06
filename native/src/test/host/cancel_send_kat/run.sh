@@ -184,7 +184,7 @@ if [ -d "$BRIDGE_DIR" ]; then
     [ "$(printf '%s\n' "$BR_REG" | grep -c "(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, ")" -le 1 ] ||
         gate_fail "more than one bridge registration of a parsed transaction in the trusted mode: only placeInFlightSend may"
     PLACE="$(awk '/^NativeBridge_placeInFlightSend[[:space:]]*[(]/ { f = 1 } f { print } f && /^}/ { exit }' "$BRIDGE_DIR/jni_transaction.c")"
-    if printf '%s\n' "$BR_REG" | grep -q "(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, "; then
+    if <<<"$BR_REG" grep -q "(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, "; then
         <<<"$PLACE" grep -q "BR_WALLET_REGISTER_TRUSTED" || gate_fail "a trusted registration of a parsed transaction outside placeInFlightSend"
         ! <<<"$PLACE" grep -q "PublishTx" || gate_fail "placeInFlightSend publishes what it registered"
     fi

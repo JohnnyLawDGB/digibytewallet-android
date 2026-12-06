@@ -294,4 +294,90 @@ class InFlightSendTest {
         assertEquals(c.filesDir, InFlightSend.file(c, scope).parentFile)
         assertEquals(File(c.filesDir, "in_flight_send.bin"), InFlightSend.file(c, scope))
     }
+
+    // ── review 3: the tending pass and the send order share the save lock; an unreadable record is kept ──
+
+    /**
+     * Important (review 3): the poll's tend read A (placed, 3 confirmations) and, before it deleted the file, the
+     * send order wrote B under the save lock (A may be replaced). A delete by path then removed B's record: B on
+     * the network, nothing on disk. tend now holds the save lock for its whole pass, so B's write waits for it.
+     */
+    @Test fun `the tending pass never deletes a record written after it read the old one`() {
+        val c = ctx()
+        val a = InFlightSend.Record("aa".repeat(32), byteArrayOf(1, 2, 3), 1L)
+        val b = InFlightSend.Record("bb".repeat(32), byteArrayOf(4, 5, 6), 2L)
+        assertTrue(InFlightSend.write(c, a, scope))
+        InFlightSend.placement = InFlightSend.Placement.PLACED
+        val persister = app.aroundtheblock.wallet.core.WalletTxPersister(c, scope = scope)
+        var writer: Thread? = null
+        val native = object : InFlightSend.Native {
+            override fun heldHeight(txid: String): Long {
+                // A was read; the send order now writes B (as SendOrder does, under the save lock).
+                if (writer == null) {
+                    writer = Thread { persister.saveInFlight(b.txid, b.signedTx()) }.also { it.start(); it.join(500) }
+                }
+                return 100L
+            }
+            override fun place(signedTx: ByteArray, timestampSec: Long) = -1
+            override fun tipHeight() = 102L
+        }
+        try {
+            InFlightSend.tend(c, atTip = false, scope = scope, native = native)
+            writer!!.join(5_000)
+            assertFalse(writer!!.isAlive)
+            assertEquals("B's record is on disk", b.txid, InFlightSend.load(c, scope)?.txid)
+            assertEquals(InFlightSend.Placement.PLACED, InFlightSend.placement)
+        } finally {
+            InFlightSend.placement = InFlightSend.Placement.NONE
+        }
+    }
+
+    /** The wired deletion is by txid: a record that is no longer the one read is not deleted. */
+    @Test fun `deleteIf keeps a record of another send`() {
+        val c = ctx()
+        assertTrue(InFlightSend.write(c, record, scope))
+        assertFalse(InFlightSend.deleteIf(c, "cd".repeat(32), scope))
+        assertEquals(txid, InFlightSend.load(c, scope)?.txid)
+        assertTrue(InFlightSend.deleteIf(c, txid, scope))
+        assertNull(InFlightSend.load(c, scope))
+        assertTrue("no record: nothing left to delete", InFlightSend.deleteIf(c, txid, scope))
+    }
+
+    /**
+     * Important (review 3): a record that cannot be read (an I/O error) is not a bad record. It used to be
+     * deleted, and the next send then overwrote nothing: the send in flight had no saved copy. Now the read
+     * error is an answer of its own: the file stays, nothing may replace it, and the tending pass does nothing.
+     */
+    @Test fun `an unreadable record is kept and refuses a replacement`() {
+        val c = ctx()
+        assertTrue(InFlightSend.write(c, record, scope))
+        val f = InFlightSend.file(c, scope)
+        assertTrue(f.setReadable(false, false))
+        org.junit.Assume.assumeFalse("running as root: the file stays readable", f.canRead())
+        InFlightSend.placement = InFlightSend.Placement.PLACED
+        try {
+            assertTrue(runCatching { InFlightSend.load(c, scope) }.exceptionOrNull() is InFlightSend.UnreadableRecord)
+            assertTrue("the record of a send in flight stays", f.exists())
+            val persister = app.aroundtheblock.wallet.core.WalletTxPersister(c, scope = scope)
+            assertFalse(persister.inFlightMayReplace("cd".repeat(32)))
+            val n = FakeNative(placeAnswer = 0)
+            assertEquals(InFlightSend.Tended.NOTHING, InFlightSend.tend(c, atTip = true, scope = scope, native = n))
+            assertEquals(InFlightSend.Placement.PLACED, InFlightSend.placement)
+            assertTrue(f.exists())
+            assertEquals(InFlightSend.Placement.PENDING, InFlightSend.noteLoaded(c, scope, n))
+            assertTrue(f.exists())
+        } finally {
+            f.setReadable(true, false)
+            InFlightSend.placement = InFlightSend.Placement.NONE
+        }
+        assertEquals(txid, InFlightSend.load(c, scope)?.txid)
+    }
+
+    /** A file that was read whole and is not a record is still deleted: loading it can never stop a start. */
+    @Test fun `a record that reads but does not decode is still deleted`() {
+        val c = ctx()
+        InFlightSend.file(c, scope).writeBytes(byteArrayOf(7, 7, 7))
+        assertNull(InFlightSend.load(c, scope))
+        assertFalse(InFlightSend.file(c, scope).exists())
+    }
 }

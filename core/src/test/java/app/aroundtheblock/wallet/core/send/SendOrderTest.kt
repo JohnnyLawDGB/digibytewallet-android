@@ -324,10 +324,17 @@ class SendOrderTest {
     @Test fun `no send path publishes around the order`() {
         val roots = listOf(File("src/main/java/app/aroundtheblock/wallet"), File("../app/src/main/java/app/aroundtheblock/wallet"))
         roots.forEach { assertTrue("the scan is blind: ${it.absolutePath}", it.isDirectory) }
-        val found = roots.asSequence().flatMap { it.walkTopDown() }.filter { it.isFile && it.extension == "kt" }
-            .filter { it.name != "SendOrder.kt" && it.name != "Broadcaster.kt" && it.name != "NativeBridge.kt" }
+        // Exempt by path, not by bare name: another file called Broadcaster.kt elsewhere is scanned.
+        val exempt = setOf("core/send/SendOrder.kt", "core/dandelion/Broadcaster.kt", "core/bridge/NativeBridge.kt")
+        val files = roots.asSequence().flatMap { it.walkTopDown() }.filter { it.isFile && it.extension == "kt" }.toList()
+        exempt.forEach { e -> assertTrue("the exempt file $e is gone: update this gate", files.any { it.invariantSeparatorsPath.endsWith("/wallet/$e") }) }
+        val found = files.filter { f -> exempt.none { f.invariantSeparatorsPath.endsWith("/wallet/$it") } }
             .associate { f -> f.name to f.readLines().count(::publishesSignedBytes) }
             .filterValues { it > 0 }
+        // SendOrder.PUBLISH is handed to the order as its publish step; it is called only by SendOrder.send.
+        val invoked = files.filter { !it.invariantSeparatorsPath.endsWith("/wallet/core/send/SendOrder.kt") }
+            .filter { f -> f.readLines().any(::invokesOrderPublish) }.map { it.name }
+        assertEquals("these call SendOrder.PUBLISH themselves (design 5.6)", emptyList<String>(), invoked)
         // The one exception: the stranded-send sweep republishes a send the wallet already holds, from the
         // wallet's own copy (NativeBridge.getSerializedTransactionForHash), once per sweep.
         assertEquals("these publish around the send order (design 5.6): $found", mapOf("SyncService.kt" to 1), found)
@@ -339,6 +346,22 @@ class SendOrderTest {
         if (l.startsWith("*") || l.startsWith("//") || l.startsWith("/*")) return false
         return listOf("Broadcaster.broadcast", "Broadcaster::broadcast", "publishTransaction(", "publishTransactionStem(",
             "::publishTransaction").any { it in l }
+    }
+
+    /** A line that calls the order's publish step itself, rather than handing it to [SendOrder.send]. */
+    private fun invokesOrderPublish(line: String): Boolean {
+        val l = line.trimStart()
+        if (l.startsWith("*") || l.startsWith("//") || l.startsWith("/*")) return false
+        return Regex("""\bPUBLISH\s*(\(|\.invoke\b|!!\s*\()""").containsMatchIn(l)
+    }
+
+    @Test fun `the order's publish step is seen when it is called rather than handed over`() {
+        assertTrue(invokesOrderPublish("val t = SendOrder.PUBLISH(bytes)"))
+        assertTrue(invokesOrderPublish("SendOrder.PUBLISH.invoke(bytes)"))
+        assertTrue(invokesOrderPublish("PUBLISH (bytes)"))
+        assertFalse(invokesOrderPublish("                SendOrder.PUBLISH,"))
+        assertFalse(invokesOrderPublish("publish: (ByteArray) -> String? = PUBLISH,"))
+        assertFalse(invokesOrderPublish(" * SendOrder.PUBLISH(bytes)"))
     }
 
     @Test fun `the publish scan sees each spelling of a publish`() {

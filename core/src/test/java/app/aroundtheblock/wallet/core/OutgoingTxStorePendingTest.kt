@@ -71,4 +71,29 @@ class OutgoingTxStorePendingTest {
         assertEquals(emptySet<String>(), store.pendingTxids())
         assertEquals(setOf(c), store.allTxids())
     }
+
+    /**
+     * Review 3: an intent noted in this process waits for the wallet (the sweep neither settles nor gives it up
+     * while the wallet does not list it): a take-back that could not prove the disk free keeps it for the next
+     * start. One noted by an earlier process, or a send with a record, does not wait.
+     */
+    @Test fun `an intent of this process waits, and one of an earlier process or with a record does not`() {
+        val ctx = app.aroundtheblock.wallet.core.sync.fakeContext()
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)
+        val store = OutgoingTxStore(ctx, scope)
+        assertEquals(true, store.noteIntent(a))
+        assertEquals(true, store.intentWaits(a))
+        store.record(a, sentSats = 5L, feeSats = 1L, toAddress = "D")
+        assertEquals("a recorded send is decided by the record", false, store.intentWaits(a))
+        val prefs = ctx.getSharedPreferences(
+            app.aroundtheblock.wallet.core.wallets.WalletStores.prefsName("dgb_outgoing_tx", scope), android.content.Context.MODE_PRIVATE)
+        prefs.edit().putLong("$b.intent", OutgoingTxStore.PROCESS_SESSION - 1L).commit()
+        assertEquals(setOf(a, b), store.pendingTxids())
+        assertEquals("an earlier process's intent", false, store.intentWaits(b))
+        prefs.edit().putBoolean("$c.intent", true).commit()
+        assertEquals("an intent of no known process", false, store.intentWaits(c))
+        assertEquals(false, store.intentWaits(d0))
+    }
+
+    private val d0 = "e".repeat(64)
 }

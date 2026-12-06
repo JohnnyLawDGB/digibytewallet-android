@@ -30,7 +30,7 @@ class StrandedSweepSettlesConfirmedGateTest {
     @Test fun `the sweep takes its selection from the selector, over the pending records`() {
         val selects = sync.calls("StrandedSendSelector.select", sweep)
         assertEquals("the sweep must ask the selector exactly once", 1, selects.size)
-        assertEquals(listOf("recorded", "details", "store::sweepAttempts", "now"), selects.single().arguments)
+        assertEquals(listOf("recorded", "details", "store::sweepAttempts", "now", "waitsAbsent"), selects.single().arguments)
         assertEquals("the sweep reads the pending records once", 1, sync.calls("store.pendingTxids", sweep).size)
         assertEquals("the wallet's transaction list is read once, for the selector", 1, sync.calls("NativeBridge.getTransactionDetails", sweep).size)
         assertTrue("the sweep still parses the transaction list on its own", sync.calls("split", sweep).isEmpty())
@@ -81,5 +81,23 @@ class StrandedSweepSettlesConfirmedGateTest {
     @Test fun `nothing in the service sweeps over settled records`() {
         assertTrue("SyncService still reads every recorded send, settled or not", sync.calls("allTxids").isEmpty())
         assertEquals("the timer gate and the sweep read the pending records", 2, sync.calls("pendingTxids").size)
+    }
+
+    /**
+     * Review 3 (TX-QUEUE design 5.6): an intent of this process, and the send of a D7 in-flight record, wait for
+     * the wallet instead of being settled on absence; and a send marked "rolled back" (the user was told nothing
+     * was sent) is never published by the sweep, nor anything while the marks cannot be read.
+     */
+    @Test fun `the sweep keeps what the wallet may still hold and never publishes a rolled-back send`() {
+        val body = sync.code.substring(sweep)
+        assertTrue("the intent's wait is asked", body.contains("store.intentWaits(txid)"))
+        assertTrue("the in-flight record's txid waits", body.contains("InFlightSend.load(this, walletScope)"))
+        val marks = sync.calls("RolledBackSends", sweep)
+        assertEquals("the marks are read once per sweep", 1, marks.size)
+        val publish = sync.calls("NativeBridge.publishTransaction", sweep).single()
+        assertTrue(marks.single().range.first < publish.range.first)
+        assertTrue("an unreadable mark set publishes nothing",
+            Regex("""if\s*\(\s*marked\s*==\s*null\s*\|\|\s*txid\s+in\s+marked\s*\)""").containsMatchIn(body))
+        assertTrue("a waiting send is skipped", Regex("""Action\.WAIT""").containsMatchIn(body))
     }
 }

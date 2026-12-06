@@ -140,7 +140,7 @@ check_sources() {
     [ "$n" = 2 ] || fail publish "expected 2 publish entry points, found $n ($entries): a new one must be listed in this KAT"
     for f in "$dir"/*.c; do
         case "$(basename "$f")" in jni_transaction.c) continue ;; esac
-        ! strip_c < "$f" | grep -Eq 'BRPeerManager(Stem)?PublishTx' ||
+        ! <<<"$(strip_c < "$f")" grep -Eq 'BRPeerManager(Stem)?PublishTx' ||
             fail publish "$(basename "$f") hands a transaction to the publisher; only jni_transaction.c may"
     done
 

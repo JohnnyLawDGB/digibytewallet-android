@@ -53,16 +53,7 @@ class WalletTxPersister(
      * Never waited for inside a call the native code makes into Kotlin: every writer runs on a coroutine or a
      * worker of its own (the sync service posts its checkpoint, the receive path launches its detection).
      */
-    fun <T> withSaveLock(block: () -> T): T {
-        val lock = saveLocks[scope]
-            ?: java.util.concurrent.locks.ReentrantLock().let { saveLocks.putIfAbsent(scope, it) ?: it }
-        lock.lock()
-        try {
-            return block()
-        } finally {
-            lock.unlock()
-        }
-    }
+    fun <T> withSaveLock(block: () -> T): T = withSaveLock(scope, block)
 
     enum class Result(val landed: Boolean) {
         /** The checkpoint file now holds the wallet's set. */
@@ -166,8 +157,21 @@ class WalletTxPersister(
     /** This wallet's "rolled back" marks (design 5.6). */
     fun rolledBackSends(): RolledBackSends = RolledBackSends(context, scope)
 
-    private companion object {
-        val saveLocks = java.util.concurrent.ConcurrentHashMap<WalletScope, java.util.concurrent.locks.ReentrantLock>()
+    companion object {
+        private val saveLocks = java.util.concurrent.ConcurrentHashMap<WalletScope, java.util.concurrent.locks.ReentrantLock>()
+
+        /** [scope]'s save lock, for a holder that is not a writer of the checkpoint (the in-flight record's tending
+         *  pass, [InFlightSend.tend]). The same lock as the instance's [withSaveLock]. */
+        fun <T> withSaveLock(scope: WalletScope, block: () -> T): T {
+            val lock = saveLocks[scope]
+                ?: java.util.concurrent.locks.ReentrantLock().let { saveLocks.putIfAbsent(scope, it) ?: it }
+            lock.lock()
+            try {
+                return block()
+            } finally {
+                lock.unlock()
+            }
+        }
     }
 
     private fun diagPrefs() = context.getSharedPreferences(WalletStores.prefsName("dgb_diag", scope), Context.MODE_PRIVATE)

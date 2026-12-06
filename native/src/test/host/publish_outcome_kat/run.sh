@@ -87,7 +87,8 @@ if [ "$RED_STATUS" -eq 0 ]; then
     sed 's/^/             | /' "$BUILD_DIR/red_gate.log"
     exit 1
 fi
-if grep "^FAIL: " "$BUILD_DIR/red_gate.log" | grep -qv "^FAIL: test8: "; then
+OTHER_FAILS="$(grep "^FAIL: " "$BUILD_DIR/red_gate.log" | grep -v "^FAIL: test8: " || true)"
+if [ -n "$OTHER_FAILS" ]; then
     echo "GATE FAILED: the build without the send gate's row failed outside test8."
     sed 's/^/             | /' "$BUILD_DIR/red_gate.log"
     exit 1

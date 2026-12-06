@@ -55,13 +55,25 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
      * `commit()` under the save lock, after the send is registered and BEFORE its save, so a process death
      * anywhere between the save and the publish (or the caller's own [record]) leaves a send the stranded-send
      * sweep still looks after: the sweep republishes it from the wallet's own copy (it never publishes a send
-     * the wallet does not hold, so an intent whose save never landed is given up and forgotten). Not a record:
+     * the wallet does not hold). An intent of this process waits for the wallet ([intentWaits]); one an earlier
+     * process left, whose send the restarted wallet does not hold (its save never landed), is given up. Not a record:
      * the activity list never sees it. False when the commit did not land.
      */
-    fun noteIntent(txid: String): Boolean = prefs.edit().putBoolean("$txid$INTENT", true).commit()
+    fun noteIntent(txid: String): Boolean = prefs.edit().putLong("$txid$INTENT", PROCESS_SESSION).commit()
 
     /** The order took the send back: no sweep may publish it. True when the commit landed. */
     fun dropIntent(txid: String): Boolean = prefs.edit().remove("$txid$INTENT").commit()
+
+    /**
+     * TX-QUEUE (design 5.6, review 3): whether the sweep must keep [txid]'s intent while the wallet does not list
+     * the send, rather than settle it (which removes an intent with no record whole) or give it up. True for an
+     * intent with no record noted by THIS process: its send may still come to be held. A take-back that could not
+     * prove the disk free of the send keeps the intent for the next start, which finds the send held if the disk
+     * has it; and the send order's own send is held before its record is written. An intent an earlier process
+     * left, which the wallet built at this start does not hold, is given up as before (its save never landed).
+     */
+    fun intentWaits(txid: String): Boolean =
+        !prefs.contains("$txid.sent") && (prefs.all["$txid$INTENT"] as? Long) == PROCESS_SESSION
 
     fun lookup(txid: String): Record? {
         val sent = prefs.getLong("$txid.sent", -1L)
@@ -139,6 +151,10 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
     companion object {
         private const val PREFS_NAME = "dgb_outgoing_tx"
         private const val INTENT = ".intent"
+
+        /** This process: an intent is written with it ([noteIntent]), so [intentWaits] can tell an intent of this
+         *  process from one an earlier process left. A wallet switch restarts the process. */
+        val PROCESS_SESSION: Long = System.currentTimeMillis() xor System.nanoTime()
 
         /** The txids recorded among the store's keys: one `<txid>.sent` key per record. Pure. */
         fun recordedTxidsOf(keys: Collection<String>): Set<String> =

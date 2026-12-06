@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.service.StrandedSendSelector.HOLD_MS
 import app.aroundtheblock.wallet.service.StrandedSendSelector.MAX_ATTEMPTS
 import app.aroundtheblock.wallet.service.StrandedSendSelector.TX_UNCONFIRMED
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -182,5 +183,32 @@ class StrandedSendSelectorTest {
             setOf(unconfirmedTxid, confirmedTxid, absentTxid), window(10, confirmedAssetSend, unconfirmedSend), noAttempts(), now,
         )
         assertEquals(listOf(absentTxid, confirmedTxid, unconfirmedTxid), decisions.map { it.txid })
+    }
+
+    /**
+     * Review 3 (TX-QUEUE design 5.6): an intent with no record that the wallet may still come to hold (noted in
+     * this process, or the txid of a D7 in-flight record not yet placed) is never settled or given up because
+     * the wallet does not list it: settling it removes the intent whole, and once the send is held nothing
+     * would publish it. A held send is decided as any other.
+     */
+    @Test fun `an intent the wallet may still come to hold is never settled or given up on absence`() {
+        val waits: (String) -> Boolean = { it == absentTxid }
+        val full = window(DETAILS_WINDOW, confirmedReceiveWithUnknownFee, laterAssetSend)
+        val aged = decision(StrandedSendSelector.select(setOf(absentTxid), full, noAttempts(), now, waits), absentTxid)
+        assertEquals(Action.WAIT, aged.action)
+        assertFalse(aged.settles)
+        val notFull = window(10, laterAssetSend)
+        for (count in 0..MAX_ATTEMPTS + 1) {
+            val d = decision(StrandedSendSelector.select(setOf(absentTxid), notFull, attempts(count, now - 90_000L), now, waits), absentTxid)
+            assertEquals("attempt $count", Action.WAIT, d.action)
+            assertFalse(d.settles)
+        }
+        // Held: decided as any other send.
+        assertEquals(Action.SETTLE_CONFIRMED,
+            decision(StrandedSendSelector.select(setOf(confirmedTxid), window(10, confirmedAssetSend), noAttempts(), now) { true }, confirmedTxid).action)
+        assertEquals(Action.REPUBLISH,
+            decision(StrandedSendSelector.select(setOf(unconfirmedTxid), window(10, unconfirmedSend), noAttempts(), now) { true }, unconfirmedTxid).action)
+        // One that does not wait is given up as before.
+        assertEquals(Action.SETTLE_AGED_OUT, decision(StrandedSendSelector.select(setOf(absentTxid), full, noAttempts(), now) { false }, absentTxid).action)
     }
 }

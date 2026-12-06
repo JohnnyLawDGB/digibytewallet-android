@@ -3793,7 +3793,19 @@ class SyncService : Service() {
             return
         }
         val now = System.currentTimeMillis()
-        val decisions = StrandedSendSelector.select(recorded, details, store::sweepAttempts, now)
+        // TX-QUEUE (design 5.6, review 3): a send the wallet may still come to hold is never settled or given up
+        // on absence: an intent with no record noted by this process (a take-back that could not prove the disk
+        // free of it keeps it for the next start), and the send of a D7 in-flight record not yet placed (tend
+        // places it; the sweep then publishes it). An in-flight record that cannot be read: everything waits.
+        val inFlight = runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.load(this, walletScope) }
+        val waitsAbsent: (String) -> Boolean = { txid ->
+            inFlight.isFailure || inFlight.getOrNull()?.txid == txid ||
+                runCatching { store.intentWaits(txid) }.getOrDefault(true)
+        }
+        // A send marked "rolled back" was taken back (the user was told nothing was sent): no sweep publishes it,
+        // and while the marks cannot be read nothing is published.
+        val marked = runCatching { app.aroundtheblock.wallet.core.RolledBackSends(this, walletScope).all() }.getOrNull()
+        val decisions = StrandedSendSelector.select(recorded, details, store::sweepAttempts, now, waitsAbsent)
         var dropped = false
         for (decision in decisions) {
             val txid = decision.txid
@@ -3807,7 +3819,11 @@ class SyncService : Service() {
                         (decision.height?.let { " at height $it" } ?: "") + ")")
                 continue
             }
-            if (decision.action == StrandedSendSelector.Action.HOLD) continue
+            if (decision.action == StrandedSendSelector.Action.HOLD || decision.action == StrandedSendSelector.Action.WAIT) continue
+            if (marked == null || txid in marked) {
+                android.util.Log.i("SyncService", "stranded-send sweep: ${LogTag.tx(txid)} is rolled back (or the marks are unreadable); not published")
+                continue
+            }
             // What the network actually said about the last publish. Until v4.0.42 this
             // could not be asked at all — the bridge passed a NULL callback, so a refused
             // send was indistinguishable from an accepted one and this loop re-published it
