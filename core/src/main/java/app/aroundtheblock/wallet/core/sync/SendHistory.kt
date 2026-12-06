@@ -66,6 +66,20 @@ object SendHistory {
     fun mayMarkCompleteAtTip(atTip: Boolean, hasSynced: Boolean, accountScanClear: Boolean): Boolean =
         atTip && hasSynced && accountScanClear
 
+    /**
+     * D7: the wallet is above the checkpoint limit, as far as this start can tell: the writer's refusal is the
+     * current state ([SavedTransactionsCheckpoint.KEY_DIAG_REFUSED] in `dgb_diag`), or an in-flight record is
+     * stored (only such a wallet writes one). Anything that cannot be read counts as above the limit.
+     */
+    fun overCheckpointLimit(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean = try {
+        context.getSharedPreferences(
+            app.aroundtheblock.wallet.core.wallets.WalletStores.prefsName("dgb_diag", scope), Context.MODE_PRIVATE,
+        ).getBoolean(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED, false) ||
+            app.aroundtheblock.wallet.core.send.InFlightSend.file(context, scope).exists()
+    } catch (e: Throwable) {
+        true
+    }
+
     /** C8: no account scan owed, unsettled or unreadable for [scope]. Anything that cannot be read is "not clear". */
     fun accountScanClear(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean =
         try {
@@ -86,6 +100,7 @@ object SendHistory {
         checkpointClearsHistory: Boolean,
         scope: WalletScope = ActiveWallet.scope(context),
         rolledBackHeld: Boolean = false,
+        overCheckpointLimit: Boolean = false,
         clearNative: () -> Unit = { clearInMemory() },
         setNative: () -> Boolean = { NativeBridge.setSendHistoryComplete() },
     ): Boolean {
@@ -103,7 +118,9 @@ object SendHistory {
         // Off in memory too, wherever it is off at load (design 5.2): this setup may run again on a wallet
         // object that was armed earlier in the session, and a removed key must not leave the gate open.
         // A send the user was told was not sent, still held ("rolled back", 5.6), keeps it off as well.
-        if (!d.arm || rolledBackHeld) {
+        // So does a wallet above the checkpoint limit (D7): its checkpoint is frozen where the writer last landed,
+        // and its key, if any, was written before that; it waits for its launch scan at every start (place 3).
+        if (!d.arm || rolledBackHeld || overCheckpointLimit) {
             clearNative()
             log("history complete stays off at load")
             return false
@@ -114,11 +131,16 @@ object SendHistory {
     /**
      * Place 3 (D7, design 5.2): a wallet above the transaction-checkpoint limit never commits `has_synced`, so
      * place 2 never comes. Set in memory when [SyncTip.atTip] holds and the checkpoint writer has just
-     * refused the wallet's set as over the limit, with no account scan owed. The key is never written: after
-     * each launch this wallet waits for its launch scan.
+     * refused the wallet's set as over the limit, with no account scan owed, and no in-flight record still
+     * waiting to be placed ([inFlightPending], design 5.6 rule 4: the wallet would not yet hold the send the
+     * record names). The key is never written: after each launch this wallet waits for its launch scan.
      */
-    fun mayMarkCompleteOverLimit(atTip: Boolean, writerRefusedOverLimit: Boolean, accountScanClear: Boolean): Boolean =
-        atTip && writerRefusedOverLimit && accountScanClear
+    fun mayMarkCompleteOverLimit(
+        atTip: Boolean,
+        writerRefusedOverLimit: Boolean,
+        accountScanClear: Boolean,
+        inFlightPending: Boolean = false,
+    ): Boolean = atTip && writerRefusedOverLimit && accountScanClear && !inFlightPending
 
     /** Place 3, wired. Returns whether the flag is on after the call. Writes nothing. */
     fun armOverLimitAtTip(
@@ -126,9 +148,10 @@ object SendHistory {
         atTip: Boolean,
         writerRefusedOverLimit: Boolean,
         scope: WalletScope = ActiveWallet.scope(context),
+        inFlightPending: Boolean = false,
         setNative: () -> Boolean = { NativeBridge.setSendHistoryComplete() },
     ): Boolean {
-        if (!mayMarkCompleteOverLimit(atTip, writerRefusedOverLimit, accountScanClear(context, scope))) return false
+        if (!mayMarkCompleteOverLimit(atTip, writerRefusedOverLimit, accountScanClear(context, scope), inFlightPending)) return false
         return setSafely(setNative)
     }
 

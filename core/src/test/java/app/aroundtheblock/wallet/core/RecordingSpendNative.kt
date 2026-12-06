@@ -66,9 +66,11 @@ open class RecordingSpendNative : SpendNative {
         persister: WalletTxPersister,
         record: (txid: String) -> Unit,
     ): app.aroundtheblock.wallet.core.send.SendOrder.Outcome {
-        orderStops?.let { events += "order stopped"; return it }
+        orderStops?.let { events += "order stopped ${String(signedTx)}"; return it }
         events += "broadcast ${String(signedTx)}"
-        val txid = broadcastTxid ?: return app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent
+        // A signed DigiDollar transfer (signApprovedDigiDollar's bytes) carries the DigiDollar txid.
+        val txid = (if (String(signedTx).startsWith(DD_SIGNED_PREFIX)) ddTxid else broadcastTxid)
+            ?: return app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent
         record(txid)
         return app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent(txid, published = true)
     }
@@ -83,7 +85,10 @@ open class RecordingSpendNative : SpendNative {
     /** What the DigiDollar preview reads from the transfer it builds: `[fee, ddChange, dgbChange, inputs]`, or null. */
     var ddPreview: LongArray? = longArrayOf(10_030_000L, 0L, 0L, 2L)
 
-    /** What the approved DigiDollar send returns: its txid, or null when native code refused to sign. */
+    /** Whether the DigiDollar signer signs (it refuses when the rebuilt transfer is not the approved send). */
+    var ddSigns = true
+
+    /** The txid of the signed DigiDollar transfer, as the send order reads it. */
     var ddTxid: String? = "ddtxid"
 
     override fun previewDigiDollar(tdAddress: String, cents: Long): LongArray? {
@@ -91,12 +96,15 @@ open class RecordingSpendNative : SpendNative {
         return ddPreview?.copyOf()
     }
 
-    override fun sendApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): String? {
-        events += "sendApprovedDigiDollar to=$tdAddress cents=$cents fee=$approvedFeeSats"
-        return ddTxid
+    override fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray? {
+        events += "signApprovedDigiDollar to=$tdAddress cents=$cents fee=$approvedFeeSats"
+        return if (ddSigns) "$DD_SIGNED_PREFIX$tdAddress".toByteArray() else null
     }
 
     companion object {
+        /** How the bytes [signApprovedDigiDollar] returns begin. */
+        const val DD_SIGNED_PREFIX = "ddsigned:"
+
         /** A native-segwit (P2WPKH) output script: OP_0, a 20-byte push. */
         val P2WPKH_HEX: String = "0014" + "11".repeat(19) + "aa"
         val P2WPKH: ByteArray = hex(P2WPKH_HEX)

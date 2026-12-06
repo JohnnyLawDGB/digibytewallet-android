@@ -172,9 +172,54 @@ class SendHistoryTest {
         assertFalse("never saved: the wallet waits for its launch scan after a restart", f.sync.contains(SendHistory.KEY))
     }
 
+    @Test fun `D7 - not while an in-flight record is still waiting to be placed`() {
+        assertFalse(SendHistory.mayMarkCompleteOverLimit(atTip = true, writerRefusedOverLimit = true, accountScanClear = true, inFlightPending = true))
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        var sets = 0
+        assertFalse(SendHistory.armOverLimitAtTip(f.ctx, atTip = true, writerRefusedOverLimit = true, scope = f.scope,
+            inFlightPending = true) { sets++; true })
+        assertEquals(0, sets)
+    }
+
+    /**
+     * D7: a wallet above the limit keeps a key written before it went over (`has_synced` never commits again, so
+     * the key is never rewritten or removed), beside a checkpoint frozen where the writer last landed. At load the
+     * flag stays off; it waits for its launch scan (place 3).
+     */
+    @Test fun `D7 - a wallet above the limit does not arm at load, whatever an old key says`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        assertFalse(SendHistory.overCheckpointLimit(f.ctx, f.scope))
+        f.ctx.getSharedPreferences("dgb_diag", android.content.Context.MODE_PRIVATE).edit()
+            .putBoolean(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED, true).commit()
+        assertTrue(SendHistory.overCheckpointLimit(f.ctx, f.scope))
+        var clears = 0
+        var sets = 0
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true,
+            checkpointClearsHistory = false, scope = f.scope, setNative = { sets++; true }, clearNative = { clears++ },
+            overCheckpointLimit = SendHistory.overCheckpointLimit(f.ctx, f.scope)))
+        assertEquals(0, sets)
+        assertEquals(1, clears)
+    }
+
+    @Test fun `D7 - a stored in-flight record alone says the wallet is above the limit`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        app.aroundtheblock.wallet.core.send.InFlightSend.write(
+            f.ctx, app.aroundtheblock.wallet.core.send.InFlightSend.Record("cd".repeat(32), byteArrayOf(1), 1L), f.scope,
+        )
+        assertTrue(SendHistory.overCheckpointLimit(f.ctx, f.scope))
+    }
+
     @Test fun `the sync service arms an over-limit wallet at the tip`() {
         val src = java.io.File("../app/src/main/java/app/aroundtheblock/wallet/service/SyncService.kt").readText()
         assertTrue(src.contains("lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT"))
         assertTrue(src.contains("SendHistory.armOverLimitAtTip("))
+        // D7: the in-flight record is tended at the tip before the flag, and its placement is asked.
+        val arm = src.substringAfter("private fun armSendHistoryOverLimitAtTip()").substringBefore("private fun tendInFlightSend()")
+        assertTrue(arm.indexOf("InFlightSend.tend(") in 0 until arm.indexOf("SendHistory.armOverLimitAtTip("))
+        assertTrue(arm.contains("inFlightPending = !app.aroundtheblock.wallet.core.send.InFlightSend.mayArmOverLimit("))
+        assertTrue("the load-time arm asks whether the wallet is above the limit",
+            src.contains("overCheckpointLimit = app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit("))
+        assertTrue("each poll tends the record", src.contains("tendInFlightSend()\n                    if (height > 0 && estHeight > 0 && atRealTip && hasReachedSynced)"))
     }
 }

@@ -81,7 +81,7 @@ class AccountScanSendRefusalTest {
 
     /** What a native call that builds, reads coins for, signs or publishes a spend leaves in the record. */
     private fun spendSteps(): List<String> = native.events.filter { e ->
-        listOf("create@", "quote ", "outputs", "sign ", "broadcast ", "previewDigiDollar", "sendApprovedDigiDollar").any { e.startsWith(it) }
+        listOf("create@", "quote ", "outputs", "sign ", "broadcast ", "previewDigiDollar", "signApprovedDigiDollar").any { e.startsWith(it) }
     }
 
     @Test fun `the setting written and no rebuild is owed, and a send is not allowed`() {

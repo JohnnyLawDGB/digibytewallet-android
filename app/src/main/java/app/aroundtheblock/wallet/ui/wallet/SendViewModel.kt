@@ -555,6 +555,9 @@ class SendViewModel @Inject constructor(
                 when (outcome) {
                     is DigiDollarSendState.Sent -> _sendState.value = SendState.Success(outcome.txid)
                     is DigiDollarSendState.NotYetRelayed -> _sendState.value = SendState.NotYetRelayed(outcome.txid)
+                    // TX-QUEUE: the send gate held it back; the screen shows the gate's wording, as for a DGB send.
+                    DigiDollarSendState.Refused ->
+                        _sendState.value = SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
                     else -> onNotSent()
                 }
             }

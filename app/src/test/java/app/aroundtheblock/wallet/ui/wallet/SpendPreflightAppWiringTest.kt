@@ -56,7 +56,7 @@ class SpendPreflightAppWiringTest {
         "NativeBridge.createTransaction(",
         "NativeBridge.signTransaction(",
         "NativeBridge.previewDigiDollar(",
-        "NativeBridge.sendApprovedDigiDollar(",
+        "NativeBridge.signApprovedDigiDollar(",
         "NativeBridge.getSpendableDigiByteUtxos(",
         "NativeBridge.buildAndSignAssetTransferTx(",
     )

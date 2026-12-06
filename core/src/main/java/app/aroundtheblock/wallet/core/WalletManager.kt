@@ -744,6 +744,11 @@ class WalletManager @Suppress("LongParameterList") constructor(
                         )
                     }
                 }.onFailure { android.util.Log.w("WalletManager", "short-restore record failed", it) }
+                // TX-QUEUE D7 (design 5.6): a wallet above the checkpoint limit saved its one send in flight in its
+                // own record. Appended LAST to a checkpoint that loaded whole, it enters the wallet as a checkpoint
+                // record does. Otherwise it is not placed yet, and the sync loop offers it as the scan moves on.
+                runCatching { loadInFlightRecord(savedTx, loaded) }
+                    .onFailure { android.util.Log.w("WalletManager", "in-flight record not loaded; offered as the scan moves on", it) }
             }
 
             // restoreWalletFromBytes builds the wallet from the records loaded just above (the only native
@@ -764,6 +769,27 @@ class WalletManager @Suppress("LongParameterList") constructor(
             identitySeed?.fill(0)
             storedPass?.fill(0)
             seedBytes.fill(0)
+        }
+    }
+
+    /**
+     * TX-QUEUE D7: appends the in-flight record ([app.aroundtheblock.wallet.core.send.InFlightSend]) last to the
+     * checkpoint [savedTx] that loaded [loaded] records, and loads that instead, when the checkpoint loaded whole
+     * and [app.aroundtheblock.wallet.core.send.InFlightSend.appendLast] allows it. A record whose send was taken
+     * back ("rolled back", design 5.6) is deleted, never loaded. A load that does not take exactly one record
+     * more is undone: the checkpoint alone is loaded again (the record stays, not placed).
+     */
+    private fun loadInFlightRecord(savedTx: ByteArray, loaded: Int) {
+        val did = app.aroundtheblock.wallet.core.send.InFlightSend.loadWith(
+            checkpoint = savedTx,
+            loaded = loaded,
+            record = app.aroundtheblock.wallet.core.send.InFlightSend.load(context, scope),
+            rolledBack = RolledBackSends(context, scope).all(),
+            load = loadTxNative,
+            deleteRecord = { app.aroundtheblock.wallet.core.send.InFlightSend.delete(context, scope) },
+        )
+        if (did != app.aroundtheblock.wallet.core.send.InFlightSend.Loaded.NO_RECORD) {
+            android.util.Log.i("WalletManager", "in-flight record at load: $did")
         }
     }
 

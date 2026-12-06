@@ -10,8 +10,8 @@ import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Single broadcast entry point for the wallet (DGB sends through [broadcast], the DigiDollar
- * send through [sendDigiDollar]). Stems the tx to one Dandelion node
+ * Single broadcast entry point for the wallet: every send, DGB and DigiDollar alike, through [broadcast],
+ * called only by the send order ([app.aroundtheblock.wallet.core.send.SendOrder]). Stems the tx to one Dandelion node
  * when enabled + available, else floods (today's behavior). On a stem that really went to a
  * capable peer (not the bridge's flood fallback, see [StemResult]) it arms a random embargo: if the network hasn't relayed the tx back by the deadline it
  * self-fluffs, so a transaction is never stranded for the sake of privacy.
@@ -65,20 +65,6 @@ object Broadcaster {
             // the tx did not parse), so publish it plainly.
         }
         return bridge.publishTransaction(signedTx)
-    }
-
-    /** Send the approved DigiDollar transfer through [send], the native sign-and-publish
-     *  ([NativeBridge.sendApprovedDigiDollar], called by the spend path that guards it), handing it
-     *  whether to stem. Returns the txid, or null when nothing was signed. */
-    fun sendDigiDollar(send: (stem: Boolean) -> StemResult?): String? {
-        // DigiDollar sends use the Dandelion++ broadcast path, decided as for a DGB send. The
-        // signed transfer stays native (its zero-value inputs do not survive serialization), so the
-        // bridge does the stem-or-flood itself and reports which it did. Off, or no capable peer:
-        // stem=false and the bridge floods, as before.
-        val stem = shouldStem(dandelionEnabled, bridge.hasDandelionPeer())
-        val result = send(stem) ?: return null
-        if (result.gateRefused) return null   // the send gate refused it: nothing was published
-        return delivered(result)
     }
 
     /** A send the bridge has registered and broadcast: arm the embargo only on a real stem (core

@@ -24,10 +24,14 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
  * written the mark stays: no start publishes a marked send (it is removed before any peer manager exists), and the
  * next checkpoint written deletes it. Either way the user is told nothing was sent, which is true.
  *
- * **Not built yet (D7):** a wallet above the checkpoint limit has its save refused (`REFUSED_OVER_LIMIT`).
- * Until the in-flight record of D7 exists such a wallet keeps the order it had before (the send is
- * published without a save), so it can still send. Its "history complete" is set in memory only, at the
- * tip, so after a restart it waits for its launch scan ([app.aroundtheblock.wallet.core.sync.SendHistory]).
+ * **A wallet above the checkpoint limit (D7, option A).** Its checkpoint save is refused (`REFUSED_OVER_LIMIT`:
+ * nothing is written). Its "saved" is then the in-flight record ([InFlightSend]): this send's signed bytes in a
+ * small file of their own, written durably under the same lock. Written: the order goes on (record, publish).
+ * Not written: the send is taken back as above, and the "save again" is the deletion of that file; it lands when
+ * the file is gone, and since the refused checkpoint wrote nothing, the disk then certainly does not hold the
+ * send and the mark goes. At the next start the record is appended last to the checkpoint the wallet is built
+ * from ([InFlightSend.appendLast]). Its "history complete" is set in memory only, at the tip, and not while
+ * the record is not placed ([app.aroundtheblock.wallet.core.sync.SendHistory]).
  */
 object SendOrder {
 
@@ -60,14 +64,22 @@ object SendOrder {
         fun <T> withSaveLock(block: () -> T): T
         fun save(): WalletTxPersister.Result
 
+        /** D7: writes [signedTx] as the in-flight record, durably. True only when the file now holds it. */
+        fun saveInFlight(txid: String, signedTx: ByteArray): Boolean
+
+        /** D7: deletes the in-flight record. True when, read back, no file is left. */
+        fun clearInFlight(): Boolean
+
         class Of(private val persister: WalletTxPersister) : Saver {
             override fun <T> withSaveLock(block: () -> T): T = persister.withSaveLock(block)
             override fun save(): WalletTxPersister.Result = persister.persistCheckpoint()
+            override fun saveInFlight(txid: String, signedTx: ByteArray): Boolean = persister.saveInFlight(txid, signedTx)
+            override fun clearInFlight(): Boolean = persister.clearInFlight()
         }
     }
 
     sealed interface Outcome {
-        /** Saved (or, D7 not built, above the checkpoint limit), recorded, and handed to the publisher.
+        /** Saved (above the checkpoint limit: in the in-flight record, D7), recorded, and handed to the publisher.
          *  [published] false: the publish call answered null; the wallet holds the send and keeps publishing it. */
         data class Sent(val txid: String, val published: Boolean) : Outcome
 
@@ -94,7 +106,10 @@ object SendOrder {
         val stopped: Outcome? = saver.withSaveLock {
             when (runCatching { native.registerSend(signedTx) }.getOrDefault(-1)) {
                 HELD -> when (val saved = runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)) {
-                    WalletTxPersister.Result.REFUSED_OVER_LIMIT -> null   // D7 not built: as before PR 4
+                    // D7: the checkpoint writes nothing above the limit; the send's own record is its save.
+                    WalletTxPersister.Result.REFUSED_OVER_LIMIT ->
+                        if (runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false)) null
+                        else takeBackInFlight(txid, native, saver, marks)
                     else -> if (saved.landed) null else takeBack(txid, native, saver, marks)
                 }
                 NOT_OWN -> null   // nothing of it is in the wallet's set: published as before
@@ -130,6 +145,20 @@ object SendOrder {
     ): Outcome {
         if (persister == null) return Outcome.NotSent
         return send(signedTx, Native.Bridge, Saver.Of(persister), persister.rolledBackSends(), {}, publish)
+    }
+
+    /**
+     * D7, called with the save lock held: the in-flight record was not written. Marked first, removed, then
+     * the "save again" is the record's deletion. The refused checkpoint wrote nothing, so once the record is
+     * gone (and the wallet no longer holds the send) the disk certainly does not hold it, and its mark goes.
+     */
+    private fun takeBackInFlight(txid: String, native: Native, saver: Saver, marks: RolledBackSends): Outcome {
+        runCatching { marks.add(txid) }
+        runCatching { native.removeTransaction(txid) }
+        val gone = runCatching { saver.clearInFlight() }.getOrDefault(false) &&
+            !runCatching { native.holds(txid) }.getOrDefault(true)
+        if (gone) runCatching { marks.settle { it != txid || native.holds(it) } }
+        return Outcome.TakenBack(txid, durable = gone)
     }
 
     /** Called with the save lock held. */

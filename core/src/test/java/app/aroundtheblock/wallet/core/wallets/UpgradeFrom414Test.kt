@@ -59,6 +59,10 @@ class UpgradeFrom414Test {
     /** Stores of [WalletStores] that 4.1.4 never had: absent from the fixture, and a launch creating one is a write. */
     private val NEW_SINCE_414 = setOf("dgb_quickstart", "dgb_restore_nudge")
 
+    /** File stores 4.1.4 never wrote: TX-QUEUE D7's in-flight record (only a wallet above the checkpoint limit
+     *  that sent with this build has one). */
+    private val NEW_FILES_SINCE_414 = setOf("in_flight_send")
+
     private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 
     private fun derive(m: ByteArray, p: ByteArray?): ByteArray =
@@ -160,7 +164,7 @@ class UpgradeFrom414Test {
             for (base in listed - "dgb_wallet_seed" - NEW_SINCE_414) {
                 assertTrue("fixture lacks prefs $base on testnet=$testnet", WalletStores.prefsName(base, s) in prefsNames)
             }
-            for (base in WalletStores.WALLET_AND_NETWORK_FILES) {
+            for (base in WalletStores.WALLET_AND_NETWORK_FILES - NEW_FILES_SINCE_414) {
                 assertTrue("fixture lacks file $base", WalletStores.fileName(base, s) in fileNames)
             }
         }

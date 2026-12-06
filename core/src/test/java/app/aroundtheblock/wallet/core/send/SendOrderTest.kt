@@ -49,6 +49,21 @@ class SendOrderTest {
             events += "save $r lock=$depth"
             return r
         }
+
+        /** D7: whether the in-flight record lands, and whether its deletion does. */
+        var inFlightLands = true
+        var inFlightClears = true
+        var inFlight: String? = null
+        override fun saveInFlight(txid: String, signedTx: ByteArray): Boolean {
+            events += "in-flight $txid held=${txid in native.held} lock=$depth"
+            if (inFlightLands) inFlight = txid
+            return inFlightLands
+        }
+        override fun clearInFlight(): Boolean {
+            events += "in-flight cleared lock=$depth"
+            if (inFlightClears) inFlight = null
+            return inFlightClears
+        }
     }
 
     private val saver = FakeSaver()
@@ -107,10 +122,46 @@ class SendOrderTest {
         assertFalse(events.any { it.startsWith("publish") || it.startsWith("record") })
     }
 
-    @Test fun `a wallet above the checkpoint limit still sends (D7 not built) - it is never locked out`() {
+    /** D7 (design 5.6, option A): above the limit the checkpoint writes nothing, and the send's own record is its save. */
+    @Test fun `above the checkpoint limit the send is saved in its in-flight record before it is recorded or published`() {
         saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
         assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
-        assertTrue(events.contains("publish tx1 lock=0"))
+        assertEquals(
+            listOf("register lock=1", "save REFUSED_OVER_LIMIT lock=1", "in-flight tx1 held=true lock=1", "record tx1 lock=0", "publish tx1 lock=0"),
+            events,
+        )
+        assertEquals("tx1", saver.inFlight)
+    }
+
+    @Test fun `above the limit an in-flight record that does not land takes the send back - deleted, the mark goes`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlightLands = false
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertEquals(
+            listOf("register lock=1", "save REFUSED_OVER_LIMIT lock=1", "in-flight tx1 held=true lock=1",
+                "remove marked=true lock=1", "in-flight cleared lock=1"),
+            events,
+        )
+        assertTrue("the refused checkpoint wrote nothing and the record is gone: the disk does not hold it", marks.all().isEmpty())
+        assertFalse(native.held.contains("tx1"))
+    }
+
+    @Test fun `above the limit when the record cannot be deleted either the mark stands and nothing is published`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlightLands = false
+        saver.inFlightClears = false
+        marks.add("tx0")   // another send's mark is never touched by this one
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertEquals(setOf("tx0", "tx1"), marks.all())
+        assertFalse(events.any { it.startsWith("publish") || it.startsWith("record") })
+    }
+
+    @Test fun `above the limit a durable take-back settles only its own mark`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlightLands = false
+        marks.add("tx0")
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertEquals("tx0's disk state is not proven by tx1's take-back", setOf("tx0"), marks.all())
     }
 
     @Test fun `a send that is not the wallet's own (a sweep to another wallet) is published with nothing to save`() {

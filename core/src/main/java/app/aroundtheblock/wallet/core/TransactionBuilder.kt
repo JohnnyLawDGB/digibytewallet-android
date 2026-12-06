@@ -1,8 +1,6 @@
 package app.aroundtheblock.wallet.core
 
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
-import app.aroundtheblock.wallet.core.dandelion.StemResult
 import app.aroundtheblock.wallet.core.send.DigiDollarSend
 import app.aroundtheblock.wallet.core.send.DigiDollarSendState
 import app.aroundtheblock.wallet.core.send.DustPolicy
@@ -185,11 +183,12 @@ interface SpendNative {
      */
     fun previewDigiDollar(tdAddress: String, cents: Long): LongArray?
     /**
-     * Builds the transfer of [cents] to [tdAddress] again and signs and publishes it only when it is the
-     * approved send at exactly [approvedFeeSats] (native code checks before signing and after); the txid,
-     * or null when nothing was signed. The only signer a DigiDollar send has.
+     * Builds the transfer of [cents] to [tdAddress] again and signs it only when it is the approved send at
+     * exactly [approvedFeeSats] (native code checks before signing and after); the signed transfer, or null
+     * when nothing was signed. The only signer a DigiDollar send has. Nothing is registered or published: the
+     * bytes then take the order of every send ([send], design 5.6).
      */
-    fun sendApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): String?
+    fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray?
 
     /** Touches [NativeBridge] only when a method is called, so constructing a builder loads nothing. */
     object Bridge : SpendNative {
@@ -209,11 +208,8 @@ interface SpendNative {
         override fun publishResult(txid: String): Int = NativeBridge.getPublishResult(txid)
         override fun previewDigiDollar(tdAddress: String, cents: Long): LongArray? =
             NativeBridge.previewDigiDollar(tdAddress, cents)
-        override fun sendApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): String? =
-            Broadcaster.sendDigiDollar { stem ->
-                val stemmed = IntArray(1)
-                StemResult.of(NativeBridge.sendApprovedDigiDollar(tdAddress, cents, approvedFeeSats, stem, stemmed), stemmed[0])
-            }
+        override fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray? =
+            NativeBridge.signApprovedDigiDollar(tdAddress, cents, approvedFeeSats)
     }
 }
 
@@ -411,11 +407,13 @@ class TransactionBuilder(
     /**
      * After the credential prompt: send the DigiDollar transfer [prepared] previews, exactly as a DGB send
      * is sent ([sendPrepared]), through [DigiDollarSend]:
-     *  - detection runs to completion again, then the transfer is built again and native code signs and
-     *    publishes it only when it is still the approved send at exactly [PreparedDigiDollar.feeSats] —
-     *    a wallet that changed while the prompt was up builds something else, which is refused;
-     *  - its txid is recorded for the stranded-send sweep and the wallet's transactions are persisted
-     *    BEFORE anything is reported about it, so leaving the screen or a force-stop loses nothing;
+     *  - detection runs to completion again, then the transfer is built again and native code signs it only
+     *    when it is still the approved send at exactly [PreparedDigiDollar.feeSats] — a wallet that changed
+     *    while the prompt was up builds something else, which is refused;
+     *  - TX-QUEUE (design 5.5, 5.6): the signed bytes take the order of every send ([SpendNative.send]):
+     *    registered behind the send gate, the wallet's transactions saved, the txid recorded for the
+     *    stranded-send sweep, and only then published. A force-stop at any step leaves no transfer on the
+     *    network that the saved wallet does not hold;
      *  - it is [DigiDollarSendState.Sent] only when a peer took it, else [DigiDollarSendState.NotYetRelayed].
      *
      * The record says no DGB went to the payee ([OutgoingTxStore.Record.isDigiDollar]); the activity list
@@ -423,20 +421,21 @@ class TransactionBuilder(
      */
     suspend fun sendDigiDollar(prepared: PreparedDigiDollar): DigiDollarSendState =
         DigiDollarSend<PreparedDigiDollar>(
-            publish = { p ->
+            sign = { p ->
                 withContext(Dispatchers.IO) {
                     if (!SpendPreflight.completed(beforeSpend)) null
-                    else native.sendApprovedDigiDollar(p.address, p.cents, p.feeSats)
+                    else native.signApprovedDigiDollar(p.address, p.cents, p.feeSats)
                 }
             },
-            record = { txid, p ->
+            send = { signedTx, p ->
                 withContext(Dispatchers.IO) {
-                    outgoingTxStore.record(
-                        txid = txid, sentSats = 0L, feeSats = p.feeSats, toAddress = p.address, isDigiDollar = true,
-                    )
+                    native.send(signedTx, walletTxPersister) { txid ->
+                        outgoingTxStore.record(
+                            txid = txid, sentSats = 0L, feeSats = p.feeSats, toAddress = p.address, isDigiDollar = true,
+                        )
+                    }
                 }
             },
-            persist = { withContext(Dispatchers.IO) { walletTxPersister.persist() } },
             awaitVerdict = { txid -> awaitDelivery(txid) },
         ).run(prepared)
 

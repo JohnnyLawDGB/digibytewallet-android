@@ -19,6 +19,10 @@ sealed class DigiDollarSendState {
      *  sweep to publish again, and it is never reported as sent. */
     data class NotYetRelayed(val txid: String) : DigiDollarSendState()
 
+    /** TX-QUEUE: the wallet's send gate held it back (the last send has fewer than 3 confirmations, or the
+     *  history is not complete). Nothing was held or published; the screen says why with the gate's wording. */
+    data object Refused : DigiDollarSendState()
+
     /** Nothing was signed or published: the wallet changed while the prompt was up (the transfer would
      *  no longer be the approved send at the approved fee), the session is locked, or it cannot be built. */
     data class NotSent(val message: String) : DigiDollarSendState()
@@ -27,31 +31,35 @@ sealed class DigiDollarSendState {
 /**
  * The steps of a DigiDollar send after its credential prompt, in the only order they run.
  *
- *  1. [publish] signs and publishes the approved transfer and returns its txid — or null, and then
- *     nothing was sent and nothing is recorded;
- *  2. [record] records the txid, so the stranded-send sweep publishes it again until it confirms and
- *     the activity list knows it was sent — before anything is reported about it;
- *  3. [persist] writes the wallet's transactions to disk, so a force-stop now loses nothing;
- *  4. only then is the publish verdict read ([awaitVerdict]), and the send is [DigiDollarSendState.Sent]
+ *  1. [sign] builds the approved transfer again and signs it — or returns null, and then nothing was signed
+ *     and nothing happens;
+ *  2. [send] hands the signed bytes to the order of every send (TX-QUEUE, design 5.6,
+ *     [SendOrder]): registered behind the send gate, the wallet's transactions saved, the txid recorded for
+ *     the stranded-send sweep, and only then published. A gate refusal is [DigiDollarSendState.Refused]; a
+ *     send that was not held, or was taken back because its save did not land, is
+ *     [DigiDollarSendState.NotSent]: nothing went on the network;
+ *  3. only then is the publish verdict read ([awaitVerdict]), and the send is [DigiDollarSendState.Sent]
  *     only when a peer took it; any other verdict, or none, is [DigiDollarSendState.NotYetRelayed].
  *
  * Pure: every step is handed in, so the order is testable without a wallet.
  */
 class DigiDollarSend<P>(
-    private val publish: suspend (P) -> String?,
-    private val record: suspend (txid: String, prepared: P) -> Unit,
-    private val persist: suspend () -> Unit,
+    private val sign: suspend (P) -> ByteArray?,
+    private val send: suspend (signedTx: ByteArray, prepared: P) -> SendOrder.Outcome,
     private val awaitVerdict: suspend (txid: String) -> Delivery,
 ) {
     /** Runs the send of [prepared], telling [report] each state it reaches; returns the last. */
     suspend fun run(prepared: P, report: (DigiDollarSendState) -> Unit = {}): DigiDollarSendState {
         report(DigiDollarSendState.Sending)
-        val txid = publish(prepared)
+        val signed = sign(prepared)
             ?: return DigiDollarSendState.NotSent(NOT_SENT).also(report)
-        record(txid, prepared)
-        persist()
-        val outcome = if (awaitVerdict(txid) == Delivery.RELAYED) DigiDollarSendState.Sent(txid)
-                      else DigiDollarSendState.NotYetRelayed(txid)
+        val outcome = when (val sent = send(signed, prepared)) {
+            is SendOrder.Outcome.Sent ->
+                if (sent.published && awaitVerdict(sent.txid) == Delivery.RELAYED) DigiDollarSendState.Sent(sent.txid)
+                else DigiDollarSendState.NotYetRelayed(sent.txid)
+            SendOrder.Outcome.GateRefused -> DigiDollarSendState.Refused
+            SendOrder.Outcome.NotSent, is SendOrder.Outcome.TakenBack -> DigiDollarSendState.NotSent(NOT_SENT)
+        }
         report(outcome)
         return outcome
     }

@@ -131,6 +131,7 @@ jint JNICALL NativeBridge_peerPenaltyDecide(JNIEnv *env, jobject thiz, jbyteArra
 jint JNICALL NativeBridge_peerPenaltyDecideLength(JNIEnv *env, jobject thiz, jint length);  /* jni_peer_penalty_persist.c */
 jint JNICALL NativeBridge_peerPenaltyEntryBytes(JNIEnv *env, jobject thiz);  /* jni_peer_penalty_persist.c */
 jint JNICALL NativeBridge_peerPenaltyHeaderBytes(JNIEnv *env, jobject thiz);  /* jni_peer_penalty_persist.c */
+jint JNICALL NativeBridge_placeInFlightSend(JNIEnv *env, jobject thiz, jbyteArray signedTx, jlong timestamp);  /* jni_transaction.c */
 jlongArray JNICALL NativeBridge_previewDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress, jlong cents);  /* jni_transaction.c */
 jint JNICALL NativeBridge_publishAwaitPollMs(JNIEnv *env, jobject thiz);  /* jni_publish_outcome.c */
 jint JNICALL NativeBridge_publishAwaitTimeoutMs(JNIEnv *env, jobject thiz);  /* jni_publish_outcome.c */
@@ -167,7 +168,6 @@ jint JNICALL NativeBridge_seederPeersAccepted(JNIEnv *env, jobject thiz, jint li
 jint JNICALL NativeBridge_seederPoolDrop(JNIEnv *env, jobject thiz, jint pooled, jint adding);  /* jni_seeder_peers.c */
 jlong JNICALL NativeBridge_seederServicesParse(JNIEnv *env, jobject thiz, jstring servicesHex);  /* jni_seeder_peers.c */
 jboolean JNICALL NativeBridge_seederShouldRefresh(JNIEnv *env, jobject thiz, jlong lastFetchMs, jlong nowMs, jint cachedCount);  /* jni_seeder_peers.c */
-jstring JNICALL NativeBridge_sendApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress, jlong cents, jlong approvedFeeSats, jboolean stem, jintArray stemmedOut);  /* jni_transaction.c */
 jstring JNICALL NativeBridge_sendGateState(JNIEnv *env, jobject thiz);  /* jni_transaction.c */
 jbyteArray JNICALL NativeBridge_serializePeerPenalties(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 void JNICALL NativeBridge_setCallbackHandler(JNIEnv *env, jobject thiz, jobject handler);  /* jni_peer.c */
@@ -181,6 +181,7 @@ jboolean JNICALL NativeBridge_setSendHistoryComplete(JNIEnv *env, jobject thiz);
 void JNICALL NativeBridge_setSocksProxy(JNIEnv *env, jobject thiz, jstring host, jint port);  /* jni_peer.c */
 void JNICALL NativeBridge_setSyncMode(JNIEnv *env, jobject thiz, jint mode);  /* jni_peer.c */
 void JNICALL NativeBridge_setTorRequired(JNIEnv *env, jobject thiz, jboolean required);  /* jni_peer.c */
+jbyteArray JNICALL NativeBridge_signApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress, jlong cents, jlong approvedFeeSats);  /* jni_transaction.c */
 jstring JNICALL NativeBridge_signIdentityMessage(JNIEnv *env, jobject thiz, jstring message, jstring siteUri, jint index);  /* jni_wallet_sign.c */
 jstring JNICALL NativeBridge_signMessage(JNIEnv *env, jobject thiz, jstring message, jint addressFormat);  /* jni_wallet_sign.c */
 jbyteArray JNICALL NativeBridge_signPreparedTransaction(JNIEnv *env, jobject thiz, jbyteArray unsignedTx, jstring toAddress, jlong amountSats, jlong approvedFeeSats);  /* jni_transaction.c */
@@ -324,6 +325,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "peerPenaltyDecideLength", "(I)I", (void *) NativeBridge_peerPenaltyDecideLength }, \
     { "peerPenaltyEntryBytes", "()I", (void *) NativeBridge_peerPenaltyEntryBytes }, \
     { "peerPenaltyHeaderBytes", "()I", (void *) NativeBridge_peerPenaltyHeaderBytes }, \
+    { "placeInFlightSend", "([BJ)I", (void *) NativeBridge_placeInFlightSend }, \
     { "previewDigiDollar", "(Ljava/lang/String;J)[J", (void *) NativeBridge_previewDigiDollar }, \
     { "publishAwaitPollMs", "()I", (void *) NativeBridge_publishAwaitPollMs }, \
     { "publishAwaitTimeoutMs", "()I", (void *) NativeBridge_publishAwaitTimeoutMs }, \
@@ -360,7 +362,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "seederPoolDrop", "(II)I", (void *) NativeBridge_seederPoolDrop }, \
     { "seederServicesParse", "(Ljava/lang/String;)J", (void *) NativeBridge_seederServicesParse }, \
     { "seederShouldRefresh", "(JJI)Z", (void *) NativeBridge_seederShouldRefresh }, \
-    { "sendApprovedDigiDollar", "(Ljava/lang/String;JJZ[I)Ljava/lang/String;", (void *) NativeBridge_sendApprovedDigiDollar }, \
     { "sendGateState", "()Ljava/lang/String;", (void *) NativeBridge_sendGateState }, \
     { "serializePeerPenalties", "()[B", (void *) NativeBridge_serializePeerPenalties }, \
     { "setCallbackHandler", "(" DGB_JNI_NATIVECALLBACK_SIG ")V", (void *) NativeBridge_setCallbackHandler }, \
@@ -374,6 +375,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "setSocksProxy", "(Ljava/lang/String;I)V", (void *) NativeBridge_setSocksProxy }, \
     { "setSyncMode", "(I)V", (void *) NativeBridge_setSyncMode }, \
     { "setTorRequired", "(Z)V", (void *) NativeBridge_setTorRequired }, \
+    { "signApprovedDigiDollar", "(Ljava/lang/String;JJ)[B", (void *) NativeBridge_signApprovedDigiDollar }, \
     { "signIdentityMessage", "(Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/String;", (void *) NativeBridge_signIdentityMessage }, \
     { "signMessage", "(Ljava/lang/String;I)Ljava/lang/String;", (void *) NativeBridge_signMessage }, \
     { "signPreparedTransaction", "([BLjava/lang/String;JJ)[B", (void *) NativeBridge_signPreparedTransaction }, \
@@ -392,6 +394,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 191
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 192
 
 #endif

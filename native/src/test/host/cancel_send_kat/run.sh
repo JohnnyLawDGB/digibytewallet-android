@@ -176,9 +176,18 @@ fi
 if [ -d "$BRIDGE_DIR" ]; then
     BR_PUB="$( { uses_of BRPeerManagerPublishTx "$BRIDGE_DIR"/*.c; uses_of BRPeerManagerStemPublishTx "$BRIDGE_DIR"/*.c; } | grep -v "^$BRIDGE_DIR/jni_transaction.c:" || true)"
     [ -z "$BR_PUB" ] || { printf '%s\n' "$BR_PUB" | sed 's/^/   | /'; gate_fail "a bridge file other than jni_transaction.c publishes."; }
-    # every registration in the bridge takes a copy made for the wallet, or is the server import's (never published)
+    # every registration in the bridge takes a copy made for the wallet, or is the server import's (never published),
+    # or is the D7 in-flight record's placement (placeInFlightSend, trusted, never published: send_gate_bridge_kat [place])
     BR_REG="$(grep -n "BRWalletRegisterTransaction[A-Za-z]* *(\|BRWalletRegisterOwnSend *(" "$BRIDGE_DIR"/*.c | grep -Ev ":[0-9]+: *(//|\*|/\*)" || true)"
-    BAD="$(printf '%s\n' "$BR_REG" | grep . | grep -v "(g_wallet, walletCopy, " | grep -v "(g_wallet, tx, BR_WALLET_REGISTER_UNPROVEN, " || true)"
+    BAD="$(printf '%s\n' "$BR_REG" | grep . | grep -v "(g_wallet, walletCopy, " | grep -v "(g_wallet, tx, BR_WALLET_REGISTER_UNPROVEN, " |
+           grep -v "(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, " || true)"
+    [ "$(printf '%s\n' "$BR_REG" | grep -c "(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, ")" -le 1 ] ||
+        gate_fail "more than one bridge registration of a parsed transaction in the trusted mode: only placeInFlightSend may"
+    PLACE="$(awk '/^NativeBridge_placeInFlightSend[[:space:]]*[(]/ { f = 1 } f { print } f && /^}/ { exit }' "$BRIDGE_DIR/jni_transaction.c")"
+    if printf '%s\n' "$BR_REG" | grep -q "(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, "; then
+        <<<"$PLACE" grep -q "BR_WALLET_REGISTER_TRUSTED" || gate_fail "a trusted registration of a parsed transaction outside placeInFlightSend"
+        ! <<<"$PLACE" grep -q "PublishTx" || gate_fail "placeInFlightSend publishes what it registered"
+    fi
     [ -z "$BAD" ] || { printf '%s\n' "$BAD" | sed 's/^/   | /'; gate_fail "the bridge registers an object this gate does not know: is it the one it publishes?"; }
     grep -q "BRTransaction \*walletCopy = BRTransactionCopy(tx);" "$BRIDGE_DIR/jni_transaction.c" ||
         gate_fail "the bridge's wallet copy is no longer a copy."

@@ -120,6 +120,15 @@ object NativeBridge {
      */
     external fun registerSend(signedTx: ByteArray): Int
 
+    /**
+     * TX-QUEUE D7 (design 5.6, "How the in-flight record is loaded", rule 3): offers the send saved in the
+     * in-flight record of a wallet above the checkpoint limit to the wallet, by a plain (trusted) registration:
+     * a load of a send this wallet signed, not a new send. Publishes nothing. 0: the wallet holds it as one of
+     * its own (placed); 1: not placed yet (its coins are not known); -1: nothing done (no wallet, or bytes that
+     * are not one signed transaction). Called by [app.aroundtheblock.wallet.core.send.InFlightSend] only.
+     */
+    external fun placeInFlightSend(signedTx: ByteArray, timestamp: Long): Int
+
     // --- pkg 2.1 ---
     // The fee shown is the fee signed. A DGB send is built and quoted before the credential prompt
     // ([createTransaction] + [quoteTransaction]) and the prepared bytes are signed after it
@@ -157,7 +166,7 @@ object NativeBridge {
     // cannot be held across the credential prompt as bytes (DigiDollar inputs are zero-value and the
     // serializer leaves a zero input amount out), so review builds it, reads what it pays and frees it
     // ([previewDigiDollar]), and after the prompt it is built again and signed only when it is the
-    // approved send at the approved fee ([sendApprovedDigiDollar]).
+    // approved send at the approved fee ([signApprovedDigiDollar]).
 
     /** `[fee, ddChangeCents, dgbChangeSats, inputCount]` of the transfer of [cents] to [tdAddress] the wallet
      *  would build now: the fee is the transfer's inputs minus its outputs. The transfer is freed before
@@ -165,13 +174,14 @@ object NativeBridge {
      *  DigiDollar, not enough DGB for the fee, an amount outside the per-output bounds, not an address). */
     external fun previewDigiDollar(tdAddress: String, cents: Long): LongArray?
 
-    /** Build the transfer of [cents] to [tdAddress] again, and sign and publish it only when it is the
-     *  approved send: [cents] to that address, the rest change to this wallet, at exactly
-     *  [approvedFeeSats] — checked before signing and again after. The txid, or null when nothing was
-     *  signed (the wallet changed while the prompt was up, the session is locked, or it cannot be built). */
-    external fun sendApprovedDigiDollar(
-        tdAddress: String, cents: Long, approvedFeeSats: Long, stem: Boolean, stemmedOut: IntArray,
-    ): String?
+    /** Build the transfer of [cents] to [tdAddress] again, and sign it only when it is the approved send:
+     *  [cents] to that address, the rest change to this wallet, at exactly [approvedFeeSats] — checked
+     *  before signing and again after. The signed transfer (network format), or null when nothing was signed
+     *  (the wallet changed while the prompt was up, the session is locked, the send gate holds it back, or it
+     *  cannot be built). Nothing is registered or published: TX-QUEUE (design 5.6), the bytes take the order
+     *  of every send ([app.aroundtheblock.wallet.core.send.SendOrder]). Its one caller is
+     *  [app.aroundtheblock.wallet.core.SpendNative.Bridge]. */
+    external fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray?
 
     /** What the wallet-known tx with this display (BE) txid did, for its activity row:
      *  `[kind, cents, changeCents]` — kind 0 none, 1 minted, 2 sent, 3 received, 4 to the wallet itself,

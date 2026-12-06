@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core
 
 import android.content.Context
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.send.InFlightSend
 import app.aroundtheblock.wallet.core.sync.SavedTransactionsCheckpoint
 import app.aroundtheblock.wallet.core.sync.SavedTransactionsStore
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
@@ -128,6 +129,23 @@ class WalletTxPersister(
 
     /** [persistCheckpoint] for the post-broadcast callers: true when a checkpoint file was written. */
     fun persist(): Boolean = persistCheckpoint() == Result.WRITTEN
+
+    /**
+     * TX-QUEUE D7: writes the in-flight record of a wallet above the checkpoint limit ([InFlightSend]), the save of
+     * its one send in flight. Called by the send order with the save lock held. True only when it landed; the
+     * wallet then holds the send, so it is placed.
+     */
+    fun saveInFlight(txid: String, signedTx: ByteArray): Boolean = withSaveLock {
+        val r = runCatching {
+            InFlightSend.Record(txid, signedTx, nowMs() / 1000L)
+        }.getOrNull() ?: return@withSaveLock false
+        InFlightSend.write(context, r, scope).also { if (it) InFlightSend.placement = InFlightSend.Placement.PLACED }
+    }
+
+    /** TX-QUEUE D7: deletes the in-flight record. True when, read back, no file is left. */
+    fun clearInFlight(): Boolean = withSaveLock {
+        InFlightSend.delete(context, scope).also { if (it) InFlightSend.placement = InFlightSend.Placement.NONE }
+    }
 
     /** This wallet's "rolled back" marks (design 5.6). */
     fun rolledBackSends(): RolledBackSends = RolledBackSends(context, scope)

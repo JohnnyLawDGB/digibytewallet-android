@@ -9,8 +9,16 @@
 #   G2  every function of the bridge that hands a transaction to the publisher (BRPeerManagerPublishTx,
 #       BRPeerManagerStemPublishTx) registers it, then asks _ownSendGateRefused, then publishes; the
 #       refusal block records the refusal for Kotlin (EPERM), frees the transaction and returns. There are
-#       exactly three such functions; a fourth must be added here. registerSend (the send order's register
-#       step) asks the same verdict after the same registration, and publishes nothing.
+#       exactly two such functions (publishTransaction, publishTransactionStem); a third must be added here.
+#       registerSend (the send order's register step) asks the same verdict after the same registration, and
+#       publishes nothing.
+#   5.6 the DigiDollar signer (signApprovedDigiDollar) signs and nothing else: it neither registers nor
+#       publishes, so its bytes take the send order like every other send (saved before they are published).
+#       It signs through seed_sign_transaction (G1, seed_snapshot) and reads the seed no other way. Until
+#       this was split, sendApprovedDigiDollar registered and published in one call, before any save.
+#   D7  placeInFlightSend (the load of an over-limit wallet's in-flight record, design 5.6 rule 3) registers in
+#       the trusted mode and only in it: it is a load of a send this wallet signed, not a new send, and the gate
+#       would refuse it (the history is off at every start of that wallet). It publishes nothing and reads no seed.
 #   G1  seed_sign_transaction refuses before it reads the seed: no wallet, or the gate's signer check says no.
 #   G1  the recovery signers' gate (signed_spend_gate.h, production branch) asks the signer check before it
 #       claims a coin, and wallet_signed_spend_gate refuses with no wallet loaded (signed_spend_gate skips
@@ -129,7 +137,7 @@ check_sources() {
         fi
     done
     n="$(wc -w <<<"$entries")"
-    [ "$n" = 3 ] || fail publish "expected 3 publish entry points, found $n ($entries): a new one must be listed in this KAT"
+    [ "$n" = 2 ] || fail publish "expected 2 publish entry points, found $n ($entries): a new one must be listed in this KAT"
     for f in "$dir"/*.c; do
         case "$(basename "$f")" in jni_transaction.c) continue ;; esac
         ! strip_c < "$f" | grep -Eq 'BRPeerManager(Stem)?PublishTx' ||
@@ -145,6 +153,37 @@ check_sources() {
         [ -n "$reg" ] && [ -n "$gate" ] && [ "$reg" -lt "$gate" ] ||
             fail register-send "registerSend must register and then ask _ownSendGateRefused"
         ! grep -Eq 'BRPeerManager(Stem)?PublishTx' <<<"$F" || fail register-send "registerSend must not publish"
+    fi
+
+    # [dd-sign-only] the DigiDollar signer signs and returns the bytes: no registration, no publish.
+    F="$(fn_of "$TX" '^NativeBridge_signApprovedDigiDollar[[:space:]]*[(]' | flatten)"
+    if [ -z "$F" ]; then fail dd-sign-only "NativeBridge_signApprovedDigiDollar not found: the scanner is blind"
+    else
+        [ "$(count "seed_sign_transaction$SP\(" "$F")" = 1 ] ||
+            fail dd-sign-only "signApprovedDigiDollar must sign exactly once, through seed_sign_transaction (G1)"
+        ! grep -Eq 'seed_snapshot|g_seed|BRWalletSignTransaction' <<<"$F" ||
+            fail dd-sign-only "signApprovedDigiDollar reads the seed or signs past seed_sign_transaction"
+        ! grep -Eq '_registerWalletCopy|BRWalletRegisterTransaction' <<<"$F" ||
+            fail dd-sign-only "signApprovedDigiDollar registers the transfer: it would be held before the send order saves"
+        ! grep -Eq 'BRPeerManager(Stem)?PublishTx|g_peerManager' <<<"$F" ||
+            fail dd-sign-only "signApprovedDigiDollar publishes or reaches the peer manager: only the send order publishes"
+        grep -Eq 'NewByteArray' <<<"$F" || fail dd-sign-only "signApprovedDigiDollar does not hand the signed bytes back"
+    fi
+    ! grep -Eq "^[^;]*\<NativeBridge_sendApprovedDigiDollar$SP\(" <<<"$TX" ||
+        fail dd-sign-only "NativeBridge_sendApprovedDigiDollar (sign and publish in one call) is back"
+
+    # [place] D7: the in-flight record is placed by a plain (trusted) registration, never published.
+    F="$(fn_of "$TX" '^NativeBridge_placeInFlightSend[[:space:]]*[(]' | flatten)"
+    if [ -z "$F" ]; then fail place "NativeBridge_placeInFlightSend not found: the scanner is blind"
+    else
+        [ "$(count 'BRWalletRegisterTransaction' "$F")" = 1 ] || fail place "placeInFlightSend must make exactly one registration"
+        grep -Eq -- "BRWalletRegisterTransactionOutcome$SP\\($SP""g_wallet$SP,$SP$ID$SP,$SP""BR_WALLET_REGISTER_TRUSTED$SP," <<<"$F" ||
+            fail place "placeInFlightSend does not register in BR_WALLET_REGISTER_TRUSTED"
+        ! grep -Eq '_registerWalletCopy|BR_WALLET_REGISTER_(OWN_SEND|CHECKED|UNPROVEN)' <<<"$F" ||
+            fail place "placeInFlightSend registers in another mode (the own-send mode would be refused: the history is off)"
+        ! grep -Eq 'BRPeerManager(Stem)?PublishTx|seed_' <<<"$F" || fail place "placeInFlightSend publishes or reads the seed"
+        grep -Eq -- "if$SP\\($SP!$SP""BRWalletRegisterOutcomeHeld$SP\\($SP$ID$SP\\)$SP\\)$SP""BRTransactionFree" <<<"$F" ||
+            fail place "placeInFlightSend does not release the transaction exactly when the wallet did not take it"
     fi
 
     # [signer] G1 in seed_sign_transaction, before the seed is read; no wallet refuses.
@@ -208,10 +247,14 @@ mutate trusted-mode     register-mode jni_transaction.c 's/BR_WALLET_REGISTER_OW
 mutate verdict-off      verdict       jni_transaction.c 's/return !a\.held && a\.verdict != BR_SEND_GATE_TX_MAY_START;/return 0;/'
 mutate publish-no-ask   publish       jni_transaction.c 's/if \(_ownSendGateRefused\(tx\)\) \{\n        LOGW\("publishTransaction: /if (0) {\n        LOGW("publishTransaction: /'
 mutate stem-no-ask      publish       jni_transaction.c 's/if \(_ownSendGateRefused\(tx\)\) \{\n        LOGW\("publishTransactionStem: /if (0) {\n        LOGW("publishTransactionStem: /'
-mutate dd-no-ask        publish       jni_transaction.c 's/if \(_ownSendGateRefused\(tx\)\) \{\n        LOGW\("sendApprovedDigiDollar: /if (0) {\n        LOGW("sendApprovedDigiDollar: /'
+mutate dd-registers     dd-sign-only  jni_transaction.c 's/(NativeBridge_signApprovedDigiDollar\(JNIEnv[^\0]*?)(    size_t signedLen = BRTransactionSerialize)/$1    _registerWalletCopy(tx);\n$2/'
+mutate dd-publishes     dd-sign-only  jni_transaction.c 's/(NativeBridge_signApprovedDigiDollar\(JNIEnv[^\0]*?)(    size_t signedLen = BRTransactionSerialize)/$1    BRPeerManagerPublishTx(g_peerManager, BRTransactionCopy(tx), NULL, NULL);\n$2/'
+mutate dd-own-seed      dd-sign-only  jni_transaction.c 's/(NativeBridge_signApprovedDigiDollar\(JNIEnv[^\0]*?)int signedOk = seed_sign_transaction\(g_wallet, tx, 0\);/$1uint8_t s[64]; seed_snapshot(s); int signedOk = seed_sign_transaction(g_wallet, tx, 0);/'
 mutate bare-null        publish       jni_transaction.c 's/(LOGW\("publishTransaction: the send gate refused[^\n]*\n)\s*_publishResultRecord\(txidHex, EPERM\);[^\n]*\n/$1/'
 mutate stem-floods      publish       jni_transaction.c 's/jint refusedFlag = STEM_GATE_REFUSED;\n(\s*\/\*[^\n]*\n)?\s*\(\*env\)->SetIntArrayRegion\(env, stemmedOut, 0, 1, &refusedFlag\);\n//'
 mutate register-no-ask  register-send jni_transaction.c 's/(registerSend[^\0]*?)if \(_ownSendGateRefused\(tx\)\)/$1if (0)/'
+mutate place-own-send   place         jni_transaction.c 's/BRWalletRegisterTransactionOutcome\(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, &held\);/BRWalletRegisterTransactionOutcome(g_wallet, tx, BR_WALLET_REGISTER_OWN_SEND, &held);/'
+mutate place-publishes  place         jni_transaction.c 's/(NativeBridge_placeInFlightSend\(JNIEnv[^\0]*?)(    jint answer = )/$1    BRPeerManagerPublishTx(g_peerManager, BRTransactionCopy(tx), NULL, NULL);\n$2/'
 mutate signer-no-g1     signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (0)/'
 mutate signer-fail-open signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (wallet \&\& !BRWalletSendGateSignerAllows(wallet, tx))/'
 mutate recovery-no-g1   recovery      signed_spend_gate.h 's/\n[^\n]*BRWalletSendGateSignerAllows[^\n]*return 0;//'
