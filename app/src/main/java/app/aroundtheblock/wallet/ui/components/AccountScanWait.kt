@@ -26,12 +26,29 @@ import kotlinx.coroutines.withContext
  * TX-QUEUE (design 5.4): why a spend does not start, in the user's words. The account scan's reason first
  * ([scanWait]), then the send gate's: the last send's confirmations, or the history being rebuilt.
  */
-internal fun sendWaitMessage(context: android.content.Context, answer: SendAdmission.Answer, scanWait: AccountScan.SendWait?): String =
+internal fun sendWaitMessage(
+    context: android.content.Context,
+    answer: SendAdmission.Answer,
+    scanWait: AccountScan.SendWait?,
+    heldHeight: (txid: String) -> Long = { app.aroundtheblock.wallet.core.bridge.NativeBridge.heldTransactionHeight(it) },
+): String =
     when (answer) {
-        is SendAdmission.Answer.Wait -> context.getString(R.string.send_gate_wait_confirming, answer.confirmations)
+        // A send with a height that reads 0: the mark was lowered and the headers are climbing back (5.2).
+        is SendAdmission.Answer.Wait -> if (SendAdmission.catchingUp(answer, heldHeight)) {
+            context.getString(R.string.send_gate_wait_catching_up)
+        } else {
+            context.getString(R.string.send_gate_wait_confirming, answer.confirmations)
+        }
         SendAdmission.Answer.HistoryIncomplete -> context.getString(R.string.send_gate_wait_history)
         else -> context.getString(sendWaitText(scanWait) ?: R.string.send_wait_for_sync)
     }
+
+/**
+ * Why the send gate refused a send that had already passed the checks before its prompt (another send was
+ * registered meanwhile): the gate's own wording, read now. If the gate has opened since, the general wait.
+ */
+internal fun sendGateRefusedMessage(context: android.content.Context): String =
+    sendWaitMessage(context, SendAdmission.answer(accountScanAllows = true, gate = SendGate.read()), scanWait = null)
 
 /** The text for [wait], or null when sending does not wait for the account scan. */
 @StringRes

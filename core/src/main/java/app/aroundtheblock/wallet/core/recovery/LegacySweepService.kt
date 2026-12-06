@@ -4,7 +4,6 @@ import app.aroundtheblock.wallet.core.LogTag
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.WalletTxPersister
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,7 +51,8 @@ class LegacySweepService internal constructor(
         assetClassifier = assetClassifier,
         parents = RawTxBinding.native(),
         signSweep = ::nativeSignSweep,
-        broadcast = { Broadcaster.broadcast(it) },
+        // TX-QUEUE (design 5.6): registered and saved before it is published.
+        broadcast = { app.aroundtheblock.wallet.core.send.SendOrder.broadcastSaved(it, walletTxPersister) },
         log = { android.util.Log.i("LegacySweep", it) },
     )
 

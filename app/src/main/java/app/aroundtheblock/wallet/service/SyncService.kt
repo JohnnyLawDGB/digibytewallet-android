@@ -1462,6 +1462,11 @@ class SyncService : Service() {
                                             "SyncService",
                                             "At tip but transaction checkpoint failed — keeping sync incomplete",
                                         )
+                                        // TX-QUEUE D7, place 3: above the checkpoint limit has_synced never
+                                        // commits; the history is complete in memory at the tip, never saved.
+                                        if (lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT) {
+                                            armSendHistoryOverLimitAtTip()
+                                        }
                                     }
                                 } finally {
                                     syncCompletionInFlight.set(false)
@@ -2329,10 +2334,21 @@ class SyncService : Service() {
         // TX-QUEUE D5, place 1 (design 5.2): the send gate is closed in a new wallet object until the
         // history is said to be complete. Restored here from the saved key when the checkpoint exists and
         // loaded whole, and no account scan is owed (C8). A short or missing checkpoint removes the key.
+        // TX-QUEUE (design 5.6): a send whose save did not land was taken back and the user told nothing was
+        // sent. Before any peer manager exists (it would publish what the wallet holds), each "rolled back"
+        // send is removed again, and its mark goes once a save lands. One still held keeps sends waiting.
+        val rolledBackHeld = runCatching {
+            !app.aroundtheblock.wallet.core.RolledBackSends(this@SyncService, walletScope).settleAtLoad(
+                holds = { NativeBridge.heldTransactionHeight(it) >= 0L },
+                remove = { NativeBridge.removeTransaction(it) },
+                save = { WalletTxPersister(this@SyncService, scope = walletScope).persistCheckpoint { stoodDownForWipe } == WalletTxPersister.Result.WRITTEN },
+            )
+        }.getOrDefault(true)
         runCatching {
             app.aroundtheblock.wallet.core.sync.SendHistory.armAtLoad(
                 context = this@SyncService,
                 prefs = prefs,
+                rolledBackHeld = rolledBackHeld,
                 hasCheckpoint = hasTransactionCheckpoint,
                 loadedWhole = shortRestoreDeclared == null,
                 checkpointClearsHistory = cfResetReason == CfRestoreResetReason.TRANSACTION_CHECKPOINT_SHORT ||
@@ -4044,6 +4060,7 @@ class SyncService : Service() {
         // stores as it erased them (asked again inside, after the read).
         val persister = WalletTxPersister(this)
         val result = persister.persistCheckpoint { stoodDownForWipe }
+        lastCheckpointResult = result
         if (!checkpointGateOpen(result) || stoodDownForWipe) return@runCatching false
         // The flag and the count of the checkpoint it vouches for, in one commit, after the file landed:
         // a restore that finds the flag and the count but no file knows the file was lost (TX-CKPT-CAP).
@@ -4067,6 +4084,22 @@ class SyncService : Service() {
             unrecoveredBand = app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(this, walletScope) != null,
         )
     }.getOrDefault(false)
+
+    /** The last answer of the checkpoint gate's writer ([persistWalletTransactionsCheckpoint]); D7 reads it. */
+    @Volatile private var lastCheckpointResult: WalletTxPersister.Result? = null
+
+    /** TX-QUEUE D7, place 3 (design 5.2): a wallet above the checkpoint limit, in memory only, at the tip. */
+    private fun armSendHistoryOverLimitAtTip() {
+        if (stoodDownForWipe) return
+        runCatching {
+            app.aroundtheblock.wallet.core.sync.SendHistory.armOverLimitAtTip(
+                context = this,
+                atTip = atSendTip(),
+                writerRefusedOverLimit = lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT,
+                scope = walletScope,
+            )
+        }.onFailure { android.util.Log.w("SyncService", "send history not set at the tip (over the checkpoint limit)", it) }
+    }
 
     /** TX-QUEUE D5, places 2 and 3: "history complete" once at the tip, `has_synced` committed, no account scan owed. */
     private fun armSendHistoryAtTip() {

@@ -36,7 +36,7 @@ data class SendFailure(
      *  anyone will have, and it is what a bug report needs to contain. */
     val rawReason: String,
 ) {
-    enum class Kind { INSUFFICIENT, BROADCAST, SIGNING, ADDRESS, AMOUNT, UNKNOWN }
+    enum class Kind { INSUFFICIENT, BROADCAST, SIGNING, ADDRESS, AMOUNT, SEND_GATE, UNKNOWN }
 
     companion object {
         /**
@@ -46,10 +46,18 @@ data class SendFailure(
          * and get reworded, and a classifier that silently degrades to UNKNOWN when someone
          * fixes a typo is worse than no classifier.
          */
+        /** What a send screen reports for a send the wallet's send gate refused (TX-QUEUE). The screen shows
+         *  the gate's own wording for [Kind.SEND_GATE], never this text. */
+        const val SEND_GATE_REASON = "The send gate held this send back: nothing was sent."
+
         fun of(reason: String?): SendFailure {
             val raw = reason?.trim().orEmpty()
             val r = raw.lowercase()
             return when {
+                raw == SEND_GATE_REASON -> SendFailure(
+                    // Waiting for the last send's confirmations, or for the history: the same send works later.
+                    Kind.SEND_GATE, retryable = true, guidanceKey = "send_gate", rawReason = raw,
+                )
                 raw.isEmpty() -> SendFailure(
                     Kind.UNKNOWN, retryable = true, guidanceKey = "send_fail_unknown",
                     rawReason = "The transaction could not be sent.",

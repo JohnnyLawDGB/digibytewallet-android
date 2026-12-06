@@ -595,8 +595,9 @@ int seed_sign_transaction(BRWallet *wallet, BRTransaction *tx, int forkId) {
     /* TX-QUEUE G1 (PR 4): the wallet's send gate, asked before the seed is read. A send the gate holds back
      * (another send of this wallet has fewer than 3 confirmations, or the history is not complete) is never
      * signed. */
-    if (wallet && !BRWalletSendGateSignerAllows(wallet, tx)) {
-        LOGW("seed_sign_transaction: the send gate holds this send back; not signed");
+    /* No wallet is an unknown gate: refused, never skipped (review of PR 4). */
+    if (!wallet || !BRWalletSendGateSignerAllows(wallet, tx)) {
+        LOGW("seed_sign_transaction: no wallet, or the send gate holds this send back; not signed");
         return 0;
     }
     uint8_t seed[64];
@@ -643,6 +644,12 @@ NativeBridge_setLogTagKey(JNIEnv *env, jobject thiz, jbyteArray key) {
 
 int wallet_signed_spend_gate(BRTransaction *tx, const char *who) {
     WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    /* TX-QUEUE G1: with no wallet the send gate cannot be asked, and signed_spend_gate would skip it (it
+     * takes NULL for the host tests of the claim alone). A recovery signature never leaves without it. */
+    if (!g_wallet) {
+        LOGW("%s: no wallet is loaded, so the send gate cannot be asked; not signed", who ? who : "signer");
+        return 0;
+    }
     if (!signed_spend_gate(g_wallet, tx, coin_reservation_now())) {
         LOGW("%s: a coin it spends is spent by a registered send or held by another signed send; not signed",
              who ? who : "signer");

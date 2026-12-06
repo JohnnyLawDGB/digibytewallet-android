@@ -2262,6 +2262,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
         app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.moveFromLegacy(context, storageSuffix(scope, StoreScope.NETWORK))
         val cleared = context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE)
             .edit().clear().commit()
+        // TX-QUEUE D5 (design 5.2): the saved "history complete" went with that file; off in memory too, so a
+        // wallet object still loaded cannot start a send on a history this clear just declared gone.
+        app.aroundtheblock.wallet.core.sync.SendHistory.clearInMemory()
         // Drop ChainTipStore's in-memory mirror too — see the note in
         // AndroidWalletDataEraser.eraseSyncData. This helper backs createWallet and recoverWallet,
         // so without it a restored seed would inherit the previous wallet's confirmation counts

@@ -85,6 +85,25 @@ class BroadcasterStemArmTest {
         assertEquals("the bridge already flooded it", 0, fake.publishCalls.size)
     }
 
+    /** Review of PR 4 (design 5.2): the stem entry reports a gate refusal as a refusal, so it is not flooded. */
+    @Test fun `a stem the send gate refused is not flooded`() {
+        fake.stemResult = StemResult.of(null, StemResult.GATE_REFUSED_FLAG)
+        assertEquals(null, Broadcaster.broadcast(tx))
+        assertEquals(1, fake.stemCalls.size)
+        assertEquals("a refused send was flooded", 0, fake.publishCalls.size)
+    }
+
+    @Test fun `the bridge's stem answer reads null with no flag as nothing handled, -1 as refused`() {
+        assertEquals(null, StemResult.of(null, 0))
+        assertEquals(true, StemResult.of(null, -1)?.gateRefused)
+        assertEquals(StemResult(STEM_TXID, stemmed = true), StemResult.of(STEM_TXID, 1))
+        assertEquals(StemResult(STEM_TXID, stemmed = false), StemResult.of(STEM_TXID, 0))
+    }
+
+    @Test fun `a DigiDollar send the gate refused returns null`() {
+        assertEquals(null, Broadcaster.sendDigiDollar { StemResult.of(null, StemResult.GATE_REFUSED_FLAG) })
+    }
+
     @Test fun `no capable peer publishes plainly`() {
         fake.hasPeer = false
         assertEquals(FLOOD_TXID, Broadcaster.broadcast(tx))

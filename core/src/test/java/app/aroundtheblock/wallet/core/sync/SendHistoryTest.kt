@@ -121,4 +121,60 @@ class SendHistoryTest {
         val clear = src.substringAfter("fun clearTransactionCacheForRebuild(").substringBefore(".commit()")
         assertTrue(clear.contains(".remove(SendHistory.KEY)"))
     }
+
+    // ── review of PR 4: the flag off in memory wherever the saved history is cleared (design 5.2) ──
+
+    @Test fun `armAtLoad turns the flag off in memory whenever it does not arm - the removed-key branch above all`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        var clears = 0
+        var sets = 0
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true,
+            checkpointClearsHistory = true, scope = f.scope, setNative = { sets++; true }, clearNative = { clears++ }))
+        assertFalse("the key is removed", f.sync.contains(SendHistory.KEY))
+        assertEquals("a wallet object armed earlier keeps its flag on: the gate reads open on a history just declared gone", 1, clears)
+        assertEquals(0, sets)
+    }
+
+    @Test fun `a rolled-back send still held keeps the flag off at load`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        var clears = 0
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true,
+            checkpointClearsHistory = false, scope = f.scope, setNative = { true }, clearNative = { clears++ },
+            rolledBackHeld = true))
+        assertEquals(1, clears)
+    }
+
+    @Test fun `the rebuild's clear turns the flag off in memory`() {
+        var clears = 0
+        val before = SendHistory.nativeClear
+        SendHistory.nativeClear = { clears++ }
+        try {
+            val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+            clearTransactionCacheForRebuild(f.ctx, f.scope)
+        } finally {
+            SendHistory.nativeClear = before
+        }
+        assertEquals(1, clears)
+    }
+
+    @Test fun `D7 place 3 - above the checkpoint limit the flag is set in memory at the tip, never saved`() {
+        assertTrue(SendHistory.mayMarkCompleteOverLimit(atTip = true, writerRefusedOverLimit = true, accountScanClear = true))
+        assertFalse(SendHistory.mayMarkCompleteOverLimit(atTip = false, writerRefusedOverLimit = true, accountScanClear = true))
+        assertFalse(SendHistory.mayMarkCompleteOverLimit(atTip = true, writerRefusedOverLimit = false, accountScanClear = true))
+        assertFalse(SendHistory.mayMarkCompleteOverLimit(atTip = true, writerRefusedOverLimit = true, accountScanClear = false))
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().remove(SendHistory.KEY).commit()
+        var sets = 0
+        assertTrue(SendHistory.armOverLimitAtTip(f.ctx, atTip = true, writerRefusedOverLimit = true, scope = f.scope) { sets++; true })
+        assertEquals(1, sets)
+        assertFalse("never saved: the wallet waits for its launch scan after a restart", f.sync.contains(SendHistory.KEY))
+    }
+
+    @Test fun `the sync service arms an over-limit wallet at the tip`() {
+        val src = java.io.File("../app/src/main/java/app/aroundtheblock/wallet/service/SyncService.kt").readText()
+        assertTrue(src.contains("lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT"))
+        assertTrue(src.contains("SendHistory.armOverLimitAtTip("))
+    }
 }

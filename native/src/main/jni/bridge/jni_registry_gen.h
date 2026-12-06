@@ -155,6 +155,7 @@ jint JNICALL NativeBridge_recreateStepCount(JNIEnv *env, jobject thiz);  /* jni_
 jstring JNICALL NativeBridge_recreateStepName(JNIEnv *env, jobject thiz, jint step);  /* jni_recreate_sequence.c */
 jboolean JNICALL NativeBridge_registerAssetOutpoint(JNIEnv *env, jobject thiz, jstring txHashHex, jint vout);  /* jni_wallet.c */
 jboolean JNICALL NativeBridge_registerRawTransaction(JNIEnv *env, jobject thiz, jbyteArray rawTx, jlong blockHeight, jlong blockTimestamp);  /* jni_transaction.c */
+jint JNICALL NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx);  /* jni_transaction.c */
 jboolean JNICALL NativeBridge_removeTransaction(JNIEnv *env, jobject thiz, jstring jtxid);  /* jni_transaction.c */
 jlong JNICALL NativeBridge_requestCompactFilters(JNIEnv *env, jobject thiz, jlong startHeight, jlong stopHeight);  /* jni_peer.c */
 jint JNICALL NativeBridge_rerequestHeadersFromTip(JNIEnv *env, jobject thiz);  /* jni_peer.c */
@@ -347,6 +348,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "recreateStepName", "(I)Ljava/lang/String;", (void *) NativeBridge_recreateStepName }, \
     { "registerAssetOutpoint", "(Ljava/lang/String;I)Z", (void *) NativeBridge_registerAssetOutpoint }, \
     { "registerRawTransaction", "([BJJ)Z", (void *) NativeBridge_registerRawTransaction }, \
+    { "registerSend", "([B)I", (void *) NativeBridge_registerSend }, \
     { "removeTransaction", "(Ljava/lang/String;)Z", (void *) NativeBridge_removeTransaction }, \
     { "requestCompactFilters", "(JJ)J", (void *) NativeBridge_requestCompactFilters }, \
     { "rerequestHeadersFromTip", "()I", (void *) NativeBridge_rerequestHeadersFromTip }, \
@@ -390,6 +392,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 190
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 191
 
 #endif

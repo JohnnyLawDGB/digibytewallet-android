@@ -931,4 +931,5 @@
     <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
     <string name="send_gate_wait_confirming">Pengiriman terakhir Anda masih dikonfirmasi (%1$d dari 3). Anda dapat mengirim lagi setelah mendapat 3 konfirmasi. Biasanya sekitar satu menit, kadang beberapa menit.</string>
     <string name="send_gate_wait_history">Dompet Anda sedang membangun ulang riwayatnya. Anda dapat mengirim setelah selesai.</string>
+    <string name="send_gate_wait_catching_up">Dompet Anda sedang menyusul jaringan. Anda dapat mengirim setelah selesai.</string>
 </resources>

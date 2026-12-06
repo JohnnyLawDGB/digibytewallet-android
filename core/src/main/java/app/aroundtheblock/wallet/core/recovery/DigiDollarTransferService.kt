@@ -5,7 +5,6 @@ import app.aroundtheblock.wallet.core.LogTag
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.WalletTxPersister
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -36,7 +35,10 @@ class DigiDollarTransferService(
      *  under (keyed by its outpoint, `txid:vout`). Signed hex, or null on refusal. */
     private val sign: (DigiDollarTransferPlan.Plan, ByteArray, Map<String, DerivationProfile>) -> String? =
         ::nativeSign,
-    private val broadcast: (ByteArray) -> String? = { Broadcaster.broadcast(it) },
+    private val broadcast: (ByteArray) -> String? = {
+        // TX-QUEUE (design 5.6): registered and saved before it is published.
+        app.aroundtheblock.wallet.core.send.SendOrder.broadcastSaved(it, walletTxPersister)
+    },
     /**
      * Whether a peer took the broadcast transfer (4.1.2 row 20): the publish's own verdict, as a plain
      * send waits for it (TransactionBuilder.awaitDelivery). Only a relayed transfer is reported MOVED;

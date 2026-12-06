@@ -8,7 +8,6 @@ import app.aroundtheblock.wallet.core.TxResult
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import app.aroundtheblock.wallet.core.db.dao.AssetBalance
 import app.aroundtheblock.wallet.core.db.dao.AssetMetadataDao
 import app.aroundtheblock.wallet.core.db.dao.TransactionDao
@@ -3360,8 +3359,15 @@ class AssetManager(
         ) ?: return TxResult.Error("Native build/sign failed")
 
         val signedBytes = signedHex.hexToByteArray() ?: return TxResult.Error("Bad signed-tx hex")
-        val txid = Broadcaster.broadcast(signedBytes)
-            ?: return TxResult.Error("Broadcast failed — check peer connection")
+        // TX-QUEUE (design 5.6): registered and saved before it is published.
+        val txid = when (val o = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister)) {
+            is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent -> o.txid
+            app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused ->
+                return TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE)
+            is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack -> return TxResult.Error(SpendPreflight.NOT_SENT)
+            app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent ->
+                return TxResult.Error("Broadcast failed — check peer connection")
+        }
 
         // Decrement the balance immediately: publishTransaction (in Broadcaster)
         // already called BRWalletRegisterTransaction, so the native wallet has

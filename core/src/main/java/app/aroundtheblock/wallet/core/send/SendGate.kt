@@ -83,6 +83,19 @@ object SendAdmission {
      * move). The core lets such a spend start while an own send is confirming; it still waits for the
      * history (`BRWalletSendGateForTx`).
      */
+    /**
+     * Design 5.2 and 6.6: the wording never shows a count the wallet cannot stand behind. A manager's start
+     * on a wallet object and a rescan lower the gate's mark, so a send that has a height reads 0 until the
+     * headers climb back past it: that is "catching up", not "0 of 3". True for a [Answer.Wait] at 0
+     * confirmations whose send has a height, or whose height cannot be read ([heldHeight]: the wallet's
+     * `heldTransactionHeight`, -1 when not held, 0 with no height).
+     */
+    fun catchingUp(answer: Answer, heldHeight: (txid: String) -> Long): Boolean {
+        if (answer !is Answer.Wait || answer.confirmations != 0) return false
+        val height = try { heldHeight(answer.txid) } catch (e: Exception) { -1L } catch (e: LinkageError) { -1L }
+        return height != 0L
+    }
+
     fun answer(accountScanAllows: Boolean, gate: SendGate.State, spendsWalletCoins: Boolean = true): Answer = when {
         !accountScanAllows -> Answer.AccountScan
         gate is SendGate.State.Open -> Answer.Start

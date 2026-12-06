@@ -32,9 +32,34 @@ class WalletTxPersister(
         /** The checkpoint blob, or null: no transactions, a failed allocation, or above the limit. */
         fun serialized(): ByteArray?
 
+        /** Whether the wallet holds [txid] as one of its own transactions. A source that cannot tell answers
+         *  true: a "rolled back" mark is then kept, the refusing side ([RolledBackSends]). */
+        fun holds(txid: String): Boolean = true
+
         object Native : Source {
             override fun transactionCount(): Long = NativeBridge.getTransactionCount().toLong()
             override fun serialized(): ByteArray? = NativeBridge.getSerializedTransactions()
+            override fun holds(txid: String): Boolean = NativeBridge.heldTransactionHeight(txid) >= 0L
+        }
+    }
+
+    /**
+     * TX-QUEUE (design 5.6): the save lock. One per wallet; every write of the checkpoint holds it for its
+     * length, and [app.aroundtheblock.wallet.core.send.SendOrder] holds it from before a send is registered
+     * until it knows whether that send's save landed, so no other writer can put the wallet's set on disk in
+     * between. Reentrant: the holder's own [persistCheckpoint] takes it again.
+     *
+     * Never waited for inside a call the native code makes into Kotlin: every writer runs on a coroutine or a
+     * worker of its own (the sync service posts its checkpoint, the receive path launches its detection).
+     */
+    fun <T> withSaveLock(block: () -> T): T {
+        val lock = saveLocks[scope]
+            ?: java.util.concurrent.locks.ReentrantLock().let { saveLocks.putIfAbsent(scope, it) ?: it }
+        lock.lock()
+        try {
+            return block()
+        } finally {
+            lock.unlock()
         }
     }
 
@@ -61,7 +86,19 @@ class WalletTxPersister(
      * Serialize the wallet's set and write it through to disk, synchronously. [shouldAbort] is asked
      * after the native read and before the write, so a wipe in between leaves the wiped store as it is.
      */
-    fun persistCheckpoint(shouldAbort: () -> Boolean = { false }): Result {
+    fun persistCheckpoint(shouldAbort: () -> Boolean = { false }): Result = withSaveLock {
+        writeCheckpoint(shouldAbort).also { if (it == Result.WRITTEN) settleRolledBack() }
+    }
+
+    /**
+     * A checkpoint was written: a "rolled back" send the wallet no longer holds is certainly not on disk
+     * (design 5.6). Not on [Result.EMPTY], which writes nothing and so proves nothing about the file.
+     */
+    private fun settleRolledBack() {
+        runCatching { RolledBackSends(context, scope).settle { source.holds(it) } }
+    }
+
+    private fun writeCheckpoint(shouldAbort: () -> Boolean): Result {
         val epoch = SavedTransactionsStore.currentEpoch()
         val count = runCatching { source.transactionCount() }.getOrDefault(-1L)
         if (count == 0L) { lastDeclaredCount = 0L; return Result.EMPTY }
@@ -91,6 +128,13 @@ class WalletTxPersister(
 
     /** [persistCheckpoint] for the post-broadcast callers: true when a checkpoint file was written. */
     fun persist(): Boolean = persistCheckpoint() == Result.WRITTEN
+
+    /** This wallet's "rolled back" marks (design 5.6). */
+    fun rolledBackSends(): RolledBackSends = RolledBackSends(context, scope)
+
+    private companion object {
+        val saveLocks = java.util.concurrent.ConcurrentHashMap<WalletScope, java.util.concurrent.locks.ReentrantLock>()
+    }
 
     private fun diagPrefs() = context.getSharedPreferences(WalletStores.prefsName("dgb_diag", scope), Context.MODE_PRIVATE)
 }

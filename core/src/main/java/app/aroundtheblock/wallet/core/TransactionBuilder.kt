@@ -8,6 +8,7 @@ import app.aroundtheblock.wallet.core.send.DigiDollarSendState
 import app.aroundtheblock.wallet.core.send.DustPolicy
 import app.aroundtheblock.wallet.core.send.FeeQuote
 import app.aroundtheblock.wallet.core.send.FeeRequest
+import app.aroundtheblock.wallet.core.send.SendOrder
 import app.aroundtheblock.wallet.core.sync.PublishOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,22 @@ enum class SendRefusal {
     ASSET_HOLDING_UNCONFIRMED,
     /** The amount needs coins held at more than one address; one send moves up to [TxResult.Refused.limit]. */
     ASSET_SPANS_ADDRESSES,
+    /** TX-QUEUE: the wallet's send gate refused it (the last send has fewer than 3 confirmations, or the
+     *  history is not complete). Nothing was held or published; the screen says why with the gate's wording. */
+    SEND_GATE,
+}
+
+/**
+ * What a send that went through [SendOrder] tells its screen. Published with no answer from the publisher:
+ * the wallet holds it, saved and recorded, and keeps publishing it, so it is "not yet relayed", never "sent".
+ */
+fun SendOrder.Outcome.asTxResult(): TxResult = when (this) {
+    is SendOrder.Outcome.Sent ->
+        if (published) TxResult.Success(txid) else TxResult.Success(txid, Delivery.NOT_YET_RELAYED)
+    SendOrder.Outcome.GateRefused -> TxResult.Refused(SendRefusal.SEND_GATE)
+    SendOrder.Outcome.NotSent -> TxResult.Error("Failed to broadcast transaction")
+    // Its save did not land, so it was taken back and never published: nothing was sent.
+    is SendOrder.Outcome.TakenBack -> TxResult.Error(SpendPreflight.NOT_SENT)
 }
 
 /** What is known of a broadcast send: whether a peer has taken it. */
@@ -154,7 +171,11 @@ interface SpendNative {
      * The only signer a DGB send has.
      */
     fun signPrepared(unsignedTx: ByteArray, toAddress: String, amountSats: Long, approvedFeeSats: Long): ByteArray?
-    fun broadcast(signedTx: ByteArray): String?
+    /**
+     * TX-QUEUE (design 5.6): registers the signed send, saves the wallet's set, [record]s it and publishes it,
+     * in that order ([SendOrder]). The only way a signed send of this builder reaches the network.
+     */
+    fun send(signedTx: ByteArray, persister: WalletTxPersister, record: (txid: String) -> Unit): SendOrder.Outcome
     /** The publish result ring's answer for [txid]: 0 a peer took it, an errno, or -1 while pending. */
     fun publishResult(txid: String): Int
     /**
@@ -180,15 +201,18 @@ interface SpendNative {
         override fun transactionOutputs(tx: ByteArray): Array<String>? = NativeBridge.getBuiltTransactionOutputs(tx)
         override fun signPrepared(unsignedTx: ByteArray, toAddress: String, amountSats: Long, approvedFeeSats: Long): ByteArray? =
             NativeBridge.signPreparedTransaction(unsignedTx, toAddress, amountSats, approvedFeeSats)
-        override fun broadcast(signedTx: ByteArray): String? = Broadcaster.broadcast(signedTx)
+        override fun send(signedTx: ByteArray, persister: WalletTxPersister, record: (txid: String) -> Unit): SendOrder.Outcome =
+            SendOrder.send(
+                signedTx, SendOrder.Native.Bridge, SendOrder.Saver.Of(persister), persister.rolledBackSends(), record,
+                SendOrder.PUBLISH,
+            )
         override fun publishResult(txid: String): Int = NativeBridge.getPublishResult(txid)
         override fun previewDigiDollar(tdAddress: String, cents: Long): LongArray? =
             NativeBridge.previewDigiDollar(tdAddress, cents)
         override fun sendApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): String? =
             Broadcaster.sendDigiDollar { stem ->
                 val stemmed = IntArray(1)
-                NativeBridge.sendApprovedDigiDollar(tdAddress, cents, approvedFeeSats, stem, stemmed)
-                    ?.let { StemResult(it, stemmed[0] == 1) }
+                StemResult.of(NativeBridge.sendApprovedDigiDollar(tdAddress, cents, approvedFeeSats, stem, stemmed), stemmed[0])
             }
     }
 }
@@ -340,28 +364,21 @@ class TransactionBuilder(
                 return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
             }
 
-            val txid = native.broadcast(signedTx)
-                ?: return@withContext TxResult.Error("Failed to broadcast transaction")
-
-            // Record the outgoing tx so the activity list can categorize it as "Sent" even if
-            // BRWalletAmountSentByTx later returns 0 because the parent UTXO txs aren't in
-            // BRWallet->allTx. The fee recorded is the fee signed. Best-effort: the record only
-            // feeds the activity list and never affects on-chain state.
-            outgoingTxStore.record(
-                txid = txid,
-                sentSats = prepared.amountSats,
-                feeSats = prepared.quote.feeSats,
-                toAddress = prepared.toAddress,
-            )
-
-            // Snapshot the wallet's tx set to disk synchronously so a force-stop or crash right
-            // after the broadcast doesn't drop the just-sent tx from the persisted state. The
-            // C side registers the tx before publishing, so getSerializedTransactions sees it.
-            walletTxPersister.persist()
-
-            TxResult.Success(txid)
+            // TX-QUEUE (design 5.6): registered and saved before it is published, so a force-stop or crash at
+            // any point leaves no send on the network that the saved wallet does not hold. The record lets the
+            // activity list categorize it as "Sent" even if BRWalletAmountSentByTx later returns 0 because the
+            // parent UTXO txs aren't in BRWallet->allTx; the fee recorded is the fee signed.
+            val outcome = native.send(signedTx, walletTxPersister) { txid ->
+                outgoingTxStore.record(
+                    txid = txid,
+                    sentSats = prepared.amountSats,
+                    feeSats = prepared.quote.feeSats,
+                    toAddress = prepared.toAddress,
+                )
+            }
+            outcome.asTxResult()
         }
-        if (sent !is TxResult.Success) return sent
+        if (sent !is TxResult.Success || sent.delivery == Delivery.NOT_YET_RELAYED) return sent
         // The send is recorded and persisted before the wait, so leaving the screen loses nothing.
         return sent.copy(delivery = awaitDelivery(sent.txid))
     }

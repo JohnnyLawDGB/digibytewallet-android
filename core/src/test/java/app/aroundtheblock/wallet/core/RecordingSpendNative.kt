@@ -57,7 +57,21 @@ open class RecordingSpendNative : SpendNative {
         return if (signerSigns) "signed:${String(unsignedTx)}".toByteArray() else null
     }
 
-    override fun broadcast(signedTx: ByteArray): String? { events += "broadcast ${String(signedTx)}"; return broadcastTxid }
+    /** What the send order answers when it registers the send: [app.aroundtheblock.wallet.core.send.SendOrder.HELD]
+     *  goes on to publish; anything else stops before the publish (the order itself has its own tests). */
+    var orderStops: app.aroundtheblock.wallet.core.send.SendOrder.Outcome? = null
+
+    override fun send(
+        signedTx: ByteArray,
+        persister: WalletTxPersister,
+        record: (txid: String) -> Unit,
+    ): app.aroundtheblock.wallet.core.send.SendOrder.Outcome {
+        orderStops?.let { events += "order stopped"; return it }
+        events += "broadcast ${String(signedTx)}"
+        val txid = broadcastTxid ?: return app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent
+        record(txid)
+        return app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent(txid, published = true)
+    }
 
     override fun publishResult(txid: String): Int {
         val v = verdicts[minOf(verdictReads, verdicts.size - 1)]

@@ -106,8 +106,19 @@ object NativeBridge {
      *  outpoint twice are refused before anything is signed (FOREIGN-ASSET-DISTINCT). */
     external fun signTransaction(unsignedTx: ByteArray): ByteArray?
 
-    /** Publish (broadcast) a signed transaction. Returns txid hex string or null on failure. */
+    /** Publish (broadcast) a signed transaction. Returns txid hex string or null on failure. A null the send
+     *  gate caused is recorded for the txid as EPERM ([getPublishResult], PublishOutcome.Kind.GATE_REFUSED). */
     external fun publishTransaction(signedTx: ByteArray): String?
+
+    /**
+     * TX-QUEUE (design 5.6 step 3): puts a signed send of this wallet into the wallet behind the send gate,
+     * WITHOUT publishing it, so its save can land before it goes on the network. 0: the wallet holds it;
+     * 1: the send gate refused it (nothing held, EPERM recorded for its txid); 2: the gate let it pass and
+     * the wallet does not hold it as its own (a sweep to another wallet's address): nothing to save;
+     * -1: nothing done (no wallet or peer manager, or bytes that are not one signed transaction).
+     * Called by [app.aroundtheblock.wallet.core.send.SendOrder] only.
+     */
+    external fun registerSend(signedTx: ByteArray): Int
 
     // --- pkg 2.1 ---
     // The fee shown is the fee signed. A DGB send is built and quoted before the credential prompt

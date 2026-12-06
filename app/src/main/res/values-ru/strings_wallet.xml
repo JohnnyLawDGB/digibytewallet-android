@@ -964,4 +964,5 @@
     <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
     <string name="send_gate_wait_confirming">Ваша последняя отправка ещё подтверждается (%1$d из 3). Вы сможете отправить снова, когда у неё будет 3 подтверждения. Обычно это занимает около минуты, иногда несколько.</string>
     <string name="send_gate_wait_history">Кошелёк восстанавливает историю. Вы сможете отправлять, когда это завершится.</string>
+    <string name="send_gate_wait_catching_up">Кошелёк догоняет сеть. Вы сможете отправлять, когда это завершится.</string>
 </resources>

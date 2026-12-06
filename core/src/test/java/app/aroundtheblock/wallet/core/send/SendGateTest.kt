@@ -41,4 +41,15 @@ class SendGateTest {
         assertEquals(SendAdmission.Answer.HistoryIncomplete,
             SendAdmission.answer(true, SendGate.State.Unknown, spendsWalletCoins = false))
     }
+
+    // ── review of PR 4: no count the wallet cannot stand behind (design 5.2, 6.6) ──
+
+    @Test fun `a send with a height that reads 0 is catching up, not 0 of 3`() {
+        val wait0 = SendAdmission.Answer.Wait(txid, 0)
+        org.junit.Assert.assertTrue("a manager start or a rescan lowered the mark", SendAdmission.catchingUp(wait0) { 24_000_000L })
+        org.junit.Assert.assertTrue("a height that cannot be read shows no count", SendAdmission.catchingUp(wait0) { throw UnsatisfiedLinkError("x") })
+        org.junit.Assert.assertFalse("a send with no height yet: 0 of 3 is true", SendAdmission.catchingUp(wait0) { 0L })
+        org.junit.Assert.assertFalse("1 of 3 is a count the wallet stands behind", SendAdmission.catchingUp(SendAdmission.Answer.Wait(txid, 1)) { 24_000_000L })
+        org.junit.Assert.assertFalse(SendAdmission.catchingUp(SendAdmission.Answer.HistoryIncomplete) { 24_000_000L })
+    }
 }

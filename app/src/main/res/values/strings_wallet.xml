@@ -1088,4 +1088,6 @@
     <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
     <string name="send_gate_wait_confirming">Your last send is still confirming (%1$d of 3). You can send again when it has 3 confirmations. That is usually about a minute, sometimes a few.</string>
     <string name="send_gate_wait_history">Your wallet is rebuilding its history. You can send when it has finished.</string>
+    <!-- TX-QUEUE (PR 4, design 5.2): a send that has a height reads 0 confirmations while the headers climb back (a manager start or a rescan lowered the mark): no count is shown. -->
+    <string name="send_gate_wait_catching_up">Your wallet is catching up with the network. You can send when it has.</string>
 </resources>

@@ -184,6 +184,12 @@ fun AssetSendScreen(
                     app.aroundtheblock.wallet.core.SendRefusal.RULES_UNKNOWN -> refusedUnknown
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNVERIFIED -> refusedUnverified
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNCONFIRMED -> refusedUnconfirmed
+                    app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE -> {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        androidx.compose.runtime.remember(s) {
+                            app.aroundtheblock.wallet.ui.components.sendGateRefusedMessage(context)
+                        }
+                    }
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_SPANS_ADDRESSES -> stringResource(
                         R.string.as_refused_spans_addresses,
                         java.math.BigDecimal.valueOf(s.limit ?: 0L)

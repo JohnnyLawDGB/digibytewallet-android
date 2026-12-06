@@ -98,4 +98,21 @@ class WalletManagerClearSyncDataTest {
         assertEquals("EUR", app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.read(ctx, ""))
         assertFalse(ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE).contains("has_synced"))
     }
+
+    /** TX-QUEUE D5 (review of PR 4): the saved "history complete" goes with the file; the flag of a wallet
+     *  object still loaded goes off in memory with it. */
+    @Test
+    fun clearSyncData_turnsHistoryCompleteOffInMemory() {
+        val ctx = fakeContext()
+        every { ctx.filesDir } returns tmp.newFolder("files")
+        var clears = 0
+        val before = app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear
+        app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear = { clears++ }
+        try {
+            walletManager(ctx).clearSyncData()
+        } finally {
+            app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear = before
+        }
+        assertEquals(1, clears)
+    }
 }

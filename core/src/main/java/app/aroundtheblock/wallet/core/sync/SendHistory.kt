@@ -85,6 +85,8 @@ object SendHistory {
         loadedWhole: Boolean,
         checkpointClearsHistory: Boolean,
         scope: WalletScope = ActiveWallet.scope(context),
+        rolledBackHeld: Boolean = false,
+        clearNative: () -> Unit = { clearInMemory() },
         setNative: () -> Boolean = { NativeBridge.setSendHistoryComplete() },
     ): Boolean {
         val d = atLoad(
@@ -98,10 +100,35 @@ object SendHistory {
         )
         if (d.removeKey) prefs.edit().remove(KEY).commit()
         if (d.writeKey) prefs.edit().putBoolean(KEY, true).commit()
-        if (!d.arm) {
+        // Off in memory too, wherever it is off at load (design 5.2): this setup may run again on a wallet
+        // object that was armed earlier in the session, and a removed key must not leave the gate open.
+        // A send the user was told was not sent, still held ("rolled back", 5.6), keeps it off as well.
+        if (!d.arm || rolledBackHeld) {
+            clearNative()
             log("history complete stays off at load")
             return false
         }
+        return setSafely(setNative)
+    }
+
+    /**
+     * Place 3 (D7, design 5.2): a wallet above the transaction-checkpoint limit never commits `has_synced`, so
+     * place 2 never comes. Set in memory when [SyncTip.atTip] holds and the checkpoint writer has just
+     * refused the wallet's set as over the limit, with no account scan owed. The key is never written: after
+     * each launch this wallet waits for its launch scan.
+     */
+    fun mayMarkCompleteOverLimit(atTip: Boolean, writerRefusedOverLimit: Boolean, accountScanClear: Boolean): Boolean =
+        atTip && writerRefusedOverLimit && accountScanClear
+
+    /** Place 3, wired. Returns whether the flag is on after the call. Writes nothing. */
+    fun armOverLimitAtTip(
+        context: Context,
+        atTip: Boolean,
+        writerRefusedOverLimit: Boolean,
+        scope: WalletScope = ActiveWallet.scope(context),
+        setNative: () -> Boolean = { NativeBridge.setSendHistoryComplete() },
+    ): Boolean {
+        if (!mayMarkCompleteOverLimit(atTip, writerRefusedOverLimit, accountScanClear(context, scope))) return false
         return setSafely(setNative)
     }
 
@@ -119,8 +146,15 @@ object SendHistory {
         return on
     }
 
-    /** Turns the flag off in memory; the key goes with the store it lives in. Never throws. */
-    fun clearInMemory(clearNative: () -> Unit = { NativeBridge.clearSendHistoryComplete() }) {
+    /** The native clear [clearInMemory] calls; a JVM test replaces it (the library is absent there). */
+    @Volatile internal var nativeClear: () -> Unit = { NativeBridge.clearSendHistoryComplete() }
+
+    /**
+     * Turns the flag off in memory; the key goes with the store it lives in. Never throws. Called wherever
+     * the saved transactions are cleared while a wallet object may be loaded (design 5.2): [armAtLoad] when
+     * it does not arm, the rebuild's clear ([clearTransactionCacheForRebuild]), `WalletManager.clearSyncData`.
+     */
+    fun clearInMemory(clearNative: () -> Unit = nativeClear) {
         try { clearNative() } catch (e: Throwable) { log("history complete not cleared in memory (${e.javaClass.simpleName})") }
     }
 

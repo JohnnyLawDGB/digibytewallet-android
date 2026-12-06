@@ -47,7 +47,14 @@ class SpendPreflightOrderTest {
         override fun createTransaction(toAddress: String, amountSatoshis: Long, feePerKb: Long): ByteArray? {
             events += "create"; return byteArrayOf(1)
         }
-        override fun broadcast(signedTx: ByteArray): String? { events += "broadcast"; return "txid" }
+        override fun send(
+            signedTx: ByteArray,
+            persister: WalletTxPersister,
+            record: (txid: String) -> Unit,
+        ): app.aroundtheblock.wallet.core.send.SendOrder.Outcome {
+            events += "broadcast"; record("txid")
+            return app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent("txid", published = true)
+        }
         override fun previewDigiDollar(tdAddress: String, cents: Long): LongArray? {
             events += "previewDigiDollar"; return longArrayOf(10_000_000L, 0L, 0L, 2L)
         }

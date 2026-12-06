@@ -913,6 +913,12 @@ private fun SendFailureScreen(
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.SIGNING -> stringResource(R.string.send_fail_signing)
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.ADDRESS -> stringResource(R.string.send_fail_address)
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.AMOUNT -> stringResource(R.string.send_fail_amount)
+        app.aroundtheblock.wallet.core.send.SendFailure.Kind.SEND_GATE -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.remember(failure) {
+                app.aroundtheblock.wallet.ui.components.sendGateRefusedMessage(context)
+            }
+        }
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNKNOWN -> stringResource(R.string.send_fail_unknown)
     }
 

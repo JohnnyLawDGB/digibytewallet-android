@@ -191,6 +191,60 @@ static int _ownSendGateRefused(const BRTransaction *tx)
     return !a.held && a.verdict != BR_SEND_GATE_TX_MAY_START;
 }
 
+/* TX-QUEUE (PR 4, design 5.2): what a stem entry point (publishTransactionStem, sendApprovedDigiDollar) writes to
+ * stemmedOut[0] when it returns NULL because the send gate refused the send. Any other NULL leaves it as the
+ * caller set it (0). Kotlin reads it as "refused", never as "no stem peer": a refused stem is not flooded. */
+#define STEM_GATE_REFUSED (-1)
+
+/* ---------- registerSend ----------
+ * TX-QUEUE (PR 4, design 5.6 step 3): puts a signed send of this wallet into the wallet behind the send gate
+ * (G2) WITHOUT publishing it, so the platform can save the wallet's set before the send goes on the network.
+ * The publish that follows finds it held, and its own registration is a no-op (a republish). Answers:
+ *    0  the wallet holds the send (taken now, or held already);
+ *    1  the send gate refused it: the wallet does not hold it, nothing is published, and the refusal is
+ *       recorded for its txid (EPERM, getPublishResult);
+ *    2  the gate let it pass and the wallet does not hold it as one of its own transactions (a sweep to an
+ *       address of another wallet, kept as a non-wallet transaction or not kept): there is nothing of it for
+ *       the wallet's saved set, and the caller publishes it as before;
+ *   -1  nothing was done: no wallet or no peer manager (nothing would publish it), or bytes that are not one
+ *       signed transaction.
+ * The coin reservation ends here on every answer but -1: a held send's coins are spent in the wallet; a
+ * refused one leaves nothing signed and unregistered on them. Caller: SendOrder (Kotlin) only. */
+jint JNICALL
+NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
+{
+    (void)thiz;
+    PEER_GUARD();
+    if (!g_wallet || !g_peerManager || !signedTx) return -1;
+    jsize txLen = (*env)->GetArrayLength(env, signedTx);
+    if (txLen <= 0) return -1;
+    jbyte *txBytes = (*env)->GetByteArrayElements(env, signedTx, NULL);
+    if (!txBytes) return -1;
+    BRTransaction *tx = BRTransactionParseSigned((const uint8_t *)txBytes, (size_t)txLen);
+    (*env)->ReleaseByteArrayElements(env, signedTx, txBytes, JNI_ABORT);
+    if (!tx) { LOGE("registerSend: failed to parse signed transaction"); return -1; }
+
+    char txidHex[65];
+    for (int i = 0; i < 32; i++) sprintf(txidHex + i * 2, "%02x", tx->txHash.u8[31 - i]);
+    txidHex[64] = '\0';
+
+    _registerWalletCopy(tx);
+    coin_reservation_release(tx->txHash);
+    jint answer;
+    if (_ownSendGateRefused(tx)) {
+        LOGW("registerSend: the send gate refused tx %s; not held", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);
+        answer = 1;
+    } else if (BRWalletTransactionForHash(g_wallet, tx->txHash)) {
+        answer = 0;
+    } else {
+        LOGI("registerSend: tx %s is not one of the wallet's own transactions", BRLogTxTagHex(txidHex, (char[9]){0}));
+        answer = 2;
+    }
+    BRTransactionFree(tx);   /* the wallet holds its own copy (_registerWalletCopy); this one is ours */
+    return answer;
+}
+
 /* ---------- createTransaction ---------- */
 
 jbyteArray JNICALL
@@ -578,6 +632,7 @@ NativeBridge_publishTransaction(JNIEnv *env, jobject thiz,
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
     if (_ownSendGateRefused(tx)) {
         LOGW("publishTransaction: the send gate refused tx %s; not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);   /* reported to Kotlin as the gate's refusal (getPublishResult) */
         BRTransactionFree(tx);
         return NULL;
     }
@@ -643,6 +698,10 @@ NativeBridge_publishTransactionStem(JNIEnv *env, jobject thiz,
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
     if (_ownSendGateRefused(tx)) {
         LOGW("publishTransactionStem: the send gate refused tx %s; not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);
+        /* A refusal, not "no stem peer": the caller must not fall through to a flood (design 5.2). */
+        jint refusedFlag = STEM_GATE_REFUSED;
+        (*env)->SetIntArrayRegion(env, stemmedOut, 0, 1, &refusedFlag);
         BRTransactionFree(tx);
         return NULL;
     }
@@ -1206,6 +1265,9 @@ NativeBridge_sendApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
     if (_ownSendGateRefused(tx)) {
         LOGW("sendApprovedDigiDollar: the send gate refused the transfer; not published");
+        _publishResultRecord(txidHex, EPERM);
+        jint refusedFlag = STEM_GATE_REFUSED;   /* told apart from every other null (design 5.2) */
+        (*env)->SetIntArrayRegion(env, stemmedOut, 0, 1, &refusedFlag);
         BRTransactionFree(tx);
         return NULL;
     }

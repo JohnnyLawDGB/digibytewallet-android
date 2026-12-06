@@ -6,7 +6,6 @@ import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.WalletTxPersister
 import app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -55,7 +54,10 @@ class ForeignAssetTransferService(
     private val sign: (ForeignAssetTransferPlan.Plan, ByteArray, DerivationProfile, Long) -> String? =
         ::nativeSign,
     /** Broadcast signed bytes. Returns the relay txid, or null. */
-    private val broadcast: (ByteArray) -> String? = { Broadcaster.broadcast(it) },
+    private val broadcast: (ByteArray) -> String? = {
+        // TX-QUEUE (design 5.6): registered and saved before it is published.
+        app.aroundtheblock.wallet.core.send.SendOrder.broadcastSaved(it, walletTxPersister)
+    },
     /**
      * Record the outgoing transaction for durability and activity-list rendering.
      *
