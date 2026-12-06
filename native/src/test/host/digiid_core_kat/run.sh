@@ -793,8 +793,9 @@ if build_bridge "$BUILD_DIR/bridge" "$BUILD_DIR/core_san" "${SAN[@]}"; then
         # And a bridge that moved: in a temp copy of jni_wallet.c the per-site accessors derive under the other root
         # (DIGIBYTE <-> STANDARD). Every per-site line and every SWEEP line (per-site answers are in each) must be
         # refused; the shared identity's must hold.
-        sed 's/g_seed, sizeof(g_seed), root,/g_seed, sizeof(g_seed), (BRDigiIdRoot)(3 - root),/' "$BRIDGE_DIR/jni_wallet.c" > "$GOLDEN_ARM/jni_wallet.c"
-        if [ "$(grep -c 'g_seed, sizeof(g_seed), root,' "$BRIDGE_DIR/jni_wallet.c")" -ne 2 ] || [ "$(grep -c '(BRDigiIdRoot)(3 - root),' "$GOLDEN_ARM/jni_wallet.c")" -ne 2 ]; then
+        # (Each accessor derives from its own seed_snapshot copy, `seed`, since #340's rule reached them.)
+        sed 's/(out, outCap, seed, sizeof(seed), root,/(out, outCap, seed, sizeof(seed), (BRDigiIdRoot)(3 - root),/' "$BRIDGE_DIR/jni_wallet.c" > "$GOLDEN_ARM/jni_wallet.c"
+        if [ "$(grep -c '(out, outCap, seed, sizeof(seed), root,' "$BRIDGE_DIR/jni_wallet.c")" -ne 2 ] || [ "$(grep -c '(BRDigiIdRoot)(3 - root),' "$GOLDEN_ARM/jni_wallet.c")" -ne 2 ]; then
             echo "  [golden] GATE FAILURE: the plant found no anchor in jni_wallet.c (seed_digiid_sign_site / seed_digiid_site_address's root) -- the comparison arm is blind"; FAIL=1
         elif ! BRIDGE_WALLET_C="$GOLDEN_ARM/jni_wallet.c" build_bridge "$GOLDEN_ARM/bridge" "$BUILD_DIR/core_san" "${SAN[@]}"; then
             echo "GATE FAILURE: the moved bridge did not compile (a build error is not evidence)."; FAIL=1
