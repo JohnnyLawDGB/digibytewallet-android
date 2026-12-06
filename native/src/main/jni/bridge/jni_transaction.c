@@ -19,6 +19,7 @@
 #include "prepared_send.h"   /* the quote and the checks of a prepared DGB send (fee_quote_kat) */
 #include "digidollar_send.h"   /* the preview and the checks of a DigiDollar send (dd_send_preview_kat) */
 #include "digidollar_event.h"  /* what a DigiDollar transaction did, for its activity row (digidollar_realtx_kat) */
+#include "wallet_holds_own.h"  /* held as one of the wallet's own, not as a kept non-wallet record (in_flight_record_kat) */
 
 /* ---------- publish result callback ----------
  *
@@ -235,7 +236,7 @@ NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
         LOGW("registerSend: the send gate refused tx %s; not held", BRLogTxTagHex(txidHex, (char[9]){0}));
         _publishResultRecord(txidHex, EPERM);
         answer = 1;
-    } else if (BRWalletTransactionForHash(g_wallet, tx->txHash)) {
+    } else if (wallet_holds_own(g_wallet, tx)) {   /* a kept non-wallet record is not held: answer 2 (review 9) */
         answer = 0;
     } else {
         LOGI("registerSend: tx %s is not one of the wallet's own transactions", BRLogTxTagHex(txidHex, (char[9]){0}));
@@ -256,8 +257,8 @@ NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
  * send, so the send gate is not asked (G2 would refuse it: the history is never complete at this point). A send
  * whose coins the wallet does not know yet is kept as a non-wallet transaction, or not kept; the same call takes
  * it in once they are known (the promote branch of the registration). It publishes nothing. Answers:
- *    0  the wallet holds it as one of its own transactions (placed now, or already);
- *    1  not placed yet: the wallet does not take it as its own;
+ *    0  the wallet holds it as one of its own transactions (placed now, or already; wallet_holds_own.h);
+ *    1  not placed yet: the wallet does not take it as its own (a kept non-wallet record of it is NOT placed);
  *   -1  nothing was done: no wallet, or bytes that are not one signed transaction.
  * Caller: InFlightSend (Kotlin) only. */
 jint JNICALL
@@ -275,15 +276,22 @@ NativeBridge_placeInFlightSend(JNIEnv *env, jobject thiz, jbyteArray signedTx, j
     if (!tx) { LOGE("placeInFlightSend: failed to parse the saved send"); return -1; }
     if (!BRTransactionIsSigned(tx)) { BRTransactionFree(tx); return -1; }
 
-    if (BRWalletTransactionForHash(g_wallet, tx->txHash)) { BRTransactionFree(tx); return 0; }   /* placed already */
+    /* "placed" is "held as one of the wallet's OWN transactions" (wallet_holds_own.h), never "some record of the
+     * hash": a kept non-wallet record of it (an earlier offer made before its coin was known, or a peer's relay) is
+     * not placed, and the registration below is what takes it in once the coin is known (review 9). */
+    if (wallet_holds_own(g_wallet, tx)) { BRTransactionFree(tx); return 0; }   /* placed already */
     tx->blockHeight = TX_UNCONFIRMED;
     tx->timestamp = (timestamp > 0 && timestamp <= (jlong)UINT32_MAX) ? (uint32_t)timestamp : (uint32_t)time(NULL);
-    UInt256 txHash = tx->txHash;
+    /* the answer is asked with a copy of our own: tx may be the wallet's after the registration, and a peer thread
+     * may release a wallet record at any time. No copy: not placed (offered again), nothing registered. */
+    BRTransaction *probe = BRTransactionCopy(tx);
+    if (!probe) { BRTransactionFree(tx); return 1; }
     BRWalletRegisterOutcome held = BR_WALLET_REGISTER_REFUSED;
     BRWalletRegisterTransactionOutcome(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, &held);
     if (!BRWalletRegisterOutcomeHeld(held)) BRTransactionFree(tx);   /* who owns tx is the registration's answer */
     tx = NULL;
-    jint answer = BRWalletTransactionForHash(g_wallet, txHash) ? 0 : 1;
+    jint answer = wallet_holds_own(g_wallet, probe) ? 0 : 1;
+    BRTransactionFree(probe);
     LOGI("placeInFlightSend: %s", answer == 0 ? "placed" : "not placed yet (its coins are not known)");
     return answer;
 }
@@ -614,15 +622,22 @@ NativeBridge_signPreparedTransaction(JNIEnv *env, jobject thiz, jbyteArray unsig
     uint8_t *signedBuf = signedLen ? malloc(signedLen) : NULL;
     if (!signedBuf) {
         LOGE("signPreparedTransaction: could not serialize the signed transaction");
+        coin_reservation_release(tx->txHash);   /* nothing signed is handed back: its coins are free again */
         BRTransactionFree(tx);
         return NULL;
     }
     signedLen = BRTransactionSerialize(tx, signedBuf, signedLen);
+    UInt256 signedHash = tx->txHash;
     BRTransactionFree(tx);
 
     jbyteArray result = signedLen ? (*env)->NewByteArray(env, (jsize)signedLen) : NULL;
     if (result) (*env)->SetByteArrayRegion(env, result, 0, (jsize)signedLen, (jbyte *)signedBuf);
     free(signedBuf);
+    if (!result) {   /* nothing signed is handed back (review 9): its coins are free again, and a retry may sign */
+        LOGE("signPreparedTransaction: could not hand the signed transaction back");
+        coin_reservation_release(signedHash);
+        return NULL;
+    }
     LOGD("signPreparedTransaction: signed tx");   /* no size or fee: they identify it on chain (row 30, R7) */
     return result;
 }
@@ -1307,11 +1322,17 @@ NativeBridge_signApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress
         return NULL;
     }
     signedLen = BRTransactionSerialize(tx, signedBuf, signedLen);
+    UInt256 signedHash = tx->txHash;
     BRTransactionFree(tx);
 
     jbyteArray result = signedLen ? (*env)->NewByteArray(env, (jsize)signedLen) : NULL;
     if (result) (*env)->SetByteArrayRegion(env, result, 0, (jsize)signedLen, (jbyte *)signedBuf);
     free(signedBuf);
+    if (!result) {   /* nothing signed is handed back (review 9): its coins are free again, and a retry may sign */
+        LOGE("signApprovedDigiDollar: could not hand the signed transfer back");
+        coin_reservation_release(signedHash);
+        return NULL;
+    }
     LOGD("signApprovedDigiDollar: signed");   /* no txid or fee (row 30, R7) */
     return result;
 }

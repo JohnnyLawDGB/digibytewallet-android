@@ -153,6 +153,11 @@ check_sources() {
         [ -n "$reg" ] && [ -n "$gate" ] && [ "$reg" -lt "$gate" ] ||
             fail register-send "registerSend must register and then ask _ownSendGateRefused"
         ! grep -Eq 'BRPeerManager(Stem)?PublishTx' <<<"$F" || fail register-send "registerSend must not publish"
+        # review 9: "held" is held as one of the wallet's OWN (wallet_holds_own.h); a kept non-wallet record is answer 2
+        ! grep -Eq 'BRWalletTransactionForHash' <<<"$F" ||
+            fail register-send "registerSend reads \"held\" from BRWalletTransactionForHash (a kept non-wallet record would answer HELD)"
+        grep -Eq "wallet_holds_own$SP\($SP""g_wallet$SP,$SP""tx$SP\)" <<<"$F" ||
+            fail register-send "registerSend does not answer \"held\" from wallet_holds_own"
     fi
 
     # [dd-sign-only] the DigiDollar signer signs and returns the bytes: no registration, no publish.
@@ -184,6 +189,13 @@ check_sources() {
         ! grep -Eq 'BRPeerManager(Stem)?PublishTx|seed_' <<<"$F" || fail place "placeInFlightSend publishes or reads the seed"
         grep -Eq -- "if$SP\\($SP!$SP""BRWalletRegisterOutcomeHeld$SP\\($SP$ID$SP\\)$SP\\)$SP""BRTransactionFree" <<<"$F" ||
             fail place "placeInFlightSend does not release the transaction exactly when the wallet did not take it"
+        # review 9: "placed" is held as one of the wallet's OWN (wallet_holds_own.h), before and after the registration
+        ! grep -Eq 'BRWalletTransactionForHash' <<<"$F" ||
+            fail place "placeInFlightSend reads \"placed\" from BRWalletTransactionForHash (a kept non-wallet record would read as placed)"
+        [ "$(count "wallet_holds_own$SP\(" "$F")" = 2 ] ||
+            fail place "placeInFlightSend must ask wallet_holds_own twice (placed already? placed now?)"
+        grep -Eq "jint${SP}answer$SP=${SP}wallet_holds_own$SP\(" <<<"$F" ||
+            fail place "placeInFlightSend's answer is not wallet_holds_own's"
     fi
 
     # [signer] G1 in seed_sign_transaction, before the seed is read; no wallet refuses.
@@ -255,6 +267,9 @@ mutate stem-floods      publish       jni_transaction.c 's/jint refusedFlag = ST
 mutate register-no-ask  register-send jni_transaction.c 's/(registerSend[^\0]*?)if \(_ownSendGateRefused\(tx\)\)/$1if (0)/'
 mutate place-own-send   place         jni_transaction.c 's/BRWalletRegisterTransactionOutcome\(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, &held\);/BRWalletRegisterTransactionOutcome(g_wallet, tx, BR_WALLET_REGISTER_OWN_SEND, &held);/'
 mutate place-publishes  place         jni_transaction.c 's/(NativeBridge_placeInFlightSend\(JNIEnv[^\0]*?)(    jint answer = )/$1    BRPeerManagerPublishTx(g_peerManager, BRTransactionCopy(tx), NULL, NULL);\n$2/'
+mutate place-for-hash   place         jni_transaction.c 's/jint answer = wallet_holds_own\(g_wallet, probe\) \? 0 : 1;/jint answer = BRWalletTransactionForHash(g_wallet, probe->txHash) ? 0 : 1;/'
+mutate place-early-hash place         jni_transaction.c 's/if \(wallet_holds_own\(g_wallet, tx\)\) \{ BRTransactionFree\(tx\); return 0; \}/if (BRWalletTransactionForHash(g_wallet, tx->txHash)) { BRTransactionFree(tx); return 0; }/'
+mutate register-for-hash register-send jni_transaction.c 's/\} else if \(wallet_holds_own\(g_wallet, tx\)\) \{/} else if (BRWalletTransactionForHash(g_wallet, tx->txHash)) {/'
 mutate signer-no-g1     signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (0)/'
 mutate signer-fail-open signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (wallet \&\& !BRWalletSendGateSignerAllows(wallet, tx))/'
 mutate recovery-no-g1   recovery      signed_spend_gate.h 's/\n[^\n]*BRWalletSendGateSignerAllows[^\n]*return 0;//'

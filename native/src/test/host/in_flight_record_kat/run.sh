@@ -7,7 +7,9 @@
 #                                            leak checker on, and a 32-bit build (ASan) too.
 #   -DIN_FLIGHT_KAT_RED_REGISTER_AFTER       the fifth revision's order (the checkpoint alone, the send
 #                                            registered after the build) MUST fail appended_held and pass
-#                                            placed_later. An arm that fails nothing proves nothing.
+#                                            placed_later and placed_answer. An arm that fails nothing proves nothing.
+#   -DWALLET_HOLDS_OWN_UNFIXED=1             the bridge's test of "placed" before review 9 (any record of the hash,
+#                                            BRWalletTransactionForHash) MUST fail placed_answer and pass the other two.
 # The wallet is built the way restoreWalletFromBytes builds it: the bridge's reader
 # (saved_transactions_deserialize.h) and the production constructor (BRWalletOpenWithKeys, BRWalletOpen.h).
 set -uo pipefail   # NOT -e: the comparison arm's non-zero exit is captured
@@ -28,8 +30,9 @@ gate_fail() { echo "GATE FAILED: $*"; exit 1; }
 grep -q 'BRWalletOpenWithKeys' "$BRIDGE_DIR/jni_wallet.c" "$BRIDGE_DIR"/*.c 2>/dev/null ||
     gate_fail "the bridge no longer builds the wallet with BRWalletOpenWithKeys: re-anchor this KAT on what it uses"
 
-SCENARIOS=(appended_held placed_later)
-RED_FAILS=(appended_held)
+SCENARIOS=(appended_held placed_later placed_answer)
+RED_FAILS=(appended_held)              # -DIN_FLIGHT_KAT_RED_REGISTER_AFTER
+UNFIXED_FAILS=(placed_answer)          # -DWALLET_HOLDS_OWN_UNFIXED=1
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -52,6 +55,7 @@ build() {   # $1 out, $2 = 64 | 32, rest: -D
 
 build "$BUILD_DIR/shipped" 64 > "$BUILD_DIR/b1.log" 2>&1 || { cat "$BUILD_DIR/b1.log"; gate_fail "the shipped arm did not build"; }
 build "$BUILD_DIR/red" 64 -DIN_FLIGHT_KAT_RED_REGISTER_AFTER > "$BUILD_DIR/b2.log" 2>&1 || { cat "$BUILD_DIR/b2.log"; gate_fail "the comparison arm did not build"; }
+build "$BUILD_DIR/unfixed" 64 -DWALLET_HOLDS_OWN_UNFIXED=1 > "$BUILD_DIR/b4.log" 2>&1 || { cat "$BUILD_DIR/b4.log"; gate_fail "the unfixed arm did not build"; }
 build "$BUILD_DIR/shipped32" 32 > "$BUILD_DIR/b3.log" 2>&1 || { cat "$BUILD_DIR/b3.log"; gate_fail "the 32-bit shipped arm did not build (gcc-multilib?)"; }
 
 FAIL=0
@@ -66,12 +70,15 @@ for s in "${SCENARIOS[@]}"; do
         r="$(run "$BUILD_DIR/$arm" "$s")"
         [ "$r" = pass ] && echo "  [$arm $s] pass" || { echo "  [$arm $s] GATE FAILURE: $r"; FAIL=1; }
     done
-    r="$(run "$BUILD_DIR/red" "$s" 2>/dev/null)"
-    if [[ " ${RED_FAILS[*]} " == *" $s "* ]]; then
-        [ "$r" = fail ] && echo "  [red $s] failed, as it must" || { echo "  [red $s] GATE FAILURE: expected fail, got $r"; FAIL=1; }
-    else
-        [ "$r" = pass ] && echo "  [red $s] passed, as it must" || { echo "  [red $s] GATE FAILURE: expected pass, got $r"; FAIL=1; }
-    fi
+    for arm in red unfixed; do
+        if [ "$arm" = red ]; then fails=" ${RED_FAILS[*]} "; else fails=" ${UNFIXED_FAILS[*]} "; fi
+        r="$(run "$BUILD_DIR/$arm" "$s" 2>/dev/null)"
+        if [[ "$fails" == *" $s "* ]]; then
+            [ "$r" = fail ] && echo "  [$arm $s] failed, as it must" || { echo "  [$arm $s] GATE FAILURE: expected fail, got $r"; FAIL=1; }
+        else
+            [ "$r" = pass ] && echo "  [$arm $s] passed, as it must" || { echo "  [$arm $s] GATE FAILURE: expected pass, got $r"; FAIL=1; }
+        fi
+    done
 done
 
 [ $FAIL -eq 0 ] && echo "ALL PASS: in_flight_record_kat" && exit 0
