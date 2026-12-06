@@ -68,13 +68,16 @@ object SendHistory {
 
     /**
      * D7: the wallet is above the checkpoint limit, as far as this start can tell: the writer's refusal is the
-     * current state ([SavedTransactionsCheckpoint.KEY_DIAG_REFUSED] in `dgb_diag`), or an in-flight record is
+     * current state on this network ([SavedTransactionsCheckpoint.isRefused], `dgb_diag`), or an in-flight record is
      * stored (only such a wallet writes one). Anything that cannot be read counts as above the limit.
      */
     fun overCheckpointLimit(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean = try {
-        context.getSharedPreferences(
-            app.aroundtheblock.wallet.core.wallets.WalletStores.prefsName("dgb_diag", scope), Context.MODE_PRIVATE,
-        ).getBoolean(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED, false) ||
+        SavedTransactionsCheckpoint.isRefused(
+            context.getSharedPreferences(
+                app.aroundtheblock.wallet.core.wallets.WalletStores.prefsName("dgb_diag", scope), Context.MODE_PRIVATE,
+            ),
+            scope.testnet,
+        ) ||
             app.aroundtheblock.wallet.core.send.InFlightSend.file(context, scope).exists()
     } catch (e: Throwable) {
         true

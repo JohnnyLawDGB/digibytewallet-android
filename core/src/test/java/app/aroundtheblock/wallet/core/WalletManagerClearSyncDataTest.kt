@@ -115,4 +115,41 @@ class WalletManagerClearSyncDataTest {
         }
         assertEquals(1, clears)
     }
+
+    /**
+     * PR 4 review 5 (low): the "rolled back" marks live in `dgb_sync_data` and go WITH the checkpoint that may
+     * hold the marked send. A checkpoint that could not be deleted keeps its marks; one that was deleted takes
+     * them along.
+     */
+    @Test
+    fun clearSyncData_keepsTheRolledBackMarksWhileTheCheckpointSurvives() {
+        val ctx = fakeContext()
+        val dir = tmp.newFolder("files")
+        every { ctx.filesDir } returns dir
+        val txid = "ab".repeat(32)
+        RolledBackSends(ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)).add(txid)
+        // A non-empty directory where the checkpoint lives cannot be deleted.
+        File(dir, "saved_transactions.bin").apply { mkdirs(); File(this, "kept").writeText("kept") }
+
+        walletManager(ctx).clearSyncData()
+
+        assertTrue("precondition: the checkpoint survived", File(dir, "saved_transactions.bin").exists())
+        val sync = ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)
+        assertEquals("a surviving checkpoint keeps its marks", setOf(txid), RolledBackSends(sync).all())
+    }
+
+    @Test
+    fun clearSyncData_takesTheMarksWithADeletedCheckpoint() {
+        val ctx = fakeContext()
+        val dir = tmp.newFolder("files")
+        every { ctx.filesDir } returns dir
+        val sync = ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)
+        RolledBackSends(sync).add("cd".repeat(32))
+        File(dir, "saved_transactions.bin").writeBytes(byteArrayOf(1, 0, 0, 0, 7))
+
+        walletManager(ctx).clearSyncData()
+
+        assertFalse(File(dir, "saved_transactions.bin").exists())
+        assertTrue(RolledBackSends(sync).all().isEmpty())
+    }
 }

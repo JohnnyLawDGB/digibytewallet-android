@@ -2286,8 +2286,15 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // The display currency used to live in this file and is a device setting: a create or a
         // restore keeps it (owner decision, 2026-11-12), so move it out before the clear.
         app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.moveFromLegacy(context, storageSuffix(scope, StoreScope.NETWORK))
-        val cleared = context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE)
-            .edit().clear().commit()
+        // TX-CKPT-CAP: the transaction checkpoint moved out of dgb_sync_data; a new wallet must not restore the
+        // previous wallet's history from it. Deleted BEFORE the file is cleared: the "rolled back" marks in that
+        // file go with the checkpoint that may hold a marked send (TX-QUEUE 5.6), so they are kept while it
+        // survives, and a death between the two steps leaves both.
+        val checkpointGone = runCatching { SavedTransactionsStore.delete(context, scope) }.getOrDefault(false)
+        val cleared = RolledBackSends.clearSyncFile(
+            context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE),
+            checkpointGone,
+        )
         // TX-QUEUE D5 (design 5.2): the saved "history complete" went with that file; off in memory too, so a
         // wallet object still loaded cannot start a send on a history this clear just declared gone.
         app.aroundtheblock.wallet.core.sync.SendHistory.clearInMemory()
@@ -2302,9 +2309,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // seed-fingerprint-mismatch restore (restoreFromDisk) would inherit the
         // PREVIOUS wallet's saved-blocks window from disk.
         SavedBlockStore.delete(context, scope)
-        // TX-CKPT-CAP: the transaction checkpoint moved out of dgb_sync_data too; a new wallet must
-        // not restore the previous wallet's history from it.
-        SavedTransactionsStore.delete(context, scope)
         // STORE-DURABILITY review: the scan ledger records which heights were evaluated for ONE wallet,
         // so after a seed change it is the wrong wallet's record; the header chain goes with it. Deleted
         // here, through delete() (epoch bump, tmp first), rather than left to the next start's restore

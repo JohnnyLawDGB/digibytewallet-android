@@ -60,5 +60,19 @@ class RolledBackSends(private val prefs: SharedPreferences) {
 
     companion object {
         const val KEY = "rolled_back_sends"
+
+        /**
+         * Clears the whole `dgb_sync_data` file [syncPrefs] in one commit, for the callers that clear it with
+         * the transaction checkpoint (`WalletManager.clearSyncData`, the crash-loop breaker). Those delete the
+         * checkpoint FIRST and pass whether it is gone: the marks go with it only then. A checkpoint still on
+         * disk may hold a marked send, so its marks are kept in the same commit. Marks that cannot be read
+         * leave the file as it is (false): the refusing side.
+         */
+        fun clearSyncFile(syncPrefs: SharedPreferences, checkpointGone: Boolean): Boolean {
+            val keep = if (checkpointGone) emptySet() else runCatching { RolledBackSends(syncPrefs).all() }.getOrNull() ?: return false
+            val edit = syncPrefs.edit().clear()
+            if (keep.isNotEmpty()) edit.putStringSet(KEY, keep.toMutableSet())
+            return edit.commit()
+        }
     }
 }

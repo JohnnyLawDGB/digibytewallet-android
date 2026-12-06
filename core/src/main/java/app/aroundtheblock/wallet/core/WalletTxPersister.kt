@@ -98,7 +98,7 @@ class WalletTxPersister(
         if (data == null) {
             if (count > SavedTransactionsCheckpoint.MAX_RECORDS) {
                 val first = runCatching {
-                    SavedTransactionsCheckpoint.noteWriterRefused(diagPrefs(), count, nowMs())
+                    SavedTransactionsCheckpoint.noteWriterRefused(diagPrefs(), count, nowMs(), scope.testnet)
                 }.getOrDefault(false)
                 if (first) runCatching {
                     android.util.Log.w(
@@ -114,7 +114,7 @@ class WalletTxPersister(
         if (shouldAbort()) return Result.ABORTED
         if (!SavedTransactionsStore.write(context, data, epoch, scope)) return Result.FAILED
         lastDeclaredCount = SavedTransactionsCheckpoint.declaredCount(data) ?: 0L
-        runCatching { SavedTransactionsCheckpoint.noteWriterAccepted(diagPrefs()) }
+        runCatching { SavedTransactionsCheckpoint.noteWriterAccepted(diagPrefs(), scope.testnet) }
         return Result.WRITTEN
     }
 

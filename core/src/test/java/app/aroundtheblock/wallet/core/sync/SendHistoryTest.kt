@@ -202,6 +202,47 @@ class SendHistoryTest {
         assertEquals(1, clears)
     }
 
+    /**
+     * Review 5 of PR 4 (medium): `dgb_diag` has no network suffix, and the legacy wallet uses the same file on
+     * both networks. A testnet checkpoint that landed used to clear the mainnet wallet's refusal, so the mainnet
+     * wallet above the limit, with no in-flight record left, armed at load from its frozen checkpoint.
+     */
+    @Test fun `D7 - a testnet checkpoint that lands does not end the mainnet wallet's over-limit state`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        val blob = byteArrayOf(1, 0, 0, 0, 0x42)
+        val mainnet = object : app.aroundtheblock.wallet.core.WalletTxPersister.Source {
+            override fun transactionCount() = SavedTransactionsCheckpoint.MAX_RECORDS + 1
+            override fun serialized(): ByteArray? = null
+        }
+        val testnet = object : app.aroundtheblock.wallet.core.WalletTxPersister.Source {
+            override fun transactionCount() = 1L
+            override fun serialized(): ByteArray? = blob
+        }
+        assertEquals(app.aroundtheblock.wallet.core.WalletTxPersister.Result.REFUSED_OVER_LIMIT,
+            app.aroundtheblock.wallet.core.WalletTxPersister(f.ctx, mainnet, scope = f.scope).persistCheckpoint())
+        assertTrue(SendHistory.overCheckpointLimit(f.ctx, f.scope))
+        val testnetScope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(true)
+        assertEquals(app.aroundtheblock.wallet.core.WalletTxPersister.Result.WRITTEN,
+            app.aroundtheblock.wallet.core.WalletTxPersister(f.ctx, testnet, scope = testnetScope).persistCheckpoint())
+        assertFalse("the testnet wallet is under the limit", SendHistory.overCheckpointLimit(f.ctx, testnetScope))
+        assertTrue("the mainnet wallet is still above it", SendHistory.overCheckpointLimit(f.ctx, f.scope))
+        var sets = 0
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true,
+            checkpointClearsHistory = false, scope = f.scope, setNative = { sets++; true }, clearNative = {},
+            overCheckpointLimit = SendHistory.overCheckpointLimit(f.ctx, f.scope)))
+        assertEquals(0, sets)
+        // And the other way: the mainnet writer landing again does not end the testnet wallet's refusal.
+        val testnetOver = object : app.aroundtheblock.wallet.core.WalletTxPersister.Source {
+            override fun transactionCount() = SavedTransactionsCheckpoint.MAX_RECORDS + 1
+            override fun serialized(): ByteArray? = null
+        }
+        app.aroundtheblock.wallet.core.WalletTxPersister(f.ctx, testnetOver, scope = testnetScope).persistCheckpoint()
+        app.aroundtheblock.wallet.core.WalletTxPersister(f.ctx, testnet, scope = f.scope).persistCheckpoint()
+        assertFalse(SendHistory.overCheckpointLimit(f.ctx, f.scope))
+        assertTrue(SendHistory.overCheckpointLimit(f.ctx, testnetScope))
+    }
+
     @Test fun `D7 - a stored in-flight record alone says the wallet is above the limit`() {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
         app.aroundtheblock.wallet.core.send.InFlightSend.write(
