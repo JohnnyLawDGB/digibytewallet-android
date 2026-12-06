@@ -1351,14 +1351,24 @@ class SyncService : Service() {
                         NativeBridge.startSync()
                     }
                 }
+                // TX-QUEUE D7 (design 5.6): the in-flight record is tended at every poll, whatever the sync
+                // state: `hasReachedSynced` starts from the saved has_synced, so a wallet that synced before it
+                // grew past the checkpoint limit would otherwise never have its record placed or deleted.
+                tendInFlightSend()
+                // TX-QUEUE D5/D7: a wallet synced at load (has_synced on) whose history flag is off still needs
+                // the tip check below: place 3 is the only place a wallet above the checkpoint limit gets the
+                // flag, and place 2 is asked again when the one completion came before SyncTip.atTip() held
+                // (or before an owed account scan finished). A failed read asks nothing (the flag stays off).
+                val sendHistoryOff = hasReachedSynced &&
+                    runCatching { !NativeBridge.isSendHistoryComplete() }.getOrDefault(false)
                 // If peers are connected and we have a block height but
                 // onSyncComplete never fired (new wallet at chain tip),
                 // mark as synced so the UI shows "Connected".
-                if (!hasReachedSynced) {
+                if (!hasReachedSynced || sendHistoryOff) {
                     val height = NativeBridge.getLastBlockHeight()
                     val estHeight = NativeBridge.getEstimatedBlockHeight()
                     // Push sync progress to UI
-                    if (height > 0 && estHeight > 0 && height < estHeight - 5) {
+                    if (!hasReachedSynced && height > 0 && estHeight > 0 && height < estHeight - 5) {
                         val progress = height.toFloat() / estHeight.toFloat()
                         walletManager.updateSyncState(
                             app.aroundtheblock.wallet.core.model.SyncState.Syncing(progress, height)
@@ -1421,14 +1431,10 @@ class SyncService : Service() {
                                 "($unscanned blocks unscanned) — NOT marking complete")
                         }
                     }
-                    tendInFlightSend()
-                    if (height > 0 && estHeight > 0 && atRealTip && hasReachedSynced) {
-                        // TX-QUEUE D5: a completion that came before SyncTip.atTip() held (or before an owed
-                        // account scan finished) left the flag off; ask again while it is.
-                        val historyOn = runCatching { NativeBridge.isSendHistoryComplete() }.getOrDefault(true)
-                        if (!historyOn) armSendHistoryAtTip()
-                    }
-                    if (height > 0 && estHeight > 0 && atRealTip) {
+                    if (sendHistoryOff) {
+                        // Already synced: only the history flag is asked again (places 2 and 3).
+                        if (height > 0 && estHeight > 0 && atRealTip) reaskSendHistoryAfterSync()
+                    } else if (height > 0 && estHeight > 0 && atRealTip) {
                         // Require TIP_GRACE_POLLS consecutive at-tip observations
                         // before declaring complete. Header height can reach the
                         // chain tip while per-block merkleblocks matching the
@@ -4147,6 +4153,36 @@ class SyncService : Service() {
     private fun tendInFlightSend() {
         if (stoodDownForWipe) return
         runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.tend(this, atTip = false, scope = walletScope) }
+    }
+
+    /**
+     * TX-QUEUE D5/D7 (review 7 of PR #343): the sync loop, for a wallet already synced whose history flag is off,
+     * at the tip. Asked once per [TIP_GRACE_POLLS] polls at the tip, like a completion. A wallet above the
+     * checkpoint limit (D7) needs this session's answer of the writer for place 3, so the writer is asked here
+     * (it writes nothing while the set is above the limit). Every other answer goes to place 2, which refuses a
+     * wallet still marked over the limit (a refusal on record, or an in-flight record not yet tended away).
+     */
+    private fun reaskSendHistoryAfterSync() {
+        if (stoodDownForWipe) return
+        atTipConsecutivePolls++
+        if (atTipConsecutivePolls < TIP_GRACE_POLLS) return
+        atTipConsecutivePolls = 0
+        if (!syncCompletionInFlight.compareAndSet(false, true)) return
+        try {
+            val overLimit = runCatching {
+                app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit(this, walletScope)
+            }.getOrDefault(true)
+            if (overLimit) {
+                persistWalletTransactionsCheckpoint()
+                if (lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT) {
+                    armSendHistoryOverLimitAtTip()
+                    return
+                }
+            }
+            armSendHistoryAtTip()
+        } finally {
+            syncCompletionInFlight.set(false)
+        }
     }
 
     /** TX-QUEUE D5, places 2 and 3: "history complete" once at the tip, `has_synced` committed, no account scan owed. */
