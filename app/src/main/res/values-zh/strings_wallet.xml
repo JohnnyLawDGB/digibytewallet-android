@@ -928,4 +928,13 @@
     <string name="watch_accounts_scan_again">重新搜索</string>
     <string name="accounts_search_notice_body">钱包正在本手机上检查较早的区块。余额会随之逐步补全。完成后即可发送。</string>
     <string name="send_wait_accounts_scan">您还不能发送。尚未搜索来自其他钱包应用的币。请打开“设置”的“恢复”来开始搜索。</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">输入您的恢复短语</string>
+    <string name="lost_pin_body">此应用没有设置 PIN，但这部手机上存有一个钱包。要设置新的 PIN，请输入这部手机上某个钱包的恢复短语。如果该钱包有密码短语，也请一并输入。</string>
+    <string name="lost_pin_mismatch">这些单词不是这部手机上任何钱包的恢复短语。如果钱包有密码短语，也请检查它。没有任何更改。</string>
+    <string name="lost_pin_unchecked">无法检查该短语。没有任何更改。请重试。</string>
+    <string name="lost_pin_unreadable">无法读取这部手机上的钱包。您的资金凭恢复短语是安全的：请在手机设置中清除此应用的存储，然后用该短语恢复钱包。</string>
+    <string name="lost_pin_active_unreadable">这些单词是正确的，但此应用在该网络上打开的钱包无法读取。没有任何更改。</string>
+    <string name="lost_pin_no_phrase">没有恢复短语，就无法在此应用中打开这个钱包。清除应用存储或卸载应用会将钱包从这部手机上删除，只有恢复短语才能找回其中的资金。</string>
+    <string name="lost_pin_prompt_subtitle">确认您的屏幕锁以打开钱包密钥</string>
 </resources>

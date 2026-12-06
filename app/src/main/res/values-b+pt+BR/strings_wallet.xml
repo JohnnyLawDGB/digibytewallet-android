@@ -950,4 +950,13 @@
     <string name="watch_accounts_scan_again">Buscar de novo</string>
     <string name="accounts_search_notice_body">A carteira está verificando blocos antigos neste telefone. Seu saldo vai sendo preenchido conforme avança. Você poderá enviar quando terminar.</string>
     <string name="send_wait_accounts_scan">Você ainda não pode enviar. A busca por moedas de outro aplicativo de carteira não foi feita. Abra Configurações, Recuperação, para iniciá-la.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Digite sua frase de recuperação</string>
+    <string name="lost_pin_body">Este app não tem PIN, mas há uma carteira guardada neste celular. Para definir um novo PIN, digite a frase de recuperação de uma carteira deste celular. Se essa carteira tiver uma senha adicional (passphrase), digite-a também.</string>
+    <string name="lost_pin_mismatch">Estas palavras não são a frase de recuperação de nenhuma carteira deste celular. Se a carteira tiver uma passphrase, confira-a também. Nada foi alterado.</string>
+    <string name="lost_pin_unchecked">Não foi possível verificar a frase. Nada foi alterado. Tente de novo.</string>
+    <string name="lost_pin_unreadable">Não foi possível ler a carteira deste celular. Seus fundos estão seguros com sua frase de recuperação: limpe o armazenamento deste app nas configurações do celular e depois restaure a carteira com a frase.</string>
+    <string name="lost_pin_active_unreadable">Estas palavras estão certas, mas a carteira que este app abre nesta rede não pôde ser lida. Nada foi alterado.</string>
+    <string name="lost_pin_no_phrase">Sem a frase de recuperação, esta carteira não pode ser aberta neste app. Limpar o armazenamento do app ou desinstalá-lo apaga a carteira deste celular, e só a frase de recuperação pode trazer os fundos de volta.</string>
+    <string name="lost_pin_prompt_subtitle">Confirme o bloqueio de tela para abrir a chave da carteira</string>
 </resources>

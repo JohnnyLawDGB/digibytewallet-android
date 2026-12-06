@@ -961,4 +961,13 @@
     <string name="watch_accounts_scan_again">Искать снова</string>
     <string name="accounts_search_notice_body">Кошелёк проверяет старые блоки на этом телефоне. Баланс пополняется по ходу проверки. Отправлять можно будет после её завершения.</string>
     <string name="send_wait_accounts_scan">Пока отправлять нельзя. Поиск монет из другого приложения-кошелька ещё не выполнен. Откройте «Настройки», «Восстановление», чтобы запустить его.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Введите фразу восстановления</string>
+    <string name="lost_pin_body">В приложении не задан PIN-код, но на этом телефоне хранится кошелёк. Чтобы задать новый PIN-код, введите фразу восстановления одного из кошельков на этом телефоне. Если у кошелька есть кодовая фраза (passphrase), введите и её.</string>
+    <string name="lost_pin_mismatch">Эти слова не являются фразой восстановления ни одного кошелька на этом телефоне. Если у кошелька есть passphrase, проверьте и её. Ничего не изменено.</string>
+    <string name="lost_pin_unchecked">Не удалось проверить фразу. Ничего не изменено. Попробуйте ещё раз.</string>
+    <string name="lost_pin_unreadable">Не удалось прочитать кошелёк на этом телефоне. Ваши средства в безопасности, пока у вас есть фраза восстановления: очистите хранилище этого приложения в настройках телефона, затем восстановите кошелёк по фразе.</string>
+    <string name="lost_pin_active_unreadable">Слова верные, но кошелёк, который приложение открывает в этой сети, прочитать не удалось. Ничего не изменено.</string>
+    <string name="lost_pin_no_phrase">Без фразы восстановления этот кошелёк нельзя открыть в приложении. Очистка хранилища приложения или его удаление стирает кошелёк с этого телефона, и вернуть средства сможет только фраза восстановления.</string>
+    <string name="lost_pin_prompt_subtitle">Подтвердите блокировку экрана, чтобы открыть ключ кошелька</string>
 </resources>

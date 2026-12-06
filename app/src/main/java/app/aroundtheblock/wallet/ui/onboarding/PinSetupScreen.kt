@@ -60,7 +60,13 @@ interface PinSetupEntryPoint {
 fun PinSetupScreen(
     navController: NavController,
     biometricAuth: BiometricAuth,
-    viewModel: OnboardingViewModel = hiltViewModel()
+    viewModel: OnboardingViewModel = hiltViewModel(),
+    /**
+     * LOST-PIN-PHRASE-FIRST, 4c: store the PIN only. The phrase matched a wallet of the other network
+     * and this one holds none, so nothing is created or opened here; the network's onboarding follows,
+     * which keeps the PIN just set.
+     */
+    pinOnly: Boolean = false,
 ) {
     // The PIN keypad stays out of screenshots and the task-switcher snapshot (counted holder).
     SecureWindow()
@@ -117,7 +123,16 @@ fun PinSetupScreen(
     }
 
     // What follows the PIN step, with the PIN just stored or the stored one kept.
-    val createThenGoOn: () -> Unit = {
+    val createThenGoOn: () -> Unit = createThenGoOn@{
+        if (pinOnly) {
+            // 4c: the PIN is stored and there is no wallet on this network to open: its onboarding,
+            // which sets no PIN now that one is stored. Everything below pin_setup goes with it.
+            isPinSaving = false
+            navController.navigate(onboardingRoute(OnboardingMode.FIRST_RUN)) {
+                popUpTo(0) { inclusive = true }
+            }
+            return@createThenGoOn
+        }
         // Create the wallet if not already created.
         // The mnemonic is still in the ViewModel
         // from the seed display/verify flow.
@@ -139,8 +154,10 @@ fun PinSetupScreen(
                             step = PinStep.BIOMETRIC
                         } else {
                             val dest = if (pendingLegacyRecovery) "recover_funds" else "wallet"
+                            // Pops pin_setup itself and all below it: the start destination may
+                            // already be gone (the lost-PIN phrase screen replaced itself with this one).
                             navController.navigate(dest) {
-                                popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                             }
                         }
                     }
@@ -244,6 +261,15 @@ fun PinSetupScreen(
                                         }
                                         PinStep.CONFIRM -> {
                                             if (currentInput == firstPin) {
+                                                // No PIN is stored over a stored wallet that is not
+                                                // open (LOST-PIN-PHRASE-FIRST): the wallet comes first.
+                                                if (!pinOnly && walletManager.hasSavedWallet() && !walletManager.isWalletReady()) {
+                                                    errorMessage = walletFailedMsg
+                                                    currentInput = ""
+                                                    firstPin = ""
+                                                    step = PinStep.ENTER
+                                                    return@PinEntryContent
+                                                }
                                                 isPinSaving = true
                                                 viewModel.setPin(currentInput) { pinSuccess ->
                                                     if (pinSuccess) {
@@ -294,7 +320,7 @@ fun PinSetupScreen(
                                 // funds on non-native paths; otherwise go straight to wallet.
                                 val dest = if (pendingLegacyRecovery) "recover_funds" else "wallet"
                                 navController.navigate(dest) {
-                                    popUpTo(ONBOARDING_ROUTE) { inclusive = true }
+                                    popUpTo(0) { inclusive = true }
                                 }
                             }
                         },
@@ -302,7 +328,7 @@ fun PinSetupScreen(
                             // Same routing logic as onEnable.
                             val dest = if (pendingLegacyRecovery) "recover_funds" else "wallet"
                             navController.navigate(dest) {
-                                popUpTo(ONBOARDING_ROUTE) { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                             }
                         }
                     )

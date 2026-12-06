@@ -22,6 +22,12 @@ import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 class OnboardingPin(
     private val pinManager: PinManager,
     private val registry: WalletRegistry,
+    /**
+     * LOST-PIN-PHRASE-FIRST: reads the record the process mark ([LostPinMark]) names, to check it
+     * still holds the identity the mark was set for. Like the registry, the factory itself, not a
+     * question about it.
+     */
+    private val managerFactory: app.aroundtheblock.wallet.core.wallets.WalletManagerFactory,
 ) {
     /** Any wallet's seed record on this device, of either network and in any registry state. */
     private fun anyWalletRecordExists(): Boolean = registry.anyRecordExists()
@@ -35,12 +41,19 @@ class OnboardingPin(
 
     /**
      * Stores the PIN a setup flow chose. Refused with [PinKeptException], nothing written, while
-     * [mustKeepPin]. With no PIN stored it is the first PIN, also after a restore has just written
-     * its own record; with no wallet record it replaces a stale one.
+     * [mustKeepPin]. With no wallet record it is the first PIN (or replaces a stale one).
+     *
+     * LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN it is refused with [PhraseOwedException],
+     * nothing written, unless this process holds the mark ([LostPinMark]) for a record that still has
+     * the identity it was set for: set by a first-run restore that has just written its record from
+     * the phrase typed here, or after the lost-PIN screen matched a wallet's phrase and the wallet
+     * opened. The mark goes once the PIN has landed.
      */
     fun setFirstPin(pin: String) {
         if (mustKeepPin()) throw PinKeptException()
+        if (anyWalletRecordExists() && !LostPinMark.honoured { recordIdentityOf(managerFactory, it) }) throw PhraseOwedException()
         pinManager.setPin(pin)
+        LostPinMark.clear()
     }
 
     /**

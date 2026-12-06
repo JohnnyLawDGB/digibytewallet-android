@@ -939,4 +939,13 @@
     <string name="watch_accounts_scan_again">Maghanap muli</string>
     <string name="accounts_search_notice_body">Sinusuri ng wallet ang mga lumang block sa teleponong ito. Unti-unting mapupuno ang iyong balanse. Makakapagpadala ka kapag tapos na ito.</string>
     <string name="send_wait_accounts_scan">Hindi ka pa makakapagpadala. Hindi pa tumatakbo ang paghahanap ng mga coin mula sa ibang wallet app. Buksan ang Mga Setting, Pagbawi, para patakbuhin ito.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Ilagay ang iyong recovery phrase</string>
+    <string name="lost_pin_body">Walang PIN ang app na ito, pero may wallet na nakatago sa teleponong ito. Para magtakda ng bagong PIN, ilagay ang recovery phrase ng isang wallet sa teleponong ito. Kung may passphrase ang wallet na iyon, ilagay din ito.</string>
+    <string name="lost_pin_mismatch">Hindi recovery phrase ng anumang wallet sa teleponong ito ang mga salitang ito. Kung may passphrase ang wallet, suriin din ito. Walang binago.</string>
+    <string name="lost_pin_unchecked">Hindi masuri ang phrase. Walang binago. Subukan ulit.</string>
+    <string name="lost_pin_unreadable">Hindi mabasa ang wallet sa teleponong ito. Ligtas ang pondo mo hangga\'t hawak mo ang recovery phrase: burahin ang storage ng app na ito sa settings ng telepono, saka i-restore ang wallet gamit ang phrase.</string>
+    <string name="lost_pin_active_unreadable">Tama ang mga salitang ito, pero hindi mabasa ang wallet na binubuksan ng app sa network na ito. Walang binago.</string>
+    <string name="lost_pin_no_phrase">Kung wala ang recovery phrase, hindi mabubuksan ang wallet na ito sa app na ito. Ang pagbura ng storage ng app o pag-uninstall nito ay nagbubura sa wallet mula sa teleponong ito, at ang recovery phrase lang ang makakapagbalik ng pondo nito.</string>
+    <string name="lost_pin_prompt_subtitle">Kumpirmahin ang screen lock para buksan ang key ng wallet</string>
 </resources>

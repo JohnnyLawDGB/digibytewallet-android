@@ -928,4 +928,13 @@
     <string name="watch_accounts_scan_again">Cari lagi</string>
     <string name="accounts_search_notice_body">Dompet sedang memeriksa blok lama di ponsel ini. Saldo Anda terisi seiring prosesnya. Anda dapat mengirim setelah selesai.</string>
     <string name="send_wait_accounts_scan">Anda belum dapat mengirim. Pencarian koin dari aplikasi dompet lain belum berjalan. Buka Pengaturan, Pemulihan, untuk menjalankannya.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Masukkan frasa pemulihan Anda</string>
+    <string name="lost_pin_body">Aplikasi ini tidak punya PIN, tetapi ada dompet yang tersimpan di ponsel ini. Untuk mengatur PIN baru, masukkan frasa pemulihan salah satu dompet di ponsel ini. Jika dompet itu punya passphrase, masukkan juga.</string>
+    <string name="lost_pin_mismatch">Kata-kata ini bukan frasa pemulihan dompet mana pun di ponsel ini. Jika dompet punya passphrase, periksa juga. Tidak ada yang diubah.</string>
+    <string name="lost_pin_unchecked">Frasa tidak dapat diperiksa. Tidak ada yang diubah. Coba lagi.</string>
+    <string name="lost_pin_unreadable">Dompet di ponsel ini tidak dapat dibaca. Dana Anda aman dengan frasa pemulihan Anda: hapus penyimpanan aplikasi ini di pengaturan ponsel, lalu pulihkan dompet dengan frasa tersebut.</string>
+    <string name="lost_pin_active_unreadable">Kata-kata ini benar, tetapi dompet yang dibuka aplikasi ini di jaringan ini tidak dapat dibaca. Tidak ada yang diubah.</string>
+    <string name="lost_pin_no_phrase">Tanpa frasa pemulihan, dompet ini tidak dapat dibuka di aplikasi ini. Menghapus penyimpanan aplikasi atau mencopot pemasangannya akan menghapus dompet dari ponsel ini, dan hanya frasa pemulihan yang dapat mengembalikan dananya.</string>
+    <string name="lost_pin_prompt_subtitle">Konfirmasi kunci layar untuk membuka kunci dompet</string>
 </resources>

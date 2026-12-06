@@ -952,4 +952,13 @@
     <string name="watch_accounts_scan_again">Buscar de nuevo</string>
     <string name="accounts_search_notice_body">La billetera está revisando bloques antiguos en este teléfono. Tu saldo se completa a medida que avanza. Podrás enviar cuando termine.</string>
     <string name="send_wait_accounts_scan">Aún no puedes enviar. La búsqueda de monedas de otra aplicación de billetera no se ha hecho. Abre Ajustes, Recuperación, para iniciarla.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Introduce tu frase de recuperación</string>
+    <string name="lost_pin_body">Esta app no tiene PIN, pero hay una billetera guardada en este teléfono. Para establecer un PIN nuevo, introduce la frase de recuperación de una billetera de este teléfono. Si esa billetera tiene frase de contraseña (passphrase), introdúcela también.</string>
+    <string name="lost_pin_mismatch">Estas palabras no son la frase de recuperación de ninguna billetera de este teléfono. Si la billetera tiene passphrase, revísala también. No se cambió nada.</string>
+    <string name="lost_pin_unchecked">No se pudo comprobar la frase. No se cambió nada. Inténtalo de nuevo.</string>
+    <string name="lost_pin_unreadable">No se pudo leer la billetera de este teléfono. Tus fondos están seguros con tu frase de recuperación: borra el almacenamiento de esta app en los ajustes del teléfono y luego restaura la billetera con la frase.</string>
+    <string name="lost_pin_active_unreadable">Estas palabras son correctas, pero no se pudo leer la billetera que esta app abre en esta red. No se cambió nada.</string>
+    <string name="lost_pin_no_phrase">Sin la frase de recuperación, esta billetera no se puede abrir en esta app. Borrar el almacenamiento de la app o desinstalarla elimina la billetera de este teléfono, y solo la frase de recuperación puede recuperar sus fondos.</string>
+    <string name="lost_pin_prompt_subtitle">Confirma el bloqueo de pantalla para abrir la clave de la billetera</string>
 </resources>

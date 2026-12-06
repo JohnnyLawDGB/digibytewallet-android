@@ -174,9 +174,9 @@ class WalletProvisioner(
             val v1 = if (pass == null) SeedFingerprint.v1(mnemonicBytes) else null
             for (entry in registry.list(testnet)) {
                 val record = managerFactory.forScope(WalletScope(entry.id, testnet))
-                val identity = record.recordIdentity()
-                val same = if (identity != null) identity == v2 else v1 != null && record.recordFingerprintV1() == v1
-                if (same) return Match.Of(entry)
+                if (fingerprintVerdict(record.recordIdentity(), record.recordFingerprintV1(), v2, v1) == FingerprintVerdict.SAME) {
+                    return Match.Of(entry)
+                }
             }
             return Match.None
         } finally {

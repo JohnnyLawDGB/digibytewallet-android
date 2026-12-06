@@ -928,4 +928,13 @@
     <string name="watch_accounts_scan_again">もう一度検索</string>
     <string name="accounts_search_notice_body">ウォレットはこのスマートフォン上で古いブロックを確認しています。残高は進むにつれて反映されます。終わると送金できます。</string>
     <string name="send_wait_accounts_scan">まだ送金できません。別のウォレットアプリのコインの検索が行われていません。「設定」の「復元」を開いて開始してください。</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">リカバリーフレーズを入力してください</string>
+    <string name="lost_pin_body">このアプリにはPINがありませんが、この端末にはウォレットが保存されています。新しいPINを設定するには、この端末にあるウォレットのリカバリーフレーズを入力してください。そのウォレットにパスフレーズがある場合は、それも入力してください。</string>
+    <string name="lost_pin_mismatch">これらの単語は、この端末にあるウォレットのリカバリーフレーズではありません。ウォレットにパスフレーズがある場合は、それも確認してください。何も変更されていません。</string>
+    <string name="lost_pin_unchecked">フレーズを確認できませんでした。何も変更されていません。もう一度お試しください。</string>
+    <string name="lost_pin_unreadable">この端末のウォレットを読み取れませんでした。資金はリカバリーフレーズで安全です。端末の設定でこのアプリのストレージを消去し、フレーズでウォレットを復元してください。</string>
+    <string name="lost_pin_active_unreadable">単語は正しいですが、このアプリがこのネットワークで開くウォレットを読み取れませんでした。何も変更されていません。</string>
+    <string name="lost_pin_no_phrase">リカバリーフレーズがなければ、このウォレットをこのアプリで開くことはできません。アプリのストレージを消去するかアンインストールすると、ウォレットはこの端末から消え、資金を取り戻せるのはリカバリーフレーズだけです。</string>
+    <string name="lost_pin_prompt_subtitle">ウォレットの鍵を開くために画面ロックを確認してください</string>
 </resources>

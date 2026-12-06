@@ -939,4 +939,13 @@
     <string name="watch_accounts_scan_again">Yeniden ara</string>
     <string name="accounts_search_notice_body">Cüzdan bu telefonda eski blokları denetliyor. Bakiyeniz ilerledikçe dolar. Bittiğinde gönderebilirsiniz.</string>
     <string name="send_wait_accounts_scan">Henüz gönderemezsiniz. Başka bir cüzdan uygulamasındaki coinler için arama yapılmadı. Başlatmak için Ayarlar, Kurtarma bölümünü açın.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Kurtarma ifadenizi girin</string>
+    <string name="lost_pin_body">Bu uygulamada PIN yok, ancak bu telefonda kayıtlı bir cüzdan var. Yeni bir PIN belirlemek için bu telefondaki bir cüzdanın kurtarma ifadesini girin. O cüzdanın parolası (passphrase) varsa onu da girin.</string>
+    <string name="lost_pin_mismatch">Bu kelimeler bu telefondaki hiçbir cüzdanın kurtarma ifadesi değil. Cüzdanın passphrase\'i varsa onu da kontrol edin. Hiçbir şey değiştirilmedi.</string>
+    <string name="lost_pin_unchecked">İfade kontrol edilemedi. Hiçbir şey değiştirilmedi. Tekrar deneyin.</string>
+    <string name="lost_pin_unreadable">Bu telefondaki cüzdan okunamadı. Fonlarınız kurtarma ifadenizle güvende: telefon ayarlarından bu uygulamanın depolamasını temizleyin, sonra cüzdanı ifadeyle geri yükleyin.</string>
+    <string name="lost_pin_active_unreadable">Bu kelimeler doğru, ancak uygulamanın bu ağda açtığı cüzdan okunamadı. Hiçbir şey değiştirilmedi.</string>
+    <string name="lost_pin_no_phrase">Kurtarma ifadesi olmadan bu cüzdan bu uygulamada açılamaz. Uygulamanın depolamasını temizlemek veya uygulamayı kaldırmak cüzdanı bu telefondan siler ve fonları yalnızca kurtarma ifadesi geri getirebilir.</string>
+    <string name="lost_pin_prompt_subtitle">Cüzdan anahtarını açmak için ekran kilidinizi onaylayın</string>
 </resources>

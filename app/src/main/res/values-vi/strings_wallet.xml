@@ -928,4 +928,13 @@
     <string name="watch_accounts_scan_again">Tìm lại</string>
     <string name="accounts_search_notice_body">Ví đang kiểm tra các khối cũ trên điện thoại này. Số dư sẽ được cập nhật dần. Bạn có thể gửi khi việc này xong.</string>
     <string name="send_wait_accounts_scan">Bạn chưa thể gửi. Việc tìm coin từ một ứng dụng ví khác chưa chạy. Mở Cài đặt, Khôi phục để chạy.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Nhập cụm từ khôi phục của bạn</string>
+    <string name="lost_pin_body">Ứng dụng này chưa có mã PIN, nhưng có một ví được lưu trên điện thoại này. Để đặt mã PIN mới, hãy nhập cụm từ khôi phục của một ví trên điện thoại này. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó.</string>
+    <string name="lost_pin_mismatch">Những từ này không phải là cụm từ khôi phục của ví nào trên điện thoại này. Nếu ví có passphrase, hãy kiểm tra cả passphrase. Không có gì bị thay đổi.</string>
+    <string name="lost_pin_unchecked">Không thể kiểm tra cụm từ. Không có gì bị thay đổi. Hãy thử lại.</string>
+    <string name="lost_pin_unreadable">Không thể đọc ví trên điện thoại này. Tiền của bạn vẫn an toàn với cụm từ khôi phục: hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục ví bằng cụm từ đó.</string>
+    <string name="lost_pin_active_unreadable">Những từ này đúng, nhưng không thể đọc ví mà ứng dụng mở trên mạng này. Không có gì bị thay đổi.</string>
+    <string name="lost_pin_no_phrase">Không có cụm từ khôi phục thì không thể mở ví này trong ứng dụng. Xóa bộ nhớ ứng dụng hoặc gỡ cài đặt sẽ xóa ví khỏi điện thoại này, và chỉ cụm từ khôi phục mới lấy lại được tiền.</string>
+    <string name="lost_pin_prompt_subtitle">Xác nhận khóa màn hình để mở khóa ví</string>
 </resources>

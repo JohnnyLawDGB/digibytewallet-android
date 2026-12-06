@@ -377,7 +377,12 @@ class PinManager internal constructor(
      * Replaces the PIN from Security settings, which has just taken the current one through
      * [verifyPin]. Not for setup flows: those hold an [OnboardingPin] and nothing else.
      */
-    fun changePin(newPin: String) = setPin(newPin)
+    fun changePin(newPin: String) {
+        // LOST-PIN-PHRASE-FIRST: a change replaces a PIN; with none stored it would set the first one
+        // around the phrase check. Refused, nothing written.
+        check(hasPin()) { "no PIN is stored to change" }
+        setPin(newPin)
+    }
 
     fun hasPin(): Boolean = store.contains(KEY_HASH)
 
