@@ -385,9 +385,14 @@ class SendViewModel @Inject constructor(
                         SendState.Error(result.message)
                     }
                     is TxResult.Refused -> {
-                        // Unreachable for a plain DGB send today; typed refusals are asset-only.
+                        // The send gate (TX-QUEUE): another send registered first. The screen shows the gate's
+                        // wording. Other typed refusals are asset-only.
                         android.util.Log.w(TAG, "send refused by policy: ${result.reason}")
-                        SendState.Error(result.reason.name)
+                        if (result.reason == app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE) {
+                            SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
+                        } else {
+                            SendState.Error(result.reason.name)
+                        }
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -550,6 +555,14 @@ class SendViewModel @Inject constructor(
                 when (outcome) {
                     is DigiDollarSendState.Sent -> _sendState.value = SendState.Success(outcome.txid)
                     is DigiDollarSendState.NotYetRelayed -> _sendState.value = SendState.NotYetRelayed(outcome.txid)
+                    // TX-QUEUE: the send gate held it back; the screen shows the gate's wording, as for a DGB send.
+                    DigiDollarSendState.Refused ->
+                        _sendState.value = SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
+                    // Design 5.6: the disk may hold it with no mark; never "nothing was sent".
+                    is DigiDollarSendState.NotSent ->
+                        if (outcome.message == app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON) {
+                            _sendState.value = SendState.Error(outcome.message)
+                        } else onNotSent()
                     else -> onNotSent()
                 }
             }

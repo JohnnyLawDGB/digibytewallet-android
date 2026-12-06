@@ -631,6 +631,8 @@
     <string name="send_fail_address">Diese Empfängeradresse ist ungültig. Bitte prüfen Sie sie.</string>
     <string name="send_fail_amount">Geben Sie einen Betrag größer als null ein.</string>
     <string name="send_fail_unknown">Die Transaktion konnte nicht gesendet werden.</string>
+    <string name="send_fail_unsure_title">Senden nicht bestätigt</string>
+    <string name="send_fail_unsure">Diese Sendung wurde angehalten, aber die Wallet konnte nicht bestätigen, dass ihre gespeicherte Kopie entfernt wurde. Sie kann noch versendet werden. Prüfen Sie Ihre Aktivität, bevor Sie erneut senden.</string>
     <string name="send_fail_try_again">Erneut versuchen</string>
     <string name="rf_splitting_for_assets">Vorbereitung zum Verschieben von %1$d DigiAssets: Ihre DGB werden aufgeteilt, damit jedes seine eigene Übertragungsgebühr zahlen kann. Wartet auf eine Bestätigung, meist unter einer Minute.</string>
     <string name="rf_fanout_short">Ihre DigiAssets sind in der alten Wallet geblieben: Um sie zu verschieben, werden dort %1$s für Gebühren benötigt. Ihre DGB wurden verschoben. Um die Assets zu verschieben, senden Sie %1$s in einer einzigen Transaktion an die alte Wallet und starten Sie „Guthaben wiederherstellen“ erneut.</string>
@@ -947,4 +949,9 @@
     <string name="watch_accounts_scan_again">Erneut suchen</string>
     <string name="accounts_search_notice_body">Die Wallet prüft auf diesem Telefon ältere Blöcke. Ihr Guthaben füllt sich dabei nach und nach. Sie können senden, wenn sie fertig ist.</string>
     <string name="send_wait_accounts_scan">Sie können noch nicht senden. Die Suche nach Coins aus einer anderen Wallet-App ist noch nicht gelaufen. Öffnen Sie Einstellungen, Wiederherstellung, um sie zu starten.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Ihre letzte Sendung wird noch bestätigt (%1$d von 3). Sie können erneut senden, sobald sie 3 Bestätigungen hat. Das dauert meist etwa eine Minute, manchmal einige.</string>
+    <string name="send_gate_wait_history">Ihre Wallet baut ihren Verlauf neu auf. Sie können senden, sobald das abgeschlossen ist.</string>
+    <string name="send_gate_wait_catching_up">Ihre Wallet holt den Stand des Netzwerks auf. Sie können senden, sobald das abgeschlossen ist.</string>
+    <string name="send_gate_refused_open">Ihre Wallet hat diese Sendung zurückgehalten, während sie eine frühere Sendung oder ihren Verlauf geprüft hat. Es wurde nichts gesendet. Sie können es jetzt erneut versuchen.</string>
 </resources>

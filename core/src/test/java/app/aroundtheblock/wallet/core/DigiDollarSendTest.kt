@@ -19,8 +19,8 @@ import org.junit.Test
 /**
  * A DigiDollar send is reviewed before the credential prompt — the transfer is built, what it pays is
  * read, and it is freed — and sent after it: built again and signed by native code only at exactly the
- * fee the confirmation showed. Like a DGB send, it is recorded for retry and the wallet's transactions
- * are persisted before anything is said about it, and it is "Sent" only when a peer took it.
+ * fee the confirmation showed. Like a DGB send, it then takes the send order (TX-QUEUE, design 5.6): saved
+ * and recorded before it is published, and it is "Sent" only when a peer took it.
  */
 class DigiDollarSendTest {
 
@@ -43,7 +43,6 @@ class DigiDollarSendTest {
         every { Log.e(any(), any()) } returns 0
         // The order of the durable steps, among the native ones.
         every { outgoing.record(any(), any(), any(), any(), any(), any()) } answers { native.events.add("record ${firstArg<String>()}"); Unit }
-        every { persister.persist() } answers { native.events.add("persist"); true }
     }
 
     @After fun tearDown() = unmockkStatic(Log::class)
@@ -105,29 +104,48 @@ class DigiDollarSendTest {
 
         assertTrue(
             "the transfer was not signed at the approved fee: ${native.events}",
-            native.events.contains("sendApprovedDigiDollar to=$TD cents=4050 fee=10030000"),
+            native.events.contains("signApprovedDigiDollar to=$TD cents=4050 fee=10030000"),
         )
         assertFalse("the transfer was previewed again after the prompt: ${native.events}",
             native.events.any { it.startsWith("previewDigiDollar") })
     }
 
-    @Test fun `the send is recorded for retry and persisted before its verdict is read`() = runTest {
+    @Test fun `the signed transfer goes through the send order, which records it, before its verdict is read`() = runTest {
         val send = reviewed()
         native.events.clear()
         native.verdicts = listOf(-1, 0)
 
         val state = builder().sendDigiDollar(send)
 
+        // TX-QUEUE (design 5.6): the signer only signs; registering, saving, recording and publishing are the
+        // order's (SendOrder has its own tests of those steps), so the record lands before any verdict is read.
         val e = native.events.toList()
-        val sent = e.indexOfFirst { it.startsWith("sendApprovedDigiDollar") }
+        val signed = e.indexOfFirst { it.startsWith("signApprovedDigiDollar") }
+        val order = e.indexOf("broadcast ${RecordingSpendNative.DD_SIGNED_PREFIX}$TD")
         val record = e.indexOf("record ddtxid")
-        val persist = e.indexOf("persist")
         val verdict = e.indexOfFirst { it.startsWith("verdict") }
+        assertTrue("the signed transfer was not handed to the send order: $e", order > signed && signed >= 0)
         assertTrue("the send was not recorded for the stranded-send sweep: $e", record >= 0)
-        assertTrue("the wallet's transactions were not persisted: $e", persist >= 0)
-        assertTrue("recorded before it was sent, or after its verdict was read: $e", record in (sent + 1) until verdict)
-        assertTrue("persisted before it was recorded, or after its verdict was read: $e", persist in (record + 1) until verdict)
+        assertTrue("recorded outside the order, or after its verdict was read: $e", record in (order + 1) until verdict)
         assertEquals(DigiDollarSendState.Sent("ddtxid"), state)
+    }
+
+    @Test fun `a transfer the send gate refuses is reported refused, never recorded or awaited`() = runTest {
+        val send = reviewed()
+        native.orderStops = app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused
+
+        assertEquals(DigiDollarSendState.Refused, builder().sendDigiDollar(send))
+        verify(exactly = 0) { outgoing.record(any(), any(), any(), any(), any(), any()) }
+        assertFalse(native.events.any { it.startsWith("verdict") })
+    }
+
+    @Test fun `a transfer whose save did not land was taken back - not sent, nothing awaited`() = runTest {
+        val send = reviewed()
+        native.orderStops = app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack("ddtxid", durable = true)
+
+        assertEquals(DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT), builder().sendDigiDollar(send))
+        verify(exactly = 0) { outgoing.record(any(), any(), any(), any(), any(), any()) }
+        assertFalse(native.events.any { it.startsWith("verdict") })
     }
 
     @Test fun `the record keeps the fee signed and leaves the wallet's own reading of the row`() = runTest {
@@ -150,13 +168,25 @@ class DigiDollarSendTest {
 
     @Test fun `a transfer native code refused to sign is not recorded and not sent`() = runTest {
         val send = reviewed()
-        native.ddTxid = null   // the wallet changed while the prompt was up: the rebuilt transfer pays another fee
+        native.ddSigns = false   // the wallet changed while the prompt was up: the rebuilt transfer pays another fee
 
         val state = builder().sendDigiDollar(send)
 
         assertEquals(DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT), state)
         verify(exactly = 0) { outgoing.record(any(), any(), any(), any(), any(), any()) }
         assertFalse("a refused send's verdict was waited for: ${native.events}", native.events.any { it.startsWith("verdict") })
+        assertFalse("an unsigned transfer reached the send order: ${native.events}", native.events.any { it.startsWith("broadcast") })
+    }
+
+    /** PR 343 review 10: a signer refusal while the send gate holds sends back is the gate's refusal (G1). */
+    @Test fun `a transfer the signer refused while the gate holds sends back is reported refused`() = runTest {
+        val send = reviewed()
+        native.ddSigns = false
+        native.gate = app.aroundtheblock.wallet.core.send.SendGate.State.Waiting("b".repeat(64), 2)
+        assertEquals(DigiDollarSendState.Refused, builder().sendDigiDollar(send))
+        native.gate = app.aroundtheblock.wallet.core.send.SendGate.State.Unknown
+        assertEquals(DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT), builder().sendDigiDollar(send))
+        assertFalse(native.events.any { it.startsWith("broadcast") })
     }
 
     @Test fun `the send runs detection before it signs`() = runTest {
@@ -167,7 +197,7 @@ class DigiDollarSendTest {
 
         val e = native.events.toList()
         assertTrue("signed before detection ran: $e",
-            e.indexOf("detect") in 0 until e.indexOfFirst { it.startsWith("sendApprovedDigiDollar") })
+            e.indexOf("detect") in 0 until e.indexOfFirst { it.startsWith("signApprovedDigiDollar") })
     }
 
     companion object {

@@ -628,6 +628,8 @@
     <string name="send_fail_address">Esa dirección de destinatario no es válida. Compruébala e inténtalo de nuevo.</string>
     <string name="send_fail_amount">Introduce un importe mayor que cero.</string>
     <string name="send_fail_unknown">No se pudo enviar la transacción.</string>
+    <string name="send_fail_unsure_title">Envío no confirmado</string>
+    <string name="send_fail_unsure">Este envío se detuvo, pero la billetera no pudo confirmar que se eliminó su copia guardada. Aún podría salir. Revisa tu actividad antes de enviar de nuevo.</string>
     <string name="send_fail_try_again">Reintentar</string>
     <string name="rf_splitting_for_assets">Preparando el traslado de %1$d DigiAssets: se dividen tus DGB para que cada uno pueda pagar su propia comisión de transferencia. Espera una confirmación, normalmente menos de un minuto.</string>
     <string name="rf_fanout_short">Tus DigiAssets se quedaron en la billetera antigua: moverlos requiere %1$s allí para las comisiones. Tus DGB se movieron. Para mover los activos, envía %1$s a la billetera antigua en una sola transacción y vuelve a ejecutar Recuperar fondos.</string>
@@ -952,4 +954,9 @@
     <string name="watch_accounts_scan_again">Buscar de nuevo</string>
     <string name="accounts_search_notice_body">La billetera está revisando bloques antiguos en este teléfono. Tu saldo se completa a medida que avanza. Podrás enviar cuando termine.</string>
     <string name="send_wait_accounts_scan">Aún no puedes enviar. La búsqueda de monedas de otra aplicación de billetera no se ha hecho. Abre Ajustes, Recuperación, para iniciarla.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Tu último envío todavía se está confirmando (%1$d de 3). Podrás enviar de nuevo cuando tenga 3 confirmaciones. Suele tardar alrededor de un minuto, a veces unos pocos.</string>
+    <string name="send_gate_wait_history">Tu billetera está reconstruyendo su historial. Podrás enviar cuando termine.</string>
+    <string name="send_gate_wait_catching_up">Tu billetera se está poniendo al día con la red. Podrás enviar cuando termine.</string>
+    <string name="send_gate_refused_open">Tu billetera retuvo este envío mientras revisaba un envío anterior o su historial. No se envió nada. Ya puedes intentarlo de nuevo.</string>
 </resources>

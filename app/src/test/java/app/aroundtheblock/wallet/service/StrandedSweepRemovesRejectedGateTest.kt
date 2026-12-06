@@ -58,7 +58,7 @@ class StrandedSweepRemovesRejectedGateTest {
         assertEquals("the refused send's record is not forgotten", 1, forget.size)
         assertEquals(listOf("txid"), forget.single().arguments)
         assertTrue("the branch goes on to republish what it removed", sync.code.substring(branch).contains("continue"))
-        val publish = sync.calls("NativeBridge.publishTransaction", sweep).single()
+        val publish = sync.calls("SendOrder.republishStranded", sweep).single()
         assertTrue("the removal is decided after the republish", branch.first < publish.range.first)
     }
 

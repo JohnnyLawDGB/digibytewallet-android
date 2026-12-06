@@ -757,6 +757,11 @@ class WalletManager @Suppress("LongParameterList") constructor(
                         )
                     }
                 }.onFailure { android.util.Log.w("WalletManager", "short-restore record failed", it) }
+                // TX-QUEUE D7 (design 5.6): a wallet above the checkpoint limit saved its one send in flight in its
+                // own record. Appended LAST to a checkpoint that loaded whole, it enters the wallet as a checkpoint
+                // record does. Otherwise it is not placed yet, and the sync loop offers it as the scan moves on.
+                runCatching { loadInFlightRecord(savedTx, loaded) }
+                    .onFailure { android.util.Log.w("WalletManager", "in-flight record not loaded; offered as the scan moves on", it) }
             }
 
             // restoreWalletFromBytes builds the wallet from the records loaded just above (the only native
@@ -777,6 +782,27 @@ class WalletManager @Suppress("LongParameterList") constructor(
             identitySeed?.fill(0)
             storedPass?.fill(0)
             seedBytes.fill(0)
+        }
+    }
+
+    /**
+     * TX-QUEUE D7: appends the in-flight record ([app.aroundtheblock.wallet.core.send.InFlightSend]) last to the
+     * checkpoint [savedTx] that loaded [loaded] records, and loads that instead, when the checkpoint loaded whole
+     * and [app.aroundtheblock.wallet.core.send.InFlightSend.appendLast] allows it. A record whose send was taken
+     * back ("rolled back", design 5.6) is deleted, never loaded. A load that does not take exactly one record
+     * more is undone: the checkpoint alone is loaded again (the record stays, not placed).
+     */
+    private fun loadInFlightRecord(savedTx: ByteArray, loaded: Int) {
+        val did = app.aroundtheblock.wallet.core.send.InFlightSend.loadWith(
+            checkpoint = savedTx,
+            loaded = loaded,
+            record = app.aroundtheblock.wallet.core.send.InFlightSend.load(context, scope),
+            rolledBack = RolledBackSends(context, scope).all(),
+            load = loadTxNative,
+            deleteRecord = { app.aroundtheblock.wallet.core.send.InFlightSend.delete(context, scope) },
+        )
+        if (did != app.aroundtheblock.wallet.core.send.InFlightSend.Loaded.NO_RECORD) {
+            android.util.Log.i("WalletManager", "in-flight record at load: $did")
         }
     }
 
@@ -2306,8 +2332,18 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // The display currency used to live in this file and is a device setting: a create or a
         // restore keeps it (owner decision, 2026-11-12), so move it out before the clear.
         app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.moveFromLegacy(context, storageSuffix(scope, StoreScope.NETWORK))
-        val cleared = context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE)
-            .edit().clear().commit()
+        // TX-CKPT-CAP: the transaction checkpoint moved out of dgb_sync_data; a new wallet must not restore the
+        // previous wallet's history from it. Deleted BEFORE the file is cleared: the "rolled back" marks in that
+        // file go with the checkpoint that may hold a marked send (TX-QUEUE 5.6), so they are kept while it
+        // survives, and a death between the two steps leaves both.
+        val checkpointGone = runCatching { SavedTransactionsStore.delete(context, scope) }.getOrDefault(false)
+        val cleared = RolledBackSends.clearSyncFile(
+            context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE),
+            checkpointGone,
+        )
+        // TX-QUEUE D5 (design 5.2): the saved "history complete" went with that file; off in memory too, so a
+        // wallet object still loaded cannot start a send on a history this clear just declared gone.
+        app.aroundtheblock.wallet.core.sync.SendHistory.clearInMemory()
         // Drop ChainTipStore's in-memory mirror too — see the note in
         // AndroidWalletDataEraser.eraseSyncData. This helper backs createWallet and recoverWallet,
         // so without it a restored seed would inherit the previous wallet's confirmation counts
@@ -2319,9 +2355,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // seed-fingerprint-mismatch restore (restoreFromDisk) would inherit the
         // PREVIOUS wallet's saved-blocks window from disk.
         SavedBlockStore.delete(context, scope)
-        // TX-CKPT-CAP: the transaction checkpoint moved out of dgb_sync_data too; a new wallet must
-        // not restore the previous wallet's history from it.
-        SavedTransactionsStore.delete(context, scope)
         // STORE-DURABILITY review: the scan ledger records which heights were evaluated for ONE wallet,
         // so after a seed change it is the wrong wallet's record; the header chain goes with it. Deleted
         // here, through delete() (epoch bump, tmp first), rather than left to the next start's restore

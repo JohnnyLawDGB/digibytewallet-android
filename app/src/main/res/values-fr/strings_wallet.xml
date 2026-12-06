@@ -606,6 +606,8 @@
     <string name="send_fail_address">Cette adresse de destinataire n\'est pas valide. Vérifiez-la et réessayez.</string>
     <string name="send_fail_amount">Saisissez un montant supérieur à zéro.</string>
     <string name="send_fail_unknown">La transaction n\'a pas pu être envoyée.</string>
+    <string name="send_fail_unsure_title">Envoi non confirmé</string>
+    <string name="send_fail_unsure">Cet envoi a été arrêté, mais le portefeuille n\'a pas pu confirmer que sa copie enregistrée a été supprimée. Il pourrait encore partir. Vérifiez votre activité avant d\'envoyer à nouveau.</string>
     <string name="send_fail_try_again">Réessayer</string>
     <string name="rf_splitting_for_assets">Préparation du déplacement de %1$d DigiAssets : vos DGB sont répartis pour que chacun puisse payer ses propres frais de transfert. Attente d\'une confirmation, généralement moins d\'une minute.</string>
     <string name="rf_fanout_short">Vos DigiAssets sont restés dans l\'ancien portefeuille : les déplacer demande %1$s sur celui-ci pour les frais. Vos DGB ont été déplacés. Pour déplacer les actifs, envoyez %1$s à l\'ancien portefeuille en une seule transaction et relancez Récupérer des fonds.</string>
@@ -930,4 +932,9 @@
     <string name="watch_accounts_scan_again">Chercher à nouveau</string>
     <string name="accounts_search_notice_body">Le portefeuille vérifie d’anciens blocs sur ce téléphone. Votre solde se complète au fur et à mesure. Vous pourrez envoyer quand ce sera terminé.</string>
     <string name="send_wait_accounts_scan">Vous ne pouvez pas encore envoyer. La recherche de pièces d’une autre application de portefeuille n’a pas eu lieu. Ouvrez Paramètres, Récupération, pour la lancer.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Votre dernier envoi est encore en cours de confirmation (%1$d sur 3). Vous pourrez envoyer à nouveau quand il aura 3 confirmations. Cela prend généralement environ une minute, parfois quelques-unes.</string>
+    <string name="send_gate_wait_history">Votre portefeuille reconstruit son historique. Vous pourrez envoyer une fois terminé.</string>
+    <string name="send_gate_wait_catching_up">Votre portefeuille rattrape le réseau. Vous pourrez envoyer une fois terminé.</string>
+    <string name="send_gate_refused_open">Votre portefeuille a retenu cet envoi pendant qu\'il vérifiait un envoi précédent ou son historique. Rien n\'a été envoyé. Vous pouvez réessayer maintenant.</string>
 </resources>

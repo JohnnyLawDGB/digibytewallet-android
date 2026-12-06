@@ -126,7 +126,7 @@ class AmountProvenanceGateTest {
             )
             book.hex(id)
         },
-        broadcast = { "sweep-txid" },
+        broadcast = { relay("sweep-txid") },
         log = {},
     )
 
@@ -301,7 +301,7 @@ class AmountProvenanceGateTest {
                 )
                 book.hex("signed-extra")
             },
-            broadcast = { sent++; "x" },
+            broadcast = { sent++; relay("x") },
             log = {},
         )
         val outcome = runBlocking {

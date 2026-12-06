@@ -1,0 +1,623 @@
+package app.aroundtheblock.wallet.core.send
+
+import app.aroundtheblock.wallet.core.RolledBackSends
+import app.aroundtheblock.wallet.core.WalletTxPersister.Result
+import app.aroundtheblock.wallet.core.asTxResult
+import app.aroundtheblock.wallet.core.sync.FakeSharedPreferences
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * TX-QUEUE (design 5.6, review of PR 4): every send is in the wallet's saved set before it goes on the
+ * network. Before this, the sends published first and saved after, so a process death in between left a
+ * send on the network that the restarted wallet did not hold, and the send gate read open behind it.
+ */
+class SendOrderTest {
+
+    private val events = mutableListOf<String>()
+    private val prefs = FakeSharedPreferences()
+    private val marks = RolledBackSends(prefs)
+
+    private inner class FakeNative(
+        var register: Int = SendOrder.HELD,
+        val held: MutableSet<String> = mutableSetOf(),
+    ) : SendOrder.Native {
+        override fun txidOf(signedTx: ByteArray): String? = String(signedTx).takeIf { it.isNotEmpty() }
+        override fun registerSend(signedTx: ByteArray): Int {
+            events += "register lock=${saver.depth}"
+            if (register == SendOrder.HELD) held += String(signedTx)
+            return register
+        }
+        override fun removeTransaction(txid: String): Boolean {
+            events += "remove marked=${txid in marks.all()} lock=${saver.depth}"
+            return held.remove(txid)
+        }
+        override fun holds(txid: String): Boolean = txid in held
+    }
+
+    private inner class FakeSaver(var answers: MutableList<Result> = mutableListOf(Result.WRITTEN)) : SendOrder.Saver {
+        var depth = 0
+        override fun <T> withSaveLock(block: () -> T): T {
+            depth++
+            try { return block() } finally { depth-- }
+        }
+        override fun save(): Result {
+            val r = if (answers.size > 1) answers.removeAt(0) else answers[0]
+            events += "save $r lock=$depth"
+            return r
+        }
+
+        /** D7: whether the in-flight record lands, and whether its deletion does. */
+        var inFlightLands = true
+        var inFlightClears = true
+        var inFlight: String? = null
+        override fun saveInFlight(txid: String, signedTx: ByteArray): Boolean {
+            events += "in-flight $txid held=${txid in native.held} lock=$depth"
+            if (inFlightLands) inFlight = txid
+            return inFlightLands
+        }
+        override fun clearInFlight(): Boolean {
+            events += "in-flight cleared lock=$depth"
+            if (inFlightClears) inFlight = null
+            return inFlightClears
+        }
+
+        /** D7: whether the stored record may be replaced (it holds no other send still in flight). */
+        var mayReplace = true
+        override fun inFlightMayReplace(txid: String): Boolean = mayReplace
+
+        /** Step 3: the intents the sweep would see, and when each was noted. */
+        var intentLands = true
+        val intents = mutableSetOf<String>()
+        val intentLog = mutableListOf<String>()
+        override fun noteIntent(txid: String): Boolean {
+            intentLog += "intent $txid lock=$depth held=${txid in native.held} saves=${events.count { it.startsWith("save") }}"
+            if (intentLands) intents += txid
+            return intentLands
+        }
+        override fun dropIntent(txid: String): Boolean {
+            intentLog += "drop $txid lock=$depth"
+            intents -= txid
+            return true
+        }
+    }
+
+    /** Preferences whose every commit fails and writes nothing: a mark that does not land. */
+    private class FailingCommitPrefs(private val inner: FakeSharedPreferences = FakeSharedPreferences()) :
+        android.content.SharedPreferences by inner {
+        override fun edit(): android.content.SharedPreferences.Editor = object : android.content.SharedPreferences.Editor {
+            override fun putString(key: String?, value: String?) = this
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+            override fun putInt(key: String?, value: Int) = this
+            override fun putLong(key: String?, value: Long) = this
+            override fun putFloat(key: String?, value: Float) = this
+            override fun putBoolean(key: String?, value: Boolean) = this
+            override fun remove(key: String?) = this
+            override fun clear() = this
+            override fun commit() = false
+            override fun apply() {}
+        }
+    }
+
+    private val saver = FakeSaver()
+    private val native = FakeNative()
+
+    private fun send(tx: String = "tx1") = SendOrder.send(
+        tx.toByteArray(), native, saver, marks,
+        record = { events += "record $it lock=${saver.depth}" },
+        publish = { events += "publish ${String(it)} lock=${saver.depth}"; String(it) },
+    )
+
+    @Test fun `registered and saved under the save lock, then recorded, then published`() {
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(
+            listOf("register lock=1", "save WRITTEN lock=1", "record tx1 lock=0", "publish tx1 lock=0"),
+            events,
+        )
+    }
+
+    @Test fun `a send the gate refuses is never saved, recorded or published`() {
+        native.register = SendOrder.GATE_REFUSED
+        assertEquals(SendOrder.Outcome.GateRefused, send())
+        assertEquals(listOf("register lock=1"), events)
+    }
+
+    @Test fun `no wallet or bytes that do not parse - nothing happens`() {
+        native.register = -1
+        assertEquals(SendOrder.Outcome.NotSent, send())
+        assertEquals(listOf("register lock=1"), events)
+        events.clear()
+        assertEquals(SendOrder.Outcome.NotSent, send(tx = ""))
+        assertTrue(events.isEmpty())
+    }
+
+    /** PR 343 final review: a send of the wallet's coin the wallet did not take is refused (-1), never NOT_OWN. */
+    @Test fun `a send of the wallet's coin the wallet did not take is not sent, saved, recorded or published`() {
+        native.register = SendOrder.NOT_DONE
+        assertEquals(SendOrder.Outcome.NotSent, send())
+        assertEquals(listOf("register lock=1"), events)
+        assertEquals("the user is told", "failed", SendOrder.recoveryFailure(send(), "failed"))
+    }
+
+    @Test fun `a save that does not land takes the send back, marked first, and publishes nothing`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertEquals(
+            listOf("register lock=1", "save FAILED lock=1", "remove marked=true lock=1", "save WRITTEN lock=1"),
+            events,
+        )
+        assertTrue("a save that landed without the send deletes its mark", marks.all().isEmpty())
+        assertFalse(native.held.contains("tx1"))
+    }
+
+    @Test fun `a second save that writes nothing (an empty wallet) proves nothing - the mark stands`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.EMPTY)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertEquals(setOf("tx1"), marks.all())
+    }
+
+    @Test fun `when the second save does not land either the mark stands`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.FAILED)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertEquals(setOf("tx1"), marks.all())
+        assertFalse(events.any { it.startsWith("publish") || it.startsWith("record") })
+    }
+
+    /** D7 (design 5.6, option A): above the limit the checkpoint writes nothing, and the send's own record is its save. */
+    @Test fun `above the checkpoint limit the send is saved in its in-flight record before it is recorded or published`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(
+            listOf("register lock=1", "save REFUSED_OVER_LIMIT lock=1", "in-flight tx1 held=true lock=1", "record tx1 lock=0", "publish tx1 lock=0"),
+            events,
+        )
+        assertEquals("tx1", saver.inFlight)
+    }
+
+    @Test fun `above the limit an in-flight record that does not land takes the send back - deleted, the mark goes`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlightLands = false
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertEquals(
+            listOf("register lock=1", "save REFUSED_OVER_LIMIT lock=1", "in-flight tx1 held=true lock=1",
+                "remove marked=true lock=1", "in-flight cleared lock=1"),
+            events,
+        )
+        assertTrue("the refused checkpoint wrote nothing and the record is gone: the disk does not hold it", marks.all().isEmpty())
+        assertFalse(native.held.contains("tx1"))
+    }
+
+    @Test fun `above the limit when the record cannot be deleted either the mark stands and nothing is published`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlightLands = false
+        saver.inFlightClears = false
+        marks.add("tx0")   // another send's mark is never touched by this one
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertEquals(setOf("tx0", "tx1"), marks.all())
+        assertFalse(events.any { it.startsWith("publish") || it.startsWith("record") })
+    }
+
+    @Test fun `above the limit a durable take-back settles only its own mark`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlightLands = false
+        marks.add("tx0")
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertEquals("tx0's disk state is not proven by tx1's take-back", setOf("tx0"), marks.all())
+    }
+
+    // ── review 2 of PR 4 ──────────────────────────────────────────────
+
+    /**
+     * High: one in-flight record, and a send the gate admits although the wallet's own send is still confirming (a
+     * sweep or recovery move spends no coin of the wallet). Overwriting the record would leave that earlier send on
+     * the network with no saved copy. Refused: removed, nothing written, recorded or published.
+     */
+    @Test fun `above the limit a record that holds another send still in flight is never overwritten`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlight = "tx0"
+        saver.mayReplace = false
+        assertEquals(SendOrder.Outcome.GateRefused, send())
+        assertEquals("tx0", saver.inFlight)
+        assertFalse(events.any { it.startsWith("in-flight") || it.startsWith("record") || it.startsWith("publish") })
+        assertFalse(native.held.contains("tx1"))
+        assertTrue("its intent goes with it", saver.intents.isEmpty())
+        assertTrue("the disk never held it: no mark", marks.all().isEmpty())
+    }
+
+    @Test fun `above the limit a refused send that cannot be removed is a take-back, marked`() {
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        saver.inFlight = "tx0"
+        saver.mayReplace = false
+        val stuck = object : SendOrder.Native by native {
+            override fun removeTransaction(txid: String): Boolean = false
+        }
+        val o = SendOrder.send("tx1".toByteArray(), stuck, saver, marks, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), o)
+        assertEquals(setOf("tx1"), marks.all())
+        assertEquals("tx0", saver.inFlight)
+        assertFalse(events.any { it == "record" || it == "publish" })
+    }
+
+    /** Low: right after a HELD answer an EMPTY save means the set was read from another wallet object; nothing was written. */
+    @Test fun `an EMPTY first save is not a save - the send is taken back and nothing is published`() {
+        saver.answers = mutableListOf(Result.EMPTY, Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertFalse(events.any { it.startsWith("record") || it.startsWith("publish") })
+    }
+
+    /** Medium: the intent is durable before the save, so a death between the save and the publish leaves a send the sweep publishes. */
+    @Test fun `the intent is noted under the lock after the register and before the save, and kept once sent`() {
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(listOf("intent tx1 lock=1 held=true saves=0"), saver.intentLog)
+        assertEquals(setOf("tx1"), saver.intents)
+    }
+
+    @Test fun `an intent that does not land takes the send back before any save of it`() {
+        saver.intentLands = false
+        saver.answers = mutableListOf(Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())
+        assertEquals(listOf("register lock=1", "remove marked=true lock=1", "save WRITTEN lock=1"), events)
+        assertFalse(native.held.contains("tx1"))
+    }
+
+    @Test fun `a taken-back send's intent is dropped, so no sweep publishes it`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.FAILED)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertTrue(saver.intents.isEmpty())
+        assertEquals(setOf("tx1"), marks.all())
+    }
+
+    /** Low: a mark that did not land, with no save proving the disk free of the send: never "nothing was sent". */
+    @Test fun `a mark that does not land and no proof - unsure, the intent stays, the screen is not told nothing was sent`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.FAILED)
+        val failing = RolledBackSends(FailingCommitPrefs())
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, failing, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false, marked = false), o)
+        assertTrue((o as SendOrder.Outcome.TakenBack).unsure)
+        assertEquals(setOf("tx1"), saver.intents)
+        assertEquals(
+            app.aroundtheblock.wallet.core.TxResult.Error(SendFailure.UNSURE_REASON),
+            o.asTx(),
+        )
+        assertEquals(SendFailure.Kind.UNSURE, SendFailure.of(SendFailure.UNSURE_REASON).kind)
+        assertFalse(SendFailure.of(SendFailure.UNSURE_REASON).nothingSent)
+        assertFalse(SendFailure.of(SendFailure.UNSURE_REASON).retryable)
+        assertFalse(events.any { it == "record" || it == "publish" })
+    }
+
+    @Test fun `a mark that does not land but a save that proves the disk free - durable, not unsure`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, RolledBackSends(FailingCommitPrefs()), record = {}, publish = { "x" })
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true, marked = true), o)
+        assertTrue(saver.intents.isEmpty())
+    }
+
+    @Test fun `a send that is not the wallet's own (a sweep to another wallet) is published with nothing to save`() {
+        native.register = SendOrder.NOT_OWN
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(listOf("register lock=1", "record tx1 lock=0", "publish tx1 lock=0"), events)
+    }
+
+    @Test fun `a publisher that answers null leaves the send held, saved and recorded - not yet relayed`() {
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, marks, record = { events += "record" }, publish = { null })
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = false), o)
+        assertTrue(native.held.contains("tx1"))
+    }
+
+    @Test fun `at a start a marked send is removed before any manager, and the mark goes once a save lands`() {
+        marks.add("tx9")
+        native.held += "tx9"
+        var saves = 0
+        assertTrue(marks.settleAtLoad(holds = native::holds, remove = { native.removeTransaction(it) }, save = { saves++; true }))
+        assertFalse(native.held.contains("tx9"))
+        assertEquals(1, saves)
+        assertTrue(marks.all().isEmpty())
+    }
+
+    @Test fun `at a start a marked send that cannot be removed keeps sends waiting`() {
+        marks.add("tx9")
+        native.held += "tx9"
+        assertFalse(marks.settleAtLoad(holds = native::holds, remove = { }, save = { true }))
+        assertEquals(setOf("tx9"), marks.all())
+    }
+
+    /**
+     * The order is one helper and every send goes through it: no production source hands signed bytes to
+     * [app.aroundtheblock.wallet.core.dandelion.Broadcaster.broadcast] except the order itself (the stranded-
+     * send sweep republishes a send the wallet already holds through [SendOrder.republishStranded]).
+     */
+    @Test fun `no send path publishes around the order`() {
+        val roots = listOf(File("src/main/java/app/aroundtheblock/wallet"), File("../app/src/main/java/app/aroundtheblock/wallet"))
+        roots.forEach { assertTrue("the scan is blind: ${it.absolutePath}", it.isDirectory) }
+        // Exempt by path, not by bare name: another file called Broadcaster.kt elsewhere is scanned.
+        val exempt = setOf("core/send/SendOrder.kt", "core/dandelion/Broadcaster.kt", "core/bridge/NativeBridge.kt")
+        val files = roots.asSequence().flatMap { it.walkTopDown() }.filter { it.isFile && it.extension == "kt" }.toList()
+        exempt.forEach { e -> assertTrue("the exempt file $e is gone: update this gate", files.any { it.invariantSeparatorsPath.endsWith("/wallet/$e") }) }
+        val found = files.filter { f -> exempt.none { f.invariantSeparatorsPath.endsWith("/wallet/$it") } }
+            .associate { f -> f.name to f.readLines().count(::publishesSignedBytes) }
+            .filterValues { it > 0 }
+        // SendOrder.PUBLISH is handed to the order as its publish step; it is called only by SendOrder.send.
+        val invoked = files.filter { !it.invariantSeparatorsPath.endsWith("/wallet/core/send/SendOrder.kt") }
+            .filter { f -> f.readLines().any(::invokesOrderPublish) }.map { it.name }
+        assertEquals("these call SendOrder.PUBLISH themselves (design 5.6)", emptyList<String>(), invoked)
+        // The stranded-send sweep republishes a send the wallet already holds through the order's own
+        // SendOrder.republishStranded (under the save lock, review 4), so no other file publishes at all.
+        assertEquals("these publish around the send order (design 5.6): $found", emptyMap<String, Int>(), found)
+    }
+
+    /** Every way a Kotlin line can hand signed bytes to the network. */
+    private fun publishesSignedBytes(line: String): Boolean {
+        val l = line.trimStart()
+        if (l.startsWith("*") || l.startsWith("//") || l.startsWith("/*")) return false
+        return listOf("Broadcaster.broadcast", "Broadcaster::broadcast", "publishTransaction(", "publishTransactionStem(",
+            "::publishTransaction").any { it in l }
+    }
+
+    /** A line that calls the order's publish step itself, rather than handing it to [SendOrder.send]. */
+    private fun invokesOrderPublish(line: String): Boolean {
+        val l = line.trimStart()
+        if (l.startsWith("*") || l.startsWith("//") || l.startsWith("/*")) return false
+        return Regex("""\bPUBLISH\s*(\(|\.invoke\b|!!\s*\()""").containsMatchIn(l)
+    }
+
+    @Test fun `the order's publish step is seen when it is called rather than handed over`() {
+        assertTrue(invokesOrderPublish("val t = SendOrder.PUBLISH(bytes)"))
+        assertTrue(invokesOrderPublish("SendOrder.PUBLISH.invoke(bytes)"))
+        assertTrue(invokesOrderPublish("PUBLISH (bytes)"))
+        assertFalse(invokesOrderPublish("                SendOrder.PUBLISH,"))
+        assertFalse(invokesOrderPublish("publish: (ByteArray) -> String? = PUBLISH,"))
+        assertFalse(invokesOrderPublish(" * SendOrder.PUBLISH(bytes)"))
+    }
+
+    @Test fun `the publish scan sees each spelling of a publish`() {
+        for (line in listOf("NativeBridge.publishTransaction(raw)", "val t = NativeBridge.publishTransactionStem(tx, out)",
+            "broadcast = Broadcaster::broadcast", "Broadcaster.broadcast(signed)", "send(NativeBridge::publishTransaction)")) {
+            assertTrue(line, publishesSignedBytes(line))
+        }
+        assertFalse(publishesSignedBytes(" * NativeBridge.publishTransaction(raw)"))
+        assertFalse(publishesSignedBytes("// Broadcaster.broadcast(x)"))
+    }
+
+    @Test fun `what a send screen is told for each outcome`() {
+        assertEquals(app.aroundtheblock.wallet.core.TxResult.Success("t"), SendOrder.Outcome.Sent("t", true).asTx())
+        assertEquals(
+            app.aroundtheblock.wallet.core.TxResult.Success("t", app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED),
+            SendOrder.Outcome.Sent("t", false).asTx(),
+        )
+        assertEquals(app.aroundtheblock.wallet.core.TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE),
+            SendOrder.Outcome.GateRefused.asTx())
+        assertEquals(app.aroundtheblock.wallet.core.TxResult.Error(app.aroundtheblock.wallet.core.SpendPreflight.NOT_SENT),
+            SendOrder.Outcome.TakenBack("t", durable = false).asTx())
+    }
+
+    // ── The stranded-send sweep against the order (review 4 of PR 4) ──────────────────────────────────────
+
+    private val sweepEvents = mutableListOf<String>()
+
+    /** The sweep's publish step for [txid], as SyncService.rebroadcastStrandedSends makes it. */
+    private fun sweep(txid: String, s: SendOrder.Saver = saver) = SendOrder.republishStranded(
+        txid, s, marks, native,
+        fetch = { if (native.holds(it)) it.toByteArray() else null },
+        publish = { sweepEvents += "sweep publish ${String(it)}"; events += "sweep publish ${String(it)}" },
+    )
+
+    @Test fun `a sweep during a save that fails publishes nothing, then or after the take-back`() {
+        var during: SendOrder.Republish? = null
+        val failing = object : SendOrder.Saver by saver {
+            var saves = 0
+            override fun save(): Result {
+                saves++
+                if (saves == 1) { during = sweep("tx1", this); return Result.FAILED }
+                return Result.WRITTEN
+            }
+        }
+        val out = SendOrder.send("tx1".toByteArray(), native, failing, marks, { events += "record" }, { events += "order publish"; "x" })
+        assertTrue(out is SendOrder.Outcome.TakenBack)
+        assertEquals(SendOrder.Republish.IN_PROGRESS, during)
+        // After the take-back: marked or not held, never published.
+        assertTrue(sweep("tx1") != SendOrder.Republish.PUBLISHED)
+        assertEquals(emptyList<String>(), sweepEvents)
+    }
+
+    @Test fun `a sweep between the order's save and its publish does not flood the send first`() {
+        var during: SendOrder.Republish? = null
+        val out = SendOrder.send("tx1".toByteArray(), native, saver, marks,
+            record = { during = sweep(it) },
+            publish = { events += "order publish"; String(it) })
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), out)
+        assertEquals(SendOrder.Republish.IN_PROGRESS, during)
+        assertEquals(listOf("order publish"), events.filter { "publish" in it })
+    }
+
+    @Test fun `a sweep on another thread waits for the order's save lock, then sees the mark`() {
+        val lock = java.util.concurrent.locks.ReentrantLock()
+        val sweepStarted = java.util.concurrent.CountDownLatch(1)
+        var result: SendOrder.Republish? = null
+        var sweeper: Thread? = null
+        val locked = object : SendOrder.Saver by saver {
+            var saves = 0
+            override fun <T> withSaveLock(block: () -> T): T { lock.lock(); try { return block() } finally { lock.unlock() } }
+            override fun save(): Result {
+                saves++
+                if (saves == 1) {
+                    val me = this
+                    sweeper = Thread { sweepStarted.countDown(); result = sweep("tx1", me) }.also { it.start() }
+                    sweepStarted.await()
+                    Thread.sleep(200)
+                    // The sweep cannot have published while this save holds the lock.
+                    assertEquals(emptyList<String>(), sweepEvents)
+                    return Result.FAILED
+                }
+                return Result.WRITTEN
+            }
+        }
+        val out = SendOrder.send("tx1".toByteArray(), native, locked, marks, { }, { events += "order publish"; "x" })
+        sweeper!!.join(5_000)
+        assertTrue(out is SendOrder.Outcome.TakenBack)
+        assertTrue("$result", result != SendOrder.Republish.PUBLISHED)
+        assertEquals(emptyList<String>(), sweepEvents)
+    }
+
+    @Test fun `a sweep does not publish a marked send, nor any while the marks cannot be read`() {
+        native.held += "tx7"
+        marks.add("tx7")
+        assertEquals(SendOrder.Republish.MARKED, sweep("tx7"))
+        val unreadable = RolledBackSends(object : android.content.SharedPreferences by FakeSharedPreferences() {
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String> = error("unreadable")
+        })
+        native.held += "tx8"
+        assertEquals(SendOrder.Republish.MARKED, SendOrder.republishStranded("tx8", saver, unreadable, native,
+            fetch = { it.toByteArray() }, publish = { sweepEvents += "sweep publish" }))
+        assertEquals(emptyList<String>(), sweepEvents)
+    }
+
+    @Test fun `a held, unmarked send no order is working on is republished under the save lock`() {
+        native.held += "tx5"
+        var depth = -1
+        assertEquals(SendOrder.Republish.PUBLISHED, SendOrder.republishStranded("tx5", saver, marks, native,
+            fetch = { it.toByteArray() }, publish = { depth = saver.depth; sweepEvents += "sweep publish" }))
+        assertEquals(1, depth)
+        assertEquals(SendOrder.Republish.NOT_HELD, sweep("tx6"))
+    }
+
+    private fun SendOrder.Outcome.asTx() = asTxResult()
+
+    // ── review 6 of PR 4 ──────────────────────────────────────────────
+
+    /**
+     * Important: a rolled-back mark left standing (the save and the save-again both failed) must not outlive a
+     * later send of the same txid that is saved and published (a sweep, DigiDollar transfer or asset move signs
+     * the same bytes again). Otherwise the next start removes a send that is on the network from the wallet.
+     */
+    @Test fun `a later send of a marked txid that is saved deletes the mark before it is published`() {
+        saver.answers = mutableListOf(Result.FAILED, Result.FAILED, Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = false), send())
+        assertEquals(setOf("tx1"), marks.all())
+        events.clear()
+        var markedAtPublish: Boolean? = null
+        val o = SendOrder.send(
+            "tx1".toByteArray(), native, saver, marks,
+            record = { events += "record $it lock=${saver.depth}" },
+            publish = { markedAtPublish = "tx1" in marks.all(); events += "publish ${String(it)}"; String(it) },
+        )
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), o)
+        assertEquals("the mark goes before the publish", false, markedAtPublish)
+        assertTrue(marks.all().isEmpty())
+        // the next start keeps the published send
+        assertTrue(marks.settleAtLoad(holds = { native.holds(it) }, remove = { native.removeTransaction(it) }, save = { true }))
+        assertTrue("the wallet still holds the send it published", native.holds("tx1"))
+    }
+
+    @Test fun `a later send of a marked txid only clears its own mark`() {
+        marks.add("tx0")
+        marks.add("tx1")
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(setOf("tx0"), marks.all())
+    }
+
+    @Test fun `above the limit a later send of a marked txid whose record lands deletes the mark`() {
+        marks.add("tx1")
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals("tx1", saver.inFlight)
+        assertTrue("tend would otherwise delete the record of a published send", marks.all().isEmpty())
+    }
+
+    @Test fun `a mark that cannot be deleted after the save takes the send back - never published while marked`() {
+        val inner = FakeSharedPreferences()
+        RolledBackSends(inner).add("tx1")
+        val stuckMarks = RolledBackSends(FailingCommitPrefs(inner))
+        saver.answers = mutableListOf(Result.WRITTEN)
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, stuckMarks, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertTrue(o is SendOrder.Outcome.TakenBack)
+        assertFalse(events.any { it == "record" || it == "publish" })
+        assertFalse(native.held.contains("tx1"))
+    }
+
+    @Test fun `above the limit a mark that cannot be deleted takes the send back and clears its record`() {
+        val inner = FakeSharedPreferences()
+        RolledBackSends(inner).add("tx1")
+        val stuckMarks = RolledBackSends(FailingCommitPrefs(inner))
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT)
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, stuckMarks, record = { events += "record" }, publish = { events += "publish"; "x" })
+        assertTrue(o is SendOrder.Outcome.TakenBack)
+        assertEquals(null, saver.inFlight)
+        assertFalse(events.any { it == "record" || it == "publish" })
+    }
+
+    // ── Review 8: refusing-side guards no earlier test reached ──
+
+    @Test fun `a take-back keeps another send's mark while the wallet still holds that send`() {
+        marks.add("other"); native.held += "other"
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o = send() as SendOrder.Outcome.TakenBack
+        assertTrue(o.durable)
+        assertTrue("the mark of a send the wallet still holds must stand", "other" in marks.all())
+        assertFalse("its own mark goes once the save proves it off disk", "tx1" in marks.all())
+    }
+
+    @Test fun `a take-back whose removal does not take is not durable and keeps its mark`() {
+        val stuck = object : SendOrder.Native by native { override fun removeTransaction(txid: String) = false }
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o = SendOrder.send("tx1".toByteArray(), stuck, saver, marks, {}, { String(it) }) as SendOrder.Outcome.TakenBack
+        assertFalse("the wallet still holds it, so the save-again does not prove the disk free of it", o.durable)
+        assertTrue("tx1" in marks.all())
+    }
+
+    @Test fun `above the limit a take-back whose removal does not take keeps its mark`() {
+        val stuck = object : SendOrder.Native by native { override fun removeTransaction(txid: String) = false }
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT); saver.inFlightLands = false
+        val o = SendOrder.send("tx1".toByteArray(), stuck, saver, marks, {}, { String(it) }) as SendOrder.Outcome.TakenBack
+        assertFalse(o.durable)
+        assertTrue("the wallet still holds a send the user is told was not sent: its mark must stand", "tx1" in marks.all())
+    }
+
+    @Test fun `a holds read that throws keeps the mark`() {
+        marks.add("tx9")
+        marks.settle { error("no answer") }
+        assertTrue("tx9" in marks.all())
+    }
+
+    /** PR 343 review 10: the recovery steps (sweep, asset move, DigiDollar move) keep the gate's and the take-back's
+     *  reasons; only a send that was not held is the step's own "broadcast failed". */
+    @Test fun `a recovery step tells a gate refusal and a take-back from a broadcast failure`() {
+        val failed = "broadcast failed — check peer connection"
+        assertEquals(null, SendOrder.recoveryFailure(SendOrder.Outcome.Sent("t", false), failed))
+        assertEquals(failed, SendOrder.recoveryFailure(SendOrder.Outcome.NotSent, failed))
+        assertEquals(SendFailure.SEND_GATE_REASON, SendOrder.recoveryFailure(SendOrder.Outcome.GateRefused, failed))
+        assertEquals(SendFailure.UNSURE_REASON,
+            SendOrder.recoveryFailure(SendOrder.Outcome.TakenBack("t", durable = false, marked = false), failed))
+        val back = SendOrder.recoveryFailure(SendOrder.Outcome.TakenBack("t", durable = false, marked = true), failed)
+        assertEquals(app.aroundtheblock.wallet.core.SpendPreflight.NOT_SENT, back)
+        assertEquals(SendFailure.Kind.UNSURE,
+            SendFailure.of(SendOrder.recoveryFailure(SendOrder.Outcome.TakenBack("t", false, false), failed)).kind)
+        // The sweep reports through it too.
+        val sweep = File("src/main/java/app/aroundtheblock/wallet/core/recovery/LegacySweepService.kt").readText()
+            .replace(Regex("""\s+"""), " ")
+        assertTrue(sweep.contains("failureReason = app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure( sent, "))
+    }
+
+    @Test fun `the asset send reports a taken-back send as not sent and records nothing`() {
+        assertEquals(null, app.aroundtheblock.wallet.core.asset.assetSendStop(SendOrder.Outcome.Sent("t", true)))
+        assertEquals(app.aroundtheblock.wallet.core.TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE),
+            app.aroundtheblock.wallet.core.asset.assetSendStop(SendOrder.Outcome.GateRefused))
+        val back = SendOrder.Outcome.TakenBack("t", durable = false, marked = true)
+        assertEquals(back.asTxResult(), app.aroundtheblock.wallet.core.asset.assetSendStop(back))
+        val unsure = SendOrder.Outcome.TakenBack("t", durable = false, marked = false)
+        assertEquals(unsure.asTxResult(), app.aroundtheblock.wallet.core.asset.assetSendStop(unsure))
+        assertTrue(app.aroundtheblock.wallet.core.asset.assetSendStop(SendOrder.Outcome.NotSent) is app.aroundtheblock.wallet.core.TxResult.Error)
+        // The asset send goes through it, and records only after it answered null.
+        val src = File("src/main/java/app/aroundtheblock/wallet/core/asset/AssetManager.kt").readText().replace(Regex("""\s+"""), " ")
+        val at = src.indexOf(
+            "val sent = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister) " +
+                "assetSendStop(sent)?.let { return it } " +
+                "val txid = (sent as app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent).txid",
+        )
+        assertTrue("the asset send answers every outcome through assetSendStop, and nothing else reads it first", at >= 0)
+        assertEquals("one asset send", src.lastIndexOf("SendOrder.sendSaved("), src.indexOf("SendOrder.sendSaved("))
+        assertTrue(at < src.indexOf("outgoingTxStore?.record(", at))
+    }
+}

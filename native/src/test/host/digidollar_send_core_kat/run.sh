@@ -23,7 +23,7 @@
 #                     iphoneos/iphonesimulator, and through Swift's C importer (swiftc -import-objc-header)
 #                     on macOS, where an Xcode SDK / swiftc is present (skipped, and said so, elsewhere).
 #
-# The bridge's source gate (previewDigiDollar / sendApprovedDigiDollar call order) stays in
+# The bridge's source gate (previewDigiDollar / signApprovedDigiDollar call order) stays in
 # dd_send_preview_kat: it reads Android's jni_transaction.c, not the core.
 #
 # CORE_DIR may be set to run against a core checkout other than the android submodule.

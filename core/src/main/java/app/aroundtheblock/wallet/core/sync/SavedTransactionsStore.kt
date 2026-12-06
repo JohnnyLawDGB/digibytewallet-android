@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.sync
 
 import android.content.Context
+import app.aroundtheblock.wallet.core.send.InFlightSend
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
@@ -133,8 +134,11 @@ object SavedTransactionsStore {
     fun delete(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): Boolean = synchronized(ioLock) {
         epoch++
         runCatching { DurableFile.delete(file(ctx, scope), tmpFile(ctx, scope)) }
+        // TX-QUEUE D7 (design 7.1): the in-flight record is cleared wherever the saved transactions are, with
+        // no exception, so it is cleared here, with them.
+        val inFlightGone = InFlightSend.delete(ctx, scope)
         val keyGone = runCatching { legacyPrefs(ctx, scope).edit().remove(LEGACY_KEY).remove(KEY_COUNT).commit() }.getOrDefault(false)
-        keyGone && !runCatching { file(ctx, scope).exists() || tmpFile(ctx, scope).exists() }.getOrDefault(true)
+        keyGone && inFlightGone && !runCatching { file(ctx, scope).exists() || tmpFile(ctx, scope).exists() }.getOrDefault(true)
     }
 
     /** [delete] for EVERY network, for a full wallet reset. Returns true only when, read back, no
@@ -146,11 +150,12 @@ object SavedTransactionsStore {
             val bin = file(ctx, scope)
             val tmp = tmpFile(ctx, scope)
             DurableFile.delete(bin, tmp)
+            val inFlightGone = InFlightSend.delete(ctx, scope)   // TX-QUEUE D7: with the saved transactions
             // Only a key that is there is removed: a commit to a store with no file creates one.
             val legacyGone = runCatching {
                 removeHeldKeys("SavedTransactionsStore", legacyPrefs(ctx, scope), LEGACY_KEY, KEY_COUNT)
             }.getOrDefault(false)
-            !bin.exists() && !tmp.exists() && legacyGone
+            !bin.exists() && !tmp.exists() && legacyGone && inFlightGone
         }.all { it }
     }
 }

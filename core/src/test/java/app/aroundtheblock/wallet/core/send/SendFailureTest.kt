@@ -93,6 +93,8 @@ class SendFailureTest {
                     SendFailure.Kind.SIGNING -> "Failed to sign transaction"
                     SendFailure.Kind.ADDRESS -> "Invalid DigiByte address"
                     SendFailure.Kind.AMOUNT -> "Amount must be positive"
+                    SendFailure.Kind.SEND_GATE -> SendFailure.SEND_GATE_REASON
+                    SendFailure.Kind.UNSURE -> SendFailure.UNSURE_REASON
                     SendFailure.Kind.UNKNOWN -> "???"
                 }
             ).guidanceKey
@@ -105,5 +107,14 @@ class SendFailureTest {
         assertEquals(SendFailure.Kind.INSUFFICIENT, SendFailure.of("insufficient balance for fee").kind)
         assertEquals(SendFailure.Kind.BROADCAST, SendFailure.of("FAILED TO BROADCAST").kind)
         assertNotEquals(SendFailure.Kind.UNKNOWN, SendFailure.of("Insufficient Balance").kind)
+    }
+
+    /** Review of PR 4 (design 5.4): a send the gate refused after its prompt is told as a wait, not as a
+     *  broadcast failure (its text names no broadcast, so it is not read as one either). */
+    @Test
+    fun aSendGateRefusalIsItsOwnKind() {
+        val f = SendFailure.of(SendFailure.SEND_GATE_REASON)
+        assertEquals(SendFailure.Kind.SEND_GATE, f.kind)
+        assertEquals(true, f.retryable)
     }
 }

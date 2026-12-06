@@ -3,7 +3,7 @@
 # only the approved transfer is signed. See dd_send_preview_kat_main.c for the invariant and the cases.
 #
 # Compiles the bridge's digidollar_send.h (the JNI-free core of previewDigiDollar and
-# sendApprovedDigiDollar) against the live core sources, with AddressSanitizer, in a 64-bit and a
+# signApprovedDigiDollar) against the live core sources, with AddressSanitizer, in a 64-bit and a
 # 32-bit (-m32) build, in two arms:
 #   comparison  -DDIGIDOLLAR_SEND_UNFIXED=1: the behaviour before (the 0.1 DGB floor shown whatever the
 #               transfer pays, the transfer signed as built). Each case meets the expectation CASES gives it:
@@ -15,10 +15,12 @@
 # Gates first: the header must carry the seam and test its VALUE (#if, never #ifdef). Last, a SOURCE
 # GATE over the real jni_transaction.c (Android headers keep it off the host): previewDigiDollar builds
 # the transfer, previews it through this header and frees it, signing, registering and publishing
-# nothing; sendApprovedDigiDollar is handed the approved fee and checks the rebuilt transfer against it
-# before signing and again after, then registers its copy and publishes it once (a flood, or a
-# Dandelion++ stem with the flood only when the stem did not take it); and no other bridge function
-# builds a DigiDollar transfer (the one-step build-sign-publish that checked nothing is gone).
+# nothing; signApprovedDigiDollar is handed the approved fee and checks the rebuilt transfer against it
+# before signing and again after, then hands the signed bytes back and neither registers nor publishes
+# them (TX-QUEUE, design 5.6: the bytes take the send order, saved before they are published, where the
+# Dandelion++ stem-or-flood is Broadcaster's); and no other bridge function builds a DigiDollar transfer
+# (the one-step build-sign-publish that checked nothing is gone, and so is the sign-and-publish that
+# published before the wallet's set was saved, sendApprovedDigiDollar).
 # DD_SEND_GATE_FILE=<path> points the source gate at another copy (used to show it refuses one).
 #
 # MACRO CONVENTION: VALUE of -DDIGIDOLLAR_SEND_UNFIXED (=1 comparison, =0 shipped).
@@ -224,64 +226,42 @@ else
     gate_fail=$(( before || gate_fail ))
 fi
 
-SEND="$(fn_body sendApprovedDigiDollar)"
+SEND="$(fn_body signApprovedDigiDollar)"
 if [ -z "$SEND" ]; then
-    say "NativeBridge_sendApprovedDigiDollar not found"
+    say "NativeBridge_signApprovedDigiDollar not found"
 else
     before=$gate_fail; gate_fail=0
-    grep -Eq 'jlong[[:space:]]+approvedFeeSats' <<<"$SEND" || say "sendApprovedDigiDollar is not handed the approved fee"
-    grep -Eq 'approvedFeeSats[[:space:]]*<=[[:space:]]*0' <<<"$SEND" || say "sendApprovedDigiDollar does not refuse an approval of no fee"
-    grep -Eq 'seed_is_valid[[:space:]]*\(' <<<"$SEND" || say "sendApprovedDigiDollar does not refuse a locked session"
+    grep -Eq 'jlong[[:space:]]+approvedFeeSats' <<<"$SEND" || say "signApprovedDigiDollar is not handed the approved fee"
+    grep -Eq 'approvedFeeSats[[:space:]]*<=[[:space:]]*0' <<<"$SEND" || say "signApprovedDigiDollar does not refuse an approval of no fee"
+    grep -Eq 'seed_is_valid[[:space:]]*\(' <<<"$SEND" || say "signApprovedDigiDollar does not refuse a locked session"
     BUILDS=($(offsets 'BRWalletCreateDigiDollarTransfer[[:space:]]*\(' "$SEND"))
     CHECKS=($(offsets 'dd_send_check[[:space:]]*\(' "$SEND"))
     SIGNS=($(offsets 'seed_sign_transaction[[:space:]]*\(' "$SEND"))
-    REGS=($(offsets '_registerWalletCopy[[:space:]]*\(' "$SEND"))
-    PUBS=($(offsets 'BRPeerManager(Publish|StemPublish)Tx[[:space:]]*\(' "$SEND"))
-    FLOODS=($(offsets 'BRPeerManagerPublishTx[[:space:]]*\(' "$SEND"))
-    STEMS=($(offsets 'BRPeerManagerStemPublishTx[[:space:]]*\(' "$SEND"))
-    [ "${#BUILDS[@]}" -eq 1 ] || say "sendApprovedDigiDollar must build the transfer exactly once (found ${#BUILDS[@]})"
-    [ "${#CHECKS[@]}" -eq 2 ] || say "sendApprovedDigiDollar must check exactly twice, before and after signing (found ${#CHECKS[@]})"
-    [ "${#SIGNS[@]}" -eq 1 ] || say "sendApprovedDigiDollar must sign exactly once (found ${#SIGNS[@]})"
-    # Published once: one flood call and at most one stem call. With a stem (DigiDollar sends use the
-    # Dandelion++ broadcast path), the stem comes first and the flood runs only when the stem did not
-    # take the transfer -- a flood after a stem that took it would publish it twice.
-    pub_once=0
-    if [ "${#FLOODS[@]}" -eq 1 ] && [ "${#STEMS[@]}" -eq 0 ]; then
-        pub_once=1
-    elif [ "${#FLOODS[@]}" -eq 1 ] && [ "${#STEMS[@]}" -eq 1 ]; then
-        STEM_VAR="$(grep -oE 'int ([A-Za-z_][A-Za-z0-9_]*) = [^;]*BRPeerManagerStemPublishTx[[:space:]]*\(' <<<"$SEND" | sed -E 's/^int ([A-Za-z_][A-Za-z0-9_]*) =.*/\1/')"
-        if [ -z "$STEM_VAR" ]; then
-            say "sendApprovedDigiDollar does not keep the stem's result"
-        elif [ "${STEMS[0]}" -gt "${FLOODS[0]}" ]; then
-            say "sendApprovedDigiDollar floods before it stems"
-        elif ! grep -Eq -- "if ?\( ?! ?$STEM_VAR ?\) ?\{? ?BRPeerManagerPublishTx[[:space:]]*\(" <<<"$SEND"; then
-            say "sendApprovedDigiDollar floods whether or not the stem took the transfer (no if (! $STEM_VAR) around the flood)"
-        elif ! grep -Eq -- "int $STEM_VAR = [A-Za-z_][A-Za-z0-9_]* \? BRPeerManagerStemPublishTx ?\([^;]*\) : 0 ?;" <<<"$SEND"; then
-            # With the stem off, the result must read "not stemmed" so the flood runs: anything but
-            # a literal 0 there can skip the flood and still return the txid.
-            say "sendApprovedDigiDollar's stem result is not '<stem> ? BRPeerManagerStemPublishTx(...) : 0' (with the stem off nothing would be published)"
-        elif [ "$(grep -oE -- "(\\<$STEM_VAR ?([-+*/%&|^]|<<|>>)?=[^=]|\\<$STEM_VAR ?(\\+\\+|--)|(\\+\\+|--) ?$STEM_VAR\\>|&$STEM_VAR\\>)" <<<"$SEND" | wc -l | tr -d ' ')" -ne 1 ]; then
-            # Its one assignment is the stem's result: a later write can turn a send the stem took
-            # into one the flood publishes again.
-            say "sendApprovedDigiDollar writes $STEM_VAR more than once (only the stem's result may be assigned to it)"
-        else
-            pub_once=1
-        fi
-    fi
-    [ "${#REGS[@]}" -eq 1 ] && [ "$pub_once" -eq 1 ] || say "sendApprovedDigiDollar must register its copy once and publish once (found ${#REGS[@]} registrations, ${#FLOODS[@]} flood and ${#STEMS[@]} stem calls)"
-    if [ "${#BUILDS[@]}" -eq 1 ] && [ "${#CHECKS[@]}" -eq 2 ] && [ "${#SIGNS[@]}" -eq 1 ] && [ "${#REGS[@]}" -eq 1 ] && [ "$pub_once" -eq 1 ]; then
+    SERS=($(offsets 'BRTransactionSerialize[[:space:]]*\(' "$SEND"))
+    RETS=($(offsets 'NewByteArray[[:space:]]*\(' "$SEND"))
+    [ "${#BUILDS[@]}" -eq 1 ] || say "signApprovedDigiDollar must build the transfer exactly once (found ${#BUILDS[@]})"
+    [ "${#CHECKS[@]}" -eq 2 ] || say "signApprovedDigiDollar must check exactly twice, before and after signing (found ${#CHECKS[@]})"
+    [ "${#SIGNS[@]}" -eq 1 ] || say "signApprovedDigiDollar must sign exactly once (found ${#SIGNS[@]})"
+    [ "${#RETS[@]}" -eq 1 ] && [ "${#SERS[@]}" -ge 1 ] || say "signApprovedDigiDollar must hand the signed transfer back as bytes, once"
+    # It signs and nothing else: a registration or a publish here would put the transfer in the wallet, or on
+    # the network, before the send order saved the wallet's set (design 5.6).
+    for never in 'BRPeerManager(Publish|StemPublish)Tx' '_registerWalletCopy' 'BRWalletRegisterTransaction' 'g_peerManager'; do
+        grep -Eq -- "$never" <<<"$SEND" && say "signApprovedDigiDollar calls ${never} -- it signs and hands the bytes back; only the send order registers and publishes"
+    done
+    if [ "${#BUILDS[@]}" -eq 1 ] && [ "${#CHECKS[@]}" -eq 2 ] && [ "${#SIGNS[@]}" -eq 1 ] && [ "${#RETS[@]}" -eq 1 ]; then
         [ "${BUILDS[0]}" -lt "${CHECKS[0]}" ] || say "the first check does not follow the build"
         [ "${CHECKS[0]}" -lt "${SIGNS[0]}" ] || say "the first check does not come before the signature"
         [ "${CHECKS[1]}" -gt "${SIGNS[0]}" ] || say "the second check does not come after the signature"
-        [ "${REGS[0]}" -gt "${CHECKS[1]}" ] || say "the wallet's copy is registered before the second check"
-        [ "${PUBS[0]}" -gt "${CHECKS[1]}" ] || say "the transfer is published before the second check"
-        [ "${PUBS[0]}" -gt "${REGS[0]}" ] || say "the transfer is published before the wallet's copy is registered"
+        [ "${RETS[0]}" -gt "${CHECKS[1]}" ] || say "the signed bytes are handed back before the second check"
     fi
     REFUSE='dd_send_check[[:space:]]*\([^;]*approvedFeeSats[^;]*\)[[:space:]]*\)?[[:space:]]*!=[[:space:]]*DD_SEND_OK'
     n_refuse="$(grep -oE -- "$REFUSE" <<<"$SEND" | wc -l | tr -d ' ')"
     [ "$n_refuse" -eq 2 ] || say "each check must be handed the approved fee and refuse on a verdict other than DD_SEND_OK (found $n_refuse)"
-    [ "$gate_fail" -eq 0 ] && echo "  gate: sendApprovedDigiDollar rebuilds once, checks against the approved fee before signing, signs once, checks again, then registers its copy and publishes it once"
+    [ "$gate_fail" -eq 0 ] && echo "  gate: signApprovedDigiDollar rebuilds once, checks against the approved fee before signing, signs once, checks again, then hands the bytes back; it registers and publishes nothing"
     gate_fail=$(( before || gate_fail ))
+fi
+if grep -Eq '^NativeBridge_sendApprovedDigiDollar[[:space:]]*[(]' <<<"$STRIPPED"; then
+    say "NativeBridge_sendApprovedDigiDollar still exists: a DigiDollar transfer published before the wallet's set is saved"
 fi
 
 # No other bridge function builds a DigiDollar transfer: the one-step build-sign-publish is gone.
@@ -290,7 +270,7 @@ for f in "$BRIDGE_DIR"/*.c; do
     while IFS= read -r fn; do
         [ -z "$fn" ] && continue
         case "$fn" in
-            NativeBridge_previewDigiDollar|NativeBridge_sendApprovedDigiDollar) ;;
+            NativeBridge_previewDigiDollar|NativeBridge_signApprovedDigiDollar) ;;
             *) say "$(basename "$f"): $fn builds a DigiDollar transfer outside the preview and the approved send" ;;
         esac
     done <<<"$(awk '/^[A-Za-z_][A-Za-z0-9_ *]*[(]/ && !/;[[:space:]]*$/ { if (match($0, /NativeBridge_[A-Za-z0-9_]+|^[A-Za-z_][A-Za-z0-9_]*[ *]+[A-Za-z_][A-Za-z0-9_]*[(]/)) cur = substr($0, RSTART, RLENGTH) }

@@ -592,6 +592,14 @@ int seed_is_valid(void) {
 }
 
 int seed_sign_transaction(BRWallet *wallet, BRTransaction *tx, int forkId) {
+    /* TX-QUEUE G1 (PR 4): the wallet's send gate, asked before the seed is read. A send the gate holds back
+     * (another send of this wallet has fewer than 3 confirmations, or the history is not complete) is never
+     * signed. */
+    /* No wallet is an unknown gate: refused, never skipped (review of PR 4). */
+    if (!wallet || !BRWalletSendGateSignerAllows(wallet, tx)) {
+        LOGW("seed_sign_transaction: no wallet, or the send gate holds this send back; not signed");
+        return 0;
+    }
     uint8_t seed[64];
     if (!seed_snapshot(seed)) return 0;
     /* A coin the wallet already holds as spent is never signed again (spend_guard.h): the reservation
@@ -636,6 +644,12 @@ NativeBridge_setLogTagKey(JNIEnv *env, jobject thiz, jbyteArray key) {
 
 int wallet_signed_spend_gate(BRTransaction *tx, const char *who) {
     WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    /* TX-QUEUE G1: with no wallet the send gate cannot be asked, and signed_spend_gate would skip it (it
+     * takes NULL for the host tests of the claim alone). A recovery signature never leaves without it. */
+    if (!g_wallet) {
+        LOGW("%s: no wallet is loaded, so the send gate cannot be asked; not signed", who ? who : "signer");
+        return 0;
+    }
     if (!signed_spend_gate(g_wallet, tx, coin_reservation_now())) {
         LOGW("%s: a coin it spends is spent by a registered send or held by another signed send; not signed",
              who ? who : "signer");
@@ -1396,4 +1410,22 @@ NativeBridge_getDigiDollarTaprootKeyHex(JNIEnv *env, jobject thiz) {
     for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", outputKey[i]);
     hex[64] = '\0';
     return (*env)->NewStringUTF(env, hex);
+}
+
+/* TX-QUEUE (PR 4; Cancel this send, design 6.4): the one seed read of the cancel. The seed is copied under
+ * its lock (seed_snapshot) into a local, handed to `entry` -- which is BRPeerManagerCancelSend and nothing
+ * else: NativeBridge_cancelSend is its one caller and cancel_send_kat holds both -- and zeroed before
+ * this returns, on every path. The entry is passed in rather than named here so this file links without
+ * the peer manager (host KATs build it alone). A locked session answers BR_CANCEL_SIGN_FAILED. */
+BRCancelSendResult seed_cancel_send(cancel_send_entry_fn entry, BRPeerManager *manager, UInt256 txHash,
+                                    uint64_t approvedFee, uint64_t approvedAmount, const UInt256 approvedLater[],
+                                    size_t approvedLaterCount, const BRCancelSendPlatform *platform,
+                                    BRTransaction **cancelOut, UInt256 **removedOut, size_t *removedCountOut)
+{
+    uint8_t seed[64];
+    if (!entry || !seed_snapshot(seed)) return BR_CANCEL_SIGN_FAILED;
+    BRCancelSendResult r = entry(manager, txHash, approvedFee, approvedAmount, approvedLater, approvedLaterCount,
+                                 seed, sizeof(seed), platform, cancelOut, removedOut, removedCountOut);
+    secure_zero(seed, sizeof(seed));
+    return r;
 }

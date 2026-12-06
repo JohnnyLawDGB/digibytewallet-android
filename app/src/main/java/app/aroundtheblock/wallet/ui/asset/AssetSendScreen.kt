@@ -160,6 +160,7 @@ fun AssetSendScreen(
         val screenState = app.aroundtheblock.wallet.core.asset.AssetSendScreenState.of(
             sendSucceeded = sendState is AssetViewModel.SendState.Success,
             assetLoaded = asset != null,
+            sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure,
         )
 
         // ── Terminal result banner (success / failure) ───────────────────
@@ -176,6 +177,13 @@ fun AssetSendScreen(
                 detail = s.message,
                 onDismiss = { viewModel.resetSendState() }
             )
+            // Taken back, but it may still go out (design 5.6): not "Send failed", and no retry.
+            is AssetViewModel.SendState.Unsure -> SendResultBanner(
+                success = false,
+                title = stringResource(R.string.send_fail_unsure_title),
+                detail = stringResource(R.string.send_fail_unsure),
+                onDismiss = { viewModel.resetSendState() }
+            )
             is AssetViewModel.SendState.Refused -> SendResultBanner(
                 success = false,
                 title = stringResource(R.string.as_send_failed),
@@ -184,6 +192,12 @@ fun AssetSendScreen(
                     app.aroundtheblock.wallet.core.SendRefusal.RULES_UNKNOWN -> refusedUnknown
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNVERIFIED -> refusedUnverified
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNCONFIRMED -> refusedUnconfirmed
+                    app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE -> {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        androidx.compose.runtime.remember(s) {
+                            app.aroundtheblock.wallet.ui.components.sendGateRefusedMessage(context)
+                        }
+                    }
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_SPANS_ADDRESSES -> stringResource(
                         R.string.as_refused_spans_addresses,
                         java.math.BigDecimal.valueOf(s.limit ?: 0L)

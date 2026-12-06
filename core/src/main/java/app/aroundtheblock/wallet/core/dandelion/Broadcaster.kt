@@ -10,8 +10,8 @@ import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Single broadcast entry point for the wallet (DGB sends through [broadcast], the DigiDollar
- * send through [sendDigiDollar]). Stems the tx to one Dandelion node
+ * Single broadcast entry point for the wallet: every send, DGB and DigiDollar alike, through [broadcast],
+ * called only by the send order ([app.aroundtheblock.wallet.core.send.SendOrder]). Stems the tx to one Dandelion node
  * when enabled + available, else floods (today's behavior). On a stem that really went to a
  * capable peer (not the bridge's flood fallback, see [StemResult]) it arms a random embargo: if the network hasn't relayed the tx back by the deadline it
  * self-fluffs, so a transaction is never stranded for the sake of privacy.
@@ -57,24 +57,14 @@ object Broadcaster {
     fun broadcast(signedTx: ByteArray): String? {
         if (shouldStem(dandelionEnabled, bridge.hasDandelionPeer())) {
             val result = bridge.publishTransactionStem(signedTx)
+            // TX-QUEUE (design 5.2): the send gate refused it. Not "no stem peer": a flood would be refused
+            // the same way, so nothing is published and the caller reads the refusal (EPERM, getPublishResult).
+            if (result?.gateRefused == true) return null
             if (result != null) return delivered(result)
             // null: the bridge handled nothing (no capable peer connected when it checked, or
             // the tx did not parse), so publish it plainly.
         }
         return bridge.publishTransaction(signedTx)
-    }
-
-    /** Send the approved DigiDollar transfer through [send], the native sign-and-publish
-     *  ([NativeBridge.sendApprovedDigiDollar], called by the spend path that guards it), handing it
-     *  whether to stem. Returns the txid, or null when nothing was signed. */
-    fun sendDigiDollar(send: (stem: Boolean) -> StemResult?): String? {
-        // DigiDollar sends use the Dandelion++ broadcast path, decided as for a DGB send. The
-        // signed transfer stays native (its zero-value inputs do not survive serialization), so the
-        // bridge does the stem-or-flood itself and reports which it did. Off, or no capable peer:
-        // stem=false and the bridge floods, as before.
-        val stem = shouldStem(dandelionEnabled, bridge.hasDandelionPeer())
-        val result = send(stem) ?: return null
-        return delivered(result)
     }
 
     /** A send the bridge has registered and broadcast: arm the embargo only on a real stem (core
@@ -108,7 +98,25 @@ object Broadcaster {
 /** What [NativeBridge.publishTransactionStem] did with a send: [txid] is the send's txid, and
  *  [stemmed] is true only when it went to a Dandelion-capable peer (the core's stem returned 1).
  *  False means the bridge found no capable peer at the stem itself and flooded the send. */
-data class StemResult(val txid: String, val stemmed: Boolean)
+data class StemResult(
+    val txid: String,
+    val stemmed: Boolean,
+    /** TX-QUEUE: the bridge returned null because the send gate refused the send (stemmedOut[0] == -1):
+     *  nothing was published, and it must not be flooded. [txid] is empty then. */
+    val gateRefused: Boolean = false,
+) {
+    companion object {
+        /** What the bridge writes to stemmedOut[0] for a gate refusal (`STEM_GATE_REFUSED`). */
+        const val GATE_REFUSED_FLAG = -1
+
+        /** The answer of a stem entry point: its txid and stemmedOut[0], read together. */
+        fun of(txid: String?, stemmedFlag: Int): StemResult? = when {
+            txid != null -> StemResult(txid, stemmedFlag == 1)
+            stemmedFlag == GATE_REFUSED_FLAG -> StemResult("", stemmed = false, gateRefused = true)
+            else -> null
+        }
+    }
+}
 
 /** The native calls [Broadcaster] makes. */
 internal interface BroadcastBridge {
@@ -125,8 +133,8 @@ internal object NativeBroadcastBridge : BroadcastBridge {
     override fun hasDandelionPeer(): Boolean = NativeBridge.hasDandelionPeer()
     override fun publishTransactionStem(signedTx: ByteArray): StemResult? {
         val stemmed = IntArray(1)
-        val txid = NativeBridge.publishTransactionStem(signedTx, stemmed) ?: return null
-        return StemResult(txid, stemmed[0] == 1)
+        val txid = NativeBridge.publishTransactionStem(signedTx, stemmed)
+        return StemResult.of(txid, stemmed[0])
     }
     override fun publishTransaction(signedTx: ByteArray): String? = NativeBridge.publishTransaction(signedTx)
     override fun getRelayCount(txid: String): Int = NativeBridge.getRelayCount(txid)

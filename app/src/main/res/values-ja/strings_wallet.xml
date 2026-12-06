@@ -620,6 +620,8 @@
     <string name="send_fail_address">その宛先アドレスは無効です。ご確認のうえ再度お試しください。</string>
     <string name="send_fail_amount">0 より大きい金額を入力してください。</string>
     <string name="send_fail_unknown">取引を送信できませんでした。</string>
+    <string name="send_fail_unsure_title">送金は確認されていません</string>
+    <string name="send_fail_unsure">この送金は停止されましたが、保存されたコピーが削除されたことをウォレットで確認できませんでした。まだ送信される可能性があります。もう一度送る前にアクティビティを確認してください。</string>
     <string name="send_fail_try_again">再試行</string>
     <string name="rf_splitting_for_assets">%1$d 件の DigiAssets を移す準備中です。各資産が自分の送信手数料を支払えるよう DGB を分割しています。確認を 1 回待ちます（通常 1 分未満）。</string>
     <string name="rf_fanout_short">DigiAssets は古いウォレットに残りました。移すには、手数料としてそこに %1$s が必要です。DGB は移されました。資産を移すには、古いウォレットに %1$s を 1 回の送金でまとめて送ってから、もう一度資金の回収を実行してください。</string>
@@ -928,4 +930,9 @@
     <string name="watch_accounts_scan_again">もう一度検索</string>
     <string name="accounts_search_notice_body">ウォレットはこのスマートフォン上で古いブロックを確認しています。残高は進むにつれて反映されます。終わると送金できます。</string>
     <string name="send_wait_accounts_scan">まだ送金できません。別のウォレットアプリのコインの検索が行われていません。「設定」の「復元」を開いて開始してください。</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">前回の送金はまだ承認待ちです（%1$d/3）。承認が3回になると再び送金できます。通常は1分ほど、場合によっては数分かかります。</string>
+    <string name="send_gate_wait_history">ウォレットが履歴を再構築しています。完了すると送金できます。</string>
+    <string name="send_gate_wait_catching_up">ウォレットがネットワークに追いついているところです。追いつくと送金できます。</string>
+    <string name="send_gate_refused_open">ウォレットが前の送金または履歴を確認している間、この送金は保留されました。何も送信されていません。今すぐもう一度お試しください。</string>
 </resources>

@@ -17,7 +17,7 @@ import org.junit.Test
  *
  * Five bridge calls read the plain-coin set for a spend: `createTransaction` (the DGB send's build at
  * review), `signPreparedTransaction` (its signature after the prompt, which checks the prepared coins
- * against the set), `previewDigiDollar` and `sendApprovedDigiDollar` (a DigiDollar send's network fee,
+ * against the set), `previewDigiDollar` and `signApprovedDigiDollar` (a DigiDollar send's network fee,
  * at review and after the prompt) and `getSpendableDigiByteUtxos` (the network fee of an asset send). The recovery services build from outpoints of another seed that they list
  * and classify themselves, and a re-publish builds nothing; neither reads the set.
  */
@@ -57,7 +57,7 @@ class SpendPreflightWiringTest {
         "NativeBridge.createTransaction(",
         "NativeBridge.signPreparedTransaction(",
         "NativeBridge.previewDigiDollar(",
-        "NativeBridge.sendApprovedDigiDollar(",
+        "NativeBridge.signApprovedDigiDollar(",
         "NativeBridge.getSpendableDigiByteUtxos(",
     )
 
@@ -76,7 +76,7 @@ class SpendPreflightWiringTest {
                 "TransactionBuilder.kt: NativeBridge.createTransaction(",
                 "TransactionBuilder.kt: NativeBridge.signPreparedTransaction(",
                 "TransactionBuilder.kt: NativeBridge.previewDigiDollar(",
-                "TransactionBuilder.kt: NativeBridge.sendApprovedDigiDollar(",
+                "TransactionBuilder.kt: NativeBridge.signApprovedDigiDollar(",
                 "AssetManager.kt: NativeBridge.getSpendableDigiByteUtxos(",
             ),
             callers,
@@ -124,10 +124,10 @@ class SpendPreflightWiringTest {
             file.section("suspend fun prepareDigiDollar(", "suspend fun sendDigiDollar("),
             "SpendPreflight.completed(beforeSpend)", "native.previewDigiDollar(",
         )
-        // The DigiDollar send after the prompt: the pass again, then the checked native send.
+        // The DigiDollar send after the prompt: the pass again, then the checked native signer.
         assertBefore(
             file.section("suspend fun sendDigiDollar(", "suspend fun awaitDelivery("),
-            "SpendPreflight.completed(beforeSpend)", "native.sendApprovedDigiDollar(",
+            "SpendPreflight.completed(beforeSpend)", "native.signApprovedDigiDollar(",
         )
     }
 

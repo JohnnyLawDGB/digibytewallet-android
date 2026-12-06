@@ -13,13 +13,57 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.aroundtheblock.wallet.R
+import app.aroundtheblock.wallet.core.send.SendAdmission
+import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.sync.AccountScan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+/**
+ * TX-QUEUE (design 5.4): why a spend does not start, in the user's words. The account scan's reason first
+ * ([scanWait]), then the send gate's: the last send's confirmations, or the history being rebuilt.
+ */
+internal fun sendWaitMessage(
+    context: android.content.Context,
+    answer: SendAdmission.Answer,
+    scanWait: AccountScan.SendWait?,
+    heldHeight: (txid: String) -> Long = { app.aroundtheblock.wallet.core.bridge.NativeBridge.heldTransactionHeight(it) },
+): String =
+    when (answer) {
+        // A send with a height that reads 0: the mark was lowered and the headers are climbing back (5.2).
+        is SendAdmission.Answer.Wait -> if (SendAdmission.catchingUp(answer, heldHeight)) {
+            context.getString(R.string.send_gate_wait_catching_up)
+        } else {
+            context.getString(R.string.send_gate_wait_confirming, answer.confirmations)
+        }
+        SendAdmission.Answer.HistoryIncomplete -> context.getString(R.string.send_gate_wait_history)
+        else -> context.getString(sendWaitText(scanWait) ?: R.string.send_wait_for_sync)
+    }
+
+/**
+ * Why the send gate refused a send that had already passed the checks before its prompt (another send was
+ * registered meanwhile): the gate's own wording, read now. A gate that reads open by now (it opened, or the
+ * refusal came while it read open) says the send was held back and may be tried again: never the sync text,
+ * which is false for a synced wallet (PR 343 review 10). One that cannot be read keeps the refusing wording.
+ */
+internal fun sendGateRefusedMessage(context: android.content.Context, gate: SendGate.State = SendGate.read()): String =
+    when (val answer = SendAdmission.answer(accountScanAllows = true, gate = gate)) {
+        SendAdmission.Answer.Start -> context.getString(R.string.send_gate_refused_open)
+        else -> sendWaitMessage(context, answer, scanWait = null)
+    }
+
+/**
+ * TX-QUEUE: the user's words for a recovery step's reason ([app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure])
+ * when it is the send gate's or an unsure take-back's, or null for any other reason (the step's own wording).
+ */
+internal fun recoverySendReason(context: android.content.Context, reason: String?): String? = when (reason) {
+    app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON -> sendGateRefusedMessage(context)
+    app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON -> context.getString(R.string.send_fail_unsure)
+    else -> null
+}
 
 /** The text for [wait], or null when sending does not wait for the account scan. */
 @StringRes
@@ -31,19 +75,34 @@ internal fun sendWaitText(wait: AccountScan.SendWait?): Int? = when (wait) {
     null -> null
 }
 
-/** Why nothing can be sent while the wallet's account scan is not settled; draws nothing for any other wallet. */
+/**
+ * Why nothing can be sent now: the wallet's account scan is not settled, or the send gate holds sends back
+ * (TX-QUEUE: the last send has fewer than 3 confirmations, or the history is being rebuilt). Draws nothing
+ * when a send may start.
+ */
 @Composable
 fun AccountScanWaitNotice(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val wait by produceState<AccountScan.SendWait?>(null, context) {
+    val text by produceState<String?>(null, context) {
         while (true) {
-            value = withContext(Dispatchers.IO) { AccountScan.sendWait(context.applicationContext) }
+            value = withContext(Dispatchers.IO) {
+                val app = context.applicationContext
+                val scan = AccountScan.sendWait(app)
+                val scanText = sendWaitText(scan)
+                when {
+                    scanText != null -> context.getString(scanText)
+                    else -> when (val a = SendAdmission.answer(accountScanAllows = true, gate = SendGate.read())) {
+                        SendAdmission.Answer.Start -> null
+                        else -> sendWaitMessage(context, a, scan)
+                    }
+                }
+            }
             delay(5_000L)
         }
     }
-    val text = sendWaitText(wait) ?: return
+    val shown = text ?: return
     Text(
-        text = stringResource(text),
+        text = shown,
         style = MaterialTheme.typography.bodySmall,
         color = Color(0xFFFFCC66),
         modifier = modifier

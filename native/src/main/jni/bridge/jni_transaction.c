@@ -19,6 +19,7 @@
 #include "prepared_send.h"   /* the quote and the checks of a prepared DGB send (fee_quote_kat) */
 #include "digidollar_send.h"   /* the preview and the checks of a DigiDollar send (dd_send_preview_kat) */
 #include "digidollar_event.h"  /* what a DigiDollar transaction did, for its activity row (digidollar_realtx_kat) */
+#include "wallet_holds_own.h"  /* held as one of the wallet's own, not as a kept non-wallet record (in_flight_record_kat) */
 
 /* ---------- publish result callback ----------
  *
@@ -158,6 +159,11 @@ NativeBridge_getPublishResult(JNIEnv *env, jobject thiz,
  *
  * Every publish entry point calls this, and only this, before it publishes; the host KAT
  * tx_publish_ownership_kat reads this file and requires exactly that shape.
+ *
+ * TX-QUEUE (PR 4): the registration is the own-send mode (BR_WALLET_REGISTER_OWN_SEND), checked as
+ * trusted and behind the send gate (G2, BRSendGate.h). A send the gate refuses is not taken: the copy is
+ * released here like any copy the wallet did not take, and the entry point then stops on
+ * _ownSendGateRefused (below) before anything is published.
  * Caller holds PEER_GUARD. */
 static void _registerWalletCopy(BRTransaction *tx)
 {
@@ -166,10 +172,134 @@ static void _registerWalletCopy(BRTransaction *tx)
     BRTransaction *walletCopy = BRTransactionCopy(tx);
     if (!walletCopy) return;                                        /* the peer relay-back re-registers */
     BRWalletRegisterOutcome held = BR_WALLET_REGISTER_REFUSED;
-    /* this wallet signed it: no input check. Whether the wallet took the copy is the registration's own
-     * answer (REGISTER-RESULT), read under the wallet's lock, not a lookup made after it. */
-    BRWalletRegisterTransactionOutcome(g_wallet, walletCopy, BR_WALLET_REGISTER_TRUSTED, &held);
+    /* this wallet signed it: no input check, and the send gate is asked in the same hold of the wallet
+     * lock (G2). Whether the wallet took the copy is the registration's own answer (REGISTER-RESULT),
+     * read under the wallet's lock, not a lookup made after it. */
+    BRWalletRegisterTransactionOutcome(g_wallet, walletCopy, BR_WALLET_REGISTER_OWN_SEND, &held);
     if (!BRWalletRegisterOutcomeHeld(held)) BRTransactionFree(walletCopy);
+}
+
+/* TX-QUEUE (PR 4): 1 when the send gate kept tx out of the wallet, so it must not be published: the wallet
+ * does not hold it, and the gate does not let it start (another send of this wallet has fewer than 3
+ * confirmations, or the wallet's history is not complete). Asked right after _registerWalletCopy and the
+ * release of the coin reservation; on 1 the entry point releases tx and publishes nothing. The core's
+ * publish would refuse it as well (G3, BR_SEND_GATE_EPUBLISH); stopping here keeps a refused send from
+ * being reported to Kotlin as submitted. A send a peer thread registered meanwhile is held, and goes out.
+ * Caller holds PEER_GUARD. */
+static int _ownSendGateRefused(const BRTransaction *tx)
+{
+    BRSendGateTxAnswer a = BRWalletSendGateForTx(g_wallet, tx);
+    return !a.held && a.verdict != BR_SEND_GATE_TX_MAY_START;
+}
+
+/* TX-QUEUE (PR 4, design 5.2): what a stem entry point (publishTransactionStem) writes to
+ * stemmedOut[0] when it returns NULL because the send gate refused the send. Any other NULL leaves it as the
+ * caller set it (0). Kotlin reads it as "refused", never as "no stem peer": a refused stem is not flooded. */
+#define STEM_GATE_REFUSED (-1)
+
+/* ---------- registerSend ----------
+ * TX-QUEUE (PR 4, design 5.6 step 3): puts a signed send of this wallet into the wallet behind the send gate
+ * (G2) WITHOUT publishing it, so the platform can save the wallet's set before the send goes on the network.
+ * The publish that follows finds it held, and its own registration is a no-op (a republish). Answers:
+ *    0  the wallet holds the send (taken now, or held already);
+ *    1  the send gate refused it: the wallet does not hold it, nothing is published, and the refusal is
+ *       recorded for its txid (EPERM, getPublishResult);
+ *    2  the gate let it pass, the wallet does not hold it as one of its own transactions, and it spends no
+ *       coin of this wallet (a sweep of a foreign key, kept as a non-wallet transaction or not kept): there is
+ *       nothing of it for the wallet's saved set, and the caller publishes it as before;
+ *   -1  nothing was done: no wallet or no peer manager (nothing would publish it), or bytes that are not one
+ *       signed transaction; or (PR 343 final review) the gate let it pass, it spends a coin of this wallet, and
+ *       the wallet did not take it (wallet_spend_not_taken, wallet_holds_own.h): published, it would spend the
+ *       wallet's coin with nothing of it in the saved set, so it is refused and nothing is published.
+ * The coin reservation ends here on every answer but the first kind of -1: a held send's coins are spent in the
+ * wallet; a refused one leaves nothing signed and unregistered on them. Caller: SendOrder (Kotlin) only. */
+jint JNICALL
+NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
+{
+    (void)thiz;
+    PEER_GUARD();
+    if (!g_wallet || !g_peerManager || !signedTx) return -1;
+    jsize txLen = (*env)->GetArrayLength(env, signedTx);
+    if (txLen <= 0) return -1;
+    jbyte *txBytes = (*env)->GetByteArrayElements(env, signedTx, NULL);
+    if (!txBytes) return -1;
+    BRTransaction *tx = BRTransactionParseSigned((const uint8_t *)txBytes, (size_t)txLen);
+    (*env)->ReleaseByteArrayElements(env, signedTx, txBytes, JNI_ABORT);
+    if (!tx) { LOGE("registerSend: failed to parse signed transaction"); return -1; }
+
+    char txidHex[65];
+    for (int i = 0; i < 32; i++) sprintf(txidHex + i * 2, "%02x", tx->txHash.u8[31 - i]);
+    txidHex[64] = '\0';
+
+    _registerWalletCopy(tx);
+    coin_reservation_release(tx->txHash);
+    jint answer;
+    if (_ownSendGateRefused(tx)) {
+        LOGW("registerSend: the send gate refused tx %s; not held", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);
+        answer = 1;
+    } else if (wallet_holds_own(g_wallet, tx)) {   /* a kept non-wallet record is not held: answer 2 (review 9) */
+        answer = 0;
+    } else if (wallet_spend_not_taken(g_wallet, tx)) {   /* never "publish without saving" for the wallet's coin */
+        LOGW("registerSend: tx %s spends a coin of this wallet and the wallet did not take it; refused, not published",
+             BRLogTxTagHex(txidHex, (char[9]){0}));
+        answer = -1;
+    } else {
+        LOGI("registerSend: tx %s is not one of the wallet's own transactions", BRLogTxTagHex(txidHex, (char[9]){0}));
+        answer = 2;
+    }
+    BRTransactionFree(tx);   /* the wallet holds its own copy (_registerWalletCopy); this one is ours */
+    return answer;
+}
+
+/* ---------- placeInFlightSend ----------
+ * TX-QUEUE D7 (design 5.6, "How the in-flight record is loaded", rule 3): a wallet above the 100,000-record
+ * checkpoint limit saves its one send in flight in a small record of its own (Kotlin InFlightSend). At the next
+ * start that send is appended last to the records the wallet is built from; when there is no checkpoint record
+ * to put before it, the wallet is built without it, and the send is offered here instead, each time the scan
+ * moves forward and once more at the tip, until the wallet takes it as one of its own.
+ *
+ * A plain registration in the trusted mode: this is the load of a send this wallet signed and saved, not a new
+ * send, so the send gate is not asked (G2 would refuse it: the history is never complete at this point). A send
+ * whose coins the wallet does not know yet is kept as a non-wallet transaction, or not kept; the same call takes
+ * it in once they are known (the promote branch of the registration). It publishes nothing. Answers:
+ *    0  the wallet holds it as one of its own transactions (placed now, or already; wallet_holds_own.h);
+ *    1  not placed yet: the wallet does not take it as its own (a kept non-wallet record of it is NOT placed);
+ *   -1  nothing was done: no wallet, or bytes that are not one signed transaction.
+ * Caller: InFlightSend (Kotlin) only. */
+jint JNICALL
+NativeBridge_placeInFlightSend(JNIEnv *env, jobject thiz, jbyteArray signedTx, jlong timestamp)
+{
+    (void)thiz;
+    PEER_GUARD();   /* reads g_wallet, which a restore or startSync can free */
+    if (!g_wallet || !signedTx) return -1;
+    jsize txLen = (*env)->GetArrayLength(env, signedTx);
+    if (txLen <= 0) return -1;
+    jbyte *txBytes = (*env)->GetByteArrayElements(env, signedTx, NULL);
+    if (!txBytes) return -1;
+    BRTransaction *tx = BRTransactionParseSigned((const uint8_t *)txBytes, (size_t)txLen);
+    (*env)->ReleaseByteArrayElements(env, signedTx, txBytes, JNI_ABORT);
+    if (!tx) { LOGE("placeInFlightSend: failed to parse the saved send"); return -1; }
+    if (!BRTransactionIsSigned(tx)) { BRTransactionFree(tx); return -1; }
+
+    /* "placed" is "held as one of the wallet's OWN transactions" (wallet_holds_own.h), never "some record of the
+     * hash": a kept non-wallet record of it (an earlier offer made before its coin was known, or a peer's relay) is
+     * not placed, and the registration below is what takes it in once the coin is known (review 9). */
+    if (wallet_holds_own(g_wallet, tx)) { BRTransactionFree(tx); return 0; }   /* placed already */
+    tx->blockHeight = TX_UNCONFIRMED;
+    tx->timestamp = (timestamp > 0 && timestamp <= (jlong)UINT32_MAX) ? (uint32_t)timestamp : (uint32_t)time(NULL);
+    /* the answer is asked with a copy of our own: tx may be the wallet's after the registration, and a peer thread
+     * may release a wallet record at any time. No copy: not placed (offered again), nothing registered. */
+    BRTransaction *probe = BRTransactionCopy(tx);
+    if (!probe) { BRTransactionFree(tx); return 1; }
+    BRWalletRegisterOutcome held = BR_WALLET_REGISTER_REFUSED;
+    BRWalletRegisterTransactionOutcome(g_wallet, tx, BR_WALLET_REGISTER_TRUSTED, &held);
+    if (!BRWalletRegisterOutcomeHeld(held)) BRTransactionFree(tx);   /* who owns tx is the registration's answer */
+    tx = NULL;
+    jint answer = wallet_holds_own(g_wallet, probe) ? 0 : 1;
+    BRTransactionFree(probe);
+    LOGI("placeInFlightSend: %s", answer == 0 ? "placed" : "not placed yet (its coins are not known)");
+    return answer;
 }
 
 /* ---------- createTransaction ---------- */
@@ -287,7 +417,7 @@ NativeBridge_signTransaction(JNIEnv *env, jobject thiz,
 
     /* ONE-FAMILY: this generic signer never signs a DigiDollar output, an output of a dual-family
      * transaction, or an input whose funding transaction the wallet does not hold. DigiDollar is
-     * sent only through sendApprovedDigiDollar. */
+     * signed only through signApprovedDigiDollar. */
     if (!tx_inputs_one_family_ok(g_wallet, tx)) {
         LOGW("signTransaction: an input belongs to another token family or is not held (ONE-FAMILY)");
         BRTransactionFree(tx);
@@ -498,15 +628,22 @@ NativeBridge_signPreparedTransaction(JNIEnv *env, jobject thiz, jbyteArray unsig
     uint8_t *signedBuf = signedLen ? malloc(signedLen) : NULL;
     if (!signedBuf) {
         LOGE("signPreparedTransaction: could not serialize the signed transaction");
+        coin_reservation_release(tx->txHash);   /* nothing signed is handed back: its coins are free again */
         BRTransactionFree(tx);
         return NULL;
     }
     signedLen = BRTransactionSerialize(tx, signedBuf, signedLen);
+    UInt256 signedHash = tx->txHash;
     BRTransactionFree(tx);
 
     jbyteArray result = signedLen ? (*env)->NewByteArray(env, (jsize)signedLen) : NULL;
     if (result) (*env)->SetByteArrayRegion(env, result, 0, (jsize)signedLen, (jbyte *)signedBuf);
     free(signedBuf);
+    if (!result) {   /* nothing signed is handed back (review 9): its coins are free again, and a retry may sign */
+        LOGE("signPreparedTransaction: could not hand the signed transaction back");
+        coin_reservation_release(signedHash);
+        return NULL;
+    }
     LOGD("signPreparedTransaction: signed tx");   /* no size or fee: they identify it on chain (row 30, R7) */
     return result;
 }
@@ -557,6 +694,12 @@ NativeBridge_publishTransaction(JNIEnv *env, jobject thiz,
      * handed the ORIGINAL below and owns it from then on (see _registerWalletCopy). */
     _registerWalletCopy(tx);
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
+    if (_ownSendGateRefused(tx)) {
+        LOGW("publishTransaction: the send gate refused tx %s; not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);   /* reported to Kotlin as the gate's refusal (getPublishResult) */
+        BRTransactionFree(tx);
+        return NULL;
+    }
 
     /* Publish — BRPeerManagerPublishTx takes ownership of tx, do NOT free it. The context is
        heap-allocated: the callback fires asynchronously on a peer thread AFTER this JNI frame
@@ -617,6 +760,15 @@ NativeBridge_publishTransactionStem(JNIEnv *env, jobject thiz,
      * the peer manager gets the ORIGINAL — see _registerWalletCopy. */
     _registerWalletCopy(tx);
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
+    if (_ownSendGateRefused(tx)) {
+        LOGW("publishTransactionStem: the send gate refused tx %s; not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);
+        /* A refusal, not "no stem peer": the caller must not fall through to a flood (design 5.2). */
+        jint refusedFlag = STEM_GATE_REFUSED;
+        (*env)->SetIntArrayRegion(env, stemmedOut, 0, 1, &refusedFlag);
+        BRTransactionFree(tx);
+        return NULL;
+    }
 
     /* Heap ctx, not stack — the callback is async and fires long after this frame returns.
        A NULL callback would also make the publish invisible to the cancellation path that
@@ -880,8 +1032,14 @@ NativeBridge_registerRawTransaction(JNIEnv *env, jobject thiz,
     if (_applyServerHeight(txHash, blockHeight, blockTimestamp, "registerRawTransaction") == BR_SERVER_HEIGHT_UNPROVABLE) {
         /* Nothing the wallet holds can check where it was mined, so it is not kept on the server's word -- as a
          * pending receive it would be credited and later swept, and the next reconcile would add it again. The
-         * height is noted; a scan from it finds a real transaction through the peer-to-peer path (4.1.3 row 1). */
-        BRWalletRemoveTransaction(g_wallet, txHash);
+         * height is noted; a scan from it finds a real transaction through the peer-to-peer path (4.1.3 row 1).
+         * TX-QUEUE (PR 4, design 6.4): through the manager when one is paired with this wallet, as removeTransaction
+         * does, so no publish-list entry is left naming a record the wallet released. */
+        if (g_peerManager && !g_walletSwapped) {
+            BRPeerManagerRemoveTransaction(g_peerManager, txHash);
+        } else {
+            BRWalletRemoveTransaction(g_wallet, txHash);
+        }
         LOGI("registerRawTransaction: not kept (unprovable height %ld)", (long)blockHeight);
         return JNI_FALSE;
     }
@@ -1054,15 +1212,15 @@ NativeBridge_digiDollarEvent(JNIEnv *env, jobject thiz, jstring txHashHex) {
     return result;
 }
 
-/* ---------- a DigiDollar send: previewDigiDollar, sendApprovedDigiDollar ----------
+/* ---------- a DigiDollar send: previewDigiDollar, signApprovedDigiDollar ----------
  *
  * The fee a DigiDollar send's confirmation shows is the fee of the transfer that is signed. A transfer
  * cannot be carried across the credential prompt as unsigned bytes (the serializer leaves out a zero
  * input amount and DigiDollar inputs are zero-value, so the bytes do not parse back), so review builds
  * it, reads what it pays and frees it (previewDigiDollar), and after the prompt it is built again and
- * signed only when it is the approved send at the approved fee (sendApprovedDigiDollar). No native
+ * signed only when it is the approved send at the approved fee (signApprovedDigiDollar). No native
  * object outlives the prompt. Both decisions live in digidollar_send.h, which dd_send_preview_kat runs
- * against the live core on the host; this file only decodes, builds, calls and publishes. */
+ * against the live core on the host; this file only decodes, builds, calls and serializes. */
 
 /* The taproot output key a DigiDollar address (TD... testnet / DD... mainnet) pays: 1, or 0 when it is
  * not one. Runtime network -- see isValidDigiDollarAddress (a compile-time #ifdef BITCOIN_TESTNET was
@@ -1106,83 +1264,233 @@ NativeBridge_previewDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress, jlo
     return result;
 }
 
-/* Build the transfer of `cents` to tdAddress again, and sign and publish it only when it is the approved
- * send: output 0 pays exactly those cents to that address, everything else is the OP_RETURN or change to
- * this wallet, and it pays exactly approvedFeeSats -- checked before signing and again after. The wallet
- * keeps its own copy (_registerWalletCopy) and the peer manager is handed the original. Returns the
- * txid, or NULL when nothing was signed (the wallet changed while the prompt was up, the session is
- * locked, or the transfer cannot be built).
+/* Build the transfer of `cents` to tdAddress again, and sign it only when it is the approved send: output 0
+ * pays exactly those cents to that address, everything else is the OP_RETURN or change to this wallet, and it
+ * pays exactly approvedFeeSats -- checked before signing and again after. Returns the signed transfer in the
+ * network's format, or NULL when nothing was signed (the wallet changed while the prompt was up, the session
+ * is locked, the send gate holds it back (G1, in seed_sign_transaction), or the transfer cannot be built).
  *
- * DigiDollar sends use the Dandelion++ broadcast path. `stem` is Broadcaster's decision (the same one
- * a DGB send gets): when set, the transfer is stem-submitted as publishTransactionStem does, and
- * flooded if the stem finds no capable peer; when clear, it is flooded. stemmedOut[0] is the stem's
- * result (1 stemmed: the caller arms the embargo; 0 flooded), as publishTransactionStem reports it. */
-jstring JNICALL
-NativeBridge_sendApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress, jlong cents, jlong approvedFeeSats,
-                                    jboolean stem, jintArray stemmedOut)
+ * TX-QUEUE (PR 4, design 5.5 and 5.6): it signs and nothing else -- no registration, no publish. The signed
+ * bytes take the order of every send (SendOrder, Kotlin): registered behind the send gate (registerSend), the
+ * wallet's set saved, recorded, and only then published through publishTransaction / publishTransactionStem,
+ * which find it held. Until this split the DigiDollar send registered and published in this one call, so it
+ * went on the network before the wallet's set was saved. Signed bytes parse back (BRTransactionParseSigned):
+ * only the internal UNSIGNED form carries input amounts, and a DigiDollar input's zero amount is what that
+ * form cannot carry. The seed is read only through seed_sign_transaction (seed_snapshot, #340). */
+jbyteArray JNICALL
+NativeBridge_signApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress, jlong cents, jlong approvedFeeSats)
 {
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
     (void)thiz;
-    PEER_GUARD(); /* serialize g_peerManager access (v3.7.1 UAF fix); auto-releases on any return */
-    if (! g_wallet || ! g_peerManager) { LOGW("sendApprovedDigiDollar: wallet/peerManager not ready"); return NULL; }
-    if (! stemmedOut || (*env)->GetArrayLength(env, stemmedOut) < 1) return NULL;
-    if (! seed_is_valid()) { LOGW("sendApprovedDigiDollar: session locked (no seed)"); return NULL; }
+    if (! g_wallet) { LOGW("signApprovedDigiDollar: wallet not initialized"); return NULL; }
+    if (! seed_is_valid()) { LOGW("signApprovedDigiDollar: session locked (no seed)"); return NULL; }
     if (! tdAddress || cents <= 0 || approvedFeeSats <= 0) {
-        LOGW("sendApprovedDigiDollar: no approved amount or fee");
+        LOGW("signApprovedDigiDollar: no approved amount or fee");
         return NULL;
     }
 
     uint8_t key[32];
-    if (! _ddRecipientKey(env, tdAddress, key)) { LOGW("sendApprovedDigiDollar: not a DigiDollar address"); return NULL; }
+    if (! _ddRecipientKey(env, tdAddress, key)) { LOGW("signApprovedDigiDollar: not a DigiDollar address"); return NULL; }
 
     BRTransaction *tx = BRWalletCreateDigiDollarTransfer(g_wallet, key, (uint64_t)cents);
-    if (! tx) { LOGW("sendApprovedDigiDollar: the transfer cannot be built"); return NULL; }
+    if (! tx) { LOGW("signApprovedDigiDollar: the transfer cannot be built"); return NULL; }
 
     /* Before signing: the approved payment, at exactly the approved fee. */
     DdSendVerdict verdict;
     if ((verdict = dd_send_check(g_wallet, tx, key, (uint64_t)cents, (uint64_t)approvedFeeSats)) != DD_SEND_OK) {
-        LOGW("sendApprovedDigiDollar: not signed -- the transfer is no longer the approved send (verdict %d)", (int)verdict);
+        LOGW("signApprovedDigiDollar: not signed -- the transfer is no longer the approved send (verdict %d)", (int)verdict);
         BRTransactionFree(tx);
         return NULL;
     }
 
-    if (! seed_sign_transaction(g_wallet, tx, 0) || ! BRTransactionIsSigned(tx)) {
-        LOGW("sendApprovedDigiDollar: signing failed");
+    int signedOk = seed_sign_transaction(g_wallet, tx, 0);
+    if (! signedOk || ! BRTransactionIsSigned(tx)) {
+        LOGW("signApprovedDigiDollar: signing failed");
+        if (signedOk) coin_reservation_release(tx->txHash);   /* the claim seed_sign_transaction took */
         BRTransactionFree(tx);
         return NULL;
     }
 
     /* After signing: what would be published is still exactly the approved send. */
     if ((verdict = dd_send_check(g_wallet, tx, key, (uint64_t)cents, (uint64_t)approvedFeeSats)) != DD_SEND_OK) {
-        LOGE("sendApprovedDigiDollar: the signed transfer is not the approved send (verdict %d); not published", (int)verdict);
+        LOGE("signApprovedDigiDollar: the signed transfer is not the approved send (verdict %d); not returned", (int)verdict);
+        coin_reservation_release(tx->txHash);   /* never published: its coins are free again */
         BRTransactionFree(tx);
         return NULL;
     }
 
-    /* txid (reversed display order) before publish -- BRPeerManagerPublishTx takes ownership */
-    UInt256 txHash = tx->txHash;
-    char txidHex[65];
-    for (int i = 0; i < 32; i++) sprintf(txidHex + i * 2, "%02x", txHash.u8[31 - i]);
-    txidHex[64] = '\0';
-
-    /* One owner per object -- the same shape the plain-DGB paths (publishTransaction /
-     * publishTransactionStem) use: the wallet keeps its own record, the publisher is handed the
-     * ORIGINAL. See _registerWalletCopy. */
-    _registerWalletCopy(tx);
-    coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
-
-    /* Non-NULL callback: see _publishResult -- NULL makes the publish invisible to the
-       cancellation path and it never leaves publishedTx. Stem first when asked, then flood if the
-       stem did not take it -- the same order and ownership as publishTransactionStem (a stem that
-       returns 0 takes neither tx nor ctx). */
-    PublishCtx *ctx = calloc(1, sizeof(*ctx));
-    if (ctx) memcpy(ctx->txid, txidHex, sizeof(ctx->txid));
-    int stemmed = stem ? BRPeerManagerStemPublishTx(g_peerManager, tx, ctx, ctx ? _publishResult : NULL) : 0;
-    if (! stemmed) {
-        BRPeerManagerPublishTx(g_peerManager, tx, ctx, ctx ? _publishResult : NULL);   /* owns the original; do NOT free tx */
+    size_t signedLen = BRTransactionSerialize(tx, NULL, 0);
+    uint8_t *signedBuf = signedLen ? malloc(signedLen) : NULL;
+    if (! signedBuf) {
+        LOGE("signApprovedDigiDollar: could not serialize the signed transfer");
+        coin_reservation_release(tx->txHash);
+        BRTransactionFree(tx);
+        return NULL;
     }
+    signedLen = BRTransactionSerialize(tx, signedBuf, signedLen);
+    UInt256 signedHash = tx->txHash;
+    BRTransactionFree(tx);
 
-    jint stemmedFlag = stemmed ? 1 : 0;
-    (*env)->SetIntArrayRegion(env, stemmedOut, 0, 1, &stemmedFlag);
-    LOGD("sendApprovedDigiDollar: submitted (%s)", stemmed ? "stem" : "flood");   /* no txid or fee (row 30, R7) */
-    return (*env)->NewStringUTF(env, txidHex);
+    jbyteArray result = signedLen ? (*env)->NewByteArray(env, (jsize)signedLen) : NULL;
+    if (result) (*env)->SetByteArrayRegion(env, result, 0, (jsize)signedLen, (jbyte *)signedBuf);
+    free(signedBuf);
+    if (!result) {   /* nothing signed is handed back (review 9): its coins are free again, and a retry may sign */
+        LOGE("signApprovedDigiDollar: could not hand the signed transfer back");
+        coin_reservation_release(signedHash);
+        return NULL;
+    }
+    LOGD("signApprovedDigiDollar: signed");   /* no txid or fee (row 30, R7) */
+    return result;
+}
+
+/* ---------- TX-QUEUE (PR 4): the send gate, for the screens and the send order ----------
+ *
+ * Read-only answers from the wallet's own gate (BRSendGate.h, BRWallet.h). None of them reads the seed. */
+
+/* "state:confirmations:txid" -- state 0 OPEN, 1 WAITING, 2 HISTORY_INCOMPLETE (BRSendGateState); the txid
+ * (display order) and the count only when WAITING, otherwise "-" and 0. NULL with no wallet. */
+jstring JNICALL
+NativeBridge_sendGateState(JNIEnv *env, jobject thiz)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet) return NULL;
+    BRSendGateAnswer a = BRWalletSendGate(g_wallet);
+    char txidHex[65] = "-";
+    if (a.state == BR_SEND_GATE_WAITING) {
+        for (int i = 0; i < 32; i++) sprintf(txidHex + i * 2, "%02x", a.txHash.u8[31 - i]);
+        txidHex[64] = '\0';
+    }
+    char out[96];
+    snprintf(out, sizeof(out), "%d:%u:%s", (int)a.state,
+             a.state == BR_SEND_GATE_WAITING ? (unsigned)a.confirmations : 0u, txidHex);
+    return (*env)->NewStringUTF(env, out);
+}
+
+/* Turns "history complete" off on the wallet in memory: a clear of the saved transactions while a wallet
+ * object is loaded (design 5.2). */
+void JNICALL
+NativeBridge_clearSendHistoryComplete(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    if (g_wallet) BRWalletClearHistoryComplete(g_wallet);
+}
+
+jboolean JNICALL
+NativeBridge_isSendHistoryComplete(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    return (g_wallet && BRWalletHistoryComplete(g_wallet)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/* The verified mark confirmations are counted against (BRWalletVerifiedMark); 0 with no wallet. */
+jlong JNICALL
+NativeBridge_getSendGateVerifiedMark(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    return g_wallet ? (jlong)BRWalletVerifiedMark(g_wallet) : 0;
+}
+
+/* Seeds the mark from this wallet's own earlier sync (BRWalletSeedVerifiedMark). A value outside
+ * 1..UINT32_MAX-1 is ignored. */
+void JNICALL
+NativeBridge_seedSendGateVerifiedMark(JNIEnv *env, jobject thiz, jlong mark)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || mark <= 0 || mark >= (jlong)UINT32_MAX) return;
+    BRWalletSeedVerifiedMark(g_wallet, (uint32_t)mark);
+}
+
+/* For the sweep (6.7): -1 when the wallet does not hold txid as one of its own valid transactions,
+ * otherwise its height (0 for no height). */
+jlong JNICALL
+NativeBridge_heldTransactionHeight(JNIEnv *env, jobject thiz, jstring jtxid)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || !jtxid) return -1;
+    const char *txid = (*env)->GetStringUTFChars(env, jtxid, NULL);
+    if (!txid) return -1;
+    jlong r = -1;
+    if (strlen(txid) == 64) {
+        /* a copy taken under the wallet lock: no wallet pointer is kept past it (tx_read_snapshot_kat) */
+        BRTransaction *t = BRWalletCopyTransactionForHash(g_wallet, _u256FromTxidHex(txid));
+        if (t) {
+            BRSendGateTxAnswer a = BRWalletSendGateForTx(g_wallet, t);
+            if (a.held && a.heldValid) r = (t->blockHeight == TX_UNCONFIRMED) ? 0 : (jlong)t->blockHeight;
+            BRTransactionFree(t);
+        }
+    }
+    (*env)->ReleaseStringUTFChars(env, jtxid, txid);
+    return r;
+}
+
+/* ---------- TX-QUEUE (PR 4, carried for PR 8 by conflict C2 option (a)): the cancel plan ----------
+ * What a cancel of the wallet's unconfirmed send txid would be (BRWalletCancelPlan), for the dialog:
+ * [result, inputCount, inputTotal, vsize, fee, amount, laterCount]. Read-only. NULL on a bad argument. */
+jlongArray JNICALL
+NativeBridge_cancelSendPlan(JNIEnv *env, jobject thiz, jstring jtxid, jboolean assetDetectionComplete)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || !jtxid) return NULL;
+    const char *txid = (*env)->GetStringUTFChars(env, jtxid, NULL);
+    if (!txid) return NULL;
+    int ok = strlen(txid) == 64;
+    UInt256 h = ok ? _u256FromTxidHex(txid) : UINT256_ZERO;
+    (*env)->ReleaseStringUTFChars(env, jtxid, txid);
+    if (!ok || UInt256IsZero(h)) return NULL;
+    BRCancelPlan p = BRWalletCancelPlan(g_wallet, h, assetDetectionComplete ? 1 : 0, NULL, 0);
+    jlong out[7] = { (jlong)p.result, (jlong)p.inputCount, (jlong)p.inputTotal, (jlong)p.vsize,
+                     (jlong)p.fee, (jlong)p.amount, (jlong)p.laterCount };
+    jlongArray result = (*env)->NewLongArray(env, 7);
+    if (result) (*env)->SetLongArrayRegion(env, result, 0, 7, out);
+    return result;
+}
+
+/* The txids (display order) of the sends built on txid, which a cancel takes with it. NULL on a bad
+ * argument or when the plan refuses; an empty array when there are none. */
+jobjectArray JNICALL
+NativeBridge_cancelSendLater(JNIEnv *env, jobject thiz, jstring jtxid, jboolean assetDetectionComplete)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || !jtxid) return NULL;
+    const char *txid = (*env)->GetStringUTFChars(env, jtxid, NULL);
+    if (!txid) return NULL;
+    int ok = strlen(txid) == 64;
+    UInt256 h = ok ? _u256FromTxidHex(txid) : UINT256_ZERO;
+    (*env)->ReleaseStringUTFChars(env, jtxid, txid);
+    if (!ok || UInt256IsZero(h)) return NULL;
+
+    size_t cap = 16;
+    UInt256 *later = NULL;
+    BRCancelPlan p;
+    for (;;) {
+        UInt256 *grown = realloc(later, cap * sizeof(*later));
+        if (!grown) { free(later); return NULL; }
+        later = grown;
+        p = BRWalletCancelPlan(g_wallet, h, assetDetectionComplete ? 1 : 0, later, cap);
+        if (p.laterCount <= cap || cap >= 4096) break;
+        cap = p.laterCount;
+    }
+    if (p.result != BR_CANCEL_OK || p.laterCount > cap) { free(later); return NULL; }
+
+    jclass strClass = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray arr = strClass ? (*env)->NewObjectArray(env, (jsize)p.laterCount, strClass, NULL) : NULL;
+    for (size_t i = 0; arr && i < p.laterCount; i++) {
+        char hex[65];
+        for (int b = 0; b < 32; b++) sprintf(hex + b * 2, "%02x", later[i].u8[31 - b]);
+        hex[64] = '\0';
+        jstring js = (*env)->NewStringUTF(env, hex);
+        if (!js) { arr = NULL; break; }
+        (*env)->SetObjectArrayElement(env, arr, (jsize)i, js);
+        (*env)->DeleteLocalRef(env, js);
+    }
+    free(later);
+    return arr;
 }

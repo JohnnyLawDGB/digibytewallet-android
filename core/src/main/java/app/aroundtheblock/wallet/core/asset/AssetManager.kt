@@ -1,14 +1,13 @@
 package app.aroundtheblock.wallet.core.asset
 
 import app.aroundtheblock.wallet.core.LogTag
-
 import app.aroundtheblock.wallet.core.SendRefusal
 import app.aroundtheblock.wallet.core.SpendPreflight
 import app.aroundtheblock.wallet.core.TxResult
+import app.aroundtheblock.wallet.core.asTxResult
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import app.aroundtheblock.wallet.core.db.dao.AssetBalance
 import app.aroundtheblock.wallet.core.db.dao.AssetMetadataDao
 import app.aroundtheblock.wallet.core.db.dao.TransactionDao
@@ -33,6 +32,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * TX-QUEUE (design 5.6): what the asset send tells its screen for each [SendOrder] outcome. Null only for a
+ * send that was saved and handed to the publisher: the caller then records and persists it. A send taken back
+ * was never published, so it is never reported as sent (nor recorded); a gate refusal keeps the gate's wording.
+ */
+internal fun assetSendStop(o: app.aroundtheblock.wallet.core.send.SendOrder.Outcome): TxResult? = when (o) {
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent -> null
+    app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused ->
+        TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE)
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack -> o.asTxResult()
+    app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent ->
+        TxResult.Error("Broadcast failed — check peer connection")
+}
 
 /**
  * Pure per-row parse of a [app.aroundtheblock.wallet.core.bridge.NativeBridge.getTransactionDetails]
@@ -3360,8 +3373,10 @@ class AssetManager(
         ) ?: return TxResult.Error("Native build/sign failed")
 
         val signedBytes = signedHex.hexToByteArray() ?: return TxResult.Error("Bad signed-tx hex")
-        val txid = Broadcaster.broadcast(signedBytes)
-            ?: return TxResult.Error("Broadcast failed — check peer connection")
+        // TX-QUEUE (design 5.6): registered and saved before it is published.
+        val sent = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister)
+        assetSendStop(sent)?.let { return it }
+        val txid = (sent as app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent).txid
 
         // Decrement the balance immediately: publishTransaction (in Broadcaster)
         // already called BRWalletRegisterTransaction, so the native wallet has

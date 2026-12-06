@@ -67,11 +67,12 @@ int main(void)
         int i, allSafe = 1, anyTerminal = 0;
         for (i = 0; i < (int)(sizeof(codes)/sizeof(codes[0])); i++) {
             if (codes[i] == 0 || codes[i] == EINVAL) continue;   // covered above
+            if (codes[i] == BR_SEND_GATE_EPUBLISH) continue;     // test8: the gate's own row
             o = BRPublishOutcomeOf(codes[i]);
             if (!o.shouldRetry) allSafe = 0;
             if (o.isTerminal) anyTerminal = 1;
         }
-        check(allSafe, "test5: every non-EINVAL code stays retryable");
+        check(allSafe, "test5: every code but EINVAL and the gate's stays retryable");
         check(!anyTerminal, "test5: no unrecognised code is ever terminal");
     }
 
@@ -103,7 +104,23 @@ int main(void)
           "test7: errno accessor reports ENOTCONN");
     check(BRPublishErrnoValue(BR_PUBLISH_ERRNO_ETIMEDOUT_IDX) == ETIMEDOUT,
           "test7: errno accessor reports ETIMEDOUT");
+    check(BRPublishErrnoValue(BR_PUBLISH_ERRNO_GATE_IDX) == BR_SEND_GATE_EPUBLISH,
+          "test7: errno accessor reports BR_SEND_GATE_EPUBLISH");
+    check(BRPublishErrnoValue(4) == 0, "test7: the index after the gate's returns 0");
     check(BRPublishErrnoValue(99) == 0, "test7: out-of-range index returns 0");
+
+    // test8 -- TX-CORE-4: the send gate's publish refusal has its own row. Nothing was sent, and it is never
+    // retried by itself: a retry once the gate opens would publish a send the user approved earlier, without the
+    // user there. Not terminal: the wallet holds nothing of it. Before TX-CORE-4 it fell to the default and read
+    // "not delivered, retry" (-DPUBLISH_OUTCOME_GATE_ROW_UNFIXED, which run.sh requires to fail here).
+    o = BRPublishOutcomeOf(BR_SEND_GATE_EPUBLISH);
+    check(o.kind == BRPublishKindGateRefused, "test8: BR_SEND_GATE_EPUBLISH is GateRefused");
+    check(o.shouldRetry == 0, "test8: a gate refusal is never retried by itself");
+    check(o.isTerminal == 0, "test8: a gate refusal is not terminal");
+    check(BRPublishOutcomeUserVisiblySent(BR_SEND_GATE_EPUBLISH) == 0, "test8: a gate refusal is never shown as sent");
+    check(BR_SEND_GATE_EPUBLISH != 0 && BR_SEND_GATE_EPUBLISH != EINVAL && BR_SEND_GATE_EPUBLISH != ENOTCONN &&
+          BR_SEND_GATE_EPUBLISH != ETIMEDOUT && BR_SEND_GATE_EPUBLISH != ECANCELED && BR_SEND_GATE_EPUBLISH != EALREADY,
+          "test8: BR_SEND_GATE_EPUBLISH is none of the other codes a publish answers");
 
     printf(g_fail ? "\n%d CHECK(S) FAILED\n" : "\nall checks passed\n", g_fail);
     return g_fail ? 1 : 0;

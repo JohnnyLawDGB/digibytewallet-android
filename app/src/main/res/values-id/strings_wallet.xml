@@ -620,6 +620,8 @@
     <string name="send_fail_address">Alamat penerima itu tidak valid. Periksa lalu coba lagi.</string>
     <string name="send_fail_amount">Masukkan jumlah lebih besar dari nol.</string>
     <string name="send_fail_unknown">Transaksi tidak dapat dikirim.</string>
+    <string name="send_fail_unsure_title">Pengiriman belum pasti</string>
+    <string name="send_fail_unsure">Pengiriman ini dihentikan, tetapi dompet tidak dapat memastikan salinan tersimpannya sudah dihapus. Pengiriman ini mungkin tetap keluar. Periksa aktivitas Anda sebelum mengirim lagi.</string>
     <string name="send_fail_try_again">Coba lagi</string>
     <string name="rf_splitting_for_assets">Menyiapkan pemindahan %1$d DigiAssets: DGB Anda dibagi agar masing-masing dapat membayar biaya transfernya sendiri. Menunggu satu konfirmasi, biasanya kurang dari satu menit.</string>
     <string name="rf_fanout_short">DigiAssets Anda tetap di dompet lama: memindahkannya memerlukan %1$s di sana untuk biaya. DGB Anda sudah dipindahkan. Untuk memindahkan aset, kirim %1$s ke dompet lama dalam satu transaksi lalu jalankan Pulihkan dana lagi.</string>
@@ -928,4 +930,9 @@
     <string name="watch_accounts_scan_again">Cari lagi</string>
     <string name="accounts_search_notice_body">Dompet sedang memeriksa blok lama di ponsel ini. Saldo Anda terisi seiring prosesnya. Anda dapat mengirim setelah selesai.</string>
     <string name="send_wait_accounts_scan">Anda belum dapat mengirim. Pencarian koin dari aplikasi dompet lain belum berjalan. Buka Pengaturan, Pemulihan, untuk menjalankannya.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Pengiriman terakhir Anda masih dikonfirmasi (%1$d dari 3). Anda dapat mengirim lagi setelah mendapat 3 konfirmasi. Biasanya sekitar satu menit, kadang beberapa menit.</string>
+    <string name="send_gate_wait_history">Dompet Anda sedang membangun ulang riwayatnya. Anda dapat mengirim setelah selesai.</string>
+    <string name="send_gate_wait_catching_up">Dompet Anda sedang menyusul jaringan. Anda dapat mengirim setelah selesai.</string>
+    <string name="send_gate_refused_open">Dompet Anda menahan pengiriman ini saat memeriksa pengiriman sebelumnya atau riwayatnya. Tidak ada yang terkirim. Anda dapat mencoba lagi sekarang.</string>
 </resources>

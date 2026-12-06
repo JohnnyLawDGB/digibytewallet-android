@@ -136,6 +136,7 @@ add_library(
         src/main/jni/bridge/jni_bridge.h
         src/main/jni/bridge/jni_wallet.c
         src/main/jni/bridge/jni_transaction.c
+        src/main/jni/bridge/jni_cancel_send.c
         src/main/jni/bridge/jni_peer.c
         src/main/jni/bridge/jni_asset.c
         src/main/jni/bridge/jni_wallet_sign.c

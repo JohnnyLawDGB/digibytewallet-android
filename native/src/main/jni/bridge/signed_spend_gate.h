@@ -33,6 +33,12 @@ static inline int signed_spend_gate(BRWallet *wallet, BRTransaction *tx, double 
     return 1;
 #else
     if (! tx || tx->inCount == 0) return 0;
+    /* TX-QUEUE G1 (PR 4): the wallet's send gate (BRSendGate.h). While the history is not complete it refuses
+     * every transaction the wallet does not hold, whatever it spends (a sweep, a recovery move); otherwise a
+     * transaction that spends a wallet coin while another send has fewer than 3 confirmations. A NULL wallet
+     * skips the wallet's checks here (the host tests of the claim alone pass NULL); the one production caller,
+     * wallet_signed_spend_gate, refuses before it gets here when no wallet is loaded (send_gate_bridge_kat). */
+    if (wallet && ! BRWalletSendGateSignerAllows(wallet, tx)) return 0;
     if (wallet && ! spend_guard_inputs_unspent(wallet, tx)) return 0;
     if (! coin_reservation_claim(tx->txHash, tx->inputs, tx->inCount, now)) return 0;
     if (wallet && ! spend_guard_inputs_unspent(wallet, tx)) {

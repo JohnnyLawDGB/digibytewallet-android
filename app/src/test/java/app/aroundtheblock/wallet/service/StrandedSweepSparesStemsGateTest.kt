@@ -28,7 +28,7 @@ class StrandedSweepSparesStemsGateTest {
             listOf("Broadcaster.isEmbargoPending(txid)"),
             asks.single().arguments,
         )
-        val publishes = sync.calls("NativeBridge.publishTransaction", body)
+        val publishes = sync.calls("SendOrder.republishStranded", body)
         assertEquals(1, publishes.size)
         assertTrue("the sweep publishes before asking", asks.single().range.first < publishes.single().range.first)
     }

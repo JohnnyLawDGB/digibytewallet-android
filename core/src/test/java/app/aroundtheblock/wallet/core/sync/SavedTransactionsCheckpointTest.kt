@@ -130,6 +130,36 @@ class SavedTransactionsCheckpointTest {
         assertEquals(3_000L, diag.getLong(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED_AT_MS, 0))
     }
 
+    @Test fun `the refusal is per network - one network's landing never ends the other's`() {
+        val diag = FakeSharedPreferences()
+        assertTrue(SavedTransactionsCheckpoint.noteWriterRefused(diag, 100_001, nowMs = 1, testnet = false))
+        SavedTransactionsCheckpoint.noteWriterAccepted(diag, testnet = true)
+        assertTrue(SavedTransactionsCheckpoint.isRefused(diag, testnet = false))
+        assertTrue(SavedTransactionsCheckpoint.noteWriterRefused(diag, 100_002, nowMs = 2, testnet = true))
+        SavedTransactionsCheckpoint.noteWriterAccepted(diag, testnet = false)
+        assertFalse(SavedTransactionsCheckpoint.isRefused(diag, testnet = false))
+        assertTrue(SavedTransactionsCheckpoint.isRefused(diag, testnet = true))
+        assertEquals("mainnet's names are the old ones", 100_001L, diag.getLong(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED_COUNT, 0))
+    }
+
+    @Test fun `an unsuffixed refusal from an earlier build counts for both networks until each lands`() {
+        val diag = FakeSharedPreferences()
+        diag.edit().putBoolean(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED, true).commit()   // network unknown
+        assertTrue(SavedTransactionsCheckpoint.isRefused(diag, testnet = false))
+        assertTrue(SavedTransactionsCheckpoint.isRefused(diag, testnet = true))
+        SavedTransactionsCheckpoint.noteWriterAccepted(diag, testnet = false)
+        assertFalse(SavedTransactionsCheckpoint.isRefused(diag, testnet = false))
+        assertTrue("testnet keeps the state it was reading", SavedTransactionsCheckpoint.isRefused(diag, testnet = true))
+        SavedTransactionsCheckpoint.noteWriterAccepted(diag, testnet = true)
+        assertFalse(SavedTransactionsCheckpoint.isRefused(diag, testnet = true))
+        // and the other order: testnet lands first, mainnet stays refused
+        val d2 = FakeSharedPreferences()
+        d2.edit().putBoolean(SavedTransactionsCheckpoint.KEY_DIAG_REFUSED, true).commit()
+        SavedTransactionsCheckpoint.noteWriterAccepted(d2, testnet = true)
+        assertTrue(SavedTransactionsCheckpoint.isRefused(d2, testnet = false))
+        assertFalse(SavedTransactionsCheckpoint.isRefused(d2, testnet = true))
+    }
+
     @Test fun `the Kotlin limit is the core's shipped limit`() {
         val header = File(repo, "native/src/main/jni/digibytewallet-core/BRSavedTransactions.h")
         assertTrue("$header not found: is the core submodule checked out?", header.isFile)

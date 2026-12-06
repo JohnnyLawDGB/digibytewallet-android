@@ -38,6 +38,17 @@ class AssetSendScreenStateTest {
         )
     }
 
+    /** PR 343 review 10 (design 5.6): a send taken back that may still go out is terminal too. A re-armed form
+     *  under "it may still go out" is how the asset is sent twice. */
+    @Test fun a_send_that_may_still_go_out_is_terminal_not_the_form() {
+        for (loaded in listOf(true, false)) {
+            assertEquals(
+                AssetSendScreenState.DONE,
+                AssetSendScreenState.of(sendSucceeded = false, assetLoaded = loaded, sendMayHaveGone = true),
+            )
+        }
+    }
+
     @Test fun a_held_asset_with_no_send_yet_shows_the_form() {
         assertEquals(
             AssetSendScreenState.FORM,

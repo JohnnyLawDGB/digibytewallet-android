@@ -620,6 +620,8 @@
     <string name="send_fail_address">Địa chỉ người nhận không hợp lệ. Hãy kiểm tra và thử lại.</string>
     <string name="send_fail_amount">Hãy nhập số tiền lớn hơn không.</string>
     <string name="send_fail_unknown">Không thể gửi giao dịch.</string>
+    <string name="send_fail_unsure_title">Chưa xác nhận lần gửi</string>
+    <string name="send_fail_unsure">Lần gửi này đã bị dừng, nhưng ví không thể xác nhận bản sao đã lưu của nó đã bị xóa. Nó vẫn có thể được gửi đi. Hãy kiểm tra hoạt động của bạn trước khi gửi lại.</string>
     <string name="send_fail_try_again">Thử lại</string>
     <string name="rf_splitting_for_assets">Đang chuẩn bị chuyển %1$d DigiAssets: chia nhỏ số DGB của bạn để mỗi tài sản tự trả phí chuyển. Chờ một xác nhận, thường dưới một phút.</string>
     <string name="rf_fanout_short">DigiAssets của bạn vẫn ở ví cũ: để chuyển chúng cần có %1$s ở đó để trả phí. DGB của bạn đã được chuyển. Để chuyển tài sản, hãy gửi %1$s vào ví cũ trong một giao dịch duy nhất rồi chạy lại Khôi phục tiền.</string>
@@ -928,4 +930,9 @@
     <string name="watch_accounts_scan_again">Tìm lại</string>
     <string name="accounts_search_notice_body">Ví đang kiểm tra các khối cũ trên điện thoại này. Số dư sẽ được cập nhật dần. Bạn có thể gửi khi việc này xong.</string>
     <string name="send_wait_accounts_scan">Bạn chưa thể gửi. Việc tìm coin từ một ứng dụng ví khác chưa chạy. Mở Cài đặt, Khôi phục để chạy.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Lần gửi trước của bạn vẫn đang được xác nhận (%1$d/3). Bạn có thể gửi lại khi có 3 xác nhận. Thường mất khoảng một phút, đôi khi vài phút.</string>
+    <string name="send_gate_wait_history">Ví của bạn đang xây dựng lại lịch sử. Bạn có thể gửi khi quá trình này hoàn tất.</string>
+    <string name="send_gate_wait_catching_up">Ví của bạn đang bắt kịp mạng lưới. Bạn có thể gửi khi quá trình này hoàn tất.</string>
+    <string name="send_gate_refused_open">Ví của bạn đã tạm giữ lần gửi này trong khi kiểm tra một lần gửi trước hoặc lịch sử của ví. Chưa có gì được gửi. Bạn có thể thử lại ngay bây giờ.</string>
 </resources>

@@ -26,7 +26,7 @@
 #               may sign through one only if that builder names a DUPLICATE_INPUT refusal before it
 #               signs. Two functions are named as exempt, each held to the reason it is:
 #               seed_sign_transaction (the wallet's signing call itself; its callers are the signers)
-#               and sendApprovedDigiDollar (it lists no input: the core builder selects them, and it
+#               and signApprovedDigiDollar (it lists no input: the core builder selects them, and it
 #               neither adds an input nor parses bytes).
 #   PLANTS      the gate is then run on copies of the bridge, each with one function added that
 #               breaks the rule in one way (in a .c file, in a header, through a core builder, by
@@ -288,7 +288,7 @@ source_gate() {
                 say "$name ($base) calls BRWalletSignTransaction itself: the wallet signs only through seed_sign_transaction"
             local sign_at callee id first_at
             IFS=$'\t' read -r first_at callee id <<<"$calls"
-            if [ "$name" = NativeBridge_sendApprovedDigiDollar ]; then
+            if [ "$name" = NativeBridge_signApprovedDigiDollar ]; then
                 # It lists no input: the transfer is the core builder's, whose selection cannot repeat a coin.
                 local build_at; build_at="$(at "$rest" 'BRWalletCreateDigiDollarTransfer(')"
                 { [ "$build_at" -gt 0 ] && [ "$build_at" -lt "$first_at" ]; } || say "$name does not sign the core builder's transfer (BRWalletCreateDigiDollarTransfer before the signature)"
@@ -356,7 +356,7 @@ REAL_FOUND="$FOUND"
 for must in NativeBridge_buildAndSignLegacySweep NativeBridge_buildAndSignForeignAssetTransfer \
             NativeBridge_buildAndSignForeignDigiDollarTransfer NativeBridge_buildAndSignAssetTransferTx \
             NativeBridge_signTransaction NativeBridge_signPreparedTransaction \
-            NativeBridge_sendApprovedDigiDollar seed_sign_transaction; do
+            NativeBridge_signApprovedDigiDollar seed_sign_transaction; do
     case " $REAL_FOUND " in *" $must "*) ;; *) echo "  gate: the gate did not find $must among the functions that reach a signing call -- blind, not clean"; gate_bad=1 ;; esac
 done
 for must in BRWalletBuildAssetTransfer BRLegacySweepBuildAndSign; do
@@ -365,7 +365,7 @@ done
 if [ "$gate_bad" -eq 0 ]; then
     echo "  gate: $(wc -w <<<"$REAL_FOUND" | tr -d ' ') functions of the bridge reach a signing call:$REAL_FOUND"
     echo "  gate: $(wc -l <"$BUILD_DIR/core_signers" | tr -d ' ') functions of the core sign what they build, and count as signing calls: $(cut -f1 "$BUILD_DIR/core_signers" | paste -sd' ')"
-    echo "  gate: each signer asks tx_inputs_distinct of the transaction it signs (itself or through dd_transfer_check) after its last input and before it signs, and refuses on the answer; seed_sign_transaction and sendApprovedDigiDollar are exempt for the reasons checked"
+    echo "  gate: each signer asks tx_inputs_distinct of the transaction it signs (itself or through dd_transfer_check) after its last input and before it signs, and refuses on the answer; seed_sign_transaction and signApprovedDigiDollar are exempt for the reasons checked"
 else
     echo "SOURCE GATE FAILED"; FAIL=1
 fi

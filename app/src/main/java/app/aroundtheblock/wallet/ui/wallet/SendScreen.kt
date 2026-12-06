@@ -913,6 +913,13 @@ private fun SendFailureScreen(
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.SIGNING -> stringResource(R.string.send_fail_signing)
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.ADDRESS -> stringResource(R.string.send_fail_address)
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.AMOUNT -> stringResource(R.string.send_fail_amount)
+        app.aroundtheblock.wallet.core.send.SendFailure.Kind.SEND_GATE -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.remember(failure) {
+                app.aroundtheblock.wallet.ui.components.sendGateRefusedMessage(context)
+            }
+        }
+        app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE -> stringResource(R.string.send_fail_unsure)
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNKNOWN -> stringResource(R.string.send_fail_unknown)
     }
 
@@ -934,7 +941,7 @@ private fun SendFailureScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = stringResource(R.string.send_fail_title),
+            text = stringResource(if (failure.nothingSent) R.string.send_fail_title else R.string.send_fail_unsure_title),
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
@@ -943,13 +950,15 @@ private fun SendFailureScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Said plainly, because the first thing anyone needs to know is that their coins did not
-        // move and are still theirs.
-        Text(
-            text = stringResource(R.string.send_fail_nothing_sent),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-        )
+        // move and are still theirs. Never for a send that may still go out (TX-QUEUE design 5.6).
+        if (failure.nothingSent) {
+            Text(
+                text = stringResource(R.string.send_fail_nothing_sent),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 

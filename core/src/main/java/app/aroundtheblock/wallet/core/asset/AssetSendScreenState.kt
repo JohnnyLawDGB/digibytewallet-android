@@ -33,16 +33,18 @@ enum class AssetSendScreenState {
     /** Holding the asset, nothing sent yet — show the editable form. */
     FORM,
 
-    /** A send completed. Show a terminal result and a way out; never the form, never a
-     *  spinner, and never an armed Send button. */
+    /** A send completed, or may still go out ([of]'s `sendMayHaveGone`). Show a terminal result and a way
+     *  out; never the form, never a spinner, and never an armed Send button. */
     DONE,
     ;
 
     companion object {
-        fun of(sendSucceeded: Boolean, assetLoaded: Boolean): AssetSendScreenState = when {
+        fun of(sendSucceeded: Boolean, assetLoaded: Boolean, sendMayHaveGone: Boolean = false): AssetSendScreenState = when {
             // Checked FIRST, deliberately: after a successful send the asset is normally
             // gone, and asking about it first is what produced the permanent spinner.
             sendSucceeded -> DONE
+            // PR 343 review 10 (design 5.6): taken back, but its saved copy may still go out. No form either.
+            sendMayHaveGone -> DONE
             assetLoaded -> FORM
             else -> LOADING
         }

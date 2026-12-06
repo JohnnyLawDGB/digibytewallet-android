@@ -75,6 +75,18 @@ class PublishOutcomeTest {
         assertFalse(o.isTerminal)
     }
 
+    /** TX-CORE-4: the send gate's publish refusal (`BR_SEND_GATE_EPUBLISH`, EPERM on Linux) has its own row.
+     *  Nothing was sent, and it is never retried by itself: a retry after the gate opens would put a send on
+     *  the network without the user there. Before TX-CORE-4 it fell to the default, "not delivered, retry". */
+    @Test fun the_send_gates_refusal_is_not_sent_and_never_retried() {
+        val o = PublishOutcome.of(PublishOutcome.EPERM)
+        assertEquals(PublishOutcome.Kind.GATE_REFUSED, o.kind)
+        assertFalse(o.shouldRetry)
+        assertFalse(o.isTerminal)
+        assertFalse(o.userVisiblySent)
+        assertEquals(PublishOutcome.Action.KEEP, o.actionFor(plainDgb = true, refusedByPeers = true))
+    }
+
     /** The user-facing distinction the old code could not make: "sent" vs "not sent". */
     @Test fun only_acceptance_may_be_described_to_the_user_as_sent() {
         assertTrue(PublishOutcome.of(0).userVisiblySent)
