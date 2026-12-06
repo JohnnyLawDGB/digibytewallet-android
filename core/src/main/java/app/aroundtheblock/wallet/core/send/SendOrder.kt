@@ -130,6 +130,25 @@ object SendOrder {
         publish: (ByteArray) -> String?,
     ): Outcome {
         val txid = runCatching { native.txidOf(signedTx) }.getOrNull() ?: return Outcome.NotSent
+        // Running from before the registration until the publisher returns (and the embargo of a stem is
+        // pending): the stranded-send sweep leaves the send to this order ([republishStranded]).
+        running.merge(txid, 1, Int::plus)
+        try {
+            return sendRunning(txid, signedTx, native, saver, marks, record, publish)
+        } finally {
+            running.compute(txid) { _, n -> if (n == null || n <= 1) null else n - 1 }
+        }
+    }
+
+    private fun sendRunning(
+        txid: String,
+        signedTx: ByteArray,
+        native: Native,
+        saver: Saver,
+        marks: RolledBackSends,
+        record: (txid: String) -> Unit,
+        publish: (ByteArray) -> String?,
+    ): Outcome {
         val stopped: Outcome? = saver.withSaveLock {
             when (runCatching { native.registerSend(signedTx) }.getOrDefault(-1)) {
                 HELD -> if (!runCatching { saver.noteIntent(txid) }.getOrDefault(false)) {
@@ -224,6 +243,60 @@ object SendOrder {
         }
         return finishTakeBack(txid, gone = false, marked = mark(txid, marks), marks, saver)
     }
+
+    /** The stranded-send sweep's answer for one send ([republishStranded]). */
+    enum class Republish {
+        /** Handed to the network from the wallet's own copy. */
+        PUBLISHED,
+        /** A send of this process is still in [send] (being saved, taken back, or not yet handed to its publisher). */
+        IN_PROGRESS,
+        /** Marked "rolled back", or the marks cannot be read. */
+        MARKED,
+        /** The wallet does not hold it (or its bytes cannot be read). */
+        NOT_HELD,
+    }
+
+    /**
+     * TX-QUEUE (design 5.6, review 4 of PR 4): the stranded-send sweep's publish of one send, the only publish
+     * outside [send]. Its read, decision and publish happen under the save lock, with the marks read inside it,
+     * so it can never interleave with an order's register, save and take-back; and a send whose order is still
+     * running in this process ([inProgress]: from before its registration until its publisher has returned) is
+     * left to that order. Without both, a sweep running during an order's save published the send its intent
+     * had just listed, and the order then took it back and told the user nothing was sent; or flooded a send the
+     * order was about to stem.
+     */
+    fun republishStranded(
+        txid: String,
+        saver: Saver,
+        marks: RolledBackSends,
+        native: Native = Native.Bridge,
+        fetch: (String) -> ByteArray? = { NativeBridge.getSerializedTransactionForHash(it) },
+        publish: (ByteArray) -> Unit = { NativeBridge.publishTransaction(it) },
+    ): Republish {
+        if (inProgress(txid)) return Republish.IN_PROGRESS
+        return saver.withSaveLock {
+            val marked = runCatching { marks.all() }.getOrNull()
+            when {
+                inProgress(txid) -> Republish.IN_PROGRESS
+                marked == null || txid in marked -> Republish.MARKED
+                !runCatching { native.holds(txid) }.getOrDefault(false) -> Republish.NOT_HELD
+                else -> {
+                    val raw = runCatching { fetch(txid) }.getOrNull()
+                    if (raw == null) Republish.NOT_HELD
+                    else {
+                        runCatching { publish(raw) }
+                        Republish.PUBLISHED
+                    }
+                }
+            }
+        }
+    }
+
+    /** The txids whose [send] is running in this process, each with how many runs hold it. */
+    private val running = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Whether a [send] of [txid] is running in this process: the stranded-send sweep leaves it to that order. */
+    fun inProgress(txid: String): Boolean = running.containsKey(txid)
 
     /** [RolledBackSends.add]'s answer: false when its commit did not land. */
     private fun mark(txid: String, marks: RolledBackSends): Boolean = runCatching { marks.add(txid) }.getOrDefault(false)

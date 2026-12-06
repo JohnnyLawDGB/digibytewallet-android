@@ -3914,22 +3914,30 @@ class SyncService : Service() {
             // A stem of this process still under its embargo is not stranded: flooding it would
             // announce it from this wallet to every peer and undo the stem.
             if (!shouldSweepRepublish(Broadcaster.isEmbargoPending(txid))) continue
+            // A send whose order is still running in this process is that order's to publish (review 4 of PR 4).
+            if (app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid)) continue
             // Counted before the fetch: a send the wallet does not hold is given up after the
             // same number of tries, instead of being looked for on every tick.
             store.noteSweepAttempt(txid, now)
-            val raw = runCatching { NativeBridge.getSerializedTransactionForHash(txid) }.getOrNull()
-            if (raw == null) {
-                android.util.Log.w("SyncService",
-                    "Dandelion recovery: ${LogTag.tx(txid)} not in wallet tx set — can't re-publish")
-                continue
-            }
             // One publish per sweep. The retry is the next sweep, and the store's attempt count
             // bounds it: a send that stays unconfirmed is published on three consecutive sweeps
             // and then once an hour, never three times fifteen seconds apart while an earlier
             // publish still awaits its verdict.
             val attempt = store.sweepAttempts(txid).count
-            runCatching { NativeBridge.publishTransaction(raw) }
-                .onFailure { android.util.Log.w("SyncService", "re-publish ${LogTag.tx(txid)} threw", it) }
+            // TX-QUEUE (review 4 of PR 4): read, decided and published under the save lock, with the marks read
+            // inside it, and never while the send's order is running: a sweep during an order's save used to publish
+            // the send the order then took back.
+            val persister = WalletTxPersister(this@SyncService, scope = walletScope)
+            val republished = runCatching {
+                app.aroundtheblock.wallet.core.send.SendOrder.republishStranded(
+                    txid, app.aroundtheblock.wallet.core.send.SendOrder.Saver.Of(persister), persister.rolledBackSends(),
+                )
+            }.getOrNull()
+            if (republished != app.aroundtheblock.wallet.core.send.SendOrder.Republish.PUBLISHED) {
+                android.util.Log.w("SyncService",
+                    "Dandelion recovery: ${LogTag.tx(txid)} not re-published ($republished)")
+                continue
+            }
             delay(15_000L)
             val relays = runCatching { NativeBridge.getRelayCount(txid) }.getOrDefault(0)
             if (relays > 0) {

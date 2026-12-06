@@ -319,7 +319,7 @@ class SendOrderTest {
     /**
      * The order is one helper and every send goes through it: no production source hands signed bytes to
      * [app.aroundtheblock.wallet.core.dandelion.Broadcaster.broadcast] except the order itself (the stranded-
-     * send sweep republishes a send the wallet already holds, through the bridge directly).
+     * send sweep republishes a send the wallet already holds through [SendOrder.republishStranded]).
      */
     @Test fun `no send path publishes around the order`() {
         val roots = listOf(File("src/main/java/app/aroundtheblock/wallet"), File("../app/src/main/java/app/aroundtheblock/wallet"))
@@ -335,9 +335,9 @@ class SendOrderTest {
         val invoked = files.filter { !it.invariantSeparatorsPath.endsWith("/wallet/core/send/SendOrder.kt") }
             .filter { f -> f.readLines().any(::invokesOrderPublish) }.map { it.name }
         assertEquals("these call SendOrder.PUBLISH themselves (design 5.6)", emptyList<String>(), invoked)
-        // The one exception: the stranded-send sweep republishes a send the wallet already holds, from the
-        // wallet's own copy (NativeBridge.getSerializedTransactionForHash), once per sweep.
-        assertEquals("these publish around the send order (design 5.6): $found", mapOf("SyncService.kt" to 1), found)
+        // The stranded-send sweep republishes a send the wallet already holds through the order's own
+        // SendOrder.republishStranded (under the save lock, review 4), so no other file publishes at all.
+        assertEquals("these publish around the send order (design 5.6): $found", emptyMap<String, Int>(), found)
     }
 
     /** Every way a Kotlin line can hand signed bytes to the network. */
@@ -383,6 +383,96 @@ class SendOrderTest {
             SendOrder.Outcome.GateRefused.asTx())
         assertEquals(app.aroundtheblock.wallet.core.TxResult.Error(app.aroundtheblock.wallet.core.SpendPreflight.NOT_SENT),
             SendOrder.Outcome.TakenBack("t", durable = false).asTx())
+    }
+
+    // ── The stranded-send sweep against the order (review 4 of PR 4) ──────────────────────────────────────
+
+    private val sweepEvents = mutableListOf<String>()
+
+    /** The sweep's publish step for [txid], as SyncService.rebroadcastStrandedSends makes it. */
+    private fun sweep(txid: String, s: SendOrder.Saver = saver) = SendOrder.republishStranded(
+        txid, s, marks, native,
+        fetch = { if (native.holds(it)) it.toByteArray() else null },
+        publish = { sweepEvents += "sweep publish ${String(it)}"; events += "sweep publish ${String(it)}" },
+    )
+
+    @Test fun `a sweep during a save that fails publishes nothing, then or after the take-back`() {
+        var during: SendOrder.Republish? = null
+        val failing = object : SendOrder.Saver by saver {
+            var saves = 0
+            override fun save(): Result {
+                saves++
+                if (saves == 1) { during = sweep("tx1", this); return Result.FAILED }
+                return Result.WRITTEN
+            }
+        }
+        val out = SendOrder.send("tx1".toByteArray(), native, failing, marks, { events += "record" }, { events += "order publish"; "x" })
+        assertTrue(out is SendOrder.Outcome.TakenBack)
+        assertEquals(SendOrder.Republish.IN_PROGRESS, during)
+        // After the take-back: marked or not held, never published.
+        assertTrue(sweep("tx1") != SendOrder.Republish.PUBLISHED)
+        assertEquals(emptyList<String>(), sweepEvents)
+    }
+
+    @Test fun `a sweep between the order's save and its publish does not flood the send first`() {
+        var during: SendOrder.Republish? = null
+        val out = SendOrder.send("tx1".toByteArray(), native, saver, marks,
+            record = { during = sweep(it) },
+            publish = { events += "order publish"; String(it) })
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), out)
+        assertEquals(SendOrder.Republish.IN_PROGRESS, during)
+        assertEquals(listOf("order publish"), events.filter { "publish" in it })
+    }
+
+    @Test fun `a sweep on another thread waits for the order's save lock, then sees the mark`() {
+        val lock = java.util.concurrent.locks.ReentrantLock()
+        val sweepStarted = java.util.concurrent.CountDownLatch(1)
+        var result: SendOrder.Republish? = null
+        var sweeper: Thread? = null
+        val locked = object : SendOrder.Saver by saver {
+            var saves = 0
+            override fun <T> withSaveLock(block: () -> T): T { lock.lock(); try { return block() } finally { lock.unlock() } }
+            override fun save(): Result {
+                saves++
+                if (saves == 1) {
+                    val me = this
+                    sweeper = Thread { sweepStarted.countDown(); result = sweep("tx1", me) }.also { it.start() }
+                    sweepStarted.await()
+                    Thread.sleep(200)
+                    // The sweep cannot have published while this save holds the lock.
+                    assertEquals(emptyList<String>(), sweepEvents)
+                    return Result.FAILED
+                }
+                return Result.WRITTEN
+            }
+        }
+        val out = SendOrder.send("tx1".toByteArray(), native, locked, marks, { }, { events += "order publish"; "x" })
+        sweeper!!.join(5_000)
+        assertTrue(out is SendOrder.Outcome.TakenBack)
+        assertTrue("$result", result != SendOrder.Republish.PUBLISHED)
+        assertEquals(emptyList<String>(), sweepEvents)
+    }
+
+    @Test fun `a sweep does not publish a marked send, nor any while the marks cannot be read`() {
+        native.held += "tx7"
+        marks.add("tx7")
+        assertEquals(SendOrder.Republish.MARKED, sweep("tx7"))
+        val unreadable = RolledBackSends(object : android.content.SharedPreferences by FakeSharedPreferences() {
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String> = error("unreadable")
+        })
+        native.held += "tx8"
+        assertEquals(SendOrder.Republish.MARKED, SendOrder.republishStranded("tx8", saver, unreadable, native,
+            fetch = { it.toByteArray() }, publish = { sweepEvents += "sweep publish" }))
+        assertEquals(emptyList<String>(), sweepEvents)
+    }
+
+    @Test fun `a held, unmarked send no order is working on is republished under the save lock`() {
+        native.held += "tx5"
+        var depth = -1
+        assertEquals(SendOrder.Republish.PUBLISHED, SendOrder.republishStranded("tx5", saver, marks, native,
+            fetch = { it.toByteArray() }, publish = { depth = saver.depth; sweepEvents += "sweep publish" }))
+        assertEquals(1, depth)
+        assertEquals(SendOrder.Republish.NOT_HELD, sweep("tx6"))
     }
 
     private fun SendOrder.Outcome.asTx() = asTxResult()
