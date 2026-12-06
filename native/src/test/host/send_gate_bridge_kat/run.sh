@@ -11,7 +11,8 @@
 #       refusal block records the refusal for Kotlin (EPERM), frees the transaction and returns. There are
 #       exactly two such functions (publishTransaction, publishTransactionStem); a third must be added here.
 #       registerSend (the send order's register step) asks the same verdict after the same registration, and
-#       publishes nothing.
+#       publishes nothing; a send of the wallet's coin that the wallet did not take is refused there (-1,
+#       wallet_spend_not_taken), never answered 2 ("not own: publish") -- PR 343 final review.
 #   5.6 the DigiDollar signer (signApprovedDigiDollar) signs and nothing else: it neither registers nor
 #       publishes, so its bytes take the send order like every other send (saved before they are published).
 #       It signs through seed_sign_transaction (G1, seed_snapshot) and reads the seed no other way. Until
@@ -158,6 +159,20 @@ check_sources() {
             fail register-send "registerSend reads \"held\" from BRWalletTransactionForHash (a kept non-wallet record would answer HELD)"
         grep -Eq "wallet_holds_own$SP\($SP""g_wallet$SP,$SP""tx$SP\)" <<<"$F" ||
             fail register-send "registerSend does not answer \"held\" from wallet_holds_own"
+        # PR 343 final review: a send of the wallet's coin the wallet did not take is refused (-1), never answer 2
+        # (published with nothing of it saved). Asked after "held?", before the answer 2.
+        at="$(first "else${SP}if$SP\\($SP""wallet_spend_not_taken$SP\\($SP""g_wallet$SP,$SP""tx$SP\\)$SP\\)$SP\\{" "$F")"
+        n="$(first "wallet_holds_own$SP\\(" "$F")"
+        gate="$(first "answer$SP=${SP}2$SP;" "$F")"
+        if [ -z "$at" ]; then fail register-send "registerSend does not refuse a send of the wallet's coin it did not take (wallet_spend_not_taken): it would answer 2, publish unsaved"
+        elif [ -z "$n" ] || [ -z "$gate" ] || [ "$n" -gt "$at" ] || [ "$at" -gt "$gate" ]; then
+            fail register-send "registerSend must ask wallet_spend_not_taken after wallet_holds_own and before answering 2"
+        else
+            blk="$(block_at "$F" "$at")"
+            grep -Eq -- "answer$SP=$SP-${SP}1$SP;" <<<"$blk" ||
+                fail register-send "registerSend's not-taken branch does not answer -1 (refused, nothing published)"
+            [ "$(count "answer$SP=" "$blk")" = 1 ] || fail register-send "registerSend's not-taken branch must set one answer"
+        fi
     fi
 
     # [dd-sign-only] the DigiDollar signer signs and returns the bytes: no registration, no publish.
@@ -269,6 +284,8 @@ mutate place-own-send   place         jni_transaction.c 's/BRWalletRegisterTrans
 mutate place-publishes  place         jni_transaction.c 's/(NativeBridge_placeInFlightSend\(JNIEnv[^\0]*?)(    jint answer = )/$1    BRPeerManagerPublishTx(g_peerManager, BRTransactionCopy(tx), NULL, NULL);\n$2/'
 mutate place-for-hash   place         jni_transaction.c 's/jint answer = wallet_holds_own\(g_wallet, probe\) \? 0 : 1;/jint answer = BRWalletTransactionForHash(g_wallet, probe->txHash) ? 0 : 1;/'
 mutate place-early-hash place         jni_transaction.c 's/if \(wallet_holds_own\(g_wallet, tx\)\) \{ BRTransactionFree\(tx\); return 0; \}/if (BRWalletTransactionForHash(g_wallet, tx->txHash)) { BRTransactionFree(tx); return 0; }/'
+mutate not-taken-publish register-send jni_transaction.c 's/\} else if \(wallet_spend_not_taken\(g_wallet, tx\)\) \{/} else if (0) {/'
+mutate not-taken-answer2  register-send jni_transaction.c 's/(the wallet did not take it; refused, not published",\n[^\n]*\n\s*)answer = -1;/$1answer = 2;/'
 mutate register-for-hash register-send jni_transaction.c 's/\} else if \(wallet_holds_own\(g_wallet, tx\)\) \{/} else if (BRWalletTransactionForHash(g_wallet, tx->txHash)) {/'
 mutate signer-no-g1     signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (0)/'
 mutate signer-fail-open signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (wallet \&\& !BRWalletSendGateSignerAllows(wallet, tx))/'

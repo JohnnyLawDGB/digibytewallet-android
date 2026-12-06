@@ -187,7 +187,9 @@ class InFlightSendTest {
 
     // ── while the wallet runs ──
 
-    private class FakeNative(var held: Long = -1L, var tip: Long = 1_000L, var placeAnswer: Int = 1) : InFlightSend.Native {
+    /** [tip] the header tip, which nothing may count from; [mark] the send gate's verified mark (the same unless a test sets them apart). */
+    private class FakeNative(var held: Long = -1L, var tip: Long = 1_000L, var placeAnswer: Int = 1, var mark: Long = tip) : InFlightSend.Native {
+        override fun verifiedMark(): Long = mark
         val calls = mutableListOf<String>()
         override fun heldHeight(txid: String): Long = held
         override fun place(signedTx: ByteArray, timestampSec: Long): Int {
@@ -195,7 +197,6 @@ class InFlightSendTest {
             if (placeAnswer == 0) held = 0L
             return placeAnswer
         }
-        override fun tipHeight(): Long = tip
     }
 
     @Test fun `at a start a record the wallet holds is placed, one it does not is pending`() {
@@ -242,6 +243,33 @@ class InFlightSendTest {
         assertEquals(InFlightSend.Tended.DELETED_CONFIRMED, tend(held = 998L, tip = 1_000L).second)   // 3
         assertEquals(InFlightSend.Tended.DELETED_GONE, tend(held = -1L, tip = 1_000L).second)        // removed or beaten
         assertEquals(2, deletes)
+    }
+
+    /**
+     * PR 343 final review (D7): confirmations are counted from the send gate's verified mark, the height the gate
+     * counts its 3 against, never from the header tip. Headers past the mark are not verified; a record deleted
+     * on them leaves a send the gate still waits on with no saved copy.
+     */
+    @Test fun `confirmations are counted from the gate's verified mark, not the header tip`() {
+        var deletes = 0
+        // held at 998: 3 confirmations by the header tip (1000), 2 by the verified mark (999).
+        val n = FakeNative(held = 998L, tip = 1_000L, mark = 999L)
+        assertEquals(InFlightSend.Placement.PLACED to InFlightSend.Tended.NOTHING,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = false, native = n) { deletes++; true })
+        assertEquals("not deleted on header-only confirmations", 0, deletes)
+        assertFalse("not replaced on header-only confirmations",
+            InFlightSend.mayReplace(record, "cd".repeat(32), InFlightSend.Placement.PLACED, n))
+        // No verified mark yet: nothing is counted, whatever the headers say.
+        n.mark = 0L
+        assertEquals(InFlightSend.Tended.NOTHING,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = false, native = n) { deletes++; true }.second)
+        assertFalse(InFlightSend.mayReplace(record, "cd".repeat(32), InFlightSend.Placement.PLACED, n))
+        // The mark reaches 1000: the third confirmation is verified, and the record goes.
+        n.mark = 1_000L
+        assertTrue(InFlightSend.mayReplace(record, "cd".repeat(32), InFlightSend.Placement.PLACED, n))
+        assertEquals(InFlightSend.Tended.DELETED_CONFIRMED,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = false, native = n) { deletes++; true }.second)
+        assertEquals(1, deletes)
     }
 
     // ── review 2 of PR 4 ──────────────────────────────────────────────
@@ -319,7 +347,7 @@ class InFlightSendTest {
                 return 100L
             }
             override fun place(signedTx: ByteArray, timestampSec: Long) = -1
-            override fun tipHeight() = 102L
+            override fun verifiedMark() = 102L
         }
         try {
             InFlightSend.tend(c, atTip = false, scope = scope, native = native)

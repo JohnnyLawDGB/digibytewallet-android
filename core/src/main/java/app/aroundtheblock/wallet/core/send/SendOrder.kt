@@ -56,6 +56,10 @@ object SendOrder {
     const val GATE_REFUSED = 1
     const val NOT_OWN = 2
 
+    /** -1 is "nothing was done", and also (PR 343 final review) a send of the wallet's coin that the wallet did
+     *  not take: never published unsaved. Read as [Outcome.NotSent], like every answer not named above. */
+    const val NOT_DONE = -1
+
     /** The native calls the order makes; a JVM test substitutes a fake. */
     interface Native {
         fun txidOf(signedTx: ByteArray): String?
@@ -110,7 +114,8 @@ object SendOrder {
         /** The send gate refused it: another send has fewer than 3 confirmations, or the history is not complete. */
         data object GateRefused : Outcome
 
-        /** Nothing was done: no wallet or peer manager, or bytes that are not one signed transaction. */
+        /** Nothing was done: no wallet or peer manager, bytes that are not one signed transaction, or a send of
+         *  the wallet's coin that the wallet did not take ([NOT_DONE]). Nothing was published. */
         data object NotSent : Outcome
 
         /** Its save did not land, so it was taken back: nothing was published. [durable]: a later save landed

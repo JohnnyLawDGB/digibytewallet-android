@@ -212,15 +212,17 @@ object InFlightSend {
         fun heldHeight(txid: String): Long
         /** [app.aroundtheblock.wallet.core.bridge.NativeBridge.placeInFlightSend]: 0 placed, 1 not yet, -1 nothing done. */
         fun place(signedTx: ByteArray, timestampSec: Long): Int
-        fun tipHeight(): Long
+        /** The send gate's verified mark ([app.aroundtheblock.wallet.core.bridge.NativeBridge.getSendGateVerifiedMark]):
+         *  the height the gate counts its [CONFIRMATIONS] against. 0: none. */
+        fun verifiedMark(): Long
 
         object Bridge : Native {
+            override fun verifiedMark(): Long =
+                app.aroundtheblock.wallet.core.bridge.NativeBridge.getSendGateVerifiedMark()
             override fun heldHeight(txid: String): Long =
                 app.aroundtheblock.wallet.core.bridge.NativeBridge.heldTransactionHeight(txid)
             override fun place(signedTx: ByteArray, timestampSec: Long): Int =
                 app.aroundtheblock.wallet.core.bridge.NativeBridge.placeInFlightSend(signedTx, timestampSec)
-            override fun tipHeight(): Long =
-                app.aroundtheblock.wallet.core.bridge.NativeBridge.getLastBlockHeight().toLong()
         }
     }
 
@@ -241,8 +243,8 @@ object InFlightSend {
      * Each poll of the sync loop (and once more at the tip, [atTip] true):
      *  - a record not placed is offered again; at the tip, one the wallet still does not take as its own is
      *    deleted (design 5.6 rule 4: it cannot be a send of this wallet's known coins);
-     *  - a placed record is deleted once its send has [CONFIRMATIONS], or once the wallet no longer holds it
-     *    (removed, or beaten in a block).
+     *  - a placed record is deleted once its send has [CONFIRMATIONS] by the gate's verified mark (not the
+     *    header tip), or once the wallet no longer holds it (removed, or beaten in a block).
      *  - a record whose send was taken back ([rolledBack], design 5.6: the user was told nothing was sent) is
      *    never placed: it is deleted, as [loadWith] does at a start.
      * [delete] is the file's deletion; it answers whether the file is gone. A record whose deletion did not land
@@ -270,9 +272,9 @@ object InFlightSend {
             }
             Placement.PLACED -> {
                 val h = runCatching { native.heldHeight(record.txid) }.getOrDefault(0L)
-                val tip = runCatching { native.tipHeight() }.getOrDefault(0L)
+                val mark = runCatching { native.verifiedMark() }.getOrDefault(0L)
                 val gone = h < 0L
-                val confirmed = h > 0L && tip > 0L && tip - h + 1L >= CONFIRMATIONS
+                val confirmed = confirmedAtMark(h, mark)
                 if (!gone && !confirmed) return Placement.PLACED to Tended.NOTHING
                 if (!runCatching(delete).getOrDefault(false)) return Placement.PLACED to Tended.NOTHING
                 return Placement.NONE to (if (gone) Tended.DELETED_GONE else Tended.DELETED_CONFIRMED)
@@ -290,9 +292,15 @@ object InFlightSend {
         if (current != Placement.PLACED) return false
         val h = runCatching { native.heldHeight(stored.txid) }.getOrNull() ?: return false
         if (h < 0L) return true
-        val tip = runCatching { native.tipHeight() }.getOrDefault(0L)
-        return h > 0L && tip > 0L && tip - h + 1L >= CONFIRMATIONS
+        return confirmedAtMark(h, runCatching { native.verifiedMark() }.getOrDefault(0L))
     }
+
+    /**
+     * Whether a send at height [h] has [CONFIRMATIONS] by the send gate's verified [mark] (PR 343 final review):
+     * the height the gate counts against, not the header tip. Headers past the mark are not verified, so a record
+     * deleted on them would leave a send the gate still waits on with no saved copy. No mark (0): not confirmed.
+     */
+    private fun confirmedAtMark(h: Long, mark: Long): Boolean = h > 0L && mark > 0L && mark - h + 1L >= CONFIRMATIONS
 
     /** "History complete" may go on for a wallet above the limit only when no record is waiting to be placed. */
     fun mayArmOverLimit(current: Placement): Boolean = current != Placement.PENDING

@@ -134,6 +134,14 @@ class SendOrderTest {
         assertTrue(events.isEmpty())
     }
 
+    /** PR 343 final review: a send of the wallet's coin the wallet did not take is refused (-1), never NOT_OWN. */
+    @Test fun `a send of the wallet's coin the wallet did not take is not sent, saved, recorded or published`() {
+        native.register = SendOrder.NOT_DONE
+        assertEquals(SendOrder.Outcome.NotSent, send())
+        assertEquals(listOf("register lock=1"), events)
+        assertEquals("the user is told", "failed", SendOrder.recoveryFailure(send(), "failed"))
+    }
+
     @Test fun `a save that does not land takes the send back, marked first, and publishes nothing`() {
         saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
         assertEquals(SendOrder.Outcome.TakenBack("tx1", durable = true), send())

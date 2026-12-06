@@ -18,6 +18,16 @@
  *                      InFlightSend offers it again); offered again once the coin is known, it is taken in as the
  *                      wallet's own and the answer is 0; at the tip the gate then waits on it (review 9).
  *
+ *   register_not_taken NativeBridge_registerSend's answer past the registration, through the bridge's own tests (the
+ *                      gate's refusal, wallet_holds_own, wallet_spend_not_taken) in the bridge's order. The gate is
+ *                      open. A send of the wallet's coin that the wallet did NOT take (the own-send copy's allocation
+ *                      failed) must answer -1 (refused, nothing published), never 2 ("not own": published with nothing
+ *                      of it saved); a send of a coin the wallet does not know answers 2; the same send once taken
+ *                      answers 0 (PR 343 final review).
+ *
+ * Comparison arm -DWALLET_SPEND_NOT_TAKEN_UNFIXED=1 (the bridge before that review: no not-taken test): it MUST fail
+ * register_not_taken (the not-taken send answers 2) and pass the other three.
+ *
  * Comparison arm -DWALLET_HOLDS_OWN_UNFIXED=1 (the bridge's test before review 9, "any record of the hash"): it MUST
  * fail placed_answer -- the first offer answers "placed", the second returns early without registering, the send is
  * never the wallet's own and the gate opens while it is unconfirmed -- and pass the other two.
@@ -279,6 +289,65 @@ static void scenario_placed_answer(void)
     BRTransactionFree(send);
 }
 
+/* NativeBridge_registerSend's answer past the parse, the registration and the release of the reservation
+ * (jni_transaction.c): 1 refused by the gate, 0 held, -1 a send of the wallet's coin not taken, 2 not own. */
+static int bridgeRegisterAnswer(BRWallet *w, const BRTransaction *tx)
+{
+    BRSendGateTxAnswer a = BRWalletSendGateForTx(w, tx);   /* _ownSendGateRefused */
+
+    if (! a.held && a.verdict != BR_SEND_GATE_TX_MAY_START) return 1;
+    if (wallet_holds_own(w, tx)) return 0;
+    if (wallet_spend_not_taken(w, tx)) return -1;
+    return 2;
+}
+
+static void scenario_register_not_taken(void)
+{
+    BRTransaction *ckpt, *farCoin, *send, *unknownCoin, *foreign, *copy;
+    char change[75];
+    BRAddress far[400];
+    uint8_t spk[64];
+    size_t len;
+    BRWallet *w = BRWalletOpenWithKeys(NULL, 0, g_keys);
+    BRWalletRegisterOutcome held;
+
+    fixture(&ckpt, &farCoin, &send, change);
+    BRTransactionFree(ckpt);
+    BRWalletUnusedAddrs(g_signer, far, 400, 0, 1);
+    unknownCoin = mkPay(far[390].s, 0x22, H0 + 2);   /* the signer's key, never registered: the wallet does not know it */
+    len = BRAddressScriptPubKey(spk, sizeof(spk), far[0].s);
+    foreign = mkSpend(unknownCoin, spk, len);
+
+    BRWalletUnusedAddrs(w, NULL, 400, 0, 1);
+    held = BR_WALLET_REGISTER_REFUSED;
+    BRWalletRegisterTransactionOutcome(w, farCoin, BR_WALLET_REGISTER_CHECKED, &held);
+    check(held == BR_WALLET_REGISTER_KEPT, "setup: the scan registers the coin");
+    if (! BRWalletRegisterOutcomeHeld(held)) BRTransactionFree(farCoin);
+    BRWalletSetHistoryComplete(w);
+    check(BRWalletSendGate(w).state == BR_SEND_GATE_OPEN, "setup: the gate is open");
+
+    /* the own-send registration did not take the copy (its allocation failed): nothing registered */
+    { BRSendGateTxAnswer a = BRWalletSendGateForTx(w, send);
+      check(a.spendsWalletCoin && ! a.held && a.verdict == BR_SEND_GATE_TX_MAY_START,
+            "setup: the send spends the wallet's coin, is not held, and the gate lets it pass (the reachable state)"); }
+    check(bridgeRegisterAnswer(w, send) == -1,
+          "a send of the wallet's coin the wallet did not take: -1 (refused, nothing published), not 2 (published unsaved)");
+
+    check(! BRWalletSendGateForTx(w, foreign).spendsWalletCoin, "setup: the foreign send spends no coin of the wallet");
+    check(bridgeRegisterAnswer(w, foreign) == 2, "a send of a coin the wallet does not know: 2 (not own, published as before)");
+
+    copy = BRTransactionCopy(send);
+    held = BR_WALLET_REGISTER_REFUSED;
+    BRWalletRegisterTransactionOutcome(w, copy, BR_WALLET_REGISTER_OWN_SEND, &held);
+    if (! BRWalletRegisterOutcomeHeld(held)) BRTransactionFree(copy);
+    check(bridgeRegisterAnswer(w, send) == 0, "the same send once the wallet took it: 0 (held)");
+
+    BRWalletFree(w);
+    BRTransactionFree(send);
+    BRTransactionFree(unknownCoin);
+    BRTransactionFree(foreign);
+}
+
 int main(int argc, char *argv[])
 {
     const char *which = argc > 1 ? argv[1] : "";
@@ -289,6 +358,7 @@ int main(int argc, char *argv[])
     if (strcmp(which, "appended_held") == 0) { printf("== appended_held\n"); scenario_appended_held(); }
     else if (strcmp(which, "placed_later") == 0) { printf("== placed_later\n"); scenario_placed_later(); }
     else if (strcmp(which, "placed_answer") == 0) { printf("== placed_answer\n"); scenario_placed_answer(); }
+    else if (strcmp(which, "register_not_taken") == 0) { printf("== register_not_taken\n"); scenario_register_not_taken(); }
     else { printf("unknown scenario '%s'\n", which); return 2; }
     BRWalletFree(g_signer);
     printf("RESULT %s %s\n", which, g_fail ? "fail" : "pass");

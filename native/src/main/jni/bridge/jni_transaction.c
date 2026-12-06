@@ -204,13 +204,15 @@ static int _ownSendGateRefused(const BRTransaction *tx)
  *    0  the wallet holds the send (taken now, or held already);
  *    1  the send gate refused it: the wallet does not hold it, nothing is published, and the refusal is
  *       recorded for its txid (EPERM, getPublishResult);
- *    2  the gate let it pass and the wallet does not hold it as one of its own transactions (a sweep to an
- *       address of another wallet, kept as a non-wallet transaction or not kept): there is nothing of it for
- *       the wallet's saved set, and the caller publishes it as before;
+ *    2  the gate let it pass, the wallet does not hold it as one of its own transactions, and it spends no
+ *       coin of this wallet (a sweep of a foreign key, kept as a non-wallet transaction or not kept): there is
+ *       nothing of it for the wallet's saved set, and the caller publishes it as before;
  *   -1  nothing was done: no wallet or no peer manager (nothing would publish it), or bytes that are not one
- *       signed transaction.
- * The coin reservation ends here on every answer but -1: a held send's coins are spent in the wallet; a
- * refused one leaves nothing signed and unregistered on them. Caller: SendOrder (Kotlin) only. */
+ *       signed transaction; or (PR 343 final review) the gate let it pass, it spends a coin of this wallet, and
+ *       the wallet did not take it (wallet_spend_not_taken, wallet_holds_own.h): published, it would spend the
+ *       wallet's coin with nothing of it in the saved set, so it is refused and nothing is published.
+ * The coin reservation ends here on every answer but the first kind of -1: a held send's coins are spent in the
+ * wallet; a refused one leaves nothing signed and unregistered on them. Caller: SendOrder (Kotlin) only. */
 jint JNICALL
 NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
 {
@@ -238,6 +240,10 @@ NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
         answer = 1;
     } else if (wallet_holds_own(g_wallet, tx)) {   /* a kept non-wallet record is not held: answer 2 (review 9) */
         answer = 0;
+    } else if (wallet_spend_not_taken(g_wallet, tx)) {   /* never "publish without saving" for the wallet's coin */
+        LOGW("registerSend: tx %s spends a coin of this wallet and the wallet did not take it; refused, not published",
+             BRLogTxTagHex(txidHex, (char[9]){0}));
+        answer = -1;
     } else {
         LOGI("registerSend: tx %s is not one of the wallet's own transactions", BRLogTxTagHex(txidHex, (char[9]){0}));
         answer = 2;

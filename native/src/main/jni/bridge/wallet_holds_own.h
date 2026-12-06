@@ -17,6 +17,15 @@
  *
  * MACRO CONVENTION: WALLET_HOLDS_OWN_UNFIXED is tested by VALUE (#if); =1 is in_flight_record_kat's comparison arm
  * (the answer review 9 found: any record of the hash).
+ *
+ * wallet_spend_not_taken (PR 343 final review): 1 when tx spends a coin of this wallet (an output of a transaction the
+ * wallet holds, to its address) and the wallet does NOT hold tx as one of its own. registerSend asks it once the gate
+ * has let tx pass and wallet_holds_own said no: such a send is one the wallet should have taken (the own-send
+ * registration takes every send of its coins the gate lets pass) and did not -- the copy's allocation failed, or a
+ * kept non-wallet record of the hash made the registration a no-op. Published, it would spend the wallet's coin with
+ * nothing of it in the saved set, so registerSend refuses it (-1) instead of answering "not own, publish" (2).
+ * WALLET_SPEND_NOT_TAKEN_UNFIXED=1 (by VALUE) is in_flight_record_kat's comparison arm: the answer before that review
+ * (never "not taken", so any such send answered 2).
  */
 
 #include <stddef.h>
@@ -34,6 +43,21 @@ static inline int wallet_holds_own(BRWallet *wallet, const BRTransaction *tx)
     return BRWalletTransactionForHash(wallet, tx->txHash) != NULL;
 #else
     return BRWalletSendGateForTx(wallet, tx).held != 0;
+#endif
+}
+
+#ifndef WALLET_SPEND_NOT_TAKEN_UNFIXED
+#define WALLET_SPEND_NOT_TAKEN_UNFIXED 0
+#endif
+
+static inline int wallet_spend_not_taken(BRWallet *wallet, const BRTransaction *tx)
+{
+#if WALLET_SPEND_NOT_TAKEN_UNFIXED
+    (void)wallet; (void)tx;
+    return 0;
+#else
+    BRSendGateTxAnswer a = BRWalletSendGateForTx(wallet, tx);   /* one hold of the wallet lock */
+    return a.spendsWalletCoin && ! a.held;
 #endif
 }
 
