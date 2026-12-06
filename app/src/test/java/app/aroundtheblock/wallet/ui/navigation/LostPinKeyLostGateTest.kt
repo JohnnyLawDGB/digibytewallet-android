@@ -12,7 +12,7 @@ import java.io.File
  */
 class LostPinKeyLostGateTest {
     private val src = File("src/main/java/app/aroundtheblock/wallet/ui/navigation/AppNavigation.kt").readText()
-    private val pinSetup = src.substringAfter("composable(\"pin_setup\")").substringBefore("composable(PIN_STORE_UNAVAILABLE_ROUTE)")
+    private val pinSetup = src.substringAfter("navArgument(PIN_ONLY_ARG)").substringBefore("composable(PIN_STORE_UNAVAILABLE_ROUTE)")
 
     @Test fun `an invalidated key on the lost-PIN path sets the key-lost state`() {
         val catchBlock = pinSetup.substringAfter("catch (e: app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException)")
@@ -27,5 +27,14 @@ class LostPinKeyLostGateTest {
         assertTrue("the key-lost branch must show unlock_device_lock_removed", branch.contains("R.string.unlock_device_lock_removed"))
         assertTrue("the key-lost branch must not show PinSetupScreen", !branch.contains("PinSetupScreen("))
         assertTrue("PinSetupScreen comes after the key-lost branch", pinSetup.indexOf("PinSetupScreen(") > keyLost)
+    }
+
+    /** LOST-PIN-PHRASE-FIRST: after a phrase matched, a key gone with the device lock still shows the restore message. */
+    @Test fun `the phrase screen shows the key-lost message, and no PIN setup, when the key is gone`() {
+        val screen = File("src/main/java/app/aroundtheblock/wallet/ui/onboarding/LostPinPhraseScreen.kt").readText()
+        assertTrue("KeyLost does not set the key-lost state", Regex("""LostPinOutcome\.KeyLost\s*->\s*keyLost = true""").containsMatchIn(screen))
+        val branch = screen.substringAfter("if (keyLost) {").substringBefore("return@Box")
+        assertTrue("the key-lost branch must show unlock_device_lock_removed", branch.contains("R.string.unlock_device_lock_removed"))
+        assertTrue("the key-lost branch must not navigate", !branch.contains("navigate("))
     }
 }

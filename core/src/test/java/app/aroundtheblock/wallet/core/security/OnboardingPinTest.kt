@@ -5,6 +5,7 @@ import app.aroundtheblock.wallet.core.RecordingPinStore
 import app.aroundtheblock.wallet.core.wallets.WalletIds
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
+import app.aroundtheblock.wallet.core.wallets.WalletManagerFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,7 +44,17 @@ class OnboardingPinTest {
         recordExists = { scope -> if (scope.isLegacy) legacyRecord else scope.walletId in records },
         recordsOnDisk = { records.map { it to null } },
     )
-    private val onboardingPin = OnboardingPin(pinManager, registry)
+    /** Each record's identity, as its seed record holds it (scope id -> v2); none = no sealed seed. */
+    private val identities = mutableMapOf<String, String>()
+    private val factory = WalletManagerFactory { scope ->
+        io.mockk.mockk<app.aroundtheblock.wallet.core.WalletManager>().also { wm ->
+            io.mockk.every { wm.hasSavedWallet() } answers { scope.walletId in identities }
+            io.mockk.every { wm.recordIdentity() } answers { identities[scope.walletId] }
+        }
+    }
+    private val onboardingPin = OnboardingPin(pinManager, registry, factory)
+
+    @org.junit.After fun forgetMark() = LostPinMark.clear()
 
     /** A READY wallet on mainnet, with its record. */
     private fun mainnetWallet(): String {
@@ -134,7 +145,7 @@ class OnboardingPinTest {
 
     @Test fun `a PIN store that cannot be read beside a wallet is never no PIN`() {
         mainnetWallet()
-        val unreadable = OnboardingPin(PinManager(UnavailablePinStore), registry)
+        val unreadable = OnboardingPin(PinManager(UnavailablePinStore), registry, factory)
         assertTrue("an unreadable store read as no PIN", runCatching { unreadable.mustKeepPin() }.isFailure)
         assertTrue("a PIN was offered to an unreadable store", runCatching { unreadable.setFirstPin(chosen) }.isFailure)
     }
@@ -157,13 +168,70 @@ class OnboardingPinTest {
         assertFalse(pinManager.hasPin())
     }
 
-    /** A restore writes its record before PIN setup; with no PIN stored that setup still sets one. */
+    /**
+     * A restore writes its record before PIN setup; with no PIN stored that setup still sets one,
+     * because the restore marked its record in this process (LostPinMark, set by recoverWallet).
+     */
     @Test fun `a restore's own record does not stop its first PIN`() {
         legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-legacy"
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false), "id-legacy")
         assertFalse(pinManager.hasPin())
         assertFalse(onboardingPin.mustKeepPin())
         onboardingPin.setFirstPin(chosen)
         assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
+        assertEquals("the mark outlived the PIN it allowed", null, LostPinMark.current())
+    }
+
+    // LOST-PIN-PHRASE-FIRST: with a record and no PIN, no PIN without a wallet's phrase.
+
+    @Test fun `a record with no PIN and no phrase proved sets no PIN`() {
+        legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-legacy"
+        val refused = runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull()
+        assertTrue("a PIN was set over a stored wallet without its phrase: $refused", refused is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    @Test fun `another network's record with no PIN sets no PIN either`() {
+        val id = mainnetWallet()
+        identities[id] = "id-main"
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    @Test fun `a mark for a record whose identity changed is not honoured`() {
+        legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-other"
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false), "id-legacy")
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    @Test fun `a mark for a record that is gone is not honoured`() {
+        val id = mainnetWallet()
+        identities[id] = "id-main"
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope("0123456789abcdef", false), "id-main")
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    /** The mark is no way past a PIN that is set: it never replaces one (no "Forgot PIN?", Q4). */
+    @Test fun `a mark never replaces a stored PIN or its cooldown`() {
+        val id = mainnetWallet()
+        identities[id] = "id-main"
+        pinManager.setPin(current)
+        repeat(PinManager.FREE_ATTEMPTS + 1) { pinManager.verifyPin("000000") }
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope(id, false), "id-main")
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PinKeptException)
+        assertTrue("the cooldown does not hold", pinManager.verifyPin(current) is PinVerifyResult.LockedOut)
+    }
+
+    /** Settings' change replaces a PIN; with none stored it is no way around the phrase. */
+    @Test fun `changePin sets no first PIN`() {
+        assertFalse(pinManager.hasPin())
+        assertTrue(runCatching { pinManager.changePin(chosen) }.isFailure)
+        assertFalse(pinManager.hasPin())
     }
 
     /**
@@ -174,7 +242,7 @@ class OnboardingPinTest {
         val constructors = OnboardingPin::class.java.declaredConstructors.map { it.parameterTypes.toList() }
         assertEquals(
             "OnboardingPin can be built over something other than the PIN manager and the wallet registry",
-            listOf(listOf<Class<*>>(PinManager::class.java, WalletRegistry::class.java)),
+            listOf(listOf<Class<*>>(PinManager::class.java, WalletRegistry::class.java, WalletManagerFactory::class.java)),
             constructors,
         )
     }

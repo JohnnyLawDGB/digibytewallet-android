@@ -930,4 +930,13 @@
     <string name="watch_accounts_scan_again">Chercher à nouveau</string>
     <string name="accounts_search_notice_body">Le portefeuille vérifie d’anciens blocs sur ce téléphone. Votre solde se complète au fur et à mesure. Vous pourrez envoyer quand ce sera terminé.</string>
     <string name="send_wait_accounts_scan">Vous ne pouvez pas encore envoyer. La recherche de pièces d’une autre application de portefeuille n’a pas eu lieu. Ouvrez Paramètres, Récupération, pour la lancer.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Saisissez votre phrase de récupération</string>
+    <string name="lost_pin_body">Cette appli n\'a pas de code PIN, mais un portefeuille est enregistré sur ce téléphone. Pour définir un nouveau code PIN, saisissez la phrase de récupération d\'un portefeuille de ce téléphone. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi.</string>
+    <string name="lost_pin_mismatch">Ces mots ne sont la phrase de récupération d\'aucun portefeuille de ce téléphone. Si le portefeuille a une passphrase, vérifiez-la aussi. Rien n\'a été modifié.</string>
+    <string name="lost_pin_unchecked">La phrase n\'a pas pu être vérifiée. Rien n\'a été modifié. Réessayez.</string>
+    <string name="lost_pin_unreadable">Le portefeuille de ce téléphone n\'a pas pu être lu. Vos fonds sont en sécurité avec votre phrase de récupération : effacez le stockage de cette appli dans les paramètres du téléphone, puis restaurez le portefeuille avec la phrase.</string>
+    <string name="lost_pin_active_unreadable">Ces mots sont corrects, mais le portefeuille que cette appli ouvre sur ce réseau n\'a pas pu être lu. Rien n\'a été modifié.</string>
+    <string name="lost_pin_no_phrase">Sans phrase de récupération, ce portefeuille ne peut pas être ouvert dans cette appli. Effacer le stockage de l\'appli ou la désinstaller supprime de ce téléphone tous les portefeuilles de cette appli, et seule la phrase de récupération de chaque portefeuille peut récupérer ses fonds.</string>
+    <string name="lost_pin_prompt_subtitle">Confirmez le verrouillage de l\'écran pour ouvrir la clé du portefeuille</string>
 </resources>

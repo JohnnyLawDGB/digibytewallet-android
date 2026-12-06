@@ -947,4 +947,13 @@
     <string name="watch_accounts_scan_again">Erneut suchen</string>
     <string name="accounts_search_notice_body">Die Wallet prüft auf diesem Telefon ältere Blöcke. Ihr Guthaben füllt sich dabei nach und nach. Sie können senden, wenn sie fertig ist.</string>
     <string name="send_wait_accounts_scan">Sie können noch nicht senden. Die Suche nach Coins aus einer anderen Wallet-App ist noch nicht gelaufen. Öffnen Sie Einstellungen, Wiederherstellung, um sie zu starten.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Wiederherstellungsphrase eingeben</string>
+    <string name="lost_pin_body">Diese App hat keine PIN, aber auf diesem Telefon ist eine Wallet gespeichert. Um eine neue PIN festzulegen, gib die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein. Hat diese Wallet eine Passphrase, gib sie ebenfalls ein.</string>
+    <string name="lost_pin_mismatch">Diese Wörter sind nicht die Wiederherstellungsphrase einer Wallet auf diesem Telefon. Hat die Wallet eine Passphrase, prüfe auch diese. Es wurde nichts geändert.</string>
+    <string name="lost_pin_unchecked">Die Phrase konnte nicht geprüft werden. Es wurde nichts geändert. Versuche es erneut.</string>
+    <string name="lost_pin_unreadable">Die Wallet auf diesem Telefon konnte nicht gelesen werden. Dein Guthaben ist mit deiner Wiederherstellungsphrase sicher: Lösche den Speicher dieser App in den Telefoneinstellungen und stelle die Wallet dann mit der Phrase wieder her.</string>
+    <string name="lost_pin_active_unreadable">Diese Wörter sind richtig, aber die Wallet, die diese App in diesem Netzwerk öffnet, konnte nicht gelesen werden. Es wurde nichts geändert.</string>
+    <string name="lost_pin_no_phrase">Ohne eine Wiederherstellungsphrase lässt sich diese Wallet in dieser App nicht öffnen. Das Löschen des App-Speichers oder das Deinstallieren entfernt jede Wallet dieser App von diesem Telefon, und nur die eigene Wiederherstellungsphrase jeder Wallet kann ihr Guthaben zurückholen.</string>
+    <string name="lost_pin_prompt_subtitle">Bestätige deine Displaysperre, um den Wallet-Schlüssel zu öffnen</string>
 </resources>

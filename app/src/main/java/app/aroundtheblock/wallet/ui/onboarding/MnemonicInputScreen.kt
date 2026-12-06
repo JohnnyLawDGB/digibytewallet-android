@@ -366,7 +366,7 @@ private fun CompromisedSourceWarning() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WordInputField(
+internal fun WordInputField(
     index: Int,
     value: String,
     onValueChange: (String) -> Unit,

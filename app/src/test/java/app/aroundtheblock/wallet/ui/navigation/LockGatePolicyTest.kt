@@ -228,7 +228,6 @@ class WipeRouteGatePolicyTest {
 
     @Test fun `the ordinary starts are unchanged`() {
         org.junit.Assert.assertEquals("unlock", startDestinationFor(WalletState.Locked, true) { true }.route)
-        org.junit.Assert.assertEquals(StartDecision("pin_setup", true), startDestinationFor(WalletState.Locked, true) { false })
         org.junit.Assert.assertEquals(
             onboardingRoute(OnboardingMode.FIRST_RUN),
             startDestinationFor(WalletState.NoWallet, false) { error("no") }.route,
@@ -242,5 +241,74 @@ class WipeRouteGatePolicyTest {
             "a Locked wallet on the store-unavailable screen was routed to unlock",
             shouldRouteToUnlock(WalletState.Locked, hasPin = true, currentRoute = PIN_STORE_UNAVAILABLE_ROUTE, walletStored = true),
         )
+    }
+
+    // ── LOST-PIN-PHRASE-FIRST ────────────────────────────────────────────────────────────────────
+
+    @Test fun `a locked wallet with no PIN starts on the phrase, never pin_setup`() {
+        val d = startDestinationFor(WalletState.Locked, true) { false }
+        org.junit.Assert.assertEquals(StartDecision(LOST_PIN_PHRASE_ROUTE, false), d)
+    }
+
+    @Test fun `an unlocked wallet with no PIN and no proof starts on the phrase`() {
+        org.junit.Assert.assertEquals(LOST_PIN_PHRASE_ROUTE, startDestinationFor(WalletState.Unlocked, true) { false }.route)
+    }
+
+    @Test fun `a selected network with no wallet beside another network's record starts on the phrase`() {
+        val d = startDestinationFor(WalletState.NoWallet, true, anyRecord = true) { false }
+        org.junit.Assert.assertEquals(LOST_PIN_PHRASE_ROUTE, d.route)
+    }
+
+    @Test fun `the process mark for that record starts on pin_setup, as before`() {
+        org.junit.Assert.assertEquals(
+            StartDecision(pinSetupRoute(pinOnly = false), true),
+            startDestinationFor(WalletState.Locked, true, markHonoured = { true }) { false },
+        )
+        org.junit.Assert.assertEquals(
+            StartDecision(pinSetupRoute(pinOnly = true), false),
+            startDestinationFor(WalletState.NoWallet, true, anyRecord = true, markHonoured = { true }) { false },
+        )
+    }
+
+    @Test fun `a mark that is not honoured (another record, or one whose identity changed) starts on the phrase`() {
+        org.junit.Assert.assertEquals(LOST_PIN_PHRASE_ROUTE, startDestinationFor(WalletState.Locked, true, markHonoured = { false }) { false }.route)
+        org.junit.Assert.assertEquals(LOST_PIN_PHRASE_ROUTE, startDestinationFor(WalletState.Locked, true, markHonoured = { throw IllegalStateException() }) { false }.route)
+    }
+
+    /** Lockout cannot be bypassed: with a PIN set, neither the phrase nor PIN setup is ever the start. */
+    @Test fun `a stored PIN always starts on unlock, whatever the mark`() {
+        org.junit.Assert.assertEquals("unlock", startDestinationFor(WalletState.Locked, true, markHonoured = { true }) { true }.route)
+        org.junit.Assert.assertEquals(
+            onboardingRoute(OnboardingMode.FIRST_RUN),
+            startDestinationFor(WalletState.NoWallet, true, anyRecord = true, markHonoured = { true }) { true }.route,
+        )
+    }
+
+    @Test fun `a record beside an unreadable store is never no PIN`() {
+        org.junit.Assert.assertEquals(PIN_STORE_UNAVAILABLE_ROUTE,
+            startDestinationFor(WalletState.NoWallet, false, anyRecord = true) { error("must not be asked") }.route)
+    }
+
+    @Test fun `with no record anywhere the first run is unchanged`() {
+        org.junit.Assert.assertEquals(onboardingRoute(OnboardingMode.FIRST_RUN),
+            startDestinationFor(WalletState.NoWallet, true, anyRecord = false) { error("must not be asked") }.route)
+    }
+
+    @Test fun `the phrase screen is never routed to unlock and is a setup route`() {
+        assertFalse(shouldRouteToUnlock(WalletState.Locked, hasPin = false, currentRoute = LOST_PIN_PHRASE_ROUTE, walletStored = true))
+        // Once a PIN is stored over a stored wallet, a setup route is re-gated to unlock.
+        assertTrue(shouldRouteToUnlock(WalletState.Locked, hasPin = true, currentRoute = LOST_PIN_PHRASE_ROUTE, walletStored = true))
+    }
+
+    @Test fun `a tab route under Locked with no PIN goes back to the phrase`() {
+        for (route in listOf("wallet", "send", "settings", "settings_view_seed", "digiid")) {
+            assertTrue(route, shouldRouteToLostPinPhrase(WalletState.Locked, hasPin = false, currentRoute = route, phraseOwed = true))
+        }
+        assertFalse(shouldRouteToLostPinPhrase(WalletState.Locked, hasPin = false, currentRoute = LOST_PIN_PHRASE_ROUTE, phraseOwed = true))
+        assertFalse(shouldRouteToLostPinPhrase(WalletState.Locked, hasPin = false, currentRoute = "pin_setup?pinOnly={pinOnly}", phraseOwed = true))
+        assertFalse(shouldRouteToLostPinPhrase(WalletState.Locked, hasPin = true, currentRoute = "wallet", phraseOwed = true))
+        assertFalse(shouldRouteToLostPinPhrase(WalletState.Locked, hasPin = false, currentRoute = "wallet", phraseOwed = false))
+        assertFalse(shouldRouteToLostPinPhrase(WalletState.Unlocked, hasPin = false, currentRoute = "wallet", phraseOwed = true))
+        assertFalse(shouldRouteToLostPinPhrase(WalletState.Locked, hasPin = false, currentRoute = null, phraseOwed = true))
     }
 }

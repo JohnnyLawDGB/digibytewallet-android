@@ -69,10 +69,34 @@ object AppModule {
     @Provides @Singleton
     fun providePinManager(@ApplicationContext context: Context): PinManager = PinManager(context)
 
-    /** What onboarding may do to the app PIN: nothing, while the stored PIN guards a wallet (INT-2026-11-19-B). */
+    /**
+     * LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN, a wallet's recovery phrase comes before
+     * a new PIN.
+     */
     @Provides @Singleton
-    fun provideOnboardingPin(pinManager: PinManager, registry: WalletRegistry): app.aroundtheblock.wallet.core.security.OnboardingPin =
-        app.aroundtheblock.wallet.core.security.OnboardingPin(pinManager, registry)
+    fun provideLostPinRecovery(
+        pinManager: PinManager,
+        registry: WalletRegistry,
+        walletManagerFactory: WalletManagerFactory,
+    ): app.aroundtheblock.wallet.core.security.LostPinRecovery = app.aroundtheblock.wallet.core.security.LostPinRecovery(
+        pinManager,
+        registry,
+        walletManagerFactory,
+        deriveSeed = { m, p -> app.aroundtheblock.wallet.core.bridge.NativeBridge.mnemonicToSeed(m, p) },
+    )
+
+    /**
+     * What onboarding may do to the app PIN: nothing, while the stored PIN guards a wallet
+     * (INT-2026-11-19-B); and with a wallet record but no PIN, only after that wallet's phrase
+     * (LOST-PIN-PHRASE-FIRST).
+     */
+    @Provides @Singleton
+    fun provideOnboardingPin(
+        pinManager: PinManager,
+        registry: WalletRegistry,
+        walletManagerFactory: WalletManagerFactory,
+    ): app.aroundtheblock.wallet.core.security.OnboardingPin =
+        app.aroundtheblock.wallet.core.security.OnboardingPin(pinManager, registry, walletManagerFactory)
 
     @Provides @Singleton
     fun provideBiometricAuth(): BiometricAuth = BiometricAuth()

@@ -122,6 +122,37 @@ class NetworkLeakTest {
             content.contains("createWallet"))
     }
 
+    /**
+     * LOST-PIN-PHRASE-FIRST (design §6): no log line on the phrase path names the phrase, the
+     * passphrase, a seed or the typed words, in core or in the app. The app's files sit outside the
+     * core-wide scan above, so they are listed here.
+     */
+    @Test
+    fun `the lost-PIN phrase path logs no phrase material`() {
+        val files = listOf(
+            "core/src/main/java/app/aroundtheblock/wallet/core/security/LostPinRecovery.kt",
+            "app/src/main/java/app/aroundtheblock/wallet/ui/onboarding/LostPinPhraseScreen.kt",
+            "app/src/main/java/app/aroundtheblock/wallet/ui/onboarding/LostPinPhraseViewModel.kt",
+            "app/src/main/java/app/aroundtheblock/wallet/ui/onboarding/PinSetupScreen.kt",
+        )
+        val logCall = Regex("""Log\.[diwev]\(""")
+        val named = Regex("""seed|mnemonic|phrase|passphrase|entropy|words|normalized|identity|fingerprint""", RegexOption.IGNORE_CASE)
+        val violations = mutableListOf<String>()
+        var logLines = 0
+        files.forEach { path ->
+            findSource(path).readLines().forEachIndexed { idx, line ->
+                if (logCall.containsMatchIn(line)) {
+                    logLines++
+                    // The message only: what follows the call's opening bracket.
+                    val args = line.substringAfter("(")
+                    if (named.containsMatchIn(args)) violations.add("$path:${idx + 1}: ${line.trim()}")
+                }
+            }
+        }
+        assertTrue("scanner is blind: no log line found on the lost-PIN path", logLines > 0)
+        assertTrue("Log lines on the lost-PIN path name phrase material:\n${violations.joinToString("\n")}", violations.isEmpty())
+    }
+
     private fun findSource(path: String): File {
         val candidates = listOf(path, "../$path", "../../$path")
         return candidates.map { File(it) }.firstOrNull { it.exists() }

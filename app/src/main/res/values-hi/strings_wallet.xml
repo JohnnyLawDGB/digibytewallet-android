@@ -939,4 +939,13 @@
     <string name="watch_accounts_scan_again">फिर से खोजें</string>
     <string name="accounts_search_notice_body">वॉलेट इसी फ़ोन पर पुराने ब्लॉक जाँच रहा है। जाँच के साथ आपका बैलेंस भरता जाता है। पूरा होने पर आप भेज सकेंगे।</string>
     <string name="send_wait_accounts_scan">आप अभी भेज नहीं सकते। दूसरे वॉलेट ऐप के सिक्कों की खोज नहीं चली है। उसे चलाने के लिए सेटिंग्स, पुनर्प्राप्ति खोलें।</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">अपना रिकवरी फ़्रेज़ दर्ज करें</string>
+    <string name="lost_pin_body">इस ऐप में कोई PIN नहीं है, लेकिन इस फ़ोन पर एक वॉलेट रखा है। नया PIN सेट करने के लिए इस फ़ोन के किसी वॉलेट का रिकवरी फ़्रेज़ दर्ज करें। अगर उस वॉलेट का पासफ़्रेज़ है, तो वह भी दर्ज करें।</string>
+    <string name="lost_pin_mismatch">ये शब्द इस फ़ोन के किसी वॉलेट का रिकवरी फ़्रेज़ नहीं हैं। अगर वॉलेट का पासफ़्रेज़ है, तो उसे भी जाँचें। कुछ नहीं बदला गया।</string>
+    <string name="lost_pin_unchecked">फ़्रेज़ की जाँच नहीं हो सकी। कुछ नहीं बदला गया। फिर से कोशिश करें।</string>
+    <string name="lost_pin_unreadable">इस फ़ोन का वॉलेट पढ़ा नहीं जा सका। आपके फ़ंड आपके रिकवरी फ़्रेज़ के साथ सुरक्षित हैं: फ़ोन की सेटिंग्स में इस ऐप का स्टोरेज साफ़ करें, फिर फ़्रेज़ से वॉलेट रिस्टोर करें।</string>
+    <string name="lost_pin_active_unreadable">ये शब्द सही हैं, लेकिन यह ऐप इस नेटवर्क पर जो वॉलेट खोलता है वह पढ़ा नहीं जा सका। कुछ नहीं बदला गया।</string>
+    <string name="lost_pin_no_phrase">रिकवरी फ़्रेज़ के बिना यह वॉलेट इस ऐप में नहीं खुल सकता। ऐप का स्टोरेज साफ़ करने या उसे अनइंस्टॉल करने से इस ऐप का हर वॉलेट इस फ़ोन से मिट जाता है, और हर वॉलेट का अपना रिकवरी फ़्रेज़ ही उसके फ़ंड वापस ला सकता है।</string>
+    <string name="lost_pin_prompt_subtitle">वॉलेट की कुंजी खोलने के लिए अपना स्क्रीन लॉक पुष्टि करें</string>
 </resources>

@@ -47,7 +47,41 @@ class NavigationRouteIntegrityTest {
             .map { base(it.groupValues[1]) }
         val screenRoutes = Regex("""data object \w+ : Screen\(\s*"([^"]+)"""").findAll(text)
             .map { base(it.groupValues[1]) }
-        return (literals + screenRoutes).toSet()
+        val consts = routeConstants()
+        val named = Regex("""composable\(\s*([A-Z][A-Z0-9_]*)\b""").findAll(text)
+            .mapNotNull { consts[it.groupValues[1]] }
+            .map { base(it) }
+        return (literals + screenRoutes + named).toSet()
+    }
+
+    private fun uiSources(): Sequence<File> = uiRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }
+
+    /** `const val NAME = "literal"` in the UI sources: routes navigated to and registered by name. */
+    private fun routeConstants(): Map<String, String> =
+        uiSources().flatMap { f -> Regex("""const val ([A-Z][A-Z0-9_]*)\s*=\s*"([^"$]+)"""").findAll(f.readText()) }
+            .associate { it.groupValues[1] to it.groupValues[2] }
+
+    /** Route builders whose body starts with a literal (`fun xRoute(...): String = "pin_setup?..."`). */
+    private fun routeBuilders(): Map<String, String> =
+        uiSources().flatMap { f -> Regex("""fun (\w+Route)\([^)]*\): String\s*=\s*"([^"]+)"""").findAll(f.readText()) }
+            .associate { it.groupValues[1] to it.groupValues[2] }
+
+    /**
+     * Targets named by a constant or built by a route function. The literal-only scan above cannot see
+     * them, and the lost-PIN screen (LOST-PIN-PHRASE-FIRST) is reached only this way. A constant or
+     * builder that does not resolve is reported by name, never skipped.
+     */
+    private fun namedTargets(): List<Pair<String, String>> {
+        val consts = routeConstants()
+        val builders = routeBuilders()
+        return uiSources().flatMap { file ->
+            val text = file.readText()
+            val byConst = Regex("""navigate\(\s*([A-Z][A-Z0-9_]*)\s*[,)]""").findAll(text)
+                .map { (consts[it.groupValues[1]] ?: "<unresolved ${it.groupValues[1]}>") to file.path }
+            val byBuilder = Regex("""navigate\(\s*(?:[\w.]+\.)?(\w+Route)\(""").findAll(text)
+                .mapNotNull { m -> builders[m.groupValues[1]]?.let { it to file.path } }
+            byConst + byBuilder
+        }.toList()
     }
 
     /**
@@ -67,7 +101,7 @@ class NavigationRouteIntegrityTest {
         val known = registered()
         assertTrue("no routes parsed — the gate's regex no longer matches AppNavigation", known.size > 10)
 
-        val dangling = navigationTargets().filter { (target, _) -> base(target) !in known }
+        val dangling = (navigationTargets() + namedTargets()).filter { (target, _) -> base(target) !in known }
 
         assertTrue(
             "navigate() targets with no matching composable():\n" +
@@ -83,5 +117,14 @@ class NavigationRouteIntegrityTest {
             assertTrue("onboarding route $it is not registered", it in known)
         }
         assertTrue("seed_display is not registered", "seed_display" in known)
+    }
+
+    /** LOST-PIN-PHRASE-FIRST: the phrase screen and PIN setup are reached only by name; both resolve. */
+    @Test fun `the lost-PIN chain is registered and its named navigations resolve`() {
+        val known = registered()
+        assertTrue("lost_pin_phrase is not registered", "lost_pin_phrase" in known)
+        val named = namedTargets().map { base(it.first) }
+        assertTrue("no navigation to the lost-PIN screen was seen: $named", "lost_pin_phrase" in named)
+        assertTrue("no navigation to pinSetupRoute(...) was seen: $named", "pin_setup" in named)
     }
 }

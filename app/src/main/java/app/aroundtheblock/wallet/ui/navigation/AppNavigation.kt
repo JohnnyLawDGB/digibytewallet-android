@@ -80,7 +80,8 @@ private val fullScreenRoutes = setOf(
     "mnemonic_input",
     "recovery_scan",
     "recovery_date",
-    "pin_setup",
+    "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
+    LOST_PIN_PHRASE_ROUTE,
     "unlock",
     "send",
     "receive",
@@ -143,9 +144,26 @@ fun AppNavigation(
     // cold start).
     // Also keyed on the route: a wallet screen that appears while the state is already Locked (no
     // Unlocked→Locked change to react to) is routed to unlock too (LOCK-PD).
+    // LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN, a wallet's phrase comes before a new PIN.
+    val lostPin = remember {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, LostPinEntryPoint::class.java)
+            .lostPinRecovery()
+    }
+
     LaunchedEffect(walletState, currentRoute) {
         // A store that cannot be read counts as PIN-protected: routed to unlock, never left open (row 23, R10).
         val hasPin = pinManager.pinAssumedForLock()
+        // A wallet route under a stored record with no PIN and no phrase proved: back to the phrase.
+        if (!hasPin && walletState !is WalletState.Unlocked &&
+            shouldRouteToLostPinPhrase(walletState, hasPin, currentRoute, lostPin.phraseOwed())
+        ) {
+            android.util.Log.w("AppNavigation", "no PIN on route=$currentRoute — routing to the lost-PIN check")
+            navController.navigate(LOST_PIN_PHRASE_ROUTE) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
         // Read here, not a key: every path that stores or erases a wallet also navigates, which re-runs this.
         if (shouldRouteToUnlock(walletState, hasPin, currentRoute, walletManager.hasSavedWallet())) {
             android.util.Log.i("AppNavigation", "wallet locked on route=$currentRoute — routing to unlock")
@@ -186,9 +204,14 @@ fun AppNavigation(
         // The lost-PIN branch (wallet on disk, store readable, no PIN set) still routes to pin_setup,
         // whose composable restores the wallet off the main thread -- restoreFromDisk() takes the
         // native PEER_GUARD lock and must not run during composition (the ANR this once was).
-        val decision = startDestinationFor(walletState, pinManager.storeAvailable) { pinManager.hasPin() }
+        val decision = startDestinationFor(
+            walletState,
+            pinManager.storeAvailable,
+            anyRecord = runCatching { lostPin.anyRecordExists() }.getOrDefault(true),
+            markHonoured = { lostPin.markHonoured() },
+        ) { pinManager.hasPin() }
         if (decision.restoreForLostPin) {
-            android.util.Log.w("AppNavigation", "Wallet exists but no PIN — routing to pin_setup, restore deferred off-main")
+            android.util.Log.w("AppNavigation", "Wallet exists but no PIN, proved in this process — routing to pin_setup, restore deferred off-main")
             lostPinRestorePending.value = true
         }
         android.util.Log.i("AppNavigation", "startDestination=${decision.route} walletState=$walletState pinStore=${pinManager.storeAvailable}")
@@ -343,7 +366,21 @@ fun AppNavigation(
                 AddWalletCommitScreen(navController = navController, viewModel = sharedViewModel)
             }
 
-            composable("pin_setup") { backStackEntry ->
+            // LOST-PIN-PHRASE-FIRST: the recovery phrase of a wallet on the phone before a new PIN.
+            composable(LOST_PIN_PHRASE_ROUTE) {
+                LostPinPhraseScreen(
+                    navController = navController,
+                    biometricAuth = biometricAuth,
+                )
+            }
+
+            composable(
+                "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
+                arguments = listOf(navArgument(PIN_ONLY_ARG) { type = NavType.BoolType; defaultValue = false }),
+            ) { backStackEntry ->
+                // Store the PIN only: the phrase matched a wallet of the other network and this one
+                // holds none (design §3, 4c). A route argument, never inferred.
+                val pinOnly = backStackEntry.arguments?.getBoolean(PIN_ONLY_ARG) == true
                 // Get the shared onboarding ViewModel if we came from the onboarding
                 // flow. If pin_setup is the startDestination (wallet exists but no PIN),
                 // the onboarding entry won't be on the back stack — use own entry instead.
@@ -410,6 +447,14 @@ fun AppNavigation(
                             keyLost = true
                         }
                         lostPinRestorePending.value = false
+                        // No PIN is stored over a wallet that did not open: back to the phrase.
+                        if (!keyLost && !walletManager.isWalletReady()) {
+                            android.util.Log.w("AppNavigation", "lost-PIN restore did not open the wallet — back to the check")
+                            navController.navigate(LOST_PIN_PHRASE_ROUTE) {
+                                popUpTo(0) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                         restoring = false
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -419,7 +464,8 @@ fun AppNavigation(
                     PinSetupScreen(
                         navController = navController,
                         biometricAuth = biometricAuth,
-                        viewModel = sharedViewModel
+                        viewModel = sharedViewModel,
+                        pinOnly = pinOnly,
                     )
                 }
             }
