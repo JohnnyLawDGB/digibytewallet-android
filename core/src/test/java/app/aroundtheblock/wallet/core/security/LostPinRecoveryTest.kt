@@ -8,10 +8,13 @@ import app.aroundtheblock.wallet.core.RecordingPinStore
 import app.aroundtheblock.wallet.core.SeedFingerprint
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.asKeystoreAliases
+import app.aroundtheblock.wallet.core.digiid.PhraseSource
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.hex
 import app.aroundtheblock.wallet.core.keyStoreManagerOver
 import app.aroundtheblock.wallet.core.sync.ChainTipStore
 import app.aroundtheblock.wallet.core.wallets.AddResult
+import app.aroundtheblock.wallet.core.wallets.WalletIdentityStore
 import app.aroundtheblock.wallet.core.wallets.WalletIds
 import app.aroundtheblock.wallet.core.wallets.WalletManagerFactory
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
@@ -148,7 +151,7 @@ class LostPinRecoveryTest {
         fun addWallet(phrase: String, pass: ByteArray? = null, testnet: Boolean = false): String {
             val entry = provisioner.prepareSeedKey(testnet, WalletOrigin.RESTORED)!!.first
             testnetOf[entry.id] = testnet
-            val r = provisioner.add(entry, phrase, pass, 1_704_067_200L)
+            val r = provisioner.add(entry, phrase, pass, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
             assertTrue("$r", r is AddResult.Added)
             derived.clear()
             vault.events.clear()
@@ -466,11 +469,16 @@ class LostPinRecoveryTest {
             storesLeft = d.eraser::storesLeft,
             checkpointTimeNative = { 1_400_000_000L + it },
         )
-        assertTrue(restorer.recoverWallet(phraseA, 1_704_067_200L))
+        // A Coinomi restore (COINOMI-DIGIID-APP A1): its identity properties sit in the same record
+        // as the fingerprint the mark is bound to, and neither disturbs the other.
+        val coinomi = WalletIdentityProperties.forRestored(PhraseSource.COINOMI)
+        assertTrue(restorer.recoverWallet(phraseA, 1_704_067_200L, null, coinomi))
+        assertEquals(WalletIdentityStore.Read.Known(coinomi), restorer.identityProperties())
         assertFalse(d.pinSet())
         assertFalse("the restore's own phrase is asked for again", d.recovery().phraseOwed())
         assertNull(d.trySetPin())
         assertEquals(PinVerifyResult.Success, d.pinManager.verifyPin(newPin))
+        assertEquals("setting the PIN touched the Digi-ID properties", WalletIdentityStore.Read.Known(coinomi), restorer.identityProperties())
 
         // A cold start of the same record: the mark is gone, and a lost PIN asks for the phrase.
         LostPinMark.clear()

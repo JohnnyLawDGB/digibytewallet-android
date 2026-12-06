@@ -246,4 +246,46 @@ class UpgradeFrom414Test {
             )
         }
     }
+
+    // COINOMI-DIGIID-APP A1: a record written by 4.1.4 or 4.1.5 holds none of the identity keys. It
+    // reads as the upgrade row (DIGIBYTE + SHARED + no account trees), and asking writes nothing.
+    @Test fun `a 4_1_4 and a 4_1_5 record read as the upgrade row and stay byte-identical`() {
+        for (release in listOf("4.1.4", "4.1.5")) {
+            val install = Install()
+            if (release == "4.1.5") {
+                install.prefs.prefsFor("dgb_wallet_seed").apply {
+                    seed("seed_record_version", 1); seed("seed_has_passphrase", false); seed("wallet_origin", "restored")
+                }
+            }
+            val manager = install.manager(WalletScope.legacy(false))
+            val prefsBefore = install.prefsSnapshot()
+            val filesBefore = install.fileSnapshot()
+
+            assertEquals(
+                release,
+                WalletIdentityStore.Read.Known(app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties.UPGRADE_ROW),
+                manager.identityProperties(),
+            )
+
+            val prefsAfter = install.prefsSnapshot()
+            for ((name, held) in prefsBefore) assertEquals("$release: prefs $name changed by asking", held, prefsAfter[name])
+            for (name in prefsAfter.keys - prefsBefore.keys) assertTrue("$release: a store $name was written", prefsAfter.getValue(name).isEmpty())
+            assertEquals("$release: a file changed by asking", filesBefore, install.fileSnapshot())
+        }
+    }
+
+    @Test fun `a 4_1_5 record of another wallet reads as the upgrade row and stays byte-identical`() {
+        val prefs = app.aroundtheblock.wallet.core.InMemoryPrefsFactory()
+        val record = prefs.prefsFor("dgb_wallet_seed_w2b3c4d5")
+        record.seed("seed_record_version", 1); record.seed("seed_has_passphrase", false)
+        record.seed("wallet_origin", "restored"); record.seed("wallet_network", "mainnet")
+        record.seed("encrypted_seed_v2", "00"); record.seed("encrypted_seed_iv_v2", "00")
+        val before = HashMap(record.durable)
+
+        assertEquals(
+            WalletIdentityStore.Read.Known(app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties.UPGRADE_ROW),
+            WalletIdentityStore.read(record),
+        )
+        assertEquals(before, record.durable)
+    }
 }
