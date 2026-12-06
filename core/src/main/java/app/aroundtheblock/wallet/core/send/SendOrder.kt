@@ -192,16 +192,19 @@ object SendOrder {
         signedTx: ByteArray,
         persister: WalletTxPersister?,
         publish: (ByteArray) -> String? = PUBLISH,
-    ): String? = (sendSaved(signedTx, persister, publish) as? Outcome.Sent)?.txid
+        native: Native = Native.Bridge,
+    ): String? = (sendSaved(signedTx, persister, publish, native) as? Outcome.Sent)?.txid
 
-    /** [broadcastSaved], with the whole outcome (a gate refusal told apart from a failure). */
+    /** [broadcastSaved], with the whole outcome (a gate refusal told apart from a failure). [native]: a JVM test
+     *  substitutes a fake for the bridge. */
     fun sendSaved(
         signedTx: ByteArray,
         persister: WalletTxPersister?,
         publish: (ByteArray) -> String? = PUBLISH,
+        native: Native = Native.Bridge,
     ): Outcome {
         if (persister == null) return Outcome.NotSent
-        return send(signedTx, Native.Bridge, Saver.Of(persister), persister.rolledBackSends(), {}, publish)
+        return send(signedTx, native, Saver.Of(persister), persister.rolledBackSends(), {}, publish)
     }
 
     /**

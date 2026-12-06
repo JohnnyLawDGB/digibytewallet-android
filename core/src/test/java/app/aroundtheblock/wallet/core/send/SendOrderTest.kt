@@ -539,4 +539,58 @@ class SendOrderTest {
         assertEquals(null, saver.inFlight)
         assertFalse(events.any { it == "record" || it == "publish" })
     }
+
+    // ── Review 8: refusing-side guards no earlier test reached ──
+
+    @Test fun `a take-back keeps another send's mark while the wallet still holds that send`() {
+        marks.add("other"); native.held += "other"
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o = send() as SendOrder.Outcome.TakenBack
+        assertTrue(o.durable)
+        assertTrue("the mark of a send the wallet still holds must stand", "other" in marks.all())
+        assertFalse("its own mark goes once the save proves it off disk", "tx1" in marks.all())
+    }
+
+    @Test fun `a take-back whose removal does not take is not durable and keeps its mark`() {
+        val stuck = object : SendOrder.Native by native { override fun removeTransaction(txid: String) = false }
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o = SendOrder.send("tx1".toByteArray(), stuck, saver, marks, {}, { String(it) }) as SendOrder.Outcome.TakenBack
+        assertFalse("the wallet still holds it, so the save-again does not prove the disk free of it", o.durable)
+        assertTrue("tx1" in marks.all())
+    }
+
+    @Test fun `above the limit a take-back whose removal does not take keeps its mark`() {
+        val stuck = object : SendOrder.Native by native { override fun removeTransaction(txid: String) = false }
+        saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT); saver.inFlightLands = false
+        val o = SendOrder.send("tx1".toByteArray(), stuck, saver, marks, {}, { String(it) }) as SendOrder.Outcome.TakenBack
+        assertFalse(o.durable)
+        assertTrue("the wallet still holds a send the user is told was not sent: its mark must stand", "tx1" in marks.all())
+    }
+
+    @Test fun `a holds read that throws keeps the mark`() {
+        marks.add("tx9")
+        marks.settle { error("no answer") }
+        assertTrue("tx9" in marks.all())
+    }
+
+    @Test fun `the asset send reports a taken-back send as not sent and records nothing`() {
+        assertEquals(null, app.aroundtheblock.wallet.core.asset.assetSendStop(SendOrder.Outcome.Sent("t", true)))
+        assertEquals(app.aroundtheblock.wallet.core.TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE),
+            app.aroundtheblock.wallet.core.asset.assetSendStop(SendOrder.Outcome.GateRefused))
+        val back = SendOrder.Outcome.TakenBack("t", durable = false, marked = true)
+        assertEquals(back.asTxResult(), app.aroundtheblock.wallet.core.asset.assetSendStop(back))
+        val unsure = SendOrder.Outcome.TakenBack("t", durable = false, marked = false)
+        assertEquals(unsure.asTxResult(), app.aroundtheblock.wallet.core.asset.assetSendStop(unsure))
+        assertTrue(app.aroundtheblock.wallet.core.asset.assetSendStop(SendOrder.Outcome.NotSent) is app.aroundtheblock.wallet.core.TxResult.Error)
+        // The asset send goes through it, and records only after it answered null.
+        val src = File("src/main/java/app/aroundtheblock/wallet/core/asset/AssetManager.kt").readText().replace(Regex("""\s+"""), " ")
+        val at = src.indexOf(
+            "val sent = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister) " +
+                "assetSendStop(sent)?.let { return it } " +
+                "val txid = (sent as app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent).txid",
+        )
+        assertTrue("the asset send answers every outcome through assetSendStop, and nothing else reads it first", at >= 0)
+        assertEquals("one asset send", src.lastIndexOf("SendOrder.sendSaved("), src.indexOf("SendOrder.sendSaved("))
+        assertTrue(at < src.indexOf("outgoingTxStore?.record(", at))
+    }
 }

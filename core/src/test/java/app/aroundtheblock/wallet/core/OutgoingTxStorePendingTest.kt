@@ -96,4 +96,36 @@ class OutgoingTxStorePendingTest {
     }
 
     private val d0 = "e".repeat(64)
+
+    /** Review 8: preferences whose `apply()` never reaches the disk (a process death before the async flush);
+     *  `commit()` writes through. FakeSharedPreferences writes on both, so it cannot tell them apart. */
+    private class DeathBeforeFlushPrefs(private val inner: app.aroundtheblock.wallet.core.sync.FakeSharedPreferences =
+        app.aroundtheblock.wallet.core.sync.FakeSharedPreferences()) : android.content.SharedPreferences by inner {
+        override fun edit(): android.content.SharedPreferences.Editor {
+            val e = inner.edit()
+            return object : android.content.SharedPreferences.Editor by e {
+                override fun putString(key: String?, value: String?) = also { e.putString(key, value) }
+                override fun putStringSet(key: String?, values: MutableSet<String>?) = also { e.putStringSet(key, values) }
+                override fun putInt(key: String?, value: Int) = also { e.putInt(key, value) }
+                override fun putLong(key: String?, value: Long) = also { e.putLong(key, value) }
+                override fun putFloat(key: String?, value: Float) = also { e.putFloat(key, value) }
+                override fun putBoolean(key: String?, value: Boolean) = also { e.putBoolean(key, value) }
+                override fun remove(key: String?) = also { e.remove(key) }
+                override fun clear() = also { e.clear() }
+                override fun apply() {}
+            }
+        }
+    }
+
+    @Test fun `the intent and the record are committed, not applied`() {
+        val prefs = DeathBeforeFlushPrefs()
+        val ctx = io.mockk.mockk<android.content.Context>(relaxed = true)
+        io.mockk.every { ctx.getSharedPreferences(any(), any()) } returns prefs
+        io.mockk.every { ctx.applicationContext } returns ctx
+        val store = OutgoingTxStore(ctx, app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false))
+        store.noteIntent(a)
+        assertEquals("step 3: the intent must be on disk before the save", setOf(a), store.pendingTxids())
+        store.record(txid = b, sentSats = 1L, feeSats = 1L, toAddress = "D")
+        assertEquals("step 5: the record must be on disk before the publish", setOf(b), store.allTxids())
+    }
 }

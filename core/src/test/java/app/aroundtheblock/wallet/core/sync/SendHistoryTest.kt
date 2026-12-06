@@ -295,6 +295,21 @@ class SendHistoryTest {
         assertTrue(arm.contains("inFlightPending = !app.aroundtheblock.wallet.core.send.InFlightSend.mayArmOverLimit("))
         assertTrue("the load-time arm asks whether the wallet is above the limit",
             src.contains("overCheckpointLimit = app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit("))
-        assertTrue("each poll tends the record", src.contains("tendInFlightSend()\n                    if (height > 0 && estHeight > 0 && atRealTip && hasReachedSynced)"))
+        // Review 8: anchored on the poll loop and the tip check, not on the exact lines between them (review 7
+        // added a comment block there and the old literal match went stale). SendHistoryPollGateTest (app)
+        // holds the tending outside every `!hasReachedSynced` branch.
+        val poll = src.substringAfter("while (isActive) {")
+        val tend = poll.indexOf("tendInFlightSend()")
+        assertTrue("each poll tends the record before the tip check",
+            tend >= 0 && tend < poll.indexOf("if (!hasReachedSynced || sendHistoryOff)"))
+    }
+
+    @Test fun `marks that cannot be read count as held`() {
+        val broken = object : android.content.SharedPreferences by FakeSharedPreferences() {
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String> =
+                throw ClassCastException("not a set")
+        }
+        assertTrue("an unreadable mark must keep the gate shut (the refusing side)",
+            SendHistory.rolledBackHeld(broken) { false })
     }
 }

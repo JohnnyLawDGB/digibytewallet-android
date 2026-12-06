@@ -96,4 +96,63 @@ class WalletTxPersisterTest {
         assertEquals(WalletTxPersister.Result.ABORTED, r)
         assertFalse(SavedTransactionsStore.file(c).exists())
     }
+
+    // ── Review 8 ──
+
+    @Test fun `a checkpoint write waits for the save lock another writer of the same wallet holds`() {
+        val c = ctx()
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope("0123456789abcdef", false)
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread { WalletTxPersister(c, Fake(1, blob), scope = scope).withSaveLock { held.countDown(); release.await() } }
+        holder.start(); held.await()
+        val done = java.util.concurrent.CountDownLatch(1)
+        val writer = Thread { WalletTxPersister(c, Fake(1, blob), scope = scope).persistCheckpoint(); done.countDown() }
+        writer.start()
+        val wroteWhileHeld = done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        release.countDown(); holder.join(); writer.join()
+        assertFalse("a checkpoint was written while another holder had the save lock (design 5.6)", wroteWhileHeld)
+    }
+
+    @Test fun `an EMPTY answer settles no rolled-back mark`() {
+        val c = ctx()
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope("0123456789abcdef", false)
+        val p = WalletTxPersister(c, object : WalletTxPersister.Source by Fake(0, null) { override fun holds(txid: String) = false }, scope = scope)
+        assertTrue(p.rolledBackSends().add("t1"))
+        assertEquals(WalletTxPersister.Result.EMPTY, p.persistCheckpoint())
+        assertTrue("EMPTY writes nothing, so it proves nothing about the file", "t1" in p.rolledBackSends().all())
+    }
+
+    @Test fun `marks and the in-flight record are per wallet and per network`() {
+        val c = ctx()
+        val legacy = app.aroundtheblock.wallet.core.wallets.WalletScope("legacy", false)
+        val other = app.aroundtheblock.wallet.core.wallets.WalletScope("0123456789abcdef", false)
+        val legacyTest = app.aroundtheblock.wallet.core.wallets.WalletScope("legacy", true)
+        assertTrue(RolledBackSends(c, other).add("t1"))
+        assertFalse("another wallet sees this wallet's mark", "t1" in RolledBackSends(c, legacy).all())
+        assertFalse("testnet sees mainnet's mark", "t1" in RolledBackSends(c, legacyTest).all())
+        val files = listOf(legacy, other, legacyTest).map { app.aroundtheblock.wallet.core.send.InFlightSend.file(c, it).name }
+        assertEquals("one in-flight record per wallet and network: $files", 3, files.toSet().size)
+    }
+
+    /** A send whose save did not land is taken back; the recovery moves (sweep, foreign-asset move, DigiDollar
+     *  transfer) publish only what [SendOrder.broadcastSaved] answers, so a taken-back send must answer null. */
+    @Test fun `broadcastSaved answers null for a taken-back send and publishes nothing`() {
+        val c = ctx()
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope("0123456789abcdef", false)
+        val held = mutableSetOf<String>()
+        val native = object : app.aroundtheblock.wallet.core.send.SendOrder.Native {
+            override fun txidOf(signedTx: ByteArray) = "aa".repeat(32)
+            override fun registerSend(signedTx: ByteArray): Int { held += txidOf(signedTx); return app.aroundtheblock.wallet.core.send.SendOrder.HELD }
+            override fun removeTransaction(txid: String) = held.remove(txid)
+            override fun holds(txid: String) = txid in held
+        }
+        // A set with records whose serializer fails: FAILED, then FAILED again on the save-again.
+        val p = WalletTxPersister(c, Fake(1, null), scope = scope)
+        var published = 0
+        val o = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(byteArrayOf(1), p, { published++; "x" }, native)
+        assertTrue("precondition: the send was taken back, $o", o is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack)
+        assertEquals(null, app.aroundtheblock.wallet.core.send.SendOrder.broadcastSaved(byteArrayOf(1), p, { published++; "x" }, native))
+        assertEquals("nothing was published", 0, published)
+    }
 }
