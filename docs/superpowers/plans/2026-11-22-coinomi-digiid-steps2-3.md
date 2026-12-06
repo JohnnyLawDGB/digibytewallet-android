@@ -1,6 +1,18 @@
 # Coinomi-compatible Digi-ID, app steps 2 and 3: build plan for 4.1.6
 
-> **Status 2026-12-02: A0 MERGED; every other piece not started.** P0 (4.1.5 merged back into
+> **Status 2026-12-05: A0 MERGED; A1 in review (gated); every other piece not started.**
+> A1 as built: the properties' writer owns three keys (`digiid_*`); `watched_accounts` stays
+> NATIVE-FOREIGN-FAMILIES' (`WatchedAccounts`), read into the row and written by the record's
+> writer from the same value. `createWallet` takes no identity (a create is always the created
+> row); `recoverWallet`, `storeRecordOnly` and `WalletProvisioner.add` take one with no default,
+> in place of the families' `watchedAccounts` argument. Until U1 the app passes
+> `forRestoredUnasked(watched)`: the upgrade row plus the families' choice.
+>
+> **Owner's answers recorded 2026-12-05** (every remaining question, as recommended): Q2
+> choice-driven natives; Q3 Settings → Security → Digi-ID row; Q4 PIN for the toggle; Q6 the
+> Coinomi line exactly for `STANDARD`+`SITE`; Q7 an unreadable value signs nothing; Q9 the
+> Market session ends when the root changes; Q14 refuse when the signing address differs;
+> Q12 M-A = A1 + A2 + A3, gated. P0 (4.1.5 merged back into
 > `develop`) is done: android #298, 2026-11-22. A0 is android #305 (2026-11-22, test only):
 > `slip13_model.py` and `bridge_golden.txt` are in `native/src/test/host/digiid_core_kat/`.
 > Not started: A1, A2, A3, U3, U1, U2, T1, C-doc, D1. They are in the 4.1.6 scope; the order
