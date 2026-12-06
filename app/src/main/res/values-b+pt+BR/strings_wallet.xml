@@ -950,4 +950,7 @@
     <string name="watch_accounts_scan_again">Buscar de novo</string>
     <string name="accounts_search_notice_body">A carteira está verificando blocos antigos neste telefone. Seu saldo vai sendo preenchido conforme avança. Você poderá enviar quando terminar.</string>
     <string name="send_wait_accounts_scan">Você ainda não pode enviar. A busca por moedas de outro aplicativo de carteira não foi feita. Abra Configurações, Recuperação, para iniciá-la.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Seu último envio ainda está sendo confirmado (%1$d de 3). Você poderá enviar de novo quando ele tiver 3 confirmações. Isso costuma levar cerca de um minuto, às vezes alguns.</string>
+    <string name="send_gate_wait_history">Sua carteira está reconstruindo o histórico. Você poderá enviar quando terminar.</string>
 </resources>

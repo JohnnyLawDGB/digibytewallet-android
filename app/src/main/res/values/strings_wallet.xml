@@ -1085,4 +1085,7 @@
     <string name="watch_accounts_scan_again">Scan again</string>
     <string name="accounts_search_notice_body">The wallet is checking older blocks on this phone. Your balance fills in as it goes. You can send when it finishes.</string>
     <string name="send_wait_accounts_scan">You cannot send yet. The search for coins from another wallet app has not run. Open Settings, Recovery, to run it.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Your last send is still confirming (%1$d of 3). You can send again when it has 3 confirmations. That is usually about a minute, sometimes a few.</string>
+    <string name="send_gate_wait_history">Your wallet is rebuilding its history. You can send when it has finished.</string>
 </resources>

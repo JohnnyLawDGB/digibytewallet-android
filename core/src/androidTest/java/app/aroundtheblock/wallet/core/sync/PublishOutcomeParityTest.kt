@@ -40,13 +40,14 @@ import org.junit.runner.RunWith
 class PublishOutcomeParityTest {
 
     private companion object {
-        const val KIND_MASK = 0x03
-        const val BIT_SHOULD_RETRY = 0x04
-        const val BIT_IS_TERMINAL = 0x08
+        const val KIND_MASK = 0x07
+        const val BIT_SHOULD_RETRY = 0x08
+        const val BIT_IS_TERMINAL = 0x10
 
         const val IDX_EINVAL = 0
         const val IDX_ENOTCONN = 1
         const val IDX_ETIMEDOUT = 2
+        const val IDX_GATE = 3
 
         /** C `BRPublishKind` ordinal -> the Kotlin [PublishOutcome.Kind] it must equal. */
         val KIND_BY_ORDINAL = mapOf(
@@ -54,6 +55,7 @@ class PublishOutcomeParityTest {
             1 to PublishOutcome.Kind.REJECTED,
             2 to PublishOutcome.Kind.NOT_DELIVERED,
             3 to PublishOutcome.Kind.UNCONFIRMED_DELIVERY,
+            4 to PublishOutcome.Kind.GATE_REFUSED,
         )
     }
 
@@ -94,12 +96,17 @@ class PublishOutcomeParityTest {
             NativeBridge.publishErrnoValue(IDX_ETIMEDOUT),
             PublishOutcome.ETIMEDOUT,
         )
+        assertEquals(
+            "PublishOutcome.EPERM drifted from the core's BR_SEND_GATE_EPUBLISH (the send gate's publish refusal)",
+            NativeBridge.publishErrnoValue(IDX_GATE),
+            PublishOutcome.EPERM,
+        )
     }
 
     /** Out-of-range index must be total, not undefined. */
     @Test
     fun errnoAccessorIsTotal() {
-        listOf(3, 99, -1, Int.MAX_VALUE, Int.MIN_VALUE).forEach {
+        listOf(4, 99, -1, Int.MAX_VALUE, Int.MIN_VALUE).forEach {
             assertEquals("index $it should report 0", 0, NativeBridge.publishErrnoValue(it))
         }
     }
@@ -107,7 +114,7 @@ class PublishOutcomeParityTest {
     /** Identical decisions for every code the mapping names. */
     @Test
     fun outcomesAgreeForEveryKnownCode() {
-        listOf(0, PublishOutcome.EINVAL, PublishOutcome.ENOTCONN, PublishOutcome.ETIMEDOUT)
+        listOf(0, PublishOutcome.EINVAL, PublishOutcome.ENOTCONN, PublishOutcome.ETIMEDOUT, PublishOutcome.EPERM)
             .forEach { code ->
                 assertEquals("kind disagrees for errno $code", PublishOutcome.of(code).kind, cOutcome(code).kind)
                 assertEquals(

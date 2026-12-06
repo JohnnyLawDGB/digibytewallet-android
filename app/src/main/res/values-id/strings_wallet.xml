@@ -928,4 +928,7 @@
     <string name="watch_accounts_scan_again">Cari lagi</string>
     <string name="accounts_search_notice_body">Dompet sedang memeriksa blok lama di ponsel ini. Saldo Anda terisi seiring prosesnya. Anda dapat mengirim setelah selesai.</string>
     <string name="send_wait_accounts_scan">Anda belum dapat mengirim. Pencarian koin dari aplikasi dompet lain belum berjalan. Buka Pengaturan, Pemulihan, untuk menjalankannya.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Pengiriman terakhir Anda masih dikonfirmasi (%1$d dari 3). Anda dapat mengirim lagi setelah mendapat 3 konfirmasi. Biasanya sekitar satu menit, kadang beberapa menit.</string>
+    <string name="send_gate_wait_history">Dompet Anda sedang membangun ulang riwayatnya. Anda dapat mengirim setelah selesai.</string>
 </resources>

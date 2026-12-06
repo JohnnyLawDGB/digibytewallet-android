@@ -952,4 +952,7 @@
     <string name="watch_accounts_scan_again">Buscar de nuevo</string>
     <string name="accounts_search_notice_body">La billetera está revisando bloques antiguos en este teléfono. Tu saldo se completa a medida que avanza. Podrás enviar cuando termine.</string>
     <string name="send_wait_accounts_scan">Aún no puedes enviar. La búsqueda de monedas de otra aplicación de billetera no se ha hecho. Abre Ajustes, Recuperación, para iniciarla.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Tu último envío todavía se está confirmando (%1$d de 3). Podrás enviar de nuevo cuando tenga 3 confirmaciones. Suele tardar alrededor de un minuto, a veces unos pocos.</string>
+    <string name="send_gate_wait_history">Tu billetera está reconstruyendo su historial. Podrás enviar cuando termine.</string>
 </resources>

@@ -947,4 +947,7 @@
     <string name="watch_accounts_scan_again">Erneut suchen</string>
     <string name="accounts_search_notice_body">Die Wallet prüft auf diesem Telefon ältere Blöcke. Ihr Guthaben füllt sich dabei nach und nach. Sie können senden, wenn sie fertig ist.</string>
     <string name="send_wait_accounts_scan">Sie können noch nicht senden. Die Suche nach Coins aus einer anderen Wallet-App ist noch nicht gelaufen. Öffnen Sie Einstellungen, Wiederherstellung, um sie zu starten.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Ihre letzte Sendung wird noch bestätigt (%1$d von 3). Sie können erneut senden, sobald sie 3 Bestätigungen hat. Das dauert meist etwa eine Minute, manchmal einige.</string>
+    <string name="send_gate_wait_history">Ihre Wallet baut ihren Verlauf neu auf. Sie können senden, sobald das abgeschlossen ist.</string>
 </resources>

@@ -928,4 +928,7 @@
     <string name="watch_accounts_scan_again">Tìm lại</string>
     <string name="accounts_search_notice_body">Ví đang kiểm tra các khối cũ trên điện thoại này. Số dư sẽ được cập nhật dần. Bạn có thể gửi khi việc này xong.</string>
     <string name="send_wait_accounts_scan">Bạn chưa thể gửi. Việc tìm coin từ một ứng dụng ví khác chưa chạy. Mở Cài đặt, Khôi phục để chạy.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Lần gửi trước của bạn vẫn đang được xác nhận (%1$d/3). Bạn có thể gửi lại khi có 3 xác nhận. Thường mất khoảng một phút, đôi khi vài phút.</string>
+    <string name="send_gate_wait_history">Ví của bạn đang xây dựng lại lịch sử. Bạn có thể gửi khi quá trình này hoàn tất.</string>
 </resources>

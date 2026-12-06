@@ -930,4 +930,7 @@
     <string name="watch_accounts_scan_again">Chercher à nouveau</string>
     <string name="accounts_search_notice_body">Le portefeuille vérifie d’anciens blocs sur ce téléphone. Votre solde se complète au fur et à mesure. Vous pourrez envoyer quand ce sera terminé.</string>
     <string name="send_wait_accounts_scan">Vous ne pouvez pas encore envoyer. La recherche de pièces d’une autre application de portefeuille n’a pas eu lieu. Ouvrez Paramètres, Récupération, pour la lancer.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Votre dernier envoi est encore en cours de confirmation (%1$d sur 3). Vous pourrez envoyer à nouveau quand il aura 3 confirmations. Cela prend généralement environ une minute, parfois quelques-unes.</string>
+    <string name="send_gate_wait_history">Votre portefeuille reconstruit son historique. Vous pourrez envoyer une fois terminé.</string>
 </resources>

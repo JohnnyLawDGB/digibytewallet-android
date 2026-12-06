@@ -109,6 +109,7 @@ static BRWallet *makeWallet(void)
     BRBIP39DeriveKey(seed, kMnemonic, NULL);
     BRWallet *w = BRWalletNew(NULL, 0, BRBIP32MasterPubKeyBIP84(seed, sizeof(seed)));
     if (w) BRWalletSetTaprootKey(w, BRBIP32MasterPubKeyBIP86(seed, sizeof(seed)));
+    if (w) BRWalletSetHistoryComplete(w);   // the platform states the history: the send gate is closed until it does (TX-CORE-4)
     return w;
 }
 
@@ -360,7 +361,10 @@ static void scenario_survives(void)
     m->connectFailureCount = MAX_CONNECT_FAILURES;   /* suppress the tail reconnect */
     m->downloadPeer = NULL;
     BRPeer *only = addPeer(m, 0x02, 1);
-    BRTransaction *B = makeChildOf(spk, spkLen, aHash);
+    /* B is a record the wallet already holds (as after a reorg took both back): since TX-CORE-4 the send gate
+     * is enforced from the wallet's creation, and it keeps a NEW child of the unconfirmed A off the network
+     * (G3). A held one is a republish, which is what walks the parent. */
+    BRTransaction *B = registerCopyHandOff(w, makeChildOf(spk, spkLen, aHash));
     BRPeerManagerPublishTx(m, B, &g_cbSentinel, recordPublishResult);
     check(array_count(m->publishedTx) == 2, "publishing B lists B and the wallet's A record");
 

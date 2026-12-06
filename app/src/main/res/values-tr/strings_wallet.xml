@@ -939,4 +939,7 @@
     <string name="watch_accounts_scan_again">Yeniden ara</string>
     <string name="accounts_search_notice_body">Cüzdan bu telefonda eski blokları denetliyor. Bakiyeniz ilerledikçe dolar. Bittiğinde gönderebilirsiniz.</string>
     <string name="send_wait_accounts_scan">Henüz gönderemezsiniz. Başka bir cüzdan uygulamasındaki coinler için arama yapılmadı. Başlatmak için Ayarlar, Kurtarma bölümünü açın.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Son gönderiminiz hâlâ onaylanıyor (%1$d/3). 3 onay aldığında yeniden gönderebilirsiniz. Bu genellikle yaklaşık bir dakika, bazen birkaç dakika sürer.</string>
+    <string name="send_gate_wait_history">Cüzdanınız geçmişini yeniden oluşturuyor. Bittiğinde gönderebilirsiniz.</string>
 </resources>

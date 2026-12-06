@@ -198,6 +198,65 @@ object NativeBridge {
     /** False when the tx's inputs are already spent by another (confirmed) tx —
      *  a double-spend that can never confirm. True for valid or unknown txs. */
     external fun isTransactionValid(txid: String): Boolean
+
+    // === TX-QUEUE (PR 4): the send gate (core BRSendGate.h) ===
+
+    /**
+     * The wallet's send gate, `"state:confirmations:txid"`: state 0 open, 1 waiting for the send named by
+     * txid (display order) with that many confirmations, 2 history not complete. Null with no wallet.
+     * Read through [app.aroundtheblock.wallet.core.send.SendGate], never parsed elsewhere.
+     */
+    external fun sendGateState(): String?
+
+    /**
+     * Sets "history complete" on the wallet in memory. False with no wallet, and while the bridge is in
+     * its rescan with the flag still off. Called only from [app.aroundtheblock.wallet.core.send.SendHistory].
+     */
+    external fun setSendHistoryComplete(): Boolean
+
+    /** Turns "history complete" off on the wallet in memory (its saved transactions were cleared). */
+    external fun clearSendHistoryComplete()
+
+    external fun isSendHistoryComplete(): Boolean
+
+    /** True while the bridge runs the rescan it starts after a first sync (SyncTip condition 4). */
+    external fun isBridgeRescanning(): Boolean
+
+    /** The verified mark the gate counts confirmations against; 0 with no wallet. */
+    external fun getSendGateVerifiedMark(): Long
+
+    /** Seeds the mark from this wallet's own earlier sync; values outside 1..2^32-2 are ignored. */
+    external fun seedSendGateVerifiedMark(mark: Long)
+
+    /** -1 when the wallet does not hold [txid] as one of its own valid transactions, else its height (0: none). */
+    external fun heldTransactionHeight(txid: String): Long
+
+    // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry
+    // (conflict C2, option (a)); no caller until PR 8. ===
+
+    /** `[result, inputCount, inputTotal, vsize, fee, amount, laterCount]` of a cancel of [txid]; read-only. */
+    external fun cancelSendPlan(txid: String, assetDetectionComplete: Boolean): LongArray?
+
+    /** The txids of the sends built on [txid], which a cancel takes with it; null when the plan refuses. */
+    external fun cancelSendLater(txid: String, assetDetectionComplete: Boolean): Array<String>?
+
+    /**
+     * Cancels the wallet's unconfirmed send [txid] (core `BRPeerManagerCancelSend`): signs a payment of its
+     * plain inputs back to the wallet and swaps it in. The figures are the ones the dialog showed; any
+     * difference is refused. `resultOut[0]` gets the `BRCancelSendResult`; on 0 the signed cancel's bytes
+     * are returned and `removedOut[0]`, when given, the comma-separated txids that left the wallet.
+     * Reads the seed (an unlocked session only); the PIN or biometric is asked before this is called.
+     */
+    external fun cancelSend(
+        txid: String,
+        approvedFee: Long,
+        approvedAmount: Long,
+        approvedLater: Array<String>,
+        assetDetectionComplete: Boolean,
+        resultOut: IntArray,
+        removedOut: Array<String>,
+    ): ByteArray?
+
     /** Number of connected peers that have relayed the given tx back (0 = not yet
      *  propagated) — used to decide whether the embargo must self-fluff. */
     external fun getRelayCount(txid: String): Int
@@ -480,14 +539,15 @@ object NativeBridge {
     // === Publish outcome (test-support only) ===
     /**
      * The C publish errno mapping ([BRPublishOutcome.h]) packed into an int:
-     * bits 0-1 = kind ordinal, bit 2 = shouldRetry, bit 3 = isTerminal.
+     * bits 0-2 = kind ordinal, bit 3 = shouldRetry, bit 4 = isTerminal.
      *
      * **Not for production use — call [app.aroundtheblock.wallet.core.sync.PublishOutcome] instead.**
      */
     external fun publishOutcomeOf(error: Int): Int
 
     /**
-     * This platform's errno value: 0 = EINVAL, 1 = ENOTCONN, 2 = ETIMEDOUT. 0 if out of range.
+     * This platform's errno value: 0 = EINVAL, 1 = ENOTCONN, 2 = ETIMEDOUT, 3 = the send gate's
+     * `BR_SEND_GATE_EPUBLISH`. 0 if out of range.
      *
      * Exists so `PublishOutcomeParityTest` can assert [app.aroundtheblock.wallet.core.sync.PublishOutcome]'s
      * hardcoded constants against the platform rather than against a comment. They are Linux

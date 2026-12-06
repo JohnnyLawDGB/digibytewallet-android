@@ -75,5 +75,26 @@ else
     echo "RED gate OK: hardcoded Linux literals misclassified a timeout on this platform."
 fi
 
+# TX-CORE-4 RED gate (every platform): without the gate's row, BR_SEND_GATE_EPUBLISH falls to the default and
+# reads "not delivered, retry". The build without the row must fail, and only at test8.
+build "$BUILD_DIR/publish_outcome_kat_gate_unfixed" -DPUBLISH_OUTCOME_GATE_ROW_UNFIXED
+set +e
+"$BUILD_DIR/publish_outcome_kat_gate_unfixed" > "$BUILD_DIR/red_gate.log" 2>&1
+RED_STATUS=$?
+set -e
+if [ "$RED_STATUS" -eq 0 ]; then
+    echo "GATE FAILED: the build without the send gate's row passed. test8 tests nothing."
+    sed 's/^/             | /' "$BUILD_DIR/red_gate.log"
+    exit 1
+fi
+if grep "^FAIL: " "$BUILD_DIR/red_gate.log" | grep -qv "^FAIL: test8: "; then
+    echo "GATE FAILED: the build without the send gate's row failed outside test8."
+    sed 's/^/             | /' "$BUILD_DIR/red_gate.log"
+    exit 1
+fi
+<<<"$(cat "$BUILD_DIR/red_gate.log")" grep -q "^FAIL: test8: BR_SEND_GATE_EPUBLISH is GateRefused" ||
+    { echo "GATE FAILED: the build without the row did not fail at the gate's kind"; exit 1; }
+echo "RED gate OK: without its row the send gate's refusal read as a retryable non-delivery."
+
 build "$BUILD_DIR/publish_outcome_kat"
 "$BUILD_DIR/publish_outcome_kat"

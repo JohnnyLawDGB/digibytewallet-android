@@ -1421,6 +1421,12 @@ class SyncService : Service() {
                                 "($unscanned blocks unscanned) — NOT marking complete")
                         }
                     }
+                    if (height > 0 && estHeight > 0 && atRealTip && hasReachedSynced) {
+                        // TX-QUEUE D5: a completion that came before SyncTip.atTip() held (or before an owed
+                        // account scan finished) left the flag off; ask again while it is.
+                        val historyOn = runCatching { NativeBridge.isSendHistoryComplete() }.getOrDefault(true)
+                        if (!historyOn) armSendHistoryAtTip()
+                    }
                     if (height > 0 && estHeight > 0 && atRealTip) {
                         // Require TIP_GRACE_POLLS consecutive at-tip observations
                         // before declaring complete. Header height can reach the
@@ -1437,6 +1443,7 @@ class SyncService : Service() {
                             if (syncCompletionInFlight.compareAndSet(false, true)) {
                                 try {
                                     if (persistSyncCompletionState()) {
+                                        armSendHistoryAtTip()
                                         hasReachedSynced = true
                                         // Co-located with hasReachedSynced: this poll-loop
                                         // fallback is a REAL this-session completion site.
@@ -2319,6 +2326,20 @@ class SyncService : Service() {
             savedLedger = null
             blockBytes = null
         }
+        // TX-QUEUE D5, place 1 (design 5.2): the send gate is closed in a new wallet object until the
+        // history is said to be complete. Restored here from the saved key when the checkpoint exists and
+        // loaded whole, and no account scan is owed (C8). A short or missing checkpoint removes the key.
+        runCatching {
+            app.aroundtheblock.wallet.core.sync.SendHistory.armAtLoad(
+                context = this@SyncService,
+                prefs = prefs,
+                hasCheckpoint = hasTransactionCheckpoint,
+                loadedWhole = shortRestoreDeclared == null,
+                checkpointClearsHistory = cfResetReason == CfRestoreResetReason.TRANSACTION_CHECKPOINT_SHORT ||
+                    cfResetReason == CfRestoreResetReason.MISSING_TRANSACTION_CHECKPOINT,
+                scope = walletScope,
+            )
+        }.onFailure { android.util.Log.w("SyncService", "send history not restored at load; sends wait for the tip", it) }
         // Pass the POST-preflight window explicitly (see reloadSavedBlocksNearTip):
         // a preflight that set blockBytes = null must not be undone by the helper
         // re-reading the file the preflight just deleted.
@@ -3092,6 +3113,7 @@ class SyncService : Service() {
                         )
                         return@launch
                     }
+                    armSendHistoryAtTip()
                     hasReachedSynced = true
                     syncedThisSession = true
                     walletManager.updateSyncState(SyncState.Complete)
@@ -4030,6 +4052,34 @@ class SyncService : Service() {
             .putLong(SavedTransactionsStore.KEY_COUNT, persister.lastDeclaredCount.coerceAtLeast(0L))
             .commit()
     }.getOrDefault(false)
+
+    /**
+     * TX-QUEUE (design 5.2): [app.aroundtheblock.wallet.core.sync.SyncTip.atTip], read now. Any read that
+     * fails or reads 0 answers "not at the tip".
+     */
+    private fun atSendTip(): Boolean = runCatching {
+        app.aroundtheblock.wallet.core.sync.SyncTip.atTip(
+            headerHeight = NativeBridge.getLastBlockHeight(),
+            newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
+            peerHeight = NativeBridge.getEstimatedBlockHeight(),
+            scanFrontier = NativeBridge.getLowestNeededHeight(),
+            bridgeRescanning = NativeBridge.isBridgeRescanning(),
+            unrecoveredBand = app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(this, walletScope) != null,
+        )
+    }.getOrDefault(false)
+
+    /** TX-QUEUE D5, places 2 and 3: "history complete" once at the tip, `has_synced` committed, no account scan owed. */
+    private fun armSendHistoryAtTip() {
+        if (stoodDownForWipe) return
+        runCatching {
+            app.aroundtheblock.wallet.core.sync.SendHistory.armAtTip(
+                context = this,
+                prefs = getSharedPreferences(WalletStores.prefsName("dgb_sync_data", walletScope), MODE_PRIVATE),
+                atTip = atSendTip(),
+                scope = walletScope,
+            )
+        }.onFailure { android.util.Log.w("SyncService", "send history not set at the tip", it) }
+    }
 
     private fun persistSyncCompletionState(): Boolean {
         if (!persistWalletTransactionsCheckpoint()) return false

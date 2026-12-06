@@ -156,7 +156,13 @@ if [ -d "$BRIDGE_DIR" ]; then
         printf '%s\n' "$BR_DIRECT" | sed 's/^/   | /'
         gate_fail "the bridge calls BRWalletRemoveTransaction somewhere this gate does not know."
     fi
-    [ "$BR_N" -eq 2 ] && echo "  [gate] note: the bridge's server import still removes under the wallet lock alone (owed by TX-QUEUE PR 4)"
+    # TX-QUEUE PR 4: the server import's removal goes through the manager when one is paired, as removeTransaction does.
+    if [ "$BR_N" -eq 2 ]; then
+        IMP_GUARD="$(grep -B3 "BRWalletRemoveTransaction(g_wallet, txHash);" "$BRIDGE_DIR/jni_transaction.c")"
+        <<<"$IMP_GUARD" grep -q "if (g_peerManager && !g_walletSwapped) {" && <<<"$IMP_GUARD" grep -q "BRPeerManagerRemoveTransaction(g_peerManager, txHash);" ||
+            gate_fail "the server import's direct removal must sit behind \"no manager is paired\" (TX-QUEUE PR 4)"
+        echo "  [gate] the bridge's server import removes through the manager when one is paired"
+    fi
 fi
 echo "  [gate] outside BRWallet.c, BRWalletRemoveTransaction is called only from BRPeerManager.c, between the snapshot and the purge"
 
@@ -194,11 +200,41 @@ if <<<"$PM_CANCEL" grep -n "BRSignedSpendGate\|BRSpendGuardInputsUnspent\|BRWall
 fi
 echo "  [gate] the cancel is not keyed by key tree, registers nothing and never makes the \"transaction added\" call"
 
-# ---- source gate 5: inert. Nothing in the bridge names the cancel ----
-if [ -d "$BRIDGE_DIR" ] && grep -n "CancelSend\|BRWalletCancel\|BRCancelSend" "$BRIDGE_DIR"/*.c "$BRIDGE_DIR"/*.h; then
-    gate_fail "the bridge names the cancel (above). This suite is written for the core part alone; the app's Cancel PR re-anchors it."
+# ---- source gate 5: the bridge's cancel (TX-QUEUE PR 4, conflict C2 option (a)) ----
+# Since PR 4 the bridge carries the cancel's natives (PR 8 wires them). Only these may name it:
+#   - BRPeerManagerCancelSend: NativeBridge_cancelSend alone (jni_cancel_send.c), which takes PEER_GUARD first
+#     and reaches it only through seed_cancel_send, and seed_cancel_send's declaration (jni_bridge.h);
+#   - seed_cancel_send (jni_wallet.c): reads the seed through seed_snapshot alone, zeroes it, and calls the
+#     entry it was handed; NativeBridge_cancelSend is its one caller, and hands it BRPeerManagerCancelSend;
+#   - BRWalletCancelPlan: the two read-only natives (jni_transaction.c).
+if [ -d "$BRIDGE_DIR" ]; then
+    fnb() { awk -v start="$2" '$0 ~ start {on=1} on {print} on && /^\}/ {exit}' "$1" | tr -s '[:space:]' ' '; }
+    USES="$(grep -n "BRPeerManagerCancelSend" "$BRIDGE_DIR"/*.c "$BRIDGE_DIR"/*.h | grep -Ev ":[0-9]+: *(/\*|\*|//)" || true)"
+    [ "$(<<<"$USES" grep -c .)" -eq 1 ] && <<<"$USES" grep -q "jni_cancel_send.c:.*seed_cancel_send(BRPeerManagerCancelSend, g_peerManager," ||
+        { echo "$USES" | sed 's/^/   | /'; gate_fail "BRPeerManagerCancelSend is named in the bridge other than as NativeBridge_cancelSend's entry to seed_cancel_send"; }
+    CALLS="$(grep -n "seed_cancel_send *(" "$BRIDGE_DIR"/*.c | grep -Ev ":[0-9]+: *(/\*|\*|//)" | grep -v "^$BRIDGE_DIR/jni_wallet.c:[0-9]*:BRCancelSendResult seed_cancel_send(" || true)"
+    [ "$(<<<"$CALLS" grep -c .)" -eq 1 ] && <<<"$CALLS" grep -q "^$BRIDGE_DIR/jni_cancel_send.c:" ||
+        { echo "$CALLS" | sed 's/^/   | /'; gate_fail "seed_cancel_send must have exactly one caller, in jni_cancel_send.c"; }
+    NATIVE="$(fnb "$BRIDGE_DIR/jni_cancel_send.c" '^NativeBridge_cancelSend[(]')"
+    [ -n "$NATIVE" ] || gate_fail "NativeBridge_cancelSend was not found in jni_cancel_send.c. Re-anchor the gate."
+    <<<"$NATIVE" grep -qE '^NativeBridge_cancelSend\([^{]*\) \{ \(void\)thiz; PEER_GUARD\(\);' ||
+        gate_fail "NativeBridge_cancelSend must take PEER_GUARD before anything else"
+    <<<"$NATIVE" grep -q "seed_snapshot\|g_seed" && gate_fail "NativeBridge_cancelSend reads the seed itself"
+    <<<"$NATIVE" grep -qF "g_walletSwapped" || gate_fail "NativeBridge_cancelSend must refuse while the manager stands for another wallet"
+    SEEDFN="$(fnb "$BRIDGE_DIR/jni_wallet.c" '^BRCancelSendResult seed_cancel_send[(]')"
+    [ -n "$SEEDFN" ] || gate_fail "seed_cancel_send was not found in jni_wallet.c. Re-anchor the gate."
+    <<<"$SEEDFN" grep -qF "uint8_t seed[64]; if (!entry || !seed_snapshot(seed)) return BR_CANCEL_SIGN_FAILED;" ||
+        gate_fail "seed_cancel_send must read the seed through seed_snapshot into a local"
+    <<<"$SEEDFN" grep -qF "secure_zero(seed, sizeof(seed)); return r; }" ||
+        gate_fail "seed_cancel_send must zero its copy before it returns"
+    [ "$(<<<"$SEEDFN" grep -o "return" | wc -l)" -eq 2 ] || gate_fail "seed_cancel_send has a return the gate does not know"
+    PLANS="$(grep -n "BRWalletCancelPlan *(" "$BRIDGE_DIR"/*.c | grep -Ev ":[0-9]+: *(/\*|\*|//)" | grep -v "^$BRIDGE_DIR/jni_transaction.c:" || true)"
+    [ -z "$PLANS" ] || { echo "$PLANS" | sed 's/^/   | /'; gate_fail "BRWalletCancelPlan is asked outside the read-only natives"; }
+    if grep -n "BRWalletCancelSwap\|BRWalletCancelBuild" "$BRIDGE_DIR"/*.c "$BRIDGE_DIR"/*.h; then
+        gate_fail "the bridge names the wallet's halves of the cancel (above): only BRPeerManagerCancelSend may"
+    fi
 fi
-echo "  [gate] nothing in the bridge names the cancel"
+echo "  [gate] the bridge cancels only through NativeBridge_cancelSend under PEER_GUARD, with the seed read by seed_cancel_send"
 
 # Two kinds of source. The seams are read only by cancel_send_kat_main.c (which #includes BRPeer.c,
 # BRPeerManager.c and BRServerTxImport.h) and by BRWallet.c, so those two are compiled per arm. Everything

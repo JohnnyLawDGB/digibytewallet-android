@@ -290,7 +290,7 @@ class AccountScanSendRefusalTest {
         assertTrue(allowed.contains("state(context, scope).sendAllowed(loadedBits)"))
         assertTrue(scan.contains("owed, settingReadable, allCovered,"))
         val install = scan.substringAfter("fun installSendGate(").substringBefore("fun coveredByRebuild(")
-        assertTrue(install.contains("SpendPreflight.installSendGate { sendAllowed(app, loadedBits = loadedBits) }"))
+        assertTrue(install.contains("SpendPreflight.installSendGate { sendAllowed(app, loadedBits = loadedBits) && sendGateOpen() }"))
         assertTrue("a store is named without the wallet's scope", !scan.contains("getSharedPreferences(\"dgb_"))
     }
 

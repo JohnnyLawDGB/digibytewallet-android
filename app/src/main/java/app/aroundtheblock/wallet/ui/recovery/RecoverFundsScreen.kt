@@ -71,7 +71,9 @@ fun RecoverFundsScreen(
     // on screen untouched and the button can be pressed again.
     fun gated(action: () -> Unit) {
         scope.launch {
-            if (spendAuth.authorizeSpend(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) action()
+            // A sweep spends coins this wallet does not hold: it waits for the history (TX-QUEUE D5), not for
+            // the wallet's own last send (the core's gate lets it start, BRWalletSendGateForTx).
+            if (spendAuth.authorizeSpend(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle, spendsWalletCoins = false)) action()
         }
     }
 

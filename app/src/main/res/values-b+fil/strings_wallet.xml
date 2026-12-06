@@ -939,4 +939,7 @@
     <string name="watch_accounts_scan_again">Maghanap muli</string>
     <string name="accounts_search_notice_body">Sinusuri ng wallet ang mga lumang block sa teleponong ito. Unti-unting mapupuno ang iyong balanse. Makakapagpadala ka kapag tapos na ito.</string>
     <string name="send_wait_accounts_scan">Hindi ka pa makakapagpadala. Hindi pa tumatakbo ang paghahanap ng mga coin mula sa ibang wallet app. Buksan ang Mga Setting, Pagbawi, para patakbuhin ito.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Kinukumpirma pa ang huli mong padala (%1$d sa 3). Makakapagpadala ka ulit kapag may 3 kumpirmasyon na ito. Karaniwang mga isang minuto ito, minsan ilang minuto.</string>
+    <string name="send_gate_wait_history">Binubuo muli ng iyong wallet ang kasaysayan nito. Makakapagpadala ka kapag tapos na ito.</string>
 </resources>

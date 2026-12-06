@@ -1,0 +1,124 @@
+package app.aroundtheblock.wallet.core.sync
+
+import android.util.Log
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * TX-QUEUE D5 (PR 4): when Android says a wallet's history is complete, which opens the core's send gate
+ * (closed in a new wallet object since TX-CORE-4). Conflict C8: an owed account scan counts as history
+ * NOT complete, at load and at the tip.
+ */
+class SendHistoryTest {
+
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Before fun setup() {
+        mockkStatic(Log::class)
+        every { Log.i(any(), any()) } returns 0
+        every { Log.w(any(), any<String>()) } returns 0
+        every { Log.w(any(), any<String>(), any()) } returns 0
+        every { Log.d(any(), any()) } returns 0
+        every { Log.e(any(), any()) } returns 0
+        every { Log.e(any(), any<String>(), any()) } returns 0
+        HistoryRebuildOnUpgrade.resetProcessStateForTest()
+    }
+
+    @After fun tearDown() {
+        HistoryRebuildOnUpgrade.resetProcessStateForTest()
+        unmockkStatic(Log::class)
+    }
+
+    // ── the rules ─────────────────────────────────────────────────────────
+
+    private fun load(
+        keyPresent: Boolean = true, keyOn: Boolean = true, hasSynced: Boolean = true, hasCheckpoint: Boolean = true,
+        loadedWhole: Boolean = true, clears: Boolean = false, scanClear: Boolean = true,
+    ) = SendHistory.atLoad(keyPresent, keyOn, hasSynced, hasCheckpoint, loadedWhole, clears, scanClear)
+
+    @Test fun `a saved answer with a whole checkpoint is restored at load`() {
+        assertEquals(SendHistory.LoadDecision(arm = true), load())
+    }
+
+    @Test fun `no checkpoint, a short one, or a key that says off - the gate stays closed`() {
+        assertFalse(load(hasCheckpoint = false).arm)
+        assertFalse(load(loadedWhole = false).arm)
+        assertFalse(load(keyOn = false).arm)
+    }
+
+    @Test fun `a short or missing checkpoint removes the key`() {
+        assertEquals(SendHistory.LoadDecision(arm = false, removeKey = true), load(clears = true))
+        assertEquals(SendHistory.LoadDecision(arm = false, removeKey = false), load(keyPresent = false, clears = true))
+    }
+
+    @Test fun `first start after the update - a synced wallet can send at once, one that never synced waits`() {
+        assertEquals(SendHistory.LoadDecision(arm = true, writeKey = true), load(keyPresent = false, keyOn = false))
+        assertEquals(SendHistory.LoadDecision(arm = false), load(keyPresent = false, keyOn = false, hasSynced = false))
+        assertEquals("never written for a wallet whose checkpoint is gone",
+            SendHistory.LoadDecision(arm = false), load(keyPresent = false, keyOn = false, hasCheckpoint = false))
+    }
+
+    @Test fun `C8 - an owed account scan keeps the history incomplete at load and at the tip`() {
+        assertFalse(load(scanClear = false).arm)
+        assertEquals("the first-start key is still written: it is about the transactions, the scan is asked each time",
+            SendHistory.LoadDecision(arm = false, writeKey = true), load(keyPresent = false, keyOn = false, scanClear = false))
+        assertFalse(SendHistory.mayMarkCompleteAtTip(atTip = true, hasSynced = true, accountScanClear = false))
+    }
+
+    @Test fun `at the tip only with has_synced committed`() {
+        assertTrue(SendHistory.mayMarkCompleteAtTip(atTip = true, hasSynced = true, accountScanClear = true))
+        assertFalse(SendHistory.mayMarkCompleteAtTip(atTip = false, hasSynced = true, accountScanClear = true))
+        assertFalse(SendHistory.mayMarkCompleteAtTip(atTip = true, hasSynced = false, accountScanClear = true))
+    }
+
+    // ── wired over a wallet's stores (C8, with the account-scan fixture) ──
+
+    @Test fun `an owed families account scan - nothing arms, at load or at the tip`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced().watch("coinomi_bip44", "coinomi_bip49").scanFloor(20_000_000L)
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        assertTrue("precondition: the scan is owed", AccountScan.owed(f.ctx, f.scope))
+        assertFalse(SendHistory.accountScanClear(f.ctx, f.scope))
+        var sets = 0
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true,
+            checkpointClearsHistory = false, scope = f.scope) { sets++; true })
+        assertFalse(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope) { sets++; true })
+        assertEquals("the native flag was set for a wallet whose account scan is owed", 0, sets)
+    }
+
+    @Test fun `with no account watched the saved answer arms, and the tip writes the key`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        assertTrue(SendHistory.accountScanClear(f.ctx, f.scope))
+        var sets = 0
+        assertFalse("no key yet and... has_synced: the first start writes it", f.sync.contains(SendHistory.KEY))
+        assertTrue(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true,
+            checkpointClearsHistory = false, scope = f.scope) { sets++; true })
+        assertTrue(f.sync.getBoolean(SendHistory.KEY, false))
+        f.sync.edit().remove(SendHistory.KEY).commit()
+        assertTrue(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope) { sets++; true })
+        assertTrue("the tip writes the saved answer", f.sync.getBoolean(SendHistory.KEY, false))
+        assertEquals(2, sets)
+    }
+
+    @Test fun `a bridge that refuses (its rescan) writes no key`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().remove(SendHistory.KEY).commit()
+        assertFalse(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope) { false })
+        assertFalse(f.sync.contains(SendHistory.KEY))
+        assertFalse(SendHistory.armAtTip(f.ctx, f.sync, atTip = true, scope = f.scope) { throw UnsatisfiedLinkError("x") })
+    }
+
+    @Test fun `the rebuild's clear removes the key`() {
+        val src = java.io.File("src/main/java/app/aroundtheblock/wallet/core/sync/HistoryRebuildOnUpgrade.kt").readText()
+        val clear = src.substringAfter("fun clearTransactionCacheForRebuild(").substringBefore(".commit()")
+        assertTrue(clear.contains(".remove(SendHistory.KEY)"))
+    }
+}

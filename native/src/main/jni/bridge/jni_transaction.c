@@ -158,6 +158,11 @@ NativeBridge_getPublishResult(JNIEnv *env, jobject thiz,
  *
  * Every publish entry point calls this, and only this, before it publishes; the host KAT
  * tx_publish_ownership_kat reads this file and requires exactly that shape.
+ *
+ * TX-QUEUE (PR 4): the registration is the own-send mode (BR_WALLET_REGISTER_OWN_SEND), checked as
+ * trusted and behind the send gate (G2, BRSendGate.h). A send the gate refuses is not taken: the copy is
+ * released here like any copy the wallet did not take, and the entry point then stops on
+ * _ownSendGateRefused (below) before anything is published.
  * Caller holds PEER_GUARD. */
 static void _registerWalletCopy(BRTransaction *tx)
 {
@@ -166,10 +171,24 @@ static void _registerWalletCopy(BRTransaction *tx)
     BRTransaction *walletCopy = BRTransactionCopy(tx);
     if (!walletCopy) return;                                        /* the peer relay-back re-registers */
     BRWalletRegisterOutcome held = BR_WALLET_REGISTER_REFUSED;
-    /* this wallet signed it: no input check. Whether the wallet took the copy is the registration's own
-     * answer (REGISTER-RESULT), read under the wallet's lock, not a lookup made after it. */
-    BRWalletRegisterTransactionOutcome(g_wallet, walletCopy, BR_WALLET_REGISTER_TRUSTED, &held);
+    /* this wallet signed it: no input check, and the send gate is asked in the same hold of the wallet
+     * lock (G2). Whether the wallet took the copy is the registration's own answer (REGISTER-RESULT),
+     * read under the wallet's lock, not a lookup made after it. */
+    BRWalletRegisterTransactionOutcome(g_wallet, walletCopy, BR_WALLET_REGISTER_OWN_SEND, &held);
     if (!BRWalletRegisterOutcomeHeld(held)) BRTransactionFree(walletCopy);
+}
+
+/* TX-QUEUE (PR 4): 1 when the send gate kept tx out of the wallet, so it must not be published: the wallet
+ * does not hold it, and the gate does not let it start (another send of this wallet has fewer than 3
+ * confirmations, or the wallet's history is not complete). Asked right after _registerWalletCopy and the
+ * release of the coin reservation; on 1 the entry point releases tx and publishes nothing. The core's
+ * publish would refuse it as well (G3, BR_SEND_GATE_EPUBLISH); stopping here keeps a refused send from
+ * being reported to Kotlin as submitted. A send a peer thread registered meanwhile is held, and goes out.
+ * Caller holds PEER_GUARD. */
+static int _ownSendGateRefused(const BRTransaction *tx)
+{
+    BRSendGateTxAnswer a = BRWalletSendGateForTx(g_wallet, tx);
+    return !a.held && a.verdict != BR_SEND_GATE_TX_MAY_START;
 }
 
 /* ---------- createTransaction ---------- */
@@ -557,6 +576,11 @@ NativeBridge_publishTransaction(JNIEnv *env, jobject thiz,
      * handed the ORIGINAL below and owns it from then on (see _registerWalletCopy). */
     _registerWalletCopy(tx);
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
+    if (_ownSendGateRefused(tx)) {
+        LOGW("publishTransaction: the send gate refused tx %s; not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        BRTransactionFree(tx);
+        return NULL;
+    }
 
     /* Publish — BRPeerManagerPublishTx takes ownership of tx, do NOT free it. The context is
        heap-allocated: the callback fires asynchronously on a peer thread AFTER this JNI frame
@@ -617,6 +641,11 @@ NativeBridge_publishTransactionStem(JNIEnv *env, jobject thiz,
      * the peer manager gets the ORIGINAL — see _registerWalletCopy. */
     _registerWalletCopy(tx);
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
+    if (_ownSendGateRefused(tx)) {
+        LOGW("publishTransactionStem: the send gate refused tx %s; not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        BRTransactionFree(tx);
+        return NULL;
+    }
 
     /* Heap ctx, not stack — the callback is async and fires long after this frame returns.
        A NULL callback would also make the publish invisible to the cancellation path that
@@ -880,8 +909,14 @@ NativeBridge_registerRawTransaction(JNIEnv *env, jobject thiz,
     if (_applyServerHeight(txHash, blockHeight, blockTimestamp, "registerRawTransaction") == BR_SERVER_HEIGHT_UNPROVABLE) {
         /* Nothing the wallet holds can check where it was mined, so it is not kept on the server's word -- as a
          * pending receive it would be credited and later swept, and the next reconcile would add it again. The
-         * height is noted; a scan from it finds a real transaction through the peer-to-peer path (4.1.3 row 1). */
-        BRWalletRemoveTransaction(g_wallet, txHash);
+         * height is noted; a scan from it finds a real transaction through the peer-to-peer path (4.1.3 row 1).
+         * TX-QUEUE (PR 4, design 6.4): through the manager when one is paired with this wallet, as removeTransaction
+         * does, so no publish-list entry is left naming a record the wallet released. */
+        if (g_peerManager && !g_walletSwapped) {
+            BRPeerManagerRemoveTransaction(g_peerManager, txHash);
+        } else {
+            BRWalletRemoveTransaction(g_wallet, txHash);
+        }
         LOGI("registerRawTransaction: not kept (unprovable height %ld)", (long)blockHeight);
         return JNI_FALSE;
     }
@@ -1169,6 +1204,11 @@ NativeBridge_sendApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress
      * ORIGINAL. See _registerWalletCopy. */
     _registerWalletCopy(tx);
     coin_reservation_release(tx->txHash);   /* the wallet now holds its coins as spent */
+    if (_ownSendGateRefused(tx)) {
+        LOGW("sendApprovedDigiDollar: the send gate refused the transfer; not published");
+        BRTransactionFree(tx);
+        return NULL;
+    }
 
     /* Non-NULL callback: see _publishResult -- NULL makes the publish invisible to the
        cancellation path and it never leaves publishedTx. Stem first when asked, then flood if the
@@ -1185,4 +1225,156 @@ NativeBridge_sendApprovedDigiDollar(JNIEnv *env, jobject thiz, jstring tdAddress
     (*env)->SetIntArrayRegion(env, stemmedOut, 0, 1, &stemmedFlag);
     LOGD("sendApprovedDigiDollar: submitted (%s)", stemmed ? "stem" : "flood");   /* no txid or fee (row 30, R7) */
     return (*env)->NewStringUTF(env, txidHex);
+}
+
+/* ---------- TX-QUEUE (PR 4): the send gate, for the screens and the send order ----------
+ *
+ * Read-only answers from the wallet's own gate (BRSendGate.h, BRWallet.h). None of them reads the seed. */
+
+/* "state:confirmations:txid" -- state 0 OPEN, 1 WAITING, 2 HISTORY_INCOMPLETE (BRSendGateState); the txid
+ * (display order) and the count only when WAITING, otherwise "-" and 0. NULL with no wallet. */
+jstring JNICALL
+NativeBridge_sendGateState(JNIEnv *env, jobject thiz)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet) return NULL;
+    BRSendGateAnswer a = BRWalletSendGate(g_wallet);
+    char txidHex[65] = "-";
+    if (a.state == BR_SEND_GATE_WAITING) {
+        for (int i = 0; i < 32; i++) sprintf(txidHex + i * 2, "%02x", a.txHash.u8[31 - i]);
+        txidHex[64] = '\0';
+    }
+    char out[96];
+    snprintf(out, sizeof(out), "%d:%u:%s", (int)a.state,
+             a.state == BR_SEND_GATE_WAITING ? (unsigned)a.confirmations : 0u, txidHex);
+    return (*env)->NewStringUTF(env, out);
+}
+
+/* Turns "history complete" off on the wallet in memory: a clear of the saved transactions while a wallet
+ * object is loaded (design 5.2). */
+void JNICALL
+NativeBridge_clearSendHistoryComplete(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    if (g_wallet) BRWalletClearHistoryComplete(g_wallet);
+}
+
+jboolean JNICALL
+NativeBridge_isSendHistoryComplete(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    return (g_wallet && BRWalletHistoryComplete(g_wallet)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/* The verified mark confirmations are counted against (BRWalletVerifiedMark); 0 with no wallet. */
+jlong JNICALL
+NativeBridge_getSendGateVerifiedMark(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    return g_wallet ? (jlong)BRWalletVerifiedMark(g_wallet) : 0;
+}
+
+/* Seeds the mark from this wallet's own earlier sync (BRWalletSeedVerifiedMark). A value outside
+ * 1..UINT32_MAX-1 is ignored. */
+void JNICALL
+NativeBridge_seedSendGateVerifiedMark(JNIEnv *env, jobject thiz, jlong mark)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || mark <= 0 || mark >= (jlong)UINT32_MAX) return;
+    BRWalletSeedVerifiedMark(g_wallet, (uint32_t)mark);
+}
+
+/* For the sweep (6.7): -1 when the wallet does not hold txid as one of its own valid transactions,
+ * otherwise its height (0 for no height). */
+jlong JNICALL
+NativeBridge_heldTransactionHeight(JNIEnv *env, jobject thiz, jstring jtxid)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || !jtxid) return -1;
+    const char *txid = (*env)->GetStringUTFChars(env, jtxid, NULL);
+    if (!txid) return -1;
+    jlong r = -1;
+    if (strlen(txid) == 64) {
+        /* a copy taken under the wallet lock: no wallet pointer is kept past it (tx_read_snapshot_kat) */
+        BRTransaction *t = BRWalletCopyTransactionForHash(g_wallet, _u256FromTxidHex(txid));
+        if (t) {
+            BRSendGateTxAnswer a = BRWalletSendGateForTx(g_wallet, t);
+            if (a.held && a.heldValid) r = (t->blockHeight == TX_UNCONFIRMED) ? 0 : (jlong)t->blockHeight;
+            BRTransactionFree(t);
+        }
+    }
+    (*env)->ReleaseStringUTFChars(env, jtxid, txid);
+    return r;
+}
+
+/* ---------- TX-QUEUE (PR 4, carried for PR 8 by conflict C2 option (a)): the cancel plan ----------
+ * What a cancel of the wallet's unconfirmed send txid would be (BRWalletCancelPlan), for the dialog:
+ * [result, inputCount, inputTotal, vsize, fee, amount, laterCount]. Read-only. NULL on a bad argument. */
+jlongArray JNICALL
+NativeBridge_cancelSendPlan(JNIEnv *env, jobject thiz, jstring jtxid, jboolean assetDetectionComplete)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || !jtxid) return NULL;
+    const char *txid = (*env)->GetStringUTFChars(env, jtxid, NULL);
+    if (!txid) return NULL;
+    int ok = strlen(txid) == 64;
+    UInt256 h = ok ? _u256FromTxidHex(txid) : UINT256_ZERO;
+    (*env)->ReleaseStringUTFChars(env, jtxid, txid);
+    if (!ok || UInt256IsZero(h)) return NULL;
+    BRCancelPlan p = BRWalletCancelPlan(g_wallet, h, assetDetectionComplete ? 1 : 0, NULL, 0);
+    jlong out[7] = { (jlong)p.result, (jlong)p.inputCount, (jlong)p.inputTotal, (jlong)p.vsize,
+                     (jlong)p.fee, (jlong)p.amount, (jlong)p.laterCount };
+    jlongArray result = (*env)->NewLongArray(env, 7);
+    if (result) (*env)->SetLongArrayRegion(env, result, 0, 7, out);
+    return result;
+}
+
+/* The txids (display order) of the sends built on txid, which a cancel takes with it. NULL on a bad
+ * argument or when the plan refuses; an empty array when there are none. */
+jobjectArray JNICALL
+NativeBridge_cancelSendLater(JNIEnv *env, jobject thiz, jstring jtxid, jboolean assetDetectionComplete)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    if (!g_wallet || !jtxid) return NULL;
+    const char *txid = (*env)->GetStringUTFChars(env, jtxid, NULL);
+    if (!txid) return NULL;
+    int ok = strlen(txid) == 64;
+    UInt256 h = ok ? _u256FromTxidHex(txid) : UINT256_ZERO;
+    (*env)->ReleaseStringUTFChars(env, jtxid, txid);
+    if (!ok || UInt256IsZero(h)) return NULL;
+
+    size_t cap = 16;
+    UInt256 *later = NULL;
+    BRCancelPlan p;
+    for (;;) {
+        UInt256 *grown = realloc(later, cap * sizeof(*later));
+        if (!grown) { free(later); return NULL; }
+        later = grown;
+        p = BRWalletCancelPlan(g_wallet, h, assetDetectionComplete ? 1 : 0, later, cap);
+        if (p.laterCount <= cap || cap >= 4096) break;
+        cap = p.laterCount;
+    }
+    if (p.result != BR_CANCEL_OK || p.laterCount > cap) { free(later); return NULL; }
+
+    jclass strClass = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray arr = strClass ? (*env)->NewObjectArray(env, (jsize)p.laterCount, strClass, NULL) : NULL;
+    for (size_t i = 0; arr && i < p.laterCount; i++) {
+        char hex[65];
+        for (int b = 0; b < 32; b++) sprintf(hex + b * 2, "%02x", later[i].u8[31 - b]);
+        hex[64] = '\0';
+        jstring js = (*env)->NewStringUTF(env, hex);
+        if (!js) { arr = NULL; break; }
+        (*env)->SetObjectArrayElement(env, arr, (jsize)i, js);
+        (*env)->DeleteLocalRef(env, js);
+    }
+    free(later);
+    return arr;
 }
