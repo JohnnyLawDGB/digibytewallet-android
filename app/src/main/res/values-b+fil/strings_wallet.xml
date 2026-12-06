@@ -945,4 +945,5 @@
     <string name="send_gate_wait_confirming">Kinukumpirma pa ang huli mong padala (%1$d sa 3). Makakapagpadala ka ulit kapag may 3 kumpirmasyon na ito. Karaniwang mga isang minuto ito, minsan ilang minuto.</string>
     <string name="send_gate_wait_history">Binubuo muli ng iyong wallet ang kasaysayan nito. Makakapagpadala ka kapag tapos na ito.</string>
     <string name="send_gate_wait_catching_up">Humahabol ang iyong wallet sa network. Makakapagpadala ka kapag tapos na ito.</string>
+    <string name="send_gate_refused_open">Pinigil ng iyong wallet ang pagpapadalang ito habang sinusuri nito ang naunang padala o ang kasaysayan nito. Walang naipadala. Maaari mo nang subukan ulit ngayon.</string>
 </resources>

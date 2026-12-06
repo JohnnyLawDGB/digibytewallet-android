@@ -958,4 +958,5 @@
     <string name="send_gate_wait_confirming">Tu último envío todavía se está confirmando (%1$d de 3). Podrás enviar de nuevo cuando tenga 3 confirmaciones. Suele tardar alrededor de un minuto, a veces unos pocos.</string>
     <string name="send_gate_wait_history">Tu billetera está reconstruyendo su historial. Podrás enviar cuando termine.</string>
     <string name="send_gate_wait_catching_up">Tu billetera se está poniendo al día con la red. Podrás enviar cuando termine.</string>
+    <string name="send_gate_refused_open">Tu billetera retuvo este envío mientras revisaba un envío anterior o su historial. No se envió nada. Ya puedes intentarlo de nuevo.</string>
 </resources>

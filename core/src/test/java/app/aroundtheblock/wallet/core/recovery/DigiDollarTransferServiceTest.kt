@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.recovery
 
 import kotlinx.coroutines.runBlocking
+import app.aroundtheblock.wallet.core.send.SendOrder.Outcome as ReviewOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,8 +44,9 @@ class DigiDollarTransferServiceTest {
             { _, _, _ -> "00ff" },
         broadcast: (ByteArray) -> String? = { "dd-txid" },
         relays: Boolean = true,
+        outcome: ((ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome)? = null,
     ) = DigiDollarTransferService(
-        sign = sign, broadcast = broadcast, log = { _, _ -> },
+        sign = sign, broadcast = outcome ?: { relay(broadcast(it)) }, log = { _, _ -> },
         recordOutgoing = { _, _, _, _, self -> recorded += self },
         awaitRelay = { relays },
     )
@@ -280,6 +282,17 @@ class DigiDollarTransferServiceTest {
         val r = run(service(broadcast = { null }), scanOf(250))
         assertEquals(250L, r.cents)
         assertTrue(r.failureReason!!.contains("roadcast"))
+    }
+
+    /** PR 343 review 10: a gate refusal and a take-back keep their own reasons; neither is a peer problem. */
+    @Test fun `a gate refusal or a take-back is not reported as a broadcast failure`() {
+        val gate = run(service(outcome = { ReviewOrder.GateRefused }), scanOf(250))
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON, gate.failureReason)
+        val unsure = run(service(outcome = { ReviewOrder.TakenBack("t", durable = false, marked = false) }), scanOf(250))
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON, unsure.failureReason)
+        val back = run(service(outcome = { ReviewOrder.TakenBack("t", durable = true) }), scanOf(250))
+        assertFalse(back.failureReason!!.contains("roadcast"))
+        for (r in listOf(gate, unsure, back)) { assertNull(r.txid); assertFalse(r.moved) }
     }
 
     @Test fun `malformed signed hex is not broadcast`() {

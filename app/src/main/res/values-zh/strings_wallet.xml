@@ -934,4 +934,5 @@
     <string name="send_gate_wait_confirming">您上一笔发送仍在确认中（%1$d/3）。获得 3 次确认后即可再次发送，通常约需一分钟，有时需要几分钟。</string>
     <string name="send_gate_wait_history">您的钱包正在重建其历史记录。完成后即可发送。</string>
     <string name="send_gate_wait_catching_up">您的钱包正在追赶网络进度。完成后即可发送。</string>
+    <string name="send_gate_refused_open">您的钱包在检查之前的一笔发送或其历史记录时暂缓了这笔发送。没有发送任何内容。您现在可以重试。</string>
 </resources>

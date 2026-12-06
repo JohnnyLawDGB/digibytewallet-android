@@ -195,6 +195,21 @@ object SendOrder {
         native: Native = Native.Bridge,
     ): String? = (sendSaved(signedTx, persister, publish, native) as? Outcome.Sent)?.txid
 
+    /**
+     * What a recovery step (the legacy sweep, a foreign-asset move, a DigiDollar move) reports for [outcome] of
+     * [sendSaved]: null for a send handed to the publisher, else why it did not go out. [failed] is the step's
+     * own wording for a send that was not held. A gate refusal and a take-back keep their own reasons (PR 343
+     * review 10): neither is a peer problem, and a take-back the wallet cannot confirm may still go out at the
+     * next start ([SendFailure.UNSURE_REASON], design 5.6), so it must not read as a plain failure.
+     */
+    fun recoveryFailure(outcome: Outcome, failed: String): String? = when (outcome) {
+        is Outcome.Sent -> null
+        Outcome.GateRefused -> SendFailure.SEND_GATE_REASON
+        is Outcome.TakenBack ->
+            if (outcome.unsure) SendFailure.UNSURE_REASON else app.aroundtheblock.wallet.core.SpendPreflight.NOT_SENT
+        Outcome.NotSent -> failed
+    }
+
     /** [broadcastSaved], with the whole outcome (a gate refusal told apart from a failure). [native]: a JVM test
      *  substitutes a fake for the bridge. */
     fun sendSaved(

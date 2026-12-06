@@ -936,4 +936,5 @@
     <string name="send_gate_wait_confirming">Votre dernier envoi est encore en cours de confirmation (%1$d sur 3). Vous pourrez envoyer à nouveau quand il aura 3 confirmations. Cela prend généralement environ une minute, parfois quelques-unes.</string>
     <string name="send_gate_wait_history">Votre portefeuille reconstruit son historique. Vous pourrez envoyer une fois terminé.</string>
     <string name="send_gate_wait_catching_up">Votre portefeuille rattrape le réseau. Vous pourrez envoyer une fois terminé.</string>
+    <string name="send_gate_refused_open">Votre portefeuille a retenu cet envoi pendant qu\'il vérifiait un envoi précédent ou son historique. Rien n\'a été envoyé. Vous pouvez réessayer maintenant.</string>
 </resources>

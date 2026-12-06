@@ -45,10 +45,25 @@ internal fun sendWaitMessage(
 
 /**
  * Why the send gate refused a send that had already passed the checks before its prompt (another send was
- * registered meanwhile): the gate's own wording, read now. If the gate has opened since, the general wait.
+ * registered meanwhile): the gate's own wording, read now. A gate that reads open by now (it opened, or the
+ * refusal came while it read open) says the send was held back and may be tried again: never the sync text,
+ * which is false for a synced wallet (PR 343 review 10). One that cannot be read keeps the refusing wording.
  */
-internal fun sendGateRefusedMessage(context: android.content.Context): String =
-    sendWaitMessage(context, SendAdmission.answer(accountScanAllows = true, gate = SendGate.read()), scanWait = null)
+internal fun sendGateRefusedMessage(context: android.content.Context, gate: SendGate.State = SendGate.read()): String =
+    when (val answer = SendAdmission.answer(accountScanAllows = true, gate = gate)) {
+        SendAdmission.Answer.Start -> context.getString(R.string.send_gate_refused_open)
+        else -> sendWaitMessage(context, answer, scanWait = null)
+    }
+
+/**
+ * TX-QUEUE: the user's words for a recovery step's reason ([app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure])
+ * when it is the send gate's or an unsure take-back's, or null for any other reason (the step's own wording).
+ */
+internal fun recoverySendReason(context: android.content.Context, reason: String?): String? = when (reason) {
+    app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON -> sendGateRefusedMessage(context)
+    app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON -> context.getString(R.string.send_fail_unsure)
+    else -> null
+}
 
 /** The text for [wait], or null when sending does not wait for the account scan. */
 @StringRes

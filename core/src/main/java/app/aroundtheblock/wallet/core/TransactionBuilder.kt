@@ -6,6 +6,7 @@ import app.aroundtheblock.wallet.core.send.DigiDollarSendState
 import app.aroundtheblock.wallet.core.send.DustPolicy
 import app.aroundtheblock.wallet.core.send.FeeQuote
 import app.aroundtheblock.wallet.core.send.FeeRequest
+import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.send.SendOrder
 import app.aroundtheblock.wallet.core.sync.PublishOutcome
 import kotlinx.coroutines.CancellationException
@@ -192,6 +193,12 @@ interface SpendNative {
      * bytes then take the order of every send ([send], design 5.6).
      */
     fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray?
+    /**
+     * TX-QUEUE: the send gate now ([app.aroundtheblock.wallet.core.send.SendGate.read]). Asked only after a signer
+     * refused, to say why: the core's signer gate (G1) refuses a send when the gate closed while the credential
+     * prompt was up, and that refusal reaches here as a null signature like any other.
+     */
+    fun sendGate(): SendGate.State = SendGate.read()
 
     /** Touches [NativeBridge] only when a method is called, so constructing a builder loads nothing. */
     object Bridge : SpendNative {
@@ -358,9 +365,12 @@ class TransactionBuilder(
             )
             if (signedTx == null) {
                 // Not the approved send any more (its payment, fee or coins), or the session is
-                // locked: nothing is signed or sent, and reviewing again builds afresh.
-                android.util.Log.w(TAG, "the prepared send no longer matches its approval; nothing was signed")
-                return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
+                // locked: nothing is signed or sent, and reviewing again builds afresh. Or the send gate
+                // closed while the prompt was up and the core's signer gate (G1) refused: then the screen
+                // says why with the gate's wording (PR 343 review 10).
+                android.util.Log.w(TAG, "the prepared send was not signed")
+                return@withContext if (SendGate.holdsBack(native.sendGate())) TxResult.Refused(SendRefusal.SEND_GATE)
+                else TxResult.Error(SpendPreflight.NOT_SENT)
             }
 
             // TX-QUEUE (design 5.6): registered and saved before it is published, so a force-stop or crash at
@@ -440,6 +450,7 @@ class TransactionBuilder(
                 }
             },
             awaitVerdict = { txid -> awaitDelivery(txid) },
+            gateHoldsBack = { withContext(Dispatchers.IO) { SendGate.holdsBack(native.sendGate()) } },
         ).run(prepared)
 
     /**

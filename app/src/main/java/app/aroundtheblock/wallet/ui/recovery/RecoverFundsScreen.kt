@@ -921,7 +921,13 @@ private fun ResultBody(
  * compromised, so its DGB leaves at once), so afterwards the old wallet holds nothing and topping it
  * up by the shortfall alone would be refused again.
  */
-internal data class AssetFanOutNotice(val kind: Kind, val requiredSat: Long = 0L, val unreadCount: Int = 0) {
+internal data class AssetFanOutNotice(
+    val kind: Kind,
+    val requiredSat: Long = 0L,
+    val unreadCount: Int = 0,
+    /** [Kind.FAILED]: the split's own reason (a gate refusal or a take-back has its own words). */
+    val reason: String? = null,
+) {
     enum class Kind { SHORT_OF_DGB, COINS_UNREAD, FAILED }
 }
 
@@ -933,7 +939,7 @@ internal fun assetFanOutNotice(
         if (fan.unreadInputs.isEmpty()) AssetFanOutNotice(AssetFanOutNotice.Kind.SHORT_OF_DGB, fan.requiredInOneCoinSat)
         else AssetFanOutNotice(AssetFanOutNotice.Kind.COINS_UNREAD, fan.requiredInOneCoinSat, fan.unreadInputs.size)
     is app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Failed ->
-        AssetFanOutNotice(AssetFanOutNotice.Kind.FAILED)
+        AssetFanOutNotice(AssetFanOutNotice.Kind.FAILED, reason = fan.reason)
     else -> null
 }
 
@@ -949,7 +955,9 @@ private fun AssetFanOutCard(notice: AssetFanOutNotice) {
                     stringResource(R.string.rf_fanout_short, formatSatToDgb(notice.requiredSat))
                 AssetFanOutNotice.Kind.COINS_UNREAD ->
                     stringResource(R.string.rf_fanout_unread, formatSatToDgb(notice.requiredSat), notice.unreadCount)
-                AssetFanOutNotice.Kind.FAILED -> stringResource(R.string.rf_fanout_failed)
+                AssetFanOutNotice.Kind.FAILED -> app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                    LocalContext.current, notice.reason,
+                ) ?: stringResource(R.string.rf_fanout_failed)
             },
             color = AMBER,
             style = MaterialTheme.typography.bodyMedium,
@@ -1092,7 +1100,9 @@ private fun DigiDollarSection(
                                             dd.shortfallSat).coerceAtLeast(0L)
                                     ),
                                 )
-                            } else dd.failureReason
+                            } else app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                                LocalContext.current, dd.failureReason,
+                            ) ?: dd.failureReason
                             reason?.let {
                                 Spacer(Modifier.height(6.dp))
                                 Text(
@@ -1144,7 +1154,9 @@ private fun AssetMoveSection(
                         null -> stringResource(
                             R.string.rf_move_failed,
                             failed.outpoint,
-                            failed.failureReason ?: "",
+                            app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                                LocalContext.current, failed.failureReason,
+                            ) ?: failed.failureReason ?: "",
                         )
                     },
                     color = WARNING_RED,
@@ -1236,7 +1248,9 @@ private fun OutcomeCard(
             } else if (!succeeded) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = friendlyFailureReason(LocalContext.current.resources, outcome.failureReason),
+                    text = app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                        LocalContext.current, outcome.failureReason,
+                    ) ?: friendlyFailureReason(LocalContext.current.resources, outcome.failureReason),
                     color = WARNING_RED,
                     style = MaterialTheme.typography.bodySmall
                 )

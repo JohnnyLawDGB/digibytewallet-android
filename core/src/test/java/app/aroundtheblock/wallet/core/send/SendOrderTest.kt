@@ -573,6 +573,25 @@ class SendOrderTest {
         assertTrue("tx9" in marks.all())
     }
 
+    /** PR 343 review 10: the recovery steps (sweep, asset move, DigiDollar move) keep the gate's and the take-back's
+     *  reasons; only a send that was not held is the step's own "broadcast failed". */
+    @Test fun `a recovery step tells a gate refusal and a take-back from a broadcast failure`() {
+        val failed = "broadcast failed — check peer connection"
+        assertEquals(null, SendOrder.recoveryFailure(SendOrder.Outcome.Sent("t", false), failed))
+        assertEquals(failed, SendOrder.recoveryFailure(SendOrder.Outcome.NotSent, failed))
+        assertEquals(SendFailure.SEND_GATE_REASON, SendOrder.recoveryFailure(SendOrder.Outcome.GateRefused, failed))
+        assertEquals(SendFailure.UNSURE_REASON,
+            SendOrder.recoveryFailure(SendOrder.Outcome.TakenBack("t", durable = false, marked = false), failed))
+        val back = SendOrder.recoveryFailure(SendOrder.Outcome.TakenBack("t", durable = false, marked = true), failed)
+        assertEquals(app.aroundtheblock.wallet.core.SpendPreflight.NOT_SENT, back)
+        assertEquals(SendFailure.Kind.UNSURE,
+            SendFailure.of(SendOrder.recoveryFailure(SendOrder.Outcome.TakenBack("t", false, false), failed)).kind)
+        // The sweep reports through it too.
+        val sweep = File("src/main/java/app/aroundtheblock/wallet/core/recovery/LegacySweepService.kt").readText()
+            .replace(Regex("""\s+"""), " ")
+        assertTrue(sweep.contains("failureReason = app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure( sent, "))
+    }
+
     @Test fun `the asset send reports a taken-back send as not sent and records nothing`() {
         assertEquals(null, app.aroundtheblock.wallet.core.asset.assetSendStop(SendOrder.Outcome.Sent("t", true)))
         assertEquals(app.aroundtheblock.wallet.core.TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE),

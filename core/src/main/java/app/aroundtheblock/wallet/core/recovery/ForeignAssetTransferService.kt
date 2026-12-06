@@ -53,10 +53,9 @@ class ForeignAssetTransferService(
     /** Sign a planned transfer with the foreign seed. Returns signed hex, or null on refusal. */
     private val sign: (ForeignAssetTransferPlan.Plan, ByteArray, DerivationProfile, Long) -> String? =
         ::nativeSign,
-    /** Broadcast signed bytes. Returns the relay txid, or null. */
-    private val broadcast: (ByteArray) -> String? = {
-        // TX-QUEUE (design 5.6): registered and saved before it is published.
-        app.aroundtheblock.wallet.core.send.SendOrder.broadcastSaved(it, walletTxPersister)
+    /** Send signed bytes. TX-QUEUE (design 5.6): registered and saved before it is published. */
+    private val broadcast: (ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome = {
+        app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(it, walletTxPersister)
     },
     /**
      * Record the outgoing transaction for durability and activity-list rendering.
@@ -392,11 +391,14 @@ class ForeignAssetTransferService(
                                 "signed hex malformed", spentInputs = r.plan.outpoints())
                             continue
                         }
-                        val txid = broadcast(bytes)
+                        val sent = broadcast(bytes)
+                        val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
                         if (txid == null) {
-                            log('w', "${LogTag.outpoint(item.outpoint)}: broadcast failed")
+                            log('w', "${LogTag.outpoint(item.outpoint)}: not sent")
                             moves += Move(item.outpoint, r.plan.assetUnits, null,
-                                "broadcast failed — check peer connection",
+                                app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
+                                    sent, "broadcast failed — check peer connection",
+                                ),
                                 spentInputs = r.plan.outpoints())
                             continue
                         }
@@ -479,8 +481,13 @@ class ForeignAssetTransferService(
             ?: return FanOut.Failed("native refused to sign the split")
         val bytes = runCatching { hexToBytes(signed) }.getOrNull()
             ?: return FanOut.Failed("signed split hex malformed")
-        val txid = broadcast(bytes)
-            ?: return FanOut.Failed("could not broadcast the split — check peer connection")
+        val sent = broadcast(bytes)
+        val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
+            ?: return FanOut.Failed(
+                app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
+                    sent, "could not broadcast the split — check peer connection",
+                ) ?: "could not broadcast the split — check peer connection",
+            )
         log('i', "fan-out broadcast in ${LogTag.tx(txid)}")
         return FanOut.Broadcast(txid, plan.outputs.count { it.isFeeOutput })
     }

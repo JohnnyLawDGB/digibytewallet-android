@@ -35,9 +35,9 @@ class DigiDollarTransferService(
      *  under (keyed by its outpoint, `txid:vout`). Signed hex, or null on refusal. */
     private val sign: (DigiDollarTransferPlan.Plan, ByteArray, Map<String, DerivationProfile>) -> String? =
         ::nativeSign,
-    private val broadcast: (ByteArray) -> String? = {
+    private val broadcast: (ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome = {
         // TX-QUEUE (design 5.6): registered and saved before it is published.
-        app.aroundtheblock.wallet.core.send.SendOrder.broadcastSaved(it, walletTxPersister)
+        app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(it, walletTxPersister)
     },
     /**
      * Whether a peer took the broadcast transfer (4.1.2 row 20): the publish's own verdict, as a plain
@@ -176,9 +176,12 @@ class DigiDollarTransferService(
             ?: return@withContext Result(scan.cents, null, "signed hex malformed", spentInputs = planInputs,
                 unlocatableCents = scan.unlocatableCents, reachable = scan.reachable)
 
-        val txid = broadcast(bytes)
+        val sent = broadcast(bytes)
+        val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
             ?: return@withContext Result(scan.cents, null,
-                "broadcast failed — check peer connection", spentInputs = planInputs,
+                app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
+                    sent, "broadcast failed — check peer connection",
+                ), spentInputs = planInputs,
                 unlocatableCents = scan.unlocatableCents, reachable = scan.reachable)
         val relayed = awaitRelay(txid)
 

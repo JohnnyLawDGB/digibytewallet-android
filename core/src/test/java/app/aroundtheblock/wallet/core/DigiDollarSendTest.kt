@@ -178,6 +178,17 @@ class DigiDollarSendTest {
         assertFalse("an unsigned transfer reached the send order: ${native.events}", native.events.any { it.startsWith("broadcast") })
     }
 
+    /** PR 343 review 10: a signer refusal while the send gate holds sends back is the gate's refusal (G1). */
+    @Test fun `a transfer the signer refused while the gate holds sends back is reported refused`() = runTest {
+        val send = reviewed()
+        native.ddSigns = false
+        native.gate = app.aroundtheblock.wallet.core.send.SendGate.State.Waiting("b".repeat(64), 2)
+        assertEquals(DigiDollarSendState.Refused, builder().sendDigiDollar(send))
+        native.gate = app.aroundtheblock.wallet.core.send.SendGate.State.Unknown
+        assertEquals(DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT), builder().sendDigiDollar(send))
+        assertFalse(native.events.any { it.startsWith("broadcast") })
+    }
+
     @Test fun `the send runs detection before it signs`() = runTest {
         val send = reviewed()
         native.events.clear()

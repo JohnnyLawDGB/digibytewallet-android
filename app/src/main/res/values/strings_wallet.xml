@@ -1092,4 +1092,5 @@
     <string name="send_gate_wait_history">Your wallet is rebuilding its history. You can send when it has finished.</string>
     <!-- TX-QUEUE (PR 4, design 5.2): a send that has a height reads 0 confirmations while the headers climb back (a manager start or a rescan lowered the mark): no count is shown. -->
     <string name="send_gate_wait_catching_up">Your wallet is catching up with the network. You can send when it has.</string>
+    <string name="send_gate_refused_open">Your wallet held this send back while it was checking an earlier send or its history. Nothing was sent. You can try again now.</string>
 </resources>

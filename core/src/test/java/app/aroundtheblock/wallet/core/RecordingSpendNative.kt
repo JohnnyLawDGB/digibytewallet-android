@@ -27,6 +27,11 @@ open class RecordingSpendNative : SpendNative {
 
     var broadcastTxid: String? = "txid"
 
+    /** The send gate as [sendGate] reads it. */
+    var gate: app.aroundtheblock.wallet.core.send.SendGate.State = app.aroundtheblock.wallet.core.send.SendGate.State.Open
+
+    override fun sendGate(): app.aroundtheblock.wallet.core.send.SendGate.State { events += "gate"; return gate }
+
     /** The publish result ring's answer on each successive read; the last one repeats. */
     var verdicts: List<Int> = listOf(0)
         set(value) { field = value; verdictReads = 0 }

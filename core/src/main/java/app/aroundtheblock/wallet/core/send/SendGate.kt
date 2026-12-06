@@ -47,6 +47,13 @@ object SendGate {
         }
     }
 
+    /**
+     * Whether [state] certainly holds a send of this wallet's coins back: a send still confirming, or the history
+     * not complete. [State.Unknown] is not claimed: this only names a refusal that already happened, never admits
+     * a send ([SendAdmission.answer] is the question that does).
+     */
+    fun holdsBack(state: State): Boolean = state is State.Waiting || state is State.HistoryIncomplete
+
     /** The gate now. A native library that cannot answer is [State.Unknown]. */
     fun read(native: () -> String? = { NativeBridge.sendGateState() }): State =
         try {
@@ -59,8 +66,9 @@ object SendGate {
 }
 
 /**
- * TX-QUEUE (design 5.6): the one question every send asks before its review and again before it is
- * signed: may a send start now? The account-scan rule (NATIVE-FOREIGN-FAMILIES) and the send gate
+ * TX-QUEUE (design 5.6): the one question every send asks before its review and its credential prompt: may a
+ * send start now? After the prompt the core's own gate decides (the signer, G1, and the registration, G2): a
+ * refusal there reaches the send as a null signature or a gate refusal, and [SendGate.holdsBack] says which. The account-scan rule (NATIVE-FOREIGN-FAMILIES) and the send gate
  * together. A waiting request (D4) joins this in PR 6.
  */
 object SendAdmission {

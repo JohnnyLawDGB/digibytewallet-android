@@ -35,8 +35,8 @@ class LegacySweepService internal constructor(
     private val signSweep: (
         seed: ByteArray, profile: DerivationProfile, inputs: SweepInputs, destAddress: String, feePerKb: Long,
     ) -> String?,
-    /** Broadcasts signed bytes. The relay txid, or null. */
-    private val broadcast: (ByteArray) -> String?,
+    /** Sends signed bytes through the order of every send ([app.aroundtheblock.wallet.core.send.SendOrder.sendSaved]). */
+    private val broadcast: (ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome,
     /** Progress lines. Injected because android.util.Log is an unmocked stub on the JVM. */
     private val log: (String) -> Unit,
 ) {
@@ -52,7 +52,7 @@ class LegacySweepService internal constructor(
         parents = RawTxBinding.native(),
         signSweep = ::nativeSignSweep,
         // TX-QUEUE (design 5.6): registered and saved before it is published.
-        broadcast = { app.aroundtheblock.wallet.core.send.SendOrder.broadcastSaved(it, walletTxPersister) },
+        broadcast = { app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(it, walletTxPersister) },
         log = { android.util.Log.i("LegacySweep", it) },
     )
 
@@ -360,7 +360,8 @@ class LegacySweepService internal constructor(
                 heldBackFeeReserve = heldForAssets,
             )
 
-        val txid = broadcast(txBytes)
+        val sent = broadcast(txBytes)
+        val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
         // K1-RECOVERY: no input total, no fee, and the keyed tag in place of the txid.
         log("profile=${profile.label}: ${inputs.txids.size} input(s) swept; " +
             if (txid != null) "relayed as ${LogTag.tx(txid)}" else "not relayed")
@@ -398,7 +399,9 @@ class LegacySweepService internal constructor(
             txid = txid,
             sweptSat = inputs.totalIn,
             inputCount = inputs.txids.size,
-            failureReason = if (txid == null) "broadcast failed — no peer accepted the sweep" else null,
+            failureReason = app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
+                sent, "broadcast failed — no peer accepted the sweep",
+            ),
             // A non-null txid is local relay only — PENDING, never confirmed (#6).
             broadcastState = if (txid == null) BroadcastState.FAILED else BroadcastState.PENDING,
             skippedNoScript = inputs.skippedNoScript,

@@ -248,7 +248,7 @@ class RecoveryScanClassifyTest {
             parents = parents.binding,
             // The real native signer: reaching it is what this test observes.
             signSweep = { seed, p, inputs, to, fee -> LegacySweepService.nativeSignSweep(seed, p, inputs, to, fee) },
-            broadcast = { null },
+            broadcast = { relay(null) },
             log = {},
         )
         var reachedNative = false

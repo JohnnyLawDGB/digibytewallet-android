@@ -47,12 +47,17 @@ class DigiDollarSend<P>(
     private val sign: suspend (P) -> ByteArray?,
     private val send: suspend (signedTx: ByteArray, prepared: P) -> SendOrder.Outcome,
     private val awaitVerdict: suspend (txid: String) -> Delivery,
+    /** Asked only when [sign] returned null: whether the send gate holds sends back now. */
+    private val gateHoldsBack: suspend () -> Boolean = { false },
 ) {
     /** Runs the send of [prepared], telling [report] each state it reaches; returns the last. */
     suspend fun run(prepared: P, report: (DigiDollarSendState) -> Unit = {}): DigiDollarSendState {
         report(DigiDollarSendState.Sending)
+        // A null signature while the send gate holds sends back is the core's signer gate (G1) refusing a send
+        // whose gate closed during the prompt: the screen says why (PR 343 review 10).
         val signed = sign(prepared)
-            ?: return DigiDollarSendState.NotSent(NOT_SENT).also(report)
+            ?: return (if (gateHoldsBack()) DigiDollarSendState.Refused else DigiDollarSendState.NotSent(NOT_SENT))
+                .also(report)
         val outcome = when (val sent = send(signed, prepared)) {
             is SendOrder.Outcome.Sent ->
                 if (sent.published && awaitVerdict(sent.txid) == Delivery.RELAYED) DigiDollarSendState.Sent(sent.txid)

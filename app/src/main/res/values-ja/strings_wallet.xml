@@ -934,4 +934,5 @@
     <string name="send_gate_wait_confirming">前回の送金はまだ承認待ちです（%1$d/3）。承認が3回になると再び送金できます。通常は1分ほど、場合によっては数分かかります。</string>
     <string name="send_gate_wait_history">ウォレットが履歴を再構築しています。完了すると送金できます。</string>
     <string name="send_gate_wait_catching_up">ウォレットがネットワークに追いついているところです。追いつくと送金できます。</string>
+    <string name="send_gate_refused_open">ウォレットが前の送金または履歴を確認している間、この送金は保留されました。何も送信されていません。今すぐもう一度お試しください。</string>
 </resources>
