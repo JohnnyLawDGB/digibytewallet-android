@@ -1689,7 +1689,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             else -> {
                 loadSeed()?.fill(0)
                 seedIsAuthBound().also {
-                    android.util.Log.i("WalletManager", "KS-LOCK-WARN: seed key bound after a new screen lock=$it")
+                    android.util.Log.i("WalletManager", "KS-LOCK-WARN: wallet key bound after a new screen lock=$it")
                 }
             }
         }
