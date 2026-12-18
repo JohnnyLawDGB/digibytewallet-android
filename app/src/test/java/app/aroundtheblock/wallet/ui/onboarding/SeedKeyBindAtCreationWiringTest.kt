@@ -75,27 +75,64 @@ class SeedKeyBindAtCreationWiringTest {
         assertViewModelPreparesBefore("walletManager.recoverWallet(")
     }
 
-    @Test fun `KS-BIND PIN setup tells a device with no screen lock`() {
+    @Test fun `KS-LOCK-WARN PIN setup warns a device with no screen lock`() {
         val c = code("ui/onboarding/PinSetupScreen.kt")
         assertTrue("the no-screen-lock status is never checked at setup", c.contains("SeedKeyStatus.NO_LOCK_SCREEN"))
-        assertTrue("the no-screen-lock notice is never shown at setup", c.contains("NoScreenLockNotice("))
-        assertTrue("the notice is not marked due, so one lost to the lock screen is never shown again",
-            c.contains("NoScreenLockNoticeFlags.markDueIfUnacknowledged("))
-        assertTrue("dismissing the notice does not acknowledge it", c.contains("NoScreenLockNoticeFlags.acknowledge("))
-        val main = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/MainActivity.kt").readText()).code
-        assertTrue("a due notice is never shown again after the lock screen took it", main.contains("NoScreenLockNoticeFlags.isDue("))
-        val dueAt = main.indexOf("NoScreenLockNoticeFlags.isDue(")
-        val pinAt = main.indexOf("pinManager.pinKnownToExist()", main.lastIndexOf("LaunchedEffect(walletState)", dueAt))
-        assertTrue("the notice effect waits on the PIN before asking whether a notice is due at all", pinAt > dueAt)
-        assertTrue("the wait for a PIN is unbounded", main.contains("NO_LOCK_NOTICE_PIN_CHECKS"))
-        assertTrue("MainActivity never shows the due notice", main.contains("NoScreenLockNotice(onDismiss"))
+        assertTrue("the warning is never shown at setup", c.contains("NoScreenLockNotice("))
+        assertTrue("setup does not ask whether the warning is owed", c.contains("noScreenLockWarningOwed("))
+        assertTrue("setup's warning offers no way to Android's lock settings", c.contains("openScreenLockSettings(context)"))
+        assertTrue("Not now at setup does not quiet the warning for this process", c.contains("NoScreenLockNoticeFlags.notNow()"))
+        assertTrue("Set a screen lock at setup does not arm the bind on return", c.contains("NoScreenLockNoticeFlags.markSentToSettings()"))
+        assertFalse("setup still stores a once-per-install acknowledgement", c.contains("acknowledge("))
     }
 
-    @Test fun `KS-BIND a notice is due only until it is acknowledged`() {
-        assertTrue(noScreenLockNoticeDue(due = true, acknowledged = false))
-        assertFalse(noScreenLockNoticeDue(due = true, acknowledged = true))
-        assertFalse(noScreenLockNoticeDue(due = false, acknowledged = false))
-        assertFalse(noScreenLockNoticeDue(due = false, acknowledged = true))
+    @Test fun `KS-LOCK-WARN every cold start warns again while the phone has no lock, existing wallets included`() {
+        val main = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/MainActivity.kt").readText()).code
+        val effect = main.indexOf("LaunchedEffect(walletState)", main.indexOf("showNoLockNotice"))
+        assertTrue("MainActivity has no warning effect on the wallet state", effect >= 0)
+        val owedAt = main.indexOf("noScreenLockWarningOwed(", effect)
+        val pinAt = main.indexOf("pinManager.pinKnownToExist()", effect)
+        assertTrue("MainActivity never asks whether the warning is owed", owedAt > effect)
+        assertTrue("the cheap owed check does not come before the PIN wait", pinAt > owedAt)
+        assertTrue("the wait for a PIN is unbounded", main.contains("NO_LOCK_NOTICE_PIN_CHECKS"))
+        assertFalse("the warning still waits for PIN setup to mark it due (existing wallets would never see it)",
+            main.contains("NoScreenLockNoticeFlags.isDue("))
+        assertTrue("MainActivity never shows the warning", main.contains("NoScreenLockNotice("))
+        assertTrue("MainActivity's warning offers no way to Android's lock settings", main.contains("openScreenLockSettings(this@MainActivity)"))
+        val bindAt = main.indexOf("walletManager.bindSeedKeyNowIfPending()", effect)
+        val consumeAt = main.indexOf("NoScreenLockNoticeFlags.consumeSentToSettings()", effect)
+        assertTrue("coming back from the lock settings never binds the seed key", bindAt > effect)
+        assertTrue("the bind is not gated on having been sent to the lock settings", consumeAt in (effect + 1) until bindAt)
+    }
+
+    @Test fun `KS-LOCK-WARN the warning is owed only with no lock, not put aside, not already up`() {
+        for (secure in listOf(true, false)) for (dismissed in listOf(true, false)) for (up in listOf(true, false)) {
+            assertEquals("secure=$secure dismissed=$dismissed up=$up", !secure && !dismissed && !up,
+                noScreenLockWarningOwed(deviceSecure = secure, dismissedThisProcess = dismissed, onScreen = up))
+        }
+    }
+
+    @Test fun `KS-LOCK-WARN Not now lasts for this process only and the bind fires once per trip to settings`() {
+        NoScreenLockNoticeFlags.resetForTest()
+        try {
+            assertFalse(NoScreenLockNoticeFlags.dismissedThisProcess)
+            NoScreenLockNoticeFlags.notNow()
+            assertTrue(NoScreenLockNoticeFlags.dismissedThisProcess)
+            assertFalse("Not now armed a bind", NoScreenLockNoticeFlags.consumeSentToSettings())
+            NoScreenLockNoticeFlags.markSentToSettings()
+            assertTrue(NoScreenLockNoticeFlags.consumeSentToSettings())
+            assertFalse("the bind fires twice for one trip to settings", NoScreenLockNoticeFlags.consumeSentToSettings())
+            NoScreenLockNoticeFlags.resetForTest() // a new process
+            assertTrue("a new process does not warn again",
+                noScreenLockWarningOwed(false, NoScreenLockNoticeFlags.dismissedThisProcess, NoScreenLockNoticeFlags.onScreen))
+        } finally {
+            NoScreenLockNoticeFlags.resetForTest()
+        }
+    }
+
+    @Test fun `KS-LOCK-WARN the warning is not stored, so nothing can silence it for good`() {
+        val c = code("ui/onboarding/SeedKeyBindingStep.kt")
+        assertFalse("the warning reads or writes prefs", c.contains("getSharedPreferences"))
     }
 
     @Test fun `KS-BIND the PIN keypad takes no input while the wallet is being created`() {

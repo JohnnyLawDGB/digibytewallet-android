@@ -772,9 +772,10 @@
     <string name="reconcile_stuck_stale_cleared">, %1$d de ellas nunca se retransmitieron (tras un día la red no tenía ni ellas ni nada que gastara sus monedas). Si alguno de esos pagos llegó a su destinatario, todavía puede confirmarse: consúltalo con él antes de volver a pagar</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Confirma tu bloqueo de pantalla una vez para que la clave de la billetera pueda vincularse a él</string>
-    <string name="ksb_notice_title">Este teléfono no tiene bloqueo de pantalla</string>
-    <string name="ksb_notice_body">Tu billetera está cifrada en este teléfono, pero su clave no puede vincularse a un bloqueo de pantalla porque este teléfono no tiene ninguno. Así, solo el PIN de la billetera queda entre la app y tus fondos. Configura un PIN, patrón o contraseña en los ajustes de Android: la billetera vinculará su clave la próxima vez que la app se inicie y abra la billetera. Los ajustes de seguridad muestran si la clave está vinculada.</string>
-    <string name="ksb_notice_ok">Entendido</string>
+    <string name="ksb_warn_title">Sin bloqueo de pantalla: tu billetera está menos protegida</string>
+    <string name="ksb_warn_body">Este teléfono no tiene PIN, patrón ni contraseña en la pantalla de bloqueo. Sin ellos, la clave que cifra tu billetera no puede vincularse al bloqueo del teléfono, y solo el PIN de la billetera se interpone entre quien tenga este teléfono y tus fondos. Configura un bloqueo de pantalla ahora: la billetera vinculará su clave a él cuando vuelvas. Este aviso aparecerá cada vez que se inicie la app hasta que el teléfono tenga un bloqueo.</string>
+    <string name="ksb_warn_set_lock">Configurar bloqueo</string>
+    <string name="ksb_warn_later">Ahora no</string>
     <string name="sec_seed_key">Clave de la billetera</string>
     <string name="sec_seed_key_bound">Vinculada al bloqueo de pantalla de este teléfono</string>
     <string name="sec_seed_key_pending">Aún no vinculada: se vinculará a tu bloqueo de pantalla la próxima vez que la app se inicie y abra la billetera</string>
