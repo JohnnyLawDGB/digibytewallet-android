@@ -164,11 +164,8 @@ invalidated leftover `_v2` key: the move can never happen on this install, so `P
 false promise; a wipe and restore binds it), `NO_LOCK_SCREEN`, `NO_WALLET`. The row is not
 clickable.
 
-**No-lock notice.** Shown once per install. PIN setup marks it due when it finds no lock screen, and
-dismissing it acknowledges it for good (`NoScreenLockNoticeFlags`, `dgb_settings`). A notice that
-was due but never dismissed (the app was backgrounded while it was up and the lock screen took over)
-is shown again by `MainActivity` at the next unlock. A wallet that never passes through PIN setup is
-never marked, so existing wallets see nothing new.
+**No-lock notice.** *Superseded by KS-LOCK-WARN below (2026-12-18).* It was shown once per install,
+marked due by PIN setup, so a wallet that never passed through PIN setup on this build saw nothing.
 
 **Owner decision (flagged, not built).** Binding at creation is best effort. A declined or cancelled
 prompt, a weak-biometric success on API 28–29, a missing activity, a refused keygen or an
@@ -195,3 +192,39 @@ and launch nothing of their own around the write; the ViewModel prepares before 
 coroutine; notice flags and the bounded, due-first wait in `MainActivity`; keypad guard; the status
 row). `SeedKeyBindAtCreationTest` also covers a create and a restore whose native step outlasts the
 window (sealed bound), and a key that throws an unmapped error (`UNCHECKED`, not `BOUND`).
+
+
+## KS-LOCK-WARN — warn hard while the phone has no screen lock (2026-12-18, draft, owner decision)
+
+**Why.** KS-BIND binds the seed key only where the phone has a secure lock screen. On a phone with
+none, the seed key stays the unbound legacy key and the app PIN is the only gate, and the once-per-
+install notice was easy to wave away and never reached wallets set up on earlier builds.
+
+**What changes.**
+- The warning (`NoScreenLockNotice`) is shown at setup, as before, and **at every cold start** once
+  the wallet is unlocked behind its PIN, for every wallet, existing ones included, while
+  `KeyguardManager.isDeviceSecure` is false. Nothing about it is stored: "Not now" quiets it for the
+  rest of this process only (`NoScreenLockNoticeFlags.dismissedThisProcess`), and the next start of
+  the app warns again. One pure rule: `noScreenLockWarningOwed(deviceSecure, dismissedThisProcess, onScreen)`.
+- The warning has a **"Set a screen lock"** button that opens Android's own screen for it
+  (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`, falling back to `Settings.ACTION_SECURITY_SETTINGS`).
+- **Bind on return.** Leaving for settings locks the UI as any stop does. When the user comes back and
+  unlocks with a lock now set, MainActivity calls `WalletManager.bindSeedKeyNowIfPending()` once: it
+  decrypts the legacy record, which runs the existing verified re-wrap (`migrateSeedKeyIfNeeded`), and
+  zeroes the bytes. Best effort: if the auth-bound key's 300 s window is not open, it changes nothing and
+  the unchanged migration runs at the next cold start (the status line reads `PENDING` meanwhile).
+  It covers the wallet that is open; other wallets move when they are next opened, as before.
+- The once-per-install flags (`ksb_no_lock_notice_due` / `_ack` in `dgb_settings`) are no longer read
+  or written. Values left on disk by earlier builds are ignored.
+
+**Warn, not require (owner decision).** The app does not refuse to run without a lock screen:
+- for an **existing** wallet a hard requirement would lock a user out of funds the day their lock is
+  removed, which this design must never do;
+- for a **new** wallet, requiring a lock at setup is possible (refuse to finish PIN setup while
+  `isDeviceSecure` is false). It is not built: it would block onboarding on phones whose Keystore
+  refuses bound keys anyway (the API 33/35 history), where the lock buys nothing for the seed key.
+  If Mark wants it, it is one gate in `PinSetupScreen` before `viewModel.createWallet`, and in the
+  restore's start.
+
+Tests: `SeedKeyBindAtCreationWiringTest` (the KS-LOCK-WARN cases: the pure rule, the per-process flags,
+setup and cold-start wiring, the bind on return gated on a trip to settings, nothing stored).

@@ -750,9 +750,10 @@
     <string name="reconcile_stuck_stale_cleared">, dont %1$d jamais relayées (après un jour, le réseau n’avait ni elles ni rien qui dépense leurs pièces). Si l’un de ces paiements a bien atteint son destinataire, il peut encore être confirmé : vérifiez auprès de lui avant de payer à nouveau</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Confirmez une fois votre verrouillage d’écran pour que la clé du portefeuille puisse y être liée</string>
-    <string name="ksb_notice_title">Ce téléphone n’a pas de verrouillage d’écran</string>
-    <string name="ksb_notice_body">Votre portefeuille est chiffré sur ce téléphone, mais sa clé ne peut pas être liée à un verrouillage d’écran, car ce téléphone n’en a pas. Seul le code PIN du portefeuille se trouve alors entre l’application et vos fonds. Définissez un code, un schéma ou un mot de passe dans les paramètres Android : le portefeuille y liera sa clé la prochaine fois que l’application démarrera et ouvrira le portefeuille. Les paramètres de sécurité indiquent si la clé est liée.</string>
-    <string name="ksb_notice_ok">J’ai compris</string>
+    <string name="ksb_warn_title">Pas de verrouillage d’écran : votre portefeuille est moins protégé</string>
+    <string name="ksb_warn_body">Ce téléphone n’a ni code, ni schéma, ni mot de passe sur son écran de verrouillage. Sans cela, la clé qui chiffre votre portefeuille ne peut pas être liée au verrouillage du téléphone, et seul le code PIN du portefeuille sépare la personne qui tient ce téléphone de vos fonds. Définissez un verrouillage d’écran maintenant : le portefeuille y liera sa clé à votre retour. Cet avertissement reviendra à chaque démarrage de l’application tant que le téléphone n’aura pas de verrouillage.</string>
+    <string name="ksb_warn_set_lock">Définir un verrouillage</string>
+    <string name="ksb_warn_later">Plus tard</string>
     <string name="sec_seed_key">Clé du portefeuille</string>
     <string name="sec_seed_key_bound">Liée au verrouillage d’écran de ce téléphone</string>
     <string name="sec_seed_key_pending">Pas encore liée : elle sera liée à votre verrouillage d’écran la prochaine fois que l’application démarrera et ouvrira le portefeuille</string>

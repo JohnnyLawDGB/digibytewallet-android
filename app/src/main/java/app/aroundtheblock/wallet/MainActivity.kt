@@ -384,18 +384,30 @@ class MainActivity : FragmentActivity() {
                     )
                 }
 
-                // KS-BIND: the no-screen-lock notice that PIN setup marked due but that was never
-                // dismissed (the app went to the background while it was up, and the lock screen
-                // took over). Shown again once the wallet is unlocked behind its PIN, and only while
-                // the device still has no lock screen. Never shown to a wallet that was not set up
-                // on this build: only PIN setup marks it due.
+                // KS-LOCK-WARN: a phone with no secure screen lock is warned at every cold start,
+                // once the wallet is unlocked behind its PIN, existing wallets included, until it
+                // has one. "Not now" quiets it for this process only. When the user comes back from
+                // Android's lock settings with a lock set, the open wallet's seed key is bound now.
                 var showNoLockNotice by remember { mutableStateOf(false) }
                 androidx.compose.runtime.LaunchedEffect(walletState) {
                     if (walletState !is app.aroundtheblock.wallet.core.WalletState.Unlocked) return@LaunchedEffect
-                    // Due first: almost every session owes no notice and must pay nothing here.
-                    if (!app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.isDue(this@MainActivity)) return@LaunchedEffect
-                    // Only behind a PIN. PIN setup marks the notice due after the PIN is saved, so
-                    // this nearly always answers at once; the wait is bounded and off the main thread.
+                    val deviceSecure = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { keyStoreManager.isDeviceSecure() }.getOrDefault(false)
+                    }
+                    if (app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.consumeSentToSettings() && deviceSecure) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            walletManager.bindSeedKeyNowIfPending()
+                        }
+                    }
+                    // Cheap check first: a phone with a lock owes nothing and pays nothing more here.
+                    if (!app.aroundtheblock.wallet.ui.onboarding.noScreenLockWarningOwed(
+                            deviceSecure = deviceSecure,
+                            dismissedThisProcess = app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.dismissedThisProcess,
+                            onScreen = app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.onScreen,
+                        )
+                    ) return@LaunchedEffect
+                    // Only behind a PIN. PIN setup saves the PIN before the wallet opens, so this
+                    // nearly always answers at once; the wait is bounded and off the main thread.
                     var pinChecks = 0
                     while (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { pinManager.pinKnownToExist() }.getOrDefault(false) }) {
                         if (++pinChecks > NO_LOCK_NOTICE_PIN_CHECKS) return@LaunchedEffect
@@ -405,16 +417,24 @@ class MainActivity : FragmentActivity() {
                         runCatching { walletManager.seedKeyStatus() }.getOrNull()
                     }
                     if (status == app.aroundtheblock.wallet.core.security.SeedKeyStatus.NO_LOCK_SCREEN &&
-                        !app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.onScreen
+                        !app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.onScreen &&
+                        !app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.dismissedThisProcess
                     ) {
                         showNoLockNotice = true
                     }
                 }
                 if (showNoLockNotice && !showBatteryPrompt) {
-                    app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNotice(onDismiss = {
-                        app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.acknowledge(this@MainActivity)
-                        showNoLockNotice = false
-                    })
+                    app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNotice(
+                        onSetLock = {
+                            app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.markSentToSettings()
+                            showNoLockNotice = false
+                            app.aroundtheblock.wallet.ui.onboarding.openScreenLockSettings(this@MainActivity)
+                        },
+                        onDismiss = {
+                            app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.notNow()
+                            showNoLockNotice = false
+                        },
+                    )
                 }
 
                 AppNavigation(

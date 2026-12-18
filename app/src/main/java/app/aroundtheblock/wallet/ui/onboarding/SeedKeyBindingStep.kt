@@ -48,69 +48,110 @@ fun seedKeyPromptFor(
 }
 
 /**
- * KS-BIND: the no-screen-lock notice is shown once per install. PIN setup marks it due when it
- * finds no secure lock screen; dismissing it acknowledges it for good. A notice that was due but
- * never dismissed (the app went to the background while it was up and the lock screen took over)
- * is shown again by MainActivity at the next unlock. An existing wallet that never passes through
- * PIN setup is never marked, so it sees nothing new.
+ * KS-LOCK-WARN (replaces KS-BIND's once-per-install notice). A wallet on a phone with no secure
+ * screen lock is warned at setup AND at every cold start of the app after that, existing wallets
+ * included, until the phone has a lock. "Not now" only quiets it for the rest of this process: the
+ * next start of the app shows it again. "Set a screen lock" opens Android's own screen for it; when
+ * the user comes back with the wallet open and a lock now set, MainActivity asks
+ * [app.aroundtheblock.wallet.core.WalletManager.bindSeedKeyNowIfPending] to move the seed onto the
+ * auth-bound key at once (it otherwise moves at the next cold start, as before).
+ *
+ * The app does not REFUSE to run without a lock: an existing wallet must never be locked out of its
+ * funds, and the choice between warning and requiring at setup is the owner's (see the PR and
+ * docs/specs/keystore-auth-binding.md, KS-LOCK-WARN).
  */
 object NoScreenLockNoticeFlags {
-    private const val PREFS = "dgb_settings"
-    private const val KEY_DUE = "ksb_no_lock_notice_due"
-    private const val KEY_ACK = "ksb_no_lock_notice_ack"
-
-    /** True while PIN setup has the notice up, so MainActivity does not stack a second copy on it. */
+    /** True while PIN setup has the warning up, so MainActivity does not stack a second copy on it. */
     @Volatile var onScreen: Boolean = false
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** "Not now" (or "Set a screen lock") was pressed in this process. Never persisted. */
+    @Volatile var dismissedThisProcess: Boolean = false
 
-    /** Marks the notice due, unless it was already acknowledged; true when it should be shown now. */
-    fun markDueIfUnacknowledged(context: Context): Boolean {
-        val p = prefs(context)
-        if (p.getBoolean(KEY_ACK, false)) return false
-        p.edit().putBoolean(KEY_DUE, true).apply()
-        return true
+    /** The user was sent to Android's screen-lock settings; MainActivity binds the key on return. */
+    @Volatile private var sentToSettings: Boolean = false
+
+    fun notNow() { dismissedThisProcess = true }
+
+    fun markSentToSettings() {
+        dismissedThisProcess = true
+        sentToSettings = true
     }
 
-    fun isDue(context: Context): Boolean {
-        val p = prefs(context)
-        return noScreenLockNoticeDue(due = p.getBoolean(KEY_DUE, false), acknowledged = p.getBoolean(KEY_ACK, false))
-    }
+    /** True once after [markSentToSettings], then false until it is marked again. */
+    fun consumeSentToSettings(): Boolean = sentToSettings.also { sentToSettings = false }
 
-    fun acknowledge(context: Context) {
-        prefs(context).edit().putBoolean(KEY_ACK, true).putBoolean(KEY_DUE, false).apply()
+    /** For tests only: a fresh process. */
+    internal fun resetForTest() {
+        onScreen = false
+        dismissedThisProcess = false
+        sentToSettings = false
     }
 }
 
-/** Pure: whether a marked notice still needs showing. */
-fun noScreenLockNoticeDue(due: Boolean, acknowledged: Boolean): Boolean = due && !acknowledged
+/**
+ * Pure: whether the no-screen-lock warning is owed now. Owed whenever the phone has no secure lock,
+ * unless it was put aside in this process or a copy is already on screen. Nothing about it is
+ * stored, so a new process (a cold start) always warns again.
+ */
+fun noScreenLockWarningOwed(deviceSecure: Boolean, dismissedThisProcess: Boolean, onScreen: Boolean): Boolean =
+    !deviceSecure && !dismissedThisProcess && !onScreen
 
 /**
- * KS-BIND. The one-time notice for a device with no secure lock screen, shown once when the wallet
- * is set up (see [NoScreenLockNoticeFlags]): the seed is still encrypted on the phone, but its key cannot be tied to a screen lock
- * the device does not have. Security settings carries the same fact as a status line afterwards.
+ * Opens Android's own screen for setting a lock: the "choose a new screen lock" screen
+ * ([DevicePolicyManager.ACTION_SET_NEW_PASSWORD], which any app may start), or the Security settings
+ * page where a device does not offer it. False when neither could be started.
+ */
+fun openScreenLockSettings(context: Context): Boolean {
+    val intents = listOf(
+        android.content.Intent(android.app.admin.DevicePolicyManager.ACTION_SET_NEW_PASSWORD),
+        android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS),
+    )
+    for (intent in intents) {
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val started = try {
+            context.startActivity(intent)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            false
+        } catch (e: SecurityException) {
+            false
+        }
+        if (started) return true
+    }
+    return false
+}
+
+/**
+ * KS-LOCK-WARN. The warning for a phone with no secure screen lock: what that leaves exposed, a
+ * button to Android's screen-lock settings and "Not now". Security settings carries the same fact
+ * as a status line.
  */
 @Composable
-fun NoScreenLockNotice(onDismiss: () -> Unit) {
+fun NoScreenLockNotice(onSetLock: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1A2742),
-        icon = { Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color(0xFFFFAA00)) },
+        icon = { Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color(0xFFFF5252)) },
         title = {
-            Text(stringResource(R.string.ksb_notice_title), color = Color.White, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ksb_warn_title), color = Color.White, fontWeight = FontWeight.Bold)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    stringResource(R.string.ksb_notice_body),
+                    stringResource(R.string.ksb_warn_body),
                     color = Color(0xFFB0BEC5),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         },
         confirmButton = {
+            TextButton(onClick = onSetLock) {
+                Text(stringResource(R.string.ksb_warn_set_lock), color = Color(0xFFFFAA00), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ksb_notice_ok), color = Color(0xFFFFAA00))
+                Text(stringResource(R.string.ksb_warn_later), color = Color(0xFFB0BEC5))
             }
         },
     )

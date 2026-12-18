@@ -770,9 +770,10 @@
     <string name="reconcile_stuck_stale_cleared">, %1$d delas nunca foram retransmitidas (após um dia a rede não tinha nem elas nem nada gastando suas moedas). Se algum desses pagamentos chegou ao destinatário, ele ainda pode ser confirmado: confirme com ele antes de pagar de novo</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Confirme o bloqueio de tela uma vez para que a chave da carteira possa ser vinculada a ele</string>
-    <string name="ksb_notice_title">Este celular não tem bloqueio de tela</string>
-    <string name="ksb_notice_body">Sua carteira está criptografada neste celular, mas a chave dela não pode ser vinculada a um bloqueio de tela, porque este celular não tem nenhum. Assim, só o PIN da carteira fica entre o app e seus fundos. Defina um PIN, padrão ou senha nas configurações do Android: a carteira vincula a chave a ele na próxima vez que o app iniciar e abrir a carteira. As configurações de segurança mostram se a chave está vinculada.</string>
-    <string name="ksb_notice_ok">Entendi</string>
+    <string name="ksb_warn_title">Sem bloqueio de tela: sua carteira está menos protegida</string>
+    <string name="ksb_warn_body">Este telefone não tem PIN, padrão ou senha na tela de bloqueio. Sem isso, a chave que criptografa sua carteira não pode ser vinculada ao bloqueio do telefone, e só o PIN da carteira fica entre quem estiver com este telefone e seus fundos. Defina um bloqueio de tela agora: a carteira vincula a chave a ele quando você voltar. Este aviso volta sempre que o app iniciar, até o telefone ter um bloqueio.</string>
+    <string name="ksb_warn_set_lock">Definir bloqueio de tela</string>
+    <string name="ksb_warn_later">Agora não</string>
     <string name="sec_seed_key">Chave da carteira</string>
     <string name="sec_seed_key_bound">Vinculada ao bloqueio de tela deste celular</string>
     <string name="sec_seed_key_pending">Ainda não vinculada: será vinculada ao seu bloqueio de tela na próxima vez que o app iniciar e abrir a carteira</string>

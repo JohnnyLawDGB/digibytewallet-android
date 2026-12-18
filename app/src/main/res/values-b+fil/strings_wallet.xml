@@ -765,9 +765,10 @@
     <string name="reconcile_stuck_stale_cleared">, %1$d sa mga ito ang hindi kailanman na-relay (pagkalipas ng isang araw, wala sa network ang mga ito o anumang gumagastos sa kanilang coin). Kung naabot ng isa sa mga bayad na iyon ang tatanggap, maaari pa rin itong makumpirma: kumpirmahin muna sa kanila bago magbayad ulit</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Kumpirmahin nang isang beses ang screen lock mo para maitali rito ang susi ng wallet</string>
-    <string name="ksb_notice_title">Walang screen lock ang teleponong ito</string>
-    <string name="ksb_notice_body">Naka-encrypt ang wallet mo sa teleponong ito, pero hindi maitatali ang susi nito sa screen lock dahil wala nito ang teleponong ito. Kaya ang wallet PIN lang ang nasa pagitan ng app at ng pondo mo. Magtakda ng PIN, pattern o password sa mga setting ng Android: itatali ng wallet ang susi nito roon sa susunod na pagbukas ng app at ng wallet. Makikita sa mga setting ng seguridad kung nakatali na ang susi.</string>
-    <string name="ksb_notice_ok">Naiintindihan ko</string>
+    <string name="ksb_warn_title">Walang screen lock: hindi gaanong protektado ang iyong wallet</string>
+    <string name="ksb_warn_body">Walang PIN, pattern o password ang lock screen ng teleponong ito. Kung wala nito, hindi maitatali ang susing nag-e-encrypt sa iyong wallet sa lock ng telepono, kaya ang PIN lang ng wallet ang humaharang sa sinumang may hawak ng teleponong ito at sa iyong pondo. Mag-set ng screen lock ngayon: itatali ng wallet ang susi nito rito pagbalik mo. Babalik ang babalang ito tuwing magsisimula ang app hanggang magkaroon ng lock ang telepono.</string>
+    <string name="ksb_warn_set_lock">Mag-set ng screen lock</string>
+    <string name="ksb_warn_later">Hindi muna</string>
     <string name="sec_seed_key">Susi ng wallet</string>
     <string name="sec_seed_key_bound">Nakatali sa screen lock ng teleponong ito</string>
     <string name="sec_seed_key_pending">Hindi pa nakatali: itatali ito sa screen lock mo sa susunod na pagbukas ng app at ng wallet</string>

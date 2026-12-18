@@ -765,9 +765,10 @@
     <string name="reconcile_stuck_stale_cleared">, bunlardan %1$d tanesi hiç iletilmedi (bir gün sonra ağda ne bunlar ne de coin\'lerini harcayan bir işlem vardı). Bu ödemelerden biri alıcısına ulaştıysa yine de onaylanabilir: yeniden ödemeden önce alıcıya danışın</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Cüzdan anahtarının ekran kilidine bağlanabilmesi için ekran kilidinizi bir kez onaylayın</string>
-    <string name="ksb_notice_title">Bu telefonda ekran kilidi yok</string>
-    <string name="ksb_notice_body">Cüzdanınız bu telefonda şifreli, ancak bu telefonda ekran kilidi olmadığı için anahtarı bir ekran kilidine bağlanamıyor. Bu durumda uygulama ile fonlarınız arasında yalnızca cüzdan PIN’i durur. Android ayarlarında bir PIN, desen veya şifre belirleyin: uygulama bir sonraki başlayışında cüzdanı açtığında cüzdan anahtarı ona bağlar. Anahtarın bağlı olup olmadığını güvenlik ayarları gösterir.</string>
-    <string name="ksb_notice_ok">Anladım</string>
+    <string name="ksb_warn_title">Ekran kilidi yok: cüzdanınız daha az korunuyor</string>
+    <string name="ksb_warn_body">Bu telefonun kilit ekranında PIN, desen veya şifre yok. Bunlar olmadan cüzdanınızı şifreleyen anahtar telefonun kilidine bağlanamaz ve bu telefonu elinde tutan biriyle fonlarınız arasında yalnızca cüzdan PIN’i kalır. Şimdi bir ekran kilidi ayarlayın: geri döndüğünüzde cüzdan anahtarını ona bağlar. Telefonda bir kilit olana kadar bu uyarı uygulama her açıldığında yeniden çıkar.</string>
+    <string name="ksb_warn_set_lock">Ekran kilidi ayarla</string>
+    <string name="ksb_warn_later">Şimdi değil</string>
     <string name="sec_seed_key">Cüzdan anahtarı</string>
     <string name="sec_seed_key_bound">Bu telefonun ekran kilidine bağlı</string>
     <string name="sec_seed_key_pending">Henüz bağlı değil: uygulama bir sonraki başlayışında cüzdanı açtığında ekran kilidinize bağlanacak</string>

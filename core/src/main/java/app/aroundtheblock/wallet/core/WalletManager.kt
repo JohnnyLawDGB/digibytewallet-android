@@ -1669,6 +1669,35 @@ class WalletManager @Suppress("LongParameterList") constructor(
         return readiness
     }
 
+    /**
+     * KS-LOCK-WARN. The user has just set a device screen lock (the no-screen-lock warning sent them
+     * to Android settings and they came back with the wallet open). Move the open wallet's seed onto
+     * the auth-bound key now, rather than at the next cold start: decrypting a legacy record runs the
+     * same verified re-wrap [loadSeed] always runs ([migrateSeedKeyIfNeeded]), and the decrypted bytes
+     * are zeroed at once. Nothing new is written by this function itself.
+     *
+     * Best effort and never throws: a bound record, no record, no lock screen yet, or a key window
+     * that has not opened (the re-wrap's encrypt needs a device unlock in the last
+     * SEED_KEY_AUTH_WINDOW_SECS) all leave the record exactly as it is, and the unchanged
+     * migration still runs at the next cold start. True only when the record is bound afterwards.
+     */
+    fun bindSeedKeyNowIfPending(): Boolean = try {
+        when {
+            !hasSavedWallet() -> false
+            seedIsAuthBound() -> true
+            !keyStoreManager.isDeviceSecure() -> false
+            else -> {
+                loadSeed()?.fill(0)
+                seedIsAuthBound().also {
+                    android.util.Log.i("WalletManager", "KS-LOCK-WARN: seed key bound after a new screen lock=$it")
+                }
+            }
+        }
+    } catch (e: Exception) {
+        android.util.Log.w("WalletManager", "KS-LOCK-WARN: binding deferred to the next start (${e::class.java.simpleName})")
+        false
+    }
+
     private fun probeAuthBoundKey(): AuthBoundProbe = try {
         if (!keyStoreManager.createAuthBoundKey()) {
             AuthBoundProbe.UNAVAILABLE
