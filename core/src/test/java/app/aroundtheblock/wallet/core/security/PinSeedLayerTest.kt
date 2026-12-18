@@ -1,0 +1,183 @@
+package app.aroundtheblock.wallet.core.security
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.security.GeneralSecurityException
+import java.security.MessageDigest
+import java.text.Normalizer
+
+/**
+ * PIN-LAYER (docs/specs/pin-layer-seed-encryption.md): the inner layer's format and the
+ * migration table. The real KDF is Signal's native Argon2id, which does not load on the JVM, so a
+ * stand-in with the same shape (PIN and salt in, 32 bytes out) is used, as PinRateLimitTest does.
+ */
+class PinSeedLayerTest {
+
+    /** Same contract as [SignalArgon2id]: deterministic in (pin, salt), 32 bytes out. */
+    private object StandInKdf : Argon2idHash {
+        override fun hash(pin: ByteArray, salt: ByteArray): ByteArray =
+            MessageDigest.getInstance("SHA-256").digest(salt + pin)
+    }
+
+    private object BrokenKdf : Argon2idHash {
+        override fun hash(pin: ByteArray, salt: ByteArray): ByteArray = throw UnsatisfiedLinkError("argon2 not loaded")
+    }
+
+    private val mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        .toByteArray(Charsets.UTF_8)
+    private val walletA = "wallet-a".toByteArray(Charsets.US_ASCII)
+    private val walletB = "wallet-b".toByteArray(Charsets.US_ASCII)
+    private fun pin(s: String) = s.toByteArray(Charsets.US_ASCII)
+
+    @Test fun `the right PIN opens the data key and the data key opens the seed`() {
+        val dk = PinSeedLayer.newDataKey()
+        val blob = PinSeedLayer.wrapDataKey(dk, pin("482913"), StandInKdf)
+        assertEquals(PinSeedLayer.DK_BLOB_BYTES, blob.size)
+        val inner = PinSeedLayer.sealInner(mnemonic, dk, walletA)
+        assertTrue(PinSeedLayer.isInnerEnvelope(inner))
+
+        val opened = PinSeedLayer.unwrapDataKey(blob, pin("482913"), StandInKdf)
+        assertTrue(opened is PinSeedLayer.Unwrap.Opened)
+        val dk2 = (opened as PinSeedLayer.Unwrap.Opened).dataKey
+        assertArrayEquals(dk, dk2)
+        assertArrayEquals(mnemonic, PinSeedLayer.openInner(inner, dk2, walletA))
+    }
+
+    @Test fun `a wrong PIN is WrongPin, never an opened key`() {
+        val blob = PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("482913"), StandInKdf)
+        for (wrong in listOf("482914", "000000", "48291", "4829130", "")) {
+            assertEquals("pin=$wrong", PinSeedLayer.Unwrap.WrongPin, PinSeedLayer.unwrapDataKey(blob, pin(wrong), StandInKdf))
+        }
+    }
+
+    @Test fun `a KDF that cannot run is never read as a wrong PIN`() {
+        val blob = PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("1234"), StandInKdf)
+        assertEquals(PinSeedLayer.Unwrap.KdfUnavailable, PinSeedLayer.unwrapDataKey(blob, pin("1234"), BrokenKdf))
+        try {
+            PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("1234"), BrokenKdf)
+            fail("a blob was made without the KDF")
+        } catch (t: Throwable) {
+            // expected: nothing to store
+        }
+    }
+
+    @Test fun `a malformed or tampered blob is refused, and tampering is never an opened key`() {
+        val blob = PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("1234"), StandInKdf)
+        assertEquals(PinSeedLayer.Unwrap.Malformed, PinSeedLayer.unwrapDataKey(blob.copyOf(blob.size - 1), pin("1234"), StandInKdf))
+        assertEquals(PinSeedLayer.Unwrap.Malformed, PinSeedLayer.unwrapDataKey(byteArrayOf(9) + blob.copyOfRange(1, blob.size), pin("1234"), StandInKdf))
+        for (i in 1 until blob.size) {
+            val t = blob.copyOf().also { it[i] = (it[i].toInt() xor 0x01).toByte() }
+            val r = PinSeedLayer.unwrapDataKey(t, pin("1234"), StandInKdf)
+            assertFalse("byte $i flipped still opened", r is PinSeedLayer.Unwrap.Opened)
+        }
+    }
+
+    @Test fun `a PIN change re-wraps the same key, so the old PIN stops opening it, the seed record is untouched`() {
+        val dk = PinSeedLayer.newDataKey()
+        val blob = PinSeedLayer.wrapDataKey(dk, pin("1111"), StandInKdf)
+        val inner = PinSeedLayer.sealInner(mnemonic, dk, walletA)
+
+        val r = PinSeedLayer.rewrapDataKey(blob, pin("1111"), pin("2222"), StandInKdf)
+        assertTrue(r is PinSeedLayer.Rewrap.Done)
+        val newBlob = (r as PinSeedLayer.Rewrap.Done).blob
+        assertFalse("the new blob reuses the old salt and IV", newBlob.contentEquals(blob))
+        assertEquals(PinSeedLayer.Unwrap.WrongPin, PinSeedLayer.unwrapDataKey(newBlob, pin("1111"), StandInKdf))
+        val opened = PinSeedLayer.unwrapDataKey(newBlob, pin("2222"), StandInKdf) as PinSeedLayer.Unwrap.Opened
+        assertArrayEquals("the record sealed before the change does not open after it", mnemonic, PinSeedLayer.openInner(inner, opened.dataKey, walletA))
+    }
+
+    @Test fun `a PIN change with the wrong old PIN, or no KDF, changes nothing`() {
+        val blob = PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("1111"), StandInKdf)
+        val wrong = PinSeedLayer.rewrapDataKey(blob, pin("9999"), pin("2222"), StandInKdf)
+        assertEquals(PinSeedLayer.Rewrap.Refused(PinSeedLayer.Unwrap.WrongPin), wrong)
+        val noKdf = PinSeedLayer.rewrapDataKey(blob, pin("1111"), pin("2222"), BrokenKdf)
+        assertEquals(PinSeedLayer.Rewrap.Refused(PinSeedLayer.Unwrap.KdfUnavailable), noKdf)
+    }
+
+    @Test fun `an envelope copied into another wallet's record does not open there`() {
+        val dk = PinSeedLayer.newDataKey()
+        val inner = PinSeedLayer.sealInner(mnemonic, dk, walletA)
+        try {
+            PinSeedLayer.openInner(inner, dk, walletB)
+            fail("wallet A's envelope opened as wallet B's")
+        } catch (e: GeneralSecurityException) {
+        }
+    }
+
+    @Test fun `the wrong data key, or a tampered envelope, does not open the seed`() {
+        val dk = PinSeedLayer.newDataKey()
+        val inner = PinSeedLayer.sealInner(mnemonic, dk, walletA)
+        try {
+            PinSeedLayer.openInner(inner, PinSeedLayer.newDataKey(), walletA)
+            fail("another data key opened the seed")
+        } catch (e: GeneralSecurityException) {
+        }
+        for (i in 2 until inner.size) {
+            val t = inner.copyOf().also { it[i] = (it[i].toInt() xor 0x80).toByte() }
+            try {
+                PinSeedLayer.openInner(t, dk, walletA)
+                fail("byte $i flipped still opened")
+            } catch (e: GeneralSecurityException) {
+            }
+        }
+        assertNotEquals("two seals of the same seed are the same bytes (IV reuse)",
+            PinSeedLayer.sealInner(mnemonic, dk, walletA).toList(), inner.toList())
+    }
+
+    @Test fun `a plain mnemonic is never taken for an envelope, in any wordlist`() {
+        // NFKD UTF-8 text has no NUL byte, so the 0x00 magic cannot start a plain record.
+        val samples = listOf(
+            "abandon ability able",
+            "あいこくしん　あいさつ　あいだ",
+            "的 一 是 在 不 了",
+            "ábaco abdomen abeja",
+            "abaisser abandon abdiquer",
+            "가격 가끔 가난",
+        )
+        for (s in samples) {
+            val bytes = Normalizer.normalize(s, Normalizer.Form.NFKD).toByteArray(Charsets.UTF_8)
+            assertFalse("'$s' starts like an envelope", PinSeedLayer.isInnerEnvelope(bytes))
+            assertFalse("'$s' holds a NUL", bytes.contains(0))
+        }
+        assertFalse(PinSeedLayer.isInnerEnvelope(ByteArray(0)))
+        assertFalse(PinSeedLayer.isInnerEnvelope(byteArrayOf(0)))
+    }
+
+    @Test fun `the migration table, every row`() {
+        fun step(layered: Boolean, dk: Boolean, pin: Boolean) = pinLayerStepFor(layered, dk, pin)
+        assertEquals(PinLayerStep.OPEN_WITH_PIN, step(layered = true, dk = true, pin = true))
+        assertEquals(PinLayerStep.NEEDS_PIN, step(layered = true, dk = true, pin = false))
+        assertEquals(PinLayerStep.RESTORE_FROM_PHRASE, step(layered = true, dk = false, pin = true))
+        assertEquals(PinLayerStep.RESTORE_FROM_PHRASE, step(layered = true, dk = false, pin = false))
+        assertEquals(PinLayerStep.WRAP_WITH_STORED_DK, step(layered = false, dk = true, pin = true))
+        assertEquals(PinLayerStep.CREATE_DK_THEN_WRAP, step(layered = false, dk = false, pin = true))
+        assertEquals(PinLayerStep.OPEN_AS_TODAY, step(layered = false, dk = true, pin = false))
+        assertEquals(PinLayerStep.OPEN_AS_TODAY, step(layered = false, dk = false, pin = false))
+    }
+
+    @Test fun `no step locks a plain record out, so a record not yet layered always opens as today or gets wrapped`() {
+        for (dk in listOf(true, false)) for (pin in listOf(true, false)) {
+            val s = pinLayerStepFor(recordLayered = false, dkBlobStored = dk, pinInHand = pin)
+            assertTrue("dk=$dk pin=$pin -> $s",
+                s in setOf(PinLayerStep.OPEN_AS_TODAY, PinLayerStep.WRAP_WITH_STORED_DK, PinLayerStep.CREATE_DK_THEN_WRAP))
+        }
+    }
+
+    @Test fun `the layer is not wired into any unlock path yet`() {
+        // PIN-LAYER is inert until the owner decisions in the spec are made: nothing in main code
+        // outside this file may call it. This gate is deleted by the wiring change, on purpose.
+        val root = java.io.File("src/main/java")
+        assertTrue("source root moved: $root", root.isDirectory)
+        val callers = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "PinSeedLayer.kt" }
+            .filter { f -> f.readText().let { it.contains("PinSeedLayer.") || it.contains("pinLayerStepFor(") } }
+            .map { it.name }
+            .toList()
+        assertEquals("PIN-LAYER is wired in before its owner decisions: $callers", emptyList<String>(), callers)
+    }
+}
