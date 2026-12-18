@@ -96,7 +96,11 @@ UNITS=(
 
 build() {   # $1 = output, rest = extra flags
     local out="$1"; shift
-    "$CC" -w -include stdint.h -g -fno-omit-frame-pointer "$@" \
+    # SCHNORR_AUX_RAND_UNFIXED: the shipped Schnorr signer mixes fresh aux_rand into every P2TR
+    # signature, so P2TR signed bytes no longer repeat. This harness signs with zero aux so its P2TR
+    # golden lines still freeze everything else in those transactions (selection, sighash, witness
+    # layout). bip340_kat, bip341_sign_kat and bip341_signtx_kat hold the shipped signer.
+    "$CC" -w -include stdint.h -g -fno-omit-frame-pointer -DSCHNORR_AUX_RAND_UNFIXED "$@" \
         -I "$CORE_DIR" \
         -I "$CORE_DIR/secp256k1/include" \
         "$SCRIPT_DIR/wallet_trees_frozen_kat_main.c" \

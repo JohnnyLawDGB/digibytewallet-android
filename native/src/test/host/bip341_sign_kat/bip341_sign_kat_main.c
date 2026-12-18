@@ -34,10 +34,15 @@
 // secp256k1_schnorrsig_sign32 treats as identical to a NULL aux pointer. This
 // was determined empirically (see report): signing the vector's tweakedPrivkey
 // over the vector's sigHash with aux=NULL reproduces witness[0..64) exactly.
-// BRKeyTaprootSchnorrSign also passes aux=NULL internally, so its output can be
-// -- and is -- asserted for EXACT byte-for-byte equality against the published
-// witness signature here (assertion 3 below), on top of the required
-// validity (assertion 1) and tweak-math (assertion 2) gates.
+// BRKeyTaprootSchnorrSignAux with aux=NULL therefore reproduces it, and is
+// asserted for EXACT byte-for-byte equality against the published witness
+// signature here (assertion 3 below). The production signer
+// BRKeyTaprootSchnorrSign mixes in fresh aux_rand from the OS CSPRNG on every
+// call, so it is held to validity (assertion 1) and to FRESHNESS (assertion 4:
+// two signatures of the same sighash differ, and neither is the zero-aux one).
+//
+// RED ARM (run.sh): built with -DSCHNORR_AUX_RAND_UNFIXED the core signs with
+// zero aux again, and exactly the FRESH checks fail.
 //
 // Exit code 0 = all checks passed, 1 = at least one failed.
 
@@ -170,19 +175,36 @@ int main(void)
               "BRKeyTaprootOutputKey X(Q) == vector tweakedPubkey (signer<->address agree)");
     }
 
-    // ---- Assertion 1 (validity, load-bearing) + Assertion 3 (exact match):
-    // BRKeyTaprootSchnorrSign signs md; result must (1) VERIFY under X(Q) and
-    // (3) equal the published witness signature byte-for-byte (aux=NULL).
+    // ---- Assertion 3 (exact match): the aux-taking signer with aux=NULL
+    // reproduces the published witness signature byte-for-byte.
     {
-        uint8_t sig[64];
+        uint8_t sig0[64];
+        check(BRKeyTaprootSchnorrSignAux(&key, sig0, md, NULL) == 64,
+              "BRKeyTaprootSchnorrSignAux(aux=NULL) returns 64");
+        check(memcmp(sig0, expected_sig, 64) == 0,
+              "EXACT: BRKeyTaprootSchnorrSignAux(aux=NULL) output == BIP-341 witness signature byte-for-byte");
+    }
+
+    // ---- Assertion 1 (validity, load-bearing) + Assertion 4 (fresh aux_rand):
+    // the production signer BRKeyTaprootSchnorrSign signs md; each result must
+    // VERIFY under X(Q), and two calls must give two different signatures,
+    // neither equal to the zero-aux one.
+    {
+        uint8_t sig[64], sigB[64];
         size_t n = BRKeyTaprootSchnorrSign(&key, sig, md);
         check(n == 64, "BRKeyTaprootSchnorrSign returns 64");
 
         check(secp256k1_schnorrsig_verify(ctx, sig, md.u8, 32, &xoQ) == 1,
               "VALIDITY: secp256k1_schnorrsig_verify ACCEPTS signature under tweaked output key X(Q)");
 
-        check(memcmp(sig, expected_sig, 64) == 0,
-              "EXACT: BRKeyTaprootSchnorrSign output == BIP-341 witness signature byte-for-byte");
+        check(BRKeyTaprootSchnorrSign(&key, sigB, md) == 64, "BRKeyTaprootSchnorrSign returns 64 (second call)");
+        check(secp256k1_schnorrsig_verify(ctx, sigB, md.u8, 32, &xoQ) == 1,
+              "VALIDITY: the second signature of the same sighash also verifies under X(Q)");
+
+        check(memcmp(sig, sigB, 64) != 0,
+              "FRESH: two BRKeyTaprootSchnorrSign signatures of the same sighash differ (fresh aux_rand each call)");
+        check(memcmp(sig, expected_sig, 64) != 0,
+              "FRESH: BRKeyTaprootSchnorrSign output is not the zero-aux signature");
 
         // Negative: the SAME signature must NOT verify under the UNtweaked
         // internal key P -- proving the taptweak was genuinely applied (a signer

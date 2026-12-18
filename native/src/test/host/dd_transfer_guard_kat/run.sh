@@ -53,11 +53,15 @@ if grep -Eq '^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+DD_TRANSFER_GUARD_UNFIXE
 fi
 
 shopt -s nullglob; SHA3=("$CORE_DIR"/crypto/sha3/*.c); shopt -u nullglob
+# SCHNORR_AUX_RAND_UNFIXED: the shipped Schnorr signer mixes fresh aux_rand into every P2TR signature, so
+# P2TR signed bytes differ from run to run. This harness compares exact signed bytes, so it builds the core's
+# signer with zero aux (the earlier behaviour); bip340_kat, bip341_sign_kat and bip341_signtx_kat hold the
+# shipped signer.
 build() {   # <out> <64|32> <unfixed 0|1>
     local out="$1" bits="$2" unfixed="$3"
     local m=(); [ "$bits" = "32" ] && m=(-m32)
     clang -w -include stdint.h -g -fsanitize=address -fno-omit-frame-pointer "${m[@]}" \
-        -DDD_TRANSFER_GUARD_UNFIXED="$unfixed" \
+        -DDD_TRANSFER_GUARD_UNFIXED="$unfixed" -DSCHNORR_AUX_RAND_UNFIXED \
         -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" -I "$BRIDGE_DIR" \
         "$SCRIPT_DIR/dd_transfer_guard_kat_main.c" "$BRIDGE_DIR/coin_reservation.c" \
         "$CORE_DIR/BRWallet.c" "$CORE_DIR/BRMerkleBlock.c" "$CORE_DIR/BRWalletFilterElements.c" \

@@ -167,10 +167,14 @@ LIBS=("$CORE_DIR/BRWallet.c" "$CORE_DIR/BRTransaction.c" "$CORE_DIR/BRMerkleBloc
       "$BRIDGE_DIR/jni_wallet.c" "$BRIDGE_DIR/jni_asset_send.c" "$BRIDGE_DIR/coin_reservation.c"
       "$BRIDGE_DIR/jni_transaction_persist.c")
 mkdir -p "$BUILD_DIR/lib"
+# SCHNORR_AUX_RAND_UNFIXED: the shipped Schnorr signer mixes fresh aux_rand into every P2TR signature, so
+# P2TR signed bytes differ from run to run. This harness compares exact signed bytes, so it builds the core's
+# signer with zero aux (the earlier behaviour); bip340_kat, bip341_sign_kat and bip341_signtx_kat hold the
+# shipped signer.
 LIBO=()
 for src in "${LIBS[@]}"; do
     o="$BUILD_DIR/lib/${#LIBO[@]}_$(basename "$src" .c).o"   # numbered: crypto/ and crypto/sha3/ share basenames
-    clang -w -include stdint.h "${SAN[@]}" "${INC[@]}" -c "$src" -o "$o" || gate_fail "$src did not compile"
+    clang -w -include stdint.h -DSCHNORR_AUX_RAND_UNFIXED "${SAN[@]}" "${INC[@]}" -c "$src" -o "$o" || gate_fail "$src did not compile"
     LIBO+=("$o")
 done
 clang -w -include stdint.h "${SAN[@]}" "${INC[@]}" -c "$SCRIPT_DIR/asset_send_kat_main.c" -o "$BUILD_DIR/main.o" ||

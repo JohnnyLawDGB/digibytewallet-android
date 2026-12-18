@@ -100,7 +100,11 @@ mkdir -p "$BUILD_DIR/lib"
 LIBO=()
 for src in "${LIBS[@]}"; do
     o="$BUILD_DIR/lib/${#LIBO[@]}_$(basename "$src" .c).o"   # numbered: crypto/ and crypto/sha3/ share basenames
-    clang -w -include stdint.h "${SAN[@]}" "${INC[@]}" -c "$src" -o "$o" || gate_fail "$src did not compile"
+    # SCHNORR_AUX_RAND_UNFIXED: the shipped Schnorr signer mixes fresh aux_rand into every P2TR signature, so
+    # two signings of one P2TR sweep differ. This harness compares the bridge's signed bytes with the core's, so
+    # it builds the signer with zero aux (the earlier behaviour); bip340_kat, bip341_sign_kat and
+    # bip341_signtx_kat hold the shipped signer.
+    clang -w -include stdint.h -DSCHNORR_AUX_RAND_UNFIXED "${SAN[@]}" "${INC[@]}" -c "$src" -o "$o" || gate_fail "$src did not compile"
     LIBO+=("$o")
 done
 clang -w -include stdint.h -include stdio.h "${SAN[@]}" "${INC[@]}" -I "$BUILD_DIR/jni/bridge" \

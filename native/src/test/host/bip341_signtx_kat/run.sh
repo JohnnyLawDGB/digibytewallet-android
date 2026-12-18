@@ -37,28 +37,48 @@ shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
 shopt -u nullglob
 
-clang -w -include stdint.h \
-    -I "$CORE_DIR" \
-    -I "$CORE_DIR/secp256k1/include" \
-    "$SCRIPT_DIR/bip341_signtx_kat_main.c" \
-    "$CORE_DIR/BRWallet.c" \
-    "$CORE_DIR/BRDigiDollar.c" \
-    "$CORE_DIR/BRKey.c" \
-    "$CORE_DIR/BRNetwork.c" \
-    "$CORE_DIR/BRBIP32Sequence.c" \
-    "$CORE_DIR/BRBIP39Mnemonic.c" \
-    "$CORE_DIR/BRAddress.c" \
-    "$CORE_DIR/BRSet.c" \
-    "$CORE_DIR/BRDigiAsset.c" \
-    "$CORE_DIR/BRCrypto.c" \
-    "$CORE_DIR/BRBase58.c" \
-    "$CORE_DIR/BRBech32.c" \
-    "$CORE_DIR/crypto/groestl.c" \
-    "$CORE_DIR/crypto/skein.c" \
-    "$CORE_DIR/crypto/qubit.c" \
-    "$CORE_DIR/crypto/odocrypt.c" \
-    "${SHA3_SRCS[@]}" \
-    -lm \
-    -o "$BUILD_DIR/bip341_signtx_kat"
+build() {   # $1 = output, rest = extra flags
+    local out="$1"; shift
+    "${CC:-clang}" -w -include stdint.h "$@" \
+        -I "$CORE_DIR" \
+        -I "$CORE_DIR/secp256k1/include" \
+        "$SCRIPT_DIR/bip341_signtx_kat_main.c" \
+        "$CORE_DIR/BRWallet.c" \
+        "$CORE_DIR/BRDigiDollar.c" \
+        "$CORE_DIR/BRKey.c" \
+        "$CORE_DIR/BRNetwork.c" \
+        "$CORE_DIR/BRBIP32Sequence.c" \
+        "$CORE_DIR/BRBIP39Mnemonic.c" \
+        "$CORE_DIR/BRAddress.c" \
+        "$CORE_DIR/BRSet.c" \
+        "$CORE_DIR/BRDigiAsset.c" \
+        "$CORE_DIR/BRCrypto.c" \
+        "$CORE_DIR/BRBase58.c" \
+        "$CORE_DIR/BRBech32.c" \
+        "$CORE_DIR/crypto/groestl.c" \
+        "$CORE_DIR/crypto/skein.c" \
+        "$CORE_DIR/crypto/qubit.c" \
+        "$CORE_DIR/crypto/odocrypt.c" \
+        "${SHA3_SRCS[@]}" \
+        -lm \
+    -o "$out"
+}
 
-"$BUILD_DIR/bip341_signtx_kat"
+# RED ARM: -DSCHNORR_AUX_RAND_UNFIXED puts back the zero-aux signer. It must fail exactly the FRESH
+# check (the same spend signed twice gives two signatures) and nothing else.
+build "$BUILD_DIR/red" -DSCHNORR_AUX_RAND_UNFIXED
+build "$BUILD_DIR/green"
+
+echo "--- RED (SCHNORR_AUX_RAND_UNFIXED): must fail only the FRESH checks ---"
+set +e
+out="$("$BUILD_DIR/red" 2>&1)"; rc=$?
+set -e
+echo "$out"
+if [ $rc -eq 0 ]; then echo "FAIL: red arm did not fail (a test that cannot go red proves nothing)"; exit 1; fi
+if grep -E "^FAIL:" <<<"$out" | grep -vq "FRESH"; then
+    echo "FAIL: red arm failed a check other than FRESH, so the arm breaks more than the rule under test"; exit 1
+fi
+if ! grep -q "^FAIL: .*FRESH" <<<"$out"; then echo "FAIL: red arm did not fail a FRESH check"; exit 1; fi
+
+echo "--- GREEN: must pass clean ---"
+"$BUILD_DIR/green"

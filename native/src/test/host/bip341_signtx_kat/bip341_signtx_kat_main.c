@@ -114,6 +114,8 @@ int main(void)
     // ============================================================
     // Scenario 1 — sign a spend of the synthetic P2TR UTXO
     // ============================================================
+    uint8_t firstSig[64];
+    int haveFirstSig = 0;
     BRTransaction *tx = BRTransactionNew();
     UInt256 prevHash;
     memset(prevHash.u8, 0x11, sizeof(prevHash));
@@ -142,6 +144,8 @@ int main(void)
 
         uint8_t sig64[64];
         memcpy(sig64, &in->witness[1], 64);
+        memcpy(firstSig, sig64, 64);
+        haveFirstSig = 1;
 
         // recompute the BIP-341 key-path sighash of THIS tx/input (same helper the signer used)
         UInt256 md = UINT256_ZERO;
@@ -192,7 +196,37 @@ int main(void)
         }
     }
 
+    UInt256 firstTxHash = tx->txHash;
     BRTransactionFree(tx);
+
+    // ============================================================
+    // Scenario 1b — FRESH aux_rand end to end: the SAME unsigned spend signed
+    // again through BRWalletSignTransaction gives a different witness
+    // signature that also verifies, and the txid (which excludes the witness)
+    // is unchanged. The red arm (-DSCHNORR_AUX_RAND_UNFIXED, zero aux) fails
+    // exactly the FRESH check here.
+    // ============================================================
+    {
+        BRTransaction *txb = BRTransactionNew();
+        BRTransactionAddInput(txb, prevHash, 0, inAmount, spk, spkLen, NULL, 0, NULL, 0, 0xffffffff);
+        BRTransactionAddOutput(txb, outAmount, dspk, dspkLen);
+        check(BRWalletSignTransaction(wallet, txb, 0, seed, sizeof(seed)) == 1 && BRTransactionIsSigned(txb) == 1,
+              "the same P2TR spend signs again");
+        BRTxInput *inb = &txb->inputs[0];
+        if (haveFirstSig && inb->witness && inb->witLen == 65) {
+            UInt256 mdb = UINT256_ZERO;
+            _BRTransactionTaprootSighash(txb, NULL, 0, 0, SIGHASH_DEFAULT, &mdb);
+            check(secp256k1_schnorrsig_verify(ctx, &inb->witness[1], mdb.u8, 32, &xoQ) == 1,
+                  "VALIDITY: the second witness sig is ACCEPTED under X(Q)");
+            check(memcmp(&inb->witness[1], firstSig, 64) != 0,
+                  "FRESH: signing the same spend twice gives two different witness signatures");
+        } else {
+            check(0, "second signing produced a 65-byte P2TR witness");
+        }
+        check(UInt256Eq(txb->txHash, firstTxHash),
+              "the txid is the same both times (the witness is not part of it)");
+        BRTransactionFree(txb);
+    }
 
     // ============================================================
     // Scenario 2 — NO REGRESSION: a BIP84/P2WPKH-only spend still signs

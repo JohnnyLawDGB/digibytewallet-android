@@ -28,7 +28,11 @@ shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
 shopt -u nullglob
 
-clang -w -include stdint.h \
+# SCHNORR_AUX_RAND_UNFIXED: the shipped Schnorr signer mixes fresh aux_rand into every P2TR signature, so
+# P2TR signed bytes differ from run to run. This harness compares exact signed bytes, so it builds the core's
+# signer with zero aux (the earlier behaviour); bip340_kat, bip341_sign_kat and bip341_signtx_kat hold the
+# shipped signer.
+clang -w -include stdint.h -DSCHNORR_AUX_RAND_UNFIXED \
     -I "$CORE_DIR" \
     -I "$CORE_DIR/secp256k1/include" \
     "$SCRIPT_DIR/sign_regression_kat_main.c" \

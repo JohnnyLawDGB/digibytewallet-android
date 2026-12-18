@@ -64,11 +64,13 @@
 //
 // DETERMINISM, established by running (2026-12-01, core c8befcb), not assumed:
 //   - ECDSA signatures repeat (RFC 6979 nonces).
-//   - Schnorr/P2TR signatures ALSO repeat in this core: BRKeyTaprootSchnorrSign passes a NULL
-//     aux_rand, which secp256k1 treats as 32 zero bytes. So the P2TR cases are frozen too. If a
-//     later core randomizes the Schnorr nonce, the case `signatures_repeat_in_process` goes red
-//     first and names the cause; the P2TR lines then have to leave the golden file by a reviewed
-//     change, and the ECDSA lines stay.
+//   - Schnorr/P2TR signatures repeat ONLY because run.sh builds this harness with
+//     -DSCHNORR_AUX_RAND_UNFIXED. The shipped signer (BRKeyTaprootSchnorrSign) mixes fresh
+//     aux_rand from the OS CSPRNG into every signature, so on a shipped build two P2TR
+//     signatures of the same spend differ; bip340_kat, bip341_sign_kat and bip341_signtx_kat
+//     hold that. Under the flag the signer uses zero aux (the pre-change behaviour), so the
+//     P2TR cases stay frozen here and still catch any change to selection, sighash or
+//     witness layout. Built without the flag, `signatures_repeat_in_process` goes red.
 //   Every signed transaction is built and signed TWICE in the process and the two byte strings
 //   compared; run.sh also runs the binary twice (and once more without the sanitizer) and
 //   requires identical documents.

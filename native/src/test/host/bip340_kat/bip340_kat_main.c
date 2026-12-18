@@ -16,27 +16,18 @@
 //   index 1 aux_rand = 31 x 0x00 followed by a single 0x01 byte
 //   index 2 aux_rand = C87AA53824B4D7AE2EB035A2B5BBBCCC080E76CDC6D1692C4B0B62D798E6D906 (pseudorandom)
 //   index 3 aux_rand = 32 x 0xFF
-// BRKeySchnorrSign's interface (BRKey *, sig64, UInt256 md) has no aux_rand
-// argument at all -- per the brief's own sketch it always passes NULL aux
-// internally (a deliberate choice: NULL and all-zero are defined to be
-// equivalent by secp256k1_schnorrsig_sign32, and a fixed aux keeps the
-// primitive's output a pure function of (key, md), useful for reproducible
-// signing/testing; production randomization is left to a later phase per
-// the brief's own comment). That means BRKeySchnorrSign's own output can
-// only be checked for EXACT byte-for-byte equality against a published
-// vector when that vector's aux really is zero (index 0 only). For indices
-// 1-3 this KAT does two separate things instead:
-//   (a) calls BRKeySchnorrSign itself (exercising the real production
-//       function, fixed aux) and confirms the result is a VALID BIP-340
-//       signature via secp256k1_schnorrsig_verify against that vector's
-//       real secret key / message / pubkey -- proving the wrapper is
-//       spec-correct for real-world (non-toy) key material, not just
-//       vector 0's key=3 case.
-//   (b) calls secp256k1_schnorrsig_sign32 directly (bypassing the
-//       fixed-aux wrapper) with the VECTOR's own aux_rand bytes, and checks
-//       THAT result for exact byte equality against the published
-//       signature -- proving the underlying vendored secp256k1 build
-//       reproduces the official BIP-340 vectors bit-for-bit.
+// BRKeySchnorrSignAux takes the caller's aux_rand, so every vector (0-3) is
+// checked for EXACT byte-for-byte equality through the wallet's own wrapper:
+//   (a) BRKeySchnorrSignAux with the VECTOR's own aux_rand == published sig
+//       (and, for index 0, aux=NULL gives the same: NULL == 32 zero bytes);
+//   (b) secp256k1_schnorrsig_sign32 called directly with the same aux ==
+//       published sig (the vendored secp256k1 build itself is right);
+//   (c) the PRODUCTION signer BRKeySchnorrSign, which draws fresh aux_rand
+//       from the OS CSPRNG each call: every signature verifies, two of the
+//       same message differ, and neither is the zero-aux signature (FRESH).
+//
+// RED ARM (run.sh): built with -DSCHNORR_AUX_RAND_UNFIXED the core signs with
+// zero aux again, and exactly the FRESH checks fail.
 //
 // Exit code 0 = all checks passed, 1 = at least one failed.
 
@@ -181,27 +172,29 @@ int main(void)
         uint8_t expected_sig[64];
         hex2bin(v->sig, expected_sig, 64);
 
-        // (a) the real production primitive (fixed/NULL aux)
-        uint8_t sig[64];
-        size_t n = BRKeySchnorrSign(&key, sig, md);
-        snprintf(label, sizeof(label), "index %d: BRKeySchnorrSign returns 64", i);
-        check(n == 64, label);
+        uint8_t aux[32];
+        hex2bin(v->aux, aux, 32);
 
-        int verify_ok = secp256k1_schnorrsig_verify(ctx, sig, md.u8, 32, &xonly);
-        snprintf(label, sizeof(label), "index %d: secp256k1_schnorrsig_verify accepts BRKeySchnorrSign output", i);
-        check(verify_ok == 1, label);
+        // (a) the aux-taking primitive with the VECTOR's own aux_rand must
+        // reproduce the published signature exactly (all four indices).
+        uint8_t sig_aux[64];
+        snprintf(label, sizeof(label), "index %d: BRKeySchnorrSignAux with the vector's aux_rand returns 64", i);
+        check(BRKeySchnorrSignAux(&key, sig_aux, md, aux) == 64, label);
+        snprintf(label, sizeof(label), "index %d: BRKeySchnorrSignAux with the vector's aux_rand matches published vector signature exactly", i);
+        check(memcmp(sig_aux, expected_sig, 64) == 0, label);
 
         if (i == 0) {
-            // aux_rand is genuinely all-zero for this vector, so the
-            // fixed-aux production primitive must reproduce it exactly.
-            snprintf(label, sizeof(label), "index %d: BRKeySchnorrSign output matches published vector signature exactly", i);
-            check(memcmp(sig, expected_sig, 64) == 0, label);
-        } else {
-            // (b) direct secp call using the VECTOR's own aux_rand (bypasses
-            // the fixed-aux wrapper) -- proves the vendored secp256k1 build
-            // reproduces the official vector bit-for-bit.
-            uint8_t aux[32];
-            hex2bin(v->aux, aux, 32);
+            // aux_rand is all-zero for this vector: aux=NULL is the same thing.
+            uint8_t sig_null[64];
+            check(BRKeySchnorrSignAux(&key, sig_null, md, NULL) == 64, "index 0: BRKeySchnorrSignAux(aux=NULL) returns 64");
+            check(memcmp(sig_null, expected_sig, 64) == 0,
+                  "index 0: BRKeySchnorrSignAux(aux=NULL) matches published vector signature exactly (NULL == zero aux)");
+        }
+
+        // (b) direct secp call using the VECTOR's own aux_rand (bypasses the
+        // wrapper) -- proves the vendored secp256k1 build reproduces the
+        // official vector bit-for-bit.
+        {
             secp256k1_keypair kp;
             check(secp256k1_keypair_create(ctx, &kp, secret.u8) != 0, "keypair_create succeeds (direct-aux check)");
             uint8_t sig_direct_aux[64];
@@ -210,6 +203,30 @@ int main(void)
             snprintf(label, sizeof(label), "index %d: secp256k1_schnorrsig_sign32 with vector's own aux_rand matches published vector signature exactly", i);
             check(memcmp(sig_direct_aux, expected_sig, 64) == 0, label);
         }
+
+        // (c) the production primitive: fresh aux_rand from the OS CSPRNG on
+        // every call. Each signature verifies; two of the same message differ,
+        // and neither is the zero-aux signature.
+        uint8_t sig[64], sigB[64], sig_zero[64];
+        size_t n = BRKeySchnorrSign(&key, sig, md);
+        snprintf(label, sizeof(label), "index %d: BRKeySchnorrSign returns 64", i);
+        check(n == 64, label);
+
+        int verify_ok = secp256k1_schnorrsig_verify(ctx, sig, md.u8, 32, &xonly);
+        snprintf(label, sizeof(label), "index %d: secp256k1_schnorrsig_verify accepts BRKeySchnorrSign output", i);
+        check(verify_ok == 1, label);
+
+        snprintf(label, sizeof(label), "index %d: BRKeySchnorrSign returns 64 (second call)", i);
+        check(BRKeySchnorrSign(&key, sigB, md) == 64, label);
+        snprintf(label, sizeof(label), "index %d: secp256k1_schnorrsig_verify accepts the second BRKeySchnorrSign output", i);
+        check(secp256k1_schnorrsig_verify(ctx, sigB, md.u8, 32, &xonly) == 1, label);
+
+        snprintf(label, sizeof(label), "index %d: FRESH: two BRKeySchnorrSign signatures of the same message differ", i);
+        check(memcmp(sig, sigB, 64) != 0, label);
+
+        BRKeySchnorrSignAux(&key, sig_zero, md, NULL);
+        snprintf(label, sizeof(label), "index %d: FRESH: BRKeySchnorrSign output is not the zero-aux signature", i);
+        check(memcmp(sig, sig_zero, 64) != 0, label);
     }
 
     // --- negative vector: index 6, verification result FALSE
