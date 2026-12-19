@@ -38,4 +38,29 @@ class SyncTipTest {
         assertFalse(at(rescanning = true))
         assertFalse(at(band = true))
     }
+
+    // ── PR 343 final review: the tip over live reads ──
+
+    private fun now(
+        header: () -> Long = { cp + 1_000 }, peer: () -> Long = { cp + 1_000 }, frontier: () -> Long = { cp + 1_001 },
+        rescanning: () -> Boolean = { false }, band: () -> Boolean = { false },
+    ) = SyncTip.atTipNow(header, cp, peer, frontier, rescanning, band)
+
+    @Test fun `over live reads the same five conditions hold`() {
+        assertTrue(now())
+        assertFalse(now(header = { 0L }))
+        assertFalse(now(peer = { 0L }))
+        assertFalse(now(frontier = { 0L }))
+        assertFalse(now(rescanning = { true }))
+        assertFalse(now(band = { true }))
+    }
+
+    /** A read that throws is "not at the tip": the gate stays closed and a pending record is kept. Never true. */
+    @Test fun `any read that throws is not the tip`() {
+        assertFalse(now(header = { throw UnsatisfiedLinkError("no library") }))
+        assertFalse(now(peer = { throw IllegalStateException("x") }))
+        assertFalse(now(frontier = { throw IllegalStateException("x") }))
+        assertFalse(now(rescanning = { throw IllegalStateException("x") }))
+        assertFalse(now(band = { throw java.io.IOException("the abandonment store cannot be read") }))
+    }
 }

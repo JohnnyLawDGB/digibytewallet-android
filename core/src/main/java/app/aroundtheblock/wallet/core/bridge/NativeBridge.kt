@@ -107,16 +107,19 @@ object NativeBridge {
     external fun signTransaction(unsignedTx: ByteArray): ByteArray?
 
     /** Publish (broadcast) a signed transaction. Returns txid hex string or null on failure. A null the send
-     *  gate caused is recorded for the txid as EPERM ([getPublishResult], PublishOutcome.Kind.GATE_REFUSED). */
+     *  gate caused is recorded for the txid as EPERM ([getPublishResult], PublishOutcome.Kind.GATE_REFUSED):
+     *  the bridge's own refusal, and the core's (a send the wallet holds as invalid is never returned as a txid). */
     external fun publishTransaction(signedTx: ByteArray): String?
 
     /**
      * TX-QUEUE (design 5.6 step 3): puts a signed send of this wallet into the wallet behind the send gate,
-     * WITHOUT publishing it, so its save can land before it goes on the network. 0: the wallet holds it;
-     * 1: the send gate refused it (nothing held, EPERM recorded for its txid); 2: the gate let it pass and
-     * the wallet does not hold it as its own (a sweep to another wallet's address): nothing to save;
-     * -1: nothing done (no wallet or peer manager, or bytes that are not one signed transaction).
-     * Called by [app.aroundtheblock.wallet.core.send.SendOrder] only.
+     * WITHOUT publishing it, so its save can land before it goes on the network. 0: the wallet took it in this
+     * call (the only answer on which the caller may take it back); 3: the wallet held it as its own before this
+     * call (never taken back); 1: the send gate refused it (nothing held, EPERM recorded for its txid); 2: the
+     * gate let it pass and the wallet does not hold it as its own (a sweep to another wallet's address): nothing
+     * to save; -1: nothing done (no wallet or peer manager, bytes that are not one signed transaction, or a send
+     * of the wallet's coin the wallet did not take). Any other number is read as -1. The numbers are the bridge's
+     * `send_answers.h`. Called by [app.aroundtheblock.wallet.core.send.SendOrder] only.
      */
     external fun registerSend(signedTx: ByteArray): Int
 
@@ -206,7 +209,10 @@ object NativeBridge {
      *  [publishTransaction]. Otherwise the tx is registered and broadcast, the txid hex is
      *  returned, and `stemmedOut[0]` is the core stem's result: 1 when it was stemmed (arm the
      *  embargo), 0 when the capable peer dropped at the stem itself and the bridge flooded it
-     *  instead (no embargo, and no second publish). `stemmedOut` needs at least one element. */
+     *  instead (no embargo, and no second publish). `stemmedOut` needs at least one element.
+     *  A null with `stemmedOut[0]` == -1 (`STEM_GATE_REFUSED`) is a REFUSAL, by the send gate or by the
+     *  core's own publish rule (a send the wallet holds as invalid): nothing was published, nothing is
+     *  listed, and the caller must neither flood it nor arm an embargo. */
     external fun publishTransactionStem(signedTx: ByteArray, stemmedOut: IntArray): String?
     /** Embargo fallback: flood a previously stem-submitted tx to all peers. */
     external fun fluffTransaction(txid: String)
@@ -249,7 +255,12 @@ object NativeBridge {
     /** Seeds the mark from this wallet's own earlier sync; values outside 1..2^32-2 are ignored. */
     external fun seedSendGateVerifiedMark(mark: Long)
 
-    /** -1 when the wallet does not hold [txid] as one of its own valid transactions, else its height (0: none). */
+    /**
+     * At or above 0: the wallet holds [txid] as one of its own, valid, at that height (0: none yet). Below 0, three
+     * answers a reader must tell apart ([app.aroundtheblock.wallet.core.send.HeldTx], never compared here by hand):
+     * -1 not held as one of its own; -2 held as its own but invalid now (it can still confirm); -3 it cannot be
+     * asked (no wallet loaded, a txid that is not one). Only -1 says the wallet does not have the send.
+     */
     external fun heldTransactionHeight(txid: String): Long
 
     // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry
@@ -266,6 +277,9 @@ object NativeBridge {
      * plain inputs back to the wallet and swaps it in. The figures are the ones the dialog showed; any
      * difference is refused. `resultOut[0]` gets the `BRCancelSendResult`; on 0 the signed cancel's bytes
      * are returned and `removedOut[0]`, when given, the comma-separated txids that left the wallet.
+     * **A result of 0 with a null return means "replaced"**: the send was replaced by its cancel and the
+     * cancel's bytes could not be handed back. Read `resultOut[0]` first; never read that null as "nothing
+     * changed", and never ask again (the send is gone). The sweep publishes the cancel from the wallet's copy.
      * Reads the seed (an unlocked session only); the PIN or biometric is asked before this is called.
      */
     external fun cancelSend(

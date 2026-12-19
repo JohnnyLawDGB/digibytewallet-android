@@ -144,7 +144,7 @@ class InFlightSendTest {
         val wm = File("src/main/java/app/aroundtheblock/wallet/core/WalletManager.kt").readText()
         val ckpt = wm.indexOf("loaded = loadTxNative(savedTx)")
         val rec = wm.indexOf("loadInFlightRecord(savedTx, loaded)")
-        val build = wm.indexOf("val success = restoreNative(")
+        val build = wm.indexOf("val success = buildingWallet { restoreNative(")
         assertTrue("the order moved: $ckpt $rec $build", ckpt in 0 until rec && rec < build)
     }
 
@@ -335,7 +335,7 @@ class InFlightSendTest {
         val a = InFlightSend.Record("aa".repeat(32), byteArrayOf(1, 2, 3), 1L)
         val b = InFlightSend.Record("bb".repeat(32), byteArrayOf(4, 5, 6), 2L)
         assertTrue(InFlightSend.write(c, a, scope))
-        InFlightSend.placement = InFlightSend.Placement.PLACED
+        InFlightSend.setPlacement(scope, InFlightSend.Placement.PLACED)
         val persister = app.aroundtheblock.wallet.core.WalletTxPersister(c, scope = scope)
         var writer: Thread? = null
         val native = object : InFlightSend.Native {
@@ -354,9 +354,9 @@ class InFlightSendTest {
             writer!!.join(5_000)
             assertFalse(writer!!.isAlive)
             assertEquals("B's record is on disk", b.txid, InFlightSend.load(c, scope)?.txid)
-            assertEquals(InFlightSend.Placement.PLACED, InFlightSend.placement)
+            assertNull("where B stands is asked of the wallet, never carried over from A", InFlightSend.knownPlacement(scope))
         } finally {
-            InFlightSend.placement = InFlightSend.Placement.NONE
+            InFlightSend.walletBuilt(scope)
         }
     }
 
@@ -382,7 +382,7 @@ class InFlightSendTest {
         val f = InFlightSend.file(c, scope)
         assertTrue(f.setReadable(false, false))
         org.junit.Assume.assumeFalse("running as root: the file stays readable", f.canRead())
-        InFlightSend.placement = InFlightSend.Placement.PLACED
+        InFlightSend.setPlacement(scope, InFlightSend.Placement.PLACED)
         try {
             assertTrue(runCatching { InFlightSend.load(c, scope) }.exceptionOrNull() is InFlightSend.UnreadableRecord)
             assertTrue("the record of a send in flight stays", f.exists())
@@ -390,13 +390,13 @@ class InFlightSendTest {
             assertFalse(persister.inFlightMayReplace("cd".repeat(32)))
             val n = FakeNative(placeAnswer = 0)
             assertEquals(InFlightSend.Tended.NOTHING, InFlightSend.tend(c, atTip = true, scope = scope, native = n))
-            assertEquals(InFlightSend.Placement.PLACED, InFlightSend.placement)
+            assertEquals(InFlightSend.Placement.PLACED, InFlightSend.knownPlacement(scope))
             assertTrue(f.exists())
             assertEquals(InFlightSend.Placement.PENDING, InFlightSend.noteLoaded(c, scope, n))
             assertTrue(f.exists())
         } finally {
             f.setReadable(true, false)
-            InFlightSend.placement = InFlightSend.Placement.NONE
+            InFlightSend.walletBuilt(scope)
         }
         assertEquals(txid, InFlightSend.load(c, scope)?.txid)
     }
@@ -407,5 +407,261 @@ class InFlightSendTest {
         InFlightSend.file(c, scope).writeBytes(byteArrayOf(7, 7, 7))
         assertNull(InFlightSend.load(c, scope))
         assertFalse(InFlightSend.file(c, scope).exists())
+    }
+
+    // ── PR 343 final review ───────────────────────────────────────────
+
+    /**
+     * Finding 3. `heldTransactionHeight` answered -1 for "held but invalid now" as for "not held", and the tending
+     * pass deleted the record as "gone". A send the wallet holds as invalid can still beat its conflict to a block
+     * (the sweep waits for that verdict to hold before it removes one): its record stays until the wallet either
+     * no longer has it or has 3 confirmations of it.
+     */
+    @Test fun `a placed record whose send is held but invalid now is kept`() {
+        var deletes = 0
+        val n = FakeNative(held = HeldTx.INVALID)
+        assertEquals(InFlightSend.Placement.PLACED to InFlightSend.Tended.NOTHING,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = true, native = n) { deletes++; true })
+        assertEquals(0, deletes)
+        // It wins after all: valid again, then confirmed. Only then does the record go.
+        n.held = 998L
+        assertEquals(InFlightSend.Tended.DELETED_CONFIRMED,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = false, native = n) { deletes++; true }.second)
+        // Or it is removed for good: the wallet no longer has it.
+        n.held = HeldTx.NOT_HELD
+        assertEquals(InFlightSend.Tended.DELETED_GONE,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = false, native = n) { deletes++; true }.second)
+        assertEquals(2, deletes)
+    }
+
+    /** A height that cannot be read (no wallet loaded, a call that throws) says nothing: the record stays. */
+    @Test fun `a placed record is kept while its send's height cannot be read`() {
+        var deletes = 0
+        assertEquals(InFlightSend.Tended.NOTHING,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = true, native = FakeNative(held = HeldTx.UNKNOWN)) { deletes++; true }.second)
+        val throwing = object : InFlightSend.Native by FakeNative() {
+            override fun heldHeight(txid: String): Long = throw UnsatisfiedLinkError("x")
+        }
+        assertEquals(InFlightSend.Placement.PLACED to InFlightSend.Tended.NOTHING,
+            InFlightSend.tend(record, InFlightSend.Placement.PLACED, atTip = true, native = throwing) { deletes++; true })
+        assertEquals("a thrown height is not \"gone\"", 0, deletes)
+    }
+
+    @Test fun `a record is not replaced while its send is held but invalid, or cannot be asked`() {
+        val other = "cd".repeat(32)
+        assertFalse("held but invalid now: it may still confirm",
+            InFlightSend.mayReplace(record, other, InFlightSend.Placement.PLACED, FakeNative(held = HeldTx.INVALID)))
+        assertFalse("no wallet to ask",
+            InFlightSend.mayReplace(record, other, InFlightSend.Placement.PLACED, FakeNative(held = HeldTx.UNKNOWN)))
+        assertTrue("certainly no longer held",
+            InFlightSend.mayReplace(record, other, InFlightSend.Placement.PLACED, FakeNative(held = HeldTx.NOT_HELD)))
+    }
+
+    @Test fun `at a start a record held as invalid is placed, and one that cannot be asked is pending`() {
+        assertEquals(InFlightSend.Placement.PLACED, InFlightSend.placementAtLoad(record, FakeNative(held = HeldTx.INVALID)))
+        assertEquals(InFlightSend.Placement.PENDING, InFlightSend.placementAtLoad(record, FakeNative(held = HeldTx.UNKNOWN)))
+        val throwing = object : InFlightSend.Native by FakeNative() {
+            override fun heldHeight(txid: String): Long = throw UnsatisfiedLinkError("x")
+        }
+        assertEquals(InFlightSend.Placement.PENDING, InFlightSend.placementAtLoad(record, throwing))
+    }
+
+    /**
+     * Finding 4. The tending pass counts a send's confirmations from the send gate's VERIFIED MARK. The rule is
+     * tested above through a fake; the one production line that picks the mark was not: changing it back to the
+     * header tip (`getLastBlockHeight`) left every test green. The native library cannot load on a host JVM, so
+     * the production bridge is held by its source.
+     */
+    @Test fun `the production bridge reads the gate's verified mark, never the header tip`() {
+        val src = File("src/main/java/app/aroundtheblock/wallet/core/send/InFlightSend.kt").readText()
+        val bridge = src.substringAfter("object Bridge : Native {").substringBefore("\n    }\n")
+        assertTrue("the production bridge was found", bridge.contains("override fun verifiedMark(): Long"))
+        val body = bridge.substringAfter("override fun verifiedMark(): Long =").substringBefore("override fun").replace(Regex("\\s+"), "")
+        assertEquals("app.aroundtheblock.wallet.core.bridge.NativeBridge.getSendGateVerifiedMark()", body)
+        val code = src.lines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/**") || it.trim().startsWith("//") }.joinToString("\n")
+        assertFalse("InFlightSend must not read the header tip at all", code.contains("getLastBlockHeight"))
+        assertFalse(code.contains("getEstimatedBlockHeight"))
+        assertEquals("the mark is read through the bridge in one place", 1, Regex("getSendGateVerifiedMark\\(\\)").findAll(code).count())
+    }
+
+    /**
+     * Finding 6. The tending pass runs under the wallet's save lock for its whole length, the lock the send order
+     * holds while it replaces the record. The test above passes with or without the lock (the deletion is by txid
+     * as well); this one asks the lock itself: while the pass is inside a native call, no other thread can take it.
+     */
+    @Test fun `the tending pass holds the save lock while it reads the wallet`() {
+        val c = ctx()
+        assertTrue(InFlightSend.write(c, record, scope))
+        InFlightSend.setPlacement(scope, InFlightSend.Placement.PLACED)
+        val took = java.util.concurrent.atomic.AtomicBoolean(false)
+        var other: Thread? = null
+        var tookDuringPass: Boolean? = null
+        val native = object : InFlightSend.Native {
+            override fun heldHeight(txid: String): Long {
+                if (other == null) {
+                    other = Thread { app.aroundtheblock.wallet.core.WalletTxPersister.withSaveLock(scope) { took.set(true) } }
+                        .also { it.start(); it.join(300) }
+                    tookDuringPass = took.get()
+                }
+                return 0L
+            }
+            override fun place(signedTx: ByteArray, timestampSec: Long) = 1
+            override fun verifiedMark() = 1_000L
+        }
+        try {
+            assertEquals(InFlightSend.Tended.NOTHING, InFlightSend.tend(c, atTip = false, scope = scope, native = native))
+            assertEquals("another thread took the save lock in the middle of the tending pass", false, tookDuringPass)
+            other!!.join(5_000)
+            assertTrue("the lock is free once the pass has returned", took.get())
+        } finally {
+            InFlightSend.walletBuilt(scope)
+        }
+    }
+
+    /**
+     * Finding 8. The placement used to be one process-wide value, set only when a sync started. A wallet rebuilt
+     * in the same process without its record (it could not be appended) was still read as PLACED; the next pass
+     * found the send "no longer held" and deleted the record of a send that was on the network. It is kept per
+     * wallet and forgotten whenever a wallet object is built: the wallet now loaded is asked again.
+     */
+    @Test fun `a wallet rebuilt without its record does not lose the record`() {
+        val c = ctx()
+        assertTrue(InFlightSend.write(c, record, scope))
+        val held = FakeNative(held = 0L)
+        try {
+            assertEquals(InFlightSend.Placement.PLACED, InFlightSend.noteLoaded(c, scope, held))
+            // The wallet object is rebuilt in this process; the record could not be appended, so the new object
+            // does not hold the send, and its coins are not known yet.
+            InFlightSend.walletBuilt(scope)
+            assertNull("nothing is known of the new object", InFlightSend.knownPlacement(scope))
+            val rebuilt = FakeNative(held = HeldTx.NOT_HELD, placeAnswer = 1)
+            assertEquals("offered to the new wallet, not deleted as \"gone\"",
+                InFlightSend.Tended.STILL_PENDING, InFlightSend.tend(c, atTip = false, scope = scope, native = rebuilt))
+            assertEquals(txid, InFlightSend.load(c, scope)?.txid)
+            assertEquals(InFlightSend.Placement.PENDING, InFlightSend.knownPlacement(scope))
+            // The scan brings its coins in: placed again.
+            rebuilt.placeAnswer = 0
+            assertEquals(InFlightSend.Tended.PLACED, InFlightSend.tend(c, atTip = false, scope = scope, native = rebuilt))
+            assertEquals(txid, InFlightSend.load(c, scope)?.txid)
+        } finally {
+            InFlightSend.walletBuilt(scope)
+        }
+    }
+
+    @Test fun `the placement is kept per wallet`() {
+        val other = WalletScope("0123456789abcdef", false)
+        try {
+            InFlightSend.setPlacement(scope, InFlightSend.Placement.PLACED)
+            assertNull("another wallet's record is not placed by this one's", InFlightSend.knownPlacement(other))
+            InFlightSend.setPlacement(other, InFlightSend.Placement.PENDING)
+            assertEquals(InFlightSend.Placement.PLACED, InFlightSend.knownPlacement(scope))
+            InFlightSend.walletBuilt(other)
+            assertEquals("building one wallet forgets only its own", InFlightSend.Placement.PLACED, InFlightSend.knownPlacement(scope))
+            assertNull(InFlightSend.knownPlacement(other))
+        } finally {
+            InFlightSend.walletBuilt(scope); InFlightSend.walletBuilt(other)
+        }
+    }
+
+    /** The send order's question reads the wallet now loaded too, never a placement left by the object before it. */
+    @Test fun `after a rebuild a record the new wallet does not hold is not replaced`() {
+        val c = ctx()
+        assertTrue(InFlightSend.write(c, record, scope))
+        val persister = app.aroundtheblock.wallet.core.WalletTxPersister(c, scope = scope)
+        try {
+            InFlightSend.setPlacement(scope, InFlightSend.Placement.PLACED)
+            InFlightSend.walletBuilt(scope)
+            assertFalse("not placed in the wallet now loaded: its send may be on the network with this as its only copy",
+                persister.inFlightMayReplace("cd".repeat(32), FakeNative(held = HeldTx.NOT_HELD)))
+        } finally {
+            InFlightSend.walletBuilt(scope)
+        }
+    }
+
+    /** Every native call that builds a wallet object forgets the placement (source: the library cannot load here). */
+    @Test fun `WalletManager forgets the placement wherever it builds a wallet object`() {
+        val src = File("src/main/java/app/aroundtheblock/wallet/core/WalletManager.kt").readText()
+        val code = src.lines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("/**") || it.trim().startsWith("//") }.joinToString("\n")
+        val builds = Regex("""\b(createNative|recoverNative|restoreNative)\(""").findAll(code).toList()
+        assertEquals("the wallet-building calls this test knows (create, two recovers, the load from disk)", 4, builds.size)
+        for (m in builds) {
+            val before = code.substring(maxOf(0, m.range.first - 40), m.range.first)
+            assertTrue("${m.value} is not inside buildingWallet { }: ...$before", before.trimEnd().endsWith("buildingWallet {"))
+        }
+        val helper = code.substringAfter("private fun buildingWallet(build: () -> Boolean): Boolean {").substringBefore("\n    }\n")
+        assertTrue("whatever the build answers or throws, the placement is forgotten",
+            helper.replace(Regex("\\s+"), " ").contains("build() } finally { app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilt(scope)"))
+        assertTrue("and no pass acts while it runs",
+            helper.trimStart().startsWith("app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilding(scope)"))
+    }
+
+    /**
+     * A build does not hold the save lock. A pass that read "placed" of the object before it and "not held" of the
+     * object after it would delete the record of a send on the network.
+     */
+    @Test fun `a pass overtaken by a wallet build deletes nothing and keeps no placement`() {
+        val c = ctx()
+        assertTrue(InFlightSend.write(c, record, scope))
+        val overtaken = object : InFlightSend.Native by FakeNative() {
+            override fun heldHeight(txid: String): Long {   // the old object is replaced before this answer
+                InFlightSend.walletBuilding(scope); InFlightSend.walletBuilt(scope)
+                return HeldTx.NOT_HELD
+            }
+        }
+        val persister = app.aroundtheblock.wallet.core.WalletTxPersister(c, scope = scope)
+        try {
+            InFlightSend.setPlacement(scope, InFlightSend.Placement.PLACED)
+            assertEquals(InFlightSend.Tended.NOTHING, InFlightSend.tend(c, atTip = true, scope = scope, native = overtaken))
+            assertEquals("the record stays", txid, InFlightSend.load(c, scope)?.txid)
+            assertNull("what was read of the old object is not kept for the new one", InFlightSend.knownPlacement(scope))
+            InFlightSend.setPlacement(scope, InFlightSend.Placement.PLACED)
+            assertFalse("nor may another send replace it", persister.inFlightMayReplace("cd".repeat(32), overtaken))
+            // While the build runs nothing is asked at all.
+            InFlightSend.walletBuilding(scope)
+            val n = FakeNative(held = HeldTx.NOT_HELD)
+            assertEquals(InFlightSend.Tended.NOTHING, InFlightSend.tend(c, atTip = true, scope = scope, native = n))
+            assertTrue(n.calls.isEmpty())
+            assertFalse(persister.inFlightMayReplace("cd".repeat(32), n))
+            InFlightSend.noteLoaded(c, scope, FakeNative(held = 0L))
+            assertNull(InFlightSend.knownPlacement(scope))
+            assertEquals(txid, InFlightSend.load(c, scope)?.txid)
+        } finally {
+            InFlightSend.walletBuilt(scope)
+        }
+    }
+
+    /** "Nothing could be done" with the offer (no wallet, a call that threw) is not the wallet refusing the send. */
+    @Test fun `at the tip a record is given up only when the wallet answers that it does not hold it`() {
+        var deletes = 0
+        for (held in listOf(HeldTx.UNKNOWN, HeldTx.INVALID)) {
+            assertEquals(InFlightSend.Placement.PENDING to InFlightSend.Tended.STILL_PENDING,
+                InFlightSend.tend(record, InFlightSend.Placement.PENDING, atTip = true, native = FakeNative(held = held, placeAnswer = -1)) { deletes++; true })
+        }
+        val throwing = object : InFlightSend.Native by FakeNative() {
+            override fun place(signedTx: ByteArray, timestampSec: Long): Int = throw UnsatisfiedLinkError("x")
+            override fun heldHeight(txid: String): Long = throw UnsatisfiedLinkError("x")
+        }
+        InFlightSend.tend(record, InFlightSend.Placement.PENDING, atTip = true, native = throwing) { deletes++; true }
+        assertEquals(0, deletes)
+        // Bytes the wallet can never take (place -1 with a wallet loaded) do not hold the gate closed for good.
+        assertEquals(InFlightSend.Tended.DELETED_UNPLACED_AT_TIP,
+            InFlightSend.tend(record, InFlightSend.Placement.PENDING, atTip = true, native = FakeNative(held = HeldTx.NOT_HELD, placeAnswer = -1)) { deletes++; true }.second)
+        assertEquals(1, deletes)
+    }
+
+    // ── the stranded-send sweep's wait (finding 6) ──
+
+    @Test fun `the sweep waits for the record's send, for a waiting intent, and for everything while the record is unreadable`() {
+        val none = Result.success<InFlightSend.Record?>(null)
+        val stored = Result.success<InFlightSend.Record?>(record)
+        val unreadable = Result.failure<InFlightSend.Record?>(InFlightSend.UnreadableRecord(null))
+        val other = "cd".repeat(32)
+        assertFalse("no record, no intent: an absent send may be settled", InFlightSend.sweepWaits(none, other) { false })
+        assertTrue("its intent waits", InFlightSend.sweepWaits(none, other) { true })
+        assertTrue("the record's own send waits to be placed", InFlightSend.sweepWaits(stored, txid) { false })
+        assertFalse("another send does not", InFlightSend.sweepWaits(stored, other) { false })
+        assertTrue("an unreadable record may name ANY send: every one waits", InFlightSend.sweepWaits(unreadable, other) { false })
+        assertTrue(InFlightSend.sweepWaits(unreadable, txid) { false })
+        assertTrue("an intent that cannot be read waits", InFlightSend.sweepWaits(none, other) { error("unreadable") })
     }
 }

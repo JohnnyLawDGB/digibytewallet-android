@@ -69,8 +69,73 @@ object InFlightSend {
         PENDING,
     }
 
-    @Volatile var placement: Placement = Placement.NONE
-        internal set
+    /**
+     * Where each wallet's record stands in the wallet object now loaded for it (PR 343 final review). Kept per
+     * wallet ([WalletScope]) and only for one wallet object: [walletBuilt] forgets it whenever a wallet object is
+     * built, and a wallet with no entry is asked again ([placement] reads the wallet). Until then this was one
+     * process-wide value set only when a sync started: a wallet rebuilt in the same process without its record
+     * (the record could not be appended) was still read as PLACED, the next tending pass found the send "no
+     * longer held", and deleted the record of a send that was on the network.
+     */
+    private val placements = HashMap<WalletScope, Placement>()
+
+    /**
+     * The builds of a wallet object, per wallet: how many run now, and how many have started or ended. A build does
+     * not hold the save lock, so a pass can read a placement of the object before it and the height of a send in
+     * the object after it: "placed, and not held" would then delete a live record. Every pass takes a [buildMark]
+     * before it reads anything, and acts only while [unchangedSince] it.
+     */
+    private class Builds(var running: Int = 0, var seq: Long = 0L)
+    private val builds = HashMap<WalletScope, Builds>()
+
+    /** Guards [placements] and [builds]. A leaf: nothing is called while it is held. */
+    private val placementLock = Any()
+
+    /** A wallet object is about to be built for [scope]: no pass acts on what it reads until [walletBuilt]. */
+    fun walletBuilding(scope: WalletScope) = synchronized(placementLock) {
+        builds.getOrPut(scope) { Builds() }.let { it.running++; it.seq++ }
+        placements.remove(scope)
+        Unit
+    }
+
+    /**
+     * A wallet object was built for [scope] (create, restore from a phrase, load from disk): whatever was known of
+     * its record's placement was true of the object before it. Called by `WalletManager` beside each native build.
+     */
+    fun walletBuilt(scope: WalletScope) = synchronized(placementLock) {
+        builds.getOrPut(scope) { Builds() }.let { if (it.running > 0) it.running--; it.seq++ }
+        placements.remove(scope)
+        Unit
+    }
+
+    /** Names the wallet object [scope] has now; null while one is being built (ask again later). */
+    internal fun buildMark(scope: WalletScope): Long? = synchronized(placementLock) {
+        val b = builds[scope] ?: return 0L
+        if (b.running > 0) null else b.seq
+    }
+
+    /** Whether no build of [scope] has started since [mark] was taken. */
+    internal fun unchangedSince(scope: WalletScope, mark: Long): Boolean = buildMark(scope) == mark
+
+    /** [scope]'s placement, read without touching the wallet: null when it is not known for the wallet object loaded now. */
+    fun knownPlacement(scope: WalletScope): Placement? = synchronized(placementLock) { placements[scope] }
+
+    /** The record was replaced: where the new one stands is asked of the wallet at the next pass. */
+    internal fun forgetPlacement(scope: WalletScope) { synchronized(placementLock) { placements.remove(scope) } }
+
+    internal fun setPlacement(scope: WalletScope, p: Placement) = synchronized(placementLock) { placements[scope] = p }
+
+    /** Keeps [p], unless a wallet object was built since [mark]: then it says nothing of the one loaded now. */
+    private fun setPlacementSince(scope: WalletScope, mark: Long, p: Placement) = synchronized(placementLock) {
+        if (unchangedSince(scope, mark)) placements[scope] = p
+    }
+
+    /**
+     * [scope]'s placement in the wallet object loaded now: the kept one, or, when none is kept for this object,
+     * what the wallet says of [record] ([placementAtLoad]). Call with the save lock held.
+     */
+    internal fun placement(scope: WalletScope, record: Record?, native: Native): Placement =
+        knownPlacement(scope) ?: placementAtLoad(record, native)
 
     fun file(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): File =
         File(ctx.filesDir, WalletStores.fileName(FILE_BASE, scope))
@@ -208,7 +273,8 @@ object InFlightSend {
 
     /** The native calls [tend] makes; a JVM test substitutes a fake. */
     interface Native {
-        /** -1 when the wallet does not hold [txid] as one of its own valid transactions, else its height (0: none). */
+        /** [app.aroundtheblock.wallet.core.bridge.NativeBridge.heldTransactionHeight]: the height of a send held as
+         *  the wallet's own and valid (0: none), or one of [HeldTx]'s three answers below zero. */
         fun heldHeight(txid: String): Long
         /** [app.aroundtheblock.wallet.core.bridge.NativeBridge.placeInFlightSend]: 0 placed, 1 not yet, -1 nothing done. */
         fun place(signedTx: ByteArray, timestampSec: Long): Int
@@ -228,11 +294,12 @@ object InFlightSend {
 
     /**
      * After the wallet is built at a start (before any peer manager): where the stored record stands. A record
-     * the wallet holds is [Placement.PLACED]; one it does not, [Placement.PENDING].
+     * the wallet holds as one of its own, valid or not ([HeldTx.heldAsOwn]), is [Placement.PLACED]; one it does
+     * not, or a wallet that cannot be asked, [Placement.PENDING] (offered again, never deleted before the tip).
      */
     fun placementAtLoad(record: Record?, native: Native): Placement = when {
         record == null -> Placement.NONE
-        runCatching { native.heldHeight(record.txid) }.getOrDefault(-1L) >= 0L -> Placement.PLACED
+        HeldTx.heldAsOwn(runCatching { native.heldHeight(record.txid) }.getOrDefault(HeldTx.UNKNOWN)) -> Placement.PLACED
         else -> Placement.PENDING
     }
 
@@ -242,9 +309,14 @@ object InFlightSend {
     /**
      * Each poll of the sync loop (and once more at the tip, [atTip] true):
      *  - a record not placed is offered again; at the tip, one the wallet still does not take as its own is
-     *    deleted (design 5.6 rule 4: it cannot be a send of this wallet's known coins);
+     *    deleted (design 5.6 rule 4: it cannot be a send of this wallet's known coins). Only when the wallet
+     *    answers that it does not hold it ([HeldTx.NOT_HELD]): an offer nothing could be done with, because no
+     *    wallet is loaded or the call threw, is not the wallet's refusal;
      *  - a placed record is deleted once its send has [CONFIRMATIONS] by the gate's verified mark (not the
-     *    header tip), or once the wallet no longer holds it (removed, or beaten in a block).
+     *    header tip), or once the wallet certainly no longer holds it ([HeldTx.NOT_HELD]: removed, or beaten in a
+     *    block and dropped). A send held as INVALID now is still the wallet's and can still confirm (the sweep
+     *    waits for that verdict to hold before it removes one), and a height that cannot be read says nothing:
+     *    on either the record stays (PR 343 final review).
      *  - a record whose send was taken back ([rolledBack], design 5.6: the user was told nothing was sent) is
      *    never placed: it is deleted, as [loadWith] does at a start.
      * [delete] is the file's deletion; it answers whether the file is gone. A record whose deletion did not land
@@ -267,13 +339,15 @@ object InFlightSend {
             Placement.NONE, Placement.PENDING -> {
                 val placed = runCatching { native.place(record.signedTx(), record.timestampSec) }.getOrDefault(-1) == 0
                 if (placed) return Placement.PLACED to Tended.PLACED
-                if (atTip && runCatching(delete).getOrDefault(false)) return Placement.NONE to Tended.DELETED_UNPLACED_AT_TIP
+                val refused = atTip &&
+                    HeldTx.provenAbsent(runCatching { native.heldHeight(record.txid) }.getOrDefault(HeldTx.UNKNOWN))
+                if (refused && runCatching(delete).getOrDefault(false)) return Placement.NONE to Tended.DELETED_UNPLACED_AT_TIP
                 return Placement.PENDING to Tended.STILL_PENDING
             }
             Placement.PLACED -> {
-                val h = runCatching { native.heldHeight(record.txid) }.getOrDefault(0L)
+                val h = runCatching { native.heldHeight(record.txid) }.getOrDefault(HeldTx.UNKNOWN)
                 val mark = runCatching { native.verifiedMark() }.getOrDefault(0L)
-                val gone = h < 0L
+                val gone = HeldTx.provenAbsent(h)
                 val confirmed = confirmedAtMark(h, mark)
                 if (!gone && !confirmed) return Placement.PLACED to Tended.NOTHING
                 if (!runCatching(delete).getOrDefault(false)) return Placement.PLACED to Tended.NOTHING
@@ -285,13 +359,15 @@ object InFlightSend {
     /**
      * Whether the in-flight record may now hold [txid] in place of [stored]: no record, the same send, or a
      * record [tend] would delete (placed, and its send has [CONFIRMATIONS] or is no longer held). Anything
-     * else (a send still confirming, a record not yet placed, a height that cannot be read) is refused.
+     * else (a send still confirming, one held as invalid now, a record not yet placed, a height that cannot be
+     * read) is refused.
      */
     fun mayReplace(stored: Record?, txid: String, current: Placement, native: Native): Boolean {
         if (stored == null || stored.txid == txid) return true
         if (current != Placement.PLACED) return false
         val h = runCatching { native.heldHeight(stored.txid) }.getOrNull() ?: return false
-        if (h < 0L) return true
+        if (HeldTx.provenAbsent(h)) return true
+        // Held as invalid, or unknown: the stored send may still need its record (confirmedAtMark refuses h <= 0).
         return confirmedAtMark(h, runCatching { native.verifiedMark() }.getOrDefault(0L))
     }
 
@@ -306,37 +382,52 @@ object InFlightSend {
     fun mayArmOverLimit(current: Placement): Boolean = current != Placement.PENDING
 
     /**
-     * [tend], wired: reads the file, keeps [placement]. Never throws.
+     * [tend], wired: reads the file, keeps the wallet's placement ([placements]). Never throws.
      *
      * The whole pass (the read, the decision, the deletion and the placement) runs under the wallet's save lock,
      * the lock the send order holds while it asks [mayReplace] and writes a new record. Without it the pass could
      * read send A, the order could replace A by B, and the pass would then delete B's record and set [placement]
      * over B's: B on the network with nothing on disk. The deletion is also by txid ([deleteIf]): a record that is
      * no longer the one read is never deleted. An unreadable record ([UnreadableRecord]) does nothing this poll.
+     * Nor does a pass during a wallet build, and one a build overtakes deletes and keeps nothing ([Builds]).
      */
     fun tend(ctx: Context, atTip: Boolean, scope: WalletScope = ActiveWallet.scope(ctx), native: Native = Native.Bridge): Tended =
         runCatching {
             app.aroundtheblock.wallet.core.WalletTxPersister.withSaveLock(scope) {
+                val mark = buildMark(scope) ?: return@withSaveLock Tended.NOTHING
                 val record = load(ctx, scope)
                 // The marks are read every time; unreadable, nothing is placed this poll (the refusing side).
                 val rolledBack = if (record == null) emptySet() else
                     runCatching { app.aroundtheblock.wallet.core.RolledBackSends(ctx, scope).all() }.getOrNull()
                         ?: return@withSaveLock Tended.NOTHING
-                val (next, did) = tend(record, placement, atTip, native, rolledBack) {
-                    record != null && deleteIf(ctx, record.txid, scope)
+                val (next, did) = tend(record, placement(scope, record, native), atTip, native, rolledBack) {
+                    record != null && unchangedSince(scope, mark) && deleteIf(ctx, record.txid, scope)
                 }
-                placement = next
+                setPlacementSince(scope, mark, next)
                 if (did != Tended.NOTHING && did != Tended.STILL_PENDING) log("in-flight record: $did")
                 did
             }
         }.getOrDefault(Tended.NOTHING)
 
-    /** At a start, after the wallet is built: [placementAtLoad], kept. */
+    /** At a start, after the wallet is built: [placementAtLoad], kept for this wallet. Under the save lock, as [tend]. */
     fun noteLoaded(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx), native: Native = Native.Bridge): Placement =
-        runCatching { placementAtLoad(load(ctx, scope), native) }.getOrDefault(Placement.PENDING).also {
-            placement = it
-            if (it != Placement.NONE) log("in-flight record at load: $it")
+        app.aroundtheblock.wallet.core.WalletTxPersister.withSaveLock(scope) {
+            val mark = buildMark(scope)
+            runCatching { placementAtLoad(load(ctx, scope), native) }.getOrDefault(Placement.PENDING).also {
+                if (mark != null) setPlacementSince(scope, mark, it)
+                if (it != Placement.NONE) log("in-flight record at load: $it")
+            }
         }
+
+    /**
+     * The stranded-send sweep's question (design 5.6, review 3 of PR 4): must [txid] wait although the wallet does
+     * not hold it? Yes while it is the send of the in-flight record (the tending pass places it; the sweep then
+     * publishes it), while its intent of this process waits ([intentWaits]), and for EVERY send while the record
+     * cannot be read ([inFlight] failed): an unreadable record may name any of them, and a send settled or given up
+     * on absence could be the one in flight. A check that throws waits as well.
+     */
+    fun sweepWaits(inFlight: Result<Record?>, txid: String, intentWaits: (String) -> Boolean): Boolean =
+        inFlight.isFailure || inFlight.getOrNull()?.txid == txid || runCatching { intentWaits(txid) }.getOrDefault(true)
 
     private fun log(msg: String) { runCatching { android.util.Log.i("InFlightSend", msg) } }
 

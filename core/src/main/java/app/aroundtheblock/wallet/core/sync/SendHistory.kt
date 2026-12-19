@@ -83,10 +83,18 @@ object SendHistory {
         true
     }
 
-    /** C8: no account scan owed, unsettled or unreadable for [scope]. Anything that cannot be read is "not clear". */
-    fun accountScanClear(context: Context, scope: WalletScope = ActiveWallet.scope(context)): Boolean =
+    /**
+     * C8: no account scan owed, unsettled or unreadable for [scope]. Anything that cannot be read is "not clear":
+     * [AccountScan.sendWait] answers that itself, and a read that throws past it ([sendWait], which a test
+     * replaces) is "not clear" as well.
+     */
+    fun accountScanClear(
+        context: Context,
+        scope: WalletScope = ActiveWallet.scope(context),
+        sendWait: () -> AccountScan.SendWait? = { AccountScan.sendWait(context, scope) },
+    ): Boolean =
         try {
-            AccountScan.sendWait(context, scope) == null
+            sendWait() == null
         } catch (e: Throwable) {
             false
         }
@@ -173,7 +181,7 @@ object SendHistory {
         atTip: Boolean,
         scope: WalletScope = ActiveWallet.scope(context),
         overCheckpointLimit: Boolean = overCheckpointLimit(context, scope),
-        holds: (String) -> Boolean = { NativeBridge.heldTransactionHeight(it) >= 0L },
+        holds: (String) -> Boolean = { app.aroundtheblock.wallet.core.send.HeldTx.mayHold(NativeBridge.heldTransactionHeight(it)) },
         setNative: () -> Boolean = { NativeBridge.setSendHistoryComplete() },
     ): Boolean {
         if (overCheckpointLimit) return false
@@ -182,6 +190,49 @@ object SendHistory {
         val on = setSafely(setNative)
         if (on) prefs.edit().putBoolean(KEY, true).commit()   // place 1 restores it at the next load
         return on
+    }
+
+    /**
+     * Places 2 and 3, as the sync service asks them at the tip (PR 343 final review): one copy of the order, so
+     * it is tested here and not in the service. [atTip] is [SyncTip.atTipNow]. [writerRefusedOverLimit]: this
+     * session's last answer of the checkpoint writer was `REFUSED_OVER_LIMIT`.
+     *
+     *  1. At the tip the in-flight record (design 5.6) is tended as "at the tip" first ([tendAtTip]): offered once
+     *     more, and deleted when the wallet still does not take it as its own.
+     *  2. A wallet the writer has just refused as over the limit gets place 3 (in memory only), and not while its
+     *     record still waits to be placed or its placement is not known ([placement] null).
+     *  3. Every other wallet gets place 2, which reads again whether the wallet is over the limit: a record that
+     *     step 1 gave up no longer counts.
+     *
+     * Returns whether the flag is on after the call.
+     */
+    fun armAtTipTended(
+        context: Context,
+        prefs: SharedPreferences,
+        atTip: Boolean,
+        writerRefusedOverLimit: Boolean,
+        scope: WalletScope = ActiveWallet.scope(context),
+        tendAtTip: () -> Unit = { app.aroundtheblock.wallet.core.send.InFlightSend.tend(context, atTip = true, scope = scope) },
+        placement: () -> app.aroundtheblock.wallet.core.send.InFlightSend.Placement? =
+            { app.aroundtheblock.wallet.core.send.InFlightSend.knownPlacement(scope) },
+        holds: (String) -> Boolean = { app.aroundtheblock.wallet.core.send.HeldTx.mayHold(NativeBridge.heldTransactionHeight(it)) },
+        setNative: () -> Boolean = { NativeBridge.setSendHistoryComplete() },
+    ): Boolean {
+        // Whatever the writer answered: a wallet whose checkpoint is frozen at exactly the limit is written again
+        // at the tip, and its pending record must still be given up there (step 1).
+        if (atTip) runCatching(tendAtTip)
+        if (writerRefusedOverLimit) {
+            val known = runCatching(placement).getOrNull()
+            return armOverLimitAtTip(
+                context = context,
+                atTip = atTip,
+                writerRefusedOverLimit = true,
+                scope = scope,
+                inFlightPending = known == null || !app.aroundtheblock.wallet.core.send.InFlightSend.mayArmOverLimit(known),
+                setNative = setNative,
+            )
+        }
+        return armAtTip(context, prefs, atTip, scope, holds = holds, setNative = setNative)
     }
 
     /** A "rolled back" send (design 5.6) the wallet still holds. Anything that cannot be read counts as held. */

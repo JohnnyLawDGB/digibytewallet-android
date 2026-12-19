@@ -145,7 +145,8 @@ class WalletTxPersisterTest {
             override fun txidOf(signedTx: ByteArray) = "aa".repeat(32)
             override fun registerSend(signedTx: ByteArray): Int { held += txidOf(signedTx); return app.aroundtheblock.wallet.core.send.SendOrder.HELD }
             override fun removeTransaction(txid: String) = held.remove(txid)
-            override fun holds(txid: String) = txid in held
+            override fun mayHold(txid: String) = txid in held
+            override fun holdsValid(txid: String) = txid in held
         }
         // A set with records whose serializer fails: FAILED, then FAILED again on the save-again.
         val p = WalletTxPersister(c, Fake(1, null), scope = scope)

@@ -33,14 +33,16 @@ class WalletTxPersister(
         /** The checkpoint blob, or null: no transactions, a failed allocation, or above the limit. */
         fun serialized(): ByteArray?
 
-        /** Whether the wallet holds [txid] as one of its own transactions. A source that cannot tell answers
-         *  true: a "rolled back" mark is then kept, the refusing side ([RolledBackSends]). */
+        /** Whether the wallet has [txid], or may have it ([app.aroundtheblock.wallet.core.send.HeldTx.mayHold]):
+         *  false only when it certainly holds no record of it as its own. A send held as invalid, and a source
+         *  that cannot tell, answer true: a "rolled back" mark is then kept, the refusing side ([RolledBackSends]). */
         fun holds(txid: String): Boolean = true
 
         object Native : Source {
             override fun transactionCount(): Long = NativeBridge.getTransactionCount().toLong()
             override fun serialized(): ByteArray? = NativeBridge.getSerializedTransactions()
-            override fun holds(txid: String): Boolean = NativeBridge.heldTransactionHeight(txid) >= 0L
+            override fun holds(txid: String): Boolean =
+                app.aroundtheblock.wallet.core.send.HeldTx.mayHold(NativeBridge.heldTransactionHeight(txid))
         }
     }
 
@@ -123,19 +125,20 @@ class WalletTxPersister(
 
     /**
      * TX-QUEUE D7: writes the in-flight record of a wallet above the checkpoint limit ([InFlightSend]), the save of
-     * its one send in flight. Called by the send order with the save lock held. True only when it landed; the
-     * wallet then holds the send, so it is placed.
+     * its one send in flight. Called by the send order with the save lock held. True only when it landed. Where
+     * the new record stands is asked of the wallet at the next pass, not assumed: a wallet built since the send
+     * was registered may not hold it.
      */
     fun saveInFlight(txid: String, signedTx: ByteArray): Boolean = withSaveLock {
         val r = runCatching {
             InFlightSend.Record(txid, signedTx, nowMs() / 1000L)
         }.getOrNull() ?: return@withSaveLock false
-        InFlightSend.write(context, r, scope).also { if (it) InFlightSend.placement = InFlightSend.Placement.PLACED }
+        InFlightSend.write(context, r, scope).also { InFlightSend.forgetPlacement(scope) }
     }
 
     /** TX-QUEUE D7: deletes the in-flight record. True when, read back, no file is left. */
     fun clearInFlight(): Boolean = withSaveLock {
-        InFlightSend.delete(context, scope).also { if (it) InFlightSend.placement = InFlightSend.Placement.NONE }
+        InFlightSend.delete(context, scope).also { if (it) InFlightSend.setPlacement(scope, InFlightSend.Placement.NONE) }
     }
 
     /**
@@ -143,9 +146,16 @@ class WalletTxPersister(
      * holds another send of this wallet that is still confirming or not yet placed.
      */
     fun inFlightMayReplace(txid: String): Boolean = withSaveLock {
-        runCatching {
-            InFlightSend.mayReplace(InFlightSend.load(context, scope), txid, InFlightSend.placement, InFlightSend.Native.Bridge)
-        }.getOrDefault(false)
+        runCatching { inFlightMayReplace(txid, InFlightSend.Native.Bridge) }.getOrDefault(false)
+    }
+
+    /** [inFlightMayReplace] over [native] (a JVM test substitutes a fake): the stored record, and this wallet's
+     *  placement in the wallet object loaded now. Called with the save lock held. */
+    internal fun inFlightMayReplace(txid: String, native: InFlightSend.Native): Boolean {
+        val mark = InFlightSend.buildMark(scope) ?: return false
+        val stored = InFlightSend.load(context, scope)
+        return InFlightSend.mayReplace(stored, txid, InFlightSend.placement(scope, stored, native), native) &&
+            InFlightSend.unchangedSince(scope, mark)   // a wallet built meanwhile: the two reads may be of two wallets
     }
 
     /** TX-QUEUE (design 5.6): the send about to be saved and published, for the stranded-send sweep. */

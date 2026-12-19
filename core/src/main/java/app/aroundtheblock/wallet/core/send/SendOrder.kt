@@ -16,7 +16,7 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
  *  4. **save** the checkpoint, still holding the lock. WRITTEN only: release it and go on. Anything else (EMPTY
  *     too: right after a HELD answer the set cannot be empty, so it was read from another wallet object and
  *     nothing was written) the send is **taken back** (below), and nothing is published;
- *     A "rolled back" mark of the same txid, left by an earlier try, is deleted once it is saved ([unmarkSaved]);
+ *     A "rolled back" mark of the same txid, left by an earlier try, is deleted once it is saved ([unmarked]);
  *  5. **record** it (the caller's [record], for the activity list and the stranded-send sweep);
  *  6. **publish** it. The publish entry finds it held, so its own registration is a no-op.
  *
@@ -44,6 +44,14 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
  * wallet. At the next start the record is appended last to the checkpoint the wallet is built
  * from ([InFlightSend.appendLast]). Its "history complete" is set in memory only, at the tip, and not while
  * the record is not placed ([app.aroundtheblock.wallet.core.sync.SendHistory]).
+ *
+ * **A send the wallet held already (PR 343 final review).** The registration says whether it took the send in
+ * this call ([HELD]) or the wallet held it before ([HELD_ALREADY]: the same signed bytes were sent earlier, as a
+ * sweep, a recovery move or a retry signs them again). Only a send THIS order took may be taken back. One held
+ * already is saved and published again like any other; when its intent or its save does not land, nothing is
+ * removed, marked or deleted (the order did not put it there, it may be on the network, and removing it would
+ * take its dependents with it): the outcome is [Outcome.KeptHeld], nothing is published by this order, and the
+ * screen says the send may already be on the network.
  */
 object SendOrder {
 
@@ -51,10 +59,14 @@ object SendOrder {
      *  only ever called by [send]. A source test holds that no other production file calls it. */
     val PUBLISH: (ByteArray) -> String? = { app.aroundtheblock.wallet.core.dandelion.Broadcaster.broadcast(it) }
 
-    /** [NativeBridge.registerSend]'s answers. */
+    /** [NativeBridge.registerSend]'s answers (bridge `send_answers.h`; `BridgeAnswerParityTest` ties the numbers). */
+    /** The wallet took the send in this call: the only answer on which the order may take it back. */
     const val HELD = 0
     const val GATE_REFUSED = 1
     const val NOT_OWN = 2
+
+    /** The wallet held the send as its own before this call: saved and published again, never taken back. */
+    const val HELD_ALREADY = 3
 
     /** -1 is "nothing was done", and also (PR 343 final review) a send of the wallet's coin that the wallet did
      *  not take: never published unsaved. Read as [Outcome.NotSent], like every answer not named above. */
@@ -65,13 +77,24 @@ object SendOrder {
         fun txidOf(signedTx: ByteArray): String?
         fun registerSend(signedTx: ByteArray): Int
         fun removeTransaction(txid: String): Boolean
-        fun holds(txid: String): Boolean
+
+        /**
+         * Whether the wallet has [txid], or may have it ([HeldTx.mayHold]): false ONLY when the wallet certainly
+         * holds no record of it as its own. A send held as invalid, and a wallet that cannot be asked, answer
+         * true: a take-back reads false as proof that the wallet (and so the checkpoint it then writes) is free
+         * of the send.
+         */
+        fun mayHold(txid: String): Boolean
+
+        /** Whether the wallet holds [txid] as its own and valid ([HeldTx.heldValid]): what the sweep may publish. */
+        fun holdsValid(txid: String): Boolean
 
         object Bridge : Native {
             override fun txidOf(signedTx: ByteArray): String? = NativeBridge.rawTransactionId(signedTx)
             override fun registerSend(signedTx: ByteArray): Int = NativeBridge.registerSend(signedTx)
             override fun removeTransaction(txid: String): Boolean = NativeBridge.removeTransaction(txid)
-            override fun holds(txid: String): Boolean = NativeBridge.heldTransactionHeight(txid) >= 0L
+            override fun mayHold(txid: String): Boolean = HeldTx.mayHold(NativeBridge.heldTransactionHeight(txid))
+            override fun holdsValid(txid: String): Boolean = HeldTx.heldValid(NativeBridge.heldTransactionHeight(txid))
         }
     }
 
@@ -125,6 +148,14 @@ object SendOrder {
         data class TakenBack(val txid: String, val durable: Boolean, val marked: Boolean = true) : Outcome {
             val unsure: Boolean get() = !durable && !marked
         }
+
+        /**
+         * The wallet held this send before the order ran ([HELD_ALREADY]) and its intent or save did not land now.
+         * Nothing was taken back: the send is where it was, in the wallet and wherever it was saved and published
+         * before, and this order published nothing. The user must not be told nothing was sent: it may be on the
+         * network already ([SendFailure.HELD_ALREADY_REASON]).
+         */
+        data class KeptHeld(val txid: String) : Outcome
     }
 
     fun send(
@@ -156,27 +187,35 @@ object SendOrder {
         publish: (ByteArray) -> String?,
     ): Outcome {
         val stopped: Outcome? = saver.withSaveLock {
-            when (runCatching { native.registerSend(signedTx) }.getOrDefault(-1)) {
-                HELD -> if (!runCatching { saver.noteIntent(txid) }.getOrDefault(false)) {
-                    takeBack(txid, native, saver, marks)
-                } else when (runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)) {
-                    // WRITTEN only: EMPTY right after a HELD answer means the set was read from another wallet
-                    // object (freed or swapped) and nothing was written.
-                    WalletTxPersister.Result.WRITTEN -> unmarkSaved(txid, native, saver, marks, inFlight = false)
-                    // D7: the checkpoint writes nothing above the limit; the send's own record is its save, when
-                    // that record does not hold another send of this wallet still in flight.
-                    WalletTxPersister.Result.REFUSED_OVER_LIMIT -> when {
-                        !runCatching { saver.inFlightMayReplace(txid) }.getOrDefault(false) ->
-                            refuseOverLimit(txid, native, saver, marks)
-                        runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false) ->
-                            unmarkSaved(txid, native, saver, marks, inFlight = true)
-                        else -> takeBackInFlight(txid, native, saver, marks)
+            val answer = runCatching { native.registerSend(signedTx) }.getOrDefault(NOT_DONE)
+            when (answer) {
+                HELD, HELD_ALREADY -> {
+                    // Only a send this call put into the wallet is undone. One the wallet held already is left
+                    // exactly as it was: not removed (with its dependents), not marked, its record not deleted.
+                    val took = answer == HELD
+                    fun undo(takeBack: () -> Outcome): Outcome = if (took) takeBack() else Outcome.KeptHeld(txid)
+                    if (!runCatching { saver.noteIntent(txid) }.getOrDefault(false)) {
+                        undo { takeBack(txid, native, saver, marks) }
+                    } else when (runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)) {
+                        // WRITTEN only: EMPTY right after a HELD answer means the set was read from another wallet
+                        // object (freed or swapped) and nothing was written.
+                        WalletTxPersister.Result.WRITTEN ->
+                            if (unmarked(txid, marks)) null else undo { takeBack(txid, native, saver, marks) }
+                        // D7: the checkpoint writes nothing above the limit; the send's own record is its save, when
+                        // that record does not hold another send of this wallet still in flight.
+                        WalletTxPersister.Result.REFUSED_OVER_LIMIT -> when {
+                            !runCatching { saver.inFlightMayReplace(txid) }.getOrDefault(false) ->
+                                undo { refuseOverLimit(txid, native, saver, marks) }
+                            runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false) ->
+                                if (unmarked(txid, marks)) null else undo { takeBackInFlight(txid, native, saver, marks) }
+                            else -> undo { takeBackInFlight(txid, native, saver, marks) }
+                        }
+                        else -> undo { takeBack(txid, native, saver, marks) }
                     }
-                    else -> takeBack(txid, native, saver, marks)
                 }
                 NOT_OWN -> null   // nothing of it is in the wallet's set: published as before
                 GATE_REFUSED -> Outcome.GateRefused
-                else -> Outcome.NotSent
+                else -> Outcome.NotSent   // NOT_DONE, and any answer this build does not know: never published
             }
         }
         if (stopped != null) return stopped
@@ -212,6 +251,8 @@ object SendOrder {
         Outcome.GateRefused -> SendFailure.SEND_GATE_REASON
         is Outcome.TakenBack ->
             if (outcome.unsure) SendFailure.UNSURE_REASON else app.aroundtheblock.wallet.core.SpendPreflight.NOT_SENT
+        // Held before this order and left as it was: it may already be on the network.
+        is Outcome.KeptHeld -> SendFailure.HELD_ALREADY_REASON
         Outcome.NotSent -> failed
     }
 
@@ -236,8 +277,8 @@ object SendOrder {
         val marked = mark(txid, marks)
         runCatching { native.removeTransaction(txid) }
         val gone = runCatching { saver.clearInFlight() }.getOrDefault(false) &&
-            !runCatching { native.holds(txid) }.getOrDefault(true)
-        if (gone) runCatching { marks.settle { it != txid || native.holds(it) } }
+            !runCatching { native.mayHold(txid) }.getOrDefault(true)
+        if (gone) runCatching { marks.settle { it != txid || native.mayHold(it) } }
         return finishTakeBack(txid, gone, marked, marks, saver)
     }
 
@@ -247,14 +288,11 @@ object SendOrder {
      * save-again both failed, is deleted before the send is recorded and published. A sweep, DigiDollar transfer or
      * asset move signs the same bytes again, and a plain send often does. A mark left standing would make the next
      * start remove a send that is on the network (above the limit, [InFlightSend.tend] would delete its record in
-     * this process). A mark that cannot be read or deleted: the send is taken back and nothing is published (the
-     * refusing side).
+     * this process). False when the mark cannot be read or deleted: nothing is published (the refusing side), and
+     * the caller takes back a send this order took.
      */
-    private fun unmarkSaved(txid: String, native: Native, saver: Saver, marks: RolledBackSends, inFlight: Boolean): Outcome? {
-        val clear = runCatching { txid !in marks.all() || marks.clear(txid) }.getOrDefault(false)
-        if (clear) return null
-        return if (inFlight) takeBackInFlight(txid, native, saver, marks) else takeBack(txid, native, saver, marks)
-    }
+    private fun unmarked(txid: String, marks: RolledBackSends): Boolean =
+        runCatching { txid !in marks.all() || marks.clear(txid) }.getOrDefault(false)
 
     /** Called with the save lock held. */
     private fun takeBack(txid: String, native: Native, saver: Saver, marks: RolledBackSends): Outcome {
@@ -264,8 +302,10 @@ object SendOrder {
         runCatching { native.removeTransaction(txid) }
         val again = runCatching { saver.save() }.getOrDefault(WalletTxPersister.Result.FAILED)
         // WRITTEN only: EMPTY (the wallet now holds nothing) writes nothing, so it proves nothing about the file.
-        val gone = again == WalletTxPersister.Result.WRITTEN && !runCatching { native.holds(txid) }.getOrDefault(true)
-        if (gone) runCatching { marks.settle { native.holds(it) } }
+        // And only when the wallet certainly does not have the send ([Native.mayHold]): a removal that did not take
+        // (the send reads invalid, or the wallet cannot be asked) leaves it in the checkpoint just written.
+        val gone = again == WalletTxPersister.Result.WRITTEN && !runCatching { native.mayHold(txid) }.getOrDefault(true)
+        if (gone) runCatching { marks.settle { native.mayHold(it) } }
         return finishTakeBack(txid, gone, marked, marks, saver)
     }
 
@@ -277,7 +317,7 @@ object SendOrder {
      */
     private fun refuseOverLimit(txid: String, native: Native, saver: Saver, marks: RolledBackSends): Outcome {
         runCatching { native.removeTransaction(txid) }
-        if (!runCatching { native.holds(txid) }.getOrDefault(true)) {
+        if (!runCatching { native.mayHold(txid) }.getOrDefault(true)) {
             runCatching { saver.dropIntent(txid) }
             return Outcome.GateRefused
         }
@@ -292,7 +332,7 @@ object SendOrder {
         IN_PROGRESS,
         /** Marked "rolled back", or the marks cannot be read. */
         MARKED,
-        /** The wallet does not hold it (or its bytes cannot be read). */
+        /** The wallet does not hold it as its own and valid (or its bytes cannot be read). */
         NOT_HELD,
     }
 
@@ -319,7 +359,7 @@ object SendOrder {
             when {
                 inProgress(txid) -> Republish.IN_PROGRESS
                 marked == null || txid in marked -> Republish.MARKED
-                !runCatching { native.holds(txid) }.getOrDefault(false) -> Republish.NOT_HELD
+                !runCatching { native.holdsValid(txid) }.getOrDefault(false) -> Republish.NOT_HELD
                 else -> {
                     val raw = runCatching { fetch(txid) }.getOrNull()
                     if (raw == null) Republish.NOT_HELD

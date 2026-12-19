@@ -177,11 +177,11 @@ fun AssetSendScreen(
                 detail = s.message,
                 onDismiss = { viewModel.resetSendState() }
             )
-            // Taken back, but it may still go out (design 5.6): not "Send failed", and no retry.
+            // Taken back but it may still go out, or held already by an earlier try (design 5.6): not "Send failed", and no retry.
             is AssetViewModel.SendState.Unsure -> SendResultBanner(
                 success = false,
                 title = stringResource(R.string.send_fail_unsure_title),
-                detail = stringResource(R.string.send_fail_unsure),
+                detail = stringResource(if (s.heldAlready) R.string.send_fail_held_already else R.string.send_fail_unsure),
                 onDismiss = { viewModel.resetSendState() }
             )
             is AssetViewModel.SendState.Refused -> SendResultBanner(

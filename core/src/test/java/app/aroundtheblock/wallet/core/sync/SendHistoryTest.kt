@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.sync
 
 import android.util.Log
+import app.aroundtheblock.wallet.core.send.InFlightSend
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -275,6 +276,50 @@ class SendHistoryTest {
         assertEquals(0, sets)
     }
 
+    // ── PR 343 final review: the tip, as the sync service asks it (armAtTipTended) ──
+
+    /** A wallet that never takes the record's send as its own: its coins are not known, at any height. */
+    private val neverTakes = object : app.aroundtheblock.wallet.core.send.InFlightSend.Native {
+        override fun heldHeight(txid: String) = app.aroundtheblock.wallet.core.send.HeldTx.NOT_HELD
+        override fun place(signedTx: ByteArray, timestampSec: Long) = 1
+        override fun verifiedMark() = 1_000L
+    }
+
+    /**
+     * The checkpoint is frozen at exactly the record limit: the in-flight record cannot be appended at the load, so
+     * it is PENDING, and the wallet never takes its send (place answers 1). The wallet built from that checkpoint
+     * holds exactly the limit, so the writer answers WRITTEN at the tip, not REFUSED_OVER_LIMIT. Before the fix the
+     * "at the tip" pass ran only after a refusal: the record was never given up, the file kept the wallet "over the
+     * limit", places 1 and 2 refused for good, and place 3 never ran. The way out was a rebuild from chain.
+     */
+    @Test fun `a pending record over a checkpoint frozen at the limit is given up at the tip, and the gate opens`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().remove(SendHistory.KEY).commit()
+        val record = InFlightSend.Record("cd".repeat(32), byteArrayOf(1, 2, 3), 1L)
+        assertTrue(InFlightSend.write(f.ctx, record, f.scope))
+        InFlightSend.walletBuilt(f.scope)
+        assertEquals(InFlightSend.Placement.PENDING, InFlightSend.noteLoaded(f.ctx, f.scope, neverTakes))
+        var sets = 0
+        fun atTheTip(atTip: Boolean) = SendHistory.armAtTipTended(
+            f.ctx, f.sync, atTip = atTip, writerRefusedOverLimit = false, scope = f.scope,
+            tendAtTip = { InFlightSend.tend(f.ctx, atTip = true, scope = f.scope, native = neverTakes) },
+            holds = { false },
+        ) { sets++; true }
+
+        // Every poll below the tip: offered again, kept, and the gate stays closed.
+        assertEquals(InFlightSend.Tended.STILL_PENDING, InFlightSend.tend(f.ctx, atTip = false, scope = f.scope, native = neverTakes))
+        assertFalse(atTheTip(atTip = false))
+        assertTrue("below the tip the record is kept", InFlightSend.file(f.ctx, f.scope).exists())
+        assertEquals(0, sets)
+
+        // At the tip, with the writer answering WRITTEN: the record is given up and place 2 arms.
+        assertTrue("the gate opens at the tip", atTheTip(atTip = true))
+        assertFalse("the record the wallet never took is deleted at the tip", InFlightSend.file(f.ctx, f.scope).exists())
+        assertFalse(SendHistory.overCheckpointLimit(f.ctx, f.scope))
+        assertTrue("place 2 writes the saved answer", f.sync.getBoolean(SendHistory.KEY, false))
+        assertEquals(1, sets)
+    }
+
     @Test fun `place 2 waits while a rolled-back send is still held, as at load`() {
         val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
         app.aroundtheblock.wallet.core.RolledBackSends(f.sync).add("ef".repeat(32))
@@ -288,11 +333,9 @@ class SendHistoryTest {
     @Test fun `the sync service arms an over-limit wallet at the tip`() {
         val src = java.io.File("../app/src/main/java/app/aroundtheblock/wallet/service/SyncService.kt").readText()
         assertTrue(src.contains("lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT"))
-        assertTrue(src.contains("SendHistory.armOverLimitAtTip("))
-        // D7: the in-flight record is tended at the tip before the flag, and its placement is asked.
-        val arm = src.substringAfter("private fun armSendHistoryOverLimitAtTip()").substringBefore("private fun tendInFlightSend()")
-        assertTrue(arm.indexOf("InFlightSend.tend(") in 0 until arm.indexOf("SendHistory.armOverLimitAtTip("))
-        assertTrue(arm.contains("inFlightPending = !app.aroundtheblock.wallet.core.send.InFlightSend.mayArmOverLimit("))
+        // The order (tend at the tip, then place 3 or place 2) is one function here, armAtTipTended, tested above;
+        // the service only passes the tip and the writer's last answer (SendStartupWiringGateTest holds that).
+        assertTrue(src.contains("app.aroundtheblock.wallet.core.sync.SendHistory.armAtTipTended("))
         assertTrue("the load-time arm asks whether the wallet is above the limit",
             src.contains("overCheckpointLimit = app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit("))
         // Review 8: anchored on the poll loop and the tip check, not on the exact lines between them (review 7
@@ -302,6 +345,89 @@ class SendHistoryTest {
         val tend = poll.indexOf("tendInFlightSend()")
         assertTrue("each poll tends the record before the tip check",
             tend >= 0 && tend < poll.indexOf("if (!hasReachedSynced || sendHistoryOff)"))
+    }
+
+    /** Place 3 through the one copy of the order: tended at the tip first, and never while the record waits. */
+    @Test fun `over the limit the record is tended at the tip, and the flag waits for a record not yet placed`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        var tends = 0
+        var sets = 0
+        fun arm(atTip: Boolean, placement: InFlightSend.Placement?) = SendHistory.armAtTipTended(
+            f.ctx, f.sync, atTip = atTip, writerRefusedOverLimit = true, scope = f.scope,
+            tendAtTip = { tends++ }, placement = { placement },
+        ) { sets++; true }
+        assertFalse("not at the tip: nothing", arm(atTip = false, placement = InFlightSend.Placement.NONE))
+        assertEquals("the record is not tended as \"at the tip\" below the tip", 0, tends)
+        assertFalse("a record still waiting to be placed", arm(atTip = true, placement = InFlightSend.Placement.PENDING))
+        assertFalse("a placement not known for the wallet object loaded now", arm(atTip = true, placement = null))
+        assertEquals(0, sets)
+        assertTrue(arm(atTip = true, placement = InFlightSend.Placement.PLACED))
+        assertTrue(arm(atTip = true, placement = InFlightSend.Placement.NONE))
+        assertEquals("tended at the tip each time, before the flag", 4, tends)
+        assertEquals(2, sets)
+        assertFalse("place 3 never writes the key", f.sync.contains(SendHistory.KEY))
+        // A placement that cannot be read counts as waiting.
+        assertFalse(SendHistory.armAtTipTended(f.ctx, f.sync, atTip = true, writerRefusedOverLimit = true, scope = f.scope,
+            tendAtTip = { }, placement = { error("x") }) { sets++; true })
+        // A tending pass that throws does not stop the decision, and does not open the gate by itself.
+        assertFalse(SendHistory.armAtTipTended(f.ctx, f.sync, atTip = true, writerRefusedOverLimit = true, scope = f.scope,
+            tendAtTip = { error("x") }, placement = { InFlightSend.Placement.PENDING }) { sets++; true })
+        assertEquals(2, sets)
+    }
+
+    /** Finding 6: what cannot be read is the refusing side. Returning the other answer left every test green. */
+    @Test fun `a wallet whose stores cannot be read is over the limit, and its account scan is not clear`() {
+        val broken = io.mockk.mockk<android.content.Context>(relaxed = true)
+        every { broken.getSharedPreferences(any(), any()) } throws IllegalStateException("storage unavailable")
+        every { broken.applicationContext } returns broken
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)
+        assertTrue("unreadable: counted as above the limit (place 1 and 2 refuse)", SendHistory.overCheckpointLimit(broken, scope))
+        assertFalse("unreadable: an account scan may be owed", SendHistory.accountScanClear(broken, scope))
+        assertFalse("a read that throws past the scan's own handling is not clear either",
+            SendHistory.accountScanClear(broken, scope) { throw IllegalStateException("unreadable") })
+        assertTrue("and a scan that answers \"nothing owed\" is clear", SendHistory.accountScanClear(broken, scope) { null })
+        assertFalse(SendHistory.accountScanClear(broken, scope) { AccountScan.SendWait.SCAN_OWED })
+        // And so nothing arms on it.
+        var sets = 0
+        val prefs = FakeSharedPreferences().also { it.edit().putBoolean("has_synced", true).putBoolean(SendHistory.KEY, true).commit() }
+        assertFalse(SendHistory.armAtLoad(broken, prefs, hasCheckpoint = true, loadedWhole = true, checkpointClearsHistory = false,
+            scope = scope, clearNative = {}, setNative = { sets++; true }))
+        assertFalse(SendHistory.armAtTip(broken, prefs, atTip = true, scope = scope, holds = { false }) { sets++; true })
+        assertEquals(0, sets)
+    }
+
+    /** Finding 6, THE one that matters: a short or missing checkpoint REMOVES the key, in memory and on disk. */
+    @Test fun `a start that finds the checkpoint short or missing removes the saved answer and arms nothing`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        var sets = 0
+        var clears = 0
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true, checkpointClearsHistory = true,
+            scope = f.scope, clearNative = { clears++ }, setNative = { sets++; true }))
+        assertFalse("the key must not survive the rebuild that follows: a later start mid-rebuild would arm at load",
+            f.sync.contains(SendHistory.KEY))
+        assertEquals(0, sets)
+        assertEquals("and the flag is turned off in memory", 1, clears)
+        // The start after it (the rebuild still running, has_synced removed by the reset): nothing arms at load.
+        f.sync.edit().remove("has_synced").commit()
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true, checkpointClearsHistory = false,
+            scope = f.scope, clearNative = { clears++ }, setNative = { sets++; true }))
+        assertEquals(0, sets)
+        // Had the key survived (checkpointClearsHistory wrongly false at the first start), that start WOULD arm:
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        assertTrue("this is the failure the removal prevents",
+            SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = true, checkpointClearsHistory = false,
+                scope = f.scope, clearNative = { clears++ }, setNative = { sets++; true }))
+    }
+
+    /** A load that was not whole never arms from the saved key, whatever the key says. */
+    @Test fun `a checkpoint that did not load whole does not arm at load`() {
+        val f = AccountScanFixture(tmp.newFolder()).restoredAndSynced()
+        f.sync.edit().putBoolean(SendHistory.KEY, true).commit()
+        var sets = 0
+        assertFalse(SendHistory.armAtLoad(f.ctx, f.sync, hasCheckpoint = true, loadedWhole = false, checkpointClearsHistory = false,
+            scope = f.scope, clearNative = {}, setNative = { sets++; true }))
+        assertEquals(0, sets)
     }
 
     @Test fun `marks that cannot be read count as held`() {

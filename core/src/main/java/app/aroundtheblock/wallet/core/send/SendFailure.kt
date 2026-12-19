@@ -36,10 +36,10 @@ data class SendFailure(
      *  anyone will have, and it is what a bug report needs to contain. */
     val rawReason: String,
 ) {
-    enum class Kind { INSUFFICIENT, BROADCAST, SIGNING, ADDRESS, AMOUNT, SEND_GATE, UNSURE, UNKNOWN }
+    enum class Kind { INSUFFICIENT, BROADCAST, SIGNING, ADDRESS, AMOUNT, SEND_GATE, UNSURE, HELD_ALREADY, UNKNOWN }
 
-    /** Whether the screen may say nothing left the wallet: not for [Kind.UNSURE]. */
-    val nothingSent: Boolean get() = kind != Kind.UNSURE
+    /** Whether the screen may say nothing left the wallet: not for [Kind.UNSURE] or [Kind.HELD_ALREADY]. */
+    val nothingSent: Boolean get() = kind != Kind.UNSURE && kind != Kind.HELD_ALREADY
 
     companion object {
         /**
@@ -60,6 +60,13 @@ data class SendFailure(
          */
         const val UNSURE_REASON = "The send was taken back, but whether the wallet's saved copy still holds it is unknown."
 
+        /**
+         * TX-QUEUE ([SendOrder.Outcome.KeptHeld]): the wallet held this very send before the try, and saving it
+         * again did not land. Nothing was taken back, so [UNSURE_REASON] would be untrue: the earlier send may
+         * already be on the network ([Kind.HELD_ALREADY]).
+         */
+        const val HELD_ALREADY_REASON = "The wallet already held this send, and saving it again did not land."
+
         fun of(reason: String?): SendFailure {
             val raw = reason?.trim().orEmpty()
             val r = raw.lowercase()
@@ -67,6 +74,9 @@ data class SendFailure(
                 raw == UNSURE_REASON -> SendFailure(
                     // Trying again could send twice: the first may still go out.
                     Kind.UNSURE, retryable = false, guidanceKey = "send_fail_unsure", rawReason = raw,
+                )
+                raw == HELD_ALREADY_REASON -> SendFailure(
+                    Kind.HELD_ALREADY, retryable = false, guidanceKey = "send_fail_held_already", rawReason = raw,
                 )
                 raw == SEND_GATE_REASON -> SendFailure(
                     // Waiting for the last send's confirmations, or for the history: the same send works later.

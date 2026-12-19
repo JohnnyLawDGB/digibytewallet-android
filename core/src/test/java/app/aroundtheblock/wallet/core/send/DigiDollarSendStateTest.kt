@@ -76,6 +76,8 @@ class DigiDollarSendStateTest {
             SendOrder.Outcome.TakenBack("dd1", durable = false) to DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT),
             // Design 5.6: no mark and no proof: the disk may hold it, so the screen is not told nothing was sent.
             SendOrder.Outcome.TakenBack("dd1", durable = false, marked = false) to DigiDollarSendState.NotSent(SendFailure.UNSURE_REASON),
+            // Held before this try and left as it was: the earlier send may be on the network.
+            SendOrder.Outcome.KeptHeld("dd1") to DigiDollarSendState.NotSent(SendFailure.HELD_ALREADY_REASON),
         )
         for ((outcome, expected) in cases) {
             log.clear()

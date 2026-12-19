@@ -24,8 +24,8 @@
  * registration takes every send of its coins the gate lets pass) and did not -- the copy's allocation failed, or a
  * kept non-wallet record of the hash made the registration a no-op. Published, it would spend the wallet's coin with
  * nothing of it in the saved set, so registerSend refuses it (-1) instead of answering "not own, publish" (2).
- * WALLET_SPEND_NOT_TAKEN_UNFIXED=1 (by VALUE) is in_flight_record_kat's comparison arm: the answer before that review
- * (never "not taken", so any such send answered 2).
+ * WALLET_SPEND_NOT_TAKEN_UNFIXED=1 (by VALUE) is send_order_bridge_kat's comparison arm: the answer before that review
+ * (never "not taken", so any such send answered "not own"). That suite drives NativeBridge_registerSend itself.
  */
 
 #include <stddef.h>

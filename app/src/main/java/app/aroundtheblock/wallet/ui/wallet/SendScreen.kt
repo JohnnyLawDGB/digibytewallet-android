@@ -920,6 +920,7 @@ private fun SendFailureScreen(
             }
         }
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE -> stringResource(R.string.send_fail_unsure)
+        app.aroundtheblock.wallet.core.send.SendFailure.Kind.HELD_ALREADY -> stringResource(R.string.send_fail_held_already)
         app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNKNOWN -> stringResource(R.string.send_fail_unknown)
     }
 

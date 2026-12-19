@@ -95,6 +95,7 @@ class SendFailureTest {
                     SendFailure.Kind.AMOUNT -> "Amount must be positive"
                     SendFailure.Kind.SEND_GATE -> SendFailure.SEND_GATE_REASON
                     SendFailure.Kind.UNSURE -> SendFailure.UNSURE_REASON
+                    SendFailure.Kind.HELD_ALREADY -> SendFailure.HELD_ALREADY_REASON
                     SendFailure.Kind.UNKNOWN -> "???"
                 }
             ).guidanceKey

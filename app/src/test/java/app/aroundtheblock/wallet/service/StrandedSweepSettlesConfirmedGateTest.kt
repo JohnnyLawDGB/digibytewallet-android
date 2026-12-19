@@ -90,7 +90,9 @@ class StrandedSweepSettlesConfirmedGateTest {
      */
     @Test fun `the sweep keeps what the wallet may still hold and never publishes a rolled-back send`() {
         val body = sync.code.substring(sweep)
-        assertTrue("the intent's wait is asked", body.contains("store.intentWaits(txid)"))
+        // The wait is the core's one rule (InFlightSend.sweepWaits, tested there), handed the record as it was read
+        // and the intent's own question.
+        assertTrue("the intent's wait is asked", body.contains("InFlightSend.sweepWaits(inFlight, txid, store::intentWaits)"))
         assertTrue("the in-flight record's txid waits", body.contains("InFlightSend.load(this, walletScope)"))
         val marks = sync.calls("RolledBackSends", sweep)
         assertEquals("the marks are read once per sweep", 1, marks.size)

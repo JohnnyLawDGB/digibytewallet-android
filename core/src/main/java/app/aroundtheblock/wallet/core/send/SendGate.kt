@@ -96,7 +96,7 @@ object SendAdmission {
      * on a wallet object and a rescan lower the gate's mark, so a send that has a height reads 0 until the
      * headers climb back past it: that is "catching up", not "0 of 3". True for a [Answer.Wait] at 0
      * confirmations whose send has a height, or whose height cannot be read ([heldHeight]: the wallet's
-     * `heldTransactionHeight`, -1 when not held, 0 with no height).
+     * `heldTransactionHeight`: 0 with no height, below 0 when it is not held as valid or cannot be asked, [HeldTx]).
      */
     fun catchingUp(answer: Answer, heldHeight: (txid: String) -> Long): Boolean {
         if (answer !is Answer.Wait || answer.confirmations != 0) return false

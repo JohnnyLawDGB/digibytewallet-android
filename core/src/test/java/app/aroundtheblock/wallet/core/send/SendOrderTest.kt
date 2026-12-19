@@ -28,14 +28,22 @@ class SendOrderTest {
         override fun txidOf(signedTx: ByteArray): String? = String(signedTx).takeIf { it.isNotEmpty() }
         override fun registerSend(signedTx: ByteArray): Int {
             events += "register lock=${saver.depth}"
-            if (register == SendOrder.HELD) held += String(signedTx)
+            if (register == SendOrder.HELD) {
+                // As the bridge answers: a send the wallet held before this call is HELD_ALREADY, never "taken now".
+                if (String(signedTx) in held) return SendOrder.HELD_ALREADY
+                held += String(signedTx)
+            }
             return register
         }
         override fun removeTransaction(txid: String): Boolean {
             events += "remove marked=${txid in marks.all()} lock=${saver.depth}"
             return held.remove(txid)
         }
-        override fun holds(txid: String): Boolean = txid in held
+        /** Held as the wallet's own but invalid now (a conflict stands before it): still held, never published. */
+        val invalid = mutableSetOf<String>()
+        override fun mayHold(txid: String): Boolean = txid in held
+        override fun holdsValid(txid: String): Boolean = txid in held && txid !in invalid
+        fun holds(txid: String): Boolean = txid in held
     }
 
     private inner class FakeSaver(var answers: MutableList<Result> = mutableListOf(Result.WRITTEN)) : SendOrder.Saver {
@@ -619,5 +627,125 @@ class SendOrderTest {
         assertTrue("the asset send answers every outcome through assetSendStop, and nothing else reads it first", at >= 0)
         assertEquals("one asset send", src.lastIndexOf("SendOrder.sendSaved("), src.indexOf("SendOrder.sendSaved("))
         assertTrue(at < src.indexOf("outgoingTxStore?.record(", at))
+    }
+
+    // ── PR 343 final review ───────────────────────────────────────────
+
+    /**
+     * Finding 1. The same signed bytes reach the order again (a sweep, a recovery move or a retry signs them
+     * again) while the wallet already holds the send and has published it. The registration used to answer
+     * "held" for that as for a send it had just taken, so a save that failed took the EARLIER send back: removed
+     * from the wallet with its dependents, and the screen said nothing was sent. The registration now says which
+     * it was, and only a send this order took is undone.
+     */
+    @Test fun `a send the wallet held already is not taken back when its save fails`() {
+        native.held += "tx1"   // sent earlier: in the wallet, and on the network
+        saver.intents += "tx1"
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        assertEquals(SendOrder.Outcome.KeptHeld("tx1"), send())
+        assertTrue("the wallet still holds the earlier send", native.holds("tx1"))
+        assertEquals("registered and saved once; nothing removed, nothing saved again", listOf("register lock=1", "save FAILED lock=1"), events)
+        assertTrue("no mark: a mark would make the next start remove a send that is on the network", marks.all().isEmpty())
+        assertTrue("its intent stays, so the sweep keeps looking after it", "tx1" in saver.intents)
+        assertFalse(events.any { it.startsWith("publish") || it.startsWith("record") })
+    }
+
+    @Test fun `a send the wallet held already is saved and published again like any other`() {
+        native.held += "tx1"
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+        assertEquals(listOf("register lock=1", "save WRITTEN lock=1", "record tx1 lock=0", "publish tx1 lock=0"), events)
+    }
+
+    @Test fun `a send held already is never removed - whichever step fails`() {
+        fun fresh() { events.clear(); marks.all().forEach { marks.clear(it) }; native.held.clear(); native.held += "tx1"; saver.inFlight = "tx1" }
+        // its intent does not land
+        fresh(); saver.intentLands = false
+        assertEquals(SendOrder.Outcome.KeptHeld("tx1"), send())
+        saver.intentLands = true
+        // above the limit: the record holds another send still in flight
+        fresh(); saver.answers = mutableListOf(Result.REFUSED_OVER_LIMIT); saver.mayReplace = false
+        assertEquals(SendOrder.Outcome.KeptHeld("tx1"), send())
+        saver.mayReplace = true
+        // above the limit: its record does not land (and the record on disk is not deleted: it may be this send's own)
+        fresh(); saver.inFlightLands = false
+        assertEquals(SendOrder.Outcome.KeptHeld("tx1"), send())
+        assertEquals("the record is not cleared", "tx1", saver.inFlight)
+        saver.inFlightLands = true
+        // an EMPTY save, and a save that throws
+        fresh(); saver.answers = mutableListOf(Result.EMPTY)
+        assertEquals(SendOrder.Outcome.KeptHeld("tx1"), send())
+        // none of them removed, marked or published anything
+        assertTrue(native.holds("tx1"))
+        assertTrue(marks.all().isEmpty())
+        assertFalse(events.any { it.startsWith("remove") || it.startsWith("publish") || it.startsWith("record") || it.startsWith("in-flight cleared") })
+    }
+
+    @Test fun `a send held already whose old mark cannot be deleted is not published, and not removed`() {
+        native.held += "tx1"
+        val stuckMarks = RolledBackSends(object : android.content.SharedPreferences by prefs {
+            override fun edit(): android.content.SharedPreferences.Editor = FailingCommitPrefs().edit()
+        })
+        prefs.edit().putStringSet(RolledBackSends.KEY, mutableSetOf("tx1")).commit()
+        val o = SendOrder.send("tx1".toByteArray(), native, saver, stuckMarks, { events += "record" }, { events += "publish"; String(it) })
+        assertEquals(SendOrder.Outcome.KeptHeld("tx1"), o)
+        assertTrue(native.holds("tx1"))
+        assertFalse(events.any { it.startsWith("remove") || it == "publish" || it == "record" })
+    }
+
+    @Test fun `the user is not told nothing was sent for a send that was held already`() {
+        val kept = SendOrder.Outcome.KeptHeld("t")
+        assertEquals(app.aroundtheblock.wallet.core.TxResult.Error(SendFailure.HELD_ALREADY_REASON), kept.asTx())
+        val told = SendFailure.of(SendFailure.HELD_ALREADY_REASON)
+        assertFalse("the screen must not say nothing left the wallet", told.nothingSent)
+        assertFalse("nor offer a retry", told.retryable)
+        assertEquals("nor say it was taken back: it has its own words", SendFailure.Kind.HELD_ALREADY, told.kind)
+        assertEquals(SendFailure.HELD_ALREADY_REASON, SendOrder.recoveryFailure(kept, "failed"))
+        assertEquals(kept.asTxResult(), app.aroundtheblock.wallet.core.asset.assetSendStop(kept))
+    }
+
+    /** An answer this build does not know is never published: it reads as "nothing was done". */
+    @Test fun `an unknown registration answer is not sent, saved, recorded or published`() {
+        for (answer in listOf(4, 7, -2, Int.MAX_VALUE)) {
+            events.clear()
+            native.register = answer
+            assertEquals("answer $answer", SendOrder.Outcome.NotSent, send())
+            assertEquals(listOf("register lock=1"), events)
+        }
+    }
+
+    /**
+     * Finding 3. "Not held as valid" used to read as "not held": when a take-back's removal did not take and the
+     * send read invalid (or the wallet could not be asked), the save-again was taken as proof that the disk was
+     * free of it, the mark was settled, and the user was told nothing was sent while the checkpoint just written
+     * held the bytes. Only "certainly not held" is proof now.
+     */
+    @Test fun `a take-back does not read a send that may still be held as gone`() {
+        // The removal does not take, and the wallet holds the send as invalid: mayHold is true, holdsValid false.
+        val stuck = object : SendOrder.Native by native {
+            override fun removeTransaction(txid: String) = false
+            override fun holdsValid(txid: String) = false
+        }
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o = SendOrder.send("tx1".toByteArray(), stuck, saver, marks, {}, { String(it) }) as SendOrder.Outcome.TakenBack
+        assertFalse("the checkpoint just written holds the send: not proven off disk", o.durable)
+        assertTrue("its mark stands, so the next start removes it before anything can publish it", "tx1" in marks.all())
+        // And a wallet that cannot be asked proves nothing either.
+        val silent = object : SendOrder.Native by native {
+            override fun removeTransaction(txid: String) = false
+            override fun mayHold(txid: String): Boolean = error("no wallet")
+        }
+        marks.clear("tx1"); native.held.clear()
+        saver.answers = mutableListOf(Result.FAILED, Result.WRITTEN)
+        val o2 = SendOrder.send("tx1".toByteArray(), silent, saver, marks, {}, { String(it) }) as SendOrder.Outcome.TakenBack
+        assertFalse(o2.durable)
+        assertTrue("tx1" in marks.all())
+    }
+
+    @Test fun `the sweep publishes only a send held as valid`() {
+        native.held += "tx7"; native.invalid += "tx7"
+        assertEquals("held as invalid: the core would refuse it, and nothing publishes it", SendOrder.Republish.NOT_HELD, sweep("tx7"))
+        assertTrue(sweepEvents.isEmpty())
+        native.invalid -= "tx7"
+        assertEquals(SendOrder.Republish.PUBLISHED, sweep("tx7"))
     }
 }

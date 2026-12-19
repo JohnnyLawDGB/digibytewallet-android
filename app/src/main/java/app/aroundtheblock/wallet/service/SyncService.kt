@@ -2346,7 +2346,7 @@ class SyncService : Service() {
         // send is removed again, and its mark goes once a save lands. One still held keeps sends waiting.
         val rolledBackHeld = runCatching {
             !app.aroundtheblock.wallet.core.RolledBackSends(this@SyncService, walletScope).settleAtLoad(
-                holds = { NativeBridge.heldTransactionHeight(it) >= 0L },
+                holds = { app.aroundtheblock.wallet.core.send.HeldTx.mayHold(NativeBridge.heldTransactionHeight(it)) },
                 remove = { NativeBridge.removeTransaction(it) },
                 save = { WalletTxPersister(this@SyncService, scope = walletScope).persistCheckpoint { stoodDownForWipe } == WalletTxPersister.Result.WRITTEN },
             )
@@ -2354,6 +2354,9 @@ class SyncService : Service() {
         // TX-QUEUE D7 (design 5.6): where the in-flight record of a wallet above the checkpoint limit stands in the
         // wallet just built: held (appended last at the load), or waiting to be placed as the scan moves on.
         runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.noteLoaded(this@SyncService, walletScope) }
+        // What this start found of the transaction checkpoint, for place 1: one pure function, tested on its own
+        // (a short or missing checkpoint must remove the key, or a later start mid-rebuild could arm at load).
+        val sendHistoryLoad = sendHistoryLoadInputs(shortRestoreDeclared, cfResetReason)
         runCatching {
             app.aroundtheblock.wallet.core.sync.SendHistory.armAtLoad(
                 context = this@SyncService,
@@ -2361,9 +2364,8 @@ class SyncService : Service() {
                 rolledBackHeld = rolledBackHeld,
                 overCheckpointLimit = app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit(this@SyncService, walletScope),
                 hasCheckpoint = hasTransactionCheckpoint,
-                loadedWhole = shortRestoreDeclared == null,
-                checkpointClearsHistory = cfResetReason == CfRestoreResetReason.TRANSACTION_CHECKPOINT_SHORT ||
-                    cfResetReason == CfRestoreResetReason.MISSING_TRANSACTION_CHECKPOINT,
+                loadedWhole = sendHistoryLoad.loadedWhole,
+                checkpointClearsHistory = sendHistoryLoad.checkpointClearsHistory,
                 scope = walletScope,
             )
         }.onFailure { android.util.Log.w("SyncService", "send history not restored at load; sends wait for the tip", it) }
@@ -3805,8 +3807,7 @@ class SyncService : Service() {
         // places it; the sweep then publishes it). An in-flight record that cannot be read: everything waits.
         val inFlight = runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.load(this, walletScope) }
         val waitsAbsent: (String) -> Boolean = { txid ->
-            inFlight.isFailure || inFlight.getOrNull()?.txid == txid ||
-                runCatching { store.intentWaits(txid) }.getOrDefault(true)
+            app.aroundtheblock.wallet.core.send.InFlightSend.sweepWaits(inFlight, txid, store::intentWaits)
         }
         // A send marked "rolled back" was taken back (the user was told nothing was sent): no sweep publishes it,
         // and while the marks cannot be read nothing is published.
@@ -4106,19 +4107,18 @@ class SyncService : Service() {
     }.getOrDefault(false)
 
     /**
-     * TX-QUEUE (design 5.2): [app.aroundtheblock.wallet.core.sync.SyncTip.atTip], read now. Any read that
-     * fails or reads 0 answers "not at the tip".
+     * TX-QUEUE (design 5.2): [app.aroundtheblock.wallet.core.sync.SyncTip.atTip], read now
+     * ([app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow]: a read that throws answers "not at the tip", and a
+     * height that reads 0 is not the tip).
      */
-    private fun atSendTip(): Boolean = runCatching {
-        app.aroundtheblock.wallet.core.sync.SyncTip.atTip(
-            headerHeight = NativeBridge.getLastBlockHeight(),
-            newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
-            peerHeight = NativeBridge.getEstimatedBlockHeight(),
-            scanFrontier = NativeBridge.getLowestNeededHeight(),
-            bridgeRescanning = NativeBridge.isBridgeRescanning(),
-            unrecoveredBand = app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(this, walletScope) != null,
-        )
-    }.getOrDefault(false)
+    private fun atSendTip(): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow(
+        headerHeight = { NativeBridge.getLastBlockHeight() },
+        newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
+        peerHeight = { NativeBridge.getEstimatedBlockHeight() },
+        scanFrontier = { NativeBridge.getLowestNeededHeight() },
+        bridgeRescanning = { NativeBridge.isBridgeRescanning() },
+        unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(this, walletScope) != null },
+    )
 
     /** The last answer of the checkpoint gate's writer ([persistWalletTransactionsCheckpoint]); D7 reads it. */
     @Volatile private var lastCheckpointResult: WalletTxPersister.Result? = null
@@ -4126,23 +4126,28 @@ class SyncService : Service() {
     /**
      * TX-QUEUE D7, place 3 (design 5.2): a wallet above the checkpoint limit, in memory only, at the tip. Its
      * in-flight record (design 5.6) is offered once more first; one the wallet still does not take as its own
-     * at the tip is deleted, and while one is still waiting to be placed the flag stays off.
+     * at the tip is deleted, and while one is still waiting to be placed the flag stays off. The order is one
+     * function in the core ([app.aroundtheblock.wallet.core.sync.SendHistory.armAtTipTended]).
      */
-    private fun armSendHistoryOverLimitAtTip() {
+    private fun armSendHistoryOverLimitAtTip() =
+        armSendHistoryAtTipTended(writerRefusedOverLimit = lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT)
+
+    /**
+     * Places 2 and 3 at the tip, through the core's one copy of the order. Nothing of the decision lives here:
+     * the tip is read, the writer's last answer is passed, and the core tends the in-flight record at the tip
+     * (whatever the writer answered) before it asks either place.
+     */
+    private fun armSendHistoryAtTipTended(writerRefusedOverLimit: Boolean) {
         if (stoodDownForWipe) return
         runCatching {
-            val atTip = atSendTip()
-            if (atTip) app.aroundtheblock.wallet.core.send.InFlightSend.tend(this, atTip = true, scope = walletScope)
-            app.aroundtheblock.wallet.core.sync.SendHistory.armOverLimitAtTip(
+            app.aroundtheblock.wallet.core.sync.SendHistory.armAtTipTended(
                 context = this,
-                atTip = atTip,
-                writerRefusedOverLimit = lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT,
+                prefs = getSharedPreferences(WalletStores.prefsName("dgb_sync_data", walletScope), MODE_PRIVATE),
+                atTip = atSendTip(),
+                writerRefusedOverLimit = writerRefusedOverLimit,
                 scope = walletScope,
-                inFlightPending = !app.aroundtheblock.wallet.core.send.InFlightSend.mayArmOverLimit(
-                    app.aroundtheblock.wallet.core.send.InFlightSend.placement,
-                ),
             )
-        }.onFailure { android.util.Log.w("SyncService", "send history not set at the tip (over the checkpoint limit)", it) }
+        }.onFailure { android.util.Log.w("SyncService", "send history not set at the tip", it) }
     }
 
     /**
@@ -4185,18 +4190,12 @@ class SyncService : Service() {
         }
     }
 
-    /** TX-QUEUE D5, places 2 and 3: "history complete" once at the tip, `has_synced` committed, no account scan owed. */
-    private fun armSendHistoryAtTip() {
-        if (stoodDownForWipe) return
-        runCatching {
-            app.aroundtheblock.wallet.core.sync.SendHistory.armAtTip(
-                context = this,
-                prefs = getSharedPreferences(WalletStores.prefsName("dgb_sync_data", walletScope), MODE_PRIVATE),
-                atTip = atSendTip(),
-                scope = walletScope,
-            )
-        }.onFailure { android.util.Log.w("SyncService", "send history not set at the tip", it) }
-    }
+    /**
+     * TX-QUEUE D5, place 2: "history complete" once at the tip, `has_synced` committed, no account scan owed.
+     * The in-flight record of a wallet that was above the limit is tended at the tip first, so a record the
+     * wallet never takes is given up here too, not only after the writer refused (PR 343 final review).
+     */
+    private fun armSendHistoryAtTip() = armSendHistoryAtTipTended(writerRefusedOverLimit = false)
 
     private fun persistSyncCompletionState(): Boolean {
         if (!persistWalletTransactionsCheckpoint()) return false

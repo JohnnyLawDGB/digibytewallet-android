@@ -20,6 +20,7 @@
 #include "digidollar_send.h"   /* the preview and the checks of a DigiDollar send (dd_send_preview_kat) */
 #include "digidollar_event.h"  /* what a DigiDollar transaction did, for its activity row (digidollar_realtx_kat) */
 #include "wallet_holds_own.h"  /* held as one of the wallet's own, not as a kept non-wallet record (in_flight_record_kat) */
+#include "send_answers.h"     /* the numbers the send natives answer Kotlin with (BridgeAnswerParityTest) */
 
 /* ---------- publish result callback ----------
  *
@@ -97,6 +98,21 @@ static void _publishResultRecord(const char *txid, int error)
     pthread_mutex_unlock(&g_publishResultLock);
 }
 
+/* A gate refusal (EPERM) recorded for txid is forgotten: the entry reads "no verdict yet" again. Called when the
+ * same bytes pass the gate later (registered, or about to be published): the refusal was true of the earlier
+ * try, and left standing it would be read as this one's answer until a peer's callback overwrote it. Any other
+ * verdict is left as it is: a republish must not turn a delivered answer back into "pending". */
+static void _publishResultForgetRefusal(const char *txid)
+{
+    pthread_mutex_lock(&g_publishResultLock);
+    for (size_t i = 0; i < PUBLISH_RESULT_MAX; i++) {
+        if (strncmp(g_publishResults[i].txid, txid, 64) == 0 && g_publishResults[i].error == EPERM) {
+            g_publishResults[i].error = PUBLISH_RESULT_PENDING;
+        }
+    }
+    pthread_mutex_unlock(&g_publishResultLock);
+}
+
 static void _publishResult(void *info, int error)
 {
     PublishCtx *ctx = (PublishCtx *)info;
@@ -164,9 +180,19 @@ NativeBridge_getPublishResult(JNIEnv *env, jobject thiz,
  * trusted and behind the send gate (G2, BRSendGate.h). A send the gate refuses is not taken: the copy is
  * released here like any copy the wallet did not take, and the entry point then stops on
  * _ownSendGateRefused (below) before anything is published.
+ *
+ * g_registerTookOwn (PR 343 final review): 1 when THIS call put the send into the wallet's own transactions
+ * (the copy made here was kept as one of them), 0 on every other path -- a record of the hash was there
+ * already, no copy could be made, or the wallet did not take the copy as its own. It is the registration's own
+ * answer, so a record a peer thread put there a moment earlier is never read as "taken by this call".
+ * registerSend reads it right after this returns, in the same hold of PEER_GUARD, to tell "taken now" from
+ * "held already": only a send this call took may be taken back by its caller.
  * Caller holds PEER_GUARD. */
+static int g_registerTookOwn = 0;
+
 static void _registerWalletCopy(BRTransaction *tx)
 {
+    g_registerTookOwn = 0;
     if (!tx->timestamp) tx->timestamp = (uint32_t)time(NULL);
     if (BRWalletTransactionForHash(g_wallet, tx->txHash)) return;   /* already held: nothing to copy */
     BRTransaction *walletCopy = BRTransactionCopy(tx);
@@ -177,6 +203,7 @@ static void _registerWalletCopy(BRTransaction *tx)
      * read under the wallet's lock, not a lookup made after it. */
     BRWalletRegisterTransactionOutcome(g_wallet, walletCopy, BR_WALLET_REGISTER_OWN_SEND, &held);
     if (!BRWalletRegisterOutcomeHeld(held)) BRTransactionFree(walletCopy);
+    g_registerTookOwn = (held == BR_WALLET_REGISTER_KEPT);
 }
 
 /* TX-QUEUE (PR 4): 1 when the send gate kept tx out of the wallet, so it must not be published: the wallet
@@ -192,40 +219,80 @@ static int _ownSendGateRefused(const BRTransaction *tx)
     return !a.held && a.verdict != BR_SEND_GATE_TX_MAY_START;
 }
 
-/* TX-QUEUE (PR 4, design 5.2): what a stem entry point (publishTransactionStem) writes to
- * stemmedOut[0] when it returns NULL because the send gate refused the send. Any other NULL leaves it as the
- * caller set it (0). Kotlin reads it as "refused", never as "no stem peer": a refused stem is not flooded. */
-#define STEM_GATE_REFUSED (-1)
+/* PR 343 final review: 1 when the core's publish would refuse tx (G3, BRWalletSendGatePublishAllows: it spends a
+ * coin of this wallet and the wallet does not hold it as valid, or the history is not complete and the wallet
+ * does not hold it). _ownSendGateRefused passes a send the wallet HOLDS, whatever its validity; the core's publish
+ * then refuses one it holds as invalid, answers its callback with BR_SEND_GATE_EPUBLISH before it returns, and
+ * lists nothing. Until this was asked here, the entry point returned the txid all the same, and the stem entry
+ * reported "stemmed", so Kotlin armed an embargo for a transaction that was never listed. Asked by each publish
+ * entry point after _ownSendGateRefused and before the publish; on 1 the entry reports the refusal exactly as it
+ * reports the gate's (EPERM recorded, tx released, NULL, and STEM_GATE_REFUSED from the stem entry).
+ * The same rule the core asks a moment later, under the same hold of PEER_GUARD; a wallet change by a peer
+ * thread in between is still answered by the core's callback (getPublishResult).
+ * MACRO CONVENTION: PUBLISH_CORE_REFUSAL_UNFIXED is tested by VALUE (#if); =1 is send_order_bridge_kat's
+ * comparison arm (the entries before that review: the core's refusal returned as a txid).
+ * Caller holds PEER_GUARD. */
+#ifndef PUBLISH_CORE_REFUSAL_UNFIXED
+#define PUBLISH_CORE_REFUSAL_UNFIXED 0
+#endif
+static int _corePublishRefuses(const BRTransaction *tx)
+{
+#if PUBLISH_CORE_REFUSAL_UNFIXED
+    (void)tx;
+    return 0;
+#else
+    return !BRWalletSendGatePublishAllows(g_wallet, tx, NULL);
+#endif
+}
+
+/* STEM_GATE_REFUSED, what a stem entry point writes to stemmedOut[0] for a gate refusal, is defined in
+ * send_answers.h with the other answers Kotlin reads. */
 
 /* ---------- registerSend ----------
  * TX-QUEUE (PR 4, design 5.6 step 3): puts a signed send of this wallet into the wallet behind the send gate
  * (G2) WITHOUT publishing it, so the platform can save the wallet's set before the send goes on the network.
- * The publish that follows finds it held, and its own registration is a no-op (a republish). Answers:
- *    0  the wallet holds the send (taken now, or held already);
- *    1  the send gate refused it: the wallet does not hold it, nothing is published, and the refusal is
- *       recorded for its txid (EPERM, getPublishResult);
- *    2  the gate let it pass, the wallet does not hold it as one of its own transactions, and it spends no
- *       coin of this wallet (a sweep of a foreign key, kept as a non-wallet transaction or not kept): there is
- *       nothing of it for the wallet's saved set, and the caller publishes it as before;
- *   -1  nothing was done: no wallet or no peer manager (nothing would publish it), or bytes that are not one
- *       signed transaction; or (PR 343 final review) the gate let it pass, it spends a coin of this wallet, and
- *       the wallet did not take it (wallet_spend_not_taken, wallet_holds_own.h): published, it would spend the
- *       wallet's coin with nothing of it in the saved set, so it is refused and nothing is published.
- * The coin reservation ends here on every answer but the first kind of -1: a held send's coins are spent in the
- * wallet; a refused one leaves nothing signed and unregistered on them. Caller: SendOrder (Kotlin) only. */
+ * The publish that follows finds it held, and its own registration is a no-op (a republish). Answers
+ * (send_answers.h; Kotlin SendOrder reads them, and reads any other number as "not sent"):
+ *   REGISTER_SEND_TAKEN          the wallet took the send in THIS call. Only this answer lets the caller take
+ *                                the send back out when its save does not land;
+ *   REGISTER_SEND_HELD_ALREADY   the wallet held the send as one of its own BEFORE this call (the same bytes
+ *                                were sent earlier, by this device or seen from the network). It may be saved
+ *                                and published again; the caller must never remove it: it did not put it there,
+ *                                and it may be on the network (PR 343 final review);
+ *   REGISTER_SEND_GATE_REFUSED   the send gate refused it: the wallet does not hold it, nothing is published,
+ *                                and the refusal is recorded for its txid (EPERM, getPublishResult);
+ *   REGISTER_SEND_NOT_OWN        the gate let it pass, the wallet does not hold it as one of its own
+ *                                transactions, and it spends no coin of this wallet (a sweep of a foreign key,
+ *                                kept as a non-wallet transaction or not kept): there is nothing of it for the
+ *                                wallet's saved set, and the caller publishes it as before;
+ *   REGISTER_SEND_NOT_DONE       nothing was done: no wallet or no peer manager (nothing would publish it), or
+ *                                bytes that are not one signed transaction; or the gate let it pass, it spends
+ *                                a coin of this wallet, and the wallet did not take it (wallet_spend_not_taken,
+ *                                wallet_holds_own.h): published, it would spend the wallet's coin with nothing
+ *                                of it in the saved set, so it is refused and nothing is published.
+ * The coin reservation of the signed bytes ends here on every answer that names a transaction: a held send's
+ * coins are spent in the wallet; a refused one, and one nothing will publish (no wallet, no peer manager), leaves
+ * nothing signed and unregistered on them. Only bytes that are not a transaction have no reservation to end.
+ * Caller: SendOrder (Kotlin) only. */
 jint JNICALL
 NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
 {
     (void)thiz;
     PEER_GUARD();
-    if (!g_wallet || !g_peerManager || !signedTx) return -1;
+    if (!signedTx) return REGISTER_SEND_NOT_DONE;
     jsize txLen = (*env)->GetArrayLength(env, signedTx);
-    if (txLen <= 0) return -1;
+    if (txLen <= 0) return REGISTER_SEND_NOT_DONE;
     jbyte *txBytes = (*env)->GetByteArrayElements(env, signedTx, NULL);
-    if (!txBytes) return -1;
+    if (!txBytes) return REGISTER_SEND_NOT_DONE;
     BRTransaction *tx = BRTransactionParseSigned((const uint8_t *)txBytes, (size_t)txLen);
     (*env)->ReleaseByteArrayElements(env, signedTx, txBytes, JNI_ABORT);
-    if (!tx) { LOGE("registerSend: failed to parse signed transaction"); return -1; }
+    if (!tx) { LOGE("registerSend: failed to parse signed transaction"); return REGISTER_SEND_NOT_DONE; }
+    if (!g_wallet || !g_peerManager) {
+        /* nothing will publish these bytes: their coins are not left reserved for the 60 s (PR 343 final review) */
+        coin_reservation_release(tx->txHash);
+        BRTransactionFree(tx);
+        return REGISTER_SEND_NOT_DONE;
+    }
 
     char txidHex[65];
     for (int i = 0; i < 32; i++) sprintf(txidHex + i * 2, "%02x", tx->txHash.u8[31 - i]);
@@ -233,20 +300,22 @@ NativeBridge_registerSend(JNIEnv *env, jobject thiz, jbyteArray signedTx)
 
     _registerWalletCopy(tx);
     coin_reservation_release(tx->txHash);
+    int tookOwn = g_registerTookOwn;   /* this call's own registration, read in the same hold of PEER_GUARD */
     jint answer;
     if (_ownSendGateRefused(tx)) {
         LOGW("registerSend: the send gate refused tx %s; not held", BRLogTxTagHex(txidHex, (char[9]){0}));
         _publishResultRecord(txidHex, EPERM);
-        answer = 1;
-    } else if (wallet_holds_own(g_wallet, tx)) {   /* a kept non-wallet record is not held: answer 2 (review 9) */
-        answer = 0;
+        answer = REGISTER_SEND_GATE_REFUSED;
+    } else if (wallet_holds_own(g_wallet, tx)) {   /* a kept non-wallet record is not held: NOT_OWN (review 9) */
+        _publishResultForgetRefusal(txidHex);      /* an earlier try's refusal is not this one's answer */
+        answer = tookOwn ? REGISTER_SEND_TAKEN : REGISTER_SEND_HELD_ALREADY;
     } else if (wallet_spend_not_taken(g_wallet, tx)) {   /* never "publish without saving" for the wallet's coin */
         LOGW("registerSend: tx %s spends a coin of this wallet and the wallet did not take it; refused, not published",
              BRLogTxTagHex(txidHex, (char[9]){0}));
-        answer = -1;
+        answer = REGISTER_SEND_NOT_DONE;
     } else {
         LOGI("registerSend: tx %s is not one of the wallet's own transactions", BRLogTxTagHex(txidHex, (char[9]){0}));
-        answer = 2;
+        answer = REGISTER_SEND_NOT_OWN;
     }
     BRTransactionFree(tx);   /* the wallet holds its own copy (_registerWalletCopy); this one is ours */
     return answer;
@@ -700,6 +769,13 @@ NativeBridge_publishTransaction(JNIEnv *env, jobject thiz,
         BRTransactionFree(tx);
         return NULL;
     }
+    if (_corePublishRefuses(tx)) {   /* held, but the core's publish would refuse it (G3): say so, do not return a txid */
+        LOGW("publishTransaction: the core's publish would refuse tx %s (held as invalid); not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);
+        BRTransactionFree(tx);
+        return NULL;
+    }
+    _publishResultForgetRefusal(txidHex);   /* a refusal of an earlier try is not this publish's answer */
 
     /* Publish — BRPeerManagerPublishTx takes ownership of tx, do NOT free it. The context is
        heap-allocated: the callback fires asynchronously on a peer thread AFTER this JNI frame
@@ -769,6 +845,16 @@ NativeBridge_publishTransactionStem(JNIEnv *env, jobject thiz,
         BRTransactionFree(tx);
         return NULL;
     }
+    if (_corePublishRefuses(tx)) {   /* held, but the core's stem would refuse it (G3) and still answer 1 */
+        LOGW("publishTransactionStem: the core's publish would refuse tx %s (held as invalid); not published", BRLogTxTagHex(txidHex, (char[9]){0}));
+        _publishResultRecord(txidHex, EPERM);
+        /* A refusal, never "stemmed": no embargo is armed for a transaction that is not listed, and no flood. */
+        jint coreRefusedFlag = STEM_GATE_REFUSED;
+        (*env)->SetIntArrayRegion(env, stemmedOut, 0, 1, &coreRefusedFlag);
+        BRTransactionFree(tx);
+        return NULL;
+    }
+    _publishResultForgetRefusal(txidHex);   /* a refusal of an earlier try is not this publish's answer */
 
     /* Heap ctx, not stack — the callback is async and fires long after this frame returns.
        A NULL callback would also make the publish invisible to the cancellation path that
@@ -1405,23 +1491,35 @@ NativeBridge_seedSendGateVerifiedMark(JNIEnv *env, jobject thiz, jlong mark)
     BRWalletSeedVerifiedMark(g_wallet, (uint32_t)mark);
 }
 
-/* For the sweep (6.7): -1 when the wallet does not hold txid as one of its own valid transactions,
- * otherwise its height (0 for no height). */
+/* Whether the wallet holds txid as one of its own transactions, and at what height (design 5.6, 6.7). Four
+ * answers, and a reader must tell them apart (PR 343 final review; send_answers.h, Kotlin HeldTx):
+ *    >= 0                  held as one of the wallet's own and VALID: its height (0 for no height yet);
+ *    HELD_HEIGHT_NOT_HELD  the wallet has no record of it as one of its own (an unknown txid, or a non-wallet
+ *                          record it keeps for its checks). The only answer that says "the wallet does not have
+ *                          this send": the only one on which a saved record of it may be dropped, a "rolled
+ *                          back" mark settled, or the user told nothing of it is left;
+ *    HELD_HEIGHT_INVALID   held as one of the wallet's own, and as INVALID now (a conflict stands before it).
+ *                          Still in the wallet and in whatever the wallet saves; it can still confirm if the
+ *                          conflict loses, so nothing is given up on this answer and nothing publishes it;
+ *    HELD_HEIGHT_UNKNOWN   it cannot be asked: no wallet loaded, or a txid that is not 64 hex characters.
+ * Before that review the last three all answered -1, and every reader took -1 as "not held". */
 jlong JNICALL
 NativeBridge_heldTransactionHeight(JNIEnv *env, jobject thiz, jstring jtxid)
 {
     (void)thiz;
     WALLET_READ_GUARD();
-    if (!g_wallet || !jtxid) return -1;
+    if (!g_wallet || !jtxid) return HELD_HEIGHT_UNKNOWN;
     const char *txid = (*env)->GetStringUTFChars(env, jtxid, NULL);
-    if (!txid) return -1;
-    jlong r = -1;
-    if (strlen(txid) == 64) {
+    if (!txid) return HELD_HEIGHT_UNKNOWN;
+    jlong r = HELD_HEIGHT_UNKNOWN;
+    if (strlen(txid) == 64 && !UInt256IsZero(_u256FromTxidHex(txid))) {   /* zero: not hex, so no txid */
+        r = HELD_HEIGHT_NOT_HELD;
         /* a copy taken under the wallet lock: no wallet pointer is kept past it (tx_read_snapshot_kat) */
         BRTransaction *t = BRWalletCopyTransactionForHash(g_wallet, _u256FromTxidHex(txid));
         if (t) {
             BRSendGateTxAnswer a = BRWalletSendGateForTx(g_wallet, t);
             if (a.held && a.heldValid) r = (t->blockHeight == TX_UNCONFIRMED) ? 0 : (jlong)t->blockHeight;
+            else if (a.held) r = HELD_HEIGHT_INVALID;
             BRTransactionFree(t);
         }
     }

@@ -43,6 +43,8 @@ internal fun assetSendStop(o: app.aroundtheblock.wallet.core.send.SendOrder.Outc
     app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused ->
         TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE)
     is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack -> o.asTxResult()
+    // Held before this order and left as it was: never "sent" by this order, and never "nothing was sent".
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.KeptHeld -> o.asTxResult()
     app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent ->
         TxResult.Error("Broadcast failed — check peer connection")
 }

@@ -57,11 +57,12 @@ internal fun sendGateRefusedMessage(context: android.content.Context, gate: Send
 
 /**
  * TX-QUEUE: the user's words for a recovery step's reason ([app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure])
- * when it is the send gate's or an unsure take-back's, or null for any other reason (the step's own wording).
+ * when it is the send gate's, an unsure take-back's, or a send's the wallet held already, or null for any other reason (the step's own wording).
  */
 internal fun recoverySendReason(context: android.content.Context, reason: String?): String? = when (reason) {
     app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON -> sendGateRefusedMessage(context)
     app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON -> context.getString(R.string.send_fail_unsure)
+    app.aroundtheblock.wallet.core.send.SendFailure.HELD_ALREADY_REASON -> context.getString(R.string.send_fail_held_already)
     else -> null
 }
 

@@ -33,6 +33,8 @@ class SendGateRefusedMessageTest {
     @Test fun `a recovery step's gate refusal and unsure take-back are told in the user's words`() {
         assertEquals("s${R.string.send_fail_unsure}",
             recoverySendReason(context, app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON))
+        assertEquals("s${R.string.send_fail_held_already}",
+            recoverySendReason(context, app.aroundtheblock.wallet.core.send.SendFailure.HELD_ALREADY_REASON))
         val gate = recoverySendReason(context, app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
         assertTrue("the gate's wording, got $gate", gate != null && gate != "s${R.string.send_wait_for_sync}")
         assertNull(recoverySendReason(context, "broadcast failed — check peer connection"))

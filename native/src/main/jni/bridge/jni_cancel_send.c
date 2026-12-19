@@ -24,6 +24,15 @@
  * and removedOut[0], when given, receives the txids that left the wallet, comma-separated, the later sends
  * first. Any other answer returns NULL and changes nothing.
  *
+ * BR_CANCEL_OK WITH NULL BYTES MEANS "REPLACED" (PR 343 final review). One path answers BR_CANCEL_OK in
+ * resultOut[0] and still returns NULL: the core replaced the send by its cancel, and the cancel's bytes could
+ * not be handed back (no memory for the serialisation or for the Java array). The send is then GONE from the
+ * wallet and its cancel is in it; removedOut[0] is filled as usual. A caller must read resultOut[0] before the
+ * return value and treat OK as "replaced" whatever was returned: never as "nothing changed", and never by
+ * asking for the cancel again (the send it names no longer exists). It has no bytes to save or publish itself;
+ * the stranded-send sweep publishes the cancel from the wallet's own copy. No Kotlin caller exists until PR 8,
+ * which must carry a test of this case.
+ *
  * Refused with BR_CANCEL_NO_MANAGER when no peer manager is paired with this wallet: none at all, or a
  * wallet swapped in since the manager was built (g_walletSwapped), whose manager stands for another wallet. */
 static int _cancelHexToU256(const char *hex, UInt256 *out)

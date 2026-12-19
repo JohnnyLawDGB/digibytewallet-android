@@ -65,6 +65,8 @@ class DigiDollarSend<P>(
             SendOrder.Outcome.GateRefused -> DigiDollarSendState.Refused
             is SendOrder.Outcome.TakenBack ->
                 DigiDollarSendState.NotSent(if (sent.unsure) SendFailure.UNSURE_REASON else NOT_SENT)
+            // Held before this order and left as it was: it may already be on the network.
+            is SendOrder.Outcome.KeptHeld -> DigiDollarSendState.NotSent(SendFailure.HELD_ALREADY_REASON)
             SendOrder.Outcome.NotSent -> DigiDollarSendState.NotSent(NOT_SENT)
         }
         report(outcome)

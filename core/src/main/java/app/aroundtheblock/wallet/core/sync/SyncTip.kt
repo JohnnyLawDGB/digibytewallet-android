@@ -31,4 +31,22 @@ object SyncTip {
             scanFrontier > 0L && (scanFrontier - 1L) >= peerHeight - SCAN_SLACK &&
             !bridgeRescanning &&
             !unrecoveredBand
+
+    /**
+     * [atTip] over live reads (the sync service's natives and stores), for "history complete" and the in-flight
+     * record's "at the tip" pass. A read that throws answers "not at the tip": the gate then stays closed and a
+     * pending record is kept, the refusing side. Never true on a failure (PR 343 final review).
+     */
+    fun atTipNow(
+        headerHeight: () -> Long,
+        newestCheckpoint: Long,
+        peerHeight: () -> Long,
+        scanFrontier: () -> Long,
+        bridgeRescanning: () -> Boolean,
+        unrecoveredBand: () -> Boolean,
+    ): Boolean = try {
+        atTip(headerHeight(), newestCheckpoint, peerHeight(), scanFrontier(), bridgeRescanning(), unrecoveredBand())
+    } catch (e: Throwable) {
+        false
+    }
 }

@@ -44,6 +44,9 @@ fun SendOrder.Outcome.asTxResult(): TxResult = when (this) {
     is SendOrder.Outcome.TakenBack ->
         if (unsure) TxResult.Error(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON)
         else TxResult.Error(SpendPreflight.NOT_SENT)
+    // The wallet held it before this order (the same signed bytes were sent earlier) and its save did not land
+    // now: nothing was removed and this order published nothing, but the earlier send may be on the network.
+    is SendOrder.Outcome.KeptHeld -> TxResult.Error(app.aroundtheblock.wallet.core.send.SendFailure.HELD_ALREADY_REASON)
 }
 
 /** What is known of a broadcast send: whether a peer has taken it. */

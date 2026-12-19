@@ -11,8 +11,15 @@
 #       refusal block records the refusal for Kotlin (EPERM), frees the transaction and returns. There are
 #       exactly two such functions (publishTransaction, publishTransactionStem); a third must be added here.
 #       registerSend (the send order's register step) asks the same verdict after the same registration, and
-#       publishes nothing; a send of the wallet's coin that the wallet did not take is refused there (-1,
-#       wallet_spend_not_taken), never answered 2 ("not own: publish") -- PR 343 final review.
+#       publishes nothing; a send of the wallet's coin that the wallet did not take is refused there
+#       (REGISTER_SEND_NOT_DONE, wallet_spend_not_taken), never answered REGISTER_SEND_NOT_OWN ("not own:
+#       publish") -- PR 343 final review. Its answers are the names of send_answers.h, never bare numbers, and
+#       "taken now" is told from "held already" by the registration's own answer (g_registerTookOwn).
+#   G3  each publish entry also asks _corePublishRefuses after _ownSendGateRefused and before the publish, and
+#       reports that refusal the same way (EPERM, tx released, NULL, STEM_GATE_REFUSED from the stem entry): a
+#       send the wallet holds as invalid passes the bridge's own test and is refused by the core's publish,
+#       which used to come back as a txid and as "stemmed" (PR 343 final review). send_order_bridge_kat drives
+#       the natives for all of these answers; this suite holds the shape.
 #   5.6 the DigiDollar signer (signApprovedDigiDollar) signs and nothing else: it neither registers nor
 #       publishes, so its bytes take the send order like every other send (saved before they are published).
 #       It signs through seed_sign_transaction (G1, seed_snapshot) and reads the seed no other way. Until
@@ -83,7 +90,7 @@ block_at() {
 
 # Runs every check over the sources in directory $1. Prints one line per failure; returns the count.
 check_sources() {
-    local dir="$1" fails=0 TX WL HDR F at reg gate pub blk n name entries
+    local dir="$1" fails=0 TX WL HDR F at reg gate pub blk n name entries core
     fail() { echo "    FAIL [$1] $2"; fails=$((fails + 1)); }
     TX="$(strip_c < "$dir/jni_transaction.c")"
     WL="$(strip_c < "$dir/jni_wallet.c")"
@@ -95,17 +102,22 @@ check_sources() {
     else
         [ "$(count 'BRWalletRegisterTransaction' "$F")" = 1 ] ||
             fail register-mode "_registerWalletCopy must make exactly one registration"
-        grep -Eq -- "BRWalletRegisterTransactionOutcome$SP\\($SP""g_wallet$SP,$SP$ID$SP,$SP""BR_WALLET_REGISTER_OWN_SEND$SP," <<<"$F" ||
+        grep -Eq -- "BRWalletRegisterTransactionOutcome$SP\($SP""g_wallet$SP,$SP$ID$SP,$SP""BR_WALLET_REGISTER_OWN_SEND$SP," <<<"$F" ||
             fail register-mode "_registerWalletCopy does not register in BR_WALLET_REGISTER_OWN_SEND (the gate would not see the send)"
         ! grep -Eq 'BR_WALLET_REGISTER_(TRUSTED|CHECKED|UNPROVEN)' <<<"$F" ||
             fail register-mode "_registerWalletCopy names another registration mode"
+        # "taken by this call" is the outcome of this call's registration, and off on every earlier return.
+        grep -Eq -- "\{${SP}g_registerTookOwn$SP=${SP}0$SP;" <<<"$F" ||
+            fail register-mode "_registerWalletCopy does not start with g_registerTookOwn = 0"
+        grep -Eq -- "g_registerTookOwn$SP=$SP\($SP$ID$SP==${SP}BR_WALLET_REGISTER_KEPT$SP\)$SP;" <<<"$F" ||
+            fail register-mode "_registerWalletCopy does not set g_registerTookOwn from the registration's outcome (BR_WALLET_REGISTER_KEPT)"
     fi
 
     # [verdict] _ownSendGateRefused answers from the core's verdict, and from nothing else.
     F="$(fn_of "$TX" '^static int _ownSendGateRefused[[:space:]]*[(]' | flatten)"
     if [ -z "$F" ]; then fail verdict "_ownSendGateRefused not found: the scanner is blind"
     else
-        grep -Eq -- "($ID)$SP=$SP""BRWalletSendGateForTx$SP\\($SP""g_wallet$SP,$SP$ID$SP\\)$SP;" <<<"$F" ||
+        grep -Eq -- "($ID)$SP=$SP""BRWalletSendGateForTx$SP\($SP""g_wallet$SP,$SP$ID$SP\)$SP;" <<<"$F" ||
             fail verdict "_ownSendGateRefused does not ask BRWalletSendGateForTx(g_wallet, tx)"
         [ "$(count '\<return\>' "$F")" = 1 ] || fail verdict "_ownSendGateRefused must have one return"
         grep -Eq -- "return$SP!$SP$ID$SP\\.${SP}held$SP&&$SP$ID$SP\\.${SP}verdict$SP!=$SP""BR_SEND_GATE_TX_MAY_START$SP;" <<<"$F" ||
@@ -118,8 +130,8 @@ check_sources() {
         F="$(fn_of "$TX" "^([A-Za-z_][A-Za-z0-9_ *]*[[:space:]*])?$name[[:space:]]*[(]" | flatten)"
         grep -Eq 'BRPeerManager(Stem)?PublishTx' <<<"$F" || continue
         entries="$entries $name"
-        reg="$(first "_registerWalletCopy$SP\\($SP$ID$SP\\)$SP;" "$F")"
-        gate="$(first "if$SP\\($SP""_ownSendGateRefused$SP\\($SP$ID$SP\\)$SP\\)$SP\\{" "$F")"
+        reg="$(first "_registerWalletCopy$SP\($SP$ID$SP\)$SP;" "$F")"
+        gate="$(first "if$SP\($SP""_ownSendGateRefused$SP\($SP$ID$SP\)$SP\)$SP\{" "$F")"
         pub="$(first 'BRPeerManager(Stem)?PublishTx' "$F")"
         if [ -z "$reg" ] || [ -z "$gate" ]; then
             fail publish "$name publishes without registering and then asking _ownSendGateRefused"; continue
@@ -130,13 +142,37 @@ check_sources() {
         blk="$(block_at "$F" "$gate")"
         grep -Eq '\<return\>' <<<"$blk" || fail publish "$name's refusal does not return (it would go on to publish)"
         grep -Eq 'BRTransactionFree' <<<"$blk" || fail publish "$name's refusal does not free the transaction"
-        grep -Eq -- "_publishResultRecord$SP\\($SP$ID$SP,$SP""EPERM$SP\\)" <<<"$blk" ||
+        grep -Eq -- "_publishResultRecord$SP\($SP$ID$SP,$SP""EPERM$SP\)" <<<"$blk" ||
             fail publish "$name's refusal is not reported to Kotlin (no EPERM record): a bare null reads as any failure"
         if grep -Eq 'stemmedOut' <<<"$F"; then
             grep -Eq 'STEM_GATE_REFUSED' <<<"$blk" ||
                 fail publish "$name's refusal does not say so in stemmedOut: the caller would flood it"
         fi
+        # G3: the core's own refusal (a send held as invalid) is asked here too, and reported the same way.
+        core="$(first "if$SP\($SP""_corePublishRefuses$SP\($SP$ID$SP\)$SP\)$SP\{" "$F")"
+        if [ -z "$core" ]; then
+            fail core-refusal "$name does not ask _corePublishRefuses: the core's refusal would come back as a txid"; continue
+        fi
+        [ "$(count '_corePublishRefuses' "$F")" = 1 ] || fail core-refusal "$name must ask _corePublishRefuses exactly once"
+        [ "$gate" -lt "$core" ] && [ "$core" -lt "$pub" ] ||
+            fail core-refusal "$name must ask _ownSendGateRefused, then _corePublishRefuses, then publish (offsets $gate, $core, $pub)"
+        blk="$(block_at "$F" "$core")"
+        grep -Eq '\<return\>' <<<"$blk" || fail core-refusal "$name's core refusal does not return (it would go on to publish)"
+        grep -Eq 'BRTransactionFree' <<<"$blk" || fail core-refusal "$name's core refusal does not free the transaction"
+        grep -Eq -- "_publishResultRecord$SP\($SP$ID$SP,$SP""EPERM$SP\)" <<<"$blk" ||
+            fail core-refusal "$name's core refusal is not recorded for Kotlin (no EPERM)"
+        if grep -Eq 'stemmedOut' <<<"$F"; then
+            grep -Eq 'STEM_GATE_REFUSED' <<<"$blk" ||
+                fail core-refusal "$name's core refusal does not say so in stemmedOut: Kotlin would read \"stemmed\" and arm an embargo"
+        fi
     done
+    # [core-refusal] the helper asks the core's own rule, and nothing else, in the shipped branch.
+    F="$(fn_of "$TX" '^static int _corePublishRefuses[[:space:]]*[(]' | flatten)"
+    if [ -z "$F" ]; then fail core-refusal "_corePublishRefuses not found: the scanner is blind"
+    else
+        grep -Eq -- "#else return$SP!$SP""BRWalletSendGatePublishAllows$SP\($SP""g_wallet$SP,$SP""tx$SP,$SP""NULL$SP\)$SP;" <<<"$F" ||
+            fail core-refusal "_corePublishRefuses does not answer !BRWalletSendGatePublishAllows(g_wallet, tx, NULL)"
+    fi
     n="$(wc -w <<<"$entries")"
     [ "$n" = 2 ] || fail publish "expected 2 publish entry points, found $n ($entries): a new one must be listed in this KAT"
     for f in "$dir"/*.c; do
@@ -149,8 +185,8 @@ check_sources() {
     F="$(fn_of "$TX" '^NativeBridge_registerSend[[:space:]]*[(]' | flatten)"
     if [ -z "$F" ]; then fail register-send "NativeBridge_registerSend not found"
     else
-        reg="$(first "_registerWalletCopy$SP\\($SP$ID$SP\\)$SP;" "$F")"
-        gate="$(first "if$SP\\($SP""_ownSendGateRefused$SP\\($SP$ID$SP\\)$SP\\)" "$F")"
+        reg="$(first "_registerWalletCopy$SP\($SP$ID$SP\)$SP;" "$F")"
+        gate="$(first "if$SP\($SP""_ownSendGateRefused$SP\($SP$ID$SP\)$SP\)" "$F")"
         [ -n "$reg" ] && [ -n "$gate" ] && [ "$reg" -lt "$gate" ] ||
             fail register-send "registerSend must register and then ask _ownSendGateRefused"
         ! grep -Eq 'BRPeerManager(Stem)?PublishTx' <<<"$F" || fail register-send "registerSend must not publish"
@@ -159,20 +195,27 @@ check_sources() {
             fail register-send "registerSend reads \"held\" from BRWalletTransactionForHash (a kept non-wallet record would answer HELD)"
         grep -Eq "wallet_holds_own$SP\($SP""g_wallet$SP,$SP""tx$SP\)" <<<"$F" ||
             fail register-send "registerSend does not answer \"held\" from wallet_holds_own"
-        # PR 343 final review: a send of the wallet's coin the wallet did not take is refused (-1), never answer 2
-        # (published with nothing of it saved). Asked after "held?", before the answer 2.
-        at="$(first "else${SP}if$SP\\($SP""wallet_spend_not_taken$SP\\($SP""g_wallet$SP,$SP""tx$SP\\)$SP\\)$SP\\{" "$F")"
-        n="$(first "wallet_holds_own$SP\\(" "$F")"
-        gate="$(first "answer$SP=${SP}2$SP;" "$F")"
+        # PR 343 final review: a send of the wallet's coin the wallet did not take is refused (NOT_DONE), never
+        # answered NOT_OWN (published with nothing of it saved). Asked after "held?", before the NOT_OWN answer.
+        at="$(first "else${SP}if$SP\($SP""wallet_spend_not_taken$SP\($SP""g_wallet$SP,$SP""tx$SP\)$SP\)$SP\{" "$F")"
+        n="$(first "wallet_holds_own$SP\(" "$F")"
+        gate="$(first "answer$SP=${SP}REGISTER_SEND_NOT_OWN$SP;" "$F")"
         if [ -z "$at" ]; then fail register-send "registerSend does not refuse a send of the wallet's coin it did not take (wallet_spend_not_taken): it would answer 2, publish unsaved"
         elif [ -z "$n" ] || [ -z "$gate" ] || [ "$n" -gt "$at" ] || [ "$at" -gt "$gate" ]; then
-            fail register-send "registerSend must ask wallet_spend_not_taken after wallet_holds_own and before answering 2"
+            fail register-send "registerSend must ask wallet_spend_not_taken after wallet_holds_own and before answering REGISTER_SEND_NOT_OWN"
         else
             blk="$(block_at "$F" "$at")"
-            grep -Eq -- "answer$SP=$SP-${SP}1$SP;" <<<"$blk" ||
-                fail register-send "registerSend's not-taken branch does not answer -1 (refused, nothing published)"
+            grep -Eq -- "answer$SP=${SP}REGISTER_SEND_NOT_DONE$SP;" <<<"$blk" ||
+                fail register-send "registerSend's not-taken branch does not answer REGISTER_SEND_NOT_DONE (refused, nothing published)"
             [ "$(count "answer$SP=" "$blk")" = 1 ] || fail register-send "registerSend's not-taken branch must set one answer"
         fi
+        # "taken now" or "held already" is the registration's own answer, read right after it (never a later lookup).
+        grep -Eq -- "_registerWalletCopy$SP\($SP""tx$SP\)$SP;${SP}coin_reservation_release$SP\($SP""tx$SP->${SP}txHash$SP\)$SP;${SP}int tookOwn$SP=${SP}g_registerTookOwn$SP;" <<<"$F" ||
+            fail register-send "registerSend does not read g_registerTookOwn right after its registration"
+        grep -Eq -- "answer$SP=${SP}tookOwn$SP\?${SP}REGISTER_SEND_TAKEN$SP:${SP}REGISTER_SEND_HELD_ALREADY$SP;" <<<"$F" ||
+            fail register-send "registerSend does not tell \"taken now\" from \"held already\" (a caller would take back a send it did not put there)"
+        ! grep -Eq "(answer$SP=|return)$SP-?[0-9]+$SP;" <<<"$F" ||
+            fail register-send "registerSend answers a bare number: its answers are the names of send_answers.h"
     fi
 
     # [dd-sign-only] the DigiDollar signer signs and returns the bytes: no registration, no publish.
@@ -197,12 +240,12 @@ check_sources() {
     if [ -z "$F" ]; then fail place "NativeBridge_placeInFlightSend not found: the scanner is blind"
     else
         [ "$(count 'BRWalletRegisterTransaction' "$F")" = 1 ] || fail place "placeInFlightSend must make exactly one registration"
-        grep -Eq -- "BRWalletRegisterTransactionOutcome$SP\\($SP""g_wallet$SP,$SP$ID$SP,$SP""BR_WALLET_REGISTER_TRUSTED$SP," <<<"$F" ||
+        grep -Eq -- "BRWalletRegisterTransactionOutcome$SP\($SP""g_wallet$SP,$SP$ID$SP,$SP""BR_WALLET_REGISTER_TRUSTED$SP," <<<"$F" ||
             fail place "placeInFlightSend does not register in BR_WALLET_REGISTER_TRUSTED"
         ! grep -Eq '_registerWalletCopy|BR_WALLET_REGISTER_(OWN_SEND|CHECKED|UNPROVEN)' <<<"$F" ||
             fail place "placeInFlightSend registers in another mode (the own-send mode would be refused: the history is off)"
         ! grep -Eq 'BRPeerManager(Stem)?PublishTx|seed_' <<<"$F" || fail place "placeInFlightSend publishes or reads the seed"
-        grep -Eq -- "if$SP\\($SP!$SP""BRWalletRegisterOutcomeHeld$SP\\($SP$ID$SP\\)$SP\\)$SP""BRTransactionFree" <<<"$F" ||
+        grep -Eq -- "if$SP\($SP!$SP""BRWalletRegisterOutcomeHeld$SP\($SP$ID$SP\)$SP\)$SP""BRTransactionFree" <<<"$F" ||
             fail place "placeInFlightSend does not release the transaction exactly when the wallet did not take it"
         # review 9: "placed" is held as one of the wallet's OWN (wallet_holds_own.h), before and after the registration
         ! grep -Eq 'BRWalletTransactionForHash' <<<"$F" ||
@@ -217,7 +260,7 @@ check_sources() {
     F="$(fn_of "$WL" '^int seed_sign_transaction[[:space:]]*[(]' | flatten)"
     if [ -z "$F" ]; then fail signer "seed_sign_transaction not found: the scanner is blind"
     else
-        at="$(first "if$SP\\($SP!$SP""wallet$SP\\|\\|$SP!$SP""BRWalletSendGateSignerAllows$SP\\($SP""wallet$SP,$SP""tx$SP\\)$SP\\)" "$F")"
+        at="$(first "if$SP\($SP!$SP""wallet$SP\\|\\|$SP!$SP""BRWalletSendGateSignerAllows$SP\($SP""wallet$SP,$SP""tx$SP\)$SP\)" "$F")"
         n="$(first 'seed_snapshot' "$F")"
         if [ -z "$at" ]; then fail signer "seed_sign_transaction does not refuse on (!wallet || !BRWalletSendGateSignerAllows(wallet, tx))"
         elif [ -z "$n" ] || [ "$at" -gt "$n" ]; then fail signer "seed_sign_transaction reads the seed before G1"
@@ -229,14 +272,14 @@ check_sources() {
     # [recovery] G1 in the recovery signers' gate, before the claim; no wallet refuses in the wrapper.
     F="$(fn_of "$HDR" '^static inline int signed_spend_gate[[:space:]]*[(]')"
     F="$(awk '/^#[[:space:]]*else/ { f = 1; next } /^#[[:space:]]*endif/ { f = 0 } f' <<<"$F" | flatten)"
-    at="$(first "!$SP""BRWalletSendGateSignerAllows$SP\\($SP""wallet$SP,$SP""tx$SP\\)$SP\\)$SP""return${SP}0$SP;" "$F")"
+    at="$(first "!$SP""BRWalletSendGateSignerAllows$SP\($SP""wallet$SP,$SP""tx$SP\)$SP\)$SP""return${SP}0$SP;" "$F")"
     n="$(first 'coin_reservation_claim' "$F")"
     if [ -z "$at" ]; then fail recovery "signed_spend_gate's production branch does not refuse on !BRWalletSendGateSignerAllows(wallet, tx)"
     elif [ -z "$n" ] || [ "$at" -gt "$n" ]; then fail recovery "signed_spend_gate claims a coin before G1"
     fi
     F="$(fn_of "$WL" '^int wallet_signed_spend_gate[[:space:]]*[(]' | flatten)"
-    at="$(first "if$SP\\($SP!$SP""g_wallet$SP\\)$SP\\{" "$F")"
-    n="$(first "signed_spend_gate$SP\\($SP""g_wallet" "$F")"
+    at="$(first "if$SP\($SP!$SP""g_wallet$SP\)$SP\{" "$F")"
+    n="$(first "signed_spend_gate$SP\($SP""g_wallet" "$F")"
     if [ -z "$at" ] || [ -z "$n" ] || [ "$at" -gt "$n" ]; then
         fail recovery "wallet_signed_spend_gate does not refuse with no wallet before signed_spend_gate(g_wallet, ...)"
     else
@@ -285,7 +328,13 @@ mutate place-publishes  place         jni_transaction.c 's/(NativeBridge_placeIn
 mutate place-for-hash   place         jni_transaction.c 's/jint answer = wallet_holds_own\(g_wallet, probe\) \? 0 : 1;/jint answer = BRWalletTransactionForHash(g_wallet, probe->txHash) ? 0 : 1;/'
 mutate place-early-hash place         jni_transaction.c 's/if \(wallet_holds_own\(g_wallet, tx\)\) \{ BRTransactionFree\(tx\); return 0; \}/if (BRWalletTransactionForHash(g_wallet, tx->txHash)) { BRTransactionFree(tx); return 0; }/'
 mutate not-taken-publish register-send jni_transaction.c 's/\} else if \(wallet_spend_not_taken\(g_wallet, tx\)\) \{/} else if (0) {/'
-mutate not-taken-answer2  register-send jni_transaction.c 's/(the wallet did not take it; refused, not published",\n[^\n]*\n\s*)answer = -1;/$1answer = 2;/'
+mutate not-taken-answer2  register-send jni_transaction.c 's/(the wallet did not take it; refused, not published",\n[^\n]*\n\s*)answer = REGISTER_SEND_NOT_DONE;/$1answer = REGISTER_SEND_NOT_OWN;/'
+mutate held-already-taken register-send jni_transaction.c 's/answer = tookOwn \? REGISTER_SEND_TAKEN : REGISTER_SEND_HELD_ALREADY;/answer = REGISTER_SEND_TAKEN;/'
+mutate took-by-lookup     register-mode jni_transaction.c 's/g_registerTookOwn = \(held == BR_WALLET_REGISTER_KEPT\);/g_registerTookOwn = 1;/'
+mutate core-no-ask        core-refusal  jni_transaction.c 's/if \(_corePublishRefuses\(tx\)\) \{   \/\* held, but the core.s publish would refuse it \(G3\): say so/if (0) {   \/* held, but the core would refuse it: say so/'
+mutate core-stem-no-ask   core-refusal  jni_transaction.c 's/if \(_corePublishRefuses\(tx\)\) \{   \/\* held, but the core.s stem would refuse it/if (0) {   \/* held, but the core would refuse it/'
+mutate core-stem-stemmed  core-refusal  jni_transaction.c 's/jint coreRefusedFlag = STEM_GATE_REFUSED;/jint coreRefusedFlag = 1;/'
+mutate core-always-allows core-refusal  jni_transaction.c 's/return !BRWalletSendGatePublishAllows\(g_wallet, tx, NULL\);/return 0;/'
 mutate register-for-hash register-send jni_transaction.c 's/\} else if \(wallet_holds_own\(g_wallet, tx\)\) \{/} else if (BRWalletTransactionForHash(g_wallet, tx->txHash)) {/'
 mutate signer-no-g1     signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (0)/'
 mutate signer-fail-open signer        jni_wallet.c      's/if \(!wallet \|\| !BRWalletSendGateSignerAllows\(wallet, tx\)\)/if (wallet \&\& !BRWalletSendGateSignerAllows(wallet, tx))/'

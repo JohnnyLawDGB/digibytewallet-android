@@ -17,7 +17,9 @@ class AssetSendUnsureTest {
 
     @Test fun `an unsure take-back is its own state, not a failure`() {
         val state = assetSendStateOf(TxResult.Error(SendFailure.UNSURE_REASON))
-        assertEquals("Unsure", state::class.simpleName)
+        assertEquals(AssetViewModel.SendState.Unsure(heldAlready = false), state)
+        assertEquals("a send the wallet held already has its own words",
+            AssetViewModel.SendState.Unsure(heldAlready = true), assetSendStateOf(TxResult.Error(SendFailure.HELD_ALREADY_REASON)))
     }
 
     @Test fun `a plain failure stays a failure`() {
@@ -35,7 +37,7 @@ class AssetSendUnsureTest {
         val end = code.indexOf("onDismiss", branch)
         val body = code.substring(branch, end)
         assertTrue(body, body.contains("title = stringResource(R.string.send_fail_unsure_title)"))
-        assertTrue(body, body.contains("detail = stringResource(R.string.send_fail_unsure)"))
+        assertTrue(body, body.contains("detail = stringResource(if (s.heldAlready) R.string.send_fail_held_already else R.string.send_fail_unsure)"))
         assertTrue(
             "an unsure send must end the screen like a sent one",
             code.contains("sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure"),

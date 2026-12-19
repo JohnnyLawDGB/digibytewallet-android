@@ -341,7 +341,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
             if (!forgetAccountsCovered()) return false
             // Persist creation time so restoreFromDisk uses the right sync checkpoint — in the record.
-            val created = createNative(mnemonicBytes, passphrase) &&
+            val created = buildingWallet { createNative(mnemonicBytes, passphrase) } &&
                 // A created wallet never has account trees: the native create takes no such argument,
                 // and the record is written with none (a stale key in the file does not survive it).
                 // Its Digi-ID properties are the created row, whatever the file held.
@@ -399,7 +399,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
             if (!forgetAccountsCovered()) return false
             val recovered = if (watchedAccounts.isEmpty()) {
-                recoverNative(mnemonicBytes, creationTimestamp, passphrase, 0) &&
+                buildingWallet { recoverNative(mnemonicBytes, creationTimestamp, passphrase, 0) } &&
                     storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, PropertiesWrite.New(identity))
             } else {
                 recordThenOpen(sealed, mnemonicBytes, passphrase, creationTimestamp, creationTimeSecs, identity)
@@ -479,7 +479,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         try {
             stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, PropertiesWrite.New(identity))
             if (stored) written = HashMap<String, Any?>(prefs.all)
-            opened = stored && recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(accounts))
+            opened = stored && buildingWallet { recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(accounts)) }
         } finally {
             if (!opened) {
                 // The record first: while it names the trees, where their scan starts must stay.
@@ -809,7 +809,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             // After a one-time history rebuild the anchor goes no later than the oldest record
             // the discarded cache held (creationTimeForRestore); otherwise unchanged.
             val restoreTime = creationTimeForRestore(creationTime, HistoryRebuildOnUpgrade.floorTime(context, scope = scope))
-            val success = restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched))
+            val success = buildingWallet { restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched)) }
             if (success) {
                 _walletState.value = WalletState.Unlocked
                 // A passphrase stored with a NUL opened the wallet of the part before it; record that (R13).
@@ -820,6 +820,24 @@ class WalletManager @Suppress("LongParameterList") constructor(
             identitySeed?.fill(0)
             storedPass?.fill(0)
             seedBytes.fill(0)
+        }
+    }
+
+    /**
+     * Every native call that builds a wallet object (create, restore from a phrase, load from disk) runs through
+     * here. Whatever the call answers, the object the process held before may be gone, so what was known of the
+     * in-flight record's placement in it is forgotten ([app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilt]):
+     * the next reader asks the wallet now loaded. Without this a wallet rebuilt in the same process without its
+     * record was still read as "placed", and the next tending pass deleted the record of a send in flight
+     * (PR 343 final review). Said before the build too: a pass running during it must not act on a placement of the
+     * old object and a height read from the new one.
+     */
+    private fun buildingWallet(build: () -> Boolean): Boolean {
+        app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilding(scope)
+        return try {
+            build()
+        } finally {
+            app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilt(scope)
         }
     }
 

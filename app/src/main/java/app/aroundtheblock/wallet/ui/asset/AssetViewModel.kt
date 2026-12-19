@@ -448,7 +448,7 @@ class AssetViewModel @Inject constructor(
         data class Failure(val message: String) : SendState()
         /** TX-QUEUE (design 5.6): taken back, but the wallet could not confirm its saved copy is gone, so it may
          *  still go out at the next start. Never "Send failed", and never a re-armed form (PR 343 review 10). */
-        object Unsure : SendState()
+        data class Unsure(val heldAlready: Boolean = false) : SendState()
         data class Refused(val reason: SendRefusal, val limit: Long? = null) : SendState()
     }
 
@@ -470,9 +470,10 @@ class AssetViewModel @Inject constructor(
 internal fun assetSendStateOf(result: TxResult): AssetViewModel.SendState = when (result) {
     is TxResult.Success -> AssetViewModel.SendState.Success(result.txid)
     is TxResult.Error ->
-        if (app.aroundtheblock.wallet.core.send.SendFailure.of(result.message).kind ==
-            app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE
-        ) AssetViewModel.SendState.Unsure
-        else AssetViewModel.SendState.Failure(result.message)
+        when (app.aroundtheblock.wallet.core.send.SendFailure.of(result.message).kind) {
+            app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE -> AssetViewModel.SendState.Unsure()
+            app.aroundtheblock.wallet.core.send.SendFailure.Kind.HELD_ALREADY -> AssetViewModel.SendState.Unsure(heldAlready = true)
+            else -> AssetViewModel.SendState.Failure(result.message)
+        }
     is TxResult.Refused -> AssetViewModel.SendState.Refused(result.reason, result.limit)
 }

@@ -99,3 +99,31 @@ echo "RED gate OK: without its row the send gate's refusal read as a retryable n
 
 build "$BUILD_DIR/publish_outcome_kat"
 "$BUILD_DIR/publish_outcome_kat"
+
+# The table, written down for the Kotlin mirror (PR 343 final review). outcome_rows.txt is what this header
+# answers, row by row; the Kotlin unit test PublishOutcomeRowsParityTest holds PublishOutcome.of to the same
+# file, so the two tables are tied in jobs CI runs (the instrumented parity test runs in none). The file's errno
+# column is Linux's (Android's): on another platform only the names and the actions are compared.
+ROWS="$SCRIPT_DIR/outcome_rows.txt"
+[ -f "$ROWS" ] || { echo "GATE FAILED: $ROWS is missing: the Kotlin mirror would be held to nothing"; exit 1; }
+"$CC" -std=c99 -Wall -Wextra -Wpedantic -Werror -I "$CORE_DIR" "$SCRIPT_DIR/outcome_rows_main.c" -o "$BUILD_DIR/outcome_rows"
+"$BUILD_DIR/outcome_rows" > "$BUILD_DIR/rows.now"
+grep -v '^#' "$ROWS" > "$BUILD_DIR/rows.file"
+if [ "$PLATFORM_ETIMEDOUT" != "110" ]; then
+    awk '{ print $1, $3, $4, $5 }' "$BUILD_DIR/rows.now" > "$BUILD_DIR/rows.now.cut"; mv "$BUILD_DIR/rows.now.cut" "$BUILD_DIR/rows.now"
+    awk '{ print $1, $3, $4, $5 }' "$BUILD_DIR/rows.file" > "$BUILD_DIR/rows.file.cut"; mv "$BUILD_DIR/rows.file.cut" "$BUILD_DIR/rows.file"
+fi
+if ! diff -u "$BUILD_DIR/rows.file" "$BUILD_DIR/rows.now"; then
+    echo "GATE FAILED: outcome_rows.txt is not what BRPublishOutcome.h answers (above: file, then header)."
+    echo "             Change the file AND core/sync/PublishOutcome.kt with the header, never one alone."
+    exit 1
+fi
+[ "$(grep -c '^GATE ' "$BUILD_DIR/rows.file")" = 1 ] || { echo "GATE FAILED: outcome_rows.txt has no row for the send gate's refusal"; exit 1; }
+# Not blind: without the gate's row in the header, the comparison must fail.
+"$CC" -std=c99 -I "$CORE_DIR" -DPUBLISH_OUTCOME_GATE_ROW_UNFIXED "$SCRIPT_DIR/outcome_rows_main.c" -o "$BUILD_DIR/outcome_rows_red"
+"$BUILD_DIR/outcome_rows_red" > "$BUILD_DIR/rows.red"
+[ "$PLATFORM_ETIMEDOUT" = "110" ] || { awk '{ print $1, $3, $4, $5 }' "$BUILD_DIR/rows.red" > "$BUILD_DIR/rows.red.cut"; mv "$BUILD_DIR/rows.red.cut" "$BUILD_DIR/rows.red"; }
+if diff -q "$BUILD_DIR/rows.file" "$BUILD_DIR/rows.red" >/dev/null; then
+    echo "GATE FAILED: outcome_rows.txt equals the table WITHOUT the send gate's row: the comparison is blind to it"; exit 1
+fi
+echo "PASS: outcome_rows.txt is the header's table (the Kotlin mirror is held to it by PublishOutcomeRowsParityTest)"

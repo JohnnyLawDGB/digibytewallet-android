@@ -560,9 +560,8 @@ class SendViewModel @Inject constructor(
                         _sendState.value = SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
                     // Design 5.6: the disk may hold it with no mark; never "nothing was sent".
                     is DigiDollarSendState.NotSent ->
-                        if (outcome.message == app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON) {
-                            _sendState.value = SendState.Error(outcome.message)
-                        } else onNotSent()
+                        if (mayHaveGone(outcome.message)) _sendState.value = SendState.Error(outcome.message)
+                        else onNotSent()
                     else -> onNotSent()
                 }
             }
@@ -572,6 +571,11 @@ class SendViewModel @Inject constructor(
     }
 
     companion object {
+        /** Whether a DigiDollar send that ended with [message] may be on the network, or still go out: the screen
+         *  then shows the reason itself, never "nothing was sent" (an unsure take-back, a send held already). */
+        internal fun mayHaveGone(message: String): Boolean =
+            !app.aroundtheblock.wallet.core.send.SendFailure.of(message).nothingSent
+
         /** "40.50" USD -> 4050 cents; null unless the text is a whole number of cents. */
         fun parseUsdToCents(s: String): Long? = UsdCents.parse(s)
 
