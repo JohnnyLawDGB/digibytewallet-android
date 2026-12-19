@@ -43,4 +43,23 @@ class AssetSendUnsureTest {
             code.contains("sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure"),
         )
     }
+
+    /** Saved and held, but the publisher gave no answer: the wallet keeps publishing it. Never "broadcast". */
+    @Test fun `an asset send that did not go out yet is not shown as broadcast`() {
+        assertEquals(
+            AssetViewModel.SendState.NotYetRelayed("t"),
+            assetSendStateOf(TxResult.Success("t", app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED)),
+        )
+        assertEquals(AssetViewModel.SendState.Success("t"), assetSendStateOf(TxResult.Success("t")))
+
+        val code = java.io.File("src/main/java/app/aroundtheblock/wallet/ui/asset/AssetSendScreen.kt").readText()
+        val from = code.indexOf("is AssetViewModel.SendState.NotYetRelayed -> SendResultBanner(")
+        assertTrue("the screen has no banner for it", from >= 0)
+        val banner = code.substring(from, code.indexOf("onDismiss", from))
+        assertTrue(banner.contains("R.string.send_not_relayed_title") && banner.contains("R.string.send_not_relayed_body"))
+        assertTrue(
+            "the form must not be offered again for a send the wallet holds",
+            code.contains("sendSucceeded = sendState is AssetViewModel.SendState.Success || sendState is AssetViewModel.SendState.NotYetRelayed,"),
+        )
+    }
 }

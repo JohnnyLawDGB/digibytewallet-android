@@ -627,6 +627,9 @@ class SendOrderTest {
         assertTrue("the asset send answers every outcome through assetSendStop, and nothing else reads it first", at >= 0)
         assertEquals("one asset send", src.lastIndexOf("SendOrder.sendSaved("), src.indexOf("SendOrder.sendSaved("))
         assertTrue(at < src.indexOf("outgoingTxStore?.record(", at))
+        // Saved but not published is "not yet relayed", as for a plain send, never a bare success (PR 343 bot review).
+        assertTrue("the asset send drops whether the send was published",
+            src.indexOf("return sent.asTxResult()", at) > src.indexOf("walletTxPersister?.persist()", at) && !src.contains("TxResult.Success("))
     }
 
     // ── PR 343 final review ───────────────────────────────────────────

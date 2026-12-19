@@ -158,7 +158,7 @@ fun AssetSendScreen(
         // is unit-tested rather than only observable by sending a real asset on a device —
         // which is how the "still spinning after a successful send" report was found.
         val screenState = app.aroundtheblock.wallet.core.asset.AssetSendScreenState.of(
-            sendSucceeded = sendState is AssetViewModel.SendState.Success,
+            sendSucceeded = sendState is AssetViewModel.SendState.Success || sendState is AssetViewModel.SendState.NotYetRelayed,
             assetLoaded = asset != null,
             sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure,
         )
@@ -169,6 +169,12 @@ fun AssetSendScreen(
                 success = true,
                 title = stringResource(R.string.as_broadcast),
                 detail = "txid ${s.txid.take(12)}…${s.txid.takeLast(8)}",
+                onDismiss = { viewModel.resetSendState() }
+            )
+            is AssetViewModel.SendState.NotYetRelayed -> SendResultBanner(
+                success = false,
+                title = stringResource(R.string.send_not_relayed_title),
+                detail = stringResource(R.string.send_not_relayed_body),
                 onDismiss = { viewModel.resetSendState() }
             )
             is AssetViewModel.SendState.Failure -> SendResultBanner(
