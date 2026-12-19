@@ -209,6 +209,7 @@
 1 seed_buffer_ownership_kat
 31 seeder_peers_kat
 154 send_gate_kat
+218 send_order_bridge_kat
 73 send_size_cap_kat
 65 server_height_recheck_kat
 309 server_tx_import_kat

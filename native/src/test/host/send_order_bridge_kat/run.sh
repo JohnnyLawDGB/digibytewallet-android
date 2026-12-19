@@ -32,8 +32,10 @@ for f in jni_transaction.c jni_peer.c jni_wallet.c jni_asset.c send_answers.h wa
     [ -f "$BRIDGE_DIR/$f" ] || gate_fail "$BRIDGE_DIR/$f not found: moved or renamed, and this KAT would drive something else"
 done
 
-SCENARIOS=(register_answers register_not_taken register_reservation stale_refusal held_height
-           publish_gate_refused publish_core_refused publish_sent history_flag)
+SCENARIOS=(register_answers register_not_taken register_reservation stale_refusal
+           stale_refusal_flood stale_refusal_stem delivered_verdict held_height
+           publish_gate_refused publish_core_refused publish_sent publish_foreign_sweep republish_history_off
+           history_flag)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -140,6 +142,20 @@ arm reservation-kept       "register_reservation" jni_transaction.c \
     's/(their coins are not left reserved[^\n]*\n)\s*coin_reservation_release\(tx->txHash\);\n/$1/'
 arm refusal-left-standing  "stale_refusal" jni_transaction.c \
     's/_publishResultForgetRefusal\(txidHex\);(\s*\/\* an earlier try)/(void)0;$1/'
+# The publish entries' own clearing of a stale refusal (the comment after each call tells the two apart from
+# registerSend's, and the next comment tells them from each other), and the verdicts it must leave alone.
+arm flood-refusal-standing "stale_refusal_flood" jni_transaction.c \
+    's/_publishResultForgetRefusal\(txidHex\);([^\n]*\n\n    \/\* Publish )/(void)0;$1/'
+arm stem-refusal-standing  "stale_refusal_stem" jni_transaction.c \
+    's/_publishResultForgetRefusal\(txidHex\);([^\n]*\n\n    \/\* Heap ctx)/(void)0;$1/'
+arm forget-any-verdict     "delivered_verdict" jni_transaction.c \
+    's/(strncmp\(g_publishResults\[i\]\.txid, txid, 64\) == 0) && g_publishResults\[i\]\.error == EPERM/$1/'
+# _corePublishRefuses refusing more than the core does: everything not held as valid (every scenario that publishes
+# a sweep to an external address), and everything while the history is off.
+arm refuse-not-held-valid  "stale_refusal_flood stale_refusal_stem publish_foreign_sweep" jni_transaction.c \
+    's/return !BRWalletSendGatePublishAllows\(g_wallet, tx, NULL\);/return !BRWalletSendGateForTx(g_wallet, tx).heldValid;/'
+arm refuse-history-off     "republish_history_off" jni_transaction.c \
+    's/return !BRWalletSendGatePublishAllows\(g_wallet, tx, NULL\);/return !BRWalletSendGatePublishAllows(g_wallet, tx, NULL) || !BRWalletHistoryComplete(g_wallet);/'
 arm core-refusal-as-txid   "publish_core_refused" - -DPUBLISH_CORE_REFUSAL_UNFIXED=1
 arm not-taken-as-not-own   "register_not_taken"   - -DWALLET_SPEND_NOT_TAKEN_UNFIXED=1
 wait_builds

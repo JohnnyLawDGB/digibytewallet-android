@@ -22,6 +22,11 @@
  *                        the coin reservation of the signed bytes is released (nothing will publish them).
  *   stale_refusal        a send refused at its registration (EPERM recorded) and registered later, once the
  *                        gate lets it pass, no longer reads EPERM.
+ *   stale_refusal_flood  the same for a send the wallet never holds as its own (a sweep of a foreign key), through
+ *   stale_refusal_stem   publishTransaction and publishTransactionStem: registerSend clears the refusal only of a
+ *                        send it holds, so for a sweep the publish entry itself must. One scenario per entry.
+ *   delivered_verdict    a verdict a peer delivered (0) stays the txid's recorded answer when the same send is
+ *                        registered, flooded and stemmed again: only a gate refusal is forgotten.
  *   held_height          NativeBridge_heldTransactionHeight tells apart: held and valid (its height, 0 for
  *                        none), not one of the wallet's own (HELD_HEIGHT_NOT_HELD: an unknown txid, a kept
  *                        non-wallet record), held but invalid now (HELD_HEIGHT_INVALID), and cannot be asked
@@ -34,12 +39,17 @@
  *                        EPERM, nothing listed, and the stem entry STEM_GATE_REFUSED, never "stemmed".
  *   publish_sent         the positive case, so the refusals above are not a publisher that never publishes:
  *                        a registered send floods (txid, listed once) and another stems (txid, stemmedOut 1).
+ *   publish_foreign_sweep a sweep of a foreign key goes out by both entries, to an external address (the wallet
+ *                        never holds it) and into this wallet: txid, listed once by the core, no refusal recorded,
+ *                        and stemmedOut 1 from the stem. Not being held as valid is no reason to refuse it.
+ *   republish_history_off a send the wallet holds as valid goes out again by both entries with the history flag
+ *                        off (it is counted already: a republish, not a new send).
  *   history_flag         NativeBridge_clearSendHistoryComplete turns the flag off (the gate reads
  *                        HISTORY_INCOMPLETE again); NativeBridge_setSendHistoryComplete is refused while the
  *                        bridge's own rescan runs with the flag off, and sets it otherwise.
  *
  * run.sh builds the shipped bridge (every scenario passes) and one mutated copy per answer (each MUST fail
- * the scenario that owns that answer, and only it).
+ * the scenarios listed for it, and only those).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -412,6 +422,72 @@ static void scenario_stale_refusal(void)
     BRTransactionFree(coin); BRTransactionFree(send);
 }
 
+/* A sweep: a coin of a key this wallet does not have (never registered), signed by that key, paid to `addr`.
+ * The caller frees it. */
+static BRTransaction *mkForeignSweep(uint8_t tag, const char *addr)
+{
+    BRTransaction *coin = mkPay(g_otherAddr[0].s, tag, g_tip - 500);
+    BRTransaction *sweep = mkSpend(coin, addr, 1000000, g_otherSigner, g_otherSeed);
+
+    BRTransactionFree(coin);
+    check(! BRWalletSendGateForTx(g_wallet, sweep).spendsWalletCoin, "setup: the sweep spends no coin of the wallet");
+    return sweep;
+}
+
+/* A sweep refused by one publish entry while the history is off, then published by the same entry. Only what the
+ * registry reads is checked of the refusal: its NULL and its stemmedOut are publish_gate_refused's. */
+static void staleRefusalOfSweep(int byStem)
+{
+    BRTransaction *sweep;
+    int flag = 0, sent;
+
+    boot(0);
+    if (byStem) connectStemPeer();
+    sweep = mkForeignSweep(0x31, g_otherAddr[1].s);
+    if (byStem) stem(sweep, &flag); else flood(sweep);
+    check(publishResult(sweep->txHash) == EPERM && listedCount(sweep->txHash) == 0, "setup: history off: refused, EPERM recorded, not listed");
+
+    BRWalletSetHistoryComplete(g_wallet);
+    sent = byStem ? stem(sweep, &flag) : flood(sweep);
+    check(sent && listedCount(sweep->txHash) == 1, "history complete: the same bytes are published and listed once");
+    check(! heldOwn(sweep), "...and the wallet does not hold them as its own (registerSend would not clear the refusal)");
+    check(publishResult(sweep->txHash) == PUBLISH_RESULT_PENDING, "...and the earlier refusal is forgotten: \"no verdict yet\"");
+
+    shutdown_all();
+    BRTransactionFree(sweep);
+}
+
+static void scenario_stale_refusal_flood(void) { staleRefusalOfSweep(0); }
+static void scenario_stale_refusal_stem(void) { staleRefusalOfSweep(1); }
+
+static void scenario_delivered_verdict(void)
+{
+    BRTransaction *coin, *send;
+    BRPeerCallbackInfo info;
+    int flag = 0;
+
+    boot(1);
+    connectStemPeer();
+    coin = addCoin(350, 0x21);
+    send = mkSpend(coin, g_addr[380].s, 1000000, g_signer, g_kseed);
+    registerSend(send);
+    check(heldOwn(send) && flood(send), "setup: the send is held and published");
+    check(publishResult(send->txHash) == PUBLISH_RESULT_PENDING, "setup: no verdict yet");
+    memset(&info, 0, sizeof(info));
+    info.peer = g_peerManager->connectedPeers[0];
+    info.manager = g_peerManager;
+    _peerHasTx(&info, send->txHash);
+    check(publishResult(send->txHash) == 0, "setup: a peer has it: the verdict 0 is delivered");
+
+    registerSend(send);
+    check(publishResult(send->txHash) == 0, "registered again: the delivered verdict stands");
+    check(flood(send) && publishResult(send->txHash) == 0, "flooded again: the delivered verdict stands, not \"no verdict yet\"");
+    check(stem(send, &flag) && publishResult(send->txHash) == 0, "stemmed again: the delivered verdict stands");
+
+    shutdown_all();
+    BRTransactionFree(coin); BRTransactionFree(send);
+}
+
 static void scenario_held_height(void)
 {
     BRTransaction *coin, *coin2, *send, *conflict, *early, *earlyCoin;
@@ -536,6 +612,58 @@ static void scenario_publish_sent(void)
     BRTransactionFree(coin); BRTransactionFree(send);
 }
 
+static void scenario_publish_foreign_sweep(void)
+{
+    static const char *const kTo[2] = { "to an external address", "into this wallet" };
+    BRTransaction *sweep[2][2];   /* [payee][0 flood, 1 stem]: four different coins */
+    int flag;
+
+    boot(1);
+    connectStemPeer();
+    for (int own = 0; own < 2; own++) {
+        for (int byStem = 0; byStem < 2; byStem++) {
+            BRTransaction *tx = mkForeignSweep((uint8_t)(0x31 + own * 2 + byStem), own ? g_addr[380 + byStem].s : g_otherAddr[1 + byStem].s);
+
+            sweep[own][byStem] = tx;
+            printf("   -- a sweep of a foreign key %s, by %s\n", kTo[own], byStem ? "stem" : "flood");
+            flag = 0;
+            if (byStem) check(stem(tx, &flag) && flag == 1, "publishTransactionStem: taken by the stem (txid, stemmedOut 1)");
+            else check(flood(tx), "publishTransaction: published (its txid)");
+            check(listedCount(tx->txHash) == 1, "...and the core lists it once");
+            check(publishResult(tx->txHash) == PUBLISH_RESULT_PENDING, "...with no refusal recorded");
+            check(heldOwn(tx) == own, own ? "...and the wallet holds it (it pays the wallet)" : "...and the wallet does not hold it as its own");
+        }
+    }
+
+    shutdown_all();
+    for (int i = 0; i < 4; i++) BRTransactionFree(sweep[i / 2][i % 2]);
+}
+
+static void scenario_republish_history_off(void)
+{
+    BRTransaction *coin, *send;
+    int flag = 0;
+
+    boot(1);
+    connectStemPeer();
+    coin = addCoin(350, 0x21);
+    send = mkSpend(coin, g_addr[380].s, 1000000, g_signer, g_kseed);
+    registerSend(send);
+    BRWalletClearHistoryComplete(g_wallet);
+    { BRSendGateTxAnswer a = BRWalletSendGateForTx(g_wallet, send);
+      check(a.heldValid && a.gate.state == BR_SEND_GATE_HISTORY_INCOMPLETE, "setup: held as valid, and the history flag is off"); }
+    check(listedCount(send->txHash) == 0, "setup: not on the publish list yet");
+
+    check(flood(send), "publishTransaction: a held, valid send is published with the history off (its txid)");
+    check(listedCount(send->txHash) == 1, "...and the core lists it once");
+    check(stem(send, &flag) && flag == 1, "publishTransactionStem: the same send is taken by the stem (txid, stemmedOut 1)");
+    check(listedCount(send->txHash) == 1, "...and it is still listed once");
+    check(publishResult(send->txHash) == PUBLISH_RESULT_PENDING, "...with no refusal recorded");
+
+    shutdown_all();
+    BRTransactionFree(coin); BRTransactionFree(send);
+}
+
 static HObj *gateState(void) { return NativeBridge_sendGateState(ENV, NULL); }
 
 static void scenario_history_flag(void)
@@ -563,10 +691,15 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "register_not_taken", scenario_register_not_taken },
     { "register_reservation", scenario_register_reservation },
     { "stale_refusal", scenario_stale_refusal },
+    { "stale_refusal_flood", scenario_stale_refusal_flood },
+    { "stale_refusal_stem", scenario_stale_refusal_stem },
+    { "delivered_verdict", scenario_delivered_verdict },
     { "held_height", scenario_held_height },
     { "publish_gate_refused", scenario_publish_gate_refused },
     { "publish_core_refused", scenario_publish_core_refused },
     { "publish_sent", scenario_publish_sent },
+    { "publish_foreign_sweep", scenario_publish_foreign_sweep },
+    { "republish_history_off", scenario_republish_history_off },
     { "history_flag", scenario_history_flag },
 };
 
