@@ -115,6 +115,8 @@ fun shouldRouteToOnboardingAfterWipe(state: WalletState, currentRoute: String?):
 private val RESUMABLE_AFTER_UNLOCK = setOf(
     "recover_funds", "settings_security", "settings_network",
     "settings_display", "settings_about", "settings_reconcile",
+    // COINOMI-DIGIID-APP U2: a "not changed" notice there is still to be read after the unlock.
+    "settings_digiid",
 )
 
 /**

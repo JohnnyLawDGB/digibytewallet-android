@@ -91,6 +91,8 @@ class AccountScanSpendEntryTest {
         "ui/settings/NodePairConfirmScreen.kt", "ui/wallets/ManageWalletsScreen.kt",
         // Turns account trees on and starts their search: nothing is spent, and it must run while sends are refused.
         "ui/settings/WatchAccountsScreen.kt",
+        // COINOMI-DIGIID-APP U2: changes which key signs in to sites. Nothing is spent, so an owed scan does not refuse it.
+        "ui/settings/DigiIdSettingsScreen.kt",
     )
     private val plainPrompt = Regex("""\.\s*authorize\s*\(""")
     private val spendPrompt = Regex("""\.\s*authorizeSpend\s*\(""")
