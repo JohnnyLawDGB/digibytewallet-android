@@ -80,6 +80,13 @@ sealed class DigiIdResult {
              * Not an HTTP status (those are 100 and up), and not 1 or -1.
              */
             const val IDENTITY_UNREADABLE = 2
+
+            /**
+             * The wallet would sign as another address than the one the approval screen showed, so
+             * nothing was posted (COINOMI-DIGIID-APP question 14). The screen says so in the user's
+             * language and shows the address again.
+             */
+            const val ADDRESS_CHANGED = 3
         }
     }
 }

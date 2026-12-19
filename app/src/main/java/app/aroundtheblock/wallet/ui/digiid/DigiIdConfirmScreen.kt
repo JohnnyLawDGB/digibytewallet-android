@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.model.DigiIdRequest
 import app.aroundtheblock.wallet.core.model.DigiIdResult
@@ -43,6 +44,7 @@ import app.aroundtheblock.wallet.R
  *  - Domain name prominently displayed
  *  - Warning banner if the callback is http (isUnsecure)
  *  - Callback URL for transparency
+ *  - The address the wallet will sign in as (U3), derived before the approval and its spend gate
  *  - Approve / Deny buttons
  *  - Inline result screen (success checkmark or error message)
  */
@@ -63,6 +65,17 @@ fun DigiIdConfirmScreen(
 
     val authResult by viewModel.authResult.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    // The address this login would be signed with: an address, never a signature, so it is derived
+    // before the gate below. Approving hands back the one that was on the screen (question 14).
+    val identity by viewModel.identity.collectAsStateWithLifecycle()
+    // Asked when the screen appears and on every resume (the wallet may have opened, or the setting moved,
+    // while it was away); the ViewModel asks again when the wallet's state changes.
+    LifecycleResumeEffect(request.rawUri) {
+        viewModel.loadIdentity(request)
+        onPauseOrDispose { }
+    }
+    // The one address that can be approved: the one shown. Null while there is none on the screen.
+    val approvable = approvableAddressFor(identity)
 
     // When we get a result, hand off to the result sub-screen
     val result = authResult
@@ -107,13 +120,17 @@ fun DigiIdConfirmScreen(
                         ConfirmContent(
                             request = request,
                             isLoading = isLoading,
+                            addressRow = addressRowFor(identity),
+                            // An approval is of the address shown: with none on the screen there is none to make.
+                            approveEnabled = approvable != null,
                             onApprove = {
                                 coroutineScope.launch {
+                                    val address = approvable ?: return@launch
                                     val fragmentActivity = context as? androidx.fragment.app.FragmentActivity
                                     // Denied: stay on the confirm screen — Deny remains the
                                     // explicit way out, and nothing has been signed.
                                     if (spendAuth.authorize(fragmentActivity, bioTitle, bioSubtitleFmt.format(request.domain))) {
-                                        viewModel.authenticate(request)
+                                        viewModel.authenticate(request, address)
                                     }
                                 }
                             },
@@ -138,10 +155,10 @@ fun DigiIdConfirmScreen(
                         ResultContent(
                             success = false,
                             domain = request.domain,
-                            message = if (currentResult.code == DigiIdResult.Error.IDENTITY_UNREADABLE) {
-                                stringResource(R.string.did_identity_unreadable)
-                            } else {
-                                currentResult.message
+                            message = when (currentResult.code) {
+                                DigiIdResult.Error.IDENTITY_UNREADABLE -> stringResource(R.string.did_identity_unreadable)
+                                DigiIdResult.Error.ADDRESS_CHANGED -> stringResource(R.string.did_address_changed)
+                                else -> currentResult.message
                             },
                             onDone = {
                                 viewModel.clearResult()
@@ -159,6 +176,8 @@ fun DigiIdConfirmScreen(
 private fun ConfirmContent(
     request: DigiIdRequest,
     isLoading: Boolean,
+    addressRow: AddressRow?,
+    approveEnabled: Boolean,
     onApprove: () -> Unit,
     onDeny: () -> Unit
 ) {
@@ -265,6 +284,48 @@ private fun ConfirmContent(
             }
         }
 
+        // The address this login signs in as (U3). No row when there is none to speak of.
+        if (addressRow != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = stringResource(R.string.did_signs_in_as),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = when {
+                            addressRow.address != null -> addressRow.address
+                            addressRow.placeholder -> stringResource(R.string.did_address_locked)
+                            else -> ""
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (addressRow.address != null) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    if (addressRow.coinomiLine) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.did_coinomi_signin_on),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(32.dp))
 
         // Action buttons
@@ -273,6 +334,7 @@ private fun ConfirmContent(
         } else {
             Button(
                 onClick = onApprove,
+                enabled = approveEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),

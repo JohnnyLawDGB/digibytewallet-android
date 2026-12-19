@@ -591,6 +591,10 @@
     <string name="sec_biometric_required">Kailangan ng biometric authentication</string>
     <string name="did_logged_in">Naka-log in ka na sa %1$s</string>
     <string name="did_identity_unreadable">Hindi mabasa ang setting ng Digi-ID ng wallet na ito, kaya walang nilagdaan. Hindi apektado ang iyong pondo.</string>
+    <string name="did_signs_in_as">Magsa-sign in bilang</string>
+    <string name="did_address_locked">I-unlock ang wallet para makita ang address</string>
+    <string name="did_coinomi_signin_on">Naka-on ang Coinomi-compatible na sign-in para sa wallet na ito</string>
+    <string name="did_address_changed">Nagbago ang address sa pag-sign in mula nang ipakita ito, kaya walang ipinadala. Suriin ang address at aprubahan muli.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Hierarchical Deterministic wallet na ginawa mula sa seed phrase. Kayang bumuo ng maraming address mula sa isang backup: parang walang limitasyong account number mula sa isang master key.</string>
     <string name="ab_path_desc">Ang derivation path na ginamit para bumuo ng mga address mo. 84 = BIP84 standard, 20 = uri ng DigiByte coin (SLIP44), 0 = unang account. Tinitiyak nito na maibabalik ng kahit anong BIP84-compatible na wallet ang mga address mo mula sa parehong seed phrase. Tugma sa BIP39 tool ni Ian Coleman.</string>
