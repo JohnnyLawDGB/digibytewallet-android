@@ -510,6 +510,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">会話に参加するには Digi-ID でサインインしてください。</string>
     <string name="hub_signin_button">Digi-ID でサインイン</string>
+    <string name="hub_sign_refused">何も署名されていません。ウォレットのロックを解除してもう一度お試しください。繰り返す場合は、このウォレットの Digi-ID 設定を読み取れません。</string>
     <string name="hub_handle_prompt">ハンドルを選ぶと、ほかのユーザーがあなたにメンションやチップを送れます。</string>
     <string name="hub_handle_button">ハンドルを選ぶ</string>
     <string name="hub_menu_more">その他のオプション</string>
@@ -557,6 +558,7 @@
     <string name="sec_pins_mismatch">PIN が一致しません</string>
     <string name="sec_biometric_required">生体認証が必要です</string>
     <string name="did_logged_in">%1$s にログインしました</string>
+    <string name="did_identity_unreadable">このウォレットの Digi-ID 設定を読み取れないため、何も署名していません。資金には影響ありません。</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">リカバリーフレーズから作られる階層的決定性ウォレットです。ひとつのバックアップから多数のアドレスを生成できます：1 本のマスターキーから無制限の口座番号を得るようなものです。</string>
     <string name="ab_path_desc">アドレスの生成に使われる導出パスです。84 = BIP84 標準、20 = DigiByte のコインタイプ（SLIP44）、0 = 最初のアカウント。これにより BIP84 対応のどのウォレットでも、同じリカバリーフレーズからアドレスを復元できます。Ian Coleman 氏の BIP39 ツールとも互換です。</string>

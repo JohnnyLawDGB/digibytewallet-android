@@ -35,7 +35,7 @@ class HubPostSigningTest {
     private val header = "DigiScope Hub signed post v1"
     private val signature = "Didentity|c2lnbmF0dXJl"
     private val signed = mutableListOf<String>()
-    private val identity = mockk<HubIdentity>()
+    private val identity = mockk<app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity>()
     private val client = mockk<DigiScopeClient>(relaxed = true)
     private val socket = mockk<HubWebSocket>(relaxed = true)
     private val opened = mutableListOf<androidx.lifecycle.ViewModel>()
@@ -60,6 +60,41 @@ class HubPostSigningTest {
         val dao = mockk<CachedMessageDao>(relaxed = true)
         every { dao.getMessagesForChannel(any()) } returns flowOf(emptyList())
         return ChatViewModel(client, socket, dao, identity).also { opened += it }
+    }
+
+    /**
+     * Question 16 (COINOMI-DIGIID-APP A3): the chat marks as its own the messages of the address its posts are
+     * signed with, the DigiScope identity's. Before A3 it took a receive address (getReceiveAddress), which the
+     * Hub knows nothing of. Aligned, not "fixed": the miss was found by reading and is not reproduced on a device.
+     */
+    @Test fun `the chat's own address is the identity its posts are signed with`() {
+        val vm = chat()
+        assertEquals("Didentity", vm.myAddress.value)
+        vm.sendMessage("gm")
+        assertEquals(vm.myAddress.value, signature.substringBefore('|'))
+    }
+
+    /** Locked at first: no own address, so no message is marked as the user's; after the unlock it is derived again. */
+    @Test fun `the chat's own address comes back after an unlock`() {
+        every { identity.address() } returns null
+        val vm = chat()
+        assertEquals("", vm.myAddress.value)
+        vm.refreshMyAddress()
+        assertEquals("still locked", "", vm.myAddress.value)
+        every { identity.address() } returns "Didentity"
+        vm.refreshMyAddress()
+        assertEquals("Didentity", vm.myAddress.value)
+    }
+
+    /** A post the wallet cannot sign (locked, or its Digi-ID setting unreadable) is not sent, and the screen says so. */
+    @Test fun `a post that cannot be signed is not sent`() {
+        every { identity.sign(any()) } returns null
+        val vm = chat()
+        vm.sendMessage("gm")
+        verify(exactly = 0) { socket.sendMessage(any(), any(), any()) }
+        assertEquals(true, vm.signRefused.value)
+        vm.clearSendError()
+        assertEquals(false, vm.signRefused.value)
     }
 
     @Test fun `a chat message with spaces around it is signed exactly as it is sent`() {

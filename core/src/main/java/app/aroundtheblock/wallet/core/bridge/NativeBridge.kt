@@ -598,33 +598,14 @@ object NativeBridge {
     /** The core's `DEFAULT_FEE_PER_KB`, so `FeeQuote.DEFAULT_FEE_PER_KB` is asserted against it. */
     external fun feeDefaultPerKb(): Long
 
-    // === Message signing ===
-    /**
-     * Sign an arbitrary message with the wallet's key at the given address index.
-     * format: 1=bech32. Returns a Base64-encoded signature, or null if the session
-     * is locked or the native implementation is not yet available.
-     */
-    external fun signMessage(message: String, addressFormat: Int): String?
-
-    /** Digi-ID per-site identity signing. Derives the SLIP-0013 key
-     *  m/13'/A'/B'/C'/D' from SHA256(LE32(index) || siteUri) — [siteUri] must be the
-     *  site's canonical callback URL (scheme://host/path, NO query, so the per-login
-     *  nonce never changes the identity) — and signs [message] with the same
-     *  "\x19DigiByte Signed Message:\n" compact-recoverable scheme as [signMessage].
-     *  Returns "address|base64signature" (legacy P2PKH address) or null when locked. */
-    external fun signIdentityMessage(message: String, siteUri: String, index: Int): String?
-
-    /** The P2PKH address a Digi-ID login would sign with, without signing: the per-site identity
-     *  for [siteUri], or the shared m/0'/0/0 identity when [siteUri] is null. Null when locked. */
-    external fun identityAddress(siteUri: String?, index: Int): String?
-
-    // --- The choice-driven Digi-ID natives (Coinomi design step 2, task A2) ---
-    // C makes the choice (BRDigiIdChooseIdentity, the one copy of the DigiScope list) and signs in
-    // the same call, so no Kotlin code decides which key signs. [host] is the request's PARSED
-    // domain; [callbackUri] its callback URL (scheme://host/path, no query), or null for DigiScope
-    // with no request. [digiScopeIdentity] and [siteKeyRoot] are the signing wallet's two
-    // properties as their wire numbers (DigiIdWire). Nothing calls these yet: task A3 moves every
-    // caller of signMessage, signIdentityMessage and identityAddress here and removes those three.
+    // === Digi-ID signing: the choice-driven natives (Coinomi design steps 2, tasks A2 and A3) ===
+    // The only message-signing natives. C makes the choice (BRDigiIdChooseIdentity, the one copy of
+    // the DigiScope list) and signs in the same call, so no Kotlin code decides which key signs.
+    // [host] is the request's PARSED domain; [callbackUri] its callback URL (scheme://host/path, no
+    // query), or null for DigiScope with no request. [digiScopeIdentity] and [siteKeyRoot] are the
+    // signing wallet's two properties as their wire numbers (DigiIdWire). One Kotlin file calls them,
+    // core/digiid/DigiIdSigner.kt (IdentitySigningSitesGateTest). The three natives of 4.1.5 that
+    // signed with a key Kotlin picked were removed in A3.
 
     /** "address|base64signature" for [message], signed with the identity THE CHOICE names, or
      *  null: no wallet, locked, an unknown property, no host, a host off the list with no callback, or a

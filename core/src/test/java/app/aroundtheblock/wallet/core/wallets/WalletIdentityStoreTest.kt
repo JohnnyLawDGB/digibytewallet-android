@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.wallets
 
 import app.aroundtheblock.wallet.core.InMemoryPrefs
 import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
+import app.aroundtheblock.wallet.core.digiid.DigiIdSignIn
 import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
 import app.aroundtheblock.wallet.core.digiid.PhraseSource
 import app.aroundtheblock.wallet.core.digiid.SiteKeyRoot
@@ -84,6 +85,53 @@ class WalletIdentityStoreTest {
             val r = record().apply { seed("digiid_site_key_root", "standard"); seed("digiid_digiscope_identity", "site"); seed(key, value) }
             assertEquals("$key=$value", WalletIdentityStore.Read.Unreadable(setOf(key)), WalletIdentityStore.read(r))
         }
+    }
+
+    // ---- readSignIn: what signing depends on (A3, review note (a) on A1) ----------------------------
+
+    @Test fun `signing reads only the two Digi-ID keys, and absent reads as the upgrade row`() {
+        assertEquals(
+            WalletIdentityStore.SignInRead.Known(DigiIdSignIn(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED)),
+            WalletIdentityStore.readSignIn(record()),
+        )
+        val r = record().apply { seed("digiid_site_key_root", "standard"); seed("digiid_digiscope_identity", "site") }
+        assertEquals(WalletIdentityStore.SignInRead.Known(coinomi.signIn), WalletIdentityStore.readSignIn(r))
+    }
+
+    /**
+     * Decided in A3: a wallet whose `watched_accounts` (the families' key) or saved previous root this build cannot
+     * read still signs in, because neither says which key signs. [WalletIdentityStore.read] answers Unreadable for
+     * the whole row in both cases, and a signer that used it would refuse every Digi-ID login for the wallet.
+     */
+    @Test fun `an unreadable watched_accounts or previous root does not stop signing`() {
+        val cases = listOf<Pair<String, Any>>(
+            WatchedAccounts.KEY to mutableSetOf("coinomi_bip44", "a_later_account"),
+            WatchedAccounts.KEY to "coinomi_bip44",
+            "digiid_previous_site_key_root" to "later",
+        )
+        for ((key, value) in cases) {
+            val r = record().apply { seed("digiid_site_key_root", "standard"); seed("digiid_digiscope_identity", "site"); seed(key, value) }
+            assertEquals("the whole row is unreadable: $key=$value", WalletIdentityStore.Read.Unreadable(setOf(key)), WalletIdentityStore.read(r))
+            assertEquals("signing is not: $key=$value", WalletIdentityStore.SignInRead.Known(coinomi.signIn), WalletIdentityStore.readSignIn(r))
+        }
+    }
+
+    @Test fun `an unreadable Digi-ID key signs nothing, never a default`() {
+        val cases = listOf<Pair<String, Any>>(
+            "digiid_site_key_root" to "bitcoin",
+            "digiid_site_key_root" to 2,
+            "digiid_digiscope_identity" to "per_site",
+            "digiid_digiscope_identity" to 1,
+        )
+        for ((key, value) in cases) {
+            val r = record().apply { seed("digiid_site_key_root", "standard"); seed("digiid_digiscope_identity", "site"); seed(key, value) }
+            assertEquals("$key=$value", WalletIdentityStore.SignInRead.Unreadable(setOf(key)), WalletIdentityStore.readSignIn(r))
+        }
+        val both = record().apply { seed("digiid_site_key_root", "later"); seed("digiid_digiscope_identity", "later") }
+        assertEquals(
+            WalletIdentityStore.SignInRead.Unreadable(setOf("digiid_site_key_root", "digiid_digiscope_identity")),
+            WalletIdentityStore.readSignIn(both),
+        )
     }
 
     @Test fun `an unreadable value is not overwritten by a write`() {

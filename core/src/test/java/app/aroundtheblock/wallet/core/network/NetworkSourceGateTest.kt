@@ -98,7 +98,6 @@ class NetworkSourceGateTest {
     /** Files that name the host without making a request to it. */
     private val namesWithoutRequest = mapOf(
         "core/src/main/java/app/aroundtheblock/wallet/core/network/DigiScopePins.kt" to "the pin set itself",
-        "core/src/main/java/app/aroundtheblock/wallet/core/digiid/IdentityKeyPolicy.kt" to "a Digi-ID domain comparison",
     )
 
     @Test fun `every file that names the DigiScope host applies its pins or is given the pinned client`() {

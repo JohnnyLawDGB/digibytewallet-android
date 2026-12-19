@@ -214,7 +214,6 @@
 309 server_tx_import_kat
 5 sign_regression_kat
 111 signer_distinct_inputs_kat
-4 slip13_identity_kat
 9 spend_guard_kat
 1 stale_send_kat
 1 status_staleness_kat

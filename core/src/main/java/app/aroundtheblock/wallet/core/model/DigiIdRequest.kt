@@ -72,5 +72,14 @@ data class DigiIdRequest(
 
 sealed class DigiIdResult {
     data class Success(val domain: String) : DigiIdResult()
-    data class Error(val code: Int, val message: String) : DigiIdResult()
+    data class Error(val code: Int, val message: String) : DigiIdResult() {
+        companion object {
+            /**
+             * This wallet's Digi-ID setting is stored and this build cannot read it, so nothing was
+             * signed (COINOMI-DIGIID-APP question 7). The screen says so in the user's language.
+             * Not an HTTP status (those are 100 and up), and not 1 or -1.
+             */
+            const val IDENTITY_UNREADABLE = 2
+        }
+    }
 }
