@@ -64,11 +64,12 @@ import app.aroundtheblock.wallet.ui.theme.DigiByteNavy
  * the question asks about identity (which Digi-ID key signs). They are one question because a
  * phrase from Coinomi or another wallet needs both, by the owner's decision of 2026-12-01. So one
  * answer now sets two things with different lifetimes: the sign-in can be changed later in Settings,
- * the coin search cannot be turned off. "HoldFast" and "Not sure" set neither, and their lines say
- * where the coin search is in Settings.
+ * the coin search cannot be turned off. "HoldFast" and "Not sure" set neither; "Not sure" says where
+ * the coin search is in Settings.
  *
- * With no phrase held (a failed restore wiped it and Back led here, or the process was restarted)
- * there is nothing to ask about: the screen goes back to phrase entry.
+ * With no phrase held (a failed restore wiped it, before or while this screen shows, or the process
+ * was restarted) there is nothing to ask about: the screen goes back to phrase entry
+ * ([questionNeedsPhraseEntry]).
  */
 @Composable
 fun PhraseSourceScreen(
@@ -78,8 +79,13 @@ fun PhraseSourceScreen(
     val shown by viewModel.restoreAnswer.collectAsStateWithLifecycle()
     val selected = shown.source
     // No phrase to restore: back to phrase entry, so the user is not led on to a Start that does nothing.
-    LaunchedEffect(Unit) {
-        if (!viewModel.holdsRestorePhrase()) {
+    // Keyed on the decision, so it also runs when a restore fails and wipes the phrase while this
+    // screen is showing (Start, then Back, then the failure), not only when the screen opens.
+    val phraseHeld by viewModel.restorePhraseHeld.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val needsPhraseEntry = questionNeedsPhraseEntry(phraseHeld, uiState)
+    LaunchedEffect(needsPhraseEntry) {
+        if (needsPhraseEntry) {
             if (!navController.popBackStack("mnemonic_input", inclusive = false)) {
                 navController.navigate("mnemonic_input") { popUpTo(RESTORE_SOURCE_ROUTE) { inclusive = true } }
             }
@@ -187,10 +193,12 @@ private fun PhraseSource.title(): String = when (this) {
 
 @Composable
 private fun PhraseSource.subtitle(): String = when (this) {
-    // Both answers that watch no other accounts name the Settings row that does, by its own label.
-    PhraseSource.HOLDFAST -> stringResource(R.string.restore_source_holdfast_sub, stringResource(R.string.set_watch_accounts))
+    PhraseSource.HOLDFAST -> stringResource(R.string.restore_source_holdfast_sub)
     PhraseSource.COINOMI -> stringResource(R.string.restore_source_coinomi_sub)
     PhraseSource.OTHER_WALLET -> stringResource(R.string.restore_source_other_sub)
+    // Only "Not sure" names the Settings row that searches for other apps' coins, by that row's own
+    // label. A phrase of this app's own is not sent there: missing coins then usually mean the sync
+    // has not finished or the date was too late, and that search costs a rescan and cannot be undone.
     PhraseSource.NOT_SURE -> stringResource(R.string.restore_source_unsure_sub, stringResource(R.string.set_watch_accounts))
 }
 

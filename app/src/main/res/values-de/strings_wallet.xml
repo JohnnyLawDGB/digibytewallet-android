@@ -930,7 +930,7 @@
     <string name="restore_source_title">Woher stammt diese Phrase?</string>
     <string name="restore_source_body">Das entscheidet, bei welchen Konten Sie sich mit Digi-ID anmelden und ob diese Wallet auch nach Coins sucht, die andere Wallet-Apps auf älteren Adresstypen aufbewahren.</string>
     <string name="restore_source_holdfast">%1$s oder die DigiByte-App</string>
-    <string name="restore_source_holdfast_sub">Meldet sich bei Websites so an, wie diese App es immer getan hat. Wenn Coins fehlen, öffnen Sie „%1$s“ in den Einstellungen.</string>
+    <string name="restore_source_holdfast_sub">Meldet sich bei Websites so an, wie diese App es immer getan hat.</string>
     <string name="restore_source_coinomi">Coinomi</string>
     <string name="restore_source_coinomi_sub">Meldet sich bei Websites, auch bei DigiScope, so an wie Coinomi. Zählt außerdem die Coins mit, die Coinomi auf älteren Adresstypen aufbewahrt hat.</string>
     <string name="restore_source_other">Eine andere Wallet</string>
@@ -938,7 +938,7 @@
     <string name="restore_source_unsure">Nicht sicher</string>
     <string name="restore_source_unsure_sub">Meldet sich so an, wie diese App es immer getan hat. Die Coinomi-kompatible Anmeldung können Sie später in den Einstellungen einschalten. Wenn Coins fehlen, öffnen Sie „%1$s“ in den Einstellungen.</string>
     <string name="restore_source_continue">Weiter</string>
-    <string name="restore_source_watch_note">Diese Wallet sucht dann auch nach Coins auf den Adresstypen, die jene Wallet verwendet hat, zählt sie mit und gibt sie auch aus. Diese Suche kann später nicht ausgeschaltet werden. Sie läuft auf diesem Telefon und sendet nichts an einen Server. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Diese Wallet sucht dann auch nach diesen Coins, zählt sie mit und gibt sie auch aus. Diese Suche kann später nicht ausgeschaltet werden. Sie läuft auf diesem Telefon und sendet nichts an einen Server. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
     <string name="restore_source_unanswered">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie an, woher diese Phrase stammt, und versuchen Sie es dann erneut.</string>
     <string name="restore_other_app_failed">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie Ihre Phrase erneut ein und versuchen Sie es noch einmal. Ihre Coins sind sicher.</string>
     <string name="set_watch_accounts">Auch nach Coins aus einer anderen Wallet-App suchen</string>

@@ -11,3 +11,13 @@ import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
  */
 internal fun showsCoinSearchNote(answer: PhraseSource?): Boolean =
     answer != null && WalletIdentityProperties.forRestored(answer).watchedAccounts.isNotEmpty()
+
+/**
+ * Whether the question screen has nothing to ask about and must send the user back to phrase entry:
+ * no phrase is held, and that is not because a write is running or has landed. A failed restore or
+ * add wiped the phrase ([OnboardingUiState.Error]), or the ViewModel was made anew
+ * ([OnboardingUiState.Idle]). Never while a phrase is held; never on [OnboardingUiState.Loading] or
+ * [OnboardingUiState.WalletCreated], where the flow is on its way out by itself.
+ */
+internal fun questionNeedsPhraseEntry(phraseHeld: Boolean, uiState: OnboardingUiState): Boolean =
+    !phraseHeld && uiState !is OnboardingUiState.Loading && uiState !is OnboardingUiState.WalletCreated

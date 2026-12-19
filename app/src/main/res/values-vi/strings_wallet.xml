@@ -911,7 +911,7 @@
     <string name="restore_source_title">Cụm từ này đến từ đâu?</string>
     <string name="restore_source_body">Câu trả lời quyết định bạn đăng nhập vào tài khoản nào bằng Digi-ID, và ví này có tìm thêm coin mà các ứng dụng ví khác giữ ở các loại địa chỉ cũ hay không.</string>
     <string name="restore_source_holdfast">%1$s hoặc ứng dụng DigiByte</string>
-    <string name="restore_source_holdfast_sub">Đăng nhập vào các trang như ứng dụng này vẫn luôn làm. Nếu thiếu coin, hãy mở “%1$s” trong Cài đặt.</string>
+    <string name="restore_source_holdfast_sub">Đăng nhập vào các trang như ứng dụng này vẫn luôn làm.</string>
     <string name="restore_source_coinomi">Coinomi</string>
     <string name="restore_source_coinomi_sub">Đăng nhập vào các trang, kể cả DigiScope, như Coinomi đã làm. Cũng tính cả coin mà Coinomi giữ ở các loại địa chỉ cũ.</string>
     <string name="restore_source_other">Ví khác</string>
@@ -919,7 +919,7 @@
     <string name="restore_source_unsure">Không chắc</string>
     <string name="restore_source_unsure_sub">Đăng nhập như ứng dụng này vẫn luôn làm. Bạn có thể bật đăng nhập tương thích Coinomi sau trong Cài đặt. Nếu thiếu coin, hãy mở “%1$s” trong Cài đặt.</string>
     <string name="restore_source_continue">Tiếp tục</string>
-    <string name="restore_source_watch_note">Ví này cũng sẽ tìm coin ở các loại địa chỉ mà ví kia đã dùng, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này và không gửi gì đến máy chủ. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Ví này cũng sẽ tìm các coin đó, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này và không gửi gì đến máy chủ. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
     <string name="restore_source_unanswered">Ví chưa được khôi phục. Hãy quay lại, cho biết cụm từ này đến từ đâu rồi thử lại.</string>
     <string name="restore_other_app_failed">Ví chưa được khôi phục. Hãy quay lại, nhập lại cụm từ và thử một lần nữa. Coin của bạn vẫn an toàn.</string>
     <string name="set_watch_accounts">Tìm cả coin từ một ứng dụng ví khác</string>

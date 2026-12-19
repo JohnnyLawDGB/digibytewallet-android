@@ -922,7 +922,7 @@
     <string name="restore_source_title">Saan galing ang phrase na ito?</string>
     <string name="restore_source_body">Ito ang nagpapasya kung aling mga account ang papasukan mo gamit ang Digi-ID, at kung hahanapin din ng wallet na ito ang mga coin na itinatago ng ibang wallet app sa mas lumang uri ng address.</string>
     <string name="restore_source_holdfast">%1$s o ang DigiByte app</string>
-    <string name="restore_source_holdfast_sub">Nagsa-sign in sa mga site gaya ng dati nang ginagawa ng app na ito. Kung may kulang na coin, buksan ang “%1$s” sa Mga Setting.</string>
+    <string name="restore_source_holdfast_sub">Nagsa-sign in sa mga site gaya ng dati nang ginagawa ng app na ito.</string>
     <string name="restore_source_coinomi">Coinomi</string>
     <string name="restore_source_coinomi_sub">Nagsa-sign in sa mga site, kasama ang DigiScope, gaya ng ginawa ng Coinomi. Binibilang din ang mga coin na itinago ng Coinomi sa mas lumang uri ng address.</string>
     <string name="restore_source_other">Ibang wallet</string>
@@ -930,7 +930,7 @@
     <string name="restore_source_unsure">Hindi sigurado</string>
     <string name="restore_source_unsure_sub">Nagsa-sign in gaya ng dati nang ginagawa ng app na ito. Maaari mong i-on ang sign-in na tugma sa Coinomi sa Mga Setting sa ibang pagkakataon. Kung may kulang na coin, buksan ang “%1$s” sa Mga Setting.</string>
     <string name="restore_source_continue">Magpatuloy</string>
-    <string name="restore_source_watch_note">Hahanapin din ng wallet na ito ang mga coin sa mga uri ng address na ginamit ng wallet na iyon, at bibilangin at gagastusin ang mga iyon. Hindi na mapapatay ang paghahanap na iyon pagkatapos. Sa teleponong ito ito tumatakbo at wala itong ipinapadala sa server. Itigil ang paggamit ng phrase sa ibang app.</string>
+    <string name="restore_source_watch_note">Ang Coinomi, Ledger, Trezor, Securus at iba pa ay nagtatago ng mga coin sa mas lumang uri ng address. Hahanapin din ng wallet na ito ang mga coin na iyon, at bibilangin at gagastusin ang mga iyon. Hindi na mapapatay ang paghahanap na iyon pagkatapos. Sa teleponong ito ito tumatakbo at wala itong ipinapadala sa server. Itigil ang paggamit ng phrase sa ibang app.</string>
     <string name="restore_source_unanswered">Hindi na-restore ang wallet. Bumalik at sabihin kung saan galing ang phrase na ito, pagkatapos ay subukan ulit.</string>
     <string name="restore_other_app_failed">Hindi na-restore ang wallet. Bumalik, ilagay muli ang iyong phrase at subukan ulit. Ligtas ang iyong mga coin.</string>
     <string name="set_watch_accounts">Hanapin din ang mga coin mula sa ibang wallet app</string>

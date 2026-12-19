@@ -485,6 +485,10 @@ It is an address, not a signature.
 >   note says it is the coin search that cannot be turned off; "HoldFast" and "Not sure" name the
 >   Settings row for missing coins. The wording of the note and of those two lines is the
 >   reviewer's recommendation and awaits the owner.
+> - **Review round 2 (2026-12-19):** the note names the wallets it is known to fit and says "older
+>   address types" (the wallet watches exactly m/44'/20'/0' and m/49'/20'/0', so it does not promise
+>   "the address types that wallet used"); only "Not sure" points to the Settings search; the question
+>   also goes back to phrase entry when a restore fails while it is showing.
 > - The pre-publish suite's restore answers the question as the app's own phrase
 >   (`answer_phrase_source`); the other answers are T1's.
 
@@ -507,7 +511,7 @@ It is an address, not a signature.
 | `restore_source_title` | `Where is this phrase from?` |
 | `restore_source_body` | `This decides which accounts you sign in to with Digi-ID, and whether this wallet also looks for coins that other wallet apps keep on older address types.` |
 | `restore_source_holdfast` | `%1$s or the DigiByte app` (the argument is `app_name_display`) |
-| `restore_source_holdfast_sub` | `Signs in to sites as this app always has. If coins are missing, open “%1$s” in Settings.` (the argument is `set_watch_accounts`) |
+| `restore_source_holdfast_sub` | `Signs in to sites as this app always has.` |
 | `restore_source_coinomi` | `Coinomi` |
 | `restore_source_coinomi_sub` | `Signs in to sites, DigiScope included, as Coinomi did. Also counts the coins Coinomi kept on older address types.` |
 | `restore_source_other` | `Another wallet` |
@@ -515,7 +519,7 @@ It is an address, not a signature.
 | `restore_source_unsure` | `Not sure` |
 | `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.` (the argument is `set_watch_accounts`) |
 | `restore_source_continue` | `Continue` |
-| `restore_source_watch_note` | `This wallet will also look for coins on the address types that wallet used, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.` |
+| `restore_source_watch_note` | `Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.` |
 | `restore_source_unanswered` | `The wallet was not restored. Go back and say where this phrase is from, then try again.` |
 
 The existing "Phrase from a different wallet app?" card on `recovery_scan` stays as the way a

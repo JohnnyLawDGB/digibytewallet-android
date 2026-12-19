@@ -142,12 +142,21 @@ class OnboardingViewModel @Inject constructor(
 
     fun hasPassphrase(): Boolean = _passphrase != null
 
+    private val _restorePhraseHeld = MutableStateFlow(false)
+
     /**
      * Whether a phrase is held for the restore's screens to go on with. A finished or failed restore
-     * or add has wiped it, and a ViewModel made anew never had one: the question screen then sends
-     * the user back to phrase entry instead of on to a Start that has nothing to restore.
+     * or add has wiped it, and a ViewModel made anew never had one. A flow, because the wipe can come
+     * while the question screen is already showing (Start pressed, then Back, then the restore fails):
+     * the screen sends the user back to phrase entry when this turns false (`questionNeedsPhraseEntry`).
      */
-    fun holdsRestorePhrase(): Boolean = _mnemonic.any { it.isNotBlank() }
+    val restorePhraseHeld: StateFlow<Boolean> = _restorePhraseHeld.asStateFlow()
+
+    /** The one place the held phrase changes, so [restorePhraseHeld] cannot lag it. */
+    private fun holdPhrase(words: List<String>) {
+        _mnemonic = words
+        _restorePhraseHeld.value = words.any { it.isNotBlank() }
+    }
 
     /** Returns the current in-memory mnemonic words. */
     fun getMnemonicWords(): List<String> = _mnemonic
@@ -160,7 +169,7 @@ class OnboardingViewModel @Inject constructor(
                 NativeBridge.generateMnemonic(if (_wordCount == 24) 256 else 128)
             }
             if (result != null) {
-                _mnemonic = result.trim().split(" ")
+                holdPhrase(result.trim().split(" "))
                 _origin = WalletOrigin.CREATED
                 clearRestoreAnswer()
                 _uiState.value = OnboardingUiState.MnemonicReady
@@ -172,7 +181,7 @@ class OnboardingViewModel @Inject constructor(
 
     /** Set mnemonic from recovery input (splits on whitespace). */
     fun setRecoveryMnemonic(phrase: String) {
-        _mnemonic = phrase.trim().split("\\s+".toRegex())
+        holdPhrase(phrase.trim().split("\\s+".toRegex()))
         phraseGeneration++
         _origin = WalletOrigin.RESTORED
         // The date and the answer to "Where is this phrase from?" were given for the earlier phrase.
@@ -752,7 +761,7 @@ class OnboardingViewModel @Inject constructor(
     private fun wipeMnemonicFromMemory() {
         clearRestoreAnswer()
         _mnemonic = List(_mnemonic.size) { "wipe" }
-        _mnemonic = emptyList()
+        holdPhrase(emptyList())
     }
 
     /** Every byte of the held passphrase zeroed, then let go (AND-006). */
