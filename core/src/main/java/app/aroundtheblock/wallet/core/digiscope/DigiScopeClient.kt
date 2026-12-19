@@ -149,8 +149,9 @@ class DigiScopeClient internal constructor(
      * A token an ordinary sign-out ([logout], a 401) forgot while its erase did NOT land, or could
      * not be asked: the file still holds the token though the store's view does not, and
      * [logoutConfirmed], which then erases the file, has no other way to name the session to the
-     * server. Held only for that: a sign-out whose erase landed keeps nothing, and this is dropped
-     * once a confirmed erase has landed. Never logged, never handed out.
+     * server. Held only for that: a sign-out whose own erase landed adds nothing here, and what an
+     * earlier one left is dropped once a confirmed erase ([logoutConfirmed]) has landed, not before:
+     * [HubTokenStore.clear] answering true is no proof about the file. Never logged, never handed out.
      */
     private var lastForgottenToken: String? = null
 

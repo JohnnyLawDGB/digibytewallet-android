@@ -114,8 +114,12 @@ class HubTokenStore internal constructor(
     }
 
     /**
-     * A store without the token is not written: a commit to a store whose file is gone (a wipe
-     * deleted it) writes an empty file back under that wallet's name.
+     * A store whose view holds neither the token nor a leftover erase mark is not written: a commit to
+     * a store whose file is gone (a wipe deleted it) writes an empty file back under that wallet's name.
+     *
+     * True when the removal landed and reads back gone IN THE VIEW. It is no proof about the file: a
+     * removal another instance was refused leaves the token in the file and out of the view, and this
+     * then answers true. [eraseLanded] is the one that does not trust the view.
      */
     fun clear(): Boolean {
         // An encrypted store that cannot be used is discarded whole (its file removed), which counts

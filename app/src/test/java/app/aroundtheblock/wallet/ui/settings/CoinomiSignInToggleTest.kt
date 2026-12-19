@@ -1,5 +1,6 @@
 package app.aroundtheblock.wallet.ui.settings
 
+import androidx.lifecycle.viewModelScope
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Change
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.HubEnd
@@ -13,8 +14,11 @@ import app.aroundtheblock.wallet.core.wallets.WatchedAccount
 import app.aroundtheblock.wallet.ui.KotlinSourceGate
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -51,10 +55,10 @@ class CoinomiSignInToggleTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun vm() = DigiIdSettingsViewModel(
+    private fun vm(change: suspend (Change) -> Result = { c -> asked += c; answer(c) }) = DigiIdSettingsViewModel(
         read = { stored },
         hasRecord = { hasRecord },
-        change = { c -> asked += c; answer(c) },
+        change = change,
         walletName = { "Savings" },
         io = Dispatchers.Unconfined,
         notices = notices,
@@ -271,6 +275,35 @@ class CoinomiSignInToggleTest {
         val vmSource = File(main, "ui/settings/DigiIdSettingsViewModel.kt").readText()
         assertTrue("the app's view-model keeps the notice in itself", vmSource.contains("notices: MutableStateFlow<DigiIdNotice?> = DigiIdSettingsNotices.current"))
         assertFalse("the app passes its own holder", Regex("""notices\s*=""").containsMatchIn(KotlinSourceGate.of(vmSource).code))
+    }
+
+    /**
+     * A lock while a change runs clears the view-model and cancels it mid-way. Sessions may have been
+     * ended by then, so the reopened screen must say the change did not finish.
+     */
+    @Test fun `a change a lock interrupts leaves a notice for the reopened screen`() {
+        val reached = CompletableDeferred<Unit>()
+        val vm = vm(change = { reached.complete(Unit); awaitCancellation() }).also { it.refresh() }
+        vm.change(Change.CoinomiSignIn(true))
+        until("the change is running") { reached.isCompleted && vm.running.value }
+        assertNull("nothing is said while it runs", notices.value)
+
+        vm.viewModelScope.cancel()
+
+        until("the interrupted change ended") { !vm.running.value }
+        assertEquals(DigiIdNotice.UNKNOWN, vm().notice.value)
+    }
+
+    /** The lock lands after the change came to an answer: that answer is what is said, not "did not finish". */
+    @Test fun `a change that had its answer when the lock came keeps that answer`() {
+        for ((result, said) in listOf(Result.CHANGED to null, Result.NOT_COMMITTED to DigiIdNotice.COMMIT)) {
+            notices.value = null
+            lateinit var vm: DigiIdSettingsViewModel
+            vm = vm(change = { vm.viewModelScope.cancel(); result }).also { it.refresh() }
+            vm.change(Change.CoinomiSignIn(true))
+            until("ended") { !vm.running.value }
+            assertEquals("$result", said, vm().notice.value)
+        }
     }
 
     // ── when a notice is dropped (review round 2, item 6) ─────────────────

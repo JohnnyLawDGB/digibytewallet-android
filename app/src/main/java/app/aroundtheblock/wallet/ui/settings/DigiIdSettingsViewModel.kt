@@ -279,25 +279,29 @@ class DigiIdSettingsViewModel internal constructor(
      * Make [what]: the switch on or off, or the site keys. Called only after the dialog was confirmed
      * and the PIN or a biometric presented (`SpendGateWiringTest`). Nothing runs for a control that
      * cannot change or that already shows what is asked.
+     *
+     * A lock while it runs clears this view-model and cancels the change. Sessions may have been ended
+     * by then, so the notice is left for the reopened screen on that path too: the change's own answer
+     * when it had one, otherwise [DigiIdNotice.UNKNOWN].
      */
     fun change(what: Change) {
         if (!offered(what) || _running.value) return
         _running.value = true
         notices.value = null
         viewModelScope.launch {
+            // Until the change answers, which step it stopped at is not known, so nothing is claimed about it.
+            var said: DigiIdNotice? = DigiIdNotice.UNKNOWN
             try {
-                val result = withContext(io) {
+                withContext(io) {
                     try {
-                        noticeFor(change.invoke(what))
+                        said = noticeFor(change.invoke(what))
                     } catch (e: Exception) {
                         if (e is kotlinx.coroutines.CancellationException) throw e
-                        // Which step it stopped at is not known, so nothing is claimed about it.
-                        DigiIdNotice.UNKNOWN
                     }
                 }
                 _shown.value = withContext(io) { readShown() }
-                notices.value = result
             } finally {
+                notices.value = said
                 _running.value = false
             }
         }
