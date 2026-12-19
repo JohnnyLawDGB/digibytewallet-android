@@ -104,6 +104,8 @@ use restore-source
 yes "the question and its four answers are recognised" screen_is_phrase_source
 yes "the app's own answer is found after the app's name" ui_center --contains "$T_RESTORE_SOURCE_OWN"
 no  "the app's own answer is not the whole label" ui_center "$T_RESTORE_SOURCE_OWN"
+variant restore-source 's/text="Where is this phrase from?"/text=""/'
+no  "the four answers without the question's title are not the question" screen_is_phrase_source
 variant restore-source 's/text="Not sure"/text=""/'
 no  "a question with an answer missing fails" screen_is_phrase_source
 variant restore-source 's/ or the DigiByte app//'

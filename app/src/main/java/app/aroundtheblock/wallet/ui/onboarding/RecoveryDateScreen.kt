@@ -214,7 +214,11 @@ fun RecoveryDateScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = (uiState as OnboardingUiState.Error).let {
-                        if (it.otherAppRestore) stringResource(R.string.restore_other_app_failed) else it.message
+                        when {
+                            it.sourceUnanswered -> stringResource(R.string.restore_source_unanswered)
+                            it.otherAppRestore -> stringResource(R.string.restore_other_app_failed)
+                            else -> it.message
+                        }
                     },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,

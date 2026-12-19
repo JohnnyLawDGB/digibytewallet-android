@@ -282,7 +282,7 @@ class OnboardingWatchedAccountsTest {
         val press = screen.calls("viewModel.setRecoveryTimestamp").single()
         assertTrue(press.arguments.single().startsWith("selectedOption?.timestamp"))
         assertTrue(screen.code.contains("viewModel.setRestoreAnswer(shown.copy(choice = it))"))
-        assertTrue(screen.code.contains("if (it.otherAppRestore) stringResource(R.string.restore_other_app_failed)"))
+        assertTrue(screen.code.contains("it.otherAppRestore -> stringResource(R.string.restore_other_app_failed)"))
         // The account trees come from the question's answer alone: its screen asks, the date screen
         // does not, and nothing in the ViewModel sets them apart from the answer.
         assertFalse(screen.code.contains("fromOtherApp") || screen.code.contains("PhraseSource"))
