@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.InMemoryPrefs
 import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
 import app.aroundtheblock.wallet.core.RecordingPrefs
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.asKeystoreAliases
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Change
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.HubEnd
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Result
@@ -774,6 +775,8 @@ class CoinomiSignInChangeTest {
         val memory = LinkedHashMap<String, Any?>()
         var file: Map<String, Any?> = emptyMap()
         var refuseWrites = false
+        /** Refuses the write of a map this says yes to (given the map as it would be written). */
+        var refuseIf: (Map<String, Any?>) -> Boolean = { false }
         var writes = 0
         override fun getAll(): MutableMap<String, *> = LinkedHashMap(memory)
         override fun getString(key: String?, defValue: String?) = memory[key] as? String ?: defValue
@@ -799,7 +802,7 @@ class CoinomiSignInChangeTest {
                 val before = HashMap(memory)
                 ops.forEach { it(memory) }
                 if (memory == before) return true      // nothing changed: nothing is written
-                if (refuseWrites) return false
+                if (refuseWrites || refuseIf(memory)) return false
                 file = HashMap(memory); writes++
                 return true
             }
@@ -829,6 +832,98 @@ class CoinomiSignInChangeTest {
             holder.refuseWrites = true
             assertFalse("$store: an erase whose writes are refused was taken for done", tokens.eraseLanded())
             assertTrue("$store: a refused erase left its mark in the view", holder.memory.isEmpty())
+        }
+    }
+
+    /**
+     * Review round 3, 3a. A store that refuses every write fails the removal too, so it cannot show
+     * that the MARK's own result counts. Here only the mark's write is refused.
+     */
+    @Test fun `an erase whose mark did not land is not taken for done, and leaves no mark in the view`() {
+        for (store in listOf("sealed", "plain")) {
+            val sealed = WholeFilePrefs(); val plain = WholeFilePrefs()
+            val holder = if (store == "sealed") sealed else plain
+            holder.file = mapOf(HubTokenStore.KEY_JWT to "the-old-accounts-token")
+            holder.refuseIf = { HubTokenStore.KEY_ERASE_MARK in it }
+
+            assertFalse("$store: the mark was never written, and the erase answered done", HubTokenStore(plain, { sealed }).eraseLanded())
+
+            assertFalse("$store: the mark was left in the view", holder.memory.containsKey(HubTokenStore.KEY_ERASE_MARK))
+        }
+    }
+
+    /**
+     * Review round 3, item 1. The mark's write lands and the removal does not: the file holds the
+     * token AND the mark. A wipe then erases through `clearConfirmed()`, which knew only the token:
+     * it answered true and left a file holding one random value after a wipe that reports clean.
+     */
+    @Test fun `a mark a failed erase left in the files is gone after the wipe's erase, and so is the plain file`() {
+        // The state itself, made by the erase: the mark's write lands, and no write after it does
+        // (not the removal, and not the put-back of the token into the view).
+        var writesLeft = 1
+        val made = WholeFilePrefs().apply {
+            memory[HubTokenStore.KEY_JWT] = "this-wallets-token"; file = HashMap(memory)
+            refuseIf = { writesLeft-- <= 0 }
+        }
+        assertFalse(HubTokenStore(WholeFilePrefs(), { made }).eraseLanded())
+        assertEquals("precondition: a failed erase leaves the token and the mark in the file", setOf(HubTokenStore.KEY_JWT, HubTokenStore.KEY_ERASE_MARK), made.file.keys)
+
+        // That state on a real directory, and the wipe's own Hub step over it.
+        val (ctx, files) = app.aroundtheblock.wallet.core.filePrefsContext(tmp.newFolder())
+        val names = listOf(HubTokenStore.LEGACY_PREFS_NAME, HubTokenStore.SECURE_PREFS_NAME)
+        for (name in names) files.prefsFor(name).apply {
+            seed(HubTokenStore.KEY_JWT, "this-wallets-token"); seed(HubTokenStore.KEY_ERASE_MARK, "a-random-value")
+        }
+        val eraser = app.aroundtheblock.wallet.core.AndroidWalletDataEraser(ctx, FakeVault().asKeystoreAliases()) {
+            HubTokenStore(ctx, app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)) { name -> ctx.getSharedPreferences(name, 0) }
+        }
+
+        assertTrue("the wipe's Hub step did not verify", eraser.eraseHubSession())
+
+        for (name in names) assertTrue("$name still holds ${files.prefsFor(name).all.keys}", files.prefsFor(name).all.isEmpty())
+        assertFalse("the plain store's file is still on the device: ${files.files()}", "${HubTokenStore.LEGACY_PREFS_NAME}.xml" in files.files())
+
+        // Only the mark (an erase whose removal of the token had landed earlier): it goes as well.
+        files.prefsFor(HubTokenStore.LEGACY_PREFS_NAME).seed(HubTokenStore.KEY_ERASE_MARK, "another-random-value")
+        HubTokenStore(ctx, app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)) { name -> ctx.getSharedPreferences(name, 0) }.clear()
+        assertTrue(files.prefsFor(HubTokenStore.LEGACY_PREFS_NAME).all.isEmpty())
+    }
+
+    // ── a token an unchecked sign-out forgot is not kept longer than it is needed (round 3, item 2) ──
+
+    @Test fun `an ordinary logout whose erase landed keeps no token in memory, and a later sign-out sends nothing`() {
+        val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+        phone.hub.logout()
+        assertEquals(listOf("Bearer this-wallets-token"), phone.logoutsSent(1))
+        assertFalse("the token is still held after its erase landed and its logout was sent", phone.hub.forgottenTokenHeld())
+
+        assertTrue(phone.hub.logoutConfirmed())
+        Thread.sleep(150)
+        assertEquals("a second logout was sent for a session already ended", 1, phone.logoutsSent(1).size)
+    }
+
+    @Test fun `a 401 whose erase landed keeps no token in memory either`() {
+        val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+        phone.server401 = true
+        runBlocking { phone.hub.getProfile() }
+        assertFalse(phone.hub.isLoggedIn())
+        assertFalse(phone.hub.forgottenTokenHeld())
+    }
+
+    @Test fun `a logout or a 401 whose erase did not land keeps the token until a confirmed erase lands`() {
+        for (path in listOf("logout", "401")) {
+            val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+            val sealed = phone.prefs.prefsFor(HubTokenStore.SECURE_PREFS_NAME)
+            sealed.refuseWrites = true
+            if (path == "logout") phone.hub.logout() else { phone.server401 = true; runBlocking { phone.hub.getProfile() }; phone.server401 = false }
+            assertTrue("$path: the token the file still holds cannot be named to the server any more", phone.hub.forgottenTokenHeld())
+
+            assertFalse("$path: writes still refused", phone.hub.logoutConfirmed())
+            assertTrue("$path: dropped though the erase has not landed", phone.hub.forgottenTokenHeld())
+
+            sealed.refuseWrites = false
+            assertTrue(path, phone.hub.logoutConfirmed())
+            assertFalse("$path: kept after the confirmed erase landed", phone.hub.forgottenTokenHeld())
         }
     }
 

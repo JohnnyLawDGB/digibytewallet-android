@@ -117,18 +117,39 @@ class HubTokenStore internal constructor(
      * A store without the token is not written: a commit to a store whose file is gone (a wipe
      * deleted it) writes an empty file back under that wallet's name.
      */
-    fun clear() {
-        guarded("clear") {
-            if (!secureNeverWritten() && secure.contains(KEY_JWT)) {
+    fun clear(): Boolean {
+        // An encrypted store that cannot be used is discarded whole (its file removed), which counts
+        // as landed here as it does in [clearConfirmed].
+        val secureLanded = guarded("clear") {
+            if (!secureNeverWritten() && holdsOurs(secure)) {
                 // Opened by this object while its file has since gone from the device: the removal's
                 // commit writes the file back, with a keyset and no token. That file is this clear's,
                 // so it goes again.
                 val fileWasThere = runCatching(secureOnDisk).getOrDefault(true)
-                secure.edit().remove(KEY_JWT).commit()
+                val landed = removeOurs(secure)
                 if (!fileWasThere) resetSecure()
+                landed
+            } else {
+                true
             }
-        }
-        if (legacy.contains(KEY_JWT)) legacy.edit().remove(KEY_JWT).commit()
+        } ?: true
+        val legacyLanded = runCatching { !holdsOurs(legacy) || removeOurs(legacy) }.getOrDefault(false)
+        return secureLanded && legacyLanded
+    }
+
+    /** Whether [store] holds anything this class put there: the token, or the mark a failed [eraseLanded] left. */
+    private fun holdsOurs(store: SharedPreferences): Boolean = store.contains(KEY_JWT) || store.contains(KEY_ERASE_MARK)
+
+    /**
+     * Remove the token from [store], and in the same edit the mark of a failed [eraseLanded] when
+     * one is there: otherwise a store that held both would keep a file with one meaningless value
+     * after a wipe that reports clean. Nothing is put in. True when the commit landed and neither
+     * reads back.
+     */
+    private fun removeOurs(store: SharedPreferences): Boolean {
+        val edit = store.edit().remove(KEY_JWT)
+        if (store.contains(KEY_ERASE_MARK)) edit.remove(KEY_ERASE_MARK)
+        return edit.commit() && !holdsOurs(store)
     }
 
     /**
@@ -145,10 +166,10 @@ class HubTokenStore internal constructor(
     fun clearConfirmed(): Boolean {
         // As [clear]: a store without the token is not written, and one never written is not opened.
         val secureCleared = guarded("clear") {
-            secureNeverWritten() || ((!secure.contains(KEY_JWT) || secure.edit().remove(KEY_JWT).commit()) && !secure.contains(KEY_JWT))
+            secureNeverWritten() || !holdsOurs(secure) || removeOurs(secure)
         } ?: runCatching { !secure.contains(KEY_JWT) }.getOrDefault(true)
         val legacyCleared = runCatching {
-            (!legacy.contains(KEY_JWT) || legacy.edit().remove(KEY_JWT).commit()) && !legacy.contains(KEY_JWT)
+            !holdsOurs(legacy) || removeOurs(legacy)
         }.getOrDefault(false)
         return secureCleared && legacyCleared
     }

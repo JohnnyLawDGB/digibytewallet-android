@@ -299,6 +299,10 @@ class CoinomiSignInToggleTest {
         )
         for (path in left) assertNull("$path", legs(*path.toTypedArray()))
         assertNull("once dropped, the way back does not bring it back as held", legs("settings_digiid", "settings", "unlock"))
+        // Review round 3, 3b: the lock's way back is walked once. A second lock, on the wallet home
+        // the first unlock landed on, is a lock on the wallet home: nothing resumes the screen from it.
+        assertNull("a lock on the wallet home kept the notice", legs("settings_digiid", "unlock", "wallet", "unlock"))
+        assertNull(legs("settings_digiid", "unlock", "wallet", "unlock", "wallet"))
     }
 
     @Test fun `the navigation drops the notice on every change of destination, by that rule`() {

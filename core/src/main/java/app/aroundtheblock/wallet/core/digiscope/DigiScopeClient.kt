@@ -146,12 +146,16 @@ class DigiScopeClient internal constructor(
     private var unerasedToken: String? = null
 
     /**
-     * The last token this client held, kept in memory after it was forgotten by a path that does not
-     * check its erase ([logout], a 401). If that erase did not land, the file still holds the token
-     * while the store's view does not, and [logoutConfirmed], which then erases the file, has no
-     * other way to name the session to the server. Dropped once a confirmed erase has landed.
+     * A token an ordinary sign-out ([logout], a 401) forgot while its erase did NOT land, or could
+     * not be asked: the file still holds the token though the store's view does not, and
+     * [logoutConfirmed], which then erases the file, has no other way to name the session to the
+     * server. Held only for that: a sign-out whose erase landed keeps nothing, and this is dropped
+     * once a confirmed erase has landed. Never logged, never handed out.
      */
     private var lastForgottenToken: String? = null
+
+    /** Whether a forgotten token is still held in memory. For tests: the value itself is never handed out or logged. */
+    internal fun forgottenTokenHeld(): Boolean = synchronized(sessionLock) { lastForgottenToken != null }
 
     init {
         loadToken()
@@ -545,9 +549,12 @@ class DigiScopeClient internal constructor(
     private fun handleAuthResponse(response: okhttp3.Response): Boolean {
         if (response.code == 401) {
             // Session expired — clear stale token so isLoggedIn() returns false
-            jwtToken?.let { lastForgottenToken = it }
-            jwtToken = null
-            tokenStore.clear()
+            synchronized(sessionLock) {
+                val held = jwtToken
+                jwtToken = null
+                // Kept only while the file may still hold it (the erase did not land or could not be asked).
+                if (!runCatching { tokenStore.clear() }.getOrDefault(false)) held?.let { lastForgottenToken = it }
+            }
             return false
         }
         return response.isSuccessful
@@ -569,9 +576,10 @@ class DigiScopeClient internal constructor(
         val token = synchronized(sessionLock) {
             sessionEpoch.incrementAndGet()
             val held = jwtToken
-            held?.let { lastForgottenToken = it }
             jwtToken = null
-            tokenStore.clear()
+            // Kept past this sign-out only while the file may still hold it: the erase did not land
+            // or could not be asked. When it landed, the logout sent below is the token's last use.
+            if (!runCatching { tokenStore.clear() }.getOrDefault(false)) held?.let { lastForgottenToken = it }
             held
         }
         if (!token.isNullOrBlank()) revokeSession(token)
