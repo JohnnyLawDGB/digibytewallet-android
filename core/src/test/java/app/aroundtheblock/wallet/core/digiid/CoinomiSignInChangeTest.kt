@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.InMemoryPrefs
 import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
 import app.aroundtheblock.wallet.core.RecordingPrefs
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Change
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Result
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity
@@ -54,6 +55,9 @@ class CoinomiSignInChangeTest {
     @Before fun silenceLog() = ScriptedServer.silenceLog()
 
     @After fun restoreLog() = unmockkStatic(Log::class)
+
+    /** A restore marks its record for PIN setup, in a process-wide holder: not left for the next test class. */
+    @After fun forgetRestoreMark() = app.aroundtheblock.wallet.core.security.LostPinMark.clear()
 
     private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
     private val both = WatchedAccount.entries.toSet()
@@ -116,14 +120,17 @@ class CoinomiSignInChangeTest {
             record.writes.clear()
         }
 
-        fun change() = CoinomiSignInChange(
+        /** As the app builds it, with the Market's session a stand-in and [beforeCommit] run just before the write. */
+        fun change(beforeCommit: () -> Unit = { }) = CoinomiSignInChange(
             read = wm::identityProperties,
-            endHubSession = { events += "hub"; hub.logoutConfirmed() },
+            endHubSession = { events += "hub"; hub.logoutConfirmed(holdLogins = true) },
+            releaseHub = { events += "release"; hub.releaseLogins() },
             endMarketSession = { events += "market"; marketAnswer() },
-            commit = { on -> events += "commit"; wm.setCoinomiSignIn(on) },
+            commit = { c -> events += "commit"; beforeCommit(); CoinomiSignInChange.committer(wm)(c) },
         )
 
-        fun toggle(on: Boolean): Result = runBlocking { change().run(on) }
+        fun toggle(on: Boolean): Result = runBlocking { change().run(Change.CoinomiSignIn(on)) }
+        fun siteKeys(root: SiteKeyRoot): Result = runBlocking { change().run(Change.SiteKeys(root)) }
 
         fun properties() = (wm.identityProperties() as WalletIdentityStore.Read.Known).properties
         fun durableRecord(): Map<String, Any?> = HashMap(record.inner.durable)
@@ -142,7 +149,7 @@ class CoinomiSignInChangeTest {
         }
 
         /** The steps in the order they ran: the sign-outs, and the commit as the record's own write. */
-        fun order(): List<String> = events.filter { it == "hub" || it == "market" || it.startsWith("write:") }
+        fun order(): List<String> = events.filter { it == "hub" || it == "market" || it == "release" || it.startsWith("write:") }
             .map { if (it.startsWith("write:")) "record written" else it }
     }
 
@@ -188,7 +195,7 @@ class CoinomiSignInChangeTest {
             assertEquals("${c.what}: the write touched a key that is not the toggle's", WalletIdentityStore.KEYS.toSet(), write.keys)
             assertEquals(
                 "${c.what}: the Market session is ended exactly when the site-key root moves",
-                if (c.rootMoves) listOf("hub", "market", "record written", "hub") else listOf("hub", "record written", "hub"),
+                if (c.rootMoves) listOf("hub", "market", "record written", "hub", "release") else listOf("hub", "record written", "hub", "release"),
                 phone.order(),
             )
         }
@@ -275,11 +282,60 @@ class CoinomiSignInChangeTest {
 
         assertEquals("the setting moved while the old account's token is still on the phone", before, phone.durableRecord())
         assertEquals(WalletIdentityProperties.UPGRADE_ROW, phone.properties())
-        assertEquals("a step ran after the Hub session could not be ended", listOf("hub"), phone.order())
+        assertEquals("a step ran after the Hub session could not be ended", listOf("hub", "release"), phone.order())
         assertEquals("the token the erase could not remove", listOf("this-wallets-token"), phone.hubTokens())
         // The server was still told: the session is ended there whatever the phone's store did.
         assertEquals(listOf("Bearer this-wallets-token"), phone.logoutsSent(1))
         assertFalse("the running client still holds the token", phone.hub.isLoggedIn())
+    }
+
+    /**
+     * Review round 1, reproduced: the failed erase left the removal in the store's in-memory view, so
+     * the retry saw no token, wrote nothing, reported "ended", and the commit landed beside the old
+     * account's token still in the file, with no second logout sent. Both variants: the store still
+     * refusing writes at the retry, and taking them again.
+     */
+    @Test fun `try again after a failed token erase never changes the setting beside the old token`() {
+        for (writesBackAtRetry in listOf(false, true)) {
+            val what = "writes ${if (writesBackAtRetry) "taken again" else "still refused"} at the retry"
+            val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+            val before = phone.durableRecord()
+            val sealed = phone.prefs.prefsFor(HubTokenStore.SECURE_PREFS_NAME)
+            sealed.refuseWrites = true
+            assertEquals(what, Result.HUB_NOT_ENDED, phone.toggle(true))
+            assertEquals("$what: the process reads the token as gone while the file holds it", "this-wallets-token", sealed.getString(HubTokenStore.KEY_JWT, null))
+
+            sealed.refuseWrites = !writesBackAtRetry
+            val second = phone.toggle(true)
+
+            if (writesBackAtRetry) {
+                assertEquals(what, Result.CHANGED, second)
+                assertTrue("$what: the old account's token is still in the file: ${phone.hubTokens()}", phone.hubTokens().isEmpty())
+                assertEquals("$what: the retry sent no logout", List(2) { "Bearer this-wallets-token" }, phone.logoutsSent(2))
+            } else {
+                assertEquals(what, Result.HUB_NOT_ENDED, second)
+                assertEquals("$what: the setting moved beside the old account's token", before, phone.durableRecord())
+                assertEquals(what, WalletIdentityProperties.UPGRADE_ROW, phone.properties())
+                assertEquals(what, listOf("this-wallets-token"), phone.hubTokens())
+                assertEquals("$what: the retry sent no logout", List(2) { "Bearer this-wallets-token" }, phone.logoutsSent(2))
+            }
+        }
+    }
+
+    @Test fun `a failed erase stays owed even when the store then reads as empty`() {
+        // Belt and braces: the put-back of the in-memory view is itself broken here (the store shows
+        // no token after the failed erase), and the erase is still not taken for done.
+        val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+        val sealed = phone.prefs.prefsFor(HubTokenStore.SECURE_PREFS_NAME)
+        sealed.refuseWrites = true
+        assertEquals(Result.HUB_NOT_ENDED, phone.toggle(true))
+        // The view loses the token whatever was put back.
+        sealed.edit().remove(HubTokenStore.KEY_JWT).commit()
+        assertFalse(sealed.contains(HubTokenStore.KEY_JWT))
+
+        assertEquals("an erase that never landed was taken for done", Result.HUB_NOT_ENDED, phone.toggle(true))
+        assertEquals(listOf("this-wallets-token"), phone.hubTokens())
+        assertEquals("the token for the server logout was lost with the view", List(2) { "Bearer this-wallets-token" }, phone.logoutsSent(2))
     }
 
     @Test fun `a token store that throws is not taken for erased`() {
@@ -287,11 +343,12 @@ class CoinomiSignInChangeTest {
         val change = CoinomiSignInChange(
             read = phone.wm::identityProperties,
             endHubSession = { throw IllegalStateException("store gone") },
+            releaseHub = { phone.events += "release" },
             endMarketSession = { phone.events += "market"; true },
-            commit = { on -> phone.events += "commit"; phone.wm.setCoinomiSignIn(on) },
+            commit = { c -> phone.events += "commit"; CoinomiSignInChange.committer(phone.wm)(c) },
         )
-        assertEquals(Result.HUB_NOT_ENDED, runBlocking { change.run(true) })
-        assertEquals(emptyList<String>(), phone.events)
+        assertEquals(Result.HUB_NOT_ENDED, runBlocking { change.run(Change.CoinomiSignIn(true)) })
+        assertEquals(listOf("release"), phone.events)
         assertEquals(WalletIdentityProperties.UPGRADE_ROW, phone.properties())
     }
 
@@ -319,24 +376,89 @@ class CoinomiSignInChangeTest {
         assertEquals("the session the server made is ended there", listOf("Bearer the-old-accounts-session"), revoked())
     }
 
-    @Test fun `a session the old identity opened between the sign-out and the commit is ended too`() {
+    /**
+     * Review round 1, item 3. A login signed with the old key that finishes after the first sign-out
+     * and before the commit: its token must never reach the store, not even until a later sign-out
+     * removes it (a process that died in between would keep it beside the new setting).
+     */
+    @Test fun `a login that finishes between the sign-out and the commit stores nothing and is revoked`() {
         val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+        val server = ScriptedServer { request ->
+            when (request.url.encodedPath) {
+                ScriptedServer.CHALLENGE_PATH -> Answer(200, """{"uri":"${ScriptedServer.DIGISCOPE_CHALLENGE}"}""")
+                ScriptedServer.CALLBACK_PATH -> Answer(200, """{"sessionToken":"the-old-accounts-session"}""")
+                else -> Answer(200, "{}")
+            }
+        }
+        val prefs = phone.prefs
+        val hub = DigiScopeClient(
+            server.client(), mockk(relaxed = true), signAsDigiScope = { "Dold|c2ln" },
+            tokenStore = HubTokenStore(prefs.prefsFor("window_plain"), { prefs.prefsFor("window_sealed") }),
+        )
+        hub.persistToken("this-wallets-token")
+        fun onPhone() = listOf("window_plain", "window_sealed").mapNotNull { prefs.prefsFor(it).durable[HubTokenStore.KEY_JWT] }
+        val atCommit = mutableListOf<Any?>()
+        val loggedIn = mutableListOf<Boolean>()
         val change = CoinomiSignInChange(
             read = phone.wm::identityProperties,
-            endHubSession = { phone.hub.logoutConfirmed() },
+            endHubSession = { hub.logoutConfirmed(holdLogins = true) },
+            releaseHub = { hub.releaseLogins() },
             endMarketSession = { true },
-            // A login signed with the old identity lands just before the write.
-            commit = { on -> phone.hub.persistToken("a-session-opened-during-the-change"); phone.wm.setCoinomiSignIn(on) },
+            commit = { c ->
+                // The whole login runs here: started after the sign-out, signed with the old key.
+                loggedIn += runBlocking { hub.quickLogin() }
+                atCommit.addAll(onPhone())
+                loggedIn += hub.isLoggedIn()
+                CoinomiSignInChange.committer(phone.wm)(c)
+            },
         )
 
-        assertEquals(Result.CHANGED, runBlocking { change.run(true) })
+        assertEquals(Result.CHANGED, runBlocking { change.run(Change.CoinomiSignIn(true)) })
 
-        assertTrue("the old account's session is still on the phone: ${phone.hubTokens()}", phone.hubTokens().isEmpty())
-        assertFalse(phone.hub.isLoggedIn())
-        assertEquals(
-            listOf("Bearer this-wallets-token", "Bearer a-session-opened-during-the-change"),
-            phone.logoutsSent(2),
-        )
+        assertEquals("the old account's session was on the phone when the setting was written", emptyList<Any?>(), atCommit)
+        assertEquals("the login reported a session", listOf(false, false), loggedIn)
+        assertTrue(onPhone().isEmpty())
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        fun revoked() = server.seen.toList().filter { it.url.encodedPath == "/api/auth/logout" }.map { it.authorization }
+        while (revoked().size < 2 && System.nanoTime() < end) Thread.sleep(5)
+        assertEquals(listOf("Bearer this-wallets-token", "Bearer the-old-accounts-session"), revoked())
+
+        // The hold is lifted afterwards: the next login, signed with the new key, is kept.
+        assertTrue(runBlocking { hub.quickLogin() })
+        assertEquals(listOf<Any?>("the-old-accounts-session"), onPhone())
+    }
+
+    @Test fun `the hold on logins is lifted when the change stops, too`() {
+        for (stopAt in listOf("hub", "market", "commit")) {
+            val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+            when (stopAt) {
+                "hub" -> phone.prefs.refuseWritesTo(HubTokenStore.SECURE_PREFS_NAME)
+                "market" -> phone.marketAnswer = { false }
+                else -> phone.record.inner.refuseWrites = true
+            }
+            assertNotEquals(stopAt, Result.CHANGED, phone.toggle(true))
+            assertEquals("$stopAt: the hold was not lifted exactly once, last", listOf("release"), phone.order().filter { it == "release" })
+            assertEquals(stopAt, "release", phone.order().last())
+        }
+    }
+
+    /** The ordinary sign-out: a login that was under way does not undo it either (the plain `logout()` counts too). */
+    @Test fun `a login under way at an ordinary logout does not put the session back`() {
+        val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+        lateinit var hub: DigiScopeClient
+        val tokens = HubTokenStore(phone.prefs.prefsFor("plain_plain"), { phone.prefs.prefsFor("plain_sealed") })
+        val server = ScriptedServer { request ->
+            when (request.url.encodedPath) {
+                ScriptedServer.CHALLENGE_PATH -> Answer(200, """{"uri":"${ScriptedServer.DIGISCOPE_CHALLENGE}"}""")
+                ScriptedServer.CALLBACK_PATH -> { hub.logout(); Answer(200, """{"sessionToken":"a-session-after-logout"}""") }
+                else -> Answer(200, "{}")
+            }
+        }
+        hub = DigiScopeClient(server.client(), mockk(relaxed = true), signAsDigiScope = { "Dme|c2ln" }, tokenStore = tokens)
+
+        assertFalse(runBlocking { hub.quickLogin() })
+        assertFalse(hub.isLoggedIn())
+        assertNull(tokens.stored())
     }
 
     // ── the Market session ─────────────────────────────────────────────────
@@ -350,7 +472,7 @@ class CoinomiSignInChangeTest {
             assertEquals(Result.MARKET_NOT_ENDED, phone.toggle(true))
 
             assertEquals(before, phone.durableRecord())
-            assertEquals(listOf("hub", "market"), phone.order())
+            assertEquals(listOf("hub", "market", "release"), phone.order())
             assertTrue("the Hub session is ended all the same", phone.hubTokens().isEmpty())
         }
     }
@@ -369,12 +491,18 @@ class CoinomiSignInChangeTest {
         val before = phone.durableRecord()
         phone.record.inner.refuseWrites = true
 
-        assertEquals(Result.NOT_COMMITTED, phone.toggle(true))
+        assertEquals("the Market was signed out too, and the result says so", Result.NOT_COMMITTED_MARKET_ENDED, phone.toggle(true))
 
-        assertEquals("a sign-out ran after a commit that did not land", listOf("hub", "market"), phone.order().filter { it != "record written" })
+        assertEquals("a sign-out ran after a commit that did not land", listOf("hub", "market", "release"), phone.order().filter { it != "record written" })
         assertEquals(before, phone.durableRecord())
         assertEquals("the process reads a setting the file never took", WalletIdentityProperties.UPGRADE_ROW, phone.properties())
         assertTrue("the user is signed out of the Hub", phone.hubTokens().isEmpty())
+
+        // A change that keeps the root never touched the Market, and its result says that instead.
+        val other = Phone(WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET))
+        other.record.inner.refuseWrites = true
+        assertEquals(Result.NOT_COMMITTED, other.toggle(true))
+        assertFalse("market" in other.order())
     }
 
     // ── refused before anything is touched ─────────────────────────────────
@@ -391,6 +519,7 @@ class CoinomiSignInChangeTest {
             val before = phone.durableRecord()
 
             for (on in listOf(true, false)) assertEquals("$key on=$on", Result.UNREADABLE, phone.toggle(on))
+            for (root in SiteKeyRoot.entries) assertEquals("$key $root", Result.UNREADABLE, phone.siteKeys(root))
 
             assertEquals(key, before, phone.durableRecord())
             assertEquals(key, emptyList<String>(), phone.events)
@@ -440,10 +569,133 @@ class CoinomiSignInChangeTest {
     }
 
     @Test fun `whether the root moves is the table's answer`() {
-        assertTrue(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED), on = true))
-        assertTrue(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.DIGIBYTE), on = false))
-        assertFalse(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE), on = false))
-        assertFalse(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED), on = true))
-        assertFalse(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.STANDARD), on = false))
+        val on = Change.CoinomiSignIn(true)
+        val off = Change.CoinomiSignIn(false)
+        assertTrue(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED), on))
+        assertTrue(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.DIGIBYTE), off))
+        assertFalse(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE), off))
+        assertFalse(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED), on))
+        assertFalse(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.STANDARD), off))
+        assertTrue(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED), Change.SiteKeys(SiteKeyRoot.DIGIBYTE)))
+        assertFalse(CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED), Change.SiteKeys(SiteKeyRoot.STANDARD)))
+        assertFalse("a refused change moves nothing", CoinomiSignInChange.rootChanges(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE), Change.SiteKeys(SiteKeyRoot.DIGIBYTE)))
+    }
+
+    // ── the row "Site sign-in keys" (the plan's question 5) ────────────────
+
+    @Test fun `the row moves the site keys alone, as one commit, with both sign-outs first`() {
+        data class Case(val what: String, val from: WalletIdentityProperties, val to: SiteKeyRoot, val after: WalletIdentityProperties)
+        val cases = listOf(
+            Case(
+                "restored as Another wallet, back to the app's keys", WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET),
+                SiteKeyRoot.DIGIBYTE, row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED, both),
+            ),
+            Case(
+                "created here, to the standard keys", WalletIdentityProperties.forCreated(),
+                SiteKeyRoot.STANDARD, row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED),
+            ),
+            Case(
+                "a stray saved root is dropped", row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED, previous = SiteKeyRoot.DIGIBYTE),
+                SiteKeyRoot.DIGIBYTE, row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED),
+            ),
+        )
+        for (c in cases) {
+            val phone = Phone(c.from)
+            val others = phone.durableRecord().filterKeys { it !in WalletIdentityStore.KEYS }
+
+            assertEquals(c.what, Result.CHANGED, phone.siteKeys(c.to))
+
+            assertEquals(c.what, c.after, phone.properties())
+            assertEquals("${c.what}: DigiScope's identity moved", "shared", phone.durableRecord()["digiid_digiscope_identity"])
+            assertFalse("${c.what}: a previous root was saved", phone.durableRecord().containsKey("digiid_previous_site_key_root"))
+            assertEquals("${c.what}: another field of the record changed", others, phone.durableRecord().filterKeys { it !in WalletIdentityStore.KEYS })
+            assertEquals("${c.what}: the record was written more than once", 1, phone.record.writes.size)
+            assertEquals(c.what, WalletIdentityStore.KEYS.toSet(), phone.record.writes.single().keys)
+            assertEquals("${c.what}: the root moves, so both sessions end before the write", listOf("hub", "market", "record written", "hub", "release"), phone.order())
+            assertTrue(c.what, phone.hubTokens().isEmpty())
+        }
+    }
+
+    @Test fun `the row is refused while Coinomi-compatible sign-in is on, and nothing is touched`() {
+        for (start in listOf(
+            WalletIdentityProperties.forRestored(PhraseSource.COINOMI),
+            row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.DIGIBYTE),
+            row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, both, previous = SiteKeyRoot.STANDARD),
+            // No path makes this pair; if a record holds it, the row still does not make a second odd one.
+            row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SITE),
+        )) {
+            val phone = Phone(start)
+            val before = phone.durableRecord()
+            for (root in SiteKeyRoot.entries) assertEquals("$start to $root", Result.NOT_ALLOWED, phone.siteKeys(root))
+            assertEquals(before, phone.durableRecord())
+            assertEquals(emptyList<String>(), phone.events)
+            assertEquals(listOf("this-wallets-token"), phone.hubTokens())
+            assertFalse("the writer itself took it", phone.wm.setSiteKeyRoot(SiteKeyRoot.DIGIBYTE))
+            assertEquals(before, phone.durableRecord())
+        }
+    }
+
+    @Test fun `the row asked for the keys already in use does nothing`() {
+        val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET))
+        assertEquals(Result.ALREADY, phone.siteKeys(SiteKeyRoot.STANDARD))
+        assertEquals(emptyList<String>(), phone.events)
+    }
+
+    @Test fun `the row fails closed at each step as the switch does`() {
+        val start = WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET)
+        Phone(start).let { p ->
+            p.prefs.refuseWritesTo(HubTokenStore.SECURE_PREFS_NAME)
+            assertEquals(Result.HUB_NOT_ENDED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(start, p.properties())
+            assertFalse("market" in p.order())
+        }
+        Phone(start).let { p ->
+            p.marketAnswer = { false }
+            assertEquals(Result.MARKET_NOT_ENDED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(start, p.properties())
+        }
+        Phone(start).let { p ->
+            p.record.inner.refuseWrites = true
+            val before = p.durableRecord()
+            assertEquals(Result.NOT_COMMITTED_MARKET_ENDED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(before, p.durableRecord())
+        }
+    }
+
+    /**
+     * The switch and the row together: every pair the design names is reachable from every restore
+     * answer, the pair it does not name (`DIGIBYTE` + `SITE`) from none, and the saved previous root
+     * is what each move is stated to leave.
+     */
+    @Test fun `every move of the switch and the row, from each restore answer`() {
+        val dShared = row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED)
+        val sShared = row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED)
+        val onFromD = row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.DIGIBYTE)
+        val onFromS = row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.STANDARD)
+        val onFromRestore = row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE)
+        fun WalletIdentityProperties.signInOnly() = copy(watchedAccounts = emptySet())
+
+        // A HoldFast phrase restored as "Coinomi": the way back to the app's own keys, and on again from there.
+        val wrongCoinomi = Phone(WalletIdentityProperties.forRestored(PhraseSource.COINOMI))
+        assertEquals(onFromRestore, wrongCoinomi.properties().signInOnly())
+        assertEquals(Result.NOT_ALLOWED, wrongCoinomi.siteKeys(SiteKeyRoot.DIGIBYTE))
+        assertEquals(Result.CHANGED, wrongCoinomi.toggle(false)); assertEquals(sShared, wrongCoinomi.properties().signInOnly())
+        assertEquals(Result.CHANGED, wrongCoinomi.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(dShared, wrongCoinomi.properties().signInOnly())
+        assertEquals(Result.CHANGED, wrongCoinomi.toggle(true)); assertEquals(onFromD, wrongCoinomi.properties().signInOnly())
+        assertEquals(Result.NOT_ALLOWED, wrongCoinomi.siteKeys(SiteKeyRoot.DIGIBYTE))
+        assertEquals(Result.CHANGED, wrongCoinomi.toggle(false)); assertEquals(dShared, wrongCoinomi.properties().signInOnly())
+        assertEquals("the account trees were touched on the way", both, wrongCoinomi.properties().watchedAccounts)
+
+        // "Another wallet": to the app's keys and back, and on from the standard keys.
+        val other = Phone(WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET))
+        assertEquals(Result.CHANGED, other.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(dShared, other.properties().signInOnly())
+        assertEquals(Result.CHANGED, other.siteKeys(SiteKeyRoot.STANDARD)); assertEquals(sShared, other.properties().signInOnly())
+        assertEquals(Result.CHANGED, other.toggle(true)); assertEquals(onFromS, other.properties().signInOnly())
+        assertEquals(Result.CHANGED, other.toggle(false)); assertEquals(sShared, other.properties().signInOnly())
+
+        // Created here (or "HoldFast", "Not sure", an upgrade): the row reaches the standard keys with the shared identity.
+        val created = Phone(WalletIdentityProperties.forCreated())
+        assertEquals(Result.CHANGED, created.siteKeys(SiteKeyRoot.STANDARD)); assertEquals(sShared, created.properties())
+        assertEquals(Result.CHANGED, created.toggle(true)); assertEquals(onFromS, created.properties())
+        assertEquals(Result.CHANGED, created.toggle(false)); assertEquals(sShared, created.properties())
+        assertEquals(Result.CHANGED, created.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(dShared, created.properties())
+        assertEquals(Result.CHANGED, created.toggle(true)); assertEquals(onFromD, created.properties())
     }
 }

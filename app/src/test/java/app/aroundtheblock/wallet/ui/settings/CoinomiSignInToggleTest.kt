@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.ui.settings
 
 import app.aroundtheblock.wallet.R
+import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Change
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Result
 import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
 import app.aroundtheblock.wallet.core.digiid.PhraseSource
@@ -13,6 +14,8 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -25,9 +28,10 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * COINOMI-DIGIID-APP U2, Settings → Digi-ID, through the view-model: what the switch shows for each
- * kind of wallet, which warning the dialog carries, and what the screen says when a step fails.
- * The action itself, over real stores, is the core's `CoinomiSignInChangeTest`.
+ * COINOMI-DIGIID-APP U2, Settings → Digi-ID, through the view-model: what the switch and the row
+ * "Site sign-in keys" show for each kind of wallet, which warning the dialog carries, and what the
+ * screen says when a step fails. The action itself, over real stores, is the core's
+ * `CoinomiSignInChangeTest`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CoinomiSignInToggleTest {
@@ -35,10 +39,12 @@ class CoinomiSignInToggleTest {
     private val both = WatchedAccount.entries.toSet()
     private var stored: Read = Read.Known(WalletIdentityProperties.UPGRADE_ROW)
     private var hasRecord = true
-    private var answer: (Boolean) -> Result = { on ->
-        stored = Read.Known((stored as Read.Known).properties.withCoinomiSignIn(on)); Result.CHANGED
+    private val applies: (Change) -> Result = { c ->
+        stored = Read.Known(c.appliedTo((stored as Read.Known).properties)!!); Result.CHANGED
     }
-    private val asked = mutableListOf<Boolean>()
+    private var answer: (Change) -> Result = applies
+    private val asked = mutableListOf<Change>()
+    private val notices = MutableStateFlow<DigiIdNotice?>(null)
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -47,9 +53,10 @@ class CoinomiSignInToggleTest {
     private fun vm() = DigiIdSettingsViewModel(
         read = { stored },
         hasRecord = { hasRecord },
-        change = { on -> asked += on; answer(on) },
+        change = { c -> asked += c; answer(c) },
         walletName = { "Savings" },
         io = Dispatchers.Unconfined,
+        notices = notices,
     )
 
     private fun until(what: String, test: () -> Boolean) {
@@ -63,32 +70,34 @@ class CoinomiSignInToggleTest {
         return vm().also { it.refresh() }.shown.value!!
     }
 
-    // ── the switch, for each kind of wallet ───────────────────────────────
+    private fun row(root: SiteKeyRoot, scope: DigiScopeIdentityKind, watched: Set<WatchedAccount> = emptySet(), previous: SiteKeyRoot? = null) =
+        WalletIdentityProperties(root, scope, watched, previous)
 
-    @Test fun `the switch for each kind of wallet, and which warning its change carries`() {
-        data class Case(val what: String, val row: WalletIdentityProperties, val switch: DigiIdSwitch, val allSites: Boolean)
+    // ── the switch and the row, for each kind of wallet ───────────────────
+
+    @Test fun `the switch and the row for each kind of wallet, and which warning the switch carries`() {
+        data class Case(
+            val what: String, val row: WalletIdentityProperties,
+            val switch: DigiIdSwitch, val allSites: Boolean, val keys: SiteKeysRow, val root: SiteKeyRoot,
+        )
         val cases = listOf(
-            Case("created here", WalletIdentityProperties.forCreated(), DigiIdSwitch.OFF, allSites = true),
-            Case("restored as HoldFast", WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST), DigiIdSwitch.OFF, allSites = true),
-            Case("restored as Not sure", WalletIdentityProperties.forRestored(PhraseSource.NOT_SURE), DigiIdSwitch.OFF, allSites = true),
-            Case("restored as Coinomi", WalletIdentityProperties.forRestored(PhraseSource.COINOMI), DigiIdSwitch.ON, allSites = false),
-            Case("restored as Another wallet", WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET), DigiIdSwitch.OFF, allSites = false),
-            Case("upgraded from before the properties", WalletIdentityProperties.UPGRADE_ROW, DigiIdSwitch.OFF, allSites = true),
-            Case(
-                "turned on from the app's own keys",
-                WalletIdentityProperties(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, emptySet(), SiteKeyRoot.DIGIBYTE),
-                DigiIdSwitch.ON, allSites = true,
-            ),
-            Case(
-                "turned on from the standard keys",
-                WalletIdentityProperties(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, both, SiteKeyRoot.STANDARD),
-                DigiIdSwitch.ON, allSites = false,
-            ),
+            Case("created here", WalletIdentityProperties.forCreated(), DigiIdSwitch.OFF, true, SiteKeysRow.CAN_CHANGE, SiteKeyRoot.DIGIBYTE),
+            Case("restored as HoldFast", WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST), DigiIdSwitch.OFF, true, SiteKeysRow.CAN_CHANGE, SiteKeyRoot.DIGIBYTE),
+            Case("restored as Not sure", WalletIdentityProperties.forRestored(PhraseSource.NOT_SURE), DigiIdSwitch.OFF, true, SiteKeysRow.CAN_CHANGE, SiteKeyRoot.DIGIBYTE),
+            Case("restored as Coinomi", WalletIdentityProperties.forRestored(PhraseSource.COINOMI), DigiIdSwitch.ON, false, SiteKeysRow.SWITCH_ON, SiteKeyRoot.STANDARD),
+            Case("restored as Another wallet", WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET), DigiIdSwitch.OFF, false, SiteKeysRow.CAN_CHANGE, SiteKeyRoot.STANDARD),
+            Case("upgraded from before the properties", WalletIdentityProperties.UPGRADE_ROW, DigiIdSwitch.OFF, true, SiteKeysRow.CAN_CHANGE, SiteKeyRoot.DIGIBYTE),
+            Case("turned on from the app's own keys", row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.DIGIBYTE), DigiIdSwitch.ON, true, SiteKeysRow.SWITCH_ON, SiteKeyRoot.STANDARD),
+            Case("turned on from the standard keys", row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, both, SiteKeyRoot.STANDARD), DigiIdSwitch.ON, false, SiteKeysRow.SWITCH_ON, SiteKeyRoot.STANDARD),
+            // No path makes this pair. If a record holds it the switch reads Off and the row stays shut.
+            Case("the app's keys with a per-site DigiScope identity", row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SITE), DigiIdSwitch.OFF, true, SiteKeysRow.SWITCH_ON, SiteKeyRoot.DIGIBYTE),
         )
         for (c in cases) {
             val shown = shownFor(c.row)
             assertEquals(c.what, c.switch, shown.switch)
             assertEquals("${c.what}: the all-sites warning shows exactly when the site-key root changes", c.allSites, shown.changesEverySite)
+            assertEquals(c.what, c.keys, shown.siteKeys)
+            assertEquals(c.what, c.root, shown.siteKeyRoot)
             assertEquals(c.what, "Savings", shown.walletName)
             assertTrue(c.what, shown.switch.canChange)
         }
@@ -99,85 +108,165 @@ class CoinomiSignInToggleTest {
         assertEquals(R.string.digiid_change_scope_only, changeBody(changesEverySite = false))
     }
 
-    @Test fun `a setting that cannot be read shows a disabled switch and is never written`() {
+    @Test fun `a setting that cannot be read disables both controls and is never written`() {
         for (keys in listOf(setOf("digiid_site_key_root"), setOf("watched_accounts"))) {
             stored = Read.Unreadable(keys)
             val vm = vm().also { it.refresh() }
-            assertEquals(DigiIdSwitch.UNREADABLE, vm.shown.value!!.switch)
-            assertFalse(vm.shown.value!!.switch.canChange)
+            val shown = vm.shown.value!!
+            assertEquals(DigiIdSwitch.UNREADABLE, shown.switch)
+            assertEquals(SiteKeysRow.UNREADABLE, shown.siteKeys)
+            assertFalse(shown.switch.canChange || shown.siteKeys.canChange)
 
-            vm.change(true); vm.change(false)
+            vm.change(Change.CoinomiSignIn(true)); vm.change(Change.CoinomiSignIn(false))
+            SiteKeyRoot.entries.forEach { vm.change(Change.SiteKeys(it)) }
 
-            assertEquals("the change ran over a setting that cannot be read", emptyList<Boolean>(), asked)
+            assertEquals("the change ran over a setting that cannot be read", emptyList<Change>(), asked)
         }
     }
 
-    @Test fun `no wallet record, or a read that throws, shows the disabled switch`() {
+    @Test fun `no wallet record, or a read that throws, shows the disabled controls`() {
         hasRecord = false
         assertEquals(DigiIdSwitch.UNREADABLE, vm().also { it.refresh() }.shown.value!!.switch)
         hasRecord = true
-        val throwing = DigiIdSettingsViewModel({ throw IllegalStateException() }, { true }, { Result.CHANGED }, { null }, Dispatchers.Unconfined)
+        val throwing = DigiIdSettingsViewModel({ throw IllegalStateException() }, { true }, { Result.CHANGED }, { null }, Dispatchers.Unconfined, notices)
         assertEquals(DigiIdSwitch.UNREADABLE, throwing.also { it.refresh() }.shown.value!!.switch)
     }
 
     // ── the change ────────────────────────────────────────────────────────
 
-    @Test fun `each transition through the view-model ends on the table's row, with no failure shown`() {
-        val on = WalletIdentityProperties(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, emptySet(), SiteKeyRoot.DIGIBYTE)
+    @Test fun `each transition through the view-model ends on the table's row, with no notice`() {
+        val on = row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.DIGIBYTE)
         val vm = vm().also { it.refresh() }
 
-        vm.change(true)
+        vm.change(Change.CoinomiSignIn(true))
         until("the change finished") { !vm.running.value && vm.shown.value?.switch == DigiIdSwitch.ON }
         assertEquals(Read.Known(on), stored)
-        assertNull(vm.failure.value)
+        assertNull(vm.notice.value)
 
-        vm.change(false)
+        vm.change(Change.CoinomiSignIn(false))
         until("the change finished") { !vm.running.value && vm.shown.value?.switch == DigiIdSwitch.OFF }
         assertEquals(Read.Known(WalletIdentityProperties.UPGRADE_ROW), stored)
-        assertEquals(listOf(true, false), asked)
+
+        vm.change(Change.SiteKeys(SiteKeyRoot.STANDARD))
+        until("the change finished") { !vm.running.value && vm.shown.value?.siteKeyRoot == SiteKeyRoot.STANDARD }
+        assertEquals(Read.Known(row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED)), stored)
+        assertEquals(listOf(Change.CoinomiSignIn(true), Change.CoinomiSignIn(false), Change.SiteKeys(SiteKeyRoot.STANDARD)), asked)
     }
 
-    @Test fun `asking for what the switch already shows runs nothing`() {
+    @Test fun `asking for what a control already shows runs nothing`() {
         val vm = vm().also { it.refresh() }
-        vm.change(false)
-        assertEquals(emptyList<Boolean>(), asked)
+        vm.change(Change.CoinomiSignIn(false))
+        vm.change(Change.SiteKeys(SiteKeyRoot.DIGIBYTE))
+        assertEquals(emptyList<Change>(), asked)
     }
 
-    @Test fun `each failed step leaves the switch where it was and says what happened`() {
+    @Test fun `the row cannot be asked while the switch is on`() {
+        stored = Read.Known(WalletIdentityProperties.forRestored(PhraseSource.COINOMI))
+        val vm = vm().also { it.refresh() }
+        SiteKeyRoot.entries.forEach { vm.change(Change.SiteKeys(it)) }
+        assertEquals(emptyList<Change>(), asked)
+    }
+
+    @Test fun `each failed step leaves the controls where they were and says what was ended`() {
         val texts = mapOf(
             Result.HUB_NOT_ENDED to R.string.digiid_change_failed_hub,
             Result.MARKET_NOT_ENDED to R.string.digiid_change_failed_market,
             Result.NOT_COMMITTED to R.string.digiid_change_failed,
+            Result.NOT_COMMITTED_MARKET_ENDED to R.string.digiid_change_failed_both,
             Result.UNREADABLE to R.string.digiid_settings_unreadable,
+            Result.NOT_ALLOWED to R.string.digiid_site_keys_locked,
         )
         for ((result, text) in texts) {
             stored = Read.Known(WalletIdentityProperties.UPGRADE_ROW)
             answer = { result }
             val vm = vm().also { it.refresh() }
 
-            vm.change(true)
-            until("$result: the change finished") { !vm.running.value && vm.failure.value != null }
+            vm.change(Change.CoinomiSignIn(true))
+            until("$result: the change finished") { !vm.running.value && vm.notice.value != null }
 
-            assertEquals("$result", text, failureText(vm.failure.value!!))
+            assertEquals("$result", text, vm.notice.value!!.text)
             assertEquals("$result: the switch moved", DigiIdSwitch.OFF, vm.shown.value!!.switch)
         }
     }
 
-    @Test fun `every result has its text, and success has none`() {
-        assertNull(failureText(Result.CHANGED))
-        assertNull(failureText(Result.ALREADY))
-        assertEquals(Result.entries.size - 2, Result.entries.mapNotNull(::failureText).toSet().size)
+    @Test fun `every result has its own notice, and success has none`() {
+        assertNull(noticeFor(Result.CHANGED))
+        assertNull(noticeFor(Result.ALREADY))
+        val failures = Result.entries - Result.CHANGED - Result.ALREADY
+        assertEquals("two results share a notice", failures.size, failures.mapNotNull(::noticeFor).toSet().size)
+        assertEquals("two notices share a text", DigiIdNotice.entries.size, DigiIdNotice.entries.map { it.text }.toSet().size)
     }
 
-    @Test fun `a failure is cleared by the next change that lands`() {
+    /** A step that throws past the action's own handling: nothing is claimed about which sessions ended. */
+    @Test fun `a change that stops at an unknown step says so, and not that the Hub was signed out`() {
+        answer = { throw IllegalStateException("unknown") }
+        val vm = vm().also { it.refresh() }
+        vm.change(Change.CoinomiSignIn(true))
+        until("the change finished") { !vm.running.value && vm.notice.value != null }
+        assertEquals(DigiIdNotice.UNKNOWN, vm.notice.value)
+        assertEquals(R.string.digiid_change_unknown, vm.notice.value!!.text)
+    }
+
+    @Test fun `a notice is cleared by the next change, and by leaving the screen`() {
         answer = { Result.NOT_COMMITTED }
         val vm = vm().also { it.refresh() }
-        vm.change(true)
-        until("failed") { vm.failure.value == Result.NOT_COMMITTED }
-        answer = { on -> stored = Read.Known((stored as Read.Known).properties.withCoinomiSignIn(on)); Result.CHANGED }
-        vm.change(true)
+        vm.change(Change.CoinomiSignIn(true))
+        until("failed") { vm.notice.value == DigiIdNotice.COMMIT }
+        answer = applies
+        vm.change(Change.CoinomiSignIn(true))
         until("changed") { vm.shown.value?.switch == DigiIdSwitch.ON }
-        assertNull(vm.failure.value)
+        assertNull(vm.notice.value)
+
+        answer = { Result.HUB_NOT_ENDED }
+        vm.change(Change.CoinomiSignIn(false))
+        until("failed") { vm.notice.value == DigiIdNotice.HUB }
+        vm.dismissNotice()
+        assertNull(vm.notice.value)
+    }
+
+    /** A lock replaces the screen and its view-model; the unlock reopens the screen (`LockGatePolicy`). */
+    @Test fun `a notice outlives the view-model that raised it, so it is still there after a lock`() {
+        answer = { Result.NOT_COMMITTED_MARKET_ENDED }
+        val first = vm().also { it.refresh() }
+        first.change(Change.CoinomiSignIn(true))
+        until("failed") { first.notice.value == DigiIdNotice.COMMIT_BOTH }
+
+        val reopened = vm().also { it.refresh() }
+
+        assertEquals(DigiIdNotice.COMMIT_BOTH, reopened.notice.value)
+        val vmSource = File(main, "ui/settings/DigiIdSettingsViewModel.kt").readText()
+        assertTrue("the app's view-model keeps the notice in itself", vmSource.contains("notices: MutableStateFlow<DigiIdNotice?> = PROCESS_NOTICE"))
+        assertFalse("the app passes its own holder", Regex("""notices\s*=""").containsMatchIn(KotlinSourceGate.of(vmSource).code))
+    }
+
+    // ── ending the Hub session on the phone ───────────────────────────────
+
+    @Test fun `the Hub session is ended socket first, then the token, then the cached messages`() {
+        val calls = mutableListOf<String>()
+        val ended = runBlocking {
+            endHubSessionOnPhone({ calls += "socket" }, { calls += "token"; true }, { calls += "cache" })
+        }
+        assertTrue(ended)
+        assertEquals(listOf("socket", "token", "cache"), calls)
+    }
+
+    @Test fun `any part that fails makes the Hub session not ended, and every part is still attempted`() {
+        data class Case(val what: String, val socket: () -> Unit, val token: () -> Boolean, val cache: suspend () -> Unit)
+        val ok = { }
+        val cases = listOf(
+            Case("the token erase is not confirmed", ok, { false }, { }),
+            Case("the token erase throws", ok, { throw IllegalStateException() }, { }),
+            Case("the cached messages cannot be deleted", ok, { true }, { throw IllegalStateException("db") }),
+            Case("the socket throws", { throw IllegalStateException() }, { true }, { }),
+        )
+        for (c in cases) {
+            val calls = mutableListOf<String>()
+            val ended = runBlocking {
+                endHubSessionOnPhone({ calls += "socket"; c.socket() }, { calls += "token"; c.token() }, { calls += "cache"; c.cache() })
+            }
+            assertFalse(c.what, ended)
+            assertEquals(c.what, listOf("socket", "token", "cache"), calls)
+        }
     }
 
     // ── source gates: the wiring a JVM test cannot run ────────────────────
@@ -185,20 +274,43 @@ class CoinomiSignInToggleTest {
     private val main = File("src/main/java/app/aroundtheblock/wallet")
     private fun code(rel: String) = KotlinSourceGate.of(File(main, rel).readText())
 
-    @Test fun `the app builds the change from this wallet's own manager, Hub client and socket, sign-outs before the commit`() {
+    @Test fun `the app builds the change from this wallet's own manager, Hub client, socket and message cache`() {
         val vm = code("ui/settings/DigiIdSettingsViewModel.kt")
         val built = vm.calls("CoinomiSignInChange").single()
         assertEquals("walletManager::identityProperties", built.named["read"])
-        assertEquals("walletManager::setCoinomiSignIn", built.named["commit"])
-        val hub = built.valueRange("endHubSession")!!
-        val socket = vm.calls("hubWebSocket.disconnect", hub).single()
-        val logout = vm.calls("digiScopeClient.logoutConfirmed", hub).single()
-        assertTrue("the socket is closed before the token is erased", socket.range.first < logout.range.first)
-        assertTrue("the Hub step's answer is not the erase's", vm.code.substring(hub).trimEnd().removeSuffix("}").trimEnd().endsWith("digiScopeClient.logoutConfirmed()"))
+        assertEquals("CoinomiSignInChange.committer(walletManager)", built.named["commit"])
+        assertEquals("digiScopeClient::releaseLogins", built.named["releaseHub"])
+        val hub = vm.calls("endHubSessionOnPhone", built.valueRange("endHubSession")!!).single()
+        assertEquals("hubWebSocket::disconnect", hub.named["closeSocket"])
+        assertEquals("{ digiScopeClient.logoutConfirmed(holdLogins = true) }", hub.named["logoutAndHold"])
+        assertEquals("cachedMessageDao::deleteAll", hub.named["clearCachedMessages"])
         assertEquals("the unchecked logout is used", 0, vm.calls("digiScopeClient.logout").size)
         val market = built.valueRange("endMarketSession")!!
         assertEquals(1, vm.calls("MarketSessionEnd.onDevice", market).size)
         assertTrue("the WebView calls are not made on the main thread", "Dispatchers.Main" in vm.code.substring(market))
+    }
+
+    /**
+     * Review round 1: the gate's wiring test is satisfied by a control that asks for the PIN at once.
+     * The warning is not optional: the prompt is reached only from the dialog's confirm button, and a
+     * control only opens the dialog.
+     */
+    @Test fun `no control reaches the PIN prompt or the change without the dialog`() {
+        val screen = code("ui/settings/DigiIdSettingsScreen.kt")
+        val dialog = screen.calls("AlertDialog").single()
+        val confirm = dialog.valueRange("confirmButton")!!
+        val prompts = screen.calls("spendAuth.authorize")
+        assertEquals("one prompt, for both controls", 1, prompts.size)
+        assertTrue("the prompt is not in the dialog's confirm button", prompts.all { it.range.first in confirm && it.range.last in confirm })
+        val changes = screen.calls("viewModel.change")
+        assertTrue("the change is not in the dialog's confirm button", changes.isNotEmpty() && changes.all { it.range.first in confirm })
+        // Each control only records what was asked.
+        val switch = screen.calls("Switch").single()
+        assertEquals("{ asking = Change.CoinomiSignIn(it) }", switch.named["onCheckedChange"])
+        val opens = Regex("""asking\s*=\s*Change\.""").findAll(screen.code).count()
+        assertEquals("the switch and the row each open the dialog, and nothing else does", 2, opens)
+        assertTrue("the dialog is shown only for something asked", Regex("""asking\?\.let\s*\{\s*change\s*->""").containsMatchIn(screen.code))
+        assertTrue("the dialog is not inside the asked-for block", dialog.range.first > screen.code.indexOf("asking?.let"))
     }
 
     @Test fun `the route and the row are there, and the row is under Security`() {

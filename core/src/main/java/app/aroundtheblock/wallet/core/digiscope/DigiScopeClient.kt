@@ -133,6 +133,18 @@ class DigiScopeClient internal constructor(
     private val sessionEpoch = java.util.concurrent.atomic.AtomicInteger(0)
     private val sessionLock = Any()
 
+    /**
+     * While true no login stores a token: set by [logoutConfirmed] with `holdLogins`, lifted by
+     * [releaseLogins]. A change of the wallet's signing identity holds it from its sign-out until
+     * its commit has landed or the change has stopped, so no login signed with the old key can
+     * leave a session beside the new setting, not even for the moment before a later sign-out
+     * (a process that dies in that moment would keep it).
+     */
+    @Volatile private var loginsHeld = false
+
+    /** A token whose erase could not be confirmed: kept so the next sign-out can still revoke it. */
+    private var unerasedToken: String? = null
+
     init {
         loadToken()
     }
@@ -145,7 +157,7 @@ class DigiScopeClient internal constructor(
     }
 
     private fun persistIfSameSession(token: String, epoch: Int): Boolean = synchronized(sessionLock) {
-        if (sessionEpoch.get() != epoch) return false
+        if (loginsHeld || sessionEpoch.get() != epoch) return false
         tokenStore.save(token)
         jwtToken = token
         true
@@ -557,21 +569,36 @@ class DigiScopeClient internal constructor(
 
     /**
      * [logout] for a caller that has to know (COINOMI-DIGIID-APP U2, before a wallet's signing
-     * identity changes): true only when this wallet's token store was erased and reads back empty.
-     * The phone forgets the token first, and the server is told once, best effort, whatever the
-     * erase answered. The token sent is the running one, or the stored one when this client holds
-     * none. A login still in flight does not put a session back afterwards ([sessionEpoch]).
+     * identity changes): true only when the erase of this wallet's token store LANDED and was read
+     * back ([HubTokenStore.eraseLanded]; a failed erase stays owed there until one lands). The
+     * phone forgets the token first, and the server is told once per call, best effort, whatever the
+     * erase answered. The token sent is the running one, else the stored one, else the one a failed
+     * erase left behind: a retry after a failed erase revokes again.
+     *
+     * With [holdLogins] no login stores a token from here until [releaseLogins], whatever this
+     * answers. A login already in flight never puts a session back ([sessionEpoch]).
      */
-    fun logoutConfirmed(): Boolean {
+    fun logoutConfirmed(holdLogins: Boolean = false): Boolean {
         val (token, erased) = synchronized(sessionLock) {
+            if (holdLogins) loginsHeld = true
             sessionEpoch.incrementAndGet()
-            val held = jwtToken ?: runCatching { tokenStore.stored() }.getOrNull()
+            val held = jwtToken ?: runCatching { tokenStore.stored() }.getOrNull() ?: unerasedToken
             jwtToken = null
-            val gone = runCatching { tokenStore.clearConfirmed() && tokenStore.stored() == null }.getOrDefault(false)
+            val gone = runCatching { tokenStore.eraseLanded() }.getOrDefault(false)
+            unerasedToken = if (gone) null else held
             held to gone
         }
         if (!token.isNullOrBlank()) revokeSession(token)
         return erased
+    }
+
+    /**
+     * Lifts [logoutConfirmed]'s hold. A login that started while it was held (so possibly signed
+     * with the identity the change replaced) still stores nothing when it finishes after this.
+     */
+    fun releaseLogins() = synchronized(sessionLock) {
+        sessionEpoch.incrementAndGet()
+        loginsHeld = false
     }
 
     private fun revokeSession(token: String) = sendLogout(digiIdClient, token)

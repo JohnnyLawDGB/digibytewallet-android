@@ -151,6 +151,49 @@ class HubTokenStore internal constructor(
     }
 
     /**
+     * The erase a change of the wallet's signing identity rests on (COINOMI-DIGIID-APP U2): true only
+     * when the removal LANDED in each store that could hold the token and reads back gone.
+     *
+     * Not [clearConfirmed], and deliberately so. A commit that does not land leaves the removal in
+     * the store's in-memory view while the file keeps the token; [clearConfirmed] asked again then
+     * finds "no token", writes nothing and answers true. The wipe lives with that view on purpose
+     * (a token put back into it would be moved into the encrypted store by the next [load], which
+     * makes a file: WIPE-WRITES-NOTHING), and its retry runs in a new process. Here the retry is the
+     * user pressing the switch again in the same process, and "ended" would let a new key sign
+     * beside the old account's token still on disk. Two things stop that, neither resting on the
+     * other:
+     *  - the token is put back into this process's view after a failed commit, as
+     *    `WalletIdentityStore.write` puts a refused write back;
+     *  - a failed erase stays owed ([eraseOwed]) until one lands: from then on each store that failed
+     *    is WRITTEN whatever its view shows.
+     */
+    fun eraseLanded(): Boolean {
+        val secureGone = guarded("erase") {
+            (secureNeverWritten() && !secureOwed) || eraseKey(secure, secureOwed)
+        } ?: runCatching { !secure.contains(KEY_JWT) }.getOrDefault(true)
+        secureOwed = !secureGone
+        val legacyGone = runCatching { eraseKey(legacy, legacyOwed) }.getOrDefault(false)
+        legacyOwed = !legacyGone
+        return secureGone && legacyGone
+    }
+
+    /** Whether an [eraseLanded] failed and none has landed since. This process only. */
+    val eraseOwed: Boolean get() = secureOwed || legacyOwed
+
+    @Volatile private var secureOwed = false
+    @Volatile private var legacyOwed = false
+
+    /** Remove the token from [store]; true only when the commit landed and the token reads back gone. */
+    private fun eraseKey(store: SharedPreferences, forced: Boolean): Boolean {
+        val held = store.getString(KEY_JWT, null)
+        if (!forced && !store.contains(KEY_JWT)) return true
+        val landed = try { store.edit().remove(KEY_JWT).commit() } catch (e: Exception) { false }
+        if (landed) return !store.contains(KEY_JWT)
+        if (held != null) runCatching { store.edit().putString(KEY_JWT, held).commit() }
+        return false
+    }
+
+    /**
      * Runs [block] against the encrypted store; a failure to open it or to read/write a value
      * is logged by exception class only and the store is discarded. The Hub session is
      * re-established by logging in again; wallet access must never depend on it.

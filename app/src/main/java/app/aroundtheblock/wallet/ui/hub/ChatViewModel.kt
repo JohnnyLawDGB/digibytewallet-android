@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -42,11 +43,15 @@ class ChatViewModel @Inject constructor(
     val myAddress: StateFlow<String> = _myAddress.asStateFlow()
 
     /**
-     * Derive the own address again (the screen calls this on every resume). An address that cannot be
-     * derived just now (locked) leaves the one already known.
+     * Derive the own address again (the screen calls this on every resume, and a send does). Off the
+     * main thread: it reads the wallet's record and derives a key. An address that cannot be derived
+     * just now (locked) leaves the one already known.
      */
     fun refreshMyAddress() {
-        digiScopeIdentity.address()?.let { _myAddress.value = it }
+        // The whole job on the IO dispatcher: nothing of it has to come back to the main thread.
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { digiScopeIdentity.address() }.getOrNull()?.let { _myAddress.value = it }
+        }
     }
 
     // ── A post the wallet could not sign (locked, or its Digi-ID setting unreadable) ──
