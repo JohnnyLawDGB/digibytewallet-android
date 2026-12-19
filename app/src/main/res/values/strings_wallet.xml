@@ -324,6 +324,23 @@
     <string name="set_cat_security">Security &amp; Privacy</string>
     <string name="set_security">Security</string>
     <string name="set_security_sub">PIN, biometric auth, seed phrase, auto-lock</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">How this wallet signs in to sites</string>
+    <string name="digiid_settings_wallet">For %1$s</string>
+    <string name="digiid_coinomi_signin">Coinomi-compatible sign-in</string>
+    <string name="digiid_coinomi_signin_sub">Sign in to sites, DigiScope included, as Coinomi did with this phrase</string>
+    <string name="digiid_coinomi_on_title">Turn on Coinomi-compatible sign-in?</string>
+    <string name="digiid_coinomi_off_title">Turn off Coinomi-compatible sign-in?</string>
+    <string name="digiid_change_scope_only">You will sign in to DigiScope as a different account, and you will be signed out of the Hub now. Other sites are not affected.</string>
+    <string name="digiid_change_all_sites">You will sign in to every site, DigiScope included, as a different account, and you will be signed out of the Hub now. Sign-ins this wallet made the other way will stop working until you switch back.</string>
+    <string name="digiid_change_market_note">You will also be signed out of the Market now.</string>
+    <string name="digiid_change_confirm">Change sign-in</string>
+    <string name="digiid_change_failed">The setting was not changed. You were signed out of the Hub.</string>
+    <string name="digiid_change_failed_hub">The setting was not changed, because this wallet\'s Hub sign-in could not be removed from this phone. Try again.</string>
+    <string name="digiid_change_failed_market">The setting was not changed, because the Market sign-in could not be cleared. You were signed out of the Hub. Try again.</string>
+    <string name="digiid_settings_unreadable">A stored setting of this wallet cannot be read by this version of the app, so sign-in cannot be changed here. Nothing was changed.</string>
+    <string name="digiid_auth_subtitle">Confirm to change how %1$s signs in</string>
     <string name="set_cat_network">Network</string>
     <string name="set_network_info">Network Info</string>
     <string name="set_network_info_sub">Peers, sync status, block height</string>

@@ -254,6 +254,23 @@
     <string name="set_cat_security">सुरक्षा और गोपनीयता</string>
     <string name="set_security">सुरक्षा</string>
     <string name="set_security_sub">PIN, बायोमेट्रिक, रिकवरी वाक्यांश, ऑटो-लॉक</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">यह वॉलेट साइटों में कैसे साइन इन करता है</string>
+    <string name="digiid_settings_wallet">%1$s के लिए</string>
+    <string name="digiid_coinomi_signin">Coinomi-संगत साइन-इन</string>
+    <string name="digiid_coinomi_signin_sub">साइटों में, DigiScope सहित, वैसे ही साइन इन करें जैसे Coinomi इस वाक्यांश से करता था</string>
+    <string name="digiid_coinomi_on_title">Coinomi-संगत साइन-इन चालू करें?</string>
+    <string name="digiid_coinomi_off_title">Coinomi-संगत साइन-इन बंद करें?</string>
+    <string name="digiid_change_scope_only">आप DigiScope में एक अलग खाते के रूप में साइन इन करेंगे, और आप अभी हब से साइन आउट हो जाएँगे। अन्य साइटें प्रभावित नहीं होंगी।</string>
+    <string name="digiid_change_all_sites">आप हर साइट में, DigiScope सहित, एक अलग खाते के रूप में साइन इन करेंगे, और आप अभी हब से साइन आउट हो जाएँगे। इस वॉलेट ने दूसरे तरीके से जो साइन-इन किए थे, वे तब तक काम नहीं करेंगे जब तक आप वापस नहीं बदलते।</string>
+    <string name="digiid_change_market_note">आप अभी मार्केट से भी साइन आउट हो जाएँगे।</string>
+    <string name="digiid_change_confirm">साइन-इन बदलें</string>
+    <string name="digiid_change_failed">सेटिंग नहीं बदली गई। आप हब से साइन आउट हो गए।</string>
+    <string name="digiid_change_failed_hub">सेटिंग नहीं बदली गई, क्योंकि इस वॉलेट का हब साइन-इन इस फ़ोन से हटाया नहीं जा सका। फिर से प्रयास करें।</string>
+    <string name="digiid_change_failed_market">सेटिंग नहीं बदली गई, क्योंकि मार्केट का साइन-इन साफ़ नहीं किया जा सका। आप हब से साइन आउट हो गए। फिर से प्रयास करें।</string>
+    <string name="digiid_settings_unreadable">इस वॉलेट की एक सहेजी गई सेटिंग ऐप के इस संस्करण से पढ़ी नहीं जा सकती, इसलिए साइन-इन यहाँ बदला नहीं जा सकता। कुछ भी नहीं बदला गया।</string>
+    <string name="digiid_auth_subtitle">%1$s के साइन इन करने का तरीका बदलने के लिए पुष्टि करें</string>
     <string name="set_cat_network">नेटवर्क</string>
     <string name="set_network_info">नेटवर्क जानकारी</string>
     <string name="set_network_info_sub">पीयर, सिंक स्थिति, ब्लॉक ऊँचाई</string>

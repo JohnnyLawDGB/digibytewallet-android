@@ -527,6 +527,31 @@ first-run restore finds coins on paths this wallet does not watch.
 
 ### Task U2: Settings → Digi-ID, the toggle [gated · strings cluster]
 
+> **Status 2026-12-19: built, draft PR (gated), branch `feat/coinomi-u2-settings-toggle`, stacked on U1
+> (#347).** As built, where it differs from the text below:
+> - **The action is a class in the core**, `core/digiid/CoinomiSignInChange` (read, Hub sign-out,
+>   Market sign-out when the root changes, one commit), so it is tested over a real seed record and
+>   real token stores (`core/…/digiid/CoinomiSignInChangeTest`). The view-model
+>   (`app/…/ui/settings/CoinomiSignInToggleTest`) holds the switch's states and the texts.
+> - **`DigiScopeClient.logoutConfirmed()`** is new: `logout()` does not say whether the token store
+>   was erased. It erases, reads back and sends the server logout. The client also counts sign-outs,
+>   and a login that started before one stores no token and revokes the session the server made: a
+>   login signed with the old identity cannot put its session back after the sign-out.
+> - **`MarketSessionEnd`** is new (app): the wipe's `WebSessionEnd` does not read the jar back. This
+>   one waits for the cookie store's answer and then checks that neither DigiStamp host has a cookie.
+> - **Four strings beyond the table:** `digiid_change_market_note` (the dialog says the Market
+>   sign-out, question 9), `digiid_change_failed_hub`, `digiid_change_failed_market` (a failed step
+>   says which one, since "You were signed out of the Hub" is not true of the first), and
+>   `digiid_settings_unreadable` (the disabled switch's reason, question 7).
+> - **Asking for what is already set does nothing** (no sign-out, no write).
+> - **A sixth step:** after the commit the Hub session is ended once more, for a login that ran
+>   between the first sign-out and the commit. It cannot stop the change, which has landed.
+> - **The chat's own address is re-derived on every resume** (`ChatViewModel.refreshMyAddress`): it
+>   was derived once per view-model, so it would have kept the old identity's address after the switch.
+> - **Not built: question 5's row** ("Site sign-in keys: DigiByte app / Standard"). This task lists no
+>   file or string for it. Until it exists, a HoldFast phrase restored as "Coinomi" or "Another
+>   wallet" can leave Coinomi's DigiScope identity but not the standard site keys.
+
 **Files**
 - Create `app/…/ui/settings/DigiIdSettingsScreen.kt`, `DigiIdSettingsViewModel.kt`; route
   `settings_digiid` in `AppNavigation.kt`; a row in `SettingsScreen.kt` under Security (question 3).

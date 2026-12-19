@@ -254,6 +254,23 @@
     <string name="set_cat_security">Bảo mật &amp; Quyền riêng tư</string>
     <string name="set_security">Bảo mật</string>
     <string name="set_security_sub">Mã PIN, sinh trắc học, cụm từ khôi phục, tự khóa</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Cách ví này đăng nhập vào các trang</string>
+    <string name="digiid_settings_wallet">Cho %1$s</string>
+    <string name="digiid_coinomi_signin">Đăng nhập tương thích Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Đăng nhập vào các trang, kể cả DigiScope, như Coinomi đã làm với cụm từ này</string>
+    <string name="digiid_coinomi_on_title">Bật đăng nhập tương thích Coinomi?</string>
+    <string name="digiid_coinomi_off_title">Tắt đăng nhập tương thích Coinomi?</string>
+    <string name="digiid_change_scope_only">Bạn sẽ đăng nhập vào DigiScope bằng một tài khoản khác, và bạn sẽ bị đăng xuất khỏi Hub ngay bây giờ. Các trang khác không bị ảnh hưởng.</string>
+    <string name="digiid_change_all_sites">Bạn sẽ đăng nhập vào mọi trang, kể cả DigiScope, bằng một tài khoản khác, và bạn sẽ bị đăng xuất khỏi Hub ngay bây giờ. Các lần đăng nhập mà ví này đã thực hiện theo cách kia sẽ không hoạt động cho đến khi bạn chuyển lại.</string>
+    <string name="digiid_change_market_note">Bạn cũng sẽ bị đăng xuất khỏi Chợ ngay bây giờ.</string>
+    <string name="digiid_change_confirm">Đổi cách đăng nhập</string>
+    <string name="digiid_change_failed">Cài đặt chưa được thay đổi. Bạn đã bị đăng xuất khỏi Hub.</string>
+    <string name="digiid_change_failed_hub">Cài đặt chưa được thay đổi vì không thể xóa đăng nhập Hub của ví này khỏi điện thoại này. Hãy thử lại.</string>
+    <string name="digiid_change_failed_market">Cài đặt chưa được thay đổi vì không thể xóa đăng nhập Chợ. Bạn đã bị đăng xuất khỏi Hub. Hãy thử lại.</string>
+    <string name="digiid_settings_unreadable">Phiên bản ứng dụng này không đọc được một cài đặt đã lưu của ví này, nên không thể đổi cách đăng nhập ở đây. Không có gì bị thay đổi.</string>
+    <string name="digiid_auth_subtitle">Xác nhận để đổi cách %1$s đăng nhập</string>
     <string name="set_cat_network">Mạng</string>
     <string name="set_network_info">Thông tin mạng</string>
     <string name="set_network_info_sub">Peer, trạng thái đồng bộ, độ cao khối</string>

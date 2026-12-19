@@ -246,6 +246,23 @@
     <string name="set_cat_security">Sécurité et confidentialité</string>
     <string name="set_security">Sécurité</string>
     <string name="set_security_sub">Code PIN, authentification biométrique, phrase de récupération, verrouillage auto</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Comment ce portefeuille se connecte aux sites</string>
+    <string name="digiid_settings_wallet">Pour %1$s</string>
+    <string name="digiid_coinomi_signin">Connexion compatible Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Se connecter aux sites, DigiScope compris, comme le faisait Coinomi avec cette phrase</string>
+    <string name="digiid_coinomi_on_title">Activer la connexion compatible Coinomi ?</string>
+    <string name="digiid_coinomi_off_title">Désactiver la connexion compatible Coinomi ?</string>
+    <string name="digiid_change_scope_only">Vous vous connecterez à DigiScope avec un autre compte, et vous serez déconnecté du Hub maintenant. Les autres sites ne sont pas concernés.</string>
+    <string name="digiid_change_all_sites">Vous vous connecterez à tous les sites, DigiScope compris, avec un autre compte, et vous serez déconnecté du Hub maintenant. Les connexions que ce portefeuille a faites de l’autre façon ne fonctionneront plus tant que vous ne serez pas revenu en arrière.</string>
+    <string name="digiid_change_market_note">Vous serez aussi déconnecté du Marché maintenant.</string>
+    <string name="digiid_change_confirm">Changer la connexion</string>
+    <string name="digiid_change_failed">Le réglage n’a pas été modifié. Vous avez été déconnecté du Hub.</string>
+    <string name="digiid_change_failed_hub">Le réglage n’a pas été modifié, car la connexion au Hub de ce portefeuille n’a pas pu être retirée de ce téléphone. Réessayez.</string>
+    <string name="digiid_change_failed_market">Le réglage n’a pas été modifié, car la connexion au Marché n’a pas pu être effacée. Vous avez été déconnecté du Hub. Réessayez.</string>
+    <string name="digiid_settings_unreadable">Un réglage enregistré de ce portefeuille est illisible pour cette version de l’application, la connexion ne peut donc pas être modifiée ici. Rien n’a été modifié.</string>
+    <string name="digiid_auth_subtitle">Confirmez pour changer la façon dont %1$s se connecte</string>
     <string name="set_cat_network">Réseau</string>
     <string name="set_network_info">Infos réseau</string>
     <string name="set_network_info_sub">Pairs, état de la synchronisation, hauteur de bloc</string>

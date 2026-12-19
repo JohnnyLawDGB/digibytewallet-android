@@ -35,14 +35,18 @@ class ChatViewModel @Inject constructor(
     // ── Current user's address (for identifying own messages) ──────────────
     // The address the Hub knows this wallet by: the identity its posts and its login are signed with
     // (DigiScopeIdentity), not a receive address. "" while it cannot be derived (locked, or the
-    // Digi-ID setting unreadable); asked again by [refreshMyAddress] until it can be, so the
-    // own-message highlight comes back after an unlock. "" never marks a message as the user's.
+    // Digi-ID setting unreadable); asked again by [refreshMyAddress] on every resume, so the
+    // own-message highlight comes back after an unlock and follows a change of the signing identity
+    // (Settings → Digi-ID changes it with no restart). "" never marks a message as the user's.
     private val _myAddress = MutableStateFlow(digiScopeIdentity.address() ?: "")
     val myAddress: StateFlow<String> = _myAddress.asStateFlow()
 
-    /** Derive the own address again if it is not known yet (the screen calls this on every resume). */
+    /**
+     * Derive the own address again (the screen calls this on every resume). An address that cannot be
+     * derived just now (locked) leaves the one already known.
+     */
     fun refreshMyAddress() {
-        if (_myAddress.value.isEmpty()) _myAddress.value = digiScopeIdentity.address() ?: ""
+        digiScopeIdentity.address()?.let { _myAddress.value = it }
     }
 
     // ── A post the wallet could not sign (locked, or its Digi-ID setting unreadable) ──

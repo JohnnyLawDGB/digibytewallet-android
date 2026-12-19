@@ -89,6 +89,7 @@ private val fullScreenRoutes = setOf(
     "receive_dd",
     "transaction_detail/{txid}",
     "settings_security",
+    "settings_digiid",
     "settings_network",
     "settings_display",
     "settings_about",
@@ -644,6 +645,10 @@ fun AppNavigation(
                     biometricAuth = biometricAuth,
                     walletManager = walletManager
                 )
+            }
+
+            composable("settings_digiid") {
+                app.aroundtheblock.wallet.ui.settings.DigiIdSettingsScreen(navController)
             }
 
             composable("settings_network") {

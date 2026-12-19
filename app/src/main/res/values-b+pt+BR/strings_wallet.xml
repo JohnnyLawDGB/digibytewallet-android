@@ -254,6 +254,23 @@
     <string name="set_cat_security">Segurança e privacidade</string>
     <string name="set_security">Segurança</string>
     <string name="set_security_sub">PIN, biometria, frase de recuperação, bloqueio automático</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Como esta carteira entra nos sites</string>
+    <string name="digiid_settings_wallet">Para %1$s</string>
+    <string name="digiid_coinomi_signin">Entrada compatível com a Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Entrar nos sites, inclusive no DigiScope, como a Coinomi entrava com esta frase</string>
+    <string name="digiid_coinomi_on_title">Ativar a entrada compatível com a Coinomi?</string>
+    <string name="digiid_coinomi_off_title">Desativar a entrada compatível com a Coinomi?</string>
+    <string name="digiid_change_scope_only">Você vai entrar no DigiScope como outra conta e será desconectado do Hub agora. Os outros sites não são afetados.</string>
+    <string name="digiid_change_all_sites">Você vai entrar em todos os sites, inclusive no DigiScope, como outra conta e será desconectado do Hub agora. As entradas que esta carteira fez do outro modo deixarão de funcionar até você voltar atrás.</string>
+    <string name="digiid_change_market_note">Você também será desconectado do Mercado agora.</string>
+    <string name="digiid_change_confirm">Alterar entrada</string>
+    <string name="digiid_change_failed">A configuração não foi alterada. Você foi desconectado do Hub.</string>
+    <string name="digiid_change_failed_hub">A configuração não foi alterada porque a entrada desta carteira no Hub não pôde ser removida deste telefone. Tente de novo.</string>
+    <string name="digiid_change_failed_market">A configuração não foi alterada porque a entrada no Mercado não pôde ser apagada. Você foi desconectado do Hub. Tente de novo.</string>
+    <string name="digiid_settings_unreadable">Uma configuração guardada desta carteira não pode ser lida por esta versão do aplicativo, então a entrada não pode ser alterada aqui. Nada foi alterado.</string>
+    <string name="digiid_auth_subtitle">Confirme para alterar como %1$s entra nos sites</string>
     <string name="set_cat_network">Rede</string>
     <string name="set_network_info">Informações da rede</string>
     <string name="set_network_info_sub">Pares, status da sincronização, altura do bloco</string>

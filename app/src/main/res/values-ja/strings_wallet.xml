@@ -254,6 +254,23 @@
     <string name="set_cat_security">セキュリティとプライバシー</string>
     <string name="set_security">セキュリティ</string>
     <string name="set_security_sub">PIN、生体認証、リカバリーフレーズ、自動ロック</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">このウォレットがサイトにサインインする方法</string>
+    <string name="digiid_settings_wallet">対象: %1$s</string>
+    <string name="digiid_coinomi_signin">Coinomi 互換のサインイン</string>
+    <string name="digiid_coinomi_signin_sub">DigiScope を含むサイトに、Coinomi がこのフレーズで行っていたのと同じ方法でサインインします</string>
+    <string name="digiid_coinomi_on_title">Coinomi 互換のサインインをオンにしますか？</string>
+    <string name="digiid_coinomi_off_title">Coinomi 互換のサインインをオフにしますか？</string>
+    <string name="digiid_change_scope_only">DigiScope には別のアカウントとしてサインインするようになり、今すぐハブからサインアウトされます。他のサイトには影響しません。</string>
+    <string name="digiid_change_all_sites">DigiScope を含むすべてのサイトに別のアカウントとしてサインインするようになり、今すぐハブからサインアウトされます。このウォレットがもう一方の方法で行ったサインインは、元に戻すまで使えなくなります。</string>
+    <string name="digiid_change_market_note">マーケットからも今すぐサインアウトされます。</string>
+    <string name="digiid_change_confirm">サインインを変更</string>
+    <string name="digiid_change_failed">設定は変更されませんでした。ハブからサインアウトされました。</string>
+    <string name="digiid_change_failed_hub">このウォレットのハブへのサインイン情報をこの端末から削除できなかったため、設定は変更されませんでした。もう一度お試しください。</string>
+    <string name="digiid_change_failed_market">マーケットのサインイン情報を消去できなかったため、設定は変更されませんでした。ハブからサインアウトされました。もう一度お試しください。</string>
+    <string name="digiid_settings_unreadable">このウォレットに保存されている設定を、このバージョンのアプリでは読み取れないため、ここではサインインを変更できません。何も変更されていません。</string>
+    <string name="digiid_auth_subtitle">%1$s のサインイン方法を変更するには確認してください</string>
     <string name="set_cat_network">ネットワーク</string>
     <string name="set_network_info">ネットワーク情報</string>
     <string name="set_network_info_sub">ピア、同期状況、ブロック高</string>

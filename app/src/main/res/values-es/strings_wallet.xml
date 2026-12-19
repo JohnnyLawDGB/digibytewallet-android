@@ -256,6 +256,23 @@
     <string name="set_cat_security">Seguridad y privacidad</string>
     <string name="set_security">Seguridad</string>
     <string name="set_security_sub">PIN, biometría, frase de recuperación, bloqueo automático</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Cómo inicia sesión esta billetera en los sitios</string>
+    <string name="digiid_settings_wallet">Para %1$s</string>
+    <string name="digiid_coinomi_signin">Inicio de sesión compatible con Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Iniciar sesión en los sitios, incluido DigiScope, como lo hacía Coinomi con esta frase</string>
+    <string name="digiid_coinomi_on_title">¿Activar el inicio de sesión compatible con Coinomi?</string>
+    <string name="digiid_coinomi_off_title">¿Desactivar el inicio de sesión compatible con Coinomi?</string>
+    <string name="digiid_change_scope_only">Iniciarás sesión en DigiScope como una cuenta distinta y se cerrará tu sesión del Hub ahora. Los demás sitios no se ven afectados.</string>
+    <string name="digiid_change_all_sites">Iniciarás sesión en todos los sitios, incluido DigiScope, como una cuenta distinta y se cerrará tu sesión del Hub ahora. Los inicios de sesión que esta billetera hizo de la otra forma dejarán de funcionar hasta que vuelvas a cambiarlo.</string>
+    <string name="digiid_change_market_note">También se cerrará tu sesión del Mercado ahora.</string>
+    <string name="digiid_change_confirm">Cambiar inicio de sesión</string>
+    <string name="digiid_change_failed">El ajuste no se cambió. Se cerró tu sesión del Hub.</string>
+    <string name="digiid_change_failed_hub">El ajuste no se cambió porque no se pudo quitar de este teléfono la sesión del Hub de esta billetera. Inténtalo de nuevo.</string>
+    <string name="digiid_change_failed_market">El ajuste no se cambió porque no se pudo borrar la sesión del Mercado. Se cerró tu sesión del Hub. Inténtalo de nuevo.</string>
+    <string name="digiid_settings_unreadable">Esta versión de la aplicación no puede leer un ajuste guardado de esta billetera, así que el inicio de sesión no se puede cambiar aquí. No se cambió nada.</string>
+    <string name="digiid_auth_subtitle">Confirma para cambiar cómo inicia sesión %1$s</string>
     <string name="set_cat_network">Red</string>
     <string name="set_network_info">Información de red</string>
     <string name="set_network_info_sub">Pares, estado de sincronización, altura de bloque</string>

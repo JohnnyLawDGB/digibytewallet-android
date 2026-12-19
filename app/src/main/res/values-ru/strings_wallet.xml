@@ -254,6 +254,23 @@
     <string name="set_cat_security">Безопасность и конфиденциальность</string>
     <string name="set_security">Безопасность</string>
     <string name="set_security_sub">PIN-код, биометрия, фраза восстановления, автоблокировка</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Как этот кошелёк входит на сайты</string>
+    <string name="digiid_settings_wallet">Для %1$s</string>
+    <string name="digiid_coinomi_signin">Вход, совместимый с Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Входить на сайты, включая DigiScope, так же, как Coinomi с этой фразой</string>
+    <string name="digiid_coinomi_on_title">Включить вход, совместимый с Coinomi?</string>
+    <string name="digiid_coinomi_off_title">Выключить вход, совместимый с Coinomi?</string>
+    <string name="digiid_change_scope_only">Вы будете входить в DigiScope под другой учётной записью, и сейчас вы выйдете из Хаба. Другие сайты не затрагиваются.</string>
+    <string name="digiid_change_all_sites">Вы будете входить на все сайты, включая DigiScope, под другой учётной записью, и сейчас вы выйдете из Хаба. Входы, которые этот кошелёк выполнял другим способом, перестанут работать, пока вы не переключите обратно.</string>
+    <string name="digiid_change_market_note">Сейчас вы также выйдете из Маркета.</string>
+    <string name="digiid_change_confirm">Изменить вход</string>
+    <string name="digiid_change_failed">Настройка не изменена. Вы вышли из Хаба.</string>
+    <string name="digiid_change_failed_hub">Настройка не изменена, потому что вход этого кошелька в Хаб не удалось удалить с этого телефона. Повторите попытку.</string>
+    <string name="digiid_change_failed_market">Настройка не изменена, потому что вход в Маркет не удалось очистить. Вы вышли из Хаба. Повторите попытку.</string>
+    <string name="digiid_settings_unreadable">Эта версия приложения не может прочитать одну из сохранённых настроек этого кошелька, поэтому изменить вход здесь нельзя. Ничего не изменено.</string>
+    <string name="digiid_auth_subtitle">Подтвердите, чтобы изменить способ входа для %1$s</string>
     <string name="set_cat_network">Сеть</string>
     <string name="set_network_info">Сведения о сети</string>
     <string name="set_network_info_sub">Узлы, статус синхронизации, высота блока</string>

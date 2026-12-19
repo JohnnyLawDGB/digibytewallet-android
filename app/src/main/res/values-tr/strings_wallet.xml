@@ -254,6 +254,23 @@
     <string name="set_cat_security">Güvenlik ve Gizlilik</string>
     <string name="set_security">Güvenlik</string>
     <string name="set_security_sub">PIN, biyometrik doğrulama, kurtarma ifadesi, otomatik kilit</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Bu cüzdan sitelere nasıl giriş yapar</string>
+    <string name="digiid_settings_wallet">%1$s için</string>
+    <string name="digiid_coinomi_signin">Coinomi uyumlu giriş</string>
+    <string name="digiid_coinomi_signin_sub">DigiScope dahil sitelere, Coinomi\'nin bu ifadeyle yaptığı gibi giriş yap</string>
+    <string name="digiid_coinomi_on_title">Coinomi uyumlu giriş açılsın mı?</string>
+    <string name="digiid_coinomi_off_title">Coinomi uyumlu giriş kapatılsın mı?</string>
+    <string name="digiid_change_scope_only">DigiScope\'a farklı bir hesapla giriş yapacaksınız ve şimdi Merkez oturumunuz kapatılacak. Diğer siteler etkilenmez.</string>
+    <string name="digiid_change_all_sites">DigiScope dahil her siteye farklı bir hesapla giriş yapacaksınız ve şimdi Merkez oturumunuz kapatılacak. Bu cüzdanın diğer yöntemle yaptığı girişler, geri değiştirene kadar çalışmayacak.</string>
+    <string name="digiid_change_market_note">Şimdi Pazar oturumunuz da kapatılacak.</string>
+    <string name="digiid_change_confirm">Girişi değiştir</string>
+    <string name="digiid_change_failed">Ayar değiştirilmedi. Merkez oturumunuz kapatıldı.</string>
+    <string name="digiid_change_failed_hub">Bu cüzdanın Merkez girişi bu telefondan kaldırılamadığı için ayar değiştirilmedi. Tekrar deneyin.</string>
+    <string name="digiid_change_failed_market">Pazar girişi temizlenemediği için ayar değiştirilmedi. Merkez oturumunuz kapatıldı. Tekrar deneyin.</string>
+    <string name="digiid_settings_unreadable">Bu cüzdanın kayıtlı bir ayarı uygulamanın bu sürümü tarafından okunamıyor, bu yüzden giriş burada değiştirilemez. Hiçbir şey değiştirilmedi.</string>
+    <string name="digiid_auth_subtitle">%1$s için giriş şeklini değiştirmeyi onaylayın</string>
     <string name="set_cat_network">Ağ</string>
     <string name="set_network_info">Ağ bilgisi</string>
     <string name="set_network_info_sub">Eşler, eşitleme durumu, blok yüksekliği</string>

@@ -262,6 +262,23 @@
     <string name="set_cat_security">Sicherheit &amp; Datenschutz</string>
     <string name="set_security">Sicherheit</string>
     <string name="set_security_sub">PIN, Biometrie, Wiederherstellungsphrase, Auto-Sperre</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Wie sich diese Wallet bei Websites anmeldet</string>
+    <string name="digiid_settings_wallet">Für %1$s</string>
+    <string name="digiid_coinomi_signin">Coinomi-kompatible Anmeldung</string>
+    <string name="digiid_coinomi_signin_sub">Bei Websites, auch bei DigiScope, so anmelden, wie Coinomi es mit dieser Phrase getan hat</string>
+    <string name="digiid_coinomi_on_title">Coinomi-kompatible Anmeldung einschalten?</string>
+    <string name="digiid_coinomi_off_title">Coinomi-kompatible Anmeldung ausschalten?</string>
+    <string name="digiid_change_scope_only">Sie melden sich bei DigiScope als ein anderes Konto an und werden jetzt vom Hub abgemeldet. Andere Websites sind nicht betroffen.</string>
+    <string name="digiid_change_all_sites">Sie melden sich bei jeder Website, auch bei DigiScope, als ein anderes Konto an und werden jetzt vom Hub abgemeldet. Anmeldungen, die diese Wallet auf die andere Art gemacht hat, funktionieren erst wieder, wenn Sie zurückschalten.</string>
+    <string name="digiid_change_market_note">Sie werden jetzt auch vom Markt abgemeldet.</string>
+    <string name="digiid_change_confirm">Anmeldung ändern</string>
+    <string name="digiid_change_failed">Die Einstellung wurde nicht geändert. Sie wurden vom Hub abgemeldet.</string>
+    <string name="digiid_change_failed_hub">Die Einstellung wurde nicht geändert, weil die Hub-Anmeldung dieser Wallet nicht von diesem Telefon entfernt werden konnte. Versuchen Sie es erneut.</string>
+    <string name="digiid_change_failed_market">Die Einstellung wurde nicht geändert, weil die Markt-Anmeldung nicht gelöscht werden konnte. Sie wurden vom Hub abgemeldet. Versuchen Sie es erneut.</string>
+    <string name="digiid_settings_unreadable">Eine gespeicherte Einstellung dieser Wallet kann von dieser App-Version nicht gelesen werden, daher lässt sich die Anmeldung hier nicht ändern. Es wurde nichts geändert.</string>
+    <string name="digiid_auth_subtitle">Bestätigen, um zu ändern, wie sich %1$s anmeldet</string>
     <string name="set_cat_network">Netzwerk</string>
     <string name="set_network_info">Netzwerkinfo</string>
     <string name="set_network_info_sub">Peers, Sync-Status, Blockhöhe</string>

@@ -254,6 +254,23 @@
     <string name="set_cat_security">安全与隐私</string>
     <string name="set_security">安全</string>
     <string name="set_security_sub">PIN 码、生物识别、恢复助记词、自动锁定</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">此钱包登录网站的方式</string>
+    <string name="digiid_settings_wallet">适用于 %1$s</string>
+    <string name="digiid_coinomi_signin">与 Coinomi 兼容的登录</string>
+    <string name="digiid_coinomi_signin_sub">以 Coinomi 使用此助记词时的方式登录网站（包括 DigiScope）</string>
+    <string name="digiid_coinomi_on_title">开启与 Coinomi 兼容的登录？</string>
+    <string name="digiid_coinomi_off_title">关闭与 Coinomi 兼容的登录？</string>
+    <string name="digiid_change_scope_only">您将以另一个账户登录 DigiScope，并且现在会退出社区。其他网站不受影响。</string>
+    <string name="digiid_change_all_sites">您将以另一个账户登录所有网站（包括 DigiScope），并且现在会退出社区。此钱包以另一种方式进行的登录将无法使用，直到您切换回来。</string>
+    <string name="digiid_change_market_note">您现在也会退出市场。</string>
+    <string name="digiid_change_confirm">更改登录方式</string>
+    <string name="digiid_change_failed">设置未更改。您已退出社区。</string>
+    <string name="digiid_change_failed_hub">设置未更改，因为无法从这部手机中移除此钱包的社区登录。请重试。</string>
+    <string name="digiid_change_failed_market">设置未更改，因为无法清除市场登录。您已退出社区。请重试。</string>
+    <string name="digiid_settings_unreadable">此版本的应用无法读取此钱包的一项已存设置，因此无法在此更改登录方式。未做任何更改。</string>
+    <string name="digiid_auth_subtitle">确认以更改 %1$s 的登录方式</string>
     <string name="set_cat_network">网络</string>
     <string name="set_network_info">网络信息</string>
     <string name="set_network_info_sub">节点、同步状态、区块高度</string>

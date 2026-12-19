@@ -86,6 +86,23 @@ class HubPostSigningTest {
         assertEquals("Didentity", vm.myAddress.value)
     }
 
+    /**
+     * COINOMI-DIGIID-APP U2: the Settings switch changes the DigiScope identity with no restart, while a
+     * chat view-model made before it may still be alive. On the next resume its own address is the new
+     * identity's, so messages posted as the other account are no longer marked as the user's.
+     */
+    @Test fun `the chat's own address follows a change of the signing identity`() {
+        val vm = chat()
+        assertEquals("Didentity", vm.myAddress.value)
+        every { identity.address() } returns "Dcoinomi"
+        vm.refreshMyAddress()
+        assertEquals("Dcoinomi", vm.myAddress.value)
+        // A lock in between does not blank an address that was known.
+        every { identity.address() } returns null
+        vm.refreshMyAddress()
+        assertEquals("Dcoinomi", vm.myAddress.value)
+    }
+
     /** A post the wallet cannot sign (locked, or its Digi-ID setting unreadable) is not sent, and the screen says so. */
     @Test fun `a post that cannot be signed is not sent`() {
         every { identity.sign(any()) } returns null
