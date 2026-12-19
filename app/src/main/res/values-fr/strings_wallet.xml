@@ -909,8 +909,19 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Cette phrase vient d’une autre application de portefeuille</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Activez ceci et ce portefeuille les comptera et les dépensera aussi. La recherche se fait sur ce téléphone et n’envoie rien à un serveur. Ce choix ne peut pas être désactivé ensuite. N’utilisez plus la phrase dans l’autre application.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">D’où vient cette phrase ?</string>
+    <string name="restore_source_body">Cela décide des comptes auxquels vous vous connectez avec Digi-ID, et si ce portefeuille cherche aussi les pièces que d’autres applications de portefeuille gardent sur d’anciens types d’adresse.</string>
+    <string name="restore_source_holdfast">%1$s ou l’application DigiByte</string>
+    <string name="restore_source_holdfast_sub">Se connecte aux sites comme cette application l’a toujours fait.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Se connecte aux sites, DigiScope compris, comme le faisait Coinomi. Compte aussi les pièces que Coinomi gardait sur d’anciens types d’adresse.</string>
+    <string name="restore_source_other">Un autre portefeuille</string>
+    <string name="restore_source_other_sub">Se connecte aux sites avec la clé Digi-ID standard. Compte aussi les pièces gardées sur d’anciens types d’adresse.</string>
+    <string name="restore_source_unsure">Je ne sais pas</string>
+    <string name="restore_source_unsure_sub">Se connecte comme cette application l’a toujours fait. Vous pourrez activer la connexion compatible Coinomi plus tard dans les Paramètres.</string>
+    <string name="restore_source_continue">Continuer</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Avec cette réponse, ce portefeuille les comptera et les dépensera aussi. La recherche se fait sur ce téléphone et n’envoie rien à un serveur. Ce choix ne peut pas être désactivé ensuite. N’utilisez plus la phrase dans l’autre application.</string>
     <string name="restore_other_app_failed">Le portefeuille n’a pas été restauré. Revenez en arrière, saisissez à nouveau votre phrase et réessayez. Vos pièces sont en sécurité.</string>
     <string name="set_watch_accounts">Chercher aussi les pièces d’une autre application de portefeuille</string>
     <string name="set_watch_accounts_sub">Pour une phrase d’abord utilisée dans Coinomi, Ledger, Trezor ou Securus</string>

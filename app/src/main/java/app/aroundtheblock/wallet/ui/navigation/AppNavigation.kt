@@ -78,6 +78,7 @@ private val fullScreenRoutes = setOf(
     "seed_verify",
     "seed_passphrase",
     "mnemonic_input",
+    RESTORE_SOURCE_ROUTE,
     "recovery_scan",
     "recovery_date",
     "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
@@ -330,6 +331,15 @@ fun AppNavigation(
                 }
                 val sharedViewModel: app.aroundtheblock.wallet.ui.onboarding.OnboardingViewModel = hiltViewModel(parentEntry)
                 MnemonicInputScreen(navController = navController, viewModel = sharedViewModel)
+            }
+
+            // COINOMI-DIGIID-APP U1: "Where is this phrase from?", between the phrase and the rest of the restore.
+            composable(RESTORE_SOURCE_ROUTE) { backStackEntry ->
+                val parentEntry = remember(backStackEntry) {
+                    navController.getBackStackEntry(ONBOARDING_ROUTE)
+                }
+                val sharedViewModel: app.aroundtheblock.wallet.ui.onboarding.OnboardingViewModel = hiltViewModel(parentEntry)
+                PhraseSourceScreen(navController = navController, viewModel = sharedViewModel)
             }
 
             composable("recovery_scan") { backStackEntry ->

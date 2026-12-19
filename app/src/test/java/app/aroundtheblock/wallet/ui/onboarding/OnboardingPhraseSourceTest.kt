@@ -1,0 +1,280 @@
+package app.aroundtheblock.wallet.ui.onboarding
+
+import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
+import app.aroundtheblock.wallet.core.digiid.PhraseSource
+import app.aroundtheblock.wallet.core.digiid.SiteKeyRoot
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
+import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
+import app.aroundtheblock.wallet.core.security.PinManager
+import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
+import app.aroundtheblock.wallet.core.wallets.ActiveWallet
+import app.aroundtheblock.wallet.core.wallets.AddResult
+import app.aroundtheblock.wallet.core.wallets.EntryState
+import app.aroundtheblock.wallet.core.wallets.WalletEntry
+import app.aroundtheblock.wallet.core.wallets.WalletOrigin
+import app.aroundtheblock.wallet.core.wallets.WalletProvisioner
+import app.aroundtheblock.wallet.core.wallets.WalletScope
+import app.aroundtheblock.wallet.core.wallets.WatchedAccount
+import app.aroundtheblock.wallet.ui.KotlinSourceGate
+import io.mockk.clearMocks
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * COINOMI-DIGIID-APP U1, "Where is this phrase from?": the answer decides the identity row a restore
+ * hands to the record's writer, in the first run and when adding a wallet; a restore with no answer
+ * writes nothing; a created wallet is never asked and never takes a restore's answer.
+ *
+ * The rows are written out here value for value (the design's table, amended 2026-12-01), not taken
+ * from `forRestored`, so a change to that table fails this test too. What the writer does with a row
+ * is the core's `SeedRecordIdentityFieldsTest`.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class OnboardingPhraseSourceTest {
+
+    private val walletManager = mockk<WalletManager>(relaxed = true)
+    private val pinManager = mockk<PinManager>(relaxed = true)
+    private val scanService = mockk<RecoveryScanService>(relaxed = true)
+    private val provisioner = mockk<WalletProvisioner>(relaxed = true)
+    private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+    private val other = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+    private val both = setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49)
+    private val entry = WalletEntry("0123456789abcdef", null, 2, false, 1L, WalletOrigin.RESTORED, 1, EntryState.PENDING)
+
+    private val rows = mapOf(
+        PhraseSource.HOLDFAST to WalletIdentityProperties(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED, emptySet()),
+        PhraseSource.COINOMI to WalletIdentityProperties(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, both),
+        PhraseSource.OTHER_WALLET to WalletIdentityProperties(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED, both),
+        PhraseSource.NOT_SURE to WalletIdentityProperties(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED, emptySet()),
+    )
+
+    @Before fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        mockkObject(ActiveWallet)
+        every { ActiveWallet.scope(any()) } returns WalletScope.legacy(false)
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
+        every { provisioner.prepareSeedKey(any(), any()) } returns (entry to SeedKeyReadiness.READY)
+        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+    }
+
+    @After fun tearDown() {
+        unmockkObject(ActiveWallet)
+        Dispatchers.resetMain()
+    }
+
+    private fun vm(mode: OnboardingMode = OnboardingMode.FIRST_RUN) =
+        onboardingViewModel(walletManager, pinManager, scanService, mode = mode, provisioner = provisioner)
+            .apply { setRecoveryMnemonic(phrase); setRecoveryTimestamp(9L) }
+
+    private fun <T> settle(start: ((T) -> Unit) -> Unit): T {
+        val out = AtomicReference<T>()
+        val done = CountDownLatch(1)
+        start { out.set(it); done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        return out.get()
+    }
+
+    @Test fun `the table has all four answers`() {
+        assertEquals(PhraseSource.entries.toSet(), rows.keys)
+    }
+
+    @Test fun `a first run hands the writer the row of each answer`() {
+        for ((source, row) in rows) {
+            val vm = vm().apply { setPhraseSource(source) }
+            assertTrue("$source", settle { vm.recoverWallet(it) })
+            verify(exactly = 1) { walletManager.recoverWallet(any(), any(), any(), any()) }
+            verify(exactly = 1) { walletManager.recoverWallet(phrase, 9L, null, row) }
+            // HoldFast and Not sure give one row: each answer is counted on its own.
+            clearMocks(walletManager, answers = false)
+        }
+    }
+
+    @Test fun `a first run with no answer restores nothing, keeps the phrase, and runs once answered`() {
+        val vm = vm()
+        assertNull(vm.restoreAnswer.value.source)
+        assertFalse(settle { vm.recoverWallet(it) })
+        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
+        verify(exactly = 0) { walletManager.prepareSeedKeyForNewRecord() }
+        assertTrue(vm.uiState.value is OnboardingUiState.Error)
+        assertEquals(phrase, vm.getMnemonicWords().joinToString(" "))
+
+        vm.setPhraseSource(PhraseSource.COINOMI)
+        assertTrue(settle { vm.recoverWallet(it) })
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, 9L, null, rows.getValue(PhraseSource.COINOMI)) }
+    }
+
+    @Test fun `an added wallet's record gets the row of each answer`() {
+        for ((source, row) in rows) {
+            val vm = vm(OnboardingMode.ADD).apply { setPhraseSource(source) }
+            assertTrue("$source", settle<AddResult> { vm.commitAdd(null, it) } is AddResult.Added)
+            verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), any()) }
+            verify(exactly = 1) { provisioner.add(any(), phrase, null, 9L, row) }
+            clearMocks(provisioner, answers = false)
+        }
+    }
+
+    @Test fun `an added restore with no answer fails with nothing reserved and nothing written`() {
+        val vm = vm(OnboardingMode.ADD)
+        assertEquals(AddResult.Failed, settle<AddResult> { vm.commitAdd(null, it) })
+        verify(exactly = 0) { provisioner.prepareSeedKey(any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
+        assertTrue("the phrase outlived the failed add", vm.getMnemonicWords().isEmpty())
+    }
+
+    /**
+     * What tells a created wallet from a restore that was not asked: both would carry the same row,
+     * but the create is written with no answer and the restore is refused. And a create never takes
+     * the answer a restore left behind.
+     */
+    @Test fun `a created wallet is written with no answer and never takes a restore's answer`() {
+        fun created(answer: PhraseSource?) = vm(OnboardingMode.ADD).apply {
+            answer?.let(::setPhraseSource)
+            // The flow turned back to a create: its origin says so.
+            OnboardingViewModel::class.java.getDeclaredField("_origin").apply { isAccessible = true }.set(this, WalletOrigin.CREATED)
+        }
+        val unasked = created(null)
+        assertTrue(settle<AddResult> { unasked.commitAdd(null, it) } is AddResult.Added)
+        val stale = created(PhraseSource.COINOMI)
+        assertTrue(settle<AddResult> { stale.commitAdd(null, it) } is AddResult.Added)
+        verify(exactly = 2) { provisioner.add(any(), phrase, null, any(), WalletIdentityProperties.forCreated()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), rows.getValue(PhraseSource.COINOMI)) }
+
+        val code = gate("ui/onboarding/OnboardingViewModel.kt").code
+        // A new phrase of the app's own drops the answer, and the first-run create takes no identity at all.
+        assertTrue(Regex("""_origin = WalletOrigin\.CREATED\s+clearRestoreAnswer\(\)""").containsMatchIn(code))
+        assertTrue(code.contains("walletManager.createWallet(phrase, pass)"))
+        assertFalse("a restore is still written unasked", code.contains("forRestoredUnasked"))
+    }
+
+    @Test fun `a new phrase drops the answer, in both modes`() {
+        val first = vm().apply { setPhraseSource(PhraseSource.COINOMI); setRecoveryMnemonic(other) }
+        assertNull(first.restoreAnswer.value.source)
+        assertFalse(settle { first.recoverWallet(it) })
+        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
+
+        val add = vm(OnboardingMode.ADD).apply { setPhraseSource(PhraseSource.COINOMI); setRecoveryMnemonic(other) }
+        assertNull(add.restoreAnswer.value.source)
+        assertEquals(AddResult.Failed, settle<AddResult> { add.commitAdd(null, it) })
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun `the answer can be changed until the restore, and goes with the phrase after it`() {
+        val vm = vm().apply { setPhraseSource(PhraseSource.COINOMI); setPhraseSource(PhraseSource.OTHER_WALLET) }
+        assertEquals(PhraseSource.OTHER_WALLET, vm.restoreAnswer.value.source)
+        assertTrue(settle { vm.recoverWallet(it) })
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, 9L, null, rows.getValue(PhraseSource.OTHER_WALLET)) }
+        assertNull("the answer outlived the phrase", vm.restoreAnswer.value.source)
+
+        val add = vm(OnboardingMode.ADD).apply { setPhraseSource(PhraseSource.COINOMI) }
+        settle<AddResult> { add.commitAdd(null, it) }
+        assertNull("the answer outlived the added phrase", add.restoreAnswer.value.source)
+    }
+
+    @Test fun `a failed restore says what to do only when the answer watches other accounts`() {
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns false
+        for ((source, row) in rows) {
+            val vm = vm().apply { setPhraseSource(source) }
+            assertFalse(settle { vm.recoverWallet(it) })
+            assertEquals("$source", row.watchedAccounts.isNotEmpty(), (vm.uiState.value as OnboardingUiState.Error).otherAppRestore)
+        }
+    }
+
+    // ── Gates: the screens are Compose and do not run on the JVM ─────────────
+
+    private val root = File("src/main/java/app/aroundtheblock/wallet")
+    private fun gate(rel: String) = KotlinSourceGate.of(File(root, rel).readText())
+    private fun KotlinSourceGate.navigationsTo(target: String, within: IntRange = code.indices) =
+        calls("navController.navigate", within).filter { it.arguments.firstOrNull() == target }
+
+    @Test fun `the question shows the ViewModel's answer, preselects nothing, and Continue waits for one`() {
+        val screen = gate("ui/onboarding/PhraseSourceScreen.kt")
+        assertTrue(screen.code.contains("val shown by viewModel.restoreAnswer.collectAsStateWithLifecycle()"))
+        assertTrue(screen.code.contains("val selected = shown.source"))
+        assertTrue(screen.code.contains("enabled = selected != null"))
+        // The only write of an answer is a press on one of the four options.
+        val writes = screen.calls("viewModel.setPhraseSource")
+        assertEquals(1, writes.size)
+        assertEquals(listOf("source"), writes.single().arguments)
+        for (source in PhraseSource.entries) assertTrue("$source is not offered", screen.code.contains("PhraseSource.${source.name}"))
+        assertEquals("four options, each one radio", 1, Regex("""selectable\(\s*selected = \w+,\s*role = Role\.RadioButton""").findAll(screen.code).count())
+        // The ViewModel starts with none, and nothing but the screen's press and the clear writes one.
+        assertNull(OnboardingViewModel.RestoreAnswer().source)
+    }
+
+    @Test fun `the phrase screen goes to the question in both modes, and the question goes on by mode`() {
+        val phraseScreen = gate("ui/onboarding/MnemonicInputScreen.kt")
+        assertEquals("first run and ADD", 2, phraseScreen.navigationsTo("RESTORE_SOURCE_ROUTE").size)
+        assertEquals("the phrase screen has another way on", 2, phraseScreen.calls("navController.navigate").size)
+
+        val question = gate("ui/onboarding/PhraseSourceScreen.kt")
+        val firstRun = "viewModel.mode == OnboardingMode.FIRST_RUN"
+        val toScan = question.navigationsTo("\"recovery_scan\"")
+        assertEquals(1, toScan.size)
+        val branch = question.branchesOn(firstRun).firstOrNull { toScan.single().range.first in it }
+        assertTrue("the recovery scan is opened outside the FIRST_RUN branch", branch != null)
+        assertEquals(1, question.navigationsTo("\"recovery_date\"").size)
+        assertFalse("the ADD arm is inside the FIRST_RUN branch", question.navigationsTo("\"recovery_date\"").single().range.first in branch!!)
+        assertEquals(2, question.calls("navController.navigate").size)
+    }
+
+    @Test fun `the route is a setup route with the shared ViewModel, and no created-wallet screen opens it`() {
+        assertEquals("restore_source", RESTORE_SOURCE_ROUTE)
+        val nav = gate("ui/navigation/AppNavigation.kt")
+        val composable = nav.calls("composable").single { it.arguments.firstOrNull() == "RESTORE_SOURCE_ROUTE" }
+        val body = nav.trailingBlock(composable)!!
+        assertTrue(nav.code.substring(body).contains("navController.getBackStackEntry(ONBOARDING_ROUTE)"))
+        assertTrue(nav.code.substring(body).contains("PhraseSourceScreen(navController = navController, viewModel = sharedViewModel)"))
+        val fullScreen = nav.written.substring(nav.written.indexOf("private val fullScreenRoutes"), nav.written.indexOf("\"unlock\","))
+        assertTrue("the question shows the bottom bar", fullScreen.contains("RESTORE_SOURCE_ROUTE"))
+        for (rel in listOf("OnboardingScreen", "SeedDisplayScreen", "SeedVerifyScreen", "PinSetupScreen", "PassphraseScreen")) {
+            val code = gate("ui/onboarding/$rel.kt").code
+            assertFalse(rel, code.contains("RESTORE_SOURCE_ROUTE") || code.contains("PhraseSource"))
+        }
+    }
+
+    @Test fun `the date screen no longer asks about another wallet app, and hands over the date alone`() {
+        val screen = gate("ui/onboarding/RecoveryDateScreen.kt")
+        assertFalse(screen.code.contains("Checkbox"))
+        assertFalse(screen.code.contains("restore_other_app_title") || screen.code.contains("restore_other_app_body"))
+        val press = screen.calls("viewModel.setRecoveryTimestamp").single()
+        assertTrue(press.arguments.single().startsWith("selectedOption?.timestamp"))
+        assertTrue(screen.code.contains("if (it.otherAppRestore) stringResource(R.string.restore_other_app_failed)"))
+    }
+
+    /** What an answer that watches other accounts must say before it is given (it cannot be undone). */
+    @Test fun `the English text says what must be said`() {
+        val xml = File("src/main/res/values/strings_wallet.xml").readText()
+        fun text(key: String) = Regex("<string name=\"$key\">(.*?)</string>").find(xml)?.groupValues?.get(1) ?: error("no $key")
+        assertEquals("Where is this phrase from?", text("restore_source_title"))
+        assertEquals("%1\$s or the DigiByte app", text("restore_source_holdfast"))
+        assertEquals("Coinomi", text("restore_source_coinomi"))
+        assertEquals("Another wallet", text("restore_source_other"))
+        assertEquals("Not sure", text("restore_source_unsure"))
+        val note = text("restore_source_watch_note")
+        assertTrue(note, note.contains("cannot be turned off") && note.contains("search") && !note.contains("Nothing is sent"))
+        assertFalse("the body still says the coins are the same either way", text("restore_source_body").contains("same either way"))
+        val screen = gate("ui/onboarding/PhraseSourceScreen.kt")
+        assertTrue(screen.code.contains("R.string.restore_source_watch_note"))
+        assertTrue(screen.code.contains("stringResource(R.string.restore_source_holdfast, stringResource(R.string.app_name_display))"))
+    }
+}

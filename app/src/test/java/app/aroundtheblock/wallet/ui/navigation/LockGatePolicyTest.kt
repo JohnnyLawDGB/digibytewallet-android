@@ -117,7 +117,7 @@ class LockGatePolicyTest {
 
     private companion object {
         val SETUP = listOf("onboarding", "seed_display/12", "seed_verify", "seed_passphrase",
-            "mnemonic_input", "recovery_scan", "recovery_date", "pin_setup")
+            "mnemonic_input", "restore_source", "recovery_scan", "recovery_date", "pin_setup")
     }
 
     /**
@@ -152,7 +152,7 @@ class WipeRouteGatePolicyTest {
     @Test
     fun `the onboarding graph itself is NoWallet by definition and never bounces`() {
         for (route in listOf("onboarding", "seed_display/12", "seed_verify", "seed_passphrase",
-                "mnemonic_input", "recovery_scan", "recovery_date", "pin_setup", "unlock")) {
+                "mnemonic_input", "restore_source", "recovery_scan", "recovery_date", "pin_setup", "unlock")) {
             assertFalse(route, shouldRouteToOnboardingAfterWipe(WalletState.NoWallet, route))
         }
     }

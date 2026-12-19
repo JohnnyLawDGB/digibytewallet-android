@@ -78,7 +78,7 @@ class SeedKeyBindingStepTest {
 
     private fun vm(wm: WalletManager) =
         onboardingViewModel(wm, mockk<PinManager>(relaxed = true), mockk<RecoveryScanService>(relaxed = true))
-            .also { it.setRecoveryMnemonic(phrase) }
+            .also { it.setRecoveryMnemonic(phrase) }.answeredOwnPhrase()
 
     private fun create(vm: OnboardingViewModel, prompt: (suspend () -> Unit)?): Boolean? {
         val done = CountDownLatch(1)

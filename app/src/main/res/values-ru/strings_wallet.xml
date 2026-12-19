@@ -940,8 +940,19 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Эта фраза из другого приложения-кошелька</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus и другие хранят монеты на адресах старых типов. Включите это, и этот кошелёк тоже будет их учитывать и тратить. Поиск идёт на этом телефоне и ничего не отправляет на сервер. Отключить это потом нельзя. Больше не используйте фразу в другом приложении.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Откуда эта фраза?</string>
+    <string name="restore_source_body">От этого зависит, в какие учётные записи вы входите через Digi-ID и будет ли этот кошелёк искать монеты, которые другие приложения-кошельки хранят на адресах старых типов.</string>
+    <string name="restore_source_holdfast">%1$s или приложение DigiByte</string>
+    <string name="restore_source_holdfast_sub">Входит на сайты так, как это приложение делало всегда.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Входит на сайты, включая DigiScope, так же, как Coinomi. Также учитывает монеты, которые Coinomi хранил на адресах старых типов.</string>
+    <string name="restore_source_other">Другой кошелёк</string>
+    <string name="restore_source_other_sub">Входит на сайты со стандартным ключом Digi-ID. Также учитывает монеты на адресах старых типов.</string>
+    <string name="restore_source_unsure">Не уверен(а)</string>
+    <string name="restore_source_unsure_sub">Входит так, как это приложение делало всегда. Вход, совместимый с Coinomi, можно включить позже в Настройках.</string>
+    <string name="restore_source_continue">Продолжить</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus и другие хранят монеты на адресах старых типов. С этим ответом этот кошелёк тоже будет их учитывать и тратить. Поиск идёт на этом телефоне и ничего не отправляет на сервер. Отключить это потом нельзя. Больше не используйте фразу в другом приложении.</string>
     <string name="restore_other_app_failed">Кошелёк не восстановлен. Вернитесь назад, введите фразу снова и попробуйте ещё раз. Ваши монеты в безопасности.</string>
     <string name="set_watch_accounts">Искать также монеты из другого приложения-кошелька</string>
     <string name="set_watch_accounts_sub">Для фразы, которая сначала использовалась в Coinomi, Ledger, Trezor или Securus</string>

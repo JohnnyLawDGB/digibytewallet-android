@@ -53,6 +53,9 @@ T_QUICKSTART_TITLE="Show the balance sooner?"       # quickstart_title
 T_QUICKSTART_SKIP="Skip and sync privately"         # quickstart_skip
 T_RECOVER_TITLE="Recover Wallet"                    # recover_title
 T_CONTINUE="Continue"                               # recover_continue
+T_RESTORE_SOURCE="Where is this phrase from?"       # restore_source_title
+T_RESTORE_SOURCE_OWN="or the DigiByte app"          # restore_source_holdfast, after the app's own name
+T_RESTORE_SOURCE_COINOMI="Coinomi"                  # restore_source_coinomi
 T_RESTORE_PRIVATE="Restore privately"               # restore_scan_title
 T_RESTORE_DATE="When did you create this wallet?"   # restore_date_title
 T_RESTORE_START="Start Recovery"                    # restore_date_start
@@ -414,6 +417,24 @@ screen_latest_quarter() {
 # Both the whole-year choice and a quarter are there.
 screen_offers_quarters() { ui_has "Any time in $1" && screen_latest_quarter "$1" > /dev/null; }
 
+# The restore's question as the screen shows it: the title and all four answers.
+screen_is_phrase_source() {
+    ui_has "$T_RESTORE_SOURCE" && ui_has --contains "$T_RESTORE_SOURCE_OWN" && ui_has "$T_RESTORE_SOURCE_COINOMI" \
+        && ui_has "Another wallet" && ui_has "Not sure"
+}
+
+# answer_phrase_source — on "Where is this phrase from?": answer that the phrase is this app's own,
+# then Continue. That answer keeps the identity and the address types the suite has always restored
+# with (the receive address scenario E pins is on the wallet's own path either way). The other
+# answers are pre-publish scenario I's (plan task T1), not built yet.
+answer_phrase_source() {
+    screen_is_phrase_source || { FLOW_ERROR="the question '$T_RESTORE_SOURCE' does not offer its four answers"; return 1; }
+    ui_tap --contains "$T_RESTORE_SOURCE_OWN" || { FLOW_ERROR="could not press the '$T_RESTORE_SOURCE_OWN' answer"; return 1; }
+    sleep 0.5
+    ui_scroll_to 3 "$T_CONTINUE" || { FLOW_ERROR="no '$T_CONTINUE' on the question '$T_RESTORE_SOURCE'"; return 1; }
+    ui_tap "$T_CONTINUE"
+}
+
 # restore_wallet [phrase] — from the first onboarding screen to the wallet home.
 restore_wallet() {
     local phrase="${1:-$TEST_MNEMONIC}" year quarter seen deadline
@@ -426,10 +447,16 @@ restore_wallet() {
     if ui_has --prefix "$T_RESTORE_BAD_PHRASE"; then FLOW_ERROR="the app rejected the phrase as invalid"; return 1; fi
     ui_tap "$T_CONTINUE"
 
-    # "Restore privately" (Continue), then the wallet's age.
-    seen="$(ui_wait_any 30 "$T_RESTORE_DATE" "$T_RESTORE_PRIVATE" "$T_RESTORE_BAD_PHRASE")" || {
-        FLOW_ERROR="nothing followed the phrase-entry screen"; return 1; }
+    # "Where is this phrase from?": nothing is preselected and its Continue waits for an answer.
+    seen="$(ui_wait_any 30 "$T_RESTORE_SOURCE" "$T_RESTORE_BAD_PHRASE")" || {
+        FLOW_ERROR="the question '$T_RESTORE_SOURCE' did not follow the phrase-entry screen"; return 1; }
     if [[ "$seen" == "$T_RESTORE_BAD_PHRASE" ]]; then FLOW_ERROR="the app rejected the phrase as invalid"; return 1; fi
+    answer_phrase_source || return 1
+
+    # "Restore privately" (Continue), then the wallet's age. Neither shows unless the question was
+    # answered: an answer that did not register leaves its Continue disabled and the question on screen.
+    seen="$(ui_wait_any 30 "$T_RESTORE_DATE" "$T_RESTORE_PRIVATE")" || {
+        FLOW_ERROR="nothing followed the question '$T_RESTORE_SOURCE' (its answer did not register)"; return 1; }
     if [[ "$seen" == "$T_RESTORE_PRIVATE" ]]; then
         ui_scroll_to 3 "$T_CONTINUE" && ui_tap "$T_CONTINUE"
         ui_wait 30 "$T_RESTORE_DATE" || { FLOW_ERROR="the wallet-age screen ('$T_RESTORE_DATE') did not appear"; return 1; }
