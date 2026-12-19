@@ -2236,13 +2236,29 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * stay as they are. False, with nothing written, when there is no record or any property cannot
      * be read. Ending sessions signed with the old identity is the caller's, before this.
      */
-    fun setCoinomiSignIn(on: Boolean): Boolean = synchronized(WALLET_WRITE_LOCK) {
+    fun setCoinomiSignIn(on: Boolean): Boolean = changeSignIn { it.withCoinomiSignIn(on) }
+
+    /**
+     * Set this wallet's site-key root alone ([WalletIdentityProperties.withSiteKeyRoot], the Settings
+     * row "Site sign-in keys"): the same one checked commit as [setCoinomiSignIn], under the same
+     * refusals, and refused as well while DigiScope is signed per-site (Coinomi-compatible sign-in
+     * on). Ending sessions signed with the old keys is the caller's, before this.
+     */
+    fun setSiteKeyRoot(root: app.aroundtheblock.wallet.core.digiid.SiteKeyRoot): Boolean = changeSignIn { it.withSiteKeyRoot(root) }
+
+    /** One checked commit of the Digi-ID keys to what [to] makes of the record's readable properties; null refuses. */
+    private fun changeSignIn(to: (WalletIdentityProperties) -> WalletIdentityProperties?): Boolean = synchronized(WALLET_WRITE_LOCK) {
         val current = (WalletIdentityStore.read(prefs) as? WalletIdentityStore.Read.Known)?.properties
         if (current == null) {
             android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: a stored property cannot be read")
             return false
         }
-        val landed = WalletIdentityStore.write(prefs, current.withCoinomiSignIn(on), holdsRecord = hasSavedWallet())
+        val target = to(current)
+        if (target == null) {
+            android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: not a change this wallet's setting allows")
+            return false
+        }
+        val landed = WalletIdentityStore.write(prefs, target, holdsRecord = hasSavedWallet())
         if (!landed) android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: the write did not land")
         landed
     }

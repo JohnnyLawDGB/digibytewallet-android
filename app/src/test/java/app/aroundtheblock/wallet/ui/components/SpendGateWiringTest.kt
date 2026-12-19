@@ -31,6 +31,7 @@ class SpendGateWiringTest {
         "hub/ProfileView.kt" to listOf("viewModel.quickLogin"),                         // Hub quick-login (identity signing)
         "hub/ChatView.kt" to listOf("viewModel.sendMessage"),                           // Hub chat message (identity signing)
         "settings/NodePairConfirmScreen.kt" to listOf("viewModel.pairFromUri"),         // own-node pairing
+        "settings/DigiIdSettingsScreen.kt" to listOf("viewModel.change"),               // which key signs in to sites (COINOMI-DIGIID-APP U2)
     )
 
     private val gatedScreens = gatedCalls.keys.toList()

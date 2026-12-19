@@ -94,6 +94,20 @@ data class WalletIdentityProperties(
         else -> copy(previousSiteKeyRoot = null)
     }
 
+    /**
+     * The Settings row "Site sign-in keys" (the plan's question 5): the site-key root alone, so a
+     * wrong restore answer has a way back to the app's own keys. Only while DigiScope is signed with
+     * the shared identity, which is every wallet whose Coinomi-compatible sign-in is off: the root
+     * moves, DigiScope's identity does not, and no previous root is kept (there is none to go back
+     * to; a stray one is dropped).
+     *
+     * Null, a refusal, while DigiScope is signed per-site. With the switch on the root is `STANDARD`
+     * by definition, and the design names no pair of `DIGIBYTE` + `SITE`: nothing here makes one.
+     */
+    fun withSiteKeyRoot(root: SiteKeyRoot): WalletIdentityProperties? =
+        if (digiScopeIdentity != DigiScopeIdentityKind.SHARED) null
+        else copy(siteKeyRoot = root, previousSiteKeyRoot = null)
+
     companion object {
         /**
          * What a record with none of the keys reads as: every wallet from before this work (4.1.4,

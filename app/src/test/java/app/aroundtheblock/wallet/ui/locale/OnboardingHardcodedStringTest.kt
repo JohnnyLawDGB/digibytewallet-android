@@ -74,6 +74,8 @@ class OnboardingHardcodedStringTest {
         "ui/settings/SeedViewScreen.kt",
         "ui/settings/AboutScreen.kt",
         "ui/settings/SecuritySettingsScreen.kt",
+        // COINOMI-DIGIID-APP U2: the switch decides which account a user reaches at every site.
+        "ui/settings/DigiIdSettingsScreen.kt",
         "ui/settings/DisplaySettingsScreen.kt",
         "ui/digiid/DigiIdConfirmScreen.kt",
         // The activity row: the most-read component in the app, and the one the source scan
@@ -122,7 +124,7 @@ class OnboardingHardcodedStringTest {
         "recover_funds", "mnemonic_input", "recovery_scan", "recovery_date",
         "seed_display/{wordCount}", "seed_display/\$selectedWordCount",
         "settings_security", "settings_network", "settings_display", "settings_reconcile",
-        "settings_about", "watch_accounts",
+        "settings_about", "watch_accounts", "settings_digiid",
         // Onboarding's mode argument and the add flow's routes (OnboardingRoutes.kt).
         "onboarding?mode={mode}", "onboarding?mode=", "first_run", "add",
         "add_wallet_commit", "restore_quick_start",

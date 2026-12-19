@@ -35,7 +35,7 @@ internal object DigiRunnerRunId {
     }
 }
 
-class DigiScopeClient(
+class DigiScopeClient internal constructor(
     baseClient: OkHttpClient,
     context: Context,
     /**
@@ -45,7 +45,13 @@ class DigiScopeClient(
      * and a Hub post do; a test passes its own. No default: there is no other signer.
      */
     private val signAsDigiScope: (String) -> String?,
+    /** This wallet's Hub session store. A test passes one over its own stores. */
+    private val tokenStore: HubTokenStore,
 ) {
+    /** The Hub client of the wallet this process runs: its token store is that wallet's own. */
+    constructor(baseClient: OkHttpClient, context: Context, signAsDigiScope: (String) -> String?) :
+        this(baseClient, context, signAsDigiScope, HubTokenStore(context, ActiveWallet.scope(context)))
+
     companion object {
         const val BASE_URL = "https://api.digiscope.me/api"
 
@@ -116,9 +122,41 @@ class DigiScopeClient(
 
     private val appContext: Context = context.applicationContext ?: context
 
-    private val tokenStore = HubTokenStore(context, ActiveWallet.scope(context))
-
     private var jwtToken: String? = null
+
+    /**
+     * Counts the times the Hub session was ended here ([logout], [logoutConfirmed]). A login notes it
+     * when it starts and stores its token only if it is still the same: a login that was signed
+     * before a sign-out must not put its session back after it (COINOMI-DIGIID-APP U2: the sign-out
+     * before a change of signing identity would otherwise be undone by a login signed with the old one).
+     */
+    private val sessionEpoch = java.util.concurrent.atomic.AtomicInteger(0)
+    private val sessionLock = Any()
+
+    /**
+     * While true no login stores a token: set by [logoutConfirmed] with `holdLogins`, lifted by
+     * [releaseLogins]. A change of the wallet's signing identity holds it from its sign-out until
+     * its commit has landed or the change has stopped, so no login signed with the old key can
+     * leave a session beside the new setting, not even for the moment before a later sign-out
+     * (a process that dies in that moment would keep it).
+     */
+    @Volatile private var loginsHeld = false
+
+    /** A token whose erase could not be confirmed: kept so the next sign-out can still revoke it. */
+    private var unerasedToken: String? = null
+
+    /**
+     * A token an ordinary sign-out ([logout], a 401) forgot while its erase did NOT land, or could
+     * not be asked: the file still holds the token though the store's view does not, and
+     * [logoutConfirmed], which then erases the file, has no other way to name the session to the
+     * server. Held only for that: a sign-out whose own erase landed adds nothing here, and what an
+     * earlier one left is dropped once a confirmed erase ([logoutConfirmed]) has landed, not before:
+     * [HubTokenStore.clear] answering true is no proof about the file. Never logged, never handed out.
+     */
+    private var lastForgottenToken: String? = null
+
+    /** Whether a forgotten token is still held in memory. For tests: the value itself is never handed out or logged. */
+    internal fun forgottenTokenHeld(): Boolean = synchronized(sessionLock) { lastForgottenToken != null }
 
     init {
         loadToken()
@@ -126,9 +164,16 @@ class DigiScopeClient(
 
     // ── JWT persistence ───────────────────────────────────────────────────────
 
-    fun persistToken(token: String) {
+    fun persistToken(token: String) = synchronized(sessionLock) {
         tokenStore.save(token)
         jwtToken = token
+    }
+
+    private fun persistIfSameSession(token: String, epoch: Int): Boolean = synchronized(sessionLock) {
+        if (loginsHeld || sessionEpoch.get() != epoch) return false
+        tokenStore.save(token)
+        jwtToken = token
+        true
     }
 
     fun loadToken() {
@@ -149,6 +194,8 @@ class DigiScopeClient(
      */
     suspend fun quickLogin(): Boolean = withContext(Dispatchers.IO) {
         try {
+            // Before anything is signed: a sign-out from here on ends this login too.
+            val epoch = sessionEpoch.get()
             // 1. Request challenge
             android.util.Log.i("DigiScope", "quickLogin: requesting challenge")
             val challengeReq = Request.Builder()
@@ -185,7 +232,7 @@ class DigiScopeClient(
             android.util.Log.i("DigiScope", "quickLogin: signed, submitting callback")
 
             // 4. Submit to callback
-            val token = login(address, signature, uri)
+            val token = loginAt(address, signature, uri, epoch)
             android.util.Log.i("DigiScope", "quickLogin: token=${if (token != null) "received" else "null"}")
             token != null
         } catch (e: Exception) {
@@ -199,7 +246,11 @@ class DigiScopeClient(
      * Login to DigiScope using Digi-ID credentials.
      * Returns JWT token on success.
      */
-    suspend fun login(address: String, signature: String, uri: String): String? = withContext(Dispatchers.IO) {
+    suspend fun login(address: String, signature: String, uri: String): String? =
+        loginAt(address, signature, uri, sessionEpoch.get())
+
+    /** [login] for a session counted at [epoch]: its token is stored only while no sign-out came after. */
+    private suspend fun loginAt(address: String, signature: String, uri: String, epoch: Int): String? = withContext(Dispatchers.IO) {
         try {
             val json = JSONObject().apply {
                 put("address", address)
@@ -223,8 +274,12 @@ class DigiScopeClient(
                 responseJson.optString("sessionToken",
                     responseJson.optString("token", null))
             }
-            if (token != null) {
-                persistToken(token)
+            if (token != null && !persistIfSameSession(token, epoch)) {
+                // The wallet was signed out of the Hub while this login ran. Its session is not kept
+                // here, and it is ended on the server as a sign-out ends one.
+                android.util.Log.w("DigiScope", "login callback: a sign-out came first; the session is not kept")
+                revokeSession(token)
+                return@withContext null
             }
             token
         } catch (e: Exception) {
@@ -495,8 +550,12 @@ class DigiScopeClient(
     private fun handleAuthResponse(response: okhttp3.Response): Boolean {
         if (response.code == 401) {
             // Session expired — clear stale token so isLoggedIn() returns false
-            jwtToken = null
-            tokenStore.clear()
+            synchronized(sessionLock) {
+                val held = jwtToken
+                jwtToken = null
+                // Kept only while the file may still hold it (the erase did not land or could not be asked).
+                if (!runCatching { tokenStore.clear() }.getOrDefault(false)) held?.let { lastForgottenToken = it }
+            }
             return false
         }
         return response.isSuccessful
@@ -515,10 +574,54 @@ class DigiScopeClient(
      * revocation leaves the phone logged out all the same, and the session to expire on its own.
      */
     fun logout() {
-        val token = jwtToken
-        jwtToken = null
-        tokenStore.clear()
+        val token = synchronized(sessionLock) {
+            sessionEpoch.incrementAndGet()
+            val held = jwtToken
+            jwtToken = null
+            // Kept past this sign-out only while the file may still hold it: the erase did not land
+            // or could not be asked. When it landed, the logout sent below is the token's last use.
+            if (!runCatching { tokenStore.clear() }.getOrDefault(false)) held?.let { lastForgottenToken = it }
+            held
+        }
         if (!token.isNullOrBlank()) revokeSession(token)
+    }
+
+    /**
+     * [logout] for a caller that has to know (COINOMI-DIGIID-APP U2, before a wallet's signing
+     * identity changes): true only when the erase of this wallet's token store LANDED and was read
+     * back ([HubTokenStore.eraseLanded]; a failed erase stays owed there until one lands). The
+     * phone forgets the token first, and the server is told once per call, best effort, whatever the
+     * erase answered. The token sent is the running one, else the stored one, else the one a failed
+     * erase left behind, else the last one an unchecked sign-out forgot: a retry after a failed erase
+     * revokes again, and so does the erase of a token only the file still held. A token this client
+     * never held and the store's view no longer shows cannot be named to the server: its file copy
+     * is erased all the same, and the session expires on its own.
+     *
+     * With [holdLogins] no login stores a token from here until [releaseLogins], whatever this
+     * answers. A login already in flight never puts a session back ([sessionEpoch]).
+     */
+    fun logoutConfirmed(holdLogins: Boolean = false): Boolean {
+        val (token, erased) = synchronized(sessionLock) {
+            if (holdLogins) loginsHeld = true
+            sessionEpoch.incrementAndGet()
+            val held = jwtToken ?: runCatching { tokenStore.stored() }.getOrNull() ?: unerasedToken ?: lastForgottenToken
+            jwtToken = null
+            val gone = runCatching { tokenStore.eraseLanded() }.getOrDefault(false)
+            unerasedToken = if (gone) null else held
+            if (gone) lastForgottenToken = null
+            held to gone
+        }
+        if (!token.isNullOrBlank()) revokeSession(token)
+        return erased
+    }
+
+    /**
+     * Lifts [logoutConfirmed]'s hold. A login that started while it was held (so possibly signed
+     * with the identity the change replaced) still stores nothing when it finishes after this.
+     */
+    fun releaseLogins() = synchronized(sessionLock) {
+        sessionEpoch.incrementAndGet()
+        loginsHeld = false
     }
 
     private fun revokeSession(token: String) = sendLogout(digiIdClient, token)
