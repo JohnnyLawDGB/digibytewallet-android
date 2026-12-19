@@ -47,10 +47,11 @@ class DigiIdManager(
 
     /**
      * Signs in to the site [request] names. [shownAddress] is the address the approval screen showed the
-     * user for this request; when it is given and the signature is by another address, nothing is posted
-     * and the login fails (question 14). Null means no address was shown, and nothing is compared.
+     * user for this request ([shownIdentity]); when the signature is by any other address, nothing is
+     * posted and the login fails (question 14). It is not optional: an approval is of an address the user
+     * saw, so a caller that showed none has nothing to approve, and anything it passes matches no wallet.
      */
-    suspend fun authenticate(request: DigiIdRequest, shownAddress: String? = null): DigiIdResult = withContext(Dispatchers.IO) {
+    suspend fun authenticate(request: DigiIdRequest, shownAddress: String): DigiIdResult = withContext(Dispatchers.IO) {
         try {
             // ── Security: validate callback domain matches URI ──
             // CRITICAL-4: The callback URL is derived from the scanned QR.
@@ -97,7 +98,7 @@ class DigiIdManager(
             // Question 14: the user approved the address on the screen. The wallet's setting can move
             // between the screen and the approval (the Settings toggle); a signature by another address
             // is dropped here, before anything is posted or recorded. Addresses are not logged.
-            if (shownAddress != null && address != shownAddress) {
+            if (address != shownAddress) {
                 Log.e(TAG, "Digi-ID: the signing address is not the one shown; nothing posted")
                 return@withContext DigiIdResult.Error(
                     DigiIdResult.Error.ADDRESS_CHANGED,

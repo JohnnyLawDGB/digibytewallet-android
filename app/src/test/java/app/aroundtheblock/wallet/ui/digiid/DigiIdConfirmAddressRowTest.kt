@@ -1,17 +1,12 @@
 package app.aroundtheblock.wallet.ui.digiid
 
+import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.db.dao.DigiIdHistoryDao
 import app.aroundtheblock.wallet.core.digiid.DigiIdManager
-import app.aroundtheblock.wallet.core.digiid.DigiIdNatives
-import app.aroundtheblock.wallet.core.digiid.DigiIdSignIn
-import app.aroundtheblock.wallet.core.digiid.DigiIdSigner
-import app.aroundtheblock.wallet.core.digiid.DigiIdWire
-import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
-import app.aroundtheblock.wallet.core.digiid.SiteKeyRoot
-import app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity
+import app.aroundtheblock.wallet.core.digiid.DigiIdSigner.Shown
 import app.aroundtheblock.wallet.core.model.DigiIdRequest
 import app.aroundtheblock.wallet.core.model.DigiIdResult
-import app.aroundtheblock.wallet.core.wallets.WalletIdentityStore.SignInRead
 import app.aroundtheblock.wallet.ui.KotlinSourceGate
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -21,75 +16,45 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
- * The approval screen's "Signs in as" row (COINOMI-DIGIID-APP U3): the real ViewModel and the real
- * DigiIdSigner, with a stand-in for the four natives that models the core's choice (as core's
- * FakeDigiIdNatives does; digiid_core_kat holds the real bridge). The row itself is [addressRowFor],
- * the one decision the screen draws from.
+ * The approval screen's "Signs in as" row and its approval (COINOMI-DIGIID-APP U3).
  *
- * DigiIdManager is a mock that hands `shownIdentity` to the signer: the manager builds its POST with
- * org.json, which an app unit test has no implementation of. Its own half of question 14 (a login that
- * would sign as another address posts nothing) is core's DigiIdShownAddressTest.
+ * Everything the screen decides is two pure functions of what the signer answered ([Shown]):
+ * [addressRowFor] (what the row draws) and [approvableAddressFor] (whether Approve may be pressed, and the
+ * address the approval carries). They are tested here value by value, the ViewModel is run over a mocked
+ * DigiIdManager, and a source gate holds the screen to those two functions.
+ *
+ * WHICH address a request shows (a DigiScope host, any other host, the wallet's root) is the signer's, and
+ * is tested once, in core's DigiIdShownAddressTest, over core's one stand-in for the natives.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DigiIdConfirmAddressRowTest {
 
-    /** The choice, as the core makes it: an identity by name, and a stand-in address for each. */
-    private class Natives(var locked: Boolean = false) : DigiIdNatives {
-        var signed = 0
-        fun chosen(host: String, callbackUri: String?, scope: Int, root: Int): String? = when {
-            !callbackUri.isNullOrEmpty() && !callbackUri.startsWith("https://$host/") -> null
-            isDigiScopeHost(host) -> if (scope == DigiIdWire.SCOPE_SHARED) "shared" else "site/$root/$LOGIN_URI"
-            callbackUri.isNullOrEmpty() -> null
-            else -> "site/$root/$callbackUri"
-        }
-        override fun sign(message: String, host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String? {
-            signed++
-            return if (locked) null else chosen(host, callbackUri, digiScopeIdentity, siteKeyRoot)?.let { "${addressOf(it)}|sig" }
-        }
-        override fun address(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String? =
-            if (locked) null else chosen(host, callbackUri, digiScopeIdentity, siteKeyRoot)?.let(::addressOf)
-        override fun identityKind(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): Int =
-            when (chosen(host, callbackUri, digiScopeIdentity, siteKeyRoot)) {
-                null -> DigiIdWire.KIND_REFUSED
-                "shared" -> DigiIdWire.KIND_SHARED
-                else -> DigiIdWire.KIND_SITE
-            }
-        override fun isDigiScopeHost(host: String) = host == "digiscope.me" || host == "api.digiscope.me"
-    }
-
-    private companion object {
-        const val LOGIN_URI = "https://api.digiscope.me/api/auth/digiid/callback"
-        fun addressOf(identity: String) = "D" + identity.hashCode().toUInt().toString(16).padStart(8, '0')
-    }
-
-    private val natives = Natives()
-    private var signIn: SignInRead = known(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED)
-    private val signer = DigiIdSigner({ signIn }, natives)
-    private val dao = mockk<DigiIdHistoryDao>(relaxed = true).also { every { it.getHistory() } returns flowOf(emptyList()) }
-    private val manager = mockk<DigiIdManager>().also { m ->
-        coEvery { m.shownIdentity(any()) } answers { signer.shownFor(firstArg()) }
-    }
-
-    private fun known(root: SiteKeyRoot, scope: DigiScopeIdentityKind) = SignInRead.Known(DigiIdSignIn(root, scope))
-
     private val site = DigiIdRequest.parse("digiid://example.com/callback?x=abc123")!!
+    private val every = listOf(
+        null, Shown.Address("DAddr", coinomiSignIn = false), Shown.Address("DAddr", coinomiSignIn = true),
+        Shown.NoAddress, Shown.Unreadable, Shown.NotSigned,
+    )
 
-    @Before fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-    }
+    private var answer: Shown = Shown.Address("DFirst", coinomiSignIn = false)
+    private val dao = mockk<DigiIdHistoryDao>(relaxed = true).also { every { it.getHistory() } returns flowOf(emptyList()) }
+    private val manager = mockk<DigiIdManager>().also { m -> coEvery { m.shownIdentity(any()) } answers { answer } }
+    private val walletState = MutableStateFlow<WalletState>(WalletState.Locked)
+    private val wallet = mockk<WalletManager>().also { every { it.walletState } returns walletState }
+
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @After fun tearDown() = Dispatchers.resetMain()
 
@@ -99,103 +64,127 @@ class DigiIdConfirmAddressRowTest {
         assertTrue(what, test())
     }
 
-    private fun vm() = DigiIdViewModel(manager, dao)
+    private fun vm() = DigiIdViewModel(manager, dao, wallet)
 
-    /** The row the screen draws for [request], once the ViewModel has loaded it. */
-    private fun rowFor(request: DigiIdRequest, v: DigiIdViewModel = vm()): AddressRow? {
-        v.loadIdentity(request)
-        until("the identity was loaded") { v.identity.value != null }
-        return addressRowFor(v.identity.value)
+    // ── The row ────────────────────────────────────────────────────────────────────────────────
+
+    @Test fun `an address is shown as it is`() {
+        assertEquals(AddressRow("DAddr", placeholder = false, coinomiLine = false), addressRowFor(Shown.Address("DAddr", false)))
     }
 
-    @Test fun `a DigiScope host shows the DigiScope identity's address`() {
-        for (scope in DigiScopeIdentityKind.entries) for (root in SiteKeyRoot.entries) {
-            signIn = known(root, scope)
-            val digiScope = DigiScopeIdentity(signer).address()!!
-            for (uri in listOf("digiid://digiscope.me/api/digiid/callback?x=n", "digiid://api.digiscope.me/api/auth/digiid/callback?x=n")) {
-                assertEquals("$uri $root+$scope", digiScope, rowFor(DigiIdRequest.parse(uri)!!)!!.address)
-            }
+    @Test fun `a wallet that can give no address shows the placeholder and no address`() {
+        assertEquals(AddressRow(address = null, placeholder = true, coinomiLine = false), addressRowFor(Shown.NoAddress))
+    }
+
+    @Test fun `the Coinomi line shows exactly when the signer says Coinomi-compatible sign-in is on`() {
+        for (shown in every) {
+            assertEquals("$shown", shown is Shown.Address && shown.coinomiSignIn, addressRowFor(shown)?.coinomiLine == true)
         }
     }
 
-    @Test fun `any other host shows the per-site address of the request's callback under the wallet's root`() {
-        signIn = known(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED)
-        val underDigiByte = rowFor(site)!!.address
-        assertEquals(addressOf("site/${DigiIdWire.ROOT_DIGIBYTE}/https://example.com/callback"), underDigiByte)
-
-        signIn = known(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED)
-        val underStandard = rowFor(site)!!.address
-        assertEquals(addressOf("site/${DigiIdWire.ROOT_STANDARD}/https://example.com/callback"), underStandard)
-        assertNotEquals(underDigiByte, underStandard)
-
-        // Another callback on the same host is another identity, and DigiScope's is not this one.
-        val other = rowFor(DigiIdRequest.parse("digiid://example.com/other?x=abc123")!!)!!.address
-        assertNotEquals(underStandard, other)
-        assertNotEquals(DigiScopeIdentity(signer).address(), underStandard)
+    @Test fun `before the address is loaded the row is empty, and a setting that cannot be read or a refused request shows no row`() {
+        assertEquals(AddressRow(address = null, placeholder = false, coinomiLine = false), addressRowFor(null))
+        assertNull(addressRowFor(Shown.Unreadable))
+        assertNull(addressRowFor(Shown.NotSigned))
     }
 
-    @Test fun `a locked session shows the placeholder and no address`() {
-        natives.locked = true
-        val row = rowFor(site)!!
-        assertNull(row.address)
-        assertTrue(row.locked)
-        assertTrue(!row.coinomiLine)
-    }
+    // ── The approval ───────────────────────────────────────────────────────────────────────────
 
-    @Test fun `the Coinomi line shows exactly when the pair is STANDARD and SITE`() {
-        for (root in SiteKeyRoot.entries) for (scope in DigiScopeIdentityKind.entries) {
-            signIn = known(root, scope)
-            val on = root == SiteKeyRoot.STANDARD && scope == DigiScopeIdentityKind.SITE
-            for (request in listOf(site, DigiIdRequest.parse("digiid://digiscope.me/api/digiid/callback?x=n")!!)) {
-                assertEquals("$root+$scope at ${request.domain}", on, rowFor(request)!!.coinomiLine)
-            }
+    /** Fail closed (review of #346): no state but a shown address can be approved. */
+    @Test fun `only a shown address can be approved, and the approval carries that address`() {
+        for (shown in every) {
+            val expected = (shown as? Shown.Address)?.address
+            assertEquals("$shown", expected, approvableAddressFor(shown))
+            // What can be approved is what the row shows: never an address the user did not see.
+            assertEquals("$shown", addressRowFor(shown)?.address, approvableAddressFor(shown))
         }
-        // A Coinomi wallet that is locked says nothing about Coinomi: there is no address for it to be about.
-        signIn = known(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE)
-        natives.locked = true
-        assertTrue(!rowFor(site)!!.coinomiLine)
     }
 
-    @Test fun `before the address is loaded the row is empty, and a setting that cannot be read shows no row`() {
-        assertEquals(AddressRow(address = null, locked = false, coinomiLine = false), addressRowFor(null))
-        signIn = SignInRead.Unreadable(setOf("digiid_site_key_root"))
-        assertNull(rowFor(site))
+    // ── The ViewModel ──────────────────────────────────────────────────────────────────────────
+
+    @Test fun `the ViewModel shows what the manager answers for the request`() {
+        val v = vm()
+        assertNull(v.identity.value)
+        v.loadIdentity(site)
+        until("the identity was loaded") { v.identity.value == answer }
+        coVerify { manager.shownIdentity(site) }
     }
 
-    @Test fun `showing the address signs nothing`() {
-        rowFor(site)
-        rowFor(DigiIdRequest.parse("digiid://digiscope.me/api/digiid/callback?x=n")!!)
-        assertEquals(0, natives.signed)
+    /** A row that loaded with no address on a wallet that then opens does not stay as it was. */
+    @Test fun `the address is asked for again when the wallet's state changes`() {
+        answer = Shown.NoAddress
+        val v = vm()
+        v.loadIdentity(site)
+        until("the first answer") { v.identity.value == Shown.NoAddress }
+
+        answer = Shown.Address("DOpened", coinomiSignIn = false)
+        walletState.value = WalletState.Unlocked
+
+        until("the row follows the wallet") { v.identity.value == answer }
+        assertEquals("DOpened", approvableAddressFor(v.identity.value))
     }
 
-    /** Question 14, from the screen's side: the approval carries the address that was on the screen. */
+    @Test fun `a wallet state change before any request was shown asks for nothing`() {
+        vm()
+        walletState.value = WalletState.Unlocked
+        coVerify(exactly = 0) { manager.shownIdentity(any()) }
+    }
+
     @Test fun `an approval hands the manager the address shown, and a refused one reloads the row`() {
         val v = vm()
-        val shown = rowFor(site, v)!!.address!!
-        signIn = known(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE)   // the setting moved under the screen
+        v.loadIdentity(site)
+        until("the identity was loaded") { v.identity.value != null }
+        val shown = approvableAddressFor(v.identity.value)!!
         val refused = DigiIdResult.Error(DigiIdResult.Error.ADDRESS_CHANGED, "changed")
         coEvery { manager.authenticate(site, shown) } returns refused
+        answer = Shown.Address("DSecond", coinomiSignIn = true)   // the setting moved under the screen
 
         v.authenticate(site, shown)
         until("the login ended") { v.authResult.value != null && !v.isLoading.value }
 
         coVerify(exactly = 1) { manager.authenticate(site, shown) }
         assertEquals(refused, v.authResult.value)
-        // The screen then shows the address the wallet signs as now, so a second approval is about that one.
-        until("the row was reloaded") { addressRowFor(v.identity.value)?.address.let { it != null && it != shown } }
-        assertTrue(addressRowFor(v.identity.value)!!.coinomiLine)
+        assertEquals("DSecond", approvableAddressFor(v.identity.value))
     }
 
-    /** The screen as code: it draws the row from the one decision, with the three strings, and approves what it showed. */
-    @Test fun `the screen draws the row and hands the shown address to the approval`() {
-        val screen = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/ui/digiid/DigiIdConfirmScreen.kt").readText())
+    // ── The screen, as code ────────────────────────────────────────────────────────────────────
+
+    private val screen = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/ui/digiid/DigiIdConfirmScreen.kt").readText())
+
+    @Test fun `the screen draws the row from addressRowFor with the three strings`() {
         for (key in listOf("did_signs_in_as", "did_address_locked", "did_coinomi_signin_on")) {
             assertTrue("R.string.$key is not used", Regex("""R\.string\.$key(?!\w)""").containsMatchIn(screen.code))
         }
-        assertTrue(screen.calls("addressRowFor").isNotEmpty())
+        assertEquals(listOf("identity"), screen.calls("addressRowFor").single().arguments)
         assertTrue(screen.calls("viewModel.loadIdentity").isNotEmpty())
-        val approvals = screen.calls("viewModel.authenticate")
-        assertEquals(1, approvals.size)
-        assertEquals("the approval names the request and the address shown", 2, approvals.single().arguments.size)
+    }
+
+    /**
+     * The three ways the screen could approve what it did not show, each of which once compiled and passed:
+     * an approval with another value than the approvable address; Approve enabled by anything else; the
+     * button not taking that at all.
+     */
+    @Test fun `the screen approves only the approvable address`() {
+        // One reading of the decision, from the identity on screen.
+        assertEquals(listOf("identity"), screen.calls("approvableAddressFor").single().arguments)
+        assertTrue(
+            "the decision is read once, into `approvable`",
+            Regex("""val\s+approvable\s*=\s*approvableAddressFor\s*\(\s*identity\s*\)""").containsMatchIn(screen.code),
+        )
+
+        // Approve may be pressed exactly when there is one.
+        assertEquals("approvable != null", screen.calls("ConfirmContent").first { "approveEnabled" in it.named }.named["approveEnabled"])
+        val approveButton = screen.calls("Button").single { it.named["onClick"] == "onApprove" }
+        assertEquals("the Approve button takes it", "approveEnabled", approveButton.named["enabled"])
+
+        // The approval carries it, and nothing else: a press with none does nothing.
+        assertTrue(
+            "the address approved is `approvable`, or there is no approval",
+            Regex("""val\s+address\s*=\s*approvable\s*\?:\s*return@launch""").containsMatchIn(screen.code),
+        )
+        assertEquals(listOf("request", "address"), screen.calls("viewModel.authenticate").single().arguments)
+        assertEquals("nothing else on the screen is named `address` or `approvable` by a second declaration",
+            1, Regex("""(?<!\w)val\s+address\s*=""").findAll(screen.code).count())
+        assertEquals(1, Regex("""(?<!\w)val\s+approvable\s*=""").findAll(screen.code).count())
     }
 }

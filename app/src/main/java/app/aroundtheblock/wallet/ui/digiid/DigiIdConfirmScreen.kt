@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.model.DigiIdRequest
 import app.aroundtheblock.wallet.core.model.DigiIdResult
@@ -67,7 +68,14 @@ fun DigiIdConfirmScreen(
     // The address this login would be signed with: an address, never a signature, so it is derived
     // before the gate below. Approving hands back the one that was on the screen (question 14).
     val identity by viewModel.identity.collectAsStateWithLifecycle()
-    LaunchedEffect(request.rawUri) { viewModel.loadIdentity(request) }
+    // Asked when the screen appears and on every resume (the wallet may have opened, or the setting moved,
+    // while it was away); the ViewModel asks again when the wallet's state changes.
+    LifecycleResumeEffect(request.rawUri) {
+        viewModel.loadIdentity(request)
+        onPauseOrDispose { }
+    }
+    // The one address that can be approved: the one shown. Null while there is none on the screen.
+    val approvable = approvableAddressFor(identity)
 
     // When we get a result, hand off to the result sub-screen
     val result = authResult
@@ -113,15 +121,16 @@ fun DigiIdConfirmScreen(
                             request = request,
                             isLoading = isLoading,
                             addressRow = addressRowFor(identity),
-                            // Not before the address has been asked for: an approval is of what is shown.
-                            approveEnabled = identity != null,
+                            // An approval is of the address shown: with none on the screen there is none to make.
+                            approveEnabled = approvable != null,
                             onApprove = {
                                 coroutineScope.launch {
+                                    val address = approvable ?: return@launch
                                     val fragmentActivity = context as? androidx.fragment.app.FragmentActivity
                                     // Denied: stay on the confirm screen — Deny remains the
                                     // explicit way out, and nothing has been signed.
                                     if (spendAuth.authorize(fragmentActivity, bioTitle, bioSubtitleFmt.format(request.domain))) {
-                                        viewModel.authenticate(request, addressRowFor(identity)?.address)
+                                        viewModel.authenticate(request, address)
                                     }
                                 }
                             },
@@ -295,7 +304,7 @@ private fun ConfirmContent(
                     Text(
                         text = when {
                             addressRow.address != null -> addressRow.address
-                            addressRow.locked -> stringResource(R.string.did_address_locked)
+                            addressRow.placeholder -> stringResource(R.string.did_address_locked)
                             else -> ""
                         },
                         style = MaterialTheme.typography.bodySmall,

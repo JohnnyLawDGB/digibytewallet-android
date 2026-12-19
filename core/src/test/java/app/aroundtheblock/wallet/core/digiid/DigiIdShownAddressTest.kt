@@ -92,10 +92,49 @@ class DigiIdShownAddressTest {
         assertTrue(posted.isEmpty())
     }
 
-    /** A caller that showed no address (none today on the approval screen once it has loaded) is not checked. */
-    @Test fun `a login with no shown address is posted as before`() = runBlocking {
-        assertTrue(manager().authenticate(request) is DigiIdResult.Success)
-        assertEquals(1, posted.size)
+    /**
+     * Fail closed (review of #346). The screen showed no address (the wallet could give none), the wallet
+     * then opened, and an approval arrives: it names no address the user saw, so nothing is posted. An
+     * approval cannot be made without an address at all: the parameter is not optional and not nullable.
+     */
+    @Test fun `a login with no shown address posts nothing, even when the wallet can now sign`() = runBlocking {
+        natives.locked = true
+        val m = manager()
+        assertEquals(DigiIdSigner.Shown.NoAddress, m.shownIdentity(request))
+        natives.locked = false
+
+        val result = m.authenticate(request, "")
+
+        assertEquals(DigiIdResult.Error.ADDRESS_CHANGED, (result as DigiIdResult.Error).code)
+        assertTrue("nothing is posted: $posted", posted.isEmpty())
+        coVerify(exactly = 0) { dao.insert(any()) }
+    }
+
+    @Test fun `authenticate has no form that leaves the shown address out`() {
+        val forms = DigiIdManager::class.java.declaredMethods.filter { it.name.startsWith("authenticate") }.map { it.name }
+        assertEquals("a default argument compiles to authenticate\$default", listOf("authenticate"), forms)
+    }
+
+    @Test fun `a DigiScope host shows the DigiScope identity's address`() = runBlocking {
+        for (scope in DigiScopeIdentityKind.entries) for (root in SiteKeyRoot.entries) {
+            val signer = DigiIdSigner(FakeDigiIdNatives.signIn(root, scope), natives)
+            val digiScope = app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity(signer).address()!!
+            for (uri in listOf("digiid://digiscope.me/api/digiid/callback?x=n", "digiid://api.digiscope.me/api/auth/digiid/callback?x=n")) {
+                val shown = signer.shownFor(DigiIdRequest.parse(uri)!!) as DigiIdSigner.Shown.Address
+                assertEquals("$uri $root+$scope", digiScope, shown.address)
+            }
+        }
+    }
+
+    @Test fun `any other host shows the per-site address of the request's callback under the wallet's root`() = runBlocking {
+        val underDigiByte = shownAddress(manager(FakeDigiIdNatives.signIn(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SHARED)))
+        assertEquals(FakeDigiIdNatives.addressOf("site/${DigiIdWire.ROOT_DIGIBYTE}/https://example.com/callback"), underDigiByte)
+        val standard = manager(FakeDigiIdNatives.signIn(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SHARED))
+        val underStandard = shownAddress(standard)
+        assertEquals(FakeDigiIdNatives.addressOf("site/${DigiIdWire.ROOT_STANDARD}/https://example.com/callback"), underStandard)
+        assertNotEquals(underDigiByte, underStandard)
+        // Another callback on the same host is another identity.
+        assertNotEquals(underStandard, shownAddress(standard, DigiIdRequest.parse("digiid://example.com/other?x=abc123")!!))
     }
 
     @Test fun `what is shown says whether Coinomi-compatible sign-in is on, from the same read as the address`() = runBlocking {
@@ -108,15 +147,15 @@ class DigiIdShownAddressTest {
         assertEquals("one read of the properties for the address and the line", 1, reads)
     }
 
-    @Test fun `a locked wallet, an unreadable setting and a request the core does not sign show no address`() = runBlocking {
+    @Test fun `a wallet that can give no address, an unreadable setting and a request the core does not sign show no address`() = runBlocking {
         natives.locked = true
-        assertEquals(DigiIdSigner.Shown.Locked, manager().shownIdentity(request))
+        assertEquals(DigiIdSigner.Shown.NoAddress, manager().shownIdentity(request))
         natives.locked = false
         assertEquals(
             DigiIdSigner.Shown.Unreadable,
             manager { WalletIdentityStore.SignInRead.Unreadable(setOf("digiid_site_key_root")) }.shownIdentity(request),
         )
-        // A callback that does not name the host: the core refuses it locked or not, so it is not "locked".
+        // A callback that does not name the host: the core refuses it whatever the wallet's state.
         val off = request.copy(domain = "other.example")
         assertEquals(DigiIdSigner.Shown.NotSigned, manager().shownIdentity(off))
         assertTrue("showing an address signs nothing", natives.signCalls.isEmpty())

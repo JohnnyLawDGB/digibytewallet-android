@@ -55,8 +55,11 @@ class DigiIdSigner(
          */
         data class Address(val address: String, val coinomiSignIn: Boolean) : Shown()
 
-        /** The core would sign this request, and the wallet is locked or not loaded: no address to show. */
-        object Locked : Shown()
+        /**
+         * The core would sign this request and no address can be derived now: the wallet is locked, is
+         * not initialised, or the derivation failed (the native answers null for all three).
+         */
+        object NoAddress : Shown()
 
         /** A stored Digi-ID property cannot be read: nothing would be signed ([Signed.Unreadable]). */
         object Unreadable : Shown()
@@ -69,14 +72,14 @@ class DigiIdSigner(
      * What to show for [request]: the address it would be signed with and whether Coinomi-compatible
      * sign-in is on, from ONE read of the properties, so the two cannot disagree. It is an address, never
      * a signature. The kind is asked first because it needs no seed: it tells a request the core refuses
-     * from a wallet that is only locked.
+     * from a wallet that has no address to give now.
      */
     fun shownFor(request: DigiIdRequest): Shown {
         val known = signIn() as? SignInRead.Known ?: return Shown.Unreadable
         val wire = wireOf(known) ?: return Shown.Unreadable
         kindOf(natives.identityKind(request.domain, request.callbackUrl, wire.first, wire.second)) ?: return Shown.NotSigned
         val address = natives.address(request.domain, request.callbackUrl, wire.first, wire.second)
-        if (address.isNullOrEmpty()) return Shown.Locked
+        if (address.isNullOrEmpty()) return Shown.NoAddress
         return Shown.Address(address, known.signIn.coinomiSignIn)
     }
 

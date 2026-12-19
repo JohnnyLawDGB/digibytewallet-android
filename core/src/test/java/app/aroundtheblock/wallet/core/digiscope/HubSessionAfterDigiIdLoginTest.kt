@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import app.aroundtheblock.wallet.core.db.dao.DigiIdHistoryDao
 import app.aroundtheblock.wallet.core.digiid.DigiIdManager
+import app.aroundtheblock.wallet.core.digiid.authenticateAsShown
 import app.aroundtheblock.wallet.core.digiid.DigiIdSigner
 import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
 import app.aroundtheblock.wallet.core.digiid.FakeDigiIdNatives
@@ -71,7 +72,7 @@ class HubSessionAfterDigiIdLoginTest {
             DigiIdSigner(FakeDigiIdNatives.UPGRADE_ROW, FakeDigiIdNatives()),
         )
 
-        val result = runBlocking { manager.authenticate(DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!) }
+        val result = runBlocking { manager.authenticateAsShown(DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!) }
 
         assertTrue("the approval failed: $result", result is DigiIdResult.Success)
         assertTrue("the wallet has no Hub session after the login", hub.isLoggedIn())
@@ -94,7 +95,7 @@ class HubSessionAfterDigiIdLoginTest {
             signAsDigiScope = quickLoginSigner ?: DigiScopeIdentity(signer)::sign,
         )
         val manager = DigiIdManager(server.client(), mockk<DigiIdHistoryDao>(relaxed = true), hub, signer)
-        val result = runBlocking { manager.authenticate(DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!) }
+        val result = runBlocking { manager.authenticateAsShown(DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!) }
         assertTrue("the approval failed: $result", result is DigiIdResult.Success)
         assertTrue("no Hub session after the login", hub.isLoggedIn())
         return server.seen.filter { it.url.encodedPath == CALLBACK_PATH }.map { JSONObject(it.body).getString("address") }

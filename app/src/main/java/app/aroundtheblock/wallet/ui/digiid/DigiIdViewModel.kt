@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.ui.digiid
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.db.dao.DigiIdHistoryDao
 import app.aroundtheblock.wallet.core.db.entity.DigiIdHistoryEntity
 import app.aroundtheblock.wallet.core.digiid.DigiIdManager
@@ -16,7 +17,8 @@ import javax.inject.Inject
 @HiltViewModel
 class DigiIdViewModel @Inject constructor(
     private val digiIdManager: DigiIdManager,
-    private val historyDao: DigiIdHistoryDao
+    private val historyDao: DigiIdHistoryDao,
+    walletManager: WalletManager,
 ) : ViewModel() {
 
     /** Live-updating list of past Digi-ID logins, newest first. */
@@ -37,18 +39,35 @@ class DigiIdViewModel @Inject constructor(
      */
     val identity: StateFlow<DigiIdSigner.Shown?> = _identity.asStateFlow()
 
-    /** Derives the address [request] would be signed with, off the main thread (DigiIdManager). Signs nothing. */
+    /** The request on screen: the one [identity] is about, and is asked about again when the wallet changes. */
+    private var shownRequest: DigiIdRequest? = null
+
+    init {
+        // A row that loaded with no address (the wallet could give none yet) must not stay that way once
+        // the wallet opens: with no address shown there is nothing to approve. The first value is the
+        // state at construction, before any request is on screen.
+        viewModelScope.launch {
+            walletManager.walletState.drop(1).collect { shownRequest?.let { loadIdentity(it) } }
+        }
+    }
+
+    /**
+     * Derives the address [request] would be signed with, off the main thread (DigiIdManager). Signs nothing.
+     * The screen calls it when it appears and on every resume. The value on screen stays until the new one
+     * arrives.
+     */
     fun loadIdentity(request: DigiIdRequest) {
+        shownRequest = request
         viewModelScope.launch { _identity.value = digiIdManager.shownIdentity(request) }
     }
 
     /**
      * Signs in to the site [request] names, with the identity the core chooses for this wallet (DigiIdSigner).
-     * [shownAddress] is the address the screen showed: a login that would sign as another posts nothing
-     * (question 14). After a failed login the address is derived again, so the screen shows what a second
+     * [shownAddress] is the address the screen showed ([approvableAddressFor]): a login that would sign as
+     * another posts nothing (question 14). After a failed login the address is derived again, so the screen shows what a second
      * approval would sign as.
      */
-    fun authenticate(request: DigiIdRequest, shownAddress: String?) {
+    fun authenticate(request: DigiIdRequest, shownAddress: String) {
         viewModelScope.launch {
             _isLoading.value = true
             _authResult.value = null
@@ -65,19 +84,30 @@ class DigiIdViewModel @Inject constructor(
 }
 
 /**
- * The approval screen's "Signs in as" row. [address] is shown when there is one; [locked] shows the
- * placeholder in its place; [coinomiLine] adds "Coinomi-compatible sign-in is on for this wallet".
+ * The approval screen's "Signs in as" row. [address] is shown when there is one; [placeholder] shows
+ * "Unlock the wallet to see the address" in its place (no address can be derived now: locked, not
+ * initialised, or a failed derivation); [coinomiLine] adds "Coinomi-compatible sign-in is on for this wallet".
  */
-internal data class AddressRow(val address: String?, val locked: Boolean, val coinomiLine: Boolean)
+internal data class AddressRow(val address: String?, val placeholder: Boolean, val coinomiLine: Boolean)
 
 /**
  * The one decision the screen draws the row from. Null is no row: a setting that cannot be read or a
  * request the core does not sign has no address, and approving it says why. Before the address has
  * loaded ([shown] null) the row is there and empty, so the screen does not jump.
+ * [DigiIdSigner.Shown.NoAddress] is "no address can be derived now", which the placeholder's text calls
+ * locked: it is also what a wallet that is not initialised, or a derivation that failed, answers.
  */
 internal fun addressRowFor(shown: DigiIdSigner.Shown?): AddressRow? = when (shown) {
-    null -> AddressRow(address = null, locked = false, coinomiLine = false)
-    is DigiIdSigner.Shown.Address -> AddressRow(shown.address, locked = false, coinomiLine = shown.coinomiSignIn)
-    DigiIdSigner.Shown.Locked -> AddressRow(address = null, locked = true, coinomiLine = false)
+    null -> AddressRow(address = null, placeholder = false, coinomiLine = false)
+    is DigiIdSigner.Shown.Address -> AddressRow(shown.address, placeholder = false, coinomiLine = shown.coinomiSignIn)
+    DigiIdSigner.Shown.NoAddress -> AddressRow(address = null, placeholder = true, coinomiLine = false)
     DigiIdSigner.Shown.Unreadable, DigiIdSigner.Shown.NotSigned -> null
 }
+
+/**
+ * The approval's two decisions in one value: Approve may be pressed exactly when this is not null, and
+ * the approval carries exactly this address. Only an address that is on the screen can be approved; while
+ * it is loading, when the wallet can give none, when the setting cannot be read and when the core does
+ * not sign the request, there is nothing to approve (fail closed, review of #346).
+ */
+internal fun approvableAddressFor(shown: DigiIdSigner.Shown?): String? = (shown as? DigiIdSigner.Shown.Address)?.address
