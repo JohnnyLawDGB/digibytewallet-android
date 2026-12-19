@@ -559,6 +559,10 @@
     <string name="sec_biometric_required">生体認証が必要です</string>
     <string name="did_logged_in">%1$s にログインしました</string>
     <string name="did_identity_unreadable">このウォレットの Digi-ID 設定を読み取れないため、何も署名していません。資金には影響ありません。</string>
+    <string name="did_signs_in_as">サインインに使うアドレス</string>
+    <string name="did_address_locked">アドレスを表示するにはウォレットのロックを解除してください</string>
+    <string name="did_coinomi_signin_on">このウォレットでは Coinomi 互換サインインがオンです</string>
+    <string name="did_address_changed">表示後にサインイン用アドレスが変わったため、何も送信していません。アドレスを確認して、もう一度承認してください。</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">リカバリーフレーズから作られる階層的決定性ウォレットです。ひとつのバックアップから多数のアドレスを生成できます：1 本のマスターキーから無制限の口座番号を得るようなものです。</string>
     <string name="ab_path_desc">アドレスの生成に使われる導出パスです。84 = BIP84 標準、20 = DigiByte のコインタイプ（SLIP44）、0 = 最初のアカウント。これにより BIP84 対応のどのウォレットでも、同じリカバリーフレーズからアドレスを復元できます。Ian Coleman 氏の BIP39 ツールとも互換です。</string>
@@ -910,8 +914,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">このフレーズは別のウォレットアプリのものです</string>
-    <string name="restore_other_app_body">Coinomi、Ledger、Trezor、Securus などは、古い種類のアドレスにコインを保管します。オンにすると、このウォレットでもそれらを残高に含め、使えるようになります。検索はこのスマートフォン上で行われ、サーバーには何も送信しません。後でオフにすることはできません。別のアプリではこのフレーズを使わないでください。</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">このフレーズはどこのものですか？</string>
+    <string name="restore_source_body">この答えで、Digi-ID でサインインするアカウントと、他のウォレットアプリが古い種類のアドレスに保管しているコインをこのウォレットでも探すかどうかが決まります。</string>
+    <string name="restore_source_holdfast">%1$s または DigiByte アプリ</string>
+    <string name="restore_source_holdfast_sub">このアプリがこれまでと同じ方法でサイトにサインインします。</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">DigiScope を含むサイトに、Coinomi と同じ方法でサインインします。Coinomi が古い種類のアドレスに保管していたコインも残高に含めます。</string>
+    <string name="restore_source_other">別のウォレット</string>
+    <string name="restore_source_other_sub">標準の Digi-ID 鍵でサイトにサインインします。古い種類のアドレスにあるコインも残高に含めます。</string>
+    <string name="restore_source_unsure">わからない</string>
+    <string name="restore_source_unsure_sub">このアプリがこれまでと同じ方法でサインインします。Coinomi 互換のサインインは、後で設定からオンにできます。コインが見つからない場合は、設定の「%1$s」を開いてください。</string>
+    <string name="restore_source_continue">続ける</string>
+    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus などは、古い種類のアドレスにコインを保管します。このウォレットはそれらのコインも探し、残高に含めて使えるようにします。この検索は後でオフにすることはできません。検索はこのスマートフォン上で行われ、サーバーには何も送信しません。別のアプリではこのフレーズを使わないでください。</string>
+    <string name="restore_source_unanswered">ウォレットは復元されませんでした。前に戻り、このフレーズがどこのものかを選んでから、やり直してください。</string>
     <string name="restore_other_app_failed">ウォレットは復元されませんでした。前に戻り、フレーズをもう一度入力してやり直してください。コインは安全です。</string>
     <string name="set_watch_accounts">別のウォレットアプリのコインも探す</string>
     <string name="set_watch_accounts_sub">Coinomi、Ledger、Trezor、Securus で最初に使ったフレーズ向け</string>

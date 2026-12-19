@@ -62,7 +62,7 @@ class OnboardingKeepsPinTest {
 
     private fun vm(mode: OnboardingMode = OnboardingMode.FIRST_RUN) =
         onboardingViewModel(walletManager, pinManager, mockk<RecoveryScanService>(relaxed = true), mode = mode, registry = registry, foregroundVisits = foregroundVisits)
-            .also { it.setRecoveryMnemonic(phrase) }
+            .also { it.setRecoveryMnemonic(phrase) }.answeredOwnPhrase()
 
     private fun await(start: ((Boolean) -> Unit) -> Unit): Boolean {
         val done = CountDownLatch(1)

@@ -115,8 +115,9 @@ data class WalletIdentityProperties(
 
         /**
          * A restore that was not asked where the phrase is from (every build before task U1): it signs
-         * as the app always has, and watches what the restore's account-tree choice named. U1 replaces
-         * its callers with [forRestored].
+         * as the app always has, and watches what the restore's account-tree choice named. Since U1 the
+         * app asks and calls [forRestored]; nothing shipped calls this, and the tests that need the
+         * upgrade row with account trees still do.
          */
         fun forRestoredUnasked(watchedAccounts: Set<WatchedAccount>): WalletIdentityProperties =
             UPGRADE_ROW.copy(watchedAccounts = watchedAccounts)

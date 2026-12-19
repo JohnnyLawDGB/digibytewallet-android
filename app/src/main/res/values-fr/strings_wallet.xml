@@ -551,6 +551,10 @@
     <string name="sec_biometric_required">Authentification biométrique requise</string>
     <string name="did_logged_in">Vous êtes maintenant connecté à %1$s</string>
     <string name="did_identity_unreadable">Le réglage Digi-ID de ce portefeuille est illisible, donc rien n\'a été signé. Vos fonds ne sont pas concernés.</string>
+    <string name="did_signs_in_as">Se connecte en tant que</string>
+    <string name="did_address_locked">Déverrouillez le portefeuille pour voir l\'adresse</string>
+    <string name="did_coinomi_signin_on">La connexion compatible Coinomi est activée pour ce portefeuille</string>
+    <string name="did_address_changed">L\'adresse de connexion a changé depuis son affichage, donc rien n\'a été envoyé. Vérifiez l\'adresse et approuvez de nouveau.</string>
     <string name="ab_type_value">Portefeuille HD (BIP84)</string>
     <string name="ab_type_desc">Portefeuille déterministe hiérarchique créé à partir d\'une phrase de récupération. Il peut générer de nombreuses adresses à partir d\'une seule sauvegarde : comme disposer d\'un nombre illimité de numéros de compte à partir d\'une clé maîtresse unique.</string>
     <string name="ab_path_desc">Le chemin de dérivation utilisé pour générer vos adresses. 84 = norme BIP84, 20 = type de pièce DigiByte (SLIP44), 0 = premier compte. Cela garantit que tout portefeuille compatible BIP84 peut restaurer vos adresses à partir de la même phrase de récupération. Compatible avec l\'outil BIP39 d\'Ian Coleman.</string>
@@ -912,8 +916,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Cette phrase vient d’une autre application de portefeuille</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Activez ceci et ce portefeuille les comptera et les dépensera aussi. La recherche se fait sur ce téléphone et n’envoie rien à un serveur. Ce choix ne peut pas être désactivé ensuite. N’utilisez plus la phrase dans l’autre application.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">D’où vient cette phrase ?</string>
+    <string name="restore_source_body">Cela décide des comptes auxquels vous vous connectez avec Digi-ID, et si ce portefeuille cherche aussi les pièces que d’autres applications de portefeuille gardent sur d’anciens types d’adresse.</string>
+    <string name="restore_source_holdfast">%1$s ou l’application DigiByte</string>
+    <string name="restore_source_holdfast_sub">Se connecte aux sites comme cette application l’a toujours fait.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Se connecte aux sites, DigiScope compris, comme le faisait Coinomi. Compte aussi les pièces que Coinomi gardait sur d’anciens types d’adresse.</string>
+    <string name="restore_source_other">Un autre portefeuille</string>
+    <string name="restore_source_other_sub">Se connecte aux sites avec la clé Digi-ID standard. Compte aussi les pièces gardées sur d’anciens types d’adresse.</string>
+    <string name="restore_source_unsure">Je ne sais pas</string>
+    <string name="restore_source_unsure_sub">Se connecte comme cette application l’a toujours fait. Vous pourrez activer la connexion compatible Coinomi plus tard dans les Paramètres. S’il manque des pièces, ouvrez « %1$s » dans les Paramètres.</string>
+    <string name="restore_source_continue">Continuer</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Ce portefeuille cherchera aussi ces pièces, les comptera et les dépensera. Cette recherche ne peut pas être désactivée ensuite. Elle se fait sur ce téléphone et n’envoie rien à un serveur. N’utilisez plus la phrase dans l’autre application.</string>
+    <string name="restore_source_unanswered">Le portefeuille n’a pas été restauré. Revenez en arrière, indiquez d’où vient cette phrase, puis réessayez.</string>
     <string name="restore_other_app_failed">Le portefeuille n’a pas été restauré. Revenez en arrière, saisissez à nouveau votre phrase et réessayez. Vos pièces sont en sécurité.</string>
     <string name="set_watch_accounts">Chercher aussi les pièces d’une autre application de portefeuille</string>
     <string name="set_watch_accounts_sub">Pour une phrase d’abord utilisée dans Coinomi, Ledger, Trezor ou Securus</string>

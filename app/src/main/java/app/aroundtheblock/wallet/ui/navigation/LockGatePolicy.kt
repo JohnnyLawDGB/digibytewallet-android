@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.navigation
 
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.ui.onboarding.OnboardingMode
+import app.aroundtheblock.wallet.ui.onboarding.RESTORE_SOURCE_ROUTE
 import app.aroundtheblock.wallet.ui.onboarding.onboardingRoute
 
 /**
@@ -12,6 +13,8 @@ import app.aroundtheblock.wallet.ui.onboarding.onboardingRoute
 private val PRE_WALLET_ROUTES = setOf(
     "onboarding", "seed_display", "seed_verify", "seed_passphrase", "mnemonic_input",
     "recovery_scan", "recovery_date", "pin_setup", "unlock",
+    // COINOMI-DIGIID-APP U1: the restore's question, a restore step like the two above.
+    RESTORE_SOURCE_ROUTE,
     // LOST-PIN-PHRASE-FIRST: the phrase screen of a wallet record with no PIN (a setup route).
     LOST_PIN_PHRASE_ROUTE,
     // Shows no wallet, and with the store unreadable the lock counts a PIN as set (pinAssumedForLock): re-gated

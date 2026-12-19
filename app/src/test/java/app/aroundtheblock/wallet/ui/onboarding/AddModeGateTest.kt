@@ -71,9 +71,15 @@ class AddModeGateTest {
     }
 
     @Test fun `add mode never reaches the recovery scan`() {
-        val src = gate("ui/onboarding/MnemonicInputScreen.kt")
+        // COINOMI-DIGIID-APP U1: the phrase screen goes to "Where is this phrase from?" in both modes,
+        // and that screen is where the two modes part, so the rule is read there.
+        val phraseScreen = gate("ui/onboarding/MnemonicInputScreen.kt")
+        assertTrue("the phrase screen opens the recovery scan itself", phraseScreen.navigationsTo("\"recovery_scan\"").isEmpty())
+        assertTrue("the phrase screen skips the question", phraseScreen.navigationsTo("\"recovery_date\"").isEmpty())
+        assertEquals("scanner is blind: the phrase screen no longer opens the question", 2, phraseScreen.navigationsTo("RESTORE_SOURCE_ROUTE").size)
+        val src = gate("ui/onboarding/PhraseSourceScreen.kt")
         val toScan = src.navigationsTo("\"recovery_scan\"")
-        assertEquals("scanner is blind: the phrase screen no longer opens the recovery scan", 1, toScan.size)
+        assertEquals("scanner is blind: the question no longer opens the recovery scan", 1, toScan.size)
         val branch = src.branchesOn(firstRun).firstOrNull { toScan.single().range.first in it }
         assertTrue("the recovery scan is opened outside the FIRST_RUN branch", branch != null)
         val otherwise = src.elseArm(branch!!) ?: error("the FIRST_RUN branch has no ADD arm")

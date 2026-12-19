@@ -567,6 +567,10 @@
     <string name="sec_biometric_required">Se requiere autenticación biométrica</string>
     <string name="did_logged_in">Ahora has iniciado sesión en %1$s</string>
     <string name="did_identity_unreadable">No se puede leer la configuración de Digi-ID de esta billetera, así que no se firmó nada. Tus fondos no se ven afectados.</string>
+    <string name="did_signs_in_as">Inicia sesión como</string>
+    <string name="did_address_locked">Desbloquea la billetera para ver la dirección</string>
+    <string name="did_coinomi_signin_on">El inicio de sesión compatible con Coinomi está activado en esta billetera</string>
+    <string name="did_address_changed">La dirección de inicio de sesión cambió después de mostrarse, así que no se envió nada. Revisa la dirección y aprueba de nuevo.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Billetera jerárquica determinista creada a partir de una frase semilla. Puede generar muchas direcciones desde una sola copia de seguridad: como tener números de cuenta ilimitados a partir de una clave maestra.</string>
     <string name="ab_path_desc">La ruta de derivación usada para generar tus direcciones. 84 = estándar BIP84, 20 = tipo de moneda DigiByte (SLIP44), 0 = primera cuenta. Esto garantiza que cualquier billetera compatible con BIP84 pueda restaurar tus direcciones desde la misma frase semilla. Compatible con la herramienta BIP39 de Ian Coleman.</string>
@@ -934,8 +938,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Esta frase viene de otra aplicación de billetera</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus y otras guardan monedas en tipos de dirección más antiguos. Activa esto y esta billetera también las contará y gastará. La búsqueda se hace en este teléfono y no envía nada a un servidor. No se puede desactivar después. Deja de usar la frase en la otra aplicación.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">¿De dónde viene esta frase?</string>
+    <string name="restore_source_body">Esto decide en qué cuentas inicias sesión con Digi-ID y si esta billetera también busca monedas que otras aplicaciones de billetera guardan en tipos de dirección más antiguos.</string>
+    <string name="restore_source_holdfast">%1$s o la aplicación DigiByte</string>
+    <string name="restore_source_holdfast_sub">Inicia sesión en los sitios como siempre lo ha hecho esta aplicación.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Inicia sesión en los sitios, incluido DigiScope, como lo hacía Coinomi. También cuenta las monedas que Coinomi guardaba en tipos de dirección más antiguos.</string>
+    <string name="restore_source_other">Otra billetera</string>
+    <string name="restore_source_other_sub">Inicia sesión en los sitios con la clave estándar de Digi-ID. También cuenta las monedas guardadas en tipos de dirección más antiguos.</string>
+    <string name="restore_source_unsure">No estoy seguro</string>
+    <string name="restore_source_unsure_sub">Inicia sesión como siempre lo ha hecho esta aplicación. Puedes activar el inicio de sesión compatible con Coinomi más tarde en Ajustes. Si faltan monedas, abre «%1$s» en Ajustes.</string>
+    <string name="restore_source_continue">Continuar</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus y otras guardan monedas en tipos de dirección más antiguos. Esta billetera también buscará esas monedas, y las contará y gastará. Esa búsqueda no se puede desactivar después. Se hace en este teléfono y no envía nada a un servidor. Deja de usar la frase en la otra aplicación.</string>
+    <string name="restore_source_unanswered">La billetera no se restauró. Vuelve atrás, indica de dónde viene esta frase e inténtalo otra vez.</string>
     <string name="restore_other_app_failed">La billetera no se restauró. Vuelve atrás, escribe tu frase de nuevo e inténtalo otra vez. Tus monedas están a salvo.</string>
     <string name="set_watch_accounts">Buscar también monedas de otra aplicación de billetera</string>
     <string name="set_watch_accounts_sub">Para una frase usada primero en Coinomi, Ledger, Trezor o Securus</string>

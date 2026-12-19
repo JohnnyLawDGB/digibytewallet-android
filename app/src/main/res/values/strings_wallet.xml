@@ -674,6 +674,10 @@
     <!-- ── Digi-ID (continued) ──────────────────────────────────────────────────── -->
     <string name="did_logged_in">You are now logged in to %1$s</string>
     <string name="did_identity_unreadable">This wallet\'s Digi-ID setting cannot be read, so nothing was signed. Your funds are not affected.</string>
+    <string name="did_signs_in_as">Signs in as</string>
+    <string name="did_address_locked">Unlock the wallet to see the address</string>
+    <string name="did_coinomi_signin_on">Coinomi-compatible sign-in is on for this wallet</string>
+    <string name="did_address_changed">The sign-in address changed since it was shown, so nothing was sent. Check the address and approve again.</string>
 
     <!-- ── About (continued) ────────────────────────────────────────────────────────
          These explain how the wallet works to someone deciding whether to trust it. They are
@@ -1067,8 +1071,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">This phrase came from another wallet app</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. Turn this on and this wallet also counts and spends them. The search runs on this phone and sends nothing to a server. It cannot be turned off later. Stop using the phrase in the other app.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Where is this phrase from?</string>
+    <string name="restore_source_body">This decides which accounts you sign in to with Digi-ID, and whether this wallet also looks for coins that other wallet apps keep on older address types.</string>
+    <string name="restore_source_holdfast">%1$s or the DigiByte app</string>
+    <string name="restore_source_holdfast_sub">Signs in to sites as this app always has.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Signs in to sites, DigiScope included, as Coinomi did. Also counts the coins Coinomi kept on older address types.</string>
+    <string name="restore_source_other">Another wallet</string>
+    <string name="restore_source_other_sub">Signs in to sites with the standard Digi-ID key. Also counts coins kept on older address types.</string>
+    <string name="restore_source_unsure">Not sure</string>
+    <string name="restore_source_unsure_sub">Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.</string>
+    <string name="restore_source_continue">Continue</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.</string>
+    <string name="restore_source_unanswered">The wallet was not restored. Go back and say where this phrase is from, then try again.</string>
     <string name="restore_other_app_failed">The wallet was not restored. Go back, enter your phrase again and try once more. Your coins are safe.</string>
     <string name="set_watch_accounts">Also look for coins from another wallet app</string>
     <string name="set_watch_accounts_sub">For a phrase first used in Coinomi, Ledger, Trezor or Securus</string>

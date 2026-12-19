@@ -570,6 +570,10 @@
     <string name="sec_biometric_required">Biometrische Authentifizierung erforderlich</string>
     <string name="did_logged_in">Sie sind jetzt bei %1$s angemeldet</string>
     <string name="did_identity_unreadable">Die Digi-ID-Einstellung dieser Wallet kann nicht gelesen werden, daher wurde nichts signiert. Ihr Guthaben ist nicht betroffen.</string>
+    <string name="did_signs_in_as">Meldet sich an als</string>
+    <string name="did_address_locked">Wallet entsperren, um die Adresse zu sehen</string>
+    <string name="did_coinomi_signin_on">Die Coinomi-kompatible Anmeldung ist für diese Wallet aktiviert</string>
+    <string name="did_address_changed">Die Anmeldeadresse hat sich seit der Anzeige geändert, daher wurde nichts gesendet. Prüfen Sie die Adresse und bestätigen Sie erneut.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Hierarchisch deterministische Wallet, erstellt aus einer Seed-Phrase. Kann aus einem einzigen Backup viele Adressen erzeugen: wie unbegrenzt viele Kontonummern aus einem Hauptschlüssel.</string>
     <string name="ab_path_desc">Der Ableitungspfad, mit dem Ihre Adressen erzeugt werden. 84 = BIP84-Standard, 20 = DigiByte-Coin-Typ (SLIP44), 0 = erstes Konto. So kann jede BIP84-kompatible Wallet Ihre Adressen aus derselben Seed-Phrase wiederherstellen. Kompatibel mit Ian Colemans BIP39-Tool.</string>
@@ -929,8 +933,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Diese Phrase stammt aus einer anderen Wallet-App</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Wenn Sie dies einschalten, zählt diese Wallet sie mit und gibt sie auch aus. Die Suche läuft auf diesem Telefon und sendet nichts an einen Server. Dies kann später nicht ausgeschaltet werden. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Woher stammt diese Phrase?</string>
+    <string name="restore_source_body">Das entscheidet, bei welchen Konten Sie sich mit Digi-ID anmelden und ob diese Wallet auch nach Coins sucht, die andere Wallet-Apps auf älteren Adresstypen aufbewahren.</string>
+    <string name="restore_source_holdfast">%1$s oder die DigiByte-App</string>
+    <string name="restore_source_holdfast_sub">Meldet sich bei Websites so an, wie diese App es immer getan hat.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Meldet sich bei Websites, auch bei DigiScope, so an wie Coinomi. Zählt außerdem die Coins mit, die Coinomi auf älteren Adresstypen aufbewahrt hat.</string>
+    <string name="restore_source_other">Eine andere Wallet</string>
+    <string name="restore_source_other_sub">Meldet sich bei Websites mit dem Standard-Digi-ID-Schlüssel an. Zählt außerdem Coins auf älteren Adresstypen mit.</string>
+    <string name="restore_source_unsure">Nicht sicher</string>
+    <string name="restore_source_unsure_sub">Meldet sich so an, wie diese App es immer getan hat. Die Coinomi-kompatible Anmeldung können Sie später in den Einstellungen einschalten. Wenn Coins fehlen, öffnen Sie „%1$s“ in den Einstellungen.</string>
+    <string name="restore_source_continue">Weiter</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Diese Wallet sucht dann auch nach diesen Coins, zählt sie mit und gibt sie auch aus. Diese Suche kann später nicht ausgeschaltet werden. Sie läuft auf diesem Telefon und sendet nichts an einen Server. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <string name="restore_source_unanswered">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie an, woher diese Phrase stammt, und versuchen Sie es dann erneut.</string>
     <string name="restore_other_app_failed">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie Ihre Phrase erneut ein und versuchen Sie es noch einmal. Ihre Coins sind sicher.</string>
     <string name="set_watch_accounts">Auch nach Coins aus einer anderen Wallet-App suchen</string>
     <string name="set_watch_accounts_sub">Für eine Phrase, die zuerst in Coinomi, Ledger, Trezor oder Securus verwendet wurde</string>

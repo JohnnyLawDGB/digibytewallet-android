@@ -73,14 +73,14 @@ class DigiIdManagerSignsThroughSignerTest {
     @After fun tearDown() = unmockkStatic(Log::class)
 
     @Test fun `the natives get the request's own host and callback, and the wallet's properties`() = runBlocking {
-        assertTrue(manager().authenticate(request) is DigiIdResult.Success)
+        assertTrue(manager().authenticateAsShown(request) is DigiIdResult.Success)
         assertEquals(
             listOf(FakeDigiIdNatives.Call("sign", request.rawUri, "example.com", "https://example.com/callback",
                 DigiIdWire.SCOPE_SHARED, DigiIdWire.ROOT_DIGIBYTE)),
             natives.signCalls,
         )
         natives.calls.clear()
-        manager(COINOMI).authenticate(request)
+        manager(COINOMI).authenticateAsShown(request)
         assertEquals(
             listOf(FakeDigiIdNatives.Call("sign", request.rawUri, "example.com", "https://example.com/callback",
                 DigiIdWire.SCOPE_SITE, DigiIdWire.ROOT_STANDARD)),
@@ -95,7 +95,7 @@ class DigiIdManagerSignsThroughSignerTest {
             "digiid://id.digistamp.co/api/auth/digiid/callback?x=n",
         )) {
             val r = DigiIdRequest.parse(uri)!!
-            manager().authenticate(r)
+            manager().authenticateAsShown(r)
             val call = natives.signCalls.last()
             assertEquals(r.callbackHttpUrl.host, call.host)
             assertEquals(r.callbackUrl, call.callbackUri)
@@ -103,7 +103,7 @@ class DigiIdManagerSignsThroughSignerTest {
     }
 
     @Test fun `the address posted is the address the signature is by`() = runBlocking {
-        manager(COINOMI).authenticate(DigiIdRequest.parse("digiid://digiscope.me/api/digiid-probe/callback?x=n")!!)
+        manager(COINOMI).authenticateAsShown(DigiIdRequest.parse("digiid://digiscope.me/api/digiid-probe/callback?x=n")!!)
         val body = posted.single()
         assertEquals(natives.address("digiscope.me", null, DigiIdWire.SCOPE_SITE, DigiIdWire.ROOT_STANDARD), body.getString("address"))
         assertTrue(body.getString("signature").isNotEmpty())
@@ -113,18 +113,18 @@ class DigiIdManagerSignsThroughSignerTest {
     @Test fun `the properties are read on every login, never kept`() = runBlocking {
         var current = UPGRADE_ROW
         val m = manager { current() }
-        m.authenticate(request)
+        m.authenticateAsShown(request)
         current = COINOMI
-        m.authenticate(request)
+        m.authenticateAsShown(request)
         assertEquals(listOf(DigiIdWire.ROOT_DIGIBYTE, DigiIdWire.ROOT_STANDARD), natives.signCalls.map { it.root })
         assertNotEquals("a toggle moves the site's identity", posted[0].getString("address"), posted[1].getString("address"))
     }
 
     /** The history's words for the two identities, which iOS records too (`DigiIdIdentity` raw values). */
     @Test fun `the history says legacy exactly when the shared identity signed`() = runBlocking {
-        manager().authenticate(request)
-        manager().authenticate(DigiIdRequest.parse("digiid://digiscope.me/api/digiid/callback?x=n")!!)
-        manager(COINOMI).authenticate(DigiIdRequest.parse("digiid://digiscope.me/api/digiid/callback?x=n")!!)
+        manager().authenticateAsShown(request)
+        manager().authenticateAsShown(DigiIdRequest.parse("digiid://digiscope.me/api/digiid/callback?x=n")!!)
+        manager(COINOMI).authenticateAsShown(DigiIdRequest.parse("digiid://digiscope.me/api/digiid/callback?x=n")!!)
         assertEquals(listOf("site", "legacy", "site"), recorded.map { it.derivation })
         assertEquals(listOf("example.com", "digiscope.me", "digiscope.me"), recorded.map { it.domain })
         assertEquals(SHARED_ADDRESS, recorded[1].address)
@@ -140,7 +140,7 @@ class DigiIdManagerSignsThroughSignerTest {
                 address = SHARED_ADDRESS, timestamp = 1L, success = true, derivation = "legacy")),
         )
 
-        manager().authenticate(request)
+        manager().authenticateAsShown(request)
 
         assertEquals("site", recorded.single().derivation)
         coVerify(exactly = 1) { dao.insert(any()) }
@@ -149,7 +149,7 @@ class DigiIdManagerSignsThroughSignerTest {
 
     /** Question 7: a stored value this build cannot read signs nothing, posts nothing, records nothing, and says so. */
     @Test fun `an unreadable Digi-ID setting signs nothing and says so`() = runBlocking {
-        val result = manager { WalletIdentityStore.SignInRead.Unreadable(setOf("digiid_site_key_root")) }.authenticate(request)
+        val result = manager { WalletIdentityStore.SignInRead.Unreadable(setOf("digiid_site_key_root")) }.authenticateAsShown(request)
         assertEquals(DigiIdResult.Error.IDENTITY_UNREADABLE, (result as DigiIdResult.Error).code)
         assertTrue("nothing reached the natives: ${natives.calls}", natives.calls.isEmpty())
         assertTrue(posted.isEmpty())
@@ -158,7 +158,7 @@ class DigiIdManagerSignsThroughSignerTest {
 
     @Test fun `a locked wallet signs nothing and records nothing`() = runBlocking {
         natives.locked = true
-        val result = manager().authenticate(request)
+        val result = manager().authenticateAsShown(request)
         assertEquals(1, (result as DigiIdResult.Error).code)
         assertTrue(posted.isEmpty())
         coVerify(exactly = 0) { dao.insert(any()) }

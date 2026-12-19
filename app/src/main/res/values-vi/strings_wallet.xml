@@ -559,6 +559,10 @@
     <string name="sec_biometric_required">Cần xác thực sinh trắc học</string>
     <string name="did_logged_in">Bạn đã đăng nhập vào %1$s</string>
     <string name="did_identity_unreadable">Không đọc được cài đặt Digi-ID của ví này nên không có gì được ký. Tiền của bạn không bị ảnh hưởng.</string>
+    <string name="did_signs_in_as">Đăng nhập bằng địa chỉ</string>
+    <string name="did_address_locked">Mở khóa ví để xem địa chỉ</string>
+    <string name="did_coinomi_signin_on">Đăng nhập tương thích Coinomi đang bật cho ví này</string>
+    <string name="did_address_changed">Địa chỉ đăng nhập đã thay đổi sau khi hiển thị nên không có gì được gửi. Hãy kiểm tra địa chỉ và phê duyệt lại.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Ví Hierarchical Deterministic được tạo từ cụm từ gốc. Có thể tạo nhiều địa chỉ từ một bản sao lưu: như có vô số số tài khoản từ một khóa chính.</string>
     <string name="ab_path_desc">Đường dẫn dẫn xuất dùng để tạo địa chỉ của bạn. 84 = chuẩn BIP84, 20 = loại tiền DigiByte (SLIP44), 0 = tài khoản đầu tiên. Điều này đảm bảo mọi ví tương thích BIP84 đều khôi phục được địa chỉ của bạn từ cùng cụm từ gốc. Tương thích với công cụ BIP39 của Ian Coleman.</string>
@@ -910,8 +914,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Cụm từ này đến từ một ứng dụng ví khác</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Bật mục này thì ví này cũng tính và chi tiêu chúng. Việc tìm kiếm chạy trên điện thoại này và không gửi gì đến máy chủ. Sau này không thể tắt. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Cụm từ này đến từ đâu?</string>
+    <string name="restore_source_body">Câu trả lời quyết định bạn đăng nhập vào tài khoản nào bằng Digi-ID, và ví này có tìm thêm coin mà các ứng dụng ví khác giữ ở các loại địa chỉ cũ hay không.</string>
+    <string name="restore_source_holdfast">%1$s hoặc ứng dụng DigiByte</string>
+    <string name="restore_source_holdfast_sub">Đăng nhập vào các trang như ứng dụng này vẫn luôn làm.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Đăng nhập vào các trang, kể cả DigiScope, như Coinomi đã làm. Cũng tính cả coin mà Coinomi giữ ở các loại địa chỉ cũ.</string>
+    <string name="restore_source_other">Ví khác</string>
+    <string name="restore_source_other_sub">Đăng nhập vào các trang bằng khóa Digi-ID tiêu chuẩn. Cũng tính cả coin được giữ ở các loại địa chỉ cũ.</string>
+    <string name="restore_source_unsure">Không chắc</string>
+    <string name="restore_source_unsure_sub">Đăng nhập như ứng dụng này vẫn luôn làm. Bạn có thể bật đăng nhập tương thích Coinomi sau trong Cài đặt. Nếu thiếu coin, hãy mở “%1$s” trong Cài đặt.</string>
+    <string name="restore_source_continue">Tiếp tục</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Ví này cũng sẽ tìm các coin đó, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này và không gửi gì đến máy chủ. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <string name="restore_source_unanswered">Ví chưa được khôi phục. Hãy quay lại, cho biết cụm từ này đến từ đâu rồi thử lại.</string>
     <string name="restore_other_app_failed">Ví chưa được khôi phục. Hãy quay lại, nhập lại cụm từ và thử một lần nữa. Coin của bạn vẫn an toàn.</string>
     <string name="set_watch_accounts">Tìm cả coin từ một ứng dụng ví khác</string>
     <string name="set_watch_accounts_sub">Dành cho cụm từ dùng lần đầu trong Coinomi, Ledger, Trezor hoặc Securus</string>

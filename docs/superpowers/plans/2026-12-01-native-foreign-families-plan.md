@@ -380,6 +380,9 @@ fail and every guard case to pass in each arm.
 - If Coinomi U1 (`PhraseSourceScreen`) has merged: no checkbox; the answers "Coinomi" and
   "Another wallet" give the set, per Q2. The Coinomi design's table row is amended in the same
   PR.
+- **2026-12-19:** P4a merged first, with the checkbox. Coinomi U1 (draft PR, branch
+  `feat/coinomi-u1-restore-question`) removes it again: the answers give the set, and
+  `restore_other_app_title` / `restore_other_app_body` become U1's `restore_source_watch_note`.
 
 **Tests first:** `app-test:ui/onboarding/OnboardingWatchedAccountsTest.kt`: first run and ADD
 mode, choice on and off, give the record the expected set; a changed phrase clears the answer.

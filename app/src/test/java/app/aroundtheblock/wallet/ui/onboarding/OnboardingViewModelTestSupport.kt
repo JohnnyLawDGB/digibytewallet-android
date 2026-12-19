@@ -17,6 +17,14 @@ import io.mockk.mockk
  * it always has). The PIN reaches the ViewModel as production hands it over: the real
  * [OnboardingPin] over [pinManager] and [registry].
  */
+/**
+ * The question "Where is this phrase from?" answered as this app's own phrase (COINOMI-DIGIID-APP U1):
+ * for a test whose subject is something else and that needs its restore to run. A restore with no
+ * answer writes nothing; `OnboardingPhraseSourceTest` is where the answers themselves are tested.
+ */
+internal fun OnboardingViewModel.answeredOwnPhrase(): OnboardingViewModel =
+    apply { setPhraseSource(app.aroundtheblock.wallet.core.digiid.PhraseSource.HOLDFAST) }
+
 internal fun onboardingViewModel(
     walletManager: WalletManager,
     pinManager: PinManager,

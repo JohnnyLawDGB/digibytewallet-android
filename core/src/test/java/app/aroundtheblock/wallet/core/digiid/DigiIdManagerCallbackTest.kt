@@ -59,7 +59,7 @@ class DigiIdManagerCallbackTest {
         assertNotNull(request)
         val parent = request!!.copy(domain = "legit.com")
 
-        val result = runBlocking { manager().authenticate(parent) }
+        val result = runBlocking { manager().authenticateAsShown(parent) }
 
         assertTrue(result is DigiIdResult.Error)
         assertEquals(1, (result as DigiIdResult.Error).code)
@@ -70,7 +70,7 @@ class DigiIdManagerCallbackTest {
         val request = DigiIdRequest.parse("digiid://evil.com/cb?x=n")!!
         val withUser = request.copy(callbackHttpUrl = "https://legit.com:443@evil.com/cb".toHttpUrl())
 
-        val result = runBlocking { manager().authenticate(withUser) }
+        val result = runBlocking { manager().authenticateAsShown(withUser) }
 
         assertTrue(result is DigiIdResult.Error)
         assertEquals(0, requestsMade)
