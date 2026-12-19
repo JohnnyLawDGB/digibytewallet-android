@@ -34,6 +34,17 @@ enum class DigiScopeIdentityKind(val storedName: String) {
     }
 }
 
+/**
+ * The two properties that decide which key signs a Digi-ID login, and nothing else: what [DigiIdSigner]
+ * reads on every call (`WalletIdentityStore.readSignIn`). The watched account trees and the saved previous
+ * root are not part of it, so a value of theirs this build cannot read does not stop the wallet signing in.
+ */
+data class DigiIdSignIn(val siteKeyRoot: SiteKeyRoot, val digiScopeIdentity: DigiScopeIdentityKind) {
+    /** Coinomi-compatible sign-in, as [WalletIdentityProperties.coinomiSignIn] defines it. */
+    val coinomiSignIn: Boolean
+        get() = siteKeyRoot == SiteKeyRoot.STANDARD && digiScopeIdentity == DigiScopeIdentityKind.SITE
+}
+
 /** The restore question's four answers ("Where is this phrase from?"). Never stored. */
 enum class PhraseSource { HOLDFAST, COINOMI, OTHER_WALLET, NOT_SURE }
 
@@ -57,6 +68,10 @@ data class WalletIdentityProperties(
     /** Coinomi-compatible sign-in, as the UI names it: exactly `STANDARD` + `SITE`. */
     val coinomiSignIn: Boolean
         get() = siteKeyRoot == SiteKeyRoot.STANDARD && digiScopeIdentity == DigiScopeIdentityKind.SITE
+
+    /** The two properties a signature depends on. */
+    val signIn: DigiIdSignIn
+        get() = DigiIdSignIn(siteKeyRoot, digiScopeIdentity)
 
     /**
      * Turn Coinomi-compatible sign-in [on] or off (the plan's toggle table). On saves the root it

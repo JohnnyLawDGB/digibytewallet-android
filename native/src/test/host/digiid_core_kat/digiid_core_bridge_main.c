@@ -1,12 +1,14 @@
 /*
  * digiid_core_bridge_main.c -- BRDigiId.h against the Android bridge it moved from, end to end.
  *
- * Compiles the bridge's OWN jni_wallet_sign.c, jni_wallet.c and slip13.c (with the core under them),
- * over identity_sign_bytes_kat's stand-ins for <jni.h> and <android/log.h>, boots it through the real
- * JNI_OnLoad, creates a wallet from a phrase through the real entry point, and calls the real
- * NativeBridge_signMessage, NativeBridge_signIdentityMessage and NativeBridge_identityAddress. Each answer
- * (or NULL) is held byte for byte to what the header answers (or refuses) for the same seed -- the
- * phrase's BRBIP39DeriveKey, as the bridge derives it -- the same message bytes and the same URI bytes.
+ * Compiles the bridge's OWN jni_wallet_sign.c and jni_wallet.c (with the core under them), over
+ * identity_sign_bytes_kat's stand-ins for <jni.h> and <android/log.h>, boots it through the real JNI_OnLoad,
+ * creates a wallet from a phrase through the real entry point, and calls the real choice-driven natives,
+ * NativeBridge_digiIdSign and NativeBridge_digiIdAddress (Coinomi step 2: since task A3 the only ones; the
+ * natives of 4.1.5, signMessage, signIdentityMessage and identityAddress, are gone, and bridge_golden.txt holds
+ * what they answered). Each answer (or NULL) is held byte for byte to what the header answers (or refuses) for
+ * the same seed -- the phrase's BRBIP39DeriveKey, as the bridge derives it -- the same message bytes and the
+ * same URI bytes.
  *
  * The host env's strings are UTF-16, as a JVM's are; its GetStringUTFChars writes what ART's does (art_utf
  * below, transcribed from ART's runtime/jni/jni_internal.cc and libdexfile/dex/utf-inl.h: a surrogate pair
@@ -14,9 +16,9 @@
  * own three bytes). The header is handed BRDigiIdUriBytesFromUtf16's bytes for the URI, and
  * BRDigiIdUtf8FromUtf16's for the message, so the sweep holds both encoders to what the bridge hashes.
  *
- * Every per-site call here passes BR_DIGIID_ROOT_DIGIBYTE: the bridge takes no root, and its per-site master
- * key is always "DigiByte seed". BR_DIGIID_ROOT_STANDARD ("Bitcoin seed") has no bridge counterpart until
- * step 2 of the Coinomi design gives the bridge the root; its vectors are held in digiid_core_kat_main.c.
+ * The sweep's golden stream asks what a wallet on the upgrade row (SHARED + DIGIBYTE) asks; after it, a stream
+ * that is not golden asks with every value of both properties, and the answers are held to the header's own
+ * choose-then-derive.
  *
  *   digiid_core_bridge sweep    four phrases, a fixed pseudo-random stream of messages, URIs, indexes
  *                               and address formats, and long messages around 0xffff bytes.
@@ -50,10 +52,10 @@
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved);
 jboolean JNICALL NativeBridge_createWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
                                                     jbyteArray passphraseBytes);
-jstring JNICALL NativeBridge_signMessage(JNIEnv *env, jobject thiz, jstring message, jint addressFormat);
-jstring JNICALL NativeBridge_signIdentityMessage(JNIEnv *env, jobject thiz, jstring message, jstring siteUri,
-                                                 jint index);
-jstring JNICALL NativeBridge_identityAddress(JNIEnv *env, jobject thiz, jstring siteUri, jint index);
+jstring JNICALL NativeBridge_digiIdSign(JNIEnv *env, jobject thiz, jstring message, jstring host, jstring callbackUri,
+                                        jint digiScopeIdentity, jint siteKeyRoot);
+jstring JNICALL NativeBridge_digiIdAddress(JNIEnv *env, jobject thiz, jstring host, jstring callbackUri, jint digiScopeIdentity,
+                                           jint siteKeyRoot);
 
 static int g_fail = 0;
 static void check(int cond, const char *fmt, ...)
@@ -357,12 +359,19 @@ static size_t rnd_message(jchar *out, size_t cap)
     return n;
 }
 
-static size_t rnd_uri(jchar *out, size_t cap)
+/* The sweep's callback URLs: an off-list base (its host in URI_HOSTS) with random units after its path, so the
+ * authority is always the base's. A request's host and callback are one request's, as DigiIdRequest.parse makes
+ * them, and no base is a DigiScope host: a DigiScope host's own callback signs nothing per-site (THE CHOICE). */
+static const char *URI_BASES[] = { "https://example.com/callback", "http://localhost:8080/auth", "https://Example.COM/cb",
+                                   "https://site.example/login" };
+static const char *URI_HOSTS[] = { "example.com", "localhost", "example.com", "site.example" };
+
+static size_t rnd_uri_from(jchar *out, size_t cap, size_t *base)
 {
-    static const char *bases[] = { "https://example.com/callback", "https://api.digiscope.me/api/digiid/callback",
-                                   "http://localhost:8080/auth", "https://Example.COM/cb", "" };
-    const char *b = bases[below(5)];
+    size_t which = (size_t)below(sizeof(URI_BASES) / sizeof(*URI_BASES));
+    const char *b = URI_BASES[which];
     size_t n = strlen(b), i, extra;
+    if (base) *base = which;
     for (i = 0; i < n; i++) out[i] = (jchar)(unsigned char)b[i];
     extra = (size_t)below(cap - n);
     for (i = 0; i < extra; i++) {
@@ -374,24 +383,7 @@ static size_t rnd_uri(jchar *out, size_t cap)
     }
     return n + extra;
 }
-
-static int32_t rnd_index(void)
-{
-    switch (below(8)) {
-        case 0: return -1;
-        case 1: return INT32_MIN;
-        case 2: return INT32_MAX;
-        case 3: return (int32_t)(rnd() & 0x7fffffff);
-        case 4: return (int32_t)below(300);
-        default: return 0;
-    }
-}
-
-static int32_t rnd_format(void)
-{
-    static const int32_t f[] = { 0, 1, 2, 2, 3, -1, INT32_MIN, INT32_MAX };
-    return f[below(8)];
-}
+static size_t rnd_uri(jchar *out, size_t cap) { return rnd_uri_from(out, cap, NULL); }
 
 static const char *PHRASES[] = {
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
@@ -410,6 +402,114 @@ static jstring jascii(const char *text)
     return s;
 }
 
+/* An ASCII string as UTF-16 units, into u (room for cap): its length. */
+static size_t ascii_units(const char *text, jchar *u, size_t cap)
+{
+    size_t n = strlen(text), i;
+    if (n > cap) n = cap;
+    for (i = 0; i < n; i++) u[i] = (jchar)(unsigned char)text[i];
+    return n;
+}
+
+/* ---- the bridge's side of the sweep: the questions a wallet on the upgrade row asks ---------------------- */
+
+/* DigiScope's shared identity signs units[0, n). */
+static const char *sweep_shared(const jchar *units, size_t n)
+{
+    return answerText(NativeBridge_digiIdSign(env, NULL, hostString(units, n), jascii("api.digiscope.me"), NULL, 1, 1));
+}
+/* The per-site identity of the callback uri[0, un), whose host is `host`, signs units[0, n). */
+static const char *sweep_site(const jchar *units, size_t n, const char *host, const jchar *uri, size_t un)
+{
+    return answerText(NativeBridge_digiIdSign(env, NULL, hostString(units, n), jascii(host), hostString(uri, un), 1, 1));
+}
+static const char *sweep_site_ascii(const jchar *units, size_t n, const char *host, const char *uri)
+{
+    return answerText(NativeBridge_digiIdSign(env, NULL, hostString(units, n), jascii(host), jascii(uri), 1, 1));
+}
+/* The address shown: the per-site identity's for the callback uri[0, un) of `host`, or with no host DigiScope's. */
+static const char *sweep_address(const char *host, const jchar *uri, size_t un)
+{
+    return host ? answerText(NativeBridge_digiIdAddress(env, NULL, jascii(host), hostString(uri, un), 1, 1))
+                : answerText(NativeBridge_digiIdAddress(env, NULL, jascii("api.digiscope.me"), NULL, 1, 1));
+}
+
+/* The header's own choose-then-derive for a request (host, the callback's UTF-16 units or none) and a message: the
+ * answer and the address the natives must give, or 0 when they must refuse. The callback's bytes are
+ * BRDigiIdUriBytesFromUtf16's (what GetStringUTFChars hands the bridge); the caller passes only pairs that are one
+ * request's (a host and its own callback, or no callback). Answers the kind chosen (BR_DIGIID_IDENTITY_*), 0 refused. */
+static int header_choice(const char *host, const jchar *cb, size_t cbn, int hasCb, int scope, int root, const jchar *msg, size_t mn,
+                         char answer[BR_DIGIID_ANSWER_CAPACITY], char addr[BR_DIGIID_ADDRESS_CAPACITY])
+{
+    BRDigiIdChoice c;
+    unsigned char *ub = malloc(3 * cbn + 1);
+    uint8_t *mb = malloc(3 * mn + 1);
+    size_t ulen = hasCb ? header_uri(cb, cbn, ub) : 0, mlen = 0;
+    int ok = 0, kind = 0;
+    if (BRDigiIdUtf8FromUtf16(mb, 3 * mn + 1, &mlen, msg, mn) == BR_DIGIID_OK &&
+        BRDigiIdChooseIdentity(&c, host, strlen(host), hasCb ? (const char *)ub : NULL, ulen, (BRDigiIdScopeIdentity)scope,
+                               (BRDigiIdRoot)root) == BR_DIGIID_OK) {
+        kind = (int)c.kind;
+        if (c.kind == BR_DIGIID_IDENTITY_SHARED) {
+            need_work(BRDigiIdDigestWorkSize(mlen) + 64);
+            ok = BRDigiIdAddress(addr, BR_DIGIID_ADDRESS_CAPACITY, g_seed, 64, (BRDigiIdRoot)root, 0, NULL, 0, 0, g_work, g_workCap) == BR_DIGIID_OK &&
+                 BRDigiIdSignShared(answer, BR_DIGIID_ANSWER_CAPACITY, g_seed, 64, mb, mlen, 0, g_work, g_workCap) == BR_DIGIID_OK;
+        } else if (c.kind == BR_DIGIID_IDENTITY_SITE) {
+            need_work(BRDigiIdSignSiteWorkSize(c.uriLen, mlen) + BRDigiIdIndexesWorkSize(c.uriLen));
+            ok = BRDigiIdAddress(addr, BR_DIGIID_ADDRESS_CAPACITY, g_seed, 64, c.root, 1, c.uri, c.uriLen, 0, g_work, g_workCap) == BR_DIGIID_OK &&
+                 BRDigiIdSignSite(answer, BR_DIGIID_ANSWER_CAPACITY, g_seed, 64, c.root, mb, mlen, c.uri, c.uriLen, 0, g_work, g_workCap) ==
+                     BR_DIGIID_OK;
+        }
+    }
+    free(ub);
+    free(mb);
+    return ok ? kind : 0;
+}
+
+/* THE CHOICE, swept (not golden): random messages and requests, every value of both properties (and 0, 3, -1), on
+ * and off DigiScope's list, with and without a callback; digiIdSign and digiIdAddress against header_choice, answer
+ * for answer and refusal for refusal. Drawn after every golden line, so it moves none of them. */
+static void choice_sweep(char *h1, char *h3, jchar *msg, jchar *uri, size_t cap)
+{
+    static const int BAD[] = { 0, 3, -1 };   /* no value, and values no build has given */
+    static const char *DS[] = { "digiscope.me", "api.digiscope.me" };
+    long agree = 0, differ = 0, answered = 0, refused = 0, site = 0, shared = 0;
+    check(boot_phrase(PHRASES[2]), "phrase 2 again, for the choice");
+    for (int it = 0; it < 600; it++) {
+        size_t base = 0, mn = rnd_message(msg, cap), un = rnd_uri_from(uri, cap, &base), dn;
+        int scope = below(5) ? 1 + (int)below(2) : BAD[below(3)], root = below(5) ? 1 + (int)below(2) : BAD[below(3)];
+        int pick = (int)below(4), hasCb = 1;
+        const char *host;
+        jchar dsCb[64];
+        const jchar *cb = uri;
+        size_t cbn = un;
+        char dsText[64];
+        switch (pick) {
+            case 0: host = DS[below(2)]; hasCb = 0; break;                                 /* DigiScope, no request (the Hub) */
+            case 1: host = DS[below(2)];                                                   /* a QR login to DigiScope */
+                    snprintf(dsText, sizeof(dsText), "https://%s/api/auth/digiid/callback", host);
+                    dn = ascii_units(dsText, dsCb, sizeof(dsCb) / sizeof(*dsCb)); cb = dsCb; cbn = dn; break;
+            case 2: host = URI_HOSTS[base]; break;                                         /* a site and its own callback */
+            default: host = URI_HOSTS[base]; hasCb = 0; break;                            /* a site with no callback: refused */
+        }
+        const char *b1 = answerText(NativeBridge_digiIdSign(env, NULL, hostString(msg, mn), jascii(host), hasCb ? hostString(cb, cbn) : NULL,
+                                                            scope, root));
+        const char *b3 = answerText(NativeBridge_digiIdAddress(env, NULL, jascii(host), hasCb ? hostString(cb, cbn) : NULL, scope, root));
+        int want = header_choice(host, cb, cbn, hasCb, scope, root, msg, mn, h1, h3);
+        if (same(b1, want ? h1 : NULL) && same(b3, want ? h3 : NULL)) agree++;
+        else if (differ++ < 6)
+            check(0, "choice step %d (%s, callback %d, scope %d, root %d): the bridge says %s / %s, the header %s / %s", it, host, hasCb, scope,
+                  root, b1 ? b1 : "NULL", b3 ? b3 : "NULL", want ? h1 : "NULL", want ? h3 : "NULL");
+        if (want) { answered++; if (want == BR_DIGIID_IDENTITY_SHARED) shared++; else site++; }
+        else refused++;
+        release_all();
+    }
+    check(differ == 0, "%ld requests of every property value against the header's choose-then-derive: %ld agree, %ld differ", agree + differ, agree,
+          differ);
+    check(answered > 200 && refused > 150 && site > 100 && shared > 50,
+          "the choice stream reaches answers (%ld: %ld shared, %ld per-site) and refusals (%ld)", answered, shared, site, refused);
+}
+
 static void sweep(void)
 {
     char h1[BR_DIGIID_ANSWER_CAPACITY], h2[BR_DIGIID_ANSWER_CAPACITY], h3[BR_DIGIID_ADDRESS_CAPACITY];
@@ -420,21 +520,23 @@ static void sweep(void)
     for (size_t p = 0; p < sizeof(PHRASES) / sizeof(*PHRASES); p++) {
         check(boot_phrase(PHRASES[p]), "a wallet is created from phrase %zu", p);
         for (int it = 0; it < 150; it++) {
-            size_t mn = rnd_message(msg, sizeof(msg) / sizeof(*msg)), un = rnd_uri(uri, sizeof(uri) / sizeof(*uri));
-            int32_t fmt = rnd_format(), idx = rnd_index();
+            size_t base = 0, mn = rnd_message(msg, sizeof(msg) / sizeof(*msg)), un = rnd_uri_from(uri, sizeof(uri) / sizeof(*uri), &base);
             int hasUri = below(3) != 0;
-            const char *b1 = answerText(NativeBridge_signMessage(env, NULL, hostString(msg, mn), fmt));
-            const char *b2 = answerText(NativeBridge_signIdentityMessage(env, NULL, hostString(msg, mn), hostString(uri, un), idx));
-            const char *b3 = answerText(NativeBridge_identityAddress(env, NULL, hasUri ? hostString(uri, un) : NULL, idx));
-            const char *a1 = header_shared(msg, mn, fmt, h1);
-            const char *a2 = header_site(msg, mn, uri, un, idx, h2);
-            const char *a3 = header_address(uri, un, hasUri, idx, h3);
+            /* The three questions a wallet on the upgrade row (SHARED + DIGIBYTE) asks: DigiScope's shared identity signs a
+             * message; a site's per-site identity signs it for that site's callback; and the address shown, a site's or
+             * (no callback) DigiScope's. */
+            const char *b1 = sweep_shared(msg, mn);
+            const char *b2 = sweep_site(msg, mn, URI_HOSTS[base], uri, un);
+            const char *b3 = sweep_address(hasUri ? URI_HOSTS[base] : NULL, uri, un);
+            const char *a1 = header_shared(msg, mn, 0, h1);
+            const char *a2 = header_site(msg, mn, uri, un, 0, h2);
+            const char *a3 = header_address(uri, un, hasUri, 0, h3);
             const char *bs[3] = { b1, b2, b3 }, *as[3] = { a1, a2, a3 };
             for (int k = 0; k < 3; k++) {
                 if (same(bs[k], as[k])) agree++;
                 else if (differ++ < 6)
-                    check(0, "phrase %zu step %d call %d (format %d, index %d, hasUri %d): the bridge says %s, the header %s", p, it, k,
-                          (int)fmt, (int)idx, hasUri, bs[k] ? bs[k] : "NULL", as[k] ? as[k] : "NULL");
+                    check(0, "phrase %zu step %d call %d (hasUri %d): the bridge says %s, the header %s", p, it, k,
+                          hasUri, bs[k] ? bs[k] : "NULL", as[k] ? as[k] : "NULL");
                 if (bs[k]) answered++;
                 else refused++;
                 golden_add(bs[k]);
@@ -455,9 +557,8 @@ static void sweep(void)
         jchar *big = malloc(70000 * sizeof(jchar));
         for (size_t i = 0; i < 70000; i++) big[i] = (jchar)('a' + i % 26);
         for (size_t i = 0; i < sizeof(lens) / sizeof(*lens); i++) {
-            const char *b1 = answerText(NativeBridge_signMessage(env, NULL, hostString(big, lens[i]), 0));
-            const char *b2 = answerText(NativeBridge_signIdentityMessage(env, NULL, hostString(big, lens[i]),
-                                                                         jascii("https://example.com/callback"), 0));
+            const char *b1 = sweep_shared(big, lens[i]);
+            const char *b2 = sweep_site_ascii(big, lens[i], "example.com", "https://example.com/callback");
             const char *a1 = header_shared(big, lens[i], 0, h1);
             static const jchar cb[] = { 'h','t','t','p','s',':','/','/','e','x','a','m','p','l','e','.','c','o','m','/','c','a','l','l','b','a','c','k' };
             const char *a2 = header_site(big, lens[i], cb, sizeof(cb) / sizeof(*cb), 0, h2);
@@ -472,7 +573,9 @@ static void sweep(void)
     }
 
     check(differ == 0, "%ld answers compared over four phrases: %ld agree, %ld differ", agree + differ, agree, differ);
-    check(answered > 800 && refused > 150, "the stream reaches both answers and refusals: %ld answered, %ld refused", answered, refused);
+    choice_sweep(h1, h3, msg, uri, sizeof(msg) / sizeof(*msg));
+    check(answered == 3 * 150 * 4 && refused == 0, "a wallet on the upgrade row answers every question of the stream: %ld answered, %ld refused",
+          answered, refused);
 
     /* The URI bytes alone: what the bridge's GetStringUTFChars hands seed_derive_identity_key, against
      * BRDigiIdUriBytesFromUtf16, over the URIs above and strings of arbitrary units. */
@@ -501,18 +604,30 @@ static void sweep(void)
     }
 }
 
+/* The host of an ASCII callback URL "scheme://authority/...", as DigiIdRequest.parse reads it: the authority up to
+ * a ':' or '/', lower-cased. Into a static buffer. */
+static const char *host_of(const char *cb)
+{
+    static char h[128];
+    const char *a = strstr(cb, "://");
+    size_t n = 0;
+    a = a ? a + 3 : cb;
+    while (a[n] && a[n] != '/' && a[n] != ':' && n + 1 < sizeof(h)) { h[n] = (char)((a[n] >= 'A' && a[n] <= 'Z') ? a[n] - 'A' + 'a' : a[n]); n++; }
+    h[n] = '\0';
+    return h;
+}
+
 /* The bridge's answers for the hand cases' inputs, printed as the literals the hand cases hold. */
 static void print(void)
 {
     static const char *golden[] = {
         "https://example.com/callback", "https://example.com:8443/callback", "https://example.com:443/callback",
         "https://shop.example.com/digiid/callback/v1", "http://example.com/auth", "http://localhost:8080/auth",
-        "https://api.digiscope.me/api/digiid/callback", "https://example.com/cb", "https://example.com/",
+        "https://example.com/cb", "https://example.com/",
         "https://example.com", "https://sub.domain-with-dash.co.uk/digiid/login.php", "http://192.168.1.10:3000/digiid",
         "https://Example.COM/cb", "https://site.example/login",
-        /* The three callback URLs Coinomi was measured signing in to (site_key_digibyte_coinomi_uris). */
-        "https://api.digiscope.me/api/digiid-probe/callback", "https://api.digiscope.me/api/auth/digiid/callback",
-        "https://digiscope.me/api/digiid-probe/callback",
+        /* DigiScope's login URL: the per-site identity a wallet whose digiScopeIdentity is SITE signs DigiScope with. */
+        "https://api.digiscope.me/api/auth/digiid/callback",
     };
     static const char *login = "digiid://api.digiscope.me/api/auth/digiid/callback?x=00112233445566778899aabbccddeeff";
     static const char *loginCallback = "https://api.digiscope.me/api/auth/digiid/callback";   /* the login's own callback URL */
@@ -522,36 +637,36 @@ static void print(void)
     JNI_OnLoad(&g_vmValue, NULL);
     boot_phrase(PHRASES[0]);
     for (size_t i = 0; i < sizeof(golden) / sizeof(*golden); i++) {
-        printf("ADDRESS %s %s\n", golden[i], shown(NativeBridge_identityAddress(env, NULL, jascii(golden[i]), 0)));
+        /* An off-list site's callback under the upgrade row; DigiScope's login URL as a SITE wallet's DigiScope identity. */
+        if (strcmp(golden[i], loginCallback) == 0)
+            printf("ADDRESS %s %s\n", golden[i], shown(NativeBridge_digiIdAddress(env, NULL, jascii("api.digiscope.me"), NULL, 2, 1)));
+        else
+            printf("ADDRESS %s %s\n", golden[i], shown(NativeBridge_digiIdAddress(env, NULL, jascii(host_of(golden[i])), jascii(golden[i]), 1, 1)));
         release_all();
     }
-    printf("ADDRESS shared %s\n", shown(NativeBridge_identityAddress(env, NULL, NULL, 0)));
-    printf("ADDRESS example.com/callback index 1 %s\n", shown(NativeBridge_identityAddress(env, NULL, jascii(golden[0]), 1)));
-    printf("ADDRESS example.com/callback index 2147483647 %s\n",
-           shown(NativeBridge_identityAddress(env, NULL, jascii(golden[0]), INT32_MAX)));
-    printf("ADDRESS empty uri %s\n", shown(NativeBridge_identityAddress(env, NULL, jascii(""), 0)));
+    printf("ADDRESS shared %s\n", shown(NativeBridge_digiIdAddress(env, NULL, jascii("api.digiscope.me"), NULL, 1, 1)));
     {
         static const jchar emojiUri[] = { 'h','t','t','p','s',':','/','/','e','x','a','m','p','l','e','.','c','o','m','/', 0xD83D, 0xDE00 };
         static const jchar nulUri[] = { 'h','t','t','p','s',':','/','/','e','x','a','m','p','l','e','.','c','o','m','/', 'a', 0x0000, 'b' };
         static const jchar loneUri[] = { 'h','t','t','p','s',':','/','/','e','x','a','m','p','l','e','.','c','o','m','/', 'a', 0xD800, 'b' };
-        printf("ADDRESS https://example.com/<U+1F600> %s\n", shown(NativeBridge_identityAddress(env, NULL, hostString(emojiUri, 22), 0)));
-        printf("ADDRESS https://example.com/a<U+0000>b %s\n", shown(NativeBridge_identityAddress(env, NULL, hostString(nulUri, 23), 0)));
-        printf("ADDRESS https://example.com/a<U+D800>b %s\n", shown(NativeBridge_identityAddress(env, NULL, hostString(loneUri, 23), 0)));
-        printf("SIGN site emoji uri %s\n", shown(NativeBridge_signIdentityMessage(env, NULL, jascii(request), hostString(emojiUri, 22), 0)));
+        jstring ex = jascii("example.com");
+        printf("ADDRESS https://example.com/<U+1F600> %s\n", shown(NativeBridge_digiIdAddress(env, NULL, ex, hostString(emojiUri, 22), 1, 1)));
+        printf("ADDRESS https://example.com/a<U+0000>b %s\n", shown(NativeBridge_digiIdAddress(env, NULL, ex, hostString(nulUri, 23), 1, 1)));
+        printf("ADDRESS https://example.com/a<U+D800>b %s\n", shown(NativeBridge_digiIdAddress(env, NULL, ex, hostString(loneUri, 23), 1, 1)));
+        printf("SIGN site emoji uri %s\n", shown(NativeBridge_digiIdSign(env, NULL, jascii(request), ex, hostString(emojiUri, 22), 1, 1)));
         release_all();
     }
-    printf("SIGN shared login format 0 %s\n", shown(NativeBridge_signMessage(env, NULL, jascii(login), 0)));
-    printf("SIGN shared login format 2 %s\n", shown(NativeBridge_signMessage(env, NULL, jascii(login), 2)));
-    printf("SIGN shared empty format 0 %s\n", shown(NativeBridge_signMessage(env, NULL, jascii(""), 0)));
-    printf("SIGN site request %s\n", shown(NativeBridge_signIdentityMessage(env, NULL, jascii(request), jascii(golden[0]), 0)));
-    printf("SIGN site login %s\n", shown(NativeBridge_signIdentityMessage(env, NULL, jascii(login), jascii(loginCallback), 0)));
-    printf("SIGN shared request %s\n", shown(NativeBridge_signMessage(env, NULL, jascii(request), 0)));
-    printf("SIGN site emoji %s\n", shown(NativeBridge_signIdentityMessage(env, NULL, hostString(emoji, 7),
-                                                                           jascii("https://site.example/login"), 0)));
+    printf("SIGN shared login format 0 %s\n", shown(NativeBridge_digiIdSign(env, NULL, jascii(login), jascii("api.digiscope.me"), jascii(loginCallback), 1, 1)));
+    printf("SIGN shared empty format 0 %s\n", shown(NativeBridge_digiIdSign(env, NULL, jascii(""), jascii("api.digiscope.me"), NULL, 1, 1)));
+    printf("SIGN site request %s\n", shown(NativeBridge_digiIdSign(env, NULL, jascii(request), jascii("example.com"), jascii(golden[0]), 1, 1)));
+    printf("SIGN site login %s\n", shown(NativeBridge_digiIdSign(env, NULL, jascii(login), jascii("api.digiscope.me"), jascii(loginCallback), 2, 1)));
+    printf("SIGN shared request %s\n", shown(NativeBridge_digiIdSign(env, NULL, jascii(request), jascii("digiscope.me"), NULL, 1, 1)));
+    printf("SIGN site emoji %s\n", shown(NativeBridge_digiIdSign(env, NULL, hostString(emoji, 7), jascii("site.example"),
+                                                                   jascii("https://site.example/login"), 1, 1)));
     release_all();
     boot_phrase("inhale praise target steak garlic cricket paper better evil almost sadness crawl city banner amused fringe fox "
                 "insect roast aunt prefer hollow basic ladder");
-    printf("ADDRESS bitid inhale %s\n", shown(NativeBridge_identityAddress(env, NULL, jascii("http://bitid.bitcoin.blue/callback"), 0)));
+    printf("ADDRESS bitid inhale %s\n", shown(NativeBridge_digiIdAddress(env, NULL, jascii("bitid.bitcoin.blue"), jascii("http://bitid.bitcoin.blue/callback"), 1, 1)));
     release_all();
 }
 
@@ -683,10 +798,13 @@ static const char *n_sign_units(const NMsg *m, const char *host, const char *cb,
     return answerText(NativeBridge_digiIdSign(env, NULL, hostString(m->u, m->n), host ? jascii(host) : NULL, cb ? jascii(cb) : NULL, scope, root));
 }
 
-/* NEUTRALITY. Every wallet before step 3 is SHARED + DIGIBYTE: on a DigiScope host the natives answer what
- * signMessage(…, 0) and identityAddress(null, 0) answer, and elsewhere what signIdentityMessage(…, callback, 0) and
- * identityAddress(callback, 0) answer, byte for byte, over ASCII and non-ASCII messages (an emoji, U+0000, lone
- * surrogates: the bytes message_utf8 writes), with the bridge's literals as well. On a DigiScope host the root does
+/* NEUTRALITY. Every wallet before step 3 is SHARED + DIGIBYTE: on a DigiScope host the natives answer the shared
+ * identity's answer (BRDigiIdSignShared, P2PKH: what signMessage(…, 0) answered in 4.1.5) and its address, and
+ * elsewhere the callback's per-site identity under DIGIBYTE (BRDigiIdSignSite / BRDigiIdAddress: what
+ * signIdentityMessage(…, callback, 0) and identityAddress(callback, 0) answered), byte for byte, over ASCII and
+ * non-ASCII messages (an emoji, U+0000, lone surrogates: the bytes message_utf8 writes), with the bridge's literals
+ * as well. Until task A3 this case held the natives to the natives of 4.1.5 directly; A3 removed those, and the
+ * header was held equal to them answer for answer up to then (the BRIDGE leg), as bridge_golden.txt still is. On a DigiScope host the root does
  * not matter under SHARED (STANDARD too gives the shared identity), and off the list digiScopeIdentity does not (SITE
  * too gives the callback's DIGIBYTE identity). Every host and callback here are one request's. */
 static void native_neutral(void)
@@ -713,16 +831,15 @@ static void native_neutral(void)
             if (DS_PATH[j]) { snprintf(cbuf, sizeof(cbuf), "https://%s%s", DS[i], DS_PATH[j]); cb = cbuf; }
             for (r = ROOT_DIGIBYTE; r <= ROOT_STANDARD; r++) {
                 for (m = 0; m < sizeof(NMSGS) / sizeof(*NMSGS); m++) {
-                    const char *old0 = answerText(NativeBridge_signMessage(env, NULL, hostString(NMSGS[m].u, NMSGS[m].n), 0));
-                    const char *old1 = answerText(NativeBridge_signMessage(env, NULL, hostString(NMSGS[m].u, NMSGS[m].n), 1));
+                    char hb[BR_DIGIID_ANSWER_CAPACITY];
+                    const char *want = header_shared(NMSGS[m].u, NMSGS[m].n, 0, hb);
                     const char *now = n_sign_units(&NMSGS[m], DS[i], cb, SCOPE_SHARED, r);
-                    check(old0 && same(now, old0) && same(old0, old1), "%s, callback %s, SHARED + %s, %s message: digiIdSign is signMessage(…, 0) and (…, 1)",
+                    check(want && same(now, want), "%s, callback %s, SHARED + %s, %s message: digiIdSign is the shared identity's P2PKH answer",
                           DS[i], cb ? cb : "none", ROOT_NAME[r], NMSGS[m].name);
                     release_all();
                 }
-                const char *old = answerText(NativeBridge_identityAddress(env, NULL, NULL, 0));
                 const char *now = n_address(DS[i], cb, SCOPE_SHARED, r);
-                check(same(now, old) && same(now, N_SHARED_ADDRESS), "%s, callback %s, SHARED + %s: digiIdAddress is identityAddress(null, 0), %s",
+                check(same(now, N_SHARED_ADDRESS), "%s, callback %s, SHARED + %s: digiIdAddress is the shared identity's, %s",
                       DS[i], cb ? cb : "none", ROOT_NAME[r], N_SHARED_ADDRESS);
                 release_all();
             }
@@ -737,15 +854,21 @@ static void native_neutral(void)
     for (i = 0; i < sizeof(OFF) / sizeof(*OFF); i++) {
         for (s = SCOPE_SHARED; s <= SCOPE_SITE; s++) {
             for (m = 0; m < sizeof(NMSGS) / sizeof(*NMSGS); m++) {
-                const char *old = answerText(NativeBridge_signIdentityMessage(env, NULL, hostString(NMSGS[m].u, NMSGS[m].n), jascii(OFF[i].cb), 0));
+                char hb[BR_DIGIID_ANSWER_CAPACITY];
+                jchar cbu[128];
+                size_t cbn = ascii_units(OFF[i].cb, cbu, sizeof(cbu) / sizeof(*cbu));
+                const char *old = header_site(NMSGS[m].u, NMSGS[m].n, cbu, cbn, 0, hb);
                 const char *now = n_sign_units(&NMSGS[m], OFF[i].host, OFF[i].cb, s, ROOT_DIGIBYTE);
-                check(old && same(now, old), "%s (%s), %s + DIGIBYTE, %s message: digiIdSign is signIdentityMessage(…, callback, 0)", OFF[i].host,
+                check(old && same(now, old), "%s (%s), %s + DIGIBYTE, %s message: digiIdSign is the callback's DIGIBYTE identity's answer", OFF[i].host,
                       OFF[i].cb, SCOPE_NAME[s], NMSGS[m].name);
                 release_all();
             }
-            const char *old = answerText(NativeBridge_identityAddress(env, NULL, jascii(OFF[i].cb), 0));
+            char ha[BR_DIGIID_ADDRESS_CAPACITY];
+            jchar cbu[128];
+            size_t cbn = ascii_units(OFF[i].cb, cbu, sizeof(cbu) / sizeof(*cbu));
+            const char *old = header_address(cbu, cbn, 1, 0, ha);
             const char *now = n_address(OFF[i].host, OFF[i].cb, s, ROOT_DIGIBYTE);
-            check(old && same(now, old), "%s (%s), %s + DIGIBYTE: digiIdAddress is identityAddress(callback, 0), %s", OFF[i].host, OFF[i].cb,
+            check(old && same(now, old), "%s (%s), %s + DIGIBYTE: digiIdAddress is the callback's DIGIBYTE identity's, %s", OFF[i].host, OFF[i].cb,
                   SCOPE_NAME[s], old ? old : "NULL");
             release_all();
         }
@@ -866,9 +989,12 @@ static void native_host_callback_mismatch(void)
         release_all();
     }
     for (i = 0; i < sizeof(GOOD) / sizeof(*GOOD); i++) {
-        const char *old = answerText(NativeBridge_signIdentityMessage(env, NULL, jascii(N_REQUEST), jascii(GOOD[i].cb), 0));
+        char hb[BR_DIGIID_ANSWER_CAPACITY];
+        jchar mu[64], cbu[128];
+        size_t mn = ascii_units(N_REQUEST, mu, sizeof(mu) / sizeof(*mu)), cbn = ascii_units(GOOD[i].cb, cbu, sizeof(cbu) / sizeof(*cbu));
+        const char *old = header_site(mu, mn, cbu, cbn, 0, hb);
         check(n_pair_ok(GOOD[i].host, GOOD[i].cb) && old && same(n_sign(N_REQUEST, GOOD[i].host, GOOD[i].cb, SCOPE_SHARED, ROOT_DIGIBYTE), old),
-              "host %s with callback %s: one request's, signed as signIdentityMessage signs it", GOOD[i].host, GOOD[i].cb);
+              "host %s with callback %s: one request's, signed with the callback's per-site identity", GOOD[i].host, GOOD[i].cb);
         release_all();
     }
 }

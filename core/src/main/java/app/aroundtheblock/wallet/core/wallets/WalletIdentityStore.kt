@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.wallets
 
 import android.content.SharedPreferences
+import app.aroundtheblock.wallet.core.digiid.DigiIdSignIn
 import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
 import app.aroundtheblock.wallet.core.digiid.SiteKeyRoot
 import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
@@ -57,6 +58,38 @@ object WalletIdentityStore {
         if (watched == null) bad += WatchedAccounts.KEY
         if (root == null || scope == null || watched == null || bad.isNotEmpty()) return Read.Unreadable(bad)
         return Read.Known(WalletIdentityProperties(root, scope, watched, previous))
+    }
+
+    /** What [readSignIn] answers: the two properties that decide which key signs, or the keys that cannot be read. */
+    sealed class SignInRead {
+        data class Known(val signIn: DigiIdSignIn) : SignInRead()
+
+        /** Signing is refused for the wallet; the keys named are the ones this build cannot read. */
+        data class Unreadable(val keys: Set<String>) : SignInRead()
+    }
+
+    /**
+     * The two properties a Digi-ID signature depends on, [KEY_SITE_KEY_ROOT] and [KEY_DIGISCOPE_IDENTITY],
+     * and nothing else (COINOMI-DIGIID-APP A3, review note (a) on A1). Deliberately not [read]: a
+     * `watched_accounts` value or a saved previous root this build cannot read says nothing about which key
+     * signs, so it does not stop the wallet signing in. An absent key reads as the upgrade row's value; a
+     * value that is there and cannot be read answers [SignInRead.Unreadable], never a default (question 7).
+     */
+    fun readSignIn(prefs: SharedPreferences): SignInRead {
+        val all = try {
+            prefs.all
+        } catch (e: Exception) {
+            return SignInRead.Unreadable(setOf(KEY_SITE_KEY_ROOT, KEY_DIGISCOPE_IDENTITY))
+        }
+        val root = all.nameOf(KEY_SITE_KEY_ROOT, SiteKeyRoot.DIGIBYTE.storedName)?.let { SiteKeyRoot.ofStoredName(it) }
+        val scope = all.nameOf(KEY_DIGISCOPE_IDENTITY, DigiScopeIdentityKind.SHARED.storedName)
+            ?.let { DigiScopeIdentityKind.ofStoredName(it) }
+        if (root == null || scope == null) {
+            return SignInRead.Unreadable(
+                setOfNotNull(KEY_SITE_KEY_ROOT.takeIf { root == null }, KEY_DIGISCOPE_IDENTITY.takeIf { scope == null }),
+            )
+        }
+        return SignInRead.Known(DigiIdSignIn(root, scope))
     }
 
     /** The stored name under [key]; [absent] when there is none; null when the value is not a string. */

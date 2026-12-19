@@ -105,7 +105,7 @@ CORE_UNITS=("$CORE_DIR"/BRWallet.c "$CORE_DIR"/BRTransaction.c "$CORE_DIR"/BRMer
             "$CORE_DIR"/BRBIP32Sequence.c "$CORE_DIR"/BRBIP39Mnemonic.c "$CORE_DIR"/crypto/groestl.c
             "$CORE_DIR"/crypto/skein.c "$CORE_DIR"/crypto/qubit.c "$CORE_DIR"/crypto/odocrypt.c "${SHA3[@]}")
 BRIDGE_UNITS=("$BRIDGE_DIR"/jni_wallet.c "$BRIDGE_DIR"/jni_wallet_sign.c "$BRIDGE_DIR"/jni_transaction_persist.c
-              "$BRIDGE_DIR"/coin_reservation.c "$BRIDGE_DIR"/slip13.c)
+              "$BRIDGE_DIR"/coin_reservation.c)
 
 objs() {   # <dir> <with bridge 0|1> <extra flags...>: compile the units into <dir>; fails on a build error
     local dir="$1" bridge="$2"; shift 2

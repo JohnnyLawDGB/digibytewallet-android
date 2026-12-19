@@ -28,7 +28,7 @@ class DigiIdViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    /** Signs in to the site [request] names, with the identity IdentityKeyPolicy gives it. */
+    /** Signs in to the site [request] names, with the identity the core chooses for this wallet (DigiIdSigner). */
     fun authenticate(request: DigiIdRequest) {
         viewModelScope.launch {
             _isLoading.value = true
