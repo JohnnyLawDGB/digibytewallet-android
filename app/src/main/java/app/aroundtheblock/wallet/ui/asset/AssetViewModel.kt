@@ -445,6 +445,8 @@ class AssetViewModel @Inject constructor(
         object Idle : SendState()
         object Sending : SendState()
         data class Success(val txid: String) : SendState()
+        /** Saved and held, but the publisher gave no answer; the wallet keeps publishing it. Never "broadcast". */
+        data class NotYetRelayed(val txid: String) : SendState()
         data class Failure(val message: String) : SendState()
         /** TX-QUEUE (design 5.6): taken back, but the wallet could not confirm its saved copy is gone, so it may
          *  still go out at the next start. Never "Send failed", and never a re-armed form (PR 343 review 10). */
@@ -468,7 +470,9 @@ class AssetViewModel @Inject constructor(
 
 /** What the asset send screen shows for [result]. */
 internal fun assetSendStateOf(result: TxResult): AssetViewModel.SendState = when (result) {
-    is TxResult.Success -> AssetViewModel.SendState.Success(result.txid)
+    is TxResult.Success ->
+        if (result.delivery == app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED) AssetViewModel.SendState.NotYetRelayed(result.txid)
+        else AssetViewModel.SendState.Success(result.txid)
     is TxResult.Error ->
         when (app.aroundtheblock.wallet.core.send.SendFailure.of(result.message).kind) {
             app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE -> AssetViewModel.SendState.Unsure()

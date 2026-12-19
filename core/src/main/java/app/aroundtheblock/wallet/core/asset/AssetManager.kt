@@ -3403,7 +3403,8 @@ class AssetManager(
         )
         walletTxPersister?.persist()
 
-        return TxResult.Success(txid)
+        // With whether it was published, as a plain send answers: saved and not published is "not yet relayed".
+        return sent.asTxResult()
     }
 
     private fun ByteArray.toHex(): String =
