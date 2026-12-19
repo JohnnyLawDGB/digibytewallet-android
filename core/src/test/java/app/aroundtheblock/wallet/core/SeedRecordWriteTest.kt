@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core
 
 import android.util.Log
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -127,7 +128,7 @@ class SeedRecordWriteTest {
         h.prefs.refuseWritesTo("dgb_wallet_seed")
         val wm = h.walletManager()
 
-        val recovered = wm.recoverWallet(phrase, 1_600_000_000L, passphrase)
+        val recovered = wm.recoverWallet(phrase, 1_600_000_000L, passphrase, WalletIdentityProperties.UPGRADE_ROW)
 
         assertFalse("a recovered seed record whose write did not land was reported as a recovered wallet", recovered)
         assertFalse("'wallet exists' is true over a recovered record that never reached the disk", wm.hasSavedWallet())
@@ -137,7 +138,7 @@ class SeedRecordWriteTest {
 
     @Test fun `a recovered wallet's record is one checked write with a version marker`() {
         val h = Harness()
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         val writes = h.recordWrites
         assertEquals("the recovered seed record must be written by exactly one write; was ${writes.map { it.keys }}", 1, writes.size)
         assertTrue("the recovered seed record was written unchecked (apply)", writes.single().checked)
@@ -158,7 +159,7 @@ class SeedRecordWriteTest {
 
     @Test fun `a recovered wallet's record says it was restored`() {
         val h = Harness()
-        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(h.walletManager().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         assertEquals("restored", h.seedStore.inner.durable["wallet_origin"])
     }
 
@@ -167,7 +168,7 @@ class SeedRecordWriteTest {
         val h = Harness()
         val nul = "abc\u0000evil".toByteArray(Charsets.UTF_8)
         assertFalse(h.walletManager().createWallet(phrase, nul))
-        assertFalse(h.walletManager().recoverWallet(phrase, 1_600_000_000L, nul))
+        assertFalse(h.walletManager().recoverWallet(phrase, 1_600_000_000L, nul, WalletIdentityProperties.UPGRADE_ROW))
         assertTrue("the seed was derived with a truncated passphrase", h.derivedWith.isEmpty())
         assertFalse(h.walletManager().hasSavedWallet())
     }

@@ -4,6 +4,7 @@ import android.util.Log
 import app.aroundtheblock.wallet.core.FakeVault
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.WalletManager.AccountsRebuild
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.keyStoreManagerOver
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WatchedAccount
@@ -462,7 +463,7 @@ class HistoryRebuildAccountsCoveredTest {
         try {
             every { HistoryRebuildOnUpgrade.dropAccountsCovered(any(), any()) } returns false
             val wm = restoringWalletManager(f)
-            assertFalse(wm.recoverWallet(phrase, 1_600_000_000L, null, setOf(WatchedAccount.COINOMI_BIP44)))
+            assertFalse(wm.recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP44))))
             assertFalse(wm.createWallet(phrase))
         } finally {
             io.mockk.unmockkObject(HistoryRebuildOnUpgrade)
@@ -631,7 +632,7 @@ class HistoryRebuildAccountsCoveredTest {
 
     @Test fun `a restore with the choice covers the network restored on, and only that one`() {
         val f = AccountScanFixture(tmp.newFolder())
-        assertTrue(restoringWalletManager(f).recoverWallet(phrase, 1_600_000_000L, null, setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49)))
+        assertTrue(restoringWalletManager(f).recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49))))
 
         assertEquals(both, f.covered())
         assertEquals(emptySet<String>(), HistoryRebuildOnUpgrade.accountsCovered(f.ctx, WalletScope.legacy(true)))
@@ -643,7 +644,7 @@ class HistoryRebuildAccountsCoveredTest {
         assertTrue(HistoryRebuildOnUpgrade.coverAccounts(f.ctx, both, f.scope))
 
         // A create (or a restore without the choice) over the same wallet slot starts the cache over.
-        assertTrue(restoringWalletManager(f).recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(restoringWalletManager(f).recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
 
         assertFalse(f.rebuild.contains("accounts_covered"))
         assertFalse(f.rebuild.contains("accounts_scan_floor"))

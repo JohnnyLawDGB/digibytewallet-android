@@ -15,9 +15,6 @@
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved);
 jboolean JNICALL NativeBridge_createWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
                                                     jbyteArray passphraseBytes);
-jstring JNICALL NativeBridge_signMessage(JNIEnv *env, jobject thiz, jstring message, jint addressFormat);
-jstring JNICALL NativeBridge_signIdentityMessage(JNIEnv *env, jobject thiz, jstring message, jstring siteUri,
-                                                 jint index);
 
 static int g_fail = 0;
 static void check(int cond, const char *what)

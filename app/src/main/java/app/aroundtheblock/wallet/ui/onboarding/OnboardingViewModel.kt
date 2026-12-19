@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import dagger.hilt.android.lifecycle.HiltViewModel
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.prepareSeedKeyThenPrompt
@@ -511,7 +512,9 @@ class OnboardingViewModel @Inject constructor(
             run.waiters.toList().forEach { it(restored) }
         }
         val ts = _recoveryTimestamp
-        val watched = _watchedAccounts
+        // No restore question yet (COINOMI-DIGIID-APP U1): the wallet signs in as the app always has.
+        val identity = WalletIdentityProperties.forRestoredUnasked(_watchedAccounts)
+        val watched = identity.watchedAccounts
         // This restore's own copy, as in createWallet.
         val pass = _passphrase?.copyOf()
         // As in createWallet: read as the write is asked for.
@@ -548,7 +551,7 @@ class OnboardingViewModel @Inject constructor(
                     // stale, and clearing it would leave those wallets unprotected (F31). The
                     // rule is OnboardingPin's; this ViewModel holds no other way to the PIN.
                     onboardingPin.clearStalePin()
-                    walletManager.recoverWallet(phrase, ts, pass, watched)
+                    walletManager.recoverWallet(phrase, ts, pass, identity)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -628,7 +631,11 @@ class OnboardingViewModel @Inject constructor(
         val pass = _passphrase?.copyOf()
         val origin = _origin
         val creationTime = if (origin == WalletOrigin.RESTORED) _recoveryTimestamp else System.currentTimeMillis() / 1000
-        val watched = if (origin == WalletOrigin.RESTORED) _watchedAccounts else emptySet()
+        val identity = if (origin == WalletOrigin.RESTORED) {
+            WalletIdentityProperties.forRestoredUnasked(_watchedAccounts)
+        } else {
+            WalletIdentityProperties.forCreated()
+        }
         val net = testnet
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
@@ -646,7 +653,7 @@ class OnboardingViewModel @Inject constructor(
                         AddResult.CapReached
                     } else {
                         prepareSeedKeyThenPrompt(prepare = { prepared.second }, prompt = seedKeyPrompt)
-                        withContext(Dispatchers.Default) { provisioner.add(prepared.first, phrase, pass, creationTime, watched) }
+                        withContext(Dispatchers.Default) { provisioner.add(prepared.first, phrase, pass, creationTime, identity) }
                             .also { answered = true }
                     }
                 }

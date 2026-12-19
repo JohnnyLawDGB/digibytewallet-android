@@ -5,6 +5,7 @@ import app.aroundtheblock.wallet.core.FakeVault
 import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.keyStoreManagerOver
 import app.aroundtheblock.wallet.core.keyTestContext
 import io.mockk.every
@@ -63,14 +64,14 @@ class PerWalletStoresTest {
         OutgoingTxStore(ctx, b).record("tx1", 1L, 1L, "dgb1qx")
         assertTrue(prefs.prefsFor("dgb_outgoing_tx").all.isEmpty())
 
-        assertTrue(manager(b).recoverWallet(phrase, 1_600_000_000L))
+        assertTrue(manager(b).recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         val settings = prefs.prefsFor("dgb_settings")
         assertTrue(settings.contains("cf_birth_height_$id"))
         assertFalse(settings.contains("cf_birth_height"))
     }
 
     @Test fun `legacy still writes cf_birth_height`() {
-        assertTrue(manager(legacy).recoverWallet(phrase, 1_600_000_000L))
+        assertTrue(manager(legacy).recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         val settings = prefs.prefsFor("dgb_settings")
         assertTrue(settings.contains("cf_birth_height"))
         assertEquals(setOf("cf_birth_height"), settings.all.keys)

@@ -155,7 +155,7 @@ class SharedClientPinsTest {
     }
 
     @Test fun `the Digi-ID callback is posted on a pinned client`() {
-        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true))
+        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
         assertPinsDigiScope("the Digi-ID manager's client", clientOf(manager, "httpClient"))
     }
 
@@ -165,7 +165,7 @@ class SharedClientPinsTest {
      * The shared client holds none for it (the guard above), so this is the manager's own pinner.
      */
     @Test fun `the Digi-ID callback to DigiStamp's sign-in host is pinned`() {
-        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true))
+        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
         val pinner = clientOf(manager, "httpClient").certificatePinner
         for ((host, pins) in listOf(DigistampIdPins.HOST to DigistampIdPins.PINS, DigistampPins.HOST to DigistampPins.PINS)) {
             assertEquals("the Digi-ID manager's pins for $host",

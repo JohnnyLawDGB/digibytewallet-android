@@ -440,4 +440,28 @@ class WalletWipeEveryWalletTest {
         assertEquals("on disk too", emptyList<String>(),
             d.prefs.names().filter { name -> d.prefs.prefsFor(name).durable.keys.any { it in accountKeys } })
     }
+
+    // COINOMI-DIGIID-APP A1: the four identity properties of every wallet are in its seed record,
+    // which every shipped wipe erases (the record's .bak with it).
+    @Test fun `a wipe leaves no trace of any wallet's Digi-ID identity properties`() = runTest {
+        val d = Device().apply { populateDevice() }
+        val keys = setOf("digiid_site_key_root", "digiid_digiscope_identity", "digiid_previous_site_key_root", "watched_accounts")
+        for (scope in listOf(WalletScope.legacy(false), scopeB, scopeC)) {
+            d.prefs.prefsFor(WalletStores.seedRecordPrefs(scope)).apply {
+                seed("digiid_site_key_root", "standard")
+                seed("digiid_digiscope_identity", "site")
+                seed("digiid_previous_site_key_root", "digibyte")
+                seed("watched_accounts", mutableSetOf("coinomi_bip44"))
+            }
+        }
+        fun holders() = d.prefs.names().filter { name -> d.prefs.prefsFor(name).all.keys.any { it in keys } }
+        assertEquals("precondition: three records hold them", 3, holders().size)
+
+        val report = d.walletManager().wipeThenReleasePin(d.pin)
+
+        assertTrue("$report", report.verified)
+        assertEquals("stores still holding an identity property", emptyList<String>(), holders())
+        assertEquals("on disk too", emptyList<String>(),
+            d.prefs.names().filter { name -> d.prefs.prefsFor(name).durable.keys.any { it in keys } })
+    }
 }

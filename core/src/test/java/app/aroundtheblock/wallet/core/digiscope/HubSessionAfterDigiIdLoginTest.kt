@@ -4,6 +4,11 @@ import android.content.Context
 import android.util.Log
 import app.aroundtheblock.wallet.core.db.dao.DigiIdHistoryDao
 import app.aroundtheblock.wallet.core.digiid.DigiIdManager
+import app.aroundtheblock.wallet.core.digiid.DigiIdSigner
+import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
+import app.aroundtheblock.wallet.core.digiid.FakeDigiIdNatives
+import app.aroundtheblock.wallet.core.digiid.SiteKeyRoot
+import app.aroundtheblock.wallet.core.wallets.WalletIdentityStore
 import app.aroundtheblock.wallet.core.digiscope.ScriptedServer.Answer
 import app.aroundtheblock.wallet.core.digiscope.ScriptedServer.Companion.CALLBACK_PATH
 import app.aroundtheblock.wallet.core.digiscope.ScriptedServer.Companion.CHALLENGE_PATH
@@ -16,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -58,10 +64,11 @@ class HubSessionAfterDigiIdLoginTest {
         val server = server()
         val hub = DigiScopeClient(
             server.client(), mockk<Context>(relaxed = true),
-            signWithSharedIdentity = { text -> signed += text; "Didentity|c2lnbmF0dXJl" },
+            signAsDigiScope = { text -> signed += text; "Didentity|c2lnbmF0dXJl" },
         )
         val manager = DigiIdManager(
-            server.client(), mockk<DigiIdHistoryDao>(relaxed = true), hub, sign = { _, _ -> "Didentity|c2lnbmF0dXJl" },
+            server.client(), mockk<DigiIdHistoryDao>(relaxed = true), hub,
+            DigiIdSigner(FakeDigiIdNatives.UPGRADE_ROW, FakeDigiIdNatives()),
         )
 
         val result = runBlocking { manager.authenticate(DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!) }
@@ -71,5 +78,42 @@ class HubSessionAfterDigiIdLoginTest {
         val posted = server.seen.filter { it.url.encodedPath == CALLBACK_PATH }.map { JSONObject(it.body).getString("uri") }
         assertEquals("each challenge is posted once", posted.distinct(), posted)
         assertEquals("the wallet's session is signed on the fresh challenge", listOf(fresh), signed)
+    }
+
+    // ---- THE SILENT ACCOUNT SWITCH (COINOMI-DIGIID-APP A3) ------------------------------------------------
+    // The QR login reaches one DigiScope account and the quick login after it stores the Hub token. If the two
+    // were signed by different identities, the token would be another account's, without a word.
+
+    /** The addresses posted to DigiScope's callback, in order: the QR login's, then quick login's. */
+    private fun loginAddresses(walletSignIn: () -> WalletIdentityStore.SignInRead, quickLoginSigner: ((String) -> String?)?): List<String> {
+        val server = server()
+        val natives = FakeDigiIdNatives()
+        val signer = DigiIdSigner(walletSignIn, natives)
+        val hub = DigiScopeClient(
+            server.client(), mockk<Context>(relaxed = true),
+            signAsDigiScope = quickLoginSigner ?: DigiScopeIdentity(signer)::sign,
+        )
+        val manager = DigiIdManager(server.client(), mockk<DigiIdHistoryDao>(relaxed = true), hub, signer)
+        val result = runBlocking { manager.authenticate(DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!) }
+        assertTrue("the approval failed: $result", result is DigiIdResult.Success)
+        assertTrue("no Hub session after the login", hub.isLoggedIn())
+        return server.seen.filter { it.url.encodedPath == CALLBACK_PATH }.map { JSONObject(it.body).getString("address") }
+    }
+
+    @Test fun `quick login after a QR login signs as the same account, for every value of the properties`() {
+        for (root in SiteKeyRoot.entries) for (scope in DigiScopeIdentityKind.entries) {
+            val addresses = loginAddresses(FakeDigiIdNatives.signIn(root, scope), quickLoginSigner = null)
+            assertEquals("$root + $scope: two logins posted", 2, addresses.size)
+            assertEquals("$root + $scope: the Hub token is the QR login's account", addresses[0], addresses[1])
+        }
+    }
+
+    /** Red arm: quick login planted on the shared path (as it was wired before A3) for a SITE wallet. */
+    @Test fun `quick login planted on the shared path is caught as another account`() {
+        val sharedPath = DigiScopeIdentity(DigiIdSigner(FakeDigiIdNatives.UPGRADE_ROW, FakeDigiIdNatives()))::sign
+        val addresses = loginAddresses(FakeDigiIdNatives.COINOMI, quickLoginSigner = sharedPath)
+        assertEquals(2, addresses.size)
+        assertEquals(FakeDigiIdNatives.SHARED_ADDRESS, addresses[1])
+        assertNotEquals("the check sees the switch", addresses[0], addresses[1])
     }
 }

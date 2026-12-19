@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.onboarding
 
 import app.aroundtheblock.wallet.core.Bip39Passphrase
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.security.PinManager
 import io.mockk.every
@@ -43,7 +44,7 @@ class RestorePassphrasePlumbingTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { walletManager.recoverWallet(any(), any(), any()) } answers {
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } answers {
             called = true
             receivedTimestamp = secondArg()
             receivedPassphrase = thirdArg<ByteArray?>()?.copyOf()
@@ -70,7 +71,7 @@ class RestorePassphrasePlumbingTest {
         assertTrue(called)
         assertEquals(1767225600L, receivedTimestamp)
         assertArrayEquals(Bip39Passphrase.prepare("correct horse"), receivedPassphrase)
-        verify(exactly = 1) { walletManager.recoverWallet(any(), 1767225600L, any()) }
+        verify(exactly = 1) { walletManager.recoverWallet(any(), 1767225600L, any(), any()) }
     }
 
     @Test fun `no passphrase restores with null, exactly like a wallet created without one`() {

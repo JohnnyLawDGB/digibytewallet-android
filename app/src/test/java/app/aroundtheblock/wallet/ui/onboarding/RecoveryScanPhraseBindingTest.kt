@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.ui.onboarding
 
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.reconcile.UtxoEntry
 import app.aroundtheblock.wallet.core.recovery.DerivationProfile
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
@@ -57,7 +58,7 @@ class RecoveryScanPhraseBindingTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { walletManager.recoverWallet(any(), any(), any()) } returns true
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
     }
 
     @After fun tearDown() = Dispatchers.resetMain()

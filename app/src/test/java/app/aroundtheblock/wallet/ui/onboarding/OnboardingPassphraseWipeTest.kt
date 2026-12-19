@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.onboarding
 
 import androidx.lifecycle.ViewModelStore
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.security.PinManager
 import io.mockk.every
@@ -105,7 +106,7 @@ class OnboardingPassphraseWipeTest {
 
     @Test fun `every onboarding passphrase byte is zero after a failed restore`() {
         var given: ByteArray? = null
-        every { walletManager.recoverWallet(any(), any(), any()) } answers {
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } answers {
             given = thirdArg()
             throw IllegalStateException("the record write did not land")
         }

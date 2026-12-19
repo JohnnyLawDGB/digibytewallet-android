@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
 import app.aroundtheblock.wallet.core.RecordingPrefs
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.asKeystoreAliases
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.keyStoreManagerOver
 import app.aroundtheblock.wallet.core.keyTestContext
 import io.mockk.every
@@ -96,7 +97,7 @@ class ScopedSeedRecordTest {
     }
 
     private fun store(wm: WalletManager) =
-        wm.storeRecordOnly(phrase, null, 1_704_067_200L, WalletOrigin.RESTORED)
+        wm.storeRecordOnly(phrase, null, 1_704_067_200L, WalletOrigin.RESTORED, WalletIdentityProperties.UPGRADE_ROW)
 
     @Test fun `a new wallet's record lands in its own prefs under its own aliases`() {
         val h = Harness()

@@ -510,6 +510,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">使用 Digi-ID 登录即可加入对话。</string>
     <string name="hub_signin_button">使用 Digi-ID 登录</string>
+    <string name="hub_sign_refused">未签署任何内容：请解锁钱包后重试。如果仍然如此，则无法读取此钱包的 Digi-ID 设置。</string>
     <string name="hub_handle_prompt">选择一个用户名，方便他人提及你并给你打赏。</string>
     <string name="hub_handle_button">选择用户名</string>
     <string name="hub_menu_more">更多选项</string>
@@ -557,6 +558,7 @@
     <string name="sec_pins_mismatch">PIN 码不一致</string>
     <string name="sec_biometric_required">需要生物识别认证</string>
     <string name="did_logged_in">您已登录 %1$s</string>
+    <string name="did_identity_unreadable">无法读取此钱包的 Digi-ID 设置，因此未签署任何内容。您的资金不受影响。</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">由助记词创建的分层确定性钱包。可从一份备份生成多个地址：就像从一把主密钥得到无限多的账号。</string>
     <string name="ab_path_desc">用于生成您地址的派生路径。84 = BIP84 标准，20 = DigiByte 币种类型（SLIP44），0 = 第一个账户。这确保任何兼容 BIP84 的钱包都能用同一助记词恢复您的地址。兼容 Ian Coleman 的 BIP39 工具。</string>

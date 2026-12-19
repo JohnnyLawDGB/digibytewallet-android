@@ -519,6 +519,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Войдите через Digi-ID, чтобы присоединиться к разговору.</string>
     <string name="hub_signin_button">Войти через Digi-ID</string>
+    <string name="hub_sign_refused">Ничего не подписано: разблокируйте кошелёк и попробуйте снова. Если это повторяется, настройку Digi-ID этого кошелька не удаётся прочитать.</string>
     <string name="hub_handle_prompt">Выберите ник, чтобы другие могли упоминать вас и отправлять чаевые.</string>
     <string name="hub_handle_button">Выбрать ник</string>
     <string name="hub_menu_more">Другие действия</string>
@@ -566,6 +567,7 @@
     <string name="sec_pins_mismatch">PIN-коды не совпадают</string>
     <string name="sec_biometric_required">Требуется биометрическая аутентификация</string>
     <string name="did_logged_in">Вы вошли на %1$s</string>
+    <string name="did_identity_unreadable">Не удаётся прочитать настройку Digi-ID этого кошелька, поэтому ничего не подписано. Ваши средства не затронуты.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Иерархический детерминированный кошелёк, созданный из сид-фразы. Может генерировать множество адресов из одной резервной копии: как неограниченное число номеров счетов из одного мастер-ключа.</string>
     <string name="ab_path_desc">Путь деривации, по которому создаются ваши адреса. 84 = стандарт BIP84, 20 = тип монеты DigiByte (SLIP44), 0 = первый аккаунт. Благодаря этому любой BIP84-совместимый кошелёк восстановит ваши адреса из той же сид-фразы. Совместимо с инструментом BIP39 Иана Коулмана.</string>
