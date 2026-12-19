@@ -674,6 +674,10 @@
     <!-- ── Digi-ID (continued) ──────────────────────────────────────────────────── -->
     <string name="did_logged_in">You are now logged in to %1$s</string>
     <string name="did_identity_unreadable">This wallet\'s Digi-ID setting cannot be read, so nothing was signed. Your funds are not affected.</string>
+    <string name="did_signs_in_as">Signs in as</string>
+    <string name="did_address_locked">Unlock the wallet to see the address</string>
+    <string name="did_coinomi_signin_on">Coinomi-compatible sign-in is on for this wallet</string>
+    <string name="did_address_changed">The sign-in address changed since it was shown, so nothing was sent. Check the address and approve again.</string>
 
     <!-- ── About (continued) ────────────────────────────────────────────────────────
          These explain how the wallet works to someone deciding whether to trust it. They are

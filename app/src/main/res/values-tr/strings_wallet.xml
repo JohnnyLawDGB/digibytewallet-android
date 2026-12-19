@@ -562,6 +562,10 @@
     <string name="sec_biometric_required">Biyometrik kimlik doğrulama gerekli</string>
     <string name="did_logged_in">Artık %1$s hesabına giriş yaptınız</string>
     <string name="did_identity_unreadable">Bu cüzdanın Digi-ID ayarı okunamıyor, bu yüzden hiçbir şey imzalanmadı. Paranız etkilenmez.</string>
+    <string name="did_signs_in_as">Şu adresle oturum açar</string>
+    <string name="did_address_locked">Adresi görmek için cüzdanın kilidini açın</string>
+    <string name="did_coinomi_signin_on">Bu cüzdan için Coinomi uyumlu oturum açma açık</string>
+    <string name="did_address_changed">Oturum açma adresi gösterildikten sonra değişti, bu yüzden hiçbir şey gönderilmedi. Adresi kontrol edip yeniden onaylayın.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Bir kurtarma ifadesinden oluşturulan Hiyerarşik Deterministik cüzdan. Tek bir yedekten birçok adres üretebilir: tek bir ana anahtardan sınırsız hesap numarası almak gibi.</string>
     <string name="ab_path_desc">Adreslerinizi üretmek için kullanılan türetme yolu. 84 = BIP84 standardı, 20 = DigiByte coin türü (SLIP44), 0 = ilk hesap. Böylece BIP84 uyumlu her cüzdan adreslerinizi aynı kurtarma ifadesinden geri getirebilir. Ian Coleman\'ın BIP39 aracıyla uyumludur.</string>

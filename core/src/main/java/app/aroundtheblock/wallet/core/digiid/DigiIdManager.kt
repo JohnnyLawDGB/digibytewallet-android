@@ -38,7 +38,19 @@ class DigiIdManager(
         .followSslRedirects(false)
         .build()
 
-    suspend fun authenticate(request: DigiIdRequest): DigiIdResult = withContext(Dispatchers.IO) {
+    /**
+     * What the approval screen shows for [request] before the user approves: the address the login would
+     * be signed with (U3). Off the main thread: the signer derives a key for it. Nothing is signed.
+     */
+    suspend fun shownIdentity(request: DigiIdRequest): DigiIdSigner.Shown =
+        withContext(Dispatchers.IO) { signer.shownFor(request) }
+
+    /**
+     * Signs in to the site [request] names. [shownAddress] is the address the approval screen showed the
+     * user for this request; when it is given and the signature is by another address, nothing is posted
+     * and the login fails (question 14). Null means no address was shown, and nothing is compared.
+     */
+    suspend fun authenticate(request: DigiIdRequest, shownAddress: String? = null): DigiIdResult = withContext(Dispatchers.IO) {
         try {
             // ── Security: validate callback domain matches URI ──
             // CRITICAL-4: The callback URL is derived from the scanned QR.
@@ -80,6 +92,17 @@ class DigiIdManager(
                     Log.e(TAG, "Digi-ID: nothing signed — wallet locked or not initialized")
                     return@withContext DigiIdResult.Error(1, "Wallet is locked — cannot sign")
                 }
+            }
+
+            // Question 14: the user approved the address on the screen. The wallet's setting can move
+            // between the screen and the approval (the Settings toggle); a signature by another address
+            // is dropped here, before anything is posted or recorded. Addresses are not logged.
+            if (shownAddress != null && address != shownAddress) {
+                Log.e(TAG, "Digi-ID: the signing address is not the one shown; nothing posted")
+                return@withContext DigiIdResult.Error(
+                    DigiIdResult.Error.ADDRESS_CHANGED,
+                    "The sign-in address changed since it was shown, so nothing was sent",
+                )
             }
 
             Log.d(TAG, "Digi-ID: authenticating with ${request.domain}")
