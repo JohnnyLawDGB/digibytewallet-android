@@ -479,6 +479,16 @@ It is an address, not a signature.
 >   and `AddModeGateTest` reads it there.
 > - `restore_source_unsure_sub` promises the Settings toggle, which is task U2. U1 must not ship
 >   in a release without U2.
+> - **Review round 1 (2026-12-19):** which answers show the coin-search note is one tested function
+>   (`showsCoinSearchNote`); a restore refused for want of an answer says so in the user's language
+>   (`restore_source_unanswered`); the question with no phrase held goes back to phrase entry; the
+>   note says it is the coin search that cannot be turned off; "HoldFast" and "Not sure" name the
+>   Settings row for missing coins. The wording of the note and of those two lines is the
+>   reviewer's recommendation and awaits the owner.
+> - **Review round 2 (2026-12-19):** the note names the wallets it is known to fit and says "older
+>   address types" (the wallet watches exactly m/44'/20'/0' and m/49'/20'/0', so it does not promise
+>   "the address types that wallet used"); only "Not sure" points to the Settings search; the question
+>   also goes back to phrase entry when a restore fails while it is showing.
 > - The pre-publish suite's restore answers the question as the app's own phrase
 >   (`answer_phrase_source`); the other answers are T1's.
 
@@ -507,9 +517,10 @@ It is an address, not a signature.
 | `restore_source_other` | `Another wallet` |
 | `restore_source_other_sub` | `Signs in to sites with the standard Digi-ID key. Also counts coins kept on older address types.` |
 | `restore_source_unsure` | `Not sure` |
-| `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings.` |
+| `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.` (the argument is `set_watch_accounts`) |
 | `restore_source_continue` | `Continue` |
-| `restore_source_watch_note` | `Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. With this answer this wallet also counts and spends them. The search runs on this phone and sends nothing to a server. It cannot be turned off later. Stop using the phrase in the other app.` |
+| `restore_source_watch_note` | `Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.` |
+| `restore_source_unanswered` | `The wallet was not restored. Go back and say where this phrase is from, then try again.` |
 
 The existing "Phrase from a different wallet app?" card on `recovery_scan` stays as the way a
 first-run restore finds coins on paths this wallet does not watch.

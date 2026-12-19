@@ -945,9 +945,10 @@
     <string name="restore_source_other">कोई दूसरा वॉलेट</string>
     <string name="restore_source_other_sub">साइटों में मानक Digi-ID कुंजी से साइन इन करता है। पुराने प्रकार के पतों पर रखे सिक्कों को भी गिनता है।</string>
     <string name="restore_source_unsure">पक्का नहीं</string>
-    <string name="restore_source_unsure_sub">वैसे ही साइन इन करता है जैसे यह ऐप हमेशा करता आया है। आप बाद में सेटिंग्स में Coinomi-संगत साइन-इन चालू कर सकते हैं।</string>
+    <string name="restore_source_unsure_sub">वैसे ही साइन इन करता है जैसे यह ऐप हमेशा करता आया है। आप बाद में सेटिंग्स में Coinomi-संगत साइन-इन चालू कर सकते हैं। अगर सिक्के कम दिखें, तो सेटिंग्स में “%1$s” खोलें।</string>
     <string name="restore_source_continue">जारी रखें</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus और अन्य ऐप सिक्के पुराने प्रकार के पतों पर रखते हैं। इस उत्तर के साथ यह वॉलेट उन्हें भी गिनेगा और खर्च करेगा। खोज इसी फ़ोन पर चलती है और सर्वर को कुछ नहीं भेजती। इसे बाद में बंद नहीं किया जा सकता। दूसरे ऐप में इस वाक्यांश का उपयोग बंद करें।</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus और अन्य ऐप सिक्के पुराने प्रकार के पतों पर रखते हैं। यह वॉलेट उन सिक्कों को भी खोजेगा, और उन्हें गिनेगा और खर्च करेगा। यह खोज बाद में बंद नहीं की जा सकती। यह इसी फ़ोन पर चलती है और सर्वर को कुछ नहीं भेजती। दूसरे ऐप में इस वाक्यांश का उपयोग बंद करें।</string>
+    <string name="restore_source_unanswered">वॉलेट पुनर्स्थापित नहीं हुआ। वापस जाएँ, बताएँ कि यह वाक्यांश कहाँ का है, फिर दोबारा कोशिश करें।</string>
     <string name="restore_other_app_failed">वॉलेट पुनर्स्थापित नहीं हुआ। वापस जाएँ, अपना वाक्यांश फिर से दर्ज करें और एक बार फिर कोशिश करें। आपके सिक्के सुरक्षित हैं।</string>
     <string name="set_watch_accounts">दूसरे वॉलेट ऐप के सिक्के भी खोजें</string>
     <string name="set_watch_accounts_sub">ऐसे वाक्यांश के लिए जो पहले Coinomi, Ledger, Trezor या Securus में इस्तेमाल हुआ</string>

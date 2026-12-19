@@ -953,9 +953,10 @@
     <string name="restore_source_other">Eine andere Wallet</string>
     <string name="restore_source_other_sub">Meldet sich bei Websites mit dem Standard-Digi-ID-Schlüssel an. Zählt außerdem Coins auf älteren Adresstypen mit.</string>
     <string name="restore_source_unsure">Nicht sicher</string>
-    <string name="restore_source_unsure_sub">Meldet sich so an, wie diese App es immer getan hat. Die Coinomi-kompatible Anmeldung können Sie später in den Einstellungen einschalten.</string>
+    <string name="restore_source_unsure_sub">Meldet sich so an, wie diese App es immer getan hat. Die Coinomi-kompatible Anmeldung können Sie später in den Einstellungen einschalten. Wenn Coins fehlen, öffnen Sie „%1$s“ in den Einstellungen.</string>
     <string name="restore_source_continue">Weiter</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Mit dieser Antwort zählt diese Wallet sie mit und gibt sie auch aus. Die Suche läuft auf diesem Telefon und sendet nichts an einen Server. Dies kann später nicht ausgeschaltet werden. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Diese Wallet sucht dann auch nach diesen Coins, zählt sie mit und gibt sie auch aus. Diese Suche kann später nicht ausgeschaltet werden. Sie läuft auf diesem Telefon und sendet nichts an einen Server. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <string name="restore_source_unanswered">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie an, woher diese Phrase stammt, und versuchen Sie es dann erneut.</string>
     <string name="restore_other_app_failed">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie Ihre Phrase erneut ein und versuchen Sie es noch einmal. Ihre Coins sind sicher.</string>
     <string name="set_watch_accounts">Auch nach Coins aus einer anderen Wallet-App suchen</string>
     <string name="set_watch_accounts_sub">Für eine Phrase, die zuerst in Coinomi, Ledger, Trezor oder Securus verwendet wurde</string>

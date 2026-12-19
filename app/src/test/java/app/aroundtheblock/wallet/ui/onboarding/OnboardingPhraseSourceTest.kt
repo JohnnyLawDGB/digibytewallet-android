@@ -199,6 +199,140 @@ class OnboardingPhraseSourceTest {
         }
     }
 
+    /** Review round 1: which answers show the note about the coin search, answer by answer. */
+    @Test fun `the coin-search note shows for Coinomi and Another wallet, and for nothing else`() {
+        assertTrue(showsCoinSearchNote(PhraseSource.COINOMI))
+        assertTrue(showsCoinSearchNote(PhraseSource.OTHER_WALLET))
+        assertFalse(showsCoinSearchNote(PhraseSource.HOLDFAST))
+        assertFalse(showsCoinSearchNote(PhraseSource.NOT_SURE))
+        assertFalse("no answer yet", showsCoinSearchNote(null))
+        // It follows the row the restore writes: an answer shows the note exactly when its record watches accounts.
+        for ((source, row) in rows) assertEquals("$source", row.watchedAccounts.isNotEmpty(), showsCoinSearchNote(source))
+
+        // The screen shows the note on that decision alone, as the whole condition of one branch.
+        val screen = gate("ui/onboarding/PhraseSourceScreen.kt")
+        val note = screen.code.indexOf("R.string.restore_source_watch_note")
+        assertTrue(note >= 0 && screen.code.indexOf("R.string.restore_source_watch_note", note + 1) < 0)
+        val branches = screen.branchesOn("showsCoinSearchNote(selected)")
+        assertEquals(1, branches.size)
+        assertTrue("the note is shown outside the decision", note in branches.single())
+        assertEquals("the decision is used elsewhere", 1, screen.calls("showsCoinSearchNote").size)
+        assertFalse("the screen decides for itself", screen.code.contains("watchedAccounts"))
+    }
+
+    @Test fun `a restore with no answer says to go back and answer, in the user's language`() {
+        val vm = vm()
+        assertFalse(settle { vm.recoverWallet(it) })
+        assertTrue((vm.uiState.value as OnboardingUiState.Error).sourceUnanswered)
+        // Any other failure does not say so.
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns false
+        val failed = vm().apply { setPhraseSource(PhraseSource.HOLDFAST) }
+        assertFalse(settle { failed.recoverWallet(it) })
+        assertFalse((failed.uiState.value as OnboardingUiState.Error).sourceUnanswered)
+
+        // The two flags are asked before the raw (English) message, and that message is the last resort only.
+        val screen = gate("ui/onboarding/RecoveryDateScreen.kt")
+        val squeezed = KotlinSourceGate.squeeze(screen.code)
+        assertTrue(
+            squeezed.contains(
+                "when { it.sourceUnanswered -> stringResource(R.string.restore_source_unanswered) " +
+                    "it.otherAppRestore -> stringResource(R.string.restore_other_app_failed) else -> it.message }",
+            ),
+        )
+        assertEquals("the raw message is shown somewhere else too", 1, Regex("""\.message\b""").findAll(screen.code).count())
+        val xml = File("src/main/res/values/strings_wallet.xml").readText()
+        val text = Regex("<string name=\"restore_source_unanswered\">(.*?)</string>").find(xml)?.groupValues?.get(1) ?: error("no restore_source_unanswered")
+        assertTrue(text, text.contains("Go back") && text.contains("where this phrase is from"))
+    }
+
+    /**
+     * A failed restore wipes the phrase and the answer. Back from the date screen then lands on the
+     * question with nothing to restore: it must send the user to phrase entry, not let them answer,
+     * pick a date and press Start for nothing.
+     */
+    @Test fun `the question with no phrase held goes back to phrase entry`() {
+        fun needs(vm: OnboardingViewModel) = questionNeedsPhraseEntry(vm.restorePhraseHeld.value, vm.uiState.value)
+        val fresh = onboardingViewModel(walletManager, pinManager, scanService)
+        assertFalse(fresh.restorePhraseHeld.value)
+        assertTrue("a ViewModel made anew has nothing to ask about", needs(fresh))
+        assertTrue(vm().restorePhraseHeld.value)
+        assertFalse(needs(vm()))
+        assertFalse(onboardingViewModel(walletManager, pinManager, scanService).apply { setRecoveryMnemonic("  ") }.restorePhraseHeld.value)
+
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns false
+        val failed = vm().apply { setPhraseSource(PhraseSource.COINOMI) }
+        assertFalse(settle { failed.recoverWallet(it) })
+        assertFalse("a failed restore still holds its phrase", failed.restorePhraseHeld.value)
+        assertTrue(needs(failed))
+        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Failed
+        val add = vm(OnboardingMode.ADD).apply { setPhraseSource(PhraseSource.COINOMI) }
+        settle<AddResult> { add.commitAdd(null, it) }
+        assertFalse("a failed add still holds its phrase", add.restorePhraseHeld.value)
+        assertTrue(needs(add))
+        // A restore refused for want of an answer keeps the phrase: the user answers and goes on.
+        val unanswered = vm()
+        assertFalse(settle { unanswered.recoverWallet(it) })
+        assertTrue(unanswered.restorePhraseHeld.value)
+        assertFalse(needs(unanswered))
+        // A phrase entered again is held again.
+        failed.setRecoveryMnemonic(phrase)
+        assertFalse(needs(failed))
+
+        // The decision itself: never while a phrase is held, never while a write runs or after one landed.
+        for (state in listOf(OnboardingUiState.Idle, OnboardingUiState.Loading, OnboardingUiState.WalletCreated, OnboardingUiState.Error("x"))) {
+            assertFalse("$state", questionNeedsPhraseEntry(phraseHeld = true, state))
+        }
+        assertTrue(questionNeedsPhraseEntry(phraseHeld = false, OnboardingUiState.Idle))
+        assertTrue(questionNeedsPhraseEntry(phraseHeld = false, OnboardingUiState.Error("x")))
+        assertTrue(questionNeedsPhraseEntry(phraseHeld = false, OnboardingUiState.Error("x", sourceUnanswered = true)))
+        assertFalse("the wallet is written: the flow is leaving", questionNeedsPhraseEntry(phraseHeld = false, OnboardingUiState.WalletCreated))
+        assertFalse("a write is still running", questionNeedsPhraseEntry(phraseHeld = false, OnboardingUiState.Loading))
+    }
+
+    /**
+     * Review round 2: Start is pressed, the user goes Back to the question while the restore still
+     * writes, and the restore then fails and wipes the phrase. The question is already on screen, so
+     * a check made only when it opened would not run again: the decision must change at the wipe.
+     */
+    @Test fun `a restore that fails while the question is back on screen sends the user to phrase entry then`() {
+        fun needs(vm: OnboardingViewModel) = questionNeedsPhraseEntry(vm.restorePhraseHeld.value, vm.uiState.value)
+        for (lands in listOf(false, true)) {
+            val writing = CountDownLatch(1)
+            val go = CountDownLatch(1)
+            every { walletManager.recoverWallet(any(), any(), any(), any()) } answers { writing.countDown(); go.await(5, TimeUnit.SECONDS); lands }
+            val vm = vm().apply { setPhraseSource(PhraseSource.COINOMI) }
+            val seen = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+            val done = CountDownLatch(1)
+            vm.recoverWallet { done.countDown() }
+            assertTrue(writing.await(5, TimeUnit.SECONDS))
+            // Back on the question while it writes: nothing to do yet.
+            assertTrue(vm.restorePhraseHeld.value)
+            assertFalse("redirected while the restore writes", needs(vm))
+            seen += needs(vm)
+            go.countDown()
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            assertFalse(vm.restorePhraseHeld.value)
+            assertEquals(if (lands) "a restore that landed sent the user back to phrase entry" else "the failed restore left the question a dead end", !lands, needs(vm))
+        }
+
+        // The screen acts on that decision whenever it changes, not only when it opens.
+        val screen = gate("ui/onboarding/PhraseSourceScreen.kt")
+        assertTrue(screen.code.contains("val phraseHeld by viewModel.restorePhraseHeld.collectAsStateWithLifecycle()"))
+        assertTrue(screen.code.contains("val uiState by viewModel.uiState.collectAsStateWithLifecycle()"))
+        assertTrue(screen.code.contains("val needsPhraseEntry = questionNeedsPhraseEntry(phraseHeld, uiState)"))
+        val effect = screen.calls("LaunchedEffect").single()
+        assertEquals("the check is not keyed on the decision", listOf("needsPhraseEntry"), effect.arguments)
+        val guard = screen.branchesOn("needsPhraseEntry")
+        assertEquals(1, guard.size)
+        assertTrue("the check is outside the effect", guard.single().first in screen.trailingBlock(effect)!!)
+        // Back to phrase entry itself, which stays on the stack: not past it to the first onboarding screen.
+        val back = screen.calls("navController.popBackStack", guard.single())
+        assertEquals(1, back.size)
+        assertEquals(listOf("\"mnemonic_input\"", "inclusive = false"), back.single().arguments)
+        val forward = screen.navigationsTo("\"mnemonic_input\"").single()
+        assertTrue("the fallback is outside the guard", forward.range.first in guard.single())
+    }
+
     // ── Gates: the screens are Compose and do not run on the JVM ─────────────
 
     private val root = File("src/main/java/app/aroundtheblock/wallet")
@@ -234,7 +368,9 @@ class OnboardingPhraseSourceTest {
         assertTrue("the recovery scan is opened outside the FIRST_RUN branch", branch != null)
         assertEquals(1, question.navigationsTo("\"recovery_date\"").size)
         assertFalse("the ADD arm is inside the FIRST_RUN branch", question.navigationsTo("\"recovery_date\"").single().range.first in branch!!)
-        assertEquals(2, question.calls("navController.navigate").size)
+        // Its only other navigation is the way back to phrase entry when no phrase is held.
+        assertEquals(3, question.calls("navController.navigate").size)
+        assertEquals(1, question.navigationsTo("\"mnemonic_input\"").size)
     }
 
     @Test fun `the route is a setup route with the shared ViewModel, and no created-wallet screen opens it`() {
@@ -258,7 +394,19 @@ class OnboardingPhraseSourceTest {
         assertFalse(screen.code.contains("restore_other_app_title") || screen.code.contains("restore_other_app_body"))
         val press = screen.calls("viewModel.setRecoveryTimestamp").single()
         assertTrue(press.arguments.single().startsWith("selectedOption?.timestamp"))
-        assertTrue(screen.code.contains("if (it.otherAppRestore) stringResource(R.string.restore_other_app_failed)"))
+        assertTrue(screen.code.contains("it.otherAppRestore -> stringResource(R.string.restore_other_app_failed)"))
+    }
+
+    @Test fun `every language names the wallets in the note and points only Not sure at Settings`() {
+        val dirs = File("src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("values") && File(f, "strings_wallet.xml").exists() }!!
+        assertEquals(13, dirs.size)
+        for (dir in dirs) {
+            val xml = File(dir, "strings_wallet.xml").readText()
+            fun text(key: String) = Regex("<string name=\"$key\">(.*?)</string>").find(xml)?.groupValues?.get(1) ?: error("${dir.name}: no $key")
+            for (name in listOf("Coinomi", "Ledger", "Trezor", "Securus")) assertTrue("${dir.name} $name", text("restore_source_watch_note").contains(name))
+            assertFalse(dir.name, text("restore_source_holdfast_sub").contains("%"))
+            assertTrue(dir.name, text("restore_source_unsure_sub").contains("%1\$s"))
+        }
     }
 
     /** What an answer that watches other accounts must say before it is given (it cannot be undone). */
@@ -272,9 +420,24 @@ class OnboardingPhraseSourceTest {
         assertEquals("Not sure", text("restore_source_unsure"))
         val note = text("restore_source_watch_note")
         assertTrue(note, note.contains("cannot be turned off") && note.contains("search") && !note.contains("Nothing is sent"))
+        // It is the coin search that cannot be turned off; the sign-in the same screen decides can be changed later.
+        assertTrue(note, note.contains("That search cannot be turned off later"))
+        // The two answers that watch nothing say where to look if coins are missing, by the Settings row's own label.
+        // Only "Not sure" says where to look if coins are missing, by the Settings row's own label. A phrase
+        // of this app's own is not sent there: that search costs a rescan, holds sends, and cannot be undone.
+        assertTrue(text("restore_source_unsure_sub").contains("If coins are missing") && text("restore_source_unsure_sub").contains("%1\$s"))
+        assertEquals("Signs in to sites as this app always has.", text("restore_source_holdfast_sub"))
+        // It promises what the wallet watches and no more: the wallets it is known to fit, and "older address types".
+        for (name in listOf("Coinomi", "Ledger", "Trezor", "Securus")) assertTrue(name, note.contains(name))
+        assertTrue(note, note.contains("older address types") && !note.contains("that wallet used"))
+        assertTrue(note, note.contains("count and spend") && note.contains("sends nothing to a server") && note.contains("Stop using the phrase in the other app"))
+        assertTrue(text("restore_source_unsure_sub").contains("Coinomi-compatible sign-in later in Settings"))
         assertFalse("the body still says the coins are the same either way", text("restore_source_body").contains("same either way"))
         val screen = gate("ui/onboarding/PhraseSourceScreen.kt")
         assertTrue(screen.code.contains("R.string.restore_source_watch_note"))
         assertTrue(screen.code.contains("stringResource(R.string.restore_source_holdfast, stringResource(R.string.app_name_display))"))
+        assertTrue(screen.code.contains("PhraseSource.HOLDFAST -> stringResource(R.string.restore_source_holdfast_sub)"))
+        assertEquals("the Settings row is named by another answer too", 1, Regex("""R\.string\.set_watch_accounts""").findAll(screen.code).count())
+        assertTrue(screen.code.contains("stringResource(R.string.restore_source_unsure_sub, stringResource(R.string.set_watch_accounts))"))
     }
 }

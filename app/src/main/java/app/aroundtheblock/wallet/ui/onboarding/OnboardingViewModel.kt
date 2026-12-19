@@ -142,6 +142,22 @@ class OnboardingViewModel @Inject constructor(
 
     fun hasPassphrase(): Boolean = _passphrase != null
 
+    private val _restorePhraseHeld = MutableStateFlow(false)
+
+    /**
+     * Whether a phrase is held for the restore's screens to go on with. A finished or failed restore
+     * or add has wiped it, and a ViewModel made anew never had one. A flow, because the wipe can come
+     * while the question screen is already showing (Start pressed, then Back, then the restore fails):
+     * the screen sends the user back to phrase entry when this turns false (`questionNeedsPhraseEntry`).
+     */
+    val restorePhraseHeld: StateFlow<Boolean> = _restorePhraseHeld.asStateFlow()
+
+    /** The one place the held phrase changes, so [restorePhraseHeld] cannot lag it. */
+    private fun holdPhrase(words: List<String>) {
+        _mnemonic = words
+        _restorePhraseHeld.value = words.any { it.isNotBlank() }
+    }
+
     /** Returns the current in-memory mnemonic words. */
     fun getMnemonicWords(): List<String> = _mnemonic
 
@@ -153,7 +169,7 @@ class OnboardingViewModel @Inject constructor(
                 NativeBridge.generateMnemonic(if (_wordCount == 24) 256 else 128)
             }
             if (result != null) {
-                _mnemonic = result.trim().split(" ")
+                holdPhrase(result.trim().split(" "))
                 _origin = WalletOrigin.CREATED
                 clearRestoreAnswer()
                 _uiState.value = OnboardingUiState.MnemonicReady
@@ -165,7 +181,7 @@ class OnboardingViewModel @Inject constructor(
 
     /** Set mnemonic from recovery input (splits on whitespace). */
     fun setRecoveryMnemonic(phrase: String) {
-        _mnemonic = phrase.trim().split("\\s+".toRegex())
+        holdPhrase(phrase.trim().split("\\s+".toRegex()))
         phraseGeneration++
         _origin = WalletOrigin.RESTORED
         // The date and the answer to "Where is this phrase from?" were given for the earlier phrase.
@@ -521,7 +537,7 @@ class OnboardingViewModel @Inject constructor(
         val identity = restoredIdentity()
         if (identity == null) {
             runCatching { android.util.Log.w("OnboardingVM", "the restore has no answer to where the phrase is from; nothing written") }
-            _uiState.value = OnboardingUiState.Error("Recovery failed")
+            _uiState.value = OnboardingUiState.Error("Recovery failed", sourceUnanswered = true)
             onResult(false)
             return
         }
@@ -745,7 +761,7 @@ class OnboardingViewModel @Inject constructor(
     private fun wipeMnemonicFromMemory() {
         clearRestoreAnswer()
         _mnemonic = List(_mnemonic.size) { "wipe" }
-        _mnemonic = emptyList()
+        holdPhrase(emptyList())
     }
 
     /** Every byte of the held passphrase zeroed, then let go (AND-006). */
@@ -767,7 +783,15 @@ sealed class OnboardingUiState {
     data object Loading : OnboardingUiState()
     data object MnemonicReady : OnboardingUiState()
     data object WalletCreated : OnboardingUiState()
-    /** [otherAppRestore]: a restore with account trees failed; the screen says what to do next. */
-    data class Error(val message: String, val otherAppRestore: Boolean = false) : OnboardingUiState()
+    /**
+     * [otherAppRestore]: a restore with account trees failed; the screen says what to do next.
+     * [sourceUnanswered]: the restore was refused because "Where is this phrase from?" has no answer;
+     * the screen says so in the user's language instead of showing [message].
+     */
+    data class Error(
+        val message: String,
+        val otherAppRestore: Boolean = false,
+        val sourceUnanswered: Boolean = false,
+    ) : OnboardingUiState()
 
 }
