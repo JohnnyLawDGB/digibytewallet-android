@@ -12,6 +12,8 @@ import app.aroundtheblock.wallet.ui.onboarding.onboardingRoute
 private val PRE_WALLET_ROUTES = setOf(
     "onboarding", "seed_display", "seed_verify", "seed_passphrase", "mnemonic_input",
     "recovery_scan", "recovery_date", "pin_setup", "unlock",
+    // LOST-PIN-PHRASE-FIRST: the phrase screen of a wallet record with no PIN (a setup route).
+    LOST_PIN_PHRASE_ROUTE,
     // Shows no wallet, and with the store unreadable the lock counts a PIN as set (pinAssumedForLock): re-gated
     // to unlock, whose PIN reads throw on that store, it crashed every launch (4.1.2 row 23).
     PIN_STORE_UNAVAILABLE_ROUTE,
@@ -39,8 +41,9 @@ private val SETUP_ROUTES = PRE_WALLET_ROUTES - setOf("unlock", PIN_STORE_UNAVAIL
  *
  * Guards, each tied to a flow that must not be bounced:
  *  - only [WalletState.Locked] routes; Unlocked / NoWallet never do.
- *  - `hasPin == false` is the lost-PIN branch — startDestination routes it to pin_setup,
- *    which restores from disk; a PIN prompt there can never be satisfied.
+ *  - `hasPin == false` is the lost-PIN branch — startDestination routes it to the phrase screen
+ *    (LOST-PIN-PHRASE-FIRST; [shouldRouteToLostPinPhrase] pulls a wallet route back there); a PIN
+ *    prompt there can never be satisfied.
  *  - `currentRoute == null` means the NavHost has no graph yet; the start destination is
  *    authoritative on cold start and navigating here is the "double PIN prompt".
  *  - unlock itself and the store-unavailable screen are never re-gated; the setup routes only
@@ -58,6 +61,25 @@ fun shouldRouteToUnlock(
     if (currentRoute == null) return false
     val base = currentRoute.substringBefore("?").substringBefore("/")
     if (base in SETUP_ROUTES) return walletStored
+    return base !in PRE_WALLET_ROUTES
+}
+
+/**
+ * LOST-PIN-PHRASE-FIRST: should the app be navigated to the phrase screen right now? A wallet route
+ * (anything outside onboarding / first unlock) shown while the wallet is [WalletState.Locked], the PIN
+ * store holds no PIN and the phrase is owed ([phraseOwed]: a record is stored and no process mark
+ * lets PIN setup go on) is pulled back to [LOST_PIN_PHRASE_ROUTE]. A null route means the start
+ * destination, which already chose, is still authoritative.
+ */
+fun shouldRouteToLostPinPhrase(
+    state: WalletState,
+    hasPin: Boolean,
+    currentRoute: String?,
+    phraseOwed: Boolean,
+): Boolean {
+    if (state is WalletState.Unlocked || hasPin || !phraseOwed) return false
+    if (currentRoute == null) return false
+    val base = currentRoute.substringBefore("?").substringBefore("/")
     return base !in PRE_WALLET_ROUTES
 }
 
@@ -135,21 +157,53 @@ const val WALLET_ROUTE = "wallet"
 /** The route shown when the PIN store cannot be opened (4.1.2 row 23). */
 const val PIN_STORE_UNAVAILABLE_ROUTE = "pin_store_unavailable"
 
+/** LOST-PIN-PHRASE-FIRST: a wallet's recovery phrase before a new PIN can be set. */
+const val LOST_PIN_PHRASE_ROUTE = "lost_pin_phrase"
+
+/** The pin_setup destination's argument: store the PIN only, create and open nothing (design §3, 4c). */
+const val PIN_ONLY_ARG = "pinOnly"
+
+/** The pin_setup route to navigate to; [pinOnly] stores the PIN and neither creates nor requires a wallet. */
+fun pinSetupRoute(pinOnly: Boolean): String = "pin_setup?$PIN_ONLY_ARG=$pinOnly"
+
 /**
  * Where the app starts. A wallet whose PIN store cannot be read -- the store could not be opened, or
  * asking it whether a PIN is set throws -- starts on [PIN_STORE_UNAVAILABLE_ROUTE]: it is never read as
  * "no PIN", which routed a locked wallet to pin_setup, where anyone holding the phone could set a new one.
  * [hasPin] is asked only when the store is available; a throw counts as unreadable.
+ *
+ * LOST-PIN-PHRASE-FIRST: a wallet record of any wallet on either network ([anyRecord]) with a readable
+ * store and no PIN starts on [LOST_PIN_PHRASE_ROUTE], never on pin_setup, also when the selected network
+ * holds no wallet. Only the process mark ([markHonoured]: a restore or a phrase check in THIS process,
+ * for a record that still holds that identity) starts on pin_setup instead, as before (the warm variant).
+ * The defaults are the fail-safe answers: a Locked or Unlocked wallet has a record, and no mark is held.
  */
-fun startDestinationFor(walletState: WalletState, storeAvailable: Boolean, hasPin: () -> Boolean): StartDecision {
-    if (walletState is WalletState.NoWallet) return StartDecision(onboardingRoute(OnboardingMode.FIRST_RUN), restoreForLostPin = false)
+fun startDestinationFor(
+    walletState: WalletState,
+    storeAvailable: Boolean,
+    anyRecord: Boolean = walletState !is WalletState.NoWallet,
+    markHonoured: () -> Boolean = { false },
+    hasPin: () -> Boolean,
+): StartDecision {
+    val onboarding = StartDecision(onboardingRoute(OnboardingMode.FIRST_RUN), restoreForLostPin = false)
+    if (walletState is WalletState.NoWallet && !anyRecord) return onboarding
     val pinSet: Boolean? = if (!storeAvailable) null else try { hasPin() } catch (_: Exception) { null }
+    val proved = pinSet == false && runCatching { markHonoured() }.getOrDefault(false)
     return when {
         pinSet == null -> StartDecision(PIN_STORE_UNAVAILABLE_ROUTE, restoreForLostPin = false)
-        walletState is WalletState.Locked -> if (pinSet) StartDecision("unlock", false) else StartDecision("pin_setup", true)
-        else -> if (pinSet) StartDecision(Screen.Wallet.route, false) else StartDecision("pin_setup", false)
+        // The selected network holds no wallet; another's record and its PIN are stored: onboarding
+        // keeps that PIN (INT-2026-11-19-B).
+        walletState is WalletState.NoWallet -> when {
+            pinSet -> onboarding
+            proved -> StartDecision(pinSetupRoute(pinOnly = true), restoreForLostPin = false)
+            else -> StartDecision(LOST_PIN_PHRASE_ROUTE, restoreForLostPin = false)
+        }
+        pinSet -> if (walletState is WalletState.Locked) StartDecision("unlock", false) else StartDecision(Screen.Wallet.route, false)
+        !proved -> StartDecision(LOST_PIN_PHRASE_ROUTE, restoreForLostPin = false)
+        walletState is WalletState.Locked -> StartDecision(pinSetupRoute(pinOnly = false), restoreForLostPin = true)
+        else -> StartDecision(pinSetupRoute(pinOnly = false), restoreForLostPin = false)
     }
 }
 
-/** [route] to start on, and whether pin_setup must first restore the wallet from disk (the lost-PIN branch). */
+/** [route] to start on, and whether pin_setup must first restore the wallet from disk (the warm lost-PIN branch). */
 data class StartDecision(val route: String, val restoreForLostPin: Boolean)

@@ -937,4 +937,13 @@
     <string name="send_gate_wait_history">Ví của bạn đang xây dựng lại lịch sử. Bạn có thể gửi khi quá trình này hoàn tất.</string>
     <string name="send_gate_wait_catching_up">Ví của bạn đang bắt kịp mạng lưới. Bạn có thể gửi khi quá trình này hoàn tất.</string>
     <string name="send_gate_refused_open">Ví của bạn đã tạm giữ lần gửi này trong khi kiểm tra một lần gửi trước hoặc lịch sử của ví. Chưa có gì được gửi. Bạn có thể thử lại ngay bây giờ.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Nhập cụm từ khôi phục của bạn</string>
+    <string name="lost_pin_body">Ứng dụng này chưa có mã PIN, nhưng có một ví được lưu trên điện thoại này. Để đặt mã PIN mới, hãy nhập cụm từ khôi phục của một ví trên điện thoại này. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó.</string>
+    <string name="lost_pin_mismatch">Những từ này không phải là cụm từ khôi phục của ví nào trên điện thoại này. Nếu ví có passphrase, hãy kiểm tra cả passphrase. Không có gì bị thay đổi.</string>
+    <string name="lost_pin_unchecked">Không thể kiểm tra cụm từ. Không có gì bị thay đổi. Hãy thử lại.</string>
+    <string name="lost_pin_unreadable">Không thể đọc ví trên điện thoại này. Tiền của bạn vẫn an toàn với cụm từ khôi phục: hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục ví bằng cụm từ đó.</string>
+    <string name="lost_pin_active_unreadable">Những từ này đúng, nhưng không thể đọc ví mà ứng dụng mở trên mạng này. Không có gì bị thay đổi.</string>
+    <string name="lost_pin_no_phrase">Không có cụm từ khôi phục thì không thể mở ví này trong ứng dụng. Xóa bộ nhớ ứng dụng hoặc gỡ cài đặt sẽ xóa mọi ví của ứng dụng khỏi điện thoại này, và chỉ cụm từ khôi phục của từng ví mới lấy lại được tiền của ví đó.</string>
+    <string name="lost_pin_prompt_subtitle">Xác nhận khóa màn hình để mở khóa ví</string>
 </resources>

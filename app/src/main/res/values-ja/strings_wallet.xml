@@ -937,4 +937,13 @@
     <string name="send_gate_wait_history">ウォレットが履歴を再構築しています。完了すると送金できます。</string>
     <string name="send_gate_wait_catching_up">ウォレットがネットワークに追いついているところです。追いつくと送金できます。</string>
     <string name="send_gate_refused_open">ウォレットが前の送金または履歴を確認している間、この送金は保留されました。何も送信されていません。今すぐもう一度お試しください。</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">リカバリーフレーズを入力してください</string>
+    <string name="lost_pin_body">このアプリにはPINがありませんが、この端末にはウォレットが保存されています。新しいPINを設定するには、この端末にあるウォレットのリカバリーフレーズを入力してください。そのウォレットにパスフレーズがある場合は、それも入力してください。</string>
+    <string name="lost_pin_mismatch">これらの単語は、この端末にあるウォレットのリカバリーフレーズではありません。ウォレットにパスフレーズがある場合は、それも確認してください。何も変更されていません。</string>
+    <string name="lost_pin_unchecked">フレーズを確認できませんでした。何も変更されていません。もう一度お試しください。</string>
+    <string name="lost_pin_unreadable">この端末のウォレットを読み取れませんでした。資金はリカバリーフレーズで安全です。端末の設定でこのアプリのストレージを消去し、フレーズでウォレットを復元してください。</string>
+    <string name="lost_pin_active_unreadable">単語は正しいですが、このアプリがこのネットワークで開くウォレットを読み取れませんでした。何も変更されていません。</string>
+    <string name="lost_pin_no_phrase">リカバリーフレーズがなければ、このウォレットをこのアプリで開くことはできません。アプリのストレージを消去するかアンインストールすると、このアプリのすべてのウォレットがこの端末から消え、各ウォレットの資金を取り戻せるのはそれぞれのリカバリーフレーズだけです。</string>
+    <string name="lost_pin_prompt_subtitle">ウォレットの鍵を開くために画面ロックを確認してください</string>
 </resources>
