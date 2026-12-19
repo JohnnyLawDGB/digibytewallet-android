@@ -618,6 +618,29 @@ object NativeBridge {
      *  for [siteUri], or the shared m/0'/0/0 identity when [siteUri] is null. Null when locked. */
     external fun identityAddress(siteUri: String?, index: Int): String?
 
+    // --- The choice-driven Digi-ID natives (Coinomi design step 2, task A2) ---
+    // C makes the choice (BRDigiIdChooseIdentity, the one copy of the DigiScope list) and signs in
+    // the same call, so no Kotlin code decides which key signs. [host] is the request's PARSED
+    // domain; [callbackUri] its callback URL (scheme://host/path, no query), or null for DigiScope
+    // with no request. [digiScopeIdentity] and [siteKeyRoot] are the signing wallet's two
+    // properties as their wire numbers (DigiIdWire). Nothing calls these yet: task A3 moves every
+    // caller of signMessage, signIdentityMessage and identityAddress here and removes those three.
+
+    /** "address|base64signature" for [message], signed with the identity THE CHOICE names, or
+     *  null: no wallet, locked, an unknown property, no host, a host off the list with no callback, or a
+     *  callback whose authority is not [host] (or [host]:port): host and callback must be one request's. */
+    external fun digiIdSign(message: String, host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String?
+
+    /** The P2PKH address [digiIdSign] would sign with for the same arguments, nothing signed; null as there. */
+    external fun digiIdAddress(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String?
+
+    /** Which identity [digiIdSign] would sign with: DigiIdWire.KIND_REFUSED (0), KIND_SHARED (1) or
+     *  KIND_SITE (2). Needs no seed: answers while locked. */
+    external fun digiIdIdentityKind(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): Int
+
+    /** True when [host] is exactly one of DigiScope's two hosts (BRDigiIdIsDigiScopeHost). Needs no seed. */
+    external fun isDigiScopeHost(host: String): Boolean
+
     // === Wallet state ===
     /** Returns true if the C core wallet is initialized (g_wallet != NULL). */
     external fun isWalletLoaded(): Boolean
