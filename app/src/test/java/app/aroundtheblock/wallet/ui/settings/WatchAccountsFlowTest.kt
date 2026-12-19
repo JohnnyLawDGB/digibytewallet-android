@@ -166,11 +166,11 @@ class WatchAccountsFlowTest {
         val xml = File("src/main/res/values/strings_wallet.xml").readText()
         fun text(key: String) = Regex("<string name=\"$key\">(.*?)</string>").find(xml)!!.groupValues[1]
         assertTrue(text("watch_accounts_cannot_undo").contains("cannot be turned off"))
-        assertTrue(text("restore_other_app_body").contains("cannot be turned off"))
+        assertTrue(text("restore_source_watch_note").contains("cannot be turned off"))
         assertTrue(text("watch_accounts_cost").contains("cannot send until it finishes"))
         assertTrue(text("watch_accounts_sends_pending").contains("Wait until it has, then restart the app"))
         assertFalse(text("watch_accounts_on_scan_pending").contains("Nothing was changed"))
         // The wallet has other requests (the user's own "Scan for missing transactions"): the claim is about this search.
-        for (key in listOf("restore_other_app_body", "watch_accounts_cost")) assertTrue(text(key), text(key).contains("search") && !text(key).contains("Nothing is sent"))
+        for (key in listOf("restore_source_watch_note", "watch_accounts_cost")) assertTrue(text(key), text(key).contains("search") && !text(key).contains("Nothing is sent"))
     }
 }

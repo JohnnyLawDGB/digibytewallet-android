@@ -112,6 +112,7 @@ class OnboardingPassphraseWipeTest {
         }
         val vm = onboardingViewModel(walletManager, pinManager, scanService)
         vm.setRecoveryMnemonic(phrase)
+        vm.answeredOwnPhrase()
         vm.setPassphrase("correct horse battery staple")
         val bytes = held(vm)!!
 

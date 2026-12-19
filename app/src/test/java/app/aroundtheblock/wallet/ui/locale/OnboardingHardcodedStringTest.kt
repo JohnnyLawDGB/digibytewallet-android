@@ -87,6 +87,8 @@ class OnboardingHardcodedStringTest {
         // wallet-birth date. Forced for anyone restoring, and the opt-in is a privacy disclosure
         // (what is sent to api.digiscope.me) that has to be readable in the user's language.
         "ui/onboarding/MnemonicInputScreen.kt",
+        // "Where is this phrase from?": the answer decides the wallet's Digi-ID identity for good.
+        "ui/onboarding/PhraseSourceScreen.kt",
         "ui/onboarding/RecoveryScanScreen.kt",
         "ui/onboarding/RecoveryDateScreen.kt",
         // Adding a wallet (onboarding in ADD mode): its last step, the one screen of its own.

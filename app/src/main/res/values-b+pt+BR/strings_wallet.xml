@@ -933,8 +933,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Esta frase veio de outro aplicativo de carteira</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus e outros guardam moedas em tipos de endereço mais antigos. Ative isto e esta carteira também vai contá-las e gastá-las. A busca roda neste telefone e não envia nada a um servidor. Não é possível desativar depois. Pare de usar a frase no outro aplicativo.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">De onde vem esta frase?</string>
+    <string name="restore_source_body">Isto decide em quais contas você entra com o Digi-ID e se esta carteira também procura moedas que outros aplicativos de carteira guardam em tipos de endereço mais antigos.</string>
+    <string name="restore_source_holdfast">%1$s ou o aplicativo DigiByte</string>
+    <string name="restore_source_holdfast_sub">Entra nos sites como este aplicativo sempre entrou.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Entra nos sites, inclusive no DigiScope, como a Coinomi entrava. Também conta as moedas que a Coinomi guardava em tipos de endereço mais antigos.</string>
+    <string name="restore_source_other">Outra carteira</string>
+    <string name="restore_source_other_sub">Entra nos sites com a chave padrão do Digi-ID. Também conta moedas guardadas em tipos de endereço mais antigos.</string>
+    <string name="restore_source_unsure">Não tenho certeza</string>
+    <string name="restore_source_unsure_sub">Entra como este aplicativo sempre entrou. Você pode ativar a entrada compatível com a Coinomi depois, em Configurações. Se faltarem moedas, abra “%1$s” em Configurações.</string>
+    <string name="restore_source_continue">Continuar</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus e outros guardam moedas em tipos de endereço mais antigos. Esta carteira também vai procurar essas moedas, e vai contá-las e gastá-las. Essa busca não pode ser desativada depois. Ela roda neste telefone e não envia nada a um servidor. Pare de usar a frase no outro aplicativo.</string>
+    <string name="restore_source_unanswered">A carteira não foi restaurada. Volte e diga de onde vem esta frase, depois tente de novo.</string>
     <string name="restore_other_app_failed">A carteira não foi restaurada. Volte, digite sua frase de novo e tente mais uma vez. Suas moedas estão seguras.</string>
     <string name="set_watch_accounts">Procurar também moedas de outro aplicativo de carteira</string>
     <string name="set_watch_accounts_sub">Para uma frase usada primeiro na Coinomi, Ledger, Trezor ou Securus</string>

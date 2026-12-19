@@ -455,44 +455,85 @@ It is an address, not a signature.
 
 ### Task U1: the restore question [gated · strings cluster · `AppNavigation.kt` cluster]
 
+> **Status 2026-12-19: built, draft PR (gated), branch `feat/coinomi-u1-restore-question`, stacked on
+> LOST-PIN-PHRASE-FIRST (#342).** As built, where it differs from the text first written here:
+> - **The question replaced the date screen's tick** (roadmap conflict C1's fallback: families P4a
+>   merged first with "This phrase came from another wallet app", and U1 replaces it). One answer
+>   now gives the whole row: `forRestored(answer)`, account trees included. `RecoveryDateScreen` has
+>   no tick, `setRecoveryAnswer` and `_watchedAccounts` are gone, and `restore_other_app_title` /
+>   `restore_other_app_body` are deleted in all 13 languages. A wallet restored as "HoldFast" or
+>   "Not sure" turns the account trees on later in Settings ("Also look for coins from another
+>   wallet app"), as before.
+> - **The strings were rewritten** (owner, 2026-12-01): the body no longer says the coins are the
+>   same either way, the "Coinomi" and "Another wallet" lines say coins on older address types are
+>   counted, and a twelfth key, `restore_source_watch_note`, carries what the tick's body said (it
+>   counts and spends them, the search stays on the phone, it cannot be turned off, stop using the
+>   phrase in the other app). It shows as soon as one of those two answers is chosen.
+> - **The answer is held in `RestoreAnswer.source`**, beside the date, so it is cleared wherever the
+>   date is (a new phrase, a generated phrase, the wipe). No answer: `recoverWallet` answers false
+>   and `commitAdd` answers `AddResult.Failed`, with nothing reserved or written.
+> - **`createWallet` takes no identity** (A1 as built), so "a create passes `forCreated()`" is the
+>   ADD commit's create arm only.
+> - The first run continues from the question to `recovery_scan` and ADD to `recovery_date`, as
+>   planned; the branch between the two moved from `MnemonicInputScreen` to `PhraseSourceScreen`,
+>   and `AddModeGateTest` reads it there.
+> - `restore_source_unsure_sub` promises the Settings toggle, which is task U2. U1 must not ship
+>   in a release without U2.
+> - **Review round 1 (2026-12-19):** which answers show the coin-search note is one tested function
+>   (`showsCoinSearchNote`); a restore refused for want of an answer says so in the user's language
+>   (`restore_source_unanswered`); the question with no phrase held goes back to phrase entry; the
+>   note says it is the coin search that cannot be turned off; "HoldFast" and "Not sure" name the
+>   Settings row for missing coins. The wording of the note and of those two lines is the
+>   reviewer's recommendation and awaits the owner.
+> - **Review round 2 (2026-12-19):** the note names the wallets it is known to fit and says "older
+>   address types" (the wallet watches exactly m/44'/20'/0' and m/49'/20'/0', so it does not promise
+>   "the address types that wallet used"); only "Not sure" points to the Settings search; the question
+>   also goes back to phrase entry when a restore fails while it is showing.
+> - The pre-publish suite's restore answers the question as the app's own phrase
+>   (`answer_phrase_source`); the other answers are T1's.
+
 **Files**
 - Create `app/…/ui/onboarding/PhraseSourceScreen.kt`.
 - `app/…/ui/onboarding/OnboardingRoutes.kt` (`RESTORE_SOURCE_ROUTE = "restore_source"`),
-  `app/…/ui/navigation/AppNavigation.kt` (the composable; the setup-route list at `:75-83`).
-- `app/…/ui/onboarding/MnemonicInputScreen.kt:260-278`: both modes go to `restore_source`; from
+  `app/…/ui/navigation/AppNavigation.kt` (the composable; the full-screen route list),
+  `app/…/ui/navigation/LockGatePolicy.kt` (the setup-route list).
+- `app/…/ui/onboarding/MnemonicInputScreen.kt`: both modes go to `restore_source`; from
   there the first run continues to `recovery_scan` and ADD to `recovery_date`.
+- `app/…/ui/onboarding/RecoveryDateScreen.kt`: the tick is removed; the screen hands over the date.
 - `app/…/ui/onboarding/OnboardingViewModel.kt`: holds the answer; clears it when the phrase changes
   and in `wipeMnemonicFromMemory`; `recoverWallet` and `commitAdd` pass `forRestored(answer)`; a
   create passes `forCreated()`. A restore with no answer is refused, not defaulted.
 - `strings_wallet.xml` ×13; `OnboardingHardcodedStringTest.COVERED` gains the new screen.
+- `scripts/test-helpers/test-scenarios.sh`, `self-test.sh`, `self-test-dumps/restore-source.xml`.
 
 | Key | English |
 |---|---|
 | `restore_source_title` | `Where is this phrase from?` |
-| `restore_source_body` | `This decides which accounts you sign in to with Digi-ID. Your coins are the same either way.` |
+| `restore_source_body` | `This decides which accounts you sign in to with Digi-ID, and whether this wallet also looks for coins that other wallet apps keep on older address types.` |
 | `restore_source_holdfast` | `%1$s or the DigiByte app` (the argument is `app_name_display`) |
 | `restore_source_holdfast_sub` | `Signs in to sites as this app always has.` |
 | `restore_source_coinomi` | `Coinomi` |
-| `restore_source_coinomi_sub` | `Signs in to sites, DigiScope included, as Coinomi did.` |
+| `restore_source_coinomi_sub` | `Signs in to sites, DigiScope included, as Coinomi did. Also counts the coins Coinomi kept on older address types.` |
 | `restore_source_other` | `Another wallet` |
-| `restore_source_other_sub` | `Signs in to sites with the standard Digi-ID key.` |
+| `restore_source_other_sub` | `Signs in to sites with the standard Digi-ID key. Also counts coins kept on older address types.` |
 | `restore_source_unsure` | `Not sure` |
-| `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings.` |
+| `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.` (the argument is `set_watch_accounts`) |
 | `restore_source_continue` | `Continue` |
+| `restore_source_watch_note` | `Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.` |
+| `restore_source_unanswered` | `The wallet was not restored. Go back and say where this phrase is from, then try again.` |
 
-No option says funds will be watched: nothing watches `watchedAccounts` until step 4. The existing
-"Phrase from a different wallet app?" card on `recovery_scan` stays as the way a first-run restore
-finds Coinomi's coins.
+The existing "Phrase from a different wallet app?" card on `recovery_scan` stays as the way a
+first-run restore finds coins on paths this wallet does not watch.
 
 **Tests first**
-- `app/…/ui/onboarding/OnboardingPhraseSourceTest.kt`: first run, each of the four answers gives the
-  table's row in the record that `recoverWallet` writes; a "Coinomi" answer writes
-  `watched_accounts` = both; no answer, no restore.
-- Extend `OnboardingCommitAddTest.kt`: ADD mode writes the answer's row into the new wallet's record
-  only. Extend `AddModeGateTest.kt` for the new route.
-- Changing the phrase after answering clears the answer. A create never shows the screen and writes
-  the created row.
-- Navigation: the route is in the setup list, so the lock gate treats it as the other restore steps.
+- `app/…/ui/onboarding/OnboardingPhraseSourceTest.kt`: first run and ADD mode, each of the four
+  answers hands the writer the table's row (written out value for value); no answer, no restore and
+  nothing reserved; a created wallet is written unasked and never takes a restore's answer; a new
+  phrase clears the answer; source gates for the screen, the navigation and the text.
+- `OnboardingWatchedAccountsTest.kt` now reads the account trees off the answer. `AddModeGateTest.kt`
+  reads the mode branch in `PhraseSourceScreen`.
+- Navigation: the route is in the setup list, so the lock gate treats it as the other restore steps
+  (`LockGatePolicyTest`).
 - The two locale gates.
 
 ### Task U2: Settings → Digi-ID, the toggle [gated · strings cluster]

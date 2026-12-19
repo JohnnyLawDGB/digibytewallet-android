@@ -264,13 +264,12 @@ fun MnemonicInputScreen(
                     viewModel.setRecoveryMnemonic(normalizedPhrase)
                     viewModel.setPassphrase(enteredPassphrase)
                     if (viewModel.mode == OnboardingMode.FIRST_RUN) {
-                        // Next: the restore-privately screen, where the user may opt in to the
-                        // other-formats scan, then the wallet-birth date.
-                        navController.navigate("recovery_scan")
+                        // Next: "Where is this phrase from?" (PhraseSourceScreen), which goes on to the
+                        // restore-privately screen and then the wallet-birth date.
+                        navController.navigate(RESTORE_SOURCE_ROUTE)
                     } else {
-                        // ADD mode: a phrase the app already holds opens that wallet instead. Then
-                        // straight to the birth date: the recovery scan's disclosure does not say a
-                        // lookup links this wallet to the others, so it is not offered here (F9).
+                        // ADD mode: a phrase the app already holds opens that wallet instead. Then the
+                        // same question, which goes straight on to the birth date (F9).
                         if (checkingDuplicate) return@Button
                         checkingDuplicate = true
                         addScope.launch {
@@ -281,7 +280,7 @@ fun MnemonicInputScreen(
                             if (existing != null) {
                                 duplicate = existing
                             } else {
-                                navController.navigate("recovery_date")
+                                navController.navigate(RESTORE_SOURCE_ROUTE)
                             }
                         }
                     }

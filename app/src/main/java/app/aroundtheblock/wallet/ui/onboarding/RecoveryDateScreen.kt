@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -51,12 +50,11 @@ fun RecoveryDateScreen(
     navController: NavController,
     viewModel: OnboardingViewModel = hiltViewModel()
 ) {
-    // The date and the tick belong to the phrase: the ViewModel holds both and clears both with it, so
-    // a refused PIN or a recreated screen keeps what the user chose.
+    // The date belongs to the phrase: the ViewModel holds it and clears it with the phrase, so a refused
+    // PIN or a recreated screen keeps what the user chose.
     val shown by viewModel.restoreAnswer.collectAsStateWithLifecycle()
     val choice = shown.choice
     val selectedOption = choice.selected
-    val fromOtherApp = shown.fromOtherApp
     // KS-BIND: the restore writes the wallet record, so its start is where the seed key must be
     // usable (see seedKeyPromptFor). No wallet is open yet, so a prompt locks nothing.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -144,14 +142,11 @@ fun RecoveryDateScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            OtherAppChoice(checked = fromOtherApp, onChange = { viewModel.setRestoreAnswer(shown.copy(fromOtherApp = it)) })
-
-            Spacer(Modifier.height(20.dp))
-
             Button(
                 onClick = {
-                    // Both answers as they show now, taken together.
-                    viewModel.setRecoveryAnswer(selectedOption?.timestamp ?: fullRescanOption.timestamp, fromOtherApp)
+                    // The date as it shows now. Where the phrase is from was answered on the screen before
+                    // (PhraseSourceScreen) and is the ViewModel's to hand over.
+                    viewModel.setRecoveryTimestamp(selectedOption?.timestamp ?: fullRescanOption.timestamp)
                     if (viewModel.mode == OnboardingMode.FIRST_RUN) {
                         if (restoreStarting) return@Button
                         // INT-2026-11-19-B: a flow that keeps the stored PIN took it on the first
@@ -219,7 +214,11 @@ fun RecoveryDateScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = (uiState as OnboardingUiState.Error).let {
-                        if (it.otherAppRestore) stringResource(R.string.restore_other_app_failed) else it.message
+                        when {
+                            it.sourceUnanswered -> stringResource(R.string.restore_source_unanswered)
+                            it.otherAppRestore -> stringResource(R.string.restore_other_app_failed)
+                            else -> it.message
+                        }
                     },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
@@ -310,43 +309,6 @@ internal val fullRescanOption = RecoveryDateOption(
     timestamp = 1389388394L, // DigiByte genesis block timestamp
     span = RecoveryDateOption.Span.FULL_RESCAN,
 )
-
-/** The choice about a phrase from another wallet app, off until pressed. */
-@Composable
-private fun OtherAppChoice(checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF1A2742))
-            .border(1.5.dp, if (checked) DigiByteAccent else Color(0xFF243352), RoundedCornerShape(12.dp))
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            colors = CheckboxDefaults.colors(checkedColor = DigiByteAccent, uncheckedColor = Color(0xFF546E7A))
-        )
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(
-                text = stringResource(R.string.restore_other_app_title),
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp
-            )
-            Text(
-                text = stringResource(R.string.restore_other_app_body),
-                color = Color(0xFFB0BEC5),
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-    }
-}
 
 @Composable
 private fun RecoveryDateCard(
