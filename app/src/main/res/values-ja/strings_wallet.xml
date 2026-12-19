@@ -909,7 +909,7 @@
     <string name="reconcile_endpoint_reset">既定に戻す</string>
     <string name="reconcile_scanning">スキャン中…</string>
     <string name="reconcile_stuck_title">止まったままの未承認の送金</string>
-    <string name="reconcile_stuck_body">送金がいつまでも承認されない場合、チェーンに載らなかった以前の送金のお釣りを使っている可能性があり、そのままでは決してブロックに取り込まれません。この操作は、取り込まれることのない取引を取り除き、それらが拘束していたコインを元に戻します。承認済みの送金には一切触れません。</string>
+    <string name="reconcile_stuck_body">送金が承認されない場合、ウォレットの履歴にない以前の送金のお釣りを使っている可能性があります。この操作は、承認される見込みがないとウォレットが判断した送金を削除し、使われていたコインをこのウォレットに戻します。承認済みの送金には一切触れません。</string>
     <string name="reconcile_stuck_none">消去する止まった送金はありません。</string>
     <string name="reconcile_stuck_button">止まった送金を消去</string>
     <string name="reconcile_rebuild_title">チェーンから完全に再構築</string>
@@ -1005,4 +1005,7 @@
     <string name="send_notice_unreadable">以前の送金に関する記録の一部を読み取れませんでした。もう一度支払う前にアクティビティを確認してください。</string>
     <string name="restore_unconfirmed_notice">この数分以内にこのウォレットから支払いを送った場合は、承認されるまで待ってから次の送金をしてください。復元したウォレットは、未承認の支払いを確認できません。</string>
     <string name="reconcile_stuck_not_stopped">送金を削除しても、送金は止まりません。後で承認される可能性があります。</string>
+    <string name="send_notice_removed_self">このウォレットへの移動の 1 つがウォレットから削除されました。削除しても移動は止まっていません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
+    <string name="send_notice_missing_self">このウォレットへの移動の 1 つが履歴にありません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
+    <string name="send_notice_clear">この通知を消去</string>
 </resources>

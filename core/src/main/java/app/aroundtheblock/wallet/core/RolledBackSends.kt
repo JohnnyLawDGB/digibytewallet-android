@@ -24,7 +24,7 @@ class RolledBackSends(private val prefs: SharedPreferences) {
     fun all(): Set<String> = prefs.getStringSet(KEY, emptySet())?.toSet() ?: emptySet()
 
     /** Marks [txid], durably. False when the commit did not land: the caller must not say "nothing was sent". */
-    fun add(txid: String): Boolean = prefs.edit().putStringSet(KEY, all() + txid).commit()
+    fun add(txid: String): Boolean = !WipeGuard.wiping && prefs.edit().putStringSet(KEY, all() + txid).commit()
 
     /**
      * Deletes [txid]'s mark alone, durably: called under the save lock once a later send of the same txid has been
@@ -35,6 +35,7 @@ class RolledBackSends(private val prefs: SharedPreferences) {
 
     private fun removeAll(txids: Set<String>): Boolean {
         if (txids.isEmpty()) return true
+        if (WipeGuard.wiping) return false
         val left = all() - txids
         return if (left.isEmpty()) prefs.edit().remove(KEY).commit() else prefs.edit().putStringSet(KEY, left).commit()
     }

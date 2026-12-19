@@ -49,7 +49,7 @@ class WalletManagerClearSyncDataTest {
         SavedBlockStore.write(ctx, byteArrayOf(1, 2, 3), SavedBlockStore.currentEpoch())
         assertTrue("precondition: a saved-blocks window is persisted", SavedBlockStore.file(ctx).exists())
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         assertFalse(
             "clearSyncData left the file-backed saved-blocks window on disk — the " +
@@ -73,7 +73,7 @@ class WalletManagerClearSyncDataTest {
         File(dir, "saved_filter_headers.bin.tmp").writeBytes(byteArrayOf(7))
         File(dir, "saved_cf_ledger.bin.tmp").writeBytes(byteArrayOf(8))
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         for (name in listOf("saved_filter_headers.bin", "saved_filter_headers.bin.tmp", "saved_cf_ledger.bin", "saved_cf_ledger.bin.tmp")) {
             assertFalse("clearSyncData left $name for the next wallet", File(dir, name).exists())
@@ -93,7 +93,7 @@ class WalletManagerClearSyncDataTest {
         val key = app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.KEY
         ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE).edit().putString(key, "EUR").putBoolean("has_synced", true).commit()
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         assertEquals("EUR", app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.read(ctx, ""))
         assertFalse(ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE).contains("has_synced"))
@@ -109,7 +109,7 @@ class WalletManagerClearSyncDataTest {
         val before = app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear
         app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear = { clears++ }
         try {
-            walletManager(ctx).clearSyncData()
+            walletManager(ctx).clearSyncData(keepSendEvidence = false)
         } finally {
             app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear = before
         }
@@ -131,7 +131,7 @@ class WalletManagerClearSyncDataTest {
         // A non-empty directory where the checkpoint lives cannot be deleted.
         File(dir, "saved_transactions.bin").apply { mkdirs(); File(this, "kept").writeText("kept") }
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         assertTrue("precondition: the checkpoint survived", File(dir, "saved_transactions.bin").exists())
         val sync = ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)
@@ -147,7 +147,7 @@ class WalletManagerClearSyncDataTest {
         RolledBackSends(sync).add("cd".repeat(32))
         File(dir, "saved_transactions.bin").writeBytes(byteArrayOf(1, 0, 0, 0, 7))
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         assertFalse(File(dir, "saved_transactions.bin").exists())
         assertTrue(RolledBackSends(sync).all().isEmpty())

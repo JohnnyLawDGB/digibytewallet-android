@@ -909,7 +909,7 @@
     <string name="reconcile_endpoint_reset">Đặt lại về mặc định</string>
     <string name="reconcile_scanning">Đang quét…</string>
     <string name="reconcile_stuck_title">Giao dịch gửi chưa xác nhận bị kẹt</string>
-    <string name="reconcile_stuck_body">Nếu các giao dịch gửi không bao giờ được xác nhận, có thể chúng đang tiêu tiền thối từ một giao dịch gửi trước đó chưa từng lên chuỗi — nên chúng không bao giờ có thể được đào. Thao tác này loại bỏ các giao dịch không thể đào đó và trả lại số coin mà chúng đang giữ. Các giao dịch gửi đã xác nhận không bao giờ bị động đến.</string>
+    <string name="reconcile_stuck_body">Nếu một giao dịch gửi không được xác nhận, có thể nó đang tiêu tiền thối từ một giao dịch gửi trước đó không có trong lịch sử ví của bạn. Thao tác này xóa các giao dịch gửi mà ví của bạn không cho là sẽ được xác nhận, và trả lại số coin chúng dùng trong ví này. Các giao dịch gửi đã xác nhận không bao giờ bị động đến.</string>
     <string name="reconcile_stuck_none">Không có giao dịch gửi bị kẹt nào để xóa.</string>
     <string name="reconcile_stuck_button">Xóa giao dịch gửi bị kẹt</string>
     <string name="reconcile_rebuild_title">Dựng lại toàn bộ từ chuỗi</string>
@@ -1005,4 +1005,7 @@
     <string name="send_notice_unreadable">Không đọc được một số ghi chú về các khoản gửi trước đó. Hãy kiểm tra hoạt động của bạn trước khi trả ai đó lần nữa.</string>
     <string name="restore_unconfirmed_notice">Nếu bạn đã gửi một khoản thanh toán từ ví này trong vài phút qua, hãy đợi khoản đó được xác nhận trước khi gửi lần nữa. Ví được khôi phục không thấy được khoản thanh toán chưa được xác nhận.</string>
     <string name="reconcile_stuck_not_stopped">Xóa một khoản gửi không dừng được nó. Nó vẫn có thể được xác nhận sau đó.</string>
+    <string name="send_notice_removed_self">Một khoản chuyển bạn thực hiện vào ví này đã bị xóa khỏi ví. Việc xóa không dừng được khoản đó. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
+    <string name="send_notice_missing_self">Một khoản chuyển bạn thực hiện vào ví này không có trong lịch sử của ví. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
+    <string name="send_notice_clear">Xóa thông báo này</string>
 </resources>

@@ -916,7 +916,7 @@
     <string name="reconcile_endpoint_reset">Varsayılana sıfırla</string>
     <string name="reconcile_scanning">Taranıyor…</string>
     <string name="reconcile_stuck_title">Takılı kalan onaylanmamış gönderimler</string>
-    <string name="reconcile_stuck_body">Gönderimler hiç onaylanmıyorsa, zincire hiç ulaşmamış önceki bir gönderimin para üstünü harcıyor olabilirler — bu yüzden hiçbir zaman bloğa alınamazlar. Bu işlem, bloğa alınamayan bu işlemleri kaldırır ve bağladıkları coinleri geri verir. Onaylanmış gönderimlere asla dokunulmaz.</string>
+    <string name="reconcile_stuck_body">Bir gönderim onaylanmıyorsa, cüzdanınızın geçmişinde olmayan önceki bir gönderimin para üstünü harcıyor olabilir. Bu işlem, cüzdanınızın onaylanmasını beklemediği gönderimleri kaldırır ve kullandıkları coinleri bu cüzdanda geri verir. Onaylanmış gönderimlere asla dokunulmaz.</string>
     <string name="reconcile_stuck_none">Temizlenecek takılı gönderim yok.</string>
     <string name="reconcile_stuck_button">Takılı gönderimleri temizle</string>
     <string name="reconcile_rebuild_title">Zincirden tam yeniden oluşturma</string>
@@ -1016,4 +1016,7 @@
     <string name="send_notice_unreadable">Önceki gönderimlerle ilgili bazı notlar okunamadı. Birine yeniden ödeme yapmadan önce etkinliğinizi kontrol edin.</string>
     <string name="restore_unconfirmed_notice">Son birkaç dakika içinde bu cüzdandan ödeme gönderdiyseniz, yeniden göndermeden önce onaylanmasını bekleyin. Geri yüklenen bir cüzdan onaylanmamış ödemeyi göremez.</string>
     <string name="reconcile_stuck_not_stopped">Bir gönderimi kaldırmak onu durdurmaz. Daha sonra yine de onaylanabilir.</string>
+    <string name="send_notice_removed_self">Bu cüzdana yaptığınız bir aktarım cüzdandan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
+    <string name="send_notice_missing_self">Bu cüzdana yaptığınız bir aktarım geçmişinde yok. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
+    <string name="send_notice_clear">Bu bildirimi temizle</string>
 </resources>

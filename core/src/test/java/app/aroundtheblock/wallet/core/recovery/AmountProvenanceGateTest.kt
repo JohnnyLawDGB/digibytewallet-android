@@ -111,7 +111,7 @@ class AmountProvenanceGateTest {
     private val p2pkh = "76a914${"11".repeat(20)}88ac"
     private val derived = listOf(DerivedAddress(addr, chain = 0, index = 0))
 
-    private fun sweeper() = LegacySweepService(
+    private fun sweeper(held: (String) -> Long = { 0L }) = LegacySweepService(
         outgoingTxStore = outgoing,
         walletTxPersister = mockk(relaxed = true),
         assetClassifier = ForeignUtxoAssetClassifier(fetchRawTx = { byteArrayOf(1) }, isAssetTx = { false }, rawOutputScripts = { null }),
@@ -128,6 +128,7 @@ class AmountProvenanceGateTest {
         },
         broadcast = { relay("sweep-txid") },
         log = {},
+        held = held,
     )
 
     private fun coin(txid: String, sats: Long, vout: Int = 0, script: String? = p2pkh) =
@@ -149,6 +150,29 @@ class AmountProvenanceGateTest {
             nonNativeResults = listOf(result),
             destAddress = "dgb1qdestplaceholder",
         ).outcomes.single()
+    }
+
+    /** TX-QUEUE PR 5: a sweep to another wallet's address that this wallet does not hold never enters its history, so
+     *  it is settled at once and never called a missing payment. Any other answer leaves it to the sweep. */
+    @Test
+    fun anExternalSweepTheWalletDoesNotHoldIsSettled_andNoOther() = runBlocking {
+        val heldTx = app.aroundtheblock.wallet.core.send.HeldTx
+        for ((toSelf, answer, settled) in listOf(
+            Triple(false, heldTx.NOT_HELD, 1), Triple(false, 0L, 0), Triple(false, heldTx.INVALID, 0),
+            Triple(false, heldTx.UNKNOWN, 0), Triple(true, heldTx.NOT_HELD, 0),
+        )) {
+            io.mockk.clearMocks(outgoing, answers = false)
+            book.add("aa".repeat(32), outputs = listOf(RawTxBinding.Output(0, 1_000_000L, p2pkh)), inputs = emptyList())
+            val a = coin("aa".repeat(32), 1_000_000L)
+            val out = sweeper { answer }.sweepFromSeed(
+                seedBytes = ByteArray(64),
+                nonNativeResults = listOf(profile(listOf(a), book.rawTxs(listOf(a)))),
+                destAddress = "dgb1qdestplaceholder",
+                destIsSelf = toSelf,
+            ).outcomes.single()
+            assertEquals("sweep-txid", out.txid)
+            io.mockk.verify(exactly = settled) { outgoing.markSettled("sweep-txid") }
+        }
     }
 
     private fun assertRefusedUnsigned(outcome: LegacySweepService.SweepOutcome) {

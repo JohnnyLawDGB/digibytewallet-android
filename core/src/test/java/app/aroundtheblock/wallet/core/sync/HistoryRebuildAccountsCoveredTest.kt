@@ -446,13 +446,13 @@ class HistoryRebuildAccountsCoveredTest {
         r.rebuild.apply { seed("accounts_covered", mutableSetOf("coinomi_bip44")) }
         r.prefs.prefsFor("dgb_sync_data").apply { seed("has_synced", true); refuseWrites = true }
         val wm = WalletManager(r.ctx, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), scope = r.scope)
-        assertTrue(wm.clearSyncData())
+        assertTrue(wm.clearSyncData(keepSendEvidence = false))
         assertFalse(r.rebuild.durable.containsKey("accounts_covered"))
 
         r.rebuild.seed("accounts_covered", mutableSetOf("coinomi_bip44"))
         r.rebuild.refuseWrites = true
         r.prefs.prefsFor("dgb_sync_data").refuseWrites = false
-        assertFalse("a drop that did not land was taken for done", wm.clearSyncData())
+        assertFalse("a drop that did not land was taken for done", wm.clearSyncData(keepSendEvidence = false))
         assertEquals(setOf("coinomi_bip44"), r.rebuild.durable["accounts_covered"])
     }
 

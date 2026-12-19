@@ -81,7 +81,10 @@ class WalletTxPersister(
      * after the native read and before the write, so a wipe in between leaves the wiped store as it is.
      */
     fun persistCheckpoint(shouldAbort: () -> Boolean = { false }): Result = withSaveLock {
-        writeCheckpoint(shouldAbort).also { if (it == Result.WRITTEN) settleRolledBack() }
+        // Nothing is written once a wipe has begun, whoever asks.
+        val wipe = WipeGuard.stopSince()
+        val stop = { wipe() || shouldAbort() }
+        if (stop()) Result.ABORTED else writeCheckpoint(stop).also { if (it == Result.WRITTEN) settleRolledBack() }
     }
 
     /**
@@ -133,6 +136,7 @@ class WalletTxPersister(
         val r = runCatching {
             InFlightSend.Record(txid, signedTx, nowMs() / 1000L)
         }.getOrNull() ?: return@withSaveLock false
+        if (WipeGuard.wiping) return@withSaveLock false
         InFlightSend.write(context, r, scope).also { InFlightSend.forgetPlacement(scope) }
     }
 
@@ -173,6 +177,22 @@ class WalletTxPersister(
 
     companion object {
         private val saveLocks = java.util.concurrent.ConcurrentHashMap<WalletScope, java.util.concurrent.locks.ReentrantLock>()
+
+        /**
+         * A wipe has begun ([WipeGuard.begin]): waits for whoever holds a save lock now, at most [boundMs] in all.
+         * A later holder finds the wipe running and writes nothing. False when the bound passed first; the wipe
+         * goes on either way.
+         */
+        fun drainForWipe(boundMs: Long): Boolean {
+            val until = System.nanoTime() + boundMs * 1_000_000L
+            return saveLocks.values.toList().map { lock ->
+                val free = runCatching {
+                    lock.tryLock((until - System.nanoTime()).coerceAtLeast(0L), java.util.concurrent.TimeUnit.NANOSECONDS)
+                }.getOrDefault(false)
+                if (free) lock.unlock()
+                free
+            }.all { it }
+        }
 
         /** [scope]'s save lock, for a holder that is not a writer of the checkpoint (the in-flight record's tending
          *  pass, [InFlightSend.tend]). The same lock as the instance's [withSaveLock]. */

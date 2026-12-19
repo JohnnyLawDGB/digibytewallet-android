@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.send
 
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.WalletTxPersister
+import app.aroundtheblock.wallet.core.WipeGuard
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 
 /**
@@ -16,6 +17,12 @@ interface WalletSends {
     /** [txid]'s inputs, `prevTxid|vout`; null when they cannot be read. */
     fun inputs(txid: String): List<String>?
 
+    /** [txid]'s outputs, `vout|sats|scriptHex`; null when they cannot be read. */
+    fun outputs(txid: String): List<String>?
+
+    /** Whether the wallet counts [txid] as valid. */
+    fun valid(txid: String): Boolean
+
     /** [HeldTx]'s answer for [txid]. */
     fun heldHeight(txid: String): Long
 
@@ -28,10 +35,10 @@ interface WalletSends {
     object Bridge : WalletSends {
         override fun details(): String? {
             if (!NativeBridge.isWalletLoaded()) return null
-            val text = NativeBridge.getTransactionDetails()
-            // Blank is "no transactions" only when the count says so as well.
-            return if (text.isBlank() && NativeBridge.getTransactionCount() != 0) null else text
+            return listOrNull(NativeBridge.getTransactionDetails()) { NativeBridge.getTransactionCount() }
         }
+        override fun outputs(txid: String): List<String>? = NativeBridge.getTransactionOutputsForHash(txid)?.toList()
+        override fun valid(txid: String): Boolean = NativeBridge.isTransactionValid(txid)
         override fun inputs(txid: String): List<String>? = NativeBridge.getTransactionInputsForHash(txid)?.toList()
         override fun heldHeight(txid: String): Long = NativeBridge.heldTransactionHeight(txid)
         override fun digiDollar(txid: String): Boolean = NativeBridge.digiDollarTxType(txid) != 0
@@ -44,6 +51,10 @@ interface WalletSends {
     data class Row(val txid: String, val fee: Long, val confirmed: Boolean, val sent: Long, val received: Long)
 
     companion object {
+        /** The native list, or null for one that came back blank from a wallet that has transactions: that is a
+         *  failed read, and "no sends" would let the rebuild clear them without a note. */
+        fun listOrNull(text: String, count: () -> Int): String? = if (text.isBlank() && count() != 0) null else text
+
         /** The rows of [details]; null when the list, or a row of it, cannot be read. */
         fun rows(details: String?): List<Row>? {
             if (details == null) return null
@@ -104,7 +115,7 @@ object SendRemoval {
         wallet: WalletSends,
         nowMs: Long,
     ): SendMarks.Mark {
-        val asset = runCatching { wallet.asset(txid) }.getOrDefault(false)
+        val asset = record?.isAsset == true || runCatching { wallet.asset(txid) }.getOrDefault(false)
         val dollar = record?.isDigiDollar == true || runCatching { wallet.digiDollar(txid) }.getOrDefault(false)
         val what = when {
             dollar -> SendMarks.What.DIGIDOLLAR
@@ -118,14 +129,27 @@ object SendRemoval {
             row != null && row.fee >= 0L -> (row.sent - row.received - row.fee).coerceAtLeast(0L)
             else -> 0L
         }
-        return SendMarks.Mark(kind, txid, what, amount, record?.toAddress.orEmpty(), nowMs)
+        return SendMarks.Mark(kind, txid, what, amount, record?.toAddress.orEmpty(), nowMs, toSelf = record?.isSelfTransfer == true)
+    }
+
+    /** What [remove] did. */
+    sealed interface Outcome {
+        /** Gone from the wallet and from what is saved of it: the txids that went. */
+        data class Done(val txids: Set<String>) : Outcome
+
+        /** Gone from the wallet in memory, but its save did not land: after a restart the wallet may hold it again.
+         *  Not to be reported as removed. Its marks stay, and so must its records. */
+        data class NotSaved(val txids: Set<String>) : Outcome
+
+        /** Nothing was removed: the marks did not land, the wallet kept the send, or a wipe has begun. */
+        data object Kept : Outcome
     }
 
     /**
-     * Marks, then removes [txid]. The txids that went, or null when nothing was removed: the marks did not land, or
-     * the wallet kept the send (the marks are then taken back). Runs under the wallet's save lock ([saver]), and
-     * ends with the in-flight record of a removed send deleted ([dropInFlight]), or the next start would put the
-     * send back. The records of what went are the caller's to drop.
+     * Marks, then removes [txid], then saves. Runs under the wallet's save lock ([saver]), and deletes the in-flight
+     * record of a removed send ([dropInFlight]: no record of it is left), or the next start would put the send back.
+     * The records of what went are the caller's to drop, on [Outcome.Done] only. [stop] (a wipe has begun) is asked
+     * before each write and before the removal.
      */
     fun remove(
         txid: String,
@@ -133,9 +157,10 @@ object SendRemoval {
         marks: SendMarks,
         recordOf: (String) -> OutgoingTxStore.Record?,
         saver: SendOrder.Saver,
-        dropInFlight: (String) -> Unit,
+        dropInFlight: (String) -> Boolean,
+        stop: () -> Boolean = WipeGuard.stopSince(),
         nowMs: Long = System.currentTimeMillis(),
-    ): Set<String>? = saver.withSaveLock {
+    ): Outcome = saver.withSaveLock {
         val inputs: (String) -> List<String>? = { runCatching { wallet.inputs(it) }.getOrNull() }
         val rows = WalletSends.rows(runCatching { wallet.details() }.getOrNull()).orEmpty()
         val going = goesWith(txid, rows, inputs)
@@ -143,15 +168,24 @@ object SendRemoval {
         val written = if (beatenInABlock(txid, rows, inputs)) emptyList() else
             going.filter { it == txid || (byTxid[it]?.sent ?: 0L) > 0L }
                 .map { describe(SendMarks.Kind.REMOVED, it, recordOf(it), byTxid[it], wallet, nowMs) }
-        if (!marks.add(written)) return@withSaveLock null
+        val ids = written.map { it.txid }
+        if (stop() || !marks.add(written)) return@withSaveLock Outcome.Kept
+        if (stop()) return@withSaveLock Outcome.Kept
         if (!runCatching { wallet.remove(txid) }.getOrDefault(false)) {
-            marks.drop(SendMarks.Kind.REMOVED, written.map { it.txid })
-            return@withSaveLock null
+            marks.drop(SendMarks.Kind.REMOVED, ids)
+            return@withSaveLock Outcome.Kept
         }
-        going.forEach { runCatching { dropInFlight(it) } }
-        // Saved at once, so the mark and the wallet's saved set do not disagree for longer than this lock is held.
-        runCatching { saver.save() }
-        going
+        if (stop()) return@withSaveLock Outcome.NotSaved(going)
+        val noRecord = going.map { runCatching { dropInFlight(it) }.getOrDefault(false) }.all { it }
+        // Above the checkpoint limit nothing is ever written: the frozen checkpoint may hold the send, and
+        // [resolveAtLoad] finishes a removal marked finished at each load.
+        val saved = runCatching { saver.save(stop) }.getOrDefault(WalletTxPersister.Result.FAILED)
+        if (!noRecord || (saved != WalletTxPersister.Result.WRITTEN && saved != WalletTxPersister.Result.REFUSED_OVER_LIMIT)) {
+            return@withSaveLock Outcome.NotSaved(going)
+        }
+        // Above the limit the mark is the only thing that keeps the send out: not finished, not done.
+        if (!marks.finish(ids) && saved == WalletTxPersister.Result.REFUSED_OVER_LIMIT) return@withSaveLock Outcome.NotSaved(going)
+        Outcome.Done(going)
     }
 
     /** [remove], wired for [scope]. */
@@ -160,16 +194,43 @@ object SendRemoval {
         scope: app.aroundtheblock.wallet.core.wallets.WalletScope,
         txid: String,
         wallet: WalletSends = WalletSends.Bridge,
-    ): Set<String>? {
+        stop: () -> Boolean = WipeGuard.stopSince(),
+        saver: SendOrder.Saver = SendOrder.Saver.Of(WalletTxPersister(context, scope = scope)),
+    ): Outcome {
         val store = OutgoingTxStore(context, scope)
         return remove(
             txid = txid,
             wallet = wallet,
             marks = SendMarks(context, scope),
             recordOf = store::lookup,
-            saver = SendOrder.Saver.Of(WalletTxPersister(context, scope = scope)),
-            dropInFlight = { InFlightSend.deleteIf(context, it, scope) },
+            saver = saver,
+            dropInFlight = { InFlightSend.deleteIf(context, it, scope) || InFlightSend.load(context, scope)?.txid != it },
+            stop = stop,
         )
+    }
+
+    /**
+     * Right after the wallet is loaded from disk, before any peer and the first sweep: a send marked removed that
+     * the loaded wallet holds with no height.
+     *
+     *  - The removal was not finished (the process died, or the save failed), or the send came back since and was
+     *    saved. It may be on the network, so the safe side is to keep it: its coins stay spent and the gate stays
+     *    closed on it. Its mark becomes a note ([SendMarks.removedToNotes]), so the sweep looks after it as before.
+     *  - The removal was finished and the wallet is above the checkpoint limit: what was loaded is a checkpoint
+     *    frozen before the removal, not news of the send. It is removed again, its mark stays, and nothing new is
+     *    said. Without this it would come back at every launch. [overLimit] that cannot be read is false.
+     */
+    fun resolveAtLoad(wallet: WalletSends, marks: SendMarks, overLimit: Boolean) {
+        val held = marks.read().of(SendMarks.Kind.REMOVED).filter { m ->
+            val answer = runCatching { wallet.heldHeight(m.txid) }.getOrDefault(HeldTx.UNKNOWN)
+            answer == 0L || HeldTx.stateOf(answer) == HeldTx.State.INVALID
+        }
+        val (again, resume) = held.partition { it.finished && overLimit }
+        val kept = again.filterNot { m ->
+            runCatching { wallet.remove(m.txid) }.getOrDefault(false) ||
+                HeldTx.provenAbsent(runCatching { wallet.heldHeight(m.txid) }.getOrDefault(HeldTx.UNKNOWN))
+        }
+        marks.removedToNotes((resume + kept).map { it.txid })
     }
 }
 
@@ -218,7 +279,8 @@ object SendsInFlightNote {
         val view = marks.read()
         val notes = of(
             wallet = wallet,
-            unsettled = store.pendingTxids() + store.missingTxids(),
+            // One of no known network is neither cleared by this rebuild nor this network's to name.
+            unsettled = (store.pendingTxids() + store.missingTxids()).filter(store::networkKnown),
             recordOf = store::lookup,
             rolledBack = app.aroundtheblock.wallet.core.RolledBackSends(context, scope).all(),
             removed = view.of(SendMarks.Kind.REMOVED).mapTo(HashSet()) { it.txid },

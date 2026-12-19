@@ -77,13 +77,35 @@
 >   prompt: after the review screen and before the PIN, not before the review (5.7).
 > - **The "missing" notice does not ask whether the wallet is at the tip.** No send starts before the history is
 >   complete, and from then on "not in your history" is true. Marking the record missing does ask (6.7).
-> - **A missing or removed send that cannot be described gets a notice with no payee.** An asset send has no
->   record, only its intent; a send from another device has no payee the app knows.
-> - **Sends the wallet does not hold are a card above the activity list,** not rows in it, until acknowledged.
+> - **A missing or removed send that cannot be described gets a notice with no payee.** An asset send has a record,
+>   which names its kind (`<txid>.asset`), so its notice says DigiAsset and not the DGB marker. It has only an
+>   intent until its publish returns; a process that dies before that leaves nothing to name. A send from another
+>   device has no payee the app knows. A transfer into this wallet has its own words: there is no one to ask.
+> - **Sends the wallet does not hold are a card above the activity list,** not rows in it. *Recommended to the
+>   owner, not answered yet:* the card stays until the wallet holds the send again or the user clears that card;
+>   "I understand" before a send lets that send go on and nothing else, so the notice returns before the next one.
+> - **A missing send that is held again without a height is not published again by the sweep.** The removal rules
+>   still look at it. *Recommended to the owner, not answered yet:* publishing it is the user's "Try again" (PR 7).
+> - **An unfinished removal keeps the send.** A removal is mark, remove, save. If the process dies or the save does
+>   not land, the next load holds the send again. It may be on the network, so the safe side is to keep it: its
+>   coins stay spent and the gate waits for it. Its "removed" mark becomes a note, in one commit, at the load and
+>   before any peer or sweep; the sweep publishes it as before, and the user is told if it is ever lost. A removal
+>   whose save did not land is never reported as done, and its records stay.
+> - **Above the checkpoint limit a finished removal is finished again at each load.** The checkpoint is frozen, so
+>   it may hold a send removed since: the loaded copy is old, not news. The mark records that the removal was
+>   finished; the send is removed again and nothing new is said. A send held at a height is never removed.
+> - **At an unlock, "no fingerprint stored" is not "another wallet".** The evidence stays when the marks' owner is
+>   the derived identity, or when nothing says whose it is. A restore that could not work out its own identity
+>   writes on the records whose they were, so the next unlock can tell. Evidence of another wallet goes, and the
+>   "restored" mark is left on every network the record serves.
+> - **Nothing about sends is written once a wipe has begun** (`WipeGuard`): the wipe says so first and waits, at
+>   most 3 s, for the holder of a save lock. Every writer of the checkpoint, the in-flight record, the marks and
+>   the records asks under that lock.
 > - **A removal marks every send of the wallet that goes with it,** and a new send of the same bytes ends what was
 >   marked about the earlier one, as review 6 of PR 4 found for "rolled back".
 > - **A record of a send names its network** (`<txid>.testnet`): the legacy wallet keeps one file for both, and one
->   network's sends must not be called missing on the other, nor cleared by its rebuild.
+>   network's sends must not be called missing on the other, nor cleared by its rebuild. A record from 4.1.5 whose
+>   payee does not tell the network is looked for on both, named on neither, and cleared by neither rebuild.
 > - **An in-flight record's send is in the sweep whether settled or not** (PR 4's second final review, item 1).
 > - The "cancel lost" notice comes with Cancel (PR 8), the two that need a request with PR 6.
 >

@@ -13,7 +13,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletStores
  *  - [Kind.NOTE]: a send that was in flight when the user rebuilt the wallet from the chain (6.6). Written
  *    before the rebuild clears anything.
  *  - **restored**: this wallet was made by a restore that did not keep its stores (7.2).
- *  - **acknowledged**: the user has read the notice of one mark, or of a record the wallet does not hold (5.7).
+ *  - **acknowledged**: the user cleared the card of one mark, or of a record the wallet does not hold. "I
+ *    understand" before a send lets that send go on and stores nothing, except for the restore's notice.
  *
  * The "rolled back" marks are NOT here: PR 4 keeps them in `dgb_sync_data`, where they go with the checkpoint
  * that may hold the marked send ([app.aroundtheblock.wallet.core.RolledBackSends]).
@@ -28,10 +29,13 @@ class SendMarks internal constructor(
     private val prefs: SharedPreferences,
     /** The loaded wallet's v2 fingerprint, or null when it cannot be read now. */
     private val owner: () -> String?,
+    /** The wallet's save lock: a wipe waits for its holder, and then finds no writer. */
+    private val locked: (() -> Boolean) -> Boolean = { it() },
 ) {
     constructor(context: Context, scope: WalletScope) : this(
         prefsOf(context, scope),
         { recordIdentity(context, scope) },
+        { write -> app.aroundtheblock.wallet.core.WalletTxPersister.withSaveLock(scope, write) },
     )
 
     enum class Kind(internal val key: String) { REMOVED("removed"), NOTE("note") }
@@ -39,7 +43,8 @@ class SendMarks internal constructor(
     /** What a send moved, as far as its record says. */
     enum class What { DGB, DIGIDOLLAR, ASSET, UNKNOWN }
 
-    /** One mark. [payee] blank and [amountSats] 0: not known. */
+    /** One mark. [payee] blank and [amountSats] 0: not known. [toSelf]: it paid this wallet. [finished] (a removal):
+     *  the wallet was saved without the send. False: the removal may not have outlived the process ([SendRemoval.resolveAtLoad]). */
     data class Mark(
         val kind: Kind,
         val txid: String,
@@ -47,6 +52,8 @@ class SendMarks internal constructor(
         val amountSats: Long = 0L,
         val payee: String = "",
         val timeMs: Long = 0L,
+        val toSelf: Boolean = false,
+        val finished: Boolean = false,
     )
 
     /** The file as read. [readable] false: whose it is, or what it holds, cannot be told now. */
@@ -60,9 +67,9 @@ class SendMarks internal constructor(
     ) {
         fun of(kind: Kind): List<Mark> = marks.filter { it.kind == kind }
         fun has(kind: Kind, txid: String): Boolean = marks.any { it.kind == kind && it.txid == txid }
-        /** A removed send's notice was acknowledged. */
+        /** The user cleared the card of a removed send. */
         fun removedAcknowledged(txid: String): Boolean = "$ACK_REMOVED$txid" in acks
-        /** The "not in your history" notice of [txid] (a record or a note) was acknowledged. */
+        /** The user cleared the card of [txid], a record or a note of a send not in the history. */
         fun missingAcknowledged(txid: String): Boolean = "$ACK_MISSING$txid" in acks
     }
 
@@ -114,6 +121,26 @@ class SendMarks internal constructor(
         }
     }
 
+    /** The removals of [txids] are saved. */
+    fun finish(txids: Collection<String>): Boolean {
+        val mine = read().of(Kind.REMOVED).filter { it.txid in txids && !it.finished }
+        return mine.isEmpty() || write { e -> mine.forEach { e.putString(keyOf(it.kind, it.txid), encode(it.copy(finished = true))) } }
+    }
+
+    /**
+     * The wallet holds these removed sends after all: each mark becomes a note, in one commit. The sweep may
+     * publish the send again, and if it is ever lost from the history the user is still told.
+     */
+    fun removedToNotes(txids: Collection<String>): Boolean {
+        val mine = read().of(Kind.REMOVED).filter { it.txid in txids }
+        return mine.isEmpty() || write { e ->
+            for (m in mine) {
+                e.remove(keyOf(Kind.REMOVED, m.txid)).remove("$ACK_REMOVED${m.txid}").remove("$ACK_MISSING${m.txid}")
+                e.putString(keyOf(Kind.NOTE, m.txid), encode(m.copy(kind = Kind.NOTE, finished = false)))
+            }
+        }
+    }
+
     /** Takes back marks of [kind] for [txids] (a removal that did not happen). */
     fun drop(kind: Kind, txids: Collection<String>): Boolean {
         if (held()?.isEmpty() == true || txids.isEmpty()) return true
@@ -138,7 +165,7 @@ class SendMarks internal constructor(
     /** This wallet was restored from its phrase and its stores were not kept. */
     fun markRestored(nowMs: Long = System.currentTimeMillis()): Boolean = write { it.putLong(RESTORED, nowMs) }
 
-    /** The user acknowledged notices: of removed sends, of sends not in the history, and the restore's. */
+    /** The user cleared the cards of removed sends and of sends not in the history, or read the restore's notice. */
     fun acknowledge(removed: Collection<String>, missing: Collection<String>, restored: Boolean): Boolean {
         if (removed.isEmpty() && missing.isEmpty() && !restored) return true
         return write { e ->
@@ -167,6 +194,9 @@ class SendMarks internal constructor(
         !v.readable || v.has(Kind.REMOVED, txid) || v.unreadable.any { it.endsWith(txid) }
     }
 
+    /** Whether a mark or an acknowledgement names a send: what [prune] has work for. */
+    fun namesSends(): Boolean = runCatching { prefs.all.keys.any { txidOf(it) != null } }.getOrDefault(false)
+
     /** The identity the file carries, whoever it belongs to; null with no file. */
     fun ownerOnDisk(): String? = runCatching { prefs.all[OWNER] as? String }.getOrNull()
 
@@ -176,7 +206,12 @@ class SendMarks internal constructor(
         return held.isEmpty() || runCatching { prefs.edit().clear().commit() }.getOrDefault(false)
     }
 
-    private fun write(edit: (SharedPreferences.Editor) -> Unit): Boolean {
+    /** One commit. Never once a wipe has begun. One that does not land is undone in this process's view, which
+     *  otherwise keeps the edit and would write it with the next commit to the file. */
+    private fun write(edit: (SharedPreferences.Editor) -> Unit): Boolean = locked { writeLocked(edit) }
+
+    private fun writeLocked(edit: (SharedPreferences.Editor) -> Unit): Boolean {
+        if (app.aroundtheblock.wallet.core.WipeGuard.wiping) return false
         val me = runCatching(owner).getOrNull()?.takeIf { it.isNotEmpty() } ?: return false
         val held = held() ?: return false
         return runCatching {
@@ -184,8 +219,23 @@ class SendMarks internal constructor(
             if (whose(held) == Whose.ANOTHER) e.clear()
             e.putString(OWNER, me)
             edit(e)
-            e.commit()
+            e.commit().also { landed -> if (!landed) putBack(held) }
         }.getOrDefault(false)
+    }
+
+    private fun putBack(held: Map<String, *>) {
+        runCatching {
+            val e = prefs.edit().clear()
+            for ((key, value) in held) when (value) {
+                is String -> e.putString(key, value)
+                is Boolean -> e.putBoolean(key, value)
+                is Long -> e.putLong(key, value)
+                is Int -> e.putInt(key, value)
+                is Float -> e.putFloat(key, value)
+                is Set<*> -> e.putStringSet(key, value.filterIsInstanceTo(HashSet()))
+            }
+            e.commit()
+        }
     }
 
     companion object {
@@ -195,6 +245,8 @@ class SendMarks internal constructor(
         private const val ACK_REMOVED = "ack.removed."
         private const val ACK_MISSING = "ack.missing."
         private const val VERSION = "1"
+        private const val SELF = "s"
+        private const val FINISHED = "f"
 
         private fun prefsOf(context: Context, scope: WalletScope): SharedPreferences =
             context.getSharedPreferences(WalletStores.prefsName(BASE, scope), Context.MODE_PRIVATE)
@@ -209,20 +261,24 @@ class SendMarks internal constructor(
         private fun isTxid(s: String) = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
         private fun txidOf(key: String): String? = key.substringAfterLast('.', "").takeIf(::isTxid)
 
-        // "1|what|sats|time|payee"; the payee last, so whatever it holds cannot shift a field.
-        private fun encode(m: Mark) = listOf(VERSION, m.what.name, m.amountSats, m.timeMs, m.payee).joinToString("|")
+        // "1|what|sats|time|flags|payee"; the payee last, so whatever it holds cannot shift a field.
+        private fun encode(m: Mark) = listOf(
+            VERSION, m.what.name, m.amountSats, m.timeMs, (if (m.toSelf) SELF else "") + (if (m.finished) FINISHED else ""), m.payee,
+        ).joinToString("|")
 
         private fun decode(key: String, value: Any?): Mark? {
             val kind = Kind.entries.firstOrNull { key.startsWith("${it.key}.") } ?: return null
             val txid = txidOf(key) ?: return null
-            val p = (value as? String)?.split('|', limit = 5)?.takeIf { it.size == 5 && it[0] == VERSION } ?: return null
+            val p = (value as? String)?.split('|', limit = 6)?.takeIf { it.size == 6 && it[0] == VERSION } ?: return null
             return Mark(
                 kind = kind,
                 txid = txid,
                 what = What.entries.firstOrNull { it.name == p[1] } ?: return null,
                 amountSats = p[2].toLongOrNull()?.takeIf { it >= 0L } ?: return null,
                 timeMs = p[3].toLongOrNull() ?: return null,
-                payee = p[4],
+                toSelf = SELF in p[4],
+                finished = FINISHED in p[4],
+                payee = p[5],
             )
         }
     }

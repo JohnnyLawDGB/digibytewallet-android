@@ -8,7 +8,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletScope
 /**
  * TX-QUEUE PR 5 (design 5.7): what the wallet says before the user approves a send, because the payee may already
  * have been paid. Worked out when it is asked, from the marks, the app's records and what the wallet holds at that
- * moment; no background pass has to have run. Only "acknowledged" is stored.
+ * moment; no background pass has to have run. A removed or missing send is said before every send, and shown on
+ * the home screen, until the wallet holds it again or the user clears its card.
  */
 sealed interface SendNotice {
     /** A send the wallet let go of, and does not hold now. */
@@ -63,7 +64,7 @@ object SendNotices {
         val rolledBack = RolledBackSends(context, scope).all()
         val records = (store.pendingTxids() + store.missingTxids())
             .filterNot { it in rolledBack || SendOrder.inProgress(it) || store.intentWaits(it) }
-            .sorted().map { describe(it, store.lookup(it)) }
+            .sorted().map { describe(it, if (store.networkKnown(it)) store.lookup(it) else null) }
         // Whose records these are cannot be told: no payee is shown, and the user hears that something is there.
         if (records.isNotEmpty() && SendMarks.recordIdentity(context, scope) == null) return listOf(SendNotice.Unreadable)
         owed(SendMarks(context, scope).read(), records, { txid -> HeldTx.state { held(txid) } })
@@ -71,25 +72,31 @@ object SendNotices {
         listOf(SendNotice.Unreadable)
     }
 
+    /** [r] null: no record, or one that may be another network's. Nothing about it is named then. */
     private fun describe(txid: String, r: OutgoingTxStore.Record?): SendMarks.Mark = SendMarks.Mark(
         kind = SendMarks.Kind.NOTE,
         txid = txid,
         what = when {
             r == null -> SendMarks.What.UNKNOWN
             r.isDigiDollar -> SendMarks.What.DIGIDOLLAR
+            r.isAsset -> SendMarks.What.ASSET
             else -> SendMarks.What.DGB
         },
-        amountSats = if (r == null || r.isDigiDollar) 0L else r.sentSats,
+        amountSats = if (r == null || r.isDigiDollar || r.isAsset) 0L else r.sentSats,
         payee = r?.toAddress.orEmpty(),
+        toSelf = r?.isSelfTransfer == true,
     )
 
-    /** The user acknowledged [notices]. */
-    fun acknowledge(context: Context, scope: WalletScope, notices: List<SendNotice>): Boolean =
-        SendMarks(context, scope).acknowledge(
-            removed = notices.filterIsInstance<SendNotice.Removed>().map { it.send.txid },
-            missing = notices.filterIsInstance<SendNotice.Missing>().map { it.send.txid },
-            restored = SendNotice.Restored in notices,
-        )
+    /** "I understand" before a send: that send goes on. Only the restore's notice, which is said once, is stored. */
+    fun understood(context: Context, scope: WalletScope, notices: List<SendNotice>): Boolean =
+        SendMarks(context, scope).acknowledge(emptyList(), emptyList(), restored = SendNotice.Restored in notices)
+
+    /** The user cleared the card of [notice]: it is not said again, on the card or before a send. */
+    fun clearCard(context: Context, scope: WalletScope, notice: SendNotice): Boolean = SendMarks(context, scope).acknowledge(
+        removed = listOfNotNull((notice as? SendNotice.Removed)?.send?.txid),
+        missing = listOfNotNull((notice as? SendNotice.Missing)?.send?.txid),
+        restored = false,
+    )
 
     /** Drops marks of sends that have 3 confirmations by the gate's own mark ([InFlightSend.confirmedAtMark]). */
     fun prune(context: Context, scope: WalletScope, native: InFlightSend.Native = InFlightSend.Native.Bridge): Boolean {

@@ -76,14 +76,27 @@ class StrandedSweepSettlesConfirmedGateTest {
         assertTrue(stop < body.indexOf("SendOrder.republishStranded"))
     }
 
+    /** The marks of confirmed sends go even when the sweep has nothing to sweep. */
+    @Test fun `marks are pruned before the sweep can return for having no sends`() {
+        val body = sync.code.substring(sweep)
+        val prune = body.indexOf("SendNotices.prune(this, walletScope)")
+        assertTrue(prune >= 0 && prune < body.indexOf("if (sends.isEmpty()) return"))
+        assertTrue(body.indexOf("if (stoodDownForWipe) return") in 0 until prune)
+        assertTrue(Regex("strandedSweepSends\\(\\)\\.isNotEmpty\\(\\) \\|\\|\\s+app\\.aroundtheblock\\.wallet\\.core\\.send\\.SendMarks\\(this@SyncService, walletScope\\)\\.namesSends\\(\\)").containsMatchIn(sync.code))
+    }
+
     /** Every removal goes through the one that writes its "removed" mark first (design 6.5). */
     @Test fun `the sweep removes a send only through the marked removal`() {
         assertEquals(2, sync.calls("removeSendMarked", sweep).size)
         assertTrue(sync.calls("NativeBridge.removeTransaction", sweep).isEmpty())
         // The one direct removal left is the start's, of a send the user was told was never sent.
         assertEquals(1, sync.calls("NativeBridge.removeTransaction").size)
+        // Records are dropped only for a removal that is saved, and a removal not saved is saved again at the end.
+        assertEquals(2, sync.branchesOn("removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Done", sweep).size)
+        assertEquals(2, sync.calls("removed.txids.forEach", sweep).size)
+        assertEquals(2, sync.code.substring(sweep).split("if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.NotSaved) dropped = true").size - 1)
         val helper = sync.range("private fun removeSendMarked(", "\n    }\n")!!
-        assertTrue(sync.code.substring(helper).contains("SendRemoval.remove(this, walletScope, txid)"))
+        assertTrue(sync.code.substring(helper).contains("SendRemoval.remove(this, walletScope, txid, stop = { stoodDownForWipe || app.aroundtheblock.wallet.core.WipeGuard.wiping })"))
         val manager = KotlinSourceGate.of(File("../core/src/main/java/app/aroundtheblock/wallet/core/WalletManager.kt").readText())
         assertTrue(manager.calls("NativeBridge.removeTransaction").isEmpty())
         assertEquals(1, manager.calls("SendRemoval.remove").size)

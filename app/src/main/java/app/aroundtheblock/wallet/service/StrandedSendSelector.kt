@@ -17,7 +17,8 @@ import app.aroundtheblock.wallet.core.send.HeldTx
  *  - not held: [Action.WAIT] while it may still come to be held (`waitsAbsent`), and until the wallet's history
  *    is complete AND it is at the tip (`canTellMissing`): no try is counted, nothing is settled. Then
  *    [Action.MARK_MISSING]. It is not settled: it may still confirm;
- *  - already marked missing: nothing, until its txid is held at a height. Only that settles it;
+ *  - already marked missing: settled only once its txid is held at a height. Held again with no height, or as
+ *    invalid, it is [Action.EXAMINE]d: it is not published again by itself;
  *  - the wallet cannot be asked: [Action.WAIT].
  */
 object StrandedSendSelector {
@@ -32,7 +33,7 @@ object StrandedSendSelector {
         REPUBLISH,
         /** Unconfirmed, but the attempt cap was reached within the hold: leave it alone this sweep. */
         HOLD,
-        /** Held as invalid: whether it may be removed is asked; it is not published. */
+        /** Held as invalid, or a missing send held again: whether it may be removed is asked; it is not published. */
         EXAMINE,
         /** Held at a height. */
         SETTLE_CONFIRMED,
@@ -71,8 +72,9 @@ object StrandedSendSelector {
         val state = HeldTx.stateOf(answer)
         when {
             state == HeldTx.State.VALID && answer > 0L -> Decision(txid, Action.SETTLE_CONFIRMED, answer)
-            txid in missing || state == HeldTx.State.UNKNOWN -> Decision(txid, Action.WAIT)
+            state == HeldTx.State.UNKNOWN -> Decision(txid, Action.WAIT)
             state == HeldTx.State.INVALID -> Decision(txid, Action.EXAMINE)
+            txid in missing -> Decision(txid, if (state == HeldTx.State.VALID) Action.EXAMINE else Action.WAIT)
             state == HeldTx.State.VALID -> {
                 val tried = attempts(txid)
                 val hold = tried.count >= MAX_ATTEMPTS && nowMs - tried.lastMs < HOLD_MS

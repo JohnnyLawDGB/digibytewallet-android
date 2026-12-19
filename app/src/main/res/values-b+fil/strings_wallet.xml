@@ -916,7 +916,7 @@
     <string name="reconcile_endpoint_reset">I-reset sa default</string>
     <string name="reconcile_scanning">Nag-i-scan…</string>
     <string name="reconcile_stuck_title">Mga naipit na padalang hindi pa nakukumpirma</string>
-    <string name="reconcile_stuck_body">Kung hindi kailanman nakukumpirma ang mga padala, maaaring ginagastos nila ang sukli mula sa naunang padala na hindi kailanman umabot sa chain — kaya hindi sila kailanman mamimina. Tinatanggal nito ang mga transaksyong hindi mamimina at ibinabalik ang mga coin na naipit ng mga ito. Hindi kailanman ginagalaw ang mga kumpirmadong padala.</string>
+    <string name="reconcile_stuck_body">Kung hindi nakukumpirma ang isang padala, maaaring ginagastos nito ang sukli mula sa naunang padala na wala sa kasaysayan ng iyong wallet. Inaalis nito ang mga padalang hindi inaasahan ng iyong wallet na makukumpirma, at ibinabalik sa wallet na ito ang mga coin na ginagamit ng mga iyon. Hindi kailanman ginagalaw ang mga kumpirmadong padala.</string>
     <string name="reconcile_stuck_none">Walang naipit na padalang aalisin.</string>
     <string name="reconcile_stuck_button">Alisin ang mga naipit na padala</string>
     <string name="reconcile_rebuild_title">Buong muling pagbuo mula sa chain</string>
@@ -1016,4 +1016,7 @@
     <string name="send_notice_unreadable">Hindi mabasa ang ilang tala tungkol sa mga naunang padala. Tingnan ang iyong aktibidad bago magbayad ulit sa sinuman.</string>
     <string name="restore_unconfirmed_notice">Kung nagpadala ka ng bayad mula sa wallet na ito sa nakalipas na ilang minuto, hintayin muna itong makumpirma bago magpadala ulit. Hindi nakikita ng na-restore na wallet ang bayad na hindi pa nakukumpirma.</string>
     <string name="reconcile_stuck_not_stopped">Hindi napapahinto ng pag-alis ang isang padala. Maaari pa rin itong makumpirma sa ibang pagkakataon.</string>
+    <string name="send_notice_removed_self">Inalis sa wallet na ito ang isang paglipat na ginawa mo papunta rito. Hindi ito napahinto ng pag-alis. Maaari pa rin itong makumpirma. Tingnan ang iyong aktibidad bago ito ulitin.</string>
+    <string name="send_notice_missing_self">Wala sa kasaysayan ng wallet na ito ang isang paglipat na ginawa mo papunta rito. Maaari pa itong makumpirma. Tingnan ang iyong aktibidad bago ito ulitin.</string>
+    <string name="send_notice_clear">Alisin ang abisong ito</string>
 </resources>

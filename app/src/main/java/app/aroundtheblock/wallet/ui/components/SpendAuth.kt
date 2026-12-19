@@ -136,9 +136,9 @@ class AuthGateViewModel @Inject constructor(
         SendNotices.read(appContext, ActiveWallet.scope(appContext))
     }
 
-    /** A write that does not land only means the notice is shown again. */
-    suspend fun acknowledgeSendNotices(notices: List<SendNotice>) {
-        withContext(Dispatchers.IO) { SendNotices.acknowledge(appContext, ActiveWallet.scope(appContext), notices) }
+    /** The user understood [notices]: this send goes on. A write that does not land only means one is shown again. */
+    suspend fun understoodSendNotices(notices: List<SendNotice>) {
+        withContext(Dispatchers.IO) { SendNotices.understood(appContext, ActiveWallet.scope(appContext), notices) }
     }
 
     /** Says why a spend did not start: the account scan's own reason, the send gate's, or the send screen's wait wording. */
@@ -194,23 +194,7 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
 
     private var pending by mutableStateOf<PinRequest?>(null)
 
-    private class NoticeRequest(val notices: List<SendNotice>) {
-        val outcome = CompletableDeferred<Boolean>()
-    }
-
-    private var pendingNotices by mutableStateOf<NoticeRequest?>(null)
-
-    /** True only when the user acknowledged [notices]. A second request resolves the first as not acknowledged. */
-    private suspend fun awaitNotices(notices: List<SendNotice>): Boolean {
-        pendingNotices?.outcome?.complete(false)
-        val req = NoticeRequest(notices)
-        pendingNotices = req
-        try {
-            return req.outcome.await()
-        } finally {
-            if (pendingNotices === req) pendingNotices = null
-        }
-    }
+    internal val noticeStep = SendNoticeStep()
 
     /**
      * [authorize] for an action that spends: a DGB, DigiDollar or DigiAsset send, the sweep, a
@@ -232,11 +216,7 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
             return false
         }
         // TX-QUEUE PR 5 (design 5.7): the payee may already have been paid. Read now, acknowledged before the prompt.
-        val notices = vm.sendNotices()
-        if (notices.isNotEmpty()) {
-            if (!awaitNotices(notices)) return false
-            vm.acknowledgeSendNotices(notices)
-        }
+        if (!noticeStep.pass(vm::sendNotices, vm::understoodSendNotices)) return false
         return authorize(activity, title, subtitle)
     }
 
@@ -293,13 +273,7 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
     /** Hosts the notices and the PIN dialog; the screen places this once anywhere in its composition. */
     @Composable
     fun Dialogs() {
-        pendingNotices?.let { asked ->
-            SendNoticesDialog(
-                notices = asked.notices,
-                onAcknowledge = { asked.outcome.complete(true) },
-                onCancel = { asked.outcome.complete(false) },
-            )
-        }
+        noticeStep.pending?.let { SendNoticesDialog(it) }
         val req = pending ?: return
         var input by remember(req) { mutableStateOf("") }
         var error by remember(req) { mutableStateOf<String?>(null) }

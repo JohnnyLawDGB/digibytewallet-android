@@ -923,7 +923,7 @@
     <string name="reconcile_endpoint_reset">Restaurar o padrão</string>
     <string name="reconcile_scanning">Procurando…</string>
     <string name="reconcile_stuck_title">Envios não confirmados travados</string>
-    <string name="reconcile_stuck_body">Se os envios nunca são confirmados, talvez estejam gastando o troco de um envio anterior que nunca chegou à cadeia — por isso nunca poderão ser minerados. Isto descarta essas transações impossíveis de minerar e libera as moedas que elas prendiam. Envios confirmados nunca são tocados.</string>
+    <string name="reconcile_stuck_body">Se um envio não é confirmado, talvez esteja gastando o troco de um envio anterior que não está no histórico da sua carteira. Isto remove os envios que sua carteira não espera que sejam confirmados e devolve, nesta carteira, as moedas que eles usam. Envios confirmados nunca são tocados.</string>
     <string name="reconcile_stuck_none">Nenhum envio travado para limpar.</string>
     <string name="reconcile_stuck_button">Limpar envios travados</string>
     <string name="reconcile_rebuild_title">Reconstrução completa a partir da cadeia</string>
@@ -1027,4 +1027,7 @@
     <string name="send_notice_unreadable">Algumas notas sobre envios anteriores não puderam ser lidas. Verifique sua atividade antes de pagar alguém de novo.</string>
     <string name="restore_unconfirmed_notice">Se você enviou um pagamento desta carteira nos últimos minutos, espere a confirmação antes de enviar de novo. Uma carteira restaurada não vê um pagamento que não foi confirmado.</string>
     <string name="reconcile_stuck_not_stopped">Remover um envio não o interrompe. Ele ainda pode ser confirmado mais tarde.</string>
+    <string name="send_notice_removed_self">Uma transferência que você fez para esta carteira foi removida dela. Removê-la não a interrompeu. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
+    <string name="send_notice_missing_self">Uma transferência que você fez para esta carteira não está no histórico dela. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
+    <string name="send_notice_clear">Limpar este aviso</string>
 </resources>

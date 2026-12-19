@@ -140,6 +140,28 @@ class WalletWipeTest {
         assertTrue("a clean wipe must report itself verified: $report", report.verified)
     }
 
+    /** TX-QUEUE PR 5: from before the first session stops until the last step, no step of this process may write the
+     *  wallet's sends back; a wipe that fails half way lets go as well. */
+    @Test fun `the wipe guard stands from the first step to the last, and is let go`() = runTest {
+        for (throws in listOf(emptySet(), allSteps.toSet())) {
+            val seen = mutableListOf<Boolean>()
+            val eraser = RecordingEraser(throws = throws)
+            val watching = object : WalletDataEraser by eraser {
+                override fun eraseSyncData() = eraser.eraseSyncData().also { seen += WipeGuard.wiping }
+                override fun eraseOutgoingTx(): Boolean { seen += WipeGuard.wiping; return eraser.eraseOutgoingTx() }
+                override fun eraseHubSession(): Boolean { seen += WipeGuard.wiping; return eraser.eraseHubSession() }
+            }
+            val wm = walletManager(eraser = watching)
+            wm.addSessionStop { seen += WipeGuard.wiping }
+            val stop = WipeGuard.stopSince()
+            wm.wipeWallet()
+            assertTrue("$seen", seen.size >= 3 && seen.all { it })
+            assertFalse(WipeGuard.wiping)
+            assertTrue("an operation under way before it still stops", stop())
+            assertFalse(WipeGuard.stopSince()())
+        }
+    }
+
     @Test fun `a step that reports failure makes the wipe report failure`() = runTest {
         for (step in allSteps) {
             val report = walletManager(eraser = RecordingEraser(refuses = setOf(step))).wipeWallet()

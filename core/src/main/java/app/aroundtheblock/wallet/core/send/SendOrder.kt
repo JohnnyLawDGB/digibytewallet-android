@@ -103,6 +103,9 @@ object SendOrder {
         fun <T> withSaveLock(block: () -> T): T
         fun save(): WalletTxPersister.Result
 
+        /** [save], which writes nothing once [stop] says so (a wipe). */
+        fun save(stop: () -> Boolean): WalletTxPersister.Result = if (stop()) WalletTxPersister.Result.ABORTED else save()
+
         /** D7: writes [signedTx] as the in-flight record, durably. True only when the file now holds it. */
         fun saveInFlight(txid: String, signedTx: ByteArray): Boolean
 
@@ -133,6 +136,7 @@ object SendOrder {
             override fun letGo(txid: String): Boolean = persister.sendMarks().blocksRepublish(txid)
             override fun <T> withSaveLock(block: () -> T): T = persister.withSaveLock(block)
             override fun save(): WalletTxPersister.Result = persister.persistCheckpoint()
+            override fun save(stop: () -> Boolean): WalletTxPersister.Result = persister.persistCheckpoint(stop)
             override fun saveInFlight(txid: String, signedTx: ByteArray): Boolean = persister.saveInFlight(txid, signedTx)
             override fun clearInFlight(): Boolean = persister.clearInFlight()
         }

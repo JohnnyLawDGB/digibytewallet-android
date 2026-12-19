@@ -925,7 +925,7 @@
     <string name="reconcile_endpoint_reset">Restablecer el predeterminado</string>
     <string name="reconcile_scanning">Buscando…</string>
     <string name="reconcile_stuck_title">Envíos sin confirmar atascados</string>
-    <string name="reconcile_stuck_body">Si los envíos nunca se confirman, puede que estén gastando el cambio de un envío anterior que nunca llegó a la cadena — por eso nunca podrán minarse. Esto elimina esas transacciones imposibles de minar y libera las monedas que tenían retenidas. Los envíos confirmados nunca se tocan.</string>
+    <string name="reconcile_stuck_body">Si un envío no se confirma, puede que esté gastando el cambio de un envío anterior que no está en el historial de tu billetera. Esto quita los envíos que tu billetera no espera que se confirmen y devuelve en esta billetera las monedas que usan. Los envíos confirmados nunca se tocan.</string>
     <string name="reconcile_stuck_none">No hay envíos atascados que eliminar.</string>
     <string name="reconcile_stuck_button">Eliminar envíos atascados</string>
     <string name="reconcile_rebuild_title">Reconstrucción completa desde la cadena</string>
@@ -1029,4 +1029,7 @@
     <string name="send_notice_unreadable">No se pudieron leer algunas notas sobre envíos anteriores. Revisa tu actividad antes de volver a pagar a alguien.</string>
     <string name="restore_unconfirmed_notice">Si enviaste un pago desde esta billetera en los últimos minutos, espera a que se confirme antes de volver a enviar. Una billetera restaurada no puede ver un pago sin confirmar.</string>
     <string name="reconcile_stuck_not_stopped">Quitar un envío no lo detiene. Aún podría confirmarse más tarde.</string>
+    <string name="send_notice_removed_self">Una transferencia que hiciste a esta billetera se quitó de ella. Quitarla no la detuvo. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
+    <string name="send_notice_missing_self">Una transferencia que hiciste a esta billetera no está en su historial. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
+    <string name="send_notice_clear">Quitar este aviso</string>
 </resources>

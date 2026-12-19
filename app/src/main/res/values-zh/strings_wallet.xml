@@ -909,7 +909,7 @@
     <string name="reconcile_endpoint_reset">恢复默认</string>
     <string name="reconcile_scanning">正在扫描…</string>
     <string name="reconcile_stuck_title">卡住的未确认发送</string>
-    <string name="reconcile_stuck_body">如果发送的交易一直无法确认，它们可能花费了更早一笔从未上链的发送所产生的找零——因此永远无法被打包。此操作会移除这些无法打包的交易，并释放被它们占用的币。已确认的发送绝不会受到影响。</string>
+    <string name="reconcile_stuck_body">如果一笔发送未被确认，它可能花费了更早一笔不在您钱包历史记录中的发送所产生的找零。此操作会移除您的钱包预计不会被确认的发送，并在此钱包中退回它们占用的币。已确认的发送绝不会受到影响。</string>
     <string name="reconcile_stuck_none">没有需要清除的卡住发送。</string>
     <string name="reconcile_stuck_button">清除卡住的发送</string>
     <string name="reconcile_rebuild_title">从链上完全重建</string>
@@ -1005,4 +1005,7 @@
     <string name="send_notice_unreadable">无法读取有关之前发送的部分记录。再次向他人付款前，请先查看您的活动记录。</string>
     <string name="restore_unconfirmed_notice">如果您在过去几分钟内从此钱包发送过付款，请等它确认后再发送。恢复的钱包看不到尚未确认的付款。</string>
     <string name="reconcile_stuck_not_stopped">移除一笔发送并不能阻止它。它之后仍有可能被确认。</string>
+    <string name="send_notice_removed_self">您转入此钱包的一笔转账已从钱包中移除。移除并没有阻止它。它仍有可能被确认。重复操作前，请先查看您的活动记录。</string>
+    <string name="send_notice_missing_self">您转入此钱包的一笔转账不在其历史记录中。它仍有可能被确认。重复操作前，请先查看您的活动记录。</string>
+    <string name="send_notice_clear">清除此通知</string>
 </resources>

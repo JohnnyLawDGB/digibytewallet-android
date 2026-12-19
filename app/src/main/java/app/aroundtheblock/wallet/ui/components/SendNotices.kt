@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +33,7 @@ import app.aroundtheblock.wallet.core.send.SendMarks
 import app.aroundtheblock.wallet.core.send.SendNotice
 import app.aroundtheblock.wallet.core.send.SendNotices
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -63,46 +65,85 @@ internal fun sendNoticeText(context: Context, notice: SendNotice, rebuilding: Bo
         else context.getString(known, what, shortPayee(m.payee))
     }
     return when (notice) {
-        is SendNotice.Removed -> named(notice.send, R.string.send_notice_removed, R.string.send_notice_removed_unnamed)
+        // A transfer into this wallet has no other person to ask.
+        is SendNotice.Removed -> if (notice.send.toSelf) context.getString(R.string.send_notice_removed_self) else named(notice.send, R.string.send_notice_removed, R.string.send_notice_removed_unnamed)
         is SendNotice.Missing ->
             if (rebuilding) named(notice.send, R.string.send_notice_looking, R.string.send_notice_looking_unnamed)
+            else if (notice.send.toSelf) context.getString(R.string.send_notice_missing_self)
             else named(notice.send, R.string.send_notice_missing, R.string.send_notice_missing_unnamed)
         SendNotice.Restored -> context.getString(R.string.send_notice_restored)
         SendNotice.Unreadable -> context.getString(R.string.send_notice_unreadable)
     }
 }
 
-/** The notices owed before a send. The prompt for the PIN opens only from [onAcknowledge]. */
+/** One request to read [notices]. Only [understood] lets the send go on; leaving the dialog any other way is [dismiss]. */
+internal class NoticeRequest(val notices: List<SendNotice>) {
+    private val answer = CompletableDeferred<Boolean>()
+    fun understood() { answer.complete(true) }
+    fun dismiss() { answer.complete(false) }
+    suspend fun await(): Boolean = answer.await()
+
+    /** What the dialog shows: every notice, in the user's words. */
+    fun texts(context: Context): List<String> = notices.map { sendNoticeText(context, it) }
+}
+
+/** TX-QUEUE PR 5 (design 5.7): the step before a spend's prompt: read the notices, wait for the user, go on or not. */
+internal class SendNoticeStep {
+    var pending by mutableStateOf<NoticeRequest?>(null)
+        private set
+
+    /**
+     * True when the prompt may open: nothing is owed, or the user said they understood ([understood] is then told).
+     * A second request dismisses the first, so no two sends wait on one dialog.
+     */
+    suspend fun pass(read: suspend () -> List<SendNotice>, understood: suspend (List<SendNotice>) -> Unit): Boolean {
+        val notices = read()
+        if (notices.isEmpty()) return true
+        pending?.dismiss()
+        val request = NoticeRequest(notices)
+        pending = request
+        val goOn = try {
+            request.await()
+        } finally {
+            if (pending === request) pending = null
+        }
+        if (goOn) understood(notices)
+        return goOn
+    }
+}
+
+/** The notices owed before a send. */
 @Composable
-internal fun SendNoticesDialog(notices: List<SendNotice>, onAcknowledge: () -> Unit, onCancel: () -> Unit) {
+internal fun SendNoticesDialog(request: NoticeRequest) {
     val context = LocalContext.current
     AlertDialog(
-        onDismissRequest = onCancel,
+        onDismissRequest = request::dismiss,
         title = { Text(stringResource(R.string.send_notice_title)) },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                notices.forEach { Text(sendNoticeText(context, it)) }
+                request.texts(context).forEach { Text(it) }
             }
         },
-        confirmButton = { TextButton(onClick = onAcknowledge) { Text(stringResource(R.string.send_notice_understood)) } },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } },
+        confirmButton = { TextButton(onClick = request::understood) { Text(stringResource(R.string.send_notice_understood)) } },
+        dismissButton = { TextButton(onClick = request::dismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
 /**
  * Beside the activity list (design 6.7): sends that have no row of their own there, because the wallet does not
- * hold them. While the history is being rebuilt it says the wallet is still looking, and nothing can be
- * acknowledged. Draws nothing when there is none.
+ * hold them. Each stays until the wallet holds the send again, or the user clears it here: "I understand" before a
+ * send does not. While the history is being rebuilt it says the wallet is still looking, and nothing can be
+ * cleared. Draws nothing when there is none.
  */
 @Composable
 fun SendNoticesCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var acknowledged by remember { mutableIntStateOf(0) }
-    val shown by produceState<Pair<List<SendNotice>, Boolean>?>(null, context, acknowledged) {
+    var cleared by remember { mutableIntStateOf(0) }
+    val shown by produceState<Pair<List<SendNotice>, Boolean>?>(null, context, cleared) {
         while (true) {
             value = withContext(Dispatchers.IO) {
                 val app = context.applicationContext
@@ -127,19 +168,17 @@ fun SendNoticesCard(modifier: Modifier = Modifier) {
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        notices.forEach {
-            Text(sendNoticeText(context, it, rebuilding), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFCC66))
-        }
-        if (!rebuilding) {
-            TextButton(onClick = {
+        notices.forEach { notice ->
+            Text(sendNoticeText(context, notice, rebuilding), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFCC66))
+            if (!rebuilding) TextButton(onClick = {
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         val app = context.applicationContext
-                        SendNotices.acknowledge(app, ActiveWallet.scope(app), notices)
+                        SendNotices.clearCard(app, ActiveWallet.scope(app), notice)
                     }
-                    acknowledged++
+                    cleared++
                 }
-            }) { Text(stringResource(R.string.send_notice_understood)) }
+            }) { Text(stringResource(R.string.send_notice_clear)) }
         }
     }
 }

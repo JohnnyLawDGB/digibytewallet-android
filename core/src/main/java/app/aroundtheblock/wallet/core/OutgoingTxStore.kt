@@ -11,8 +11,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletStores
  * recipient from [Record.toAddress]. The list's amount, fee and date are the shared
  * core's (BRTxRows.h, core/TransactionRows), never this record's.
  *
- * Stored as a flat SharedPreferences map: each broadcast writes up to six
- * keys per txid: `<txid>.sent`, `<txid>.fee`, `<txid>.to`, `<txid>.self`, `<txid>.dd`, `<txid>.testnet`.
+ * Stored as a flat SharedPreferences map: each broadcast writes up to seven
+ * keys per txid: `<txid>.sent`, `<txid>.fee`, `<txid>.to`, `<txid>.self`, `<txid>.dd`, `<txid>.asset`, `<txid>.testnet`.
  * Lookups return null when the txid isn't ours.
  */
 class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveWallet.scope(context)) {
@@ -31,7 +31,23 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         /** A DigiDollar send: recorded so the stranded-send sweep publishes it again until it confirms.
          *  Its row says what it did from the transaction itself, never from this record. */
         val isDigiDollar: Boolean = false,
+        /** A DigiAsset transfer: [sentSats] is the DGB marker that carries it, not what the user sent. */
+        val isAsset: Boolean = false,
     )
+
+    /**
+     * One edit, under the wallet's save lock, and none once a wipe has begun: a step under way must not write a
+     * wiped store back ([WipeGuard]). False when nothing was written or the commit did not land.
+     */
+    private fun write(durable: Boolean = true, edit: (android.content.SharedPreferences.Editor) -> Unit): Boolean =
+        WalletTxPersister.withSaveLock(scope) {
+            if (WipeGuard.wiping) false
+            else {
+                val e = prefs.edit()
+                edit(e)
+                if (durable) e.commit() else { e.apply(); true }
+            }
+        }
 
     fun record(
         txid: String,
@@ -40,16 +56,20 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         toAddress: String,
         isSelfTransfer: Boolean = false,
         isDigiDollar: Boolean = false,
+        isAsset: Boolean = false,
     ) {
-        prefs.edit()
+        // TX-QUEUE (design 5.6, step 5): committed, so it is durable before the send is published
+        write { it
             .putLong("$txid.sent", sentSats)
             .putLong("$txid.fee", feeSats)
             .putString("$txid.to", toAddress)
             .putBoolean("$txid.self", isSelfTransfer)
             .putBoolean("$txid.dd", isDigiDollar)
+            .putBoolean("$txid$ASSET", isAsset)
             .putBoolean("$txid$TESTNET", scope.testnet)
             .remove("$txid$MISSING")
-            .commit()   // TX-QUEUE (design 5.6, step 5): durable before the send is published
+            .remove("$txid$WAS_MISSING")
+        }
     }
 
     /**
@@ -61,15 +81,24 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
      * process left, whose send the restarted wallet does not hold (its save never landed), is given up. Not a record:
      * the activity list never sees it. False when the commit did not land.
      */
-    fun noteIntent(txid: String): Boolean = prefs.edit()
-        .putLong("$txid$INTENT", PROCESS_SESSION)
-        .putBoolean("$txid$TESTNET", scope.testnet)
-        // A send made again (the same bytes) is looked after again, whatever was decided about the earlier one.
-        .remove("$txid.settled").remove("$txid$MISSING")
-        .commit()
+    fun noteIntent(txid: String): Boolean = write { e ->
+        // An earlier send of the same bytes that has no record, missing or left by another process: when this one is
+        // taken back, that evidence comes back with it ([dropIntent]).
+        val earlier = prefs.all["$txid$INTENT"] as? Long
+        val unrecorded = !prefs.contains("$txid.sent") && earlier != null && earlier != PROCESS_SESSION
+        if (unrecorded || prefs.getBoolean("$txid$MISSING", false)) e.putBoolean("$txid$WAS_MISSING", true)
+        e.putLong("$txid$INTENT", PROCESS_SESSION)
+            .putBoolean("$txid$TESTNET", scope.testnet)
+            // A send made again (the same bytes) is looked after again, whatever was decided about the earlier one.
+            .remove("$txid.settled").remove("$txid$MISSING")
+    }
 
-    /** The order took the send back: no sweep may publish it. True when the commit landed. */
-    fun dropIntent(txid: String): Boolean = prefs.edit().remove("$txid$INTENT").commit()
+    /** The order took the send back: no sweep may publish it. An earlier send of the same bytes that was missing
+     *  is missing again: that one may still confirm. True when the commit landed. */
+    fun dropIntent(txid: String): Boolean = write { e ->
+        e.remove("$txid$INTENT")
+        if (prefs.getBoolean("$txid$WAS_MISSING", false)) e.putBoolean("$txid$MISSING", true).remove("$txid$WAS_MISSING")
+    }
 
     /**
      * TX-QUEUE (design 5.6, review 3): whether the sweep must keep [txid]'s intent while the wallet does not list
@@ -91,6 +120,8 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
             toAddress = prefs.getString("$txid.to", "") ?: "",
             isSelfTransfer = prefs.getBoolean("$txid.self", false),
             isDigiDollar = prefs.getBoolean("$txid.dd", false),
+            // Recorded before PR 5 an asset transfer names no kind, but no DGB send can be as small as its marker.
+            isAsset = prefs.getBoolean("$txid$ASSET", sent == app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS),
         )
     }
 
@@ -113,17 +144,38 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
             .filterTo(HashSet()) { onThisNetwork(held, it) }
     }
 
-    /** Marks [txid] missing, durably. A settled one is no longer settled: the wallet does not have it after all. */
-    fun markMissing(txid: String): Boolean =
-        prefs.edit().putBoolean("$txid$MISSING", true).putBoolean("$txid$TESTNET", scope.testnet).remove("$txid.settled").commit()
-
-    /** The legacy wallet keeps one file for both networks: a send of the other network is not this session's to
-     *  look for. One recorded before PR 5 names no network: its payee says it when that is a testnet address. */
-    private fun onThisNetwork(held: Map<String, *>, txid: String): Boolean {
-        val testnet = held["$txid$TESTNET"] as? Boolean
-            ?: (held["$txid.to"] as? String).orEmpty().let { it.startsWith("dgbt1") || it.startsWith("TD") }
-        return testnet == scope.testnet
+    /** Marks [txid] missing, durably. A settled one is no longer settled: the wallet does not have it after all. A
+     *  send whose network is not known stays so: this wallet not having it does not make it this network's. */
+    fun markMissing(txid: String): Boolean {
+        val known = networkKnown(txid) || !prefs.contains("$txid.sent")
+        return write { e ->
+            e.putBoolean("$txid$MISSING", true).remove("$txid.settled")
+            if (known) e.putBoolean("$txid$TESTNET", scope.testnet)
+        }
     }
+
+    /**
+     * The network [txid] was sent on: true for testnet, null when nothing says. The legacy wallet keeps one file for
+     * both networks. A send recorded before PR 5 names no network; its payee does, when that is an address only one
+     * network has. Any other is not guessed at.
+     */
+    private fun networkOf(held: Map<String, *>, txid: String): Boolean? {
+        (held["$txid$TESTNET"] as? Boolean)?.let { return it }
+        val to = (held["$txid.to"] as? String).orEmpty()
+        return when {
+            to.startsWith("dgbt1") || to.startsWith("TD") -> true
+            to.startsWith("dgb1") || to.startsWith("D") || to.startsWith("S") -> false
+            else -> null
+        }
+    }
+
+    /** Whether it is known which network [txid] was sent on. One that is not is looked for on both (the wallet that
+     *  holds it publishes it), and said to be missing without its payee. */
+    fun networkKnown(txid: String): Boolean = networkOf(prefs.all, txid) != null
+
+    /** Another network's send is not this session's to look for. One of no known network is. */
+    private fun onThisNetwork(held: Map<String, *>, txid: String): Boolean =
+        networkOf(held, txid).let { it == null || it == scope.testnet }
 
     /** Settle a recorded send for the sweep: the wallet holds it at a confirmed height (or has
      *  aged it out of its recent-transaction window, which only a confirmed tx does), or the
@@ -133,7 +185,9 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
     fun markSettled(txid: String) {
         // An intent with no record (design 5.6) has nothing for the activity list to keep: it goes whole.
         if (!prefs.contains("$txid.sent")) { remove(txid); return }
-        prefs.edit().putBoolean("$txid.settled", true).remove("$txid$INTENT").remove("$txid$MISSING").apply()
+        write(durable = false) {
+            it.putBoolean("$txid.settled", true).remove("$txid$INTENT").remove("$txid$MISSING").remove("$txid$WAS_MISSING")
+        }
     }
 
     fun isSettled(txid: String): Boolean = prefs.getBoolean("$txid.settled", false)
@@ -147,24 +201,32 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         SweepAttempts(prefs.getInt("$txid.sweeps", 0), prefs.getLong("$txid.sweptAt", 0L))
 
     fun noteSweepAttempt(txid: String, nowMs: Long) {
-        prefs.edit()
-            .putInt("$txid.sweeps", prefs.getInt("$txid.sweeps", 0) + 1)
-            .putLong("$txid.sweptAt", nowMs)
-            .apply()
+        write(durable = false) {
+            it.putInt("$txid.sweeps", prefs.getInt("$txid.sweeps", 0) + 1)
+                .putLong("$txid.sweptAt", nowMs)
+                .putBoolean("$txid$TESTNET", scope.testnet)   // only a send this wallet holds is tried
+        }
     }
 
     /** Forget every recorded send. Used by the full chain rebuild, which discards the
      *  local transaction cache entirely and re-derives it from on-chain data.
      *  commit() (synchronous): the rebuild kills the process right after, so an async
      *  apply() could be dropped before it flushes.
-     *  Only this network's: the rebuild discards and notes this network's history, and the other network's
-     *  records are the only evidence of its sends. */
+     *  Only what is known to be this network's: the rebuild discards and notes this network's history, and any
+     *  other record is the only evidence of its send. */
     fun clearAll() {
         val held = HashMap<String, Any?>(prefs.all)
-        val edit = prefs.edit()
-        for (key in held.keys) if (onThisNetwork(held, key.substringBefore('.'))) edit.remove(key)
-        edit.commit()
+        write { e -> for (key in held.keys) if ('.' in key && networkOf(held, key.substringBefore('.')) == scope.testnet) e.remove(key) }
     }
+
+    /**
+     * Whose records these are, said only when a restore could not tell ([WalletManager.recoverWallet]): the v2
+     * fingerprint of the wallet that was here before, or [OWNER_UNKNOWN]. The next unlock that knows its own
+     * identity decides by it. Null removes it.
+     */
+    fun setOwner(identity: String?): Boolean = write { if (identity == null) it.remove(OWNER) else it.putString(OWNER, identity) }
+    fun owner(): String? = runCatching { prefs.all[OWNER] as? String }.getOrNull()
+    fun isEmpty(): Boolean = prefs.all.isEmpty()
 
     /** Another wallet takes this one's place: every record goes, of both networks. True when none is left. */
     fun clearEveryNetwork(): Boolean = prefs.all.isEmpty() || prefs.edit().clear().commit()
@@ -172,19 +234,7 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
     /** Forget a recorded send (all of its keys). Used after a phantom double-spend
      *  is dropped so it isn't re-checked on the next launch. */
     fun remove(txid: String) {
-        prefs.edit()
-            .remove("$txid.sent")
-            .remove("$txid.fee")
-            .remove("$txid.to")
-            .remove("$txid.self")
-            .remove("$txid.dd")
-            .remove("$txid.settled")
-            .remove("$txid.sweeps")
-            .remove("$txid.sweptAt")
-            .remove("$txid$INTENT")
-            .remove("$txid$MISSING")
-            .remove("$txid$TESTNET")
-            .apply()
+        write(durable = false) { e -> KEYS.forEach { e.remove("$txid$it") } }
     }
 
     companion object {
@@ -192,6 +242,13 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         private const val INTENT = ".intent"
         private const val MISSING = ".missing"
         private const val TESTNET = ".testnet"
+        private const val ASSET = ".asset"
+        private const val WAS_MISSING = ".was"
+        private const val OWNER = "owner"
+        const val OWNER_UNKNOWN = "?"
+        private val KEYS = listOf(
+            ".sent", ".fee", ".to", ".self", ".dd", ".settled", ".sweeps", ".sweptAt", INTENT, MISSING, TESTNET, ASSET, WAS_MISSING,
+        )
 
         /** This process: an intent is written with it ([noteIntent]), so [intentWaits] can tell an intent of this
          *  process from one an earlier process left. A wallet switch restarts the process. */

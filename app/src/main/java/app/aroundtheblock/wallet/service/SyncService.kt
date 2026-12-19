@@ -885,7 +885,9 @@ class SyncService : Service() {
             runCatching {
                 val now = System.currentTimeMillis()
                 if (StrandedSendSweepGate.periodicDue(now, lastStrandedRebroadcastMs, STRANDED_REBROADCAST_INTERVAL_MS, sweepPeerCounts) {
-                        strandedSweepSends().isNotEmpty()
+                        // Or a mark that names a send: the sweep prunes those of confirmed sends.
+                        strandedSweepSends().isNotEmpty() ||
+                            app.aroundtheblock.wallet.core.send.SendMarks(this@SyncService, walletScope).namesSends()
                     }
                 ) {
                     lastStrandedRebroadcastMs = now
@@ -3789,6 +3791,8 @@ class SyncService : Service() {
      */
     private suspend fun rebroadcastStrandedSends() {
         if (stoodDownForWipe) return
+        // Marks of sends that have their 3 confirmations have nothing left to say. First, so it runs with no send to sweep.
+        runCatching { app.aroundtheblock.wallet.core.send.SendNotices.prune(this, walletScope) }
         val store = OutgoingTxStore(this, walletScope)
         val now = System.currentTimeMillis()
         // TX-QUEUE (design 5.6, review 3): a send the wallet may still come to hold is never settled or given up
@@ -3867,15 +3871,17 @@ class SyncService : Service() {
             if (action == app.aroundtheblock.wallet.core.sync.PublishOutcome.Action.REMOVE_AND_UNLOCK) {
                 // TX-QUEUE PR 5 (design 6.5): marked "removed" first: peers refused it, but it could still confirm.
                 val removed = removeSendMarked(txid)
-                if (removed != null) {
-                    removed.forEach(store::remove)
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Done) {
+                    removed.txids.forEach(store::remove)
                     refusalHold.forget(txid)
                     dropped = true
                     android.util.Log.i("SyncService",
                         "stranded-send sweep: removed refused send ${LogTag.tx(txid)}; its coins are spendable again")
                 } else {
+                    // Not saved: gone in memory only, so its records stay and the save is tried again below.
+                    if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.NotSaved) dropped = true
                     android.util.Log.w("SyncService",
-                        "stranded-send sweep: refused send ${LogTag.tx(txid)} is still held by the wallet; kept")
+                        "stranded-send sweep: refused send ${LogTag.tx(txid)} was not removed for good ($removed); kept")
                 }
                 continue
             }
@@ -3899,8 +3905,9 @@ class SyncService : Service() {
                     .getOrNull()?.toList()
                 // TX-QUEUE PR 5: marked "removed" first, unless what beat it is in a block (then it never can confirm).
                 val removed = removeSendMarked(txid)
-                if (removed != null) {
-                    removed.forEach(store::remove)
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.NotSaved) dropped = true
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Done) {
+                    removed.txids.forEach(store::remove)
                     app.aroundtheblock.wallet.core.sync.InvalidSendRemoval.forget(refusalHold, txid)
                     dropped = true
                     if (outputs != null) {
@@ -3965,8 +3972,6 @@ class SyncService : Service() {
                     "Dandelion recovery: ${LogTag.tx(txid)} still un-relayed after re-publish (attempt $attempt)")
             }
         }
-        // Marks of sends that have their 3 confirmations have nothing left to say.
-        runCatching { app.aroundtheblock.wallet.core.send.SendNotices.prune(this, walletScope) }
         // Persist the wallet tx set so any drops survive a restart.
         if (dropped) {
             runCatching { WalletTxPersister(this@SyncService).persistCheckpoint { stoodDownForWipe } }
@@ -3980,11 +3985,10 @@ class SyncService : Service() {
             runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.load(this, walletScope) },
     ): Set<String> = app.aroundtheblock.wallet.core.send.InFlightSend.sweepLooksAt(store.pendingTxids() + store.missingTxids(), inFlight)
 
-    /** The sweep's one removal of a send ([app.aroundtheblock.wallet.core.send.SendRemoval]): what went, or null. */
-    private fun removeSendMarked(txid: String): Set<String>? {
-        if (stoodDownForWipe) return null
-        return runCatching { app.aroundtheblock.wallet.core.send.SendRemoval.remove(this, walletScope, txid) }.getOrNull()
-    }
+    /** The sweep's one removal of a send ([app.aroundtheblock.wallet.core.send.SendRemoval]): what went, and whether it is saved. */
+    private fun removeSendMarked(txid: String): app.aroundtheblock.wallet.core.send.SendRemoval.Outcome = runCatching {
+        app.aroundtheblock.wallet.core.send.SendRemoval.remove(this, walletScope, txid, stop = { stoodDownForWipe || app.aroundtheblock.wallet.core.WipeGuard.wiping })
+    }.getOrDefault(app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Kept)
 
     /**
      * A recorded send that moves only DGB: the wallet holds it, it carries no DigiAsset transfer

@@ -909,7 +909,7 @@
     <string name="reconcile_endpoint_reset">Kembalikan ke bawaan</string>
     <string name="reconcile_scanning">Memindai…</string>
     <string name="reconcile_stuck_title">Kiriman belum terkonfirmasi yang macet</string>
-    <string name="reconcile_stuck_body">Jika kiriman tidak pernah terkonfirmasi, mungkin kiriman itu membelanjakan kembalian dari kiriman sebelumnya yang tidak pernah masuk ke chain — sehingga tidak akan pernah bisa ditambang. Ini membuang transaksi yang tidak bisa ditambang tersebut dan mengembalikan koin yang ditahannya. Kiriman yang sudah terkonfirmasi tidak pernah disentuh.</string>
+    <string name="reconcile_stuck_body">Jika sebuah kiriman tidak terkonfirmasi, mungkin kiriman itu membelanjakan kembalian dari kiriman sebelumnya yang tidak ada di riwayat dompet Anda. Ini menghapus kiriman yang menurut dompet Anda tidak akan terkonfirmasi, dan mengembalikan koin yang dipakainya di dompet ini. Kiriman yang sudah terkonfirmasi tidak pernah disentuh.</string>
     <string name="reconcile_stuck_none">Tidak ada kiriman macet untuk dibersihkan.</string>
     <string name="reconcile_stuck_button">Bersihkan kiriman macet</string>
     <string name="reconcile_rebuild_title">Bangun ulang penuh dari chain</string>
@@ -1005,4 +1005,7 @@
     <string name="send_notice_unreadable">Beberapa catatan tentang kiriman sebelumnya tidak dapat dibaca. Periksa aktivitas Anda sebelum membayar seseorang lagi.</string>
     <string name="restore_unconfirmed_notice">Jika Anda mengirim pembayaran dari dompet ini dalam beberapa menit terakhir, tunggu hingga terkonfirmasi sebelum mengirim lagi. Dompet yang dipulihkan tidak dapat melihat pembayaran yang belum terkonfirmasi.</string>
     <string name="reconcile_stuck_not_stopped">Menghapus kiriman tidak menghentikannya. Kiriman itu masih bisa terkonfirmasi nanti.</string>
+    <string name="send_notice_removed_self">Transfer yang Anda lakukan ke dompet ini telah dihapus darinya. Menghapusnya tidak menghentikannya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
+    <string name="send_notice_missing_self">Transfer yang Anda lakukan ke dompet ini tidak ada di riwayatnya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
+    <string name="send_notice_clear">Hapus pemberitahuan ini</string>
 </resources>

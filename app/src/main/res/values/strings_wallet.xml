@@ -1062,7 +1062,7 @@
     <string name="reconcile_endpoint_reset">Reset to default</string>
     <string name="reconcile_scanning">Scanning…</string>
     <string name="reconcile_stuck_title">Stuck unconfirmed sends</string>
-    <string name="reconcile_stuck_body">If sends never confirm, they may be spending change from an earlier send that never landed on-chain — so they can never be mined. This drops those un-mineable transactions and restores the coins they tied up. Confirmed sends are never touched.</string>
+    <string name="reconcile_stuck_body">If a send does not confirm, it may be spending change from an earlier send that is not in your wallet\'s history. This removes the sends your wallet does not expect to confirm, and gives back the coins they use in this wallet. Confirmed sends are never touched.</string>
     <string name="reconcile_stuck_none">No stuck sends to clear.</string>
     <string name="reconcile_stuck_button">Clear stuck sends</string>
     <string name="reconcile_rebuild_title">Full rebuild from chain</string>
@@ -1163,4 +1163,7 @@
     <string name="send_notice_unreadable">Some notes about earlier sends could not be read. Check your activity before you pay someone again.</string>
     <string name="restore_unconfirmed_notice">If you sent a payment from this wallet in the last few minutes, let it confirm before you send again. A restored wallet cannot see a payment that has not confirmed.</string>
     <string name="reconcile_stuck_not_stopped">Removing a send does not stop it. It could still confirm later.</string>
+    <string name="send_notice_removed_self">A transfer you made into this wallet was removed from it. Removing it did not stop it. It could still confirm. Check your activity before you repeat it.</string>
+    <string name="send_notice_missing_self">A transfer you made into this wallet is not in its history. It may still confirm. Check your activity before you repeat it.</string>
+    <string name="send_notice_clear">Clear this notice</string>
 </resources>

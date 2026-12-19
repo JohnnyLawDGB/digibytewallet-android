@@ -924,7 +924,7 @@
     <string name="reconcile_endpoint_reset">Auf Standard zurücksetzen</string>
     <string name="reconcile_scanning">Suche läuft…</string>
     <string name="reconcile_stuck_title">Hängende unbestätigte Sendungen</string>
-    <string name="reconcile_stuck_body">Wenn Sendungen nie bestätigt werden, geben sie möglicherweise Wechselgeld aus einer früheren Sendung aus, die nie in der Blockchain angekommen ist — sie können dann nie in einen Block aufgenommen werden. Dies entfernt diese nicht bestätigbaren Transaktionen und gibt die Coins wieder frei, die sie gebunden haben. Bestätigte Sendungen werden nie angetastet.</string>
+    <string name="reconcile_stuck_body">Wenn eine Sendung nicht bestätigt wird, gibt sie möglicherweise Wechselgeld aus einer früheren Sendung aus, die nicht im Verlauf Ihrer Wallet ist. Dies entfernt die Sendungen, bei denen Ihre Wallet keine Bestätigung erwartet, und gibt die verwendeten Coins in dieser Wallet wieder frei. Bestätigte Sendungen werden nie angetastet.</string>
     <string name="reconcile_stuck_none">Keine hängenden Sendungen zu entfernen.</string>
     <string name="reconcile_stuck_button">Hängende Sendungen entfernen</string>
     <string name="reconcile_rebuild_title">Vollständiger Neuaufbau aus der Blockchain</string>
@@ -1024,4 +1024,7 @@
     <string name="send_notice_unreadable">Einige Notizen zu früheren Zahlungen konnten nicht gelesen werden. Prüfen Sie Ihre Aktivität, bevor Sie jemanden erneut bezahlen.</string>
     <string name="restore_unconfirmed_notice">Wenn Sie in den letzten Minuten eine Zahlung aus dieser Wallet gesendet haben, warten Sie deren Bestätigung ab, bevor Sie erneut senden. Eine wiederhergestellte Wallet kann eine unbestätigte Zahlung nicht sehen.</string>
     <string name="reconcile_stuck_not_stopped">Das Entfernen einer Zahlung stoppt sie nicht. Sie könnte später noch bestätigt werden.</string>
+    <string name="send_notice_removed_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, wurde daraus entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
+    <string name="send_notice_missing_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, ist nicht in ihrem Verlauf. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
+    <string name="send_notice_clear">Hinweis entfernen</string>
 </resources>

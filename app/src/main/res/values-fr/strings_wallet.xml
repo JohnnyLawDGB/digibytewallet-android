@@ -903,7 +903,7 @@
     <string name="reconcile_endpoint_reset">Rétablir la valeur par défaut</string>
     <string name="reconcile_scanning">Analyse en cours…</string>
     <string name="reconcile_stuck_title">Envois non confirmés bloqués</string>
-    <string name="reconcile_stuck_body">Si des envois ne sont jamais confirmés, ils dépensent peut-être la monnaie rendue d’un envoi antérieur qui n’a jamais atteint la chaîne — ils ne pourront donc jamais être minés. Cette action supprime ces transactions impossibles à miner et libère les pièces qu’elles immobilisaient. Les envois confirmés ne sont jamais touchés.</string>
+    <string name="reconcile_stuck_body">Si un envoi n’est pas confirmé, il dépense peut-être la monnaie rendue d’un envoi antérieur absent de l’historique de votre portefeuille. Cette action retire les envois dont votre portefeuille n’attend pas la confirmation et rend, dans ce portefeuille, les pièces qu’ils utilisent. Les envois confirmés ne sont jamais touchés.</string>
     <string name="reconcile_stuck_none">Aucun envoi bloqué à supprimer.</string>
     <string name="reconcile_stuck_button">Supprimer les envois bloqués</string>
     <string name="reconcile_rebuild_title">Reconstruction complète depuis la chaîne</string>
@@ -1007,4 +1007,7 @@
     <string name="send_notice_unreadable">Certaines notes sur des envois précédents n’ont pas pu être lues. Vérifiez votre activité avant de payer quelqu’un à nouveau.</string>
     <string name="restore_unconfirmed_notice">Si vous avez envoyé un paiement depuis ce portefeuille ces dernières minutes, attendez sa confirmation avant d’envoyer à nouveau. Un portefeuille restauré ne voit pas un paiement non confirmé.</string>
     <string name="reconcile_stuck_not_stopped">Retirer un envoi ne l’arrête pas. Il pourrait encore être confirmé plus tard.</string>
+    <string name="send_notice_removed_self">Un transfert que vous avez fait vers ce portefeuille en a été retiré. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
+    <string name="send_notice_missing_self">Un transfert que vous avez fait vers ce portefeuille ne figure pas dans son historique. Il peut encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
+    <string name="send_notice_clear">Effacer cet avis</string>
 </resources>

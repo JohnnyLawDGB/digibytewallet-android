@@ -55,8 +55,12 @@ class StrandedSendSelectorTest {
         assertEquals(Action.REPUBLISH, action(0L, waits = true))
     }
 
-    @Test fun `a missing send is left alone until it is held at a height`() {
-        for (held in listOf(HeldTx.NOT_HELD, HeldTx.INVALID, HeldTx.UNKNOWN, 0L)) assertEquals("$held", Action.WAIT, action(held, missing = true))
+    @Test fun `a missing send that is held again is examined, never published, and settled at a height`() {
+        for (held in listOf(HeldTx.NOT_HELD, HeldTx.UNKNOWN)) assertEquals("$held", Action.WAIT, action(held, missing = true))
+        for (held in listOf(HeldTx.INVALID, 0L)) for (tries in listOf(0, MAX_ATTEMPTS)) {
+            assertEquals("$held", Action.EXAMINE, action(held, missing = true, tries = tries))
+        }
+        assertEquals(Action.SETTLE_CONFIRMED, action(5L, missing = true))
     }
 
     @Test fun `an invalid send is examined at every sweep and never published`() {
