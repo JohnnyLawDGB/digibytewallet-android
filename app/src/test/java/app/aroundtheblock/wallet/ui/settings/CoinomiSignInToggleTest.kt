@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.settings
 
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Change
+import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.HubEnd
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Result
 import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
 import app.aroundtheblock.wallet.core.digiid.PhraseSource
@@ -90,7 +91,7 @@ class CoinomiSignInToggleTest {
             Case("turned on from the app's own keys", row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, previous = SiteKeyRoot.DIGIBYTE), DigiIdSwitch.ON, true, SiteKeysRow.SWITCH_ON, SiteKeyRoot.STANDARD),
             Case("turned on from the standard keys", row(SiteKeyRoot.STANDARD, DigiScopeIdentityKind.SITE, both, SiteKeyRoot.STANDARD), DigiIdSwitch.ON, false, SiteKeysRow.SWITCH_ON, SiteKeyRoot.STANDARD),
             // No path makes this pair. If a record holds it the switch reads Off and the row stays shut.
-            Case("the app's keys with a per-site DigiScope identity", row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SITE), DigiIdSwitch.OFF, true, SiteKeysRow.SWITCH_ON, SiteKeyRoot.DIGIBYTE),
+            Case("the app's keys with a per-site DigiScope identity", row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SITE), DigiIdSwitch.OFF, true, SiteKeysRow.SITE_UNDER_APP_KEYS, SiteKeyRoot.DIGIBYTE),
         )
         for (c in cases) {
             val shown = shownFor(c.row)
@@ -101,6 +102,28 @@ class CoinomiSignInToggleTest {
             assertEquals(c.what, "Savings", shown.walletName)
             assertTrue(c.what, shown.switch.canChange)
         }
+    }
+
+    /** Review round 2, item 7: "turn the switch off" is not said to a wallet whose switch is off. */
+    @Test fun `a locked row gives a reason that is true for its state`() {
+        assertNull(SiteKeysRow.CAN_CHANGE.reason)
+        assertEquals(R.string.digiid_site_keys_locked, SiteKeysRow.SWITCH_ON.reason)
+        assertEquals(R.string.digiid_site_keys_unsupported, SiteKeysRow.SITE_UNDER_APP_KEYS.reason)
+        val odd = shownFor(row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SITE))
+        assertEquals("the switch is off, so the reason must not ask to turn it off", DigiIdSwitch.OFF, odd.switch)
+        assertEquals(R.string.digiid_site_keys_unsupported, odd.siteKeys.reason)
+        assertFalse(odd.siteKeys.canChange)
+        val screen = File(main, "ui/settings/DigiIdSettingsScreen.kt").readText()
+        assertTrue("the screen shows a reason of its own choosing", screen.contains("siteKeys.reason?.let"))
+        assertFalse(screen.contains("R.string.digiid_site_keys_locked"))
+    }
+
+    /** Review round 2, item 3: the app's own keys are named as the restore question names them. */
+    @Test fun `the app's own keys carry the restore question's words, with the app's name as the argument`() {
+        val screen = code("ui/settings/DigiIdSettingsScreen.kt")
+        assertEquals(1, screen.calls("stringResource").count { it.arguments.firstOrNull() == "R.string.restore_source_holdfast" && it.arguments.getOrNull(1) == "stringResource(R.string.app_name_display)" })
+        val strings = File("src/main/res/values/strings_wallet.xml").readText()
+        assertFalse("a second name for the same keys", strings.contains("digiid_site_keys_digibyte"))
     }
 
     @Test fun `the warning's text is the all-sites one exactly when the root changes`() {
@@ -170,9 +193,12 @@ class CoinomiSignInToggleTest {
     @Test fun `each failed step leaves the controls where they were and says what was ended`() {
         val texts = mapOf(
             Result.HUB_NOT_ENDED to R.string.digiid_change_failed_hub,
+            Result.HUB_CACHE_NOT_CLEARED to R.string.digiid_change_failed_chat,
             Result.MARKET_NOT_ENDED to R.string.digiid_change_failed_market,
+            Result.MARKET_NOT_ENDED_HUB_UNTOUCHED to R.string.digiid_change_failed_market_only,
             Result.NOT_COMMITTED to R.string.digiid_change_failed,
             Result.NOT_COMMITTED_MARKET_ENDED to R.string.digiid_change_failed_both,
+            Result.NOT_COMMITTED_ONLY_MARKET_ENDED to R.string.digiid_change_failed_market_out,
             Result.UNREADABLE to R.string.digiid_settings_unreadable,
             Result.NOT_ALLOWED to R.string.digiid_site_keys_locked,
         )
@@ -187,6 +213,20 @@ class CoinomiSignInToggleTest {
             assertEquals("$result", text, vm.notice.value!!.text)
             assertEquals("$result: the switch moved", DigiIdSwitch.OFF, vm.shown.value!!.switch)
         }
+        assertEquals("a result with no text of its own here", Result.entries.toSet() - Result.CHANGED - Result.ALREADY, texts.keys)
+    }
+
+    /** Review round 2: the row's texts say nothing of a Hub sign-out, which the row does not do. */
+    @Test fun `the row's texts do not speak of signing out of the Hub`() {
+        val strings = File("src/main/res/values/strings_wallet.xml").readText()
+        fun text(key: String) = Regex("""<string name="$key">(.*?)</string>""").find(strings)!!.groupValues[1]
+        for (key in listOf("digiid_change_failed_market_only", "digiid_change_failed_market_out")) {
+            assertFalse("$key: ${text(key)}", text(key).contains("Hub"))
+        }
+        assertFalse(text("digiid_site_keys_body").contains("signed out of the Hub"))
+        assertTrue(text("digiid_site_keys_body").contains("signed out of the Market"))
+        assertTrue("the chat-cache text says the user is signed out", text("digiid_change_failed_chat").contains("signed out of the Hub"))
+        assertFalse("and does not say the sign-in is still on the phone", text("digiid_change_failed_chat").contains("could not be removed"))
     }
 
     @Test fun `every result has its own notice, and success has none`() {
@@ -207,7 +247,7 @@ class CoinomiSignInToggleTest {
         assertEquals(R.string.digiid_change_unknown, vm.notice.value!!.text)
     }
 
-    @Test fun `a notice is cleared by the next change, and by leaving the screen`() {
+    @Test fun `a notice is cleared by the next change`() {
         answer = { Result.NOT_COMMITTED }
         val vm = vm().also { it.refresh() }
         vm.change(Change.CoinomiSignIn(true))
@@ -215,12 +255,6 @@ class CoinomiSignInToggleTest {
         answer = applies
         vm.change(Change.CoinomiSignIn(true))
         until("changed") { vm.shown.value?.switch == DigiIdSwitch.ON }
-        assertNull(vm.notice.value)
-
-        answer = { Result.HUB_NOT_ENDED }
-        vm.change(Change.CoinomiSignIn(false))
-        until("failed") { vm.notice.value == DigiIdNotice.HUB }
-        vm.dismissNotice()
         assertNull(vm.notice.value)
     }
 
@@ -235,8 +269,49 @@ class CoinomiSignInToggleTest {
 
         assertEquals(DigiIdNotice.COMMIT_BOTH, reopened.notice.value)
         val vmSource = File(main, "ui/settings/DigiIdSettingsViewModel.kt").readText()
-        assertTrue("the app's view-model keeps the notice in itself", vmSource.contains("notices: MutableStateFlow<DigiIdNotice?> = PROCESS_NOTICE"))
+        assertTrue("the app's view-model keeps the notice in itself", vmSource.contains("notices: MutableStateFlow<DigiIdNotice?> = DigiIdSettingsNotices.current"))
         assertFalse("the app passes its own holder", Regex("""notices\s*=""").containsMatchIn(KotlinSourceGate.of(vmSource).code))
+    }
+
+    // ── when a notice is dropped (review round 2, item 6) ─────────────────
+
+    private fun legs(vararg routes: String?): DigiIdNoticeLeg? =
+        routes.fold<String?, DigiIdNoticeLeg?>(null) { leg, route -> digiIdNoticeLeg(leg, route, "settings_digiid", "unlock", "wallet") }
+
+    @Test fun `a notice lives along the lock's own way back to the screen`() {
+        assertEquals(DigiIdNoticeLeg.ON_SCREEN, legs("settings_digiid"))
+        assertEquals(DigiIdNoticeLeg.LOCKED, legs("settings_digiid", "unlock"))
+        assertEquals(DigiIdNoticeLeg.UNLOCKED, legs("settings_digiid", "unlock", "wallet"))
+        assertEquals(DigiIdNoticeLeg.ON_SCREEN, legs("settings_digiid", "unlock", "wallet", "settings_digiid"))
+        assertEquals("a second lock on the way", DigiIdNoticeLeg.LOCKED, legs("settings_digiid", "unlock", "unlock"))
+        assertEquals("no destination yet changes nothing", DigiIdNoticeLeg.ON_SCREEN, legs("settings_digiid", null))
+    }
+
+    @Test fun `leaving the screen by any other route drops the notice`() {
+        val left = listOf(
+            listOf("settings_digiid", "settings"),                              // Back, the top-bar arrow
+            listOf("settings_digiid", "wallet"),                                // a tab, with no lock in between
+            listOf("settings_digiid", "digiid_confirm/{uri}"),                  // a digiid: link while the screen is open
+            listOf("settings_digiid", "unlock", "wallet", "digiid_confirm/{uri}"), // a link kept through the unlock
+            listOf("settings_digiid", "unlock", "wallet", "hub"),               // unlocked, then somewhere else
+            listOf("settings_digiid", "unlock", "onboarding"),                  // wiped at the unlock
+            listOf("wallet", "unlock"),                                         // a lock that did not start on the screen
+        )
+        for (path in left) assertNull("$path", legs(*path.toTypedArray()))
+        assertNull("once dropped, the way back does not bring it back as held", legs("settings_digiid", "settings", "unlock"))
+    }
+
+    @Test fun `the navigation drops the notice on every change of destination, by that rule`() {
+        val nav = code("ui/navigation/AppNavigation.kt")
+        val rule = nav.calls("app.aroundtheblock.wallet.ui.settings.digiIdNoticeLeg").single()
+        assertEquals("currentRoute", rule.arguments[1])
+        assertEquals("\"settings_digiid\"", rule.named["digiIdRoute"])
+        assertEquals("\"unlock\"", rule.named["unlockRoute"])
+        assertEquals("Screen.Wallet.route", rule.named["homeRoute"])
+        assertTrue(Regex("""LaunchedEffect\(currentRoute\)\s*\{\s*digiIdNoticeLeg\s*=""").containsMatchIn(nav.code))
+        assertTrue(nav.code.contains("if (digiIdNoticeLeg == null) app.aroundtheblock.wallet.ui.settings.DigiIdSettingsNotices.current.value = null"))
+        val screen = File(main, "ui/settings/DigiIdSettingsScreen.kt").readText()
+        assertFalse("the screen clears the notice itself, which only covers the routes it knows", screen.contains("dismissNotice"))
     }
 
     // ── ending the Hub session on the phone ───────────────────────────────
@@ -246,25 +321,27 @@ class CoinomiSignInToggleTest {
         val ended = runBlocking {
             endHubSessionOnPhone({ calls += "socket" }, { calls += "token"; true }, { calls += "cache" })
         }
-        assertTrue(ended)
+        assertEquals(HubEnd.ENDED, ended)
         assertEquals(listOf("socket", "token", "cache"), calls)
     }
 
-    @Test fun `any part that fails makes the Hub session not ended, and every part is still attempted`() {
-        data class Case(val what: String, val socket: () -> Unit, val token: () -> Boolean, val cache: suspend () -> Unit)
+    @Test fun `each part that fails is told apart, and every part is still attempted`() {
+        data class Case(val what: String, val socket: () -> Unit, val token: () -> Boolean, val cache: suspend () -> Unit, val end: HubEnd)
         val ok = { }
         val cases = listOf(
-            Case("the token erase is not confirmed", ok, { false }, { }),
-            Case("the token erase throws", ok, { throw IllegalStateException() }, { }),
-            Case("the cached messages cannot be deleted", ok, { true }, { throw IllegalStateException("db") }),
-            Case("the socket throws", { throw IllegalStateException() }, { true }, { }),
+            Case("the token erase is not confirmed", ok, { false }, { }, HubEnd.NOT_ENDED),
+            Case("the token erase throws", ok, { throw IllegalStateException() }, { }, HubEnd.NOT_ENDED),
+            // The user IS signed out here: only the saved messages remain, and the text must say that.
+            Case("the cached messages cannot be deleted", ok, { true }, { throw IllegalStateException("db") }, HubEnd.ENDED_CACHE_KEPT),
+            Case("neither the erase nor the cache", ok, { false }, { throw IllegalStateException("db") }, HubEnd.NOT_ENDED),
+            Case("the socket throws", { throw IllegalStateException() }, { true }, { }, HubEnd.NOT_ENDED),
         )
         for (c in cases) {
             val calls = mutableListOf<String>()
             val ended = runBlocking {
                 endHubSessionOnPhone({ calls += "socket"; c.socket() }, { calls += "token"; c.token() }, { calls += "cache"; c.cache() })
             }
-            assertFalse(c.what, ended)
+            assertEquals(c.what, c.end, ended)
             assertEquals(c.what, listOf("socket", "token", "cache"), calls)
         }
     }
@@ -316,7 +393,7 @@ class CoinomiSignInToggleTest {
     @Test fun `the route and the row are there, and the row is under Security`() {
         val nav = File(main, "ui/navigation/AppNavigation.kt").readText()
         assertTrue(nav.contains("composable(\"settings_digiid\")"))
-        assertEquals("the route is not in the full-screen list", 2, Regex("\"settings_digiid\"").findAll(nav).count())
+        assertTrue("the route is not in the full-screen list", Regex("""fullScreenRoutes = setOf\([^)]*"settings_digiid"""").containsMatchIn(nav))
         val settings = File(main, "ui/settings/SettingsScreen.kt").readText()
         val security = settings.substring(settings.indexOf("R.string.set_cat_security"), settings.indexOf("R.string.set_cat_network"))
         assertTrue(security.contains("R.string.set_digiid") && security.contains("\"settings_digiid\""))

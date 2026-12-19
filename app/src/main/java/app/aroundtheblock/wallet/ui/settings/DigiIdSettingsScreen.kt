@@ -52,14 +52,9 @@ fun DigiIdSettingsScreen(navController: NavController, viewModel: DigiIdSettings
     val shown by viewModel.shown.collectAsStateWithLifecycle()
     val running by viewModel.running.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
-    // Leaving the screen is how a notice is put away; a lock is not leaving (the unlock comes back
-    // here and the notice is still shown). A change under way is not left half-watched.
-    val leave = {
-        viewModel.dismissNotice()
-        navController.popBackStack()
-        Unit
-    }
-    BackHandler(enabled = running || notice != null) { if (!running) leave() }
+    // A change under way is not left half-watched: it ends in seconds, and its result is shown here.
+    // (A notice is dropped by the navigation itself once the screen is left: `digiIdNoticeLeg`.)
+    BackHandler(enabled = running) { }
 
     val switch = shown?.switch
     val walletName = shown?.walletName
@@ -89,7 +84,7 @@ fun DigiIdSettingsScreen(navController: NavController, viewModel: DigiIdSettings
                                 Text(stringResource(R.string.digiid_change_market_note), color = Color(0xFFFFCC66))
                             }
                         }
-                        // The keys change at every site but DigiScope; the text names both sign-outs itself.
+                        // The keys change at every site but DigiScope; the text names the Market sign-out itself.
                         is Change.SiteKeys -> Text(stringResource(R.string.digiid_site_keys_body), color = Color(0xFFB0BEC5))
                     }
                 }
@@ -113,7 +108,7 @@ fun DigiIdSettingsScreen(navController: NavController, viewModel: DigiIdSettings
             TopAppBar(
                 title = { Text(stringResource(R.string.set_digiid), color = Color.White) },
                 navigationIcon = {
-                    IconButton(onClick = leave, enabled = !running) {
+                    IconButton(onClick = { navController.popBackStack() }, enabled = !running) {
                         Icon(Icons.Default.ArrowBack, stringResource(R.string.common_back), tint = Color.White)
                     }
                 },
@@ -218,19 +213,18 @@ fun DigiIdSettingsScreen(navController: NavController, viewModel: DigiIdSettings
                             RadioButton(selected = selected, onClick = null, enabled = enabled)
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                stringResource(
-                                    when (option) {
-                                        SiteKeyRoot.DIGIBYTE -> R.string.digiid_site_keys_digibyte
-                                        SiteKeyRoot.STANDARD -> R.string.digiid_site_keys_standard
-                                    },
-                                ),
+                                when (option) {
+                                    // The restore question's own words for the same keys, so one thing has one name.
+                                    SiteKeyRoot.DIGIBYTE -> stringResource(R.string.restore_source_holdfast, stringResource(R.string.app_name_display))
+                                    SiteKeyRoot.STANDARD -> stringResource(R.string.digiid_site_keys_standard)
+                                },
                                 color = if (enabled || selected) Color.White else Color(0xFF8899AA),
                             )
                         }
                     }
-                    if (siteKeys == SiteKeysRow.SWITCH_ON) {
+                    siteKeys.reason?.let {
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.digiid_site_keys_locked), color = Color(0xFFFFCC66), fontSize = 13.sp)
+                        Text(stringResource(it), color = Color(0xFFFFCC66), fontSize = 13.sp)
                     }
                 }
             }

@@ -123,6 +123,16 @@ fun AppNavigation(
     // Observe wallet state to gate navigation
     val walletState by walletManager.walletState.collectAsStateWithLifecycle()
 
+    // COINOMI-DIGIID-APP U2: a "not changed" notice on Settings → Digi-ID lives only along the lock's
+    // own way back to that screen; any other destination, by any route, drops it.
+    var digiIdNoticeLeg by remember { mutableStateOf<app.aroundtheblock.wallet.ui.settings.DigiIdNoticeLeg?>(null) }
+    LaunchedEffect(currentRoute) {
+        digiIdNoticeLeg = app.aroundtheblock.wallet.ui.settings.digiIdNoticeLeg(
+            digiIdNoticeLeg, currentRoute, digiIdRoute = "settings_digiid", unlockRoute = "unlock", homeRoute = Screen.Wallet.route,
+        )
+        if (digiIdNoticeLeg == null) app.aroundtheblock.wallet.ui.settings.DigiIdSettingsNotices.current.value = null
+    }
+
     // The screen a lock interrupted, reopened once the unlock has landed on the wallet (B230).
     var resumeAfterUnlock by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(walletState, currentRoute) {

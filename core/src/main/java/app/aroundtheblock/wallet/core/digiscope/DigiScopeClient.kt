@@ -145,6 +145,14 @@ class DigiScopeClient internal constructor(
     /** A token whose erase could not be confirmed: kept so the next sign-out can still revoke it. */
     private var unerasedToken: String? = null
 
+    /**
+     * The last token this client held, kept in memory after it was forgotten by a path that does not
+     * check its erase ([logout], a 401). If that erase did not land, the file still holds the token
+     * while the store's view does not, and [logoutConfirmed], which then erases the file, has no
+     * other way to name the session to the server. Dropped once a confirmed erase has landed.
+     */
+    private var lastForgottenToken: String? = null
+
     init {
         loadToken()
     }
@@ -537,6 +545,7 @@ class DigiScopeClient internal constructor(
     private fun handleAuthResponse(response: okhttp3.Response): Boolean {
         if (response.code == 401) {
             // Session expired — clear stale token so isLoggedIn() returns false
+            jwtToken?.let { lastForgottenToken = it }
             jwtToken = null
             tokenStore.clear()
             return false
@@ -560,6 +569,7 @@ class DigiScopeClient internal constructor(
         val token = synchronized(sessionLock) {
             sessionEpoch.incrementAndGet()
             val held = jwtToken
+            held?.let { lastForgottenToken = it }
             jwtToken = null
             tokenStore.clear()
             held
@@ -573,7 +583,10 @@ class DigiScopeClient internal constructor(
      * back ([HubTokenStore.eraseLanded]; a failed erase stays owed there until one lands). The
      * phone forgets the token first, and the server is told once per call, best effort, whatever the
      * erase answered. The token sent is the running one, else the stored one, else the one a failed
-     * erase left behind: a retry after a failed erase revokes again.
+     * erase left behind, else the last one an unchecked sign-out forgot: a retry after a failed erase
+     * revokes again, and so does the erase of a token only the file still held. A token this client
+     * never held and the store's view no longer shows cannot be named to the server: its file copy
+     * is erased all the same, and the session expires on its own.
      *
      * With [holdLogins] no login stores a token from here until [releaseLogins], whatever this
      * answers. A login already in flight never puts a session back ([sessionEpoch]).
@@ -582,10 +595,11 @@ class DigiScopeClient internal constructor(
         val (token, erased) = synchronized(sessionLock) {
             if (holdLogins) loginsHeld = true
             sessionEpoch.incrementAndGet()
-            val held = jwtToken ?: runCatching { tokenStore.stored() }.getOrNull() ?: unerasedToken
+            val held = jwtToken ?: runCatching { tokenStore.stored() }.getOrNull() ?: unerasedToken ?: lastForgottenToken
             jwtToken = null
             val gone = runCatching { tokenStore.eraseLanded() }.getOrDefault(false)
             unerasedToken = if (gone) null else held
+            if (gone) lastForgottenToken = null
             held to gone
         }
         if (!token.isNullOrBlank()) revokeSession(token)

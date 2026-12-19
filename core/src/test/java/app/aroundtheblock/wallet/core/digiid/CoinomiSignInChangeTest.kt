@@ -8,6 +8,7 @@ import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
 import app.aroundtheblock.wallet.core.RecordingPrefs
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Change
+import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.HubEnd
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Result
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity
@@ -72,8 +73,10 @@ class CoinomiSignInChangeTest {
         val events = mutableListOf<String>()
         val prefs = InMemoryPrefsFactory()
         val record = RecordingPrefs(prefs.prefsFor("dgb_wallet_seed"), events)
-        val server = ScriptedServer { Answer(200, "{}") }
+        var server401 = false
+        val server = ScriptedServer { if (server401) Answer(401, "{}") else Answer(200, "{}") }
         var marketAnswer: () -> Boolean = { true }
+        var cacheKept = false
         var hubStore: SharedPreferences = prefs.prefsFor(HubTokenStore.SECURE_PREFS_NAME)
 
         val wm = WalletManager(
@@ -123,7 +126,14 @@ class CoinomiSignInChangeTest {
         /** As the app builds it, with the Market's session a stand-in and [beforeCommit] run just before the write. */
         fun change(beforeCommit: () -> Unit = { }) = CoinomiSignInChange(
             read = wm::identityProperties,
-            endHubSession = { events += "hub"; hub.logoutConfirmed(holdLogins = true) },
+            endHubSession = {
+                events += "hub"
+                when {
+                    !hub.logoutConfirmed(holdLogins = true) -> HubEnd.NOT_ENDED
+                    cacheKept -> HubEnd.ENDED_CACHE_KEPT
+                    else -> HubEnd.ENDED
+                }
+            },
             releaseHub = { events += "release"; hub.releaseLogins() },
             endMarketSession = { events += "market"; marketAnswer() },
             commit = { c -> events += "commit"; beforeCommit(); CoinomiSignInChange.committer(wm)(c) },
@@ -338,6 +348,49 @@ class CoinomiSignInChangeTest {
         assertEquals("the token for the server logout was lost with the view", List(2) { "Bearer this-wallets-token" }, phone.logoutsSent(2))
     }
 
+    /**
+     * Review round 2, reproduced: the removal can be left in the store's in-memory view, with the token
+     * still in the file, by paths that record nothing: the ordinary logout, a 401, another instance of
+     * the store (the wipe builds its own). The erase before a change must not take that view's word.
+     */
+    @Test fun `a token another path left in the file is erased, or the change stops, whatever the view shows`() {
+        val leftBy = mapOf<String, (Phone) -> Unit>(
+            "H1 the ordinary logout" to { p -> p.hub.logout() },
+            "H2 a failed erase by a second instance of the store" to { p ->
+                assertFalse(HubTokenStore(p.prefs.prefsFor(HubTokenStore.LEGACY_PREFS_NAME), { p.hubStore }).clearConfirmed())
+            },
+            "a 401 from the server" to { p -> p.server401 = true; runBlocking { p.hub.getProfile() }; p.server401 = false },
+        )
+        for ((what, leave) in leftBy) for (writesBack in listOf(true, false)) {
+            val case = "$what, writes ${if (writesBack) "taken again" else "still refused (H1b)"} at the toggle"
+            val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+            val before = phone.durableRecord()
+            val sealed = phone.prefs.prefsFor(HubTokenStore.SECURE_PREFS_NAME)
+            sealed.refuseWrites = true
+            leave(phone)
+            assertFalse("$case: precondition, the view shows no token", sealed.contains(HubTokenStore.KEY_JWT))
+            assertEquals("$case: precondition, the file holds it", listOf<Any?>("this-wallets-token"), phone.hubTokens())
+            sealed.refuseWrites = !writesBack
+            // The ordinary logout told the server once already; the other two paths did not.
+            val toldBefore = phone.logoutsSent(if (what.startsWith("H1")) 1 else 0).size
+
+            val result = phone.toggle(true)
+
+            if (writesBack) {
+                assertEquals(case, Result.CHANGED, result)
+                assertTrue("$case: the old account's token is still in the file: ${phone.hubTokens()}", phone.hubTokens().isEmpty())
+                assertTrue("$case: something of the erase was left in the store: ${sealed.durable.keys}", sealed.durable.isEmpty())
+            } else {
+                assertEquals(case, Result.HUB_NOT_ENDED, result)
+                assertEquals("$case: the setting moved beside the old account's token", before, phone.durableRecord())
+            }
+            assertEquals(
+                "$case: the server was not told at the toggle, of a token only the file still held",
+                List(toldBefore + 1) { "Bearer this-wallets-token" }, phone.logoutsSent(toldBefore + 1),
+            )
+        }
+    }
+
     @Test fun `a token store that throws is not taken for erased`() {
         val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
         val change = CoinomiSignInChange(
@@ -401,7 +454,7 @@ class CoinomiSignInChangeTest {
         val loggedIn = mutableListOf<Boolean>()
         val change = CoinomiSignInChange(
             read = phone.wm::identityProperties,
-            endHubSession = { hub.logoutConfirmed(holdLogins = true) },
+            endHubSession = { if (hub.logoutConfirmed(holdLogins = true)) HubEnd.ENDED else HubEnd.NOT_ENDED },
             releaseHub = { hub.releaseLogins() },
             endMarketSession = { true },
             commit = { c ->
@@ -583,7 +636,7 @@ class CoinomiSignInChangeTest {
 
     // ── the row "Site sign-in keys" (the plan's question 5) ────────────────
 
-    @Test fun `the row moves the site keys alone, as one commit, with both sign-outs first`() {
+    @Test fun `the row moves the site keys alone, as one commit, after the Market sign-out and with the Hub untouched`() {
         data class Case(val what: String, val from: WalletIdentityProperties, val to: SiteKeyRoot, val after: WalletIdentityProperties)
         val cases = listOf(
             Case(
@@ -611,8 +664,10 @@ class CoinomiSignInChangeTest {
             assertEquals("${c.what}: another field of the record changed", others, phone.durableRecord().filterKeys { it !in WalletIdentityStore.KEYS })
             assertEquals("${c.what}: the record was written more than once", 1, phone.record.writes.size)
             assertEquals(c.what, WalletIdentityStore.KEYS.toSet(), phone.record.writes.single().keys)
-            assertEquals("${c.what}: the root moves, so both sessions end before the write", listOf("hub", "market", "record written", "hub", "release"), phone.order())
-            assertTrue(c.what, phone.hubTokens().isEmpty())
+            assertEquals("${c.what}: the Market session ends before the write, and the Hub is not touched", listOf("market", "record written"), phone.order())
+            assertEquals("${c.what}: the Hub session was ended for a change that keeps the DigiScope account", listOf("this-wallets-token"), phone.hubTokens())
+            assertTrue(c.what, phone.hub.isLoggedIn())
+            assertEquals("${c.what}: a logout was sent", emptyList<String?>(), phone.server.seen.toList().filter { it.url.encodedPath == "/api/auth/logout" }.map { it.authorization })
         }
     }
 
@@ -641,22 +696,153 @@ class CoinomiSignInChangeTest {
         assertEquals(emptyList<String>(), phone.events)
     }
 
-    @Test fun `the row fails closed at each step as the switch does`() {
+    @Test fun `the row fails closed at its two steps, and a Hub store that cannot be written does not stop it`() {
         val start = WalletIdentityProperties.forRestored(PhraseSource.OTHER_WALLET)
         Phone(start).let { p ->
+            // The row has nothing to do with the Hub: its store's trouble is not the row's.
             p.prefs.refuseWritesTo(HubTokenStore.SECURE_PREFS_NAME)
-            assertEquals(Result.HUB_NOT_ENDED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(start, p.properties())
-            assertFalse("market" in p.order())
+            assertEquals(Result.CHANGED, p.siteKeys(SiteKeyRoot.DIGIBYTE))
+            assertEquals(listOf("market", "record written"), p.order())
         }
         Phone(start).let { p ->
             p.marketAnswer = { false }
-            assertEquals(Result.MARKET_NOT_ENDED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(start, p.properties())
+            assertEquals(Result.MARKET_NOT_ENDED_HUB_UNTOUCHED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(start, p.properties())
+            assertEquals(listOf("market"), p.order())
         }
         Phone(start).let { p ->
             p.record.inner.refuseWrites = true
             val before = p.durableRecord()
-            assertEquals(Result.NOT_COMMITTED_MARKET_ENDED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(before, p.durableRecord())
+            assertEquals(Result.NOT_COMMITTED_ONLY_MARKET_ENDED, p.siteKeys(SiteKeyRoot.DIGIBYTE)); assertEquals(before, p.durableRecord())
+            assertEquals(listOf("this-wallets-token"), p.hubTokens())
         }
+    }
+
+    /** Nothing makes this pair. If a record holds it, DigiScope's per-site key moves with the root, so the Hub session ends too. */
+    @Test fun `a per-site DigiScope identity under the app's keys ends the Hub session when the switch moves the root`() {
+        val phone = Phone(row(SiteKeyRoot.DIGIBYTE, DigiScopeIdentityKind.SITE))
+        assertEquals(Result.CHANGED, phone.toggle(true))
+        assertEquals(listOf("hub", "market", "record written", "hub", "release"), phone.order())
+        assertTrue(phone.hubTokens().isEmpty())
+    }
+
+    @Test fun `cached chat messages that cannot be deleted stop the change, signed out of the Hub`() {
+        val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+        val before = phone.durableRecord()
+        phone.cacheKept = true
+        assertEquals(Result.HUB_CACHE_NOT_CLEARED, phone.toggle(true))
+        assertEquals(before, phone.durableRecord())
+        assertEquals(listOf("hub", "release"), phone.order())
+        assertTrue("the result says signed out, and the token is still there", phone.hubTokens().isEmpty())
+    }
+
+    /** Review round 2, item 5: the release ends logins that started under the hold, signed with the old key. */
+    @Test fun `a login that starts during the hold and finishes after the release stores nothing and is revoked`() {
+        val phone = Phone(WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST))
+        lateinit var hub: DigiScopeClient
+        val tokens = HubTokenStore(phone.prefs.prefsFor("release_plain"), { phone.prefs.prefsFor("release_sealed") })
+        val server = ScriptedServer { request ->
+            when (request.url.encodedPath) {
+                ScriptedServer.CHALLENGE_PATH -> Answer(200, """{"uri":"${ScriptedServer.DIGISCOPE_CHALLENGE}"}""")
+                // The change finishes, and lifts the hold, while this login is at the server.
+                ScriptedServer.CALLBACK_PATH -> { hub.releaseLogins(); Answer(200, """{"sessionToken":"a-session-signed-under-the-hold"}""") }
+                else -> Answer(200, "{}")
+            }
+        }
+        hub = DigiScopeClient(server.client(), mockk(relaxed = true), signAsDigiScope = { "Dold|c2ln" }, tokenStore = tokens)
+        assertTrue(hub.logoutConfirmed(holdLogins = true))
+
+        assertFalse("the login reported a session", runBlocking { hub.quickLogin() })
+
+        assertNull("a session signed under the hold was stored after the release", tokens.stored())
+        assertFalse(hub.isLoggedIn())
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        fun revoked() = server.seen.toList().filter { it.url.encodedPath == "/api/auth/logout" }.map { it.authorization }
+        while (revoked().isEmpty() && System.nanoTime() < end) Thread.sleep(5)
+        assertEquals(listOf("Bearer a-session-signed-under-the-hold"), revoked())
+    }
+
+    // ── the erase over a store that behaves as the platform's does ─────────
+
+    /**
+     * A store as the platform's is documented to work, which the suite's usual fake is not: a commit
+     * that changes nothing in the in-memory map writes NOTHING and answers true, and a commit that
+     * changes something writes the WHOLE map. Not the real `SharedPreferences` (the repo has no
+     * Robolectric and no instrumented harness): a model of the one property the erase must not
+     * depend on.
+     */
+    private class WholeFilePrefs : SharedPreferences {
+        val memory = LinkedHashMap<String, Any?>()
+        var file: Map<String, Any?> = emptyMap()
+        var refuseWrites = false
+        var writes = 0
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(memory)
+        override fun getString(key: String?, defValue: String?) = memory[key] as? String ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?) = defValues
+        override fun getInt(key: String?, defValue: Int) = defValue
+        override fun getLong(key: String?, defValue: Long) = defValue
+        override fun getFloat(key: String?, defValue: Float) = defValue
+        override fun getBoolean(key: String?, defValue: Boolean) = defValue
+        override fun contains(key: String?) = memory.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val ops = mutableListOf<(MutableMap<String, Any?>) -> Unit>()
+            override fun putString(key: String, value: String?) = apply { ops += { it[key] = value } }
+            override fun remove(key: String) = apply { ops += { it.remove(key) } }
+            override fun clear() = apply { ops += { it.clear() } }
+            override fun putStringSet(key: String, values: MutableSet<String>?) = apply { ops += { it[key] = values } }
+            override fun putInt(key: String, value: Int) = apply { ops += { it[key] = value } }
+            override fun putLong(key: String, value: Long) = apply { ops += { it[key] = value } }
+            override fun putFloat(key: String, value: Float) = apply { ops += { it[key] = value } }
+            override fun putBoolean(key: String, value: Boolean) = apply { ops += { it[key] = value } }
+            override fun commit(): Boolean {
+                val before = HashMap(memory)
+                ops.forEach { it(memory) }
+                if (memory == before) return true      // nothing changed: nothing is written
+                if (refuseWrites) return false
+                file = HashMap(memory); writes++
+                return true
+            }
+            override fun apply() { commit() }
+        }
+    }
+
+    @Test fun `the erase rewrites a file that kept a token the view had lost, and leaves nothing behind`() {
+        for (store in listOf("sealed", "plain")) {
+            val sealed = WholeFilePrefs(); val plain = WholeFilePrefs()
+            val holder = if (store == "sealed") sealed else plain
+            // A removal whose write did not land: gone from the view, still in the file.
+            holder.file = mapOf(HubTokenStore.KEY_JWT to "the-old-accounts-token")
+            val tokens = HubTokenStore(plain, { sealed })
+            assertNull("precondition: the view shows no token", tokens.stored())
+            // What a bare removal does on such a store: answers true and writes nothing.
+            assertTrue(holder.edit().remove(HubTokenStore.KEY_JWT).commit())
+            assertEquals("precondition", 0, holder.writes)
+
+            assertTrue(store, tokens.eraseLanded())
+
+            assertEquals("$store: the file still holds the token", emptyMap<String, Any?>(), holder.file)
+            assertTrue("$store: the file was not written", holder.writes > 0)
+            assertTrue(store, holder.memory.isEmpty())
+
+            holder.file = mapOf(HubTokenStore.KEY_JWT to "the-old-accounts-token")
+            holder.refuseWrites = true
+            assertFalse("$store: an erase whose writes are refused was taken for done", tokens.eraseLanded())
+            assertTrue("$store: a refused erase left its mark in the view", holder.memory.isEmpty())
+        }
+    }
+
+    @Test fun `the erase makes no file for a store that has none and holds nothing`() {
+        val sealed = WholeFilePrefs(); val plain = WholeFilePrefs()
+        var sealedOpened = 0
+        val tokens = HubTokenStore(plain, { sealedOpened++; sealed }, secureOnDisk = { false }, legacyOnDisk = { false })
+        assertTrue(tokens.eraseLanded())
+        assertEquals("the encrypted store was opened, which makes its file", 0, sealedOpened)
+        assertEquals(0, plain.writes + sealed.writes)
+        // A token in the view with no file yet (a write still pending) is erased all the same.
+        plain.memory[HubTokenStore.KEY_JWT] = "pending"
+        assertTrue(tokens.eraseLanded())
+        assertTrue(plain.memory.isEmpty())
     }
 
     /**

@@ -9,6 +9,7 @@ import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.db.dao.CachedMessageDao
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange
 import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.Change
+import app.aroundtheblock.wallet.core.digiid.CoinomiSignInChange.HubEnd
 import app.aroundtheblock.wallet.core.digiid.DigiScopeIdentityKind
 import app.aroundtheblock.wallet.core.digiid.SiteKeyRoot
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
@@ -42,20 +43,26 @@ enum class DigiIdSwitch(val canChange: Boolean) {
     UNREADABLE(false),
 }
 
-/** Whether the row "Site sign-in keys" can be changed. */
-enum class SiteKeysRow(val canChange: Boolean) {
+/** Whether the row "Site sign-in keys" can be changed, and the reason shown when it cannot. */
+enum class SiteKeysRow(val canChange: Boolean, val reason: Int?) {
     /** DigiScope is signed with the shared identity: the keys for every other site can be chosen. */
-    CAN_CHANGE(true),
+    CAN_CHANGE(true, null),
 
     /**
-     * DigiScope is signed per-site (Coinomi-compatible sign-in is on, which fixes the keys to
-     * Standard). The row shows the keys and says the switch must be off to change them: the design
-     * names no pair of the app's own keys with a per-site DigiScope identity, and none is made here.
+     * Coinomi-compatible sign-in is on, which fixes the keys to Standard. The row shows them and
+     * says the switch must be off to change them.
      */
-    SWITCH_ON(false),
+    SWITCH_ON(false, R.string.digiid_site_keys_locked),
+
+    /**
+     * The app's own keys with a per-site DigiScope identity. No table of the design names this pair
+     * and nothing here makes it; a record that holds it gets a reason that is true for it (the switch
+     * is already off, so "turn it off" would not be).
+     */
+    SITE_UNDER_APP_KEYS(false, R.string.digiid_site_keys_unsupported),
 
     /** As [DigiIdSwitch.UNREADABLE]. */
-    UNREADABLE(false),
+    UNREADABLE(false, null),
 }
 
 /** What the screen says after a change that did not land, each true for what was actually ended. */
@@ -69,8 +76,14 @@ enum class DigiIdNotice(val text: Int) {
     /** The Hub sign-in could not be removed; the Market was not touched. */
     HUB(R.string.digiid_change_failed_hub),
 
+    /** Signed out of the Hub; its saved chat messages could not be cleared. The Market was not touched. */
+    HUB_CHAT(R.string.digiid_change_failed_chat),
+
     /** Signed out of the Hub; the Market sign-in could not be cleared. */
     MARKET(R.string.digiid_change_failed_market),
+
+    /** The Market sign-in could not be cleared; the Hub was not touched (the row). */
+    MARKET_ONLY(R.string.digiid_change_failed_market_only),
 
     /** Signed out of the Hub only; the write did not land. */
     COMMIT(R.string.digiid_change_failed),
@@ -78,8 +91,40 @@ enum class DigiIdNotice(val text: Int) {
     /** Signed out of the Hub and the Market; the write did not land. */
     COMMIT_BOTH(R.string.digiid_change_failed_both),
 
+    /** Signed out of the Market only (the row); the write did not land. */
+    COMMIT_MARKET(R.string.digiid_change_failed_market_out),
+
     /** The change stopped at a step that is not known. The screen shows the setting in force. */
     UNKNOWN(R.string.digiid_change_unknown),
+}
+
+/**
+ * The last change's notice, for the process and not for a view-model: a lock replaces the screen and
+ * its view-model, the unlock reopens the screen, and the notice must still be there (the user was
+ * signed out and has to know the setting did not change). It is dropped as soon as the app shows
+ * anything but that way back ([digiIdNoticeLeg]), by any route, so it is never shown again later
+ * when it may no longer be true.
+ */
+internal object DigiIdSettingsNotices {
+    val current = MutableStateFlow<DigiIdNotice?>(null)
+}
+
+/** Where the app is, as far as a notice on Settings → Digi-ID cares. */
+enum class DigiIdNoticeLeg { ON_SCREEN, LOCKED, UNLOCKED }
+
+/**
+ * The next leg for [route], or null when the notice is to be dropped. The only way a notice
+ * outlives its screen is the lock's own path back to it: the screen, the unlock screen that
+ * replaced it, the wallet home the unlock lands on, and the screen again (`routeToResumeAfterUnlock`).
+ * Any other destination, however it was reached (Back, a tab, a `digiid:` link), drops it. A null
+ * route is no destination yet and changes nothing.
+ */
+fun digiIdNoticeLeg(leg: DigiIdNoticeLeg?, route: String?, digiIdRoute: String, unlockRoute: String, homeRoute: String): DigiIdNoticeLeg? = when {
+    route == null -> leg
+    route == digiIdRoute -> DigiIdNoticeLeg.ON_SCREEN
+    route == unlockRoute && (leg == DigiIdNoticeLeg.ON_SCREEN || leg == DigiIdNoticeLeg.LOCKED) -> DigiIdNoticeLeg.LOCKED
+    route == homeRoute && (leg == DigiIdNoticeLeg.LOCKED || leg == DigiIdNoticeLeg.UNLOCKED) -> DigiIdNoticeLeg.UNLOCKED
+    else -> null
 }
 
 /** The dialog's warning for the switch: every site when the site-key root changes, DigiScope only when it does not. */
@@ -92,24 +137,27 @@ internal fun noticeFor(result: CoinomiSignInChange.Result): DigiIdNotice? = when
     CoinomiSignInChange.Result.UNREADABLE -> DigiIdNotice.UNREADABLE
     CoinomiSignInChange.Result.NOT_ALLOWED -> DigiIdNotice.SWITCH_ON
     CoinomiSignInChange.Result.HUB_NOT_ENDED -> DigiIdNotice.HUB
+    CoinomiSignInChange.Result.HUB_CACHE_NOT_CLEARED -> DigiIdNotice.HUB_CHAT
     CoinomiSignInChange.Result.MARKET_NOT_ENDED -> DigiIdNotice.MARKET
+    CoinomiSignInChange.Result.MARKET_NOT_ENDED_HUB_UNTOUCHED -> DigiIdNotice.MARKET_ONLY
     CoinomiSignInChange.Result.NOT_COMMITTED -> DigiIdNotice.COMMIT
     CoinomiSignInChange.Result.NOT_COMMITTED_MARKET_ENDED -> DigiIdNotice.COMMIT_BOTH
+    CoinomiSignInChange.Result.NOT_COMMITTED_ONLY_MARKET_ENDED -> DigiIdNotice.COMMIT_MARKET
 }
 
 /**
- * Ending this wallet's Hub session on the phone, for a change of its signing identity: the socket
+ * Ending this wallet's Hub session on the phone, for a change of its DigiScope identity: the socket
  * first (it was opened with the token and outlives it unless closed); then the token is forgotten,
  * erased and read back, the server is told, and logins are held; then the cached chat messages are
  * deleted, as an ordinary Hub logout deletes them, so the account signed in next never sees the
- * messages cached for this one. Every part is attempted. True only when the erase was confirmed and
- * the cache was cleared.
+ * messages cached for this one. Every part is attempted. [HubEnd.ENDED] only when all of it was
+ * confirmed; [HubEnd.ENDED_CACHE_KEPT] when the user is signed out and only the messages remain.
  */
 internal suspend fun endHubSessionOnPhone(
     closeSocket: () -> Unit,
     logoutAndHold: () -> Boolean,
     clearCachedMessages: suspend () -> Unit,
-): Boolean {
+): HubEnd {
     val closed = runCatching { closeSocket() }.isSuccess
     val erased = runCatching { logoutAndHold() }.getOrDefault(false)
     val cleared = try {
@@ -120,7 +168,11 @@ internal suspend fun endHubSessionOnPhone(
     } catch (e: Exception) {
         false
     }
-    return closed && erased && cleared
+    return when {
+        !closed || !erased -> HubEnd.NOT_ENDED
+        !cleared -> HubEnd.ENDED_CACHE_KEPT
+        else -> HubEnd.ENDED
+    }
 }
 
 /**
@@ -136,12 +188,8 @@ class DigiIdSettingsViewModel internal constructor(
     private val change: suspend (Change) -> CoinomiSignInChange.Result,
     private val walletName: () -> String?,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-    /**
-     * The last change's notice. The process's own by default, not this view-model's: a lock replaces
-     * the screen and its view-model, and the unlock reopens the screen, where the notice must still
-     * be (the user was signed out and has to know the setting did not change).
-     */
-    private val notices: MutableStateFlow<DigiIdNotice?> = PROCESS_NOTICE,
+    /** The last change's notice: the process's own by default ([DigiIdSettingsNotices]). */
+    private val notices: MutableStateFlow<DigiIdNotice?> = DigiIdSettingsNotices.current,
 ) : ViewModel() {
 
     @Inject constructor(
@@ -190,13 +238,8 @@ class DigiIdSettingsViewModel internal constructor(
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
-    /** The last change's notice when it did not land; null otherwise. Kept until [dismissNotice] or the next change. */
+    /** The last change's notice when it did not land; null otherwise. Dropped by the next change, and when the screen is left. */
     val notice: StateFlow<DigiIdNotice?> = notices.asStateFlow()
-
-    /** The user left the screen: the notice has been read. */
-    fun dismissNotice() {
-        notices.value = null
-    }
 
     fun refresh() {
         viewModelScope.launch { _shown.value = withContext(io) { readShown() } }
@@ -213,7 +256,11 @@ class DigiIdSettingsViewModel internal constructor(
         return Shown(
             if (on) DigiIdSwitch.ON else DigiIdSwitch.OFF,
             changesEverySite = CoinomiSignInChange.rootChanges(known, Change.CoinomiSignIn(!on)),
-            siteKeys = if (known.digiScopeIdentity == DigiScopeIdentityKind.SHARED) SiteKeysRow.CAN_CHANGE else SiteKeysRow.SWITCH_ON,
+            siteKeys = when {
+                known.digiScopeIdentity == DigiScopeIdentityKind.SHARED -> SiteKeysRow.CAN_CHANGE
+                on -> SiteKeysRow.SWITCH_ON
+                else -> SiteKeysRow.SITE_UNDER_APP_KEYS
+            },
             siteKeyRoot = known.siteKeyRoot,
             walletName = name,
         )
@@ -254,9 +301,5 @@ class DigiIdSettingsViewModel internal constructor(
                 _running.value = false
             }
         }
-    }
-
-    private companion object {
-        val PROCESS_NOTICE = MutableStateFlow<DigiIdNotice?>(null)
     }
 }

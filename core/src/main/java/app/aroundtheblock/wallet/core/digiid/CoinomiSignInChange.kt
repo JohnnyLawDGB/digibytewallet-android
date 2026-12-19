@@ -11,19 +11,21 @@ import kotlinx.coroutines.sync.withLock
  * A change to how ONE wallet signs in to sites, made in Settings → Digi-ID (COINOMI-DIGIID-APP U2)
  * after the user confirmed and presented the PIN or a biometric: the switch "Coinomi-compatible
  * sign-in" ([Change.CoinomiSignIn]) or the row "Site sign-in keys" ([Change.SiteKeys]). One action
- * for both, and the order is the point:
+ * for both; each sign-out runs exactly when the identity it was opened with changes, and the order
+ * is the point:
  *
  *  1. read the wallet's properties; a value that cannot be read, or a change the properties do not
  *     allow, stops here, nothing touched;
- *  2. end this wallet's Hub session ([endHubSession]: true only when the erase of its token store
- *     landed and was read back), and from here on the Hub client stores no token from any login.
- *     Not confirmed: stop;
- *  3. only when the site-key root will change, end this wallet's Market web session
- *     ([endMarketSession]: true only when it was cleared and checked). Not confirmed: stop;
+ *  2. only when the DigiScope identity will change (the switch, always; the row, never: it runs
+ *     only while DigiScope is signed with the shared identity, which no root touches): end this
+ *     wallet's Hub session ([endHubSession]), and from here on the Hub client stores no token from
+ *     any login. Not [HubEnd.ENDED]: stop;
+ *  3. only when the site-key root will change (the row, always): end this wallet's Market web
+ *     session ([endMarketSession]: true only when it was cleared and checked). Not confirmed: stop;
  *  4. ONE commit of the pair and the saved previous root ([commit]);
- *  5. after a commit that landed, the Hub session is ended once more. Belt and braces: step 2's hold
- *     already keeps every login out of the store, so there is nothing for it to find;
- *  6. whatever happened from step 2 on, the hold on logins is lifted ([releaseHub]).
+ *  5. when step 2 ran and the commit landed, the Hub session is ended once more. Belt and braces:
+ *     step 2's hold already keeps every login out of the store, so there is nothing for it to find;
+ *  6. when step 2 ran, whatever happened after it, the hold on logins is lifted ([releaseHub]).
  *
  * Every sign-out that decides anything comes before the commit, so a step that fails, or a process
  * that dies in between, leaves the old setting with fewer sessions, never a new key signing beside
@@ -32,9 +34,9 @@ import kotlinx.coroutines.sync.withLock
  */
 class CoinomiSignInChange(
     private val read: () -> WalletIdentityStore.Read,
-    /** Ends the Hub session and holds logins; true only when the session is confirmed ended. */
-    private val endHubSession: suspend () -> Boolean,
-    /** Lifts the hold [endHubSession] set. Called once after every run that reached step 2. */
+    /** Ends the Hub session and holds logins; [HubEnd.ENDED] only when all of it is confirmed. */
+    private val endHubSession: suspend () -> HubEnd,
+    /** Lifts the hold [endHubSession] set. Called once after every run that ran step 2. */
     private val releaseHub: () -> Unit,
     private val endMarketSession: suspend () -> Boolean,
     /** [committer]: one checked commit, read back, put back when it did not land. */
@@ -55,6 +57,18 @@ class CoinomiSignInChange(
         }
     }
 
+    /** What ending the Hub session on the phone came to. */
+    enum class HubEnd {
+        /** Token erased and read back, and what the session cached on the phone deleted. */
+        ENDED,
+
+        /** The token's erase could not be confirmed. */
+        NOT_ENDED,
+
+        /** The token is erased and the user signed out; the cached chat messages could not be deleted. */
+        ENDED_CACHE_KEPT,
+    }
+
     enum class Result {
         /** The setting is as asked, and the sessions signed the other way are ended. */
         CHANGED,
@@ -71,14 +85,23 @@ class CoinomiSignInChange(
         /** The Hub session could not be confirmed ended. Nothing else was touched; the setting is as it was. */
         HUB_NOT_ENDED,
 
+        /** Signed out of the Hub; its cached chat messages could not be deleted. Nothing else was touched; the setting is as it was. */
+        HUB_CACHE_NOT_CLEARED,
+
         /** The Hub session is ended; the Market's could not be confirmed ended. The setting is as it was. */
         MARKET_NOT_ENDED,
+
+        /** The Hub session was not touched (the row); the Market's could not be confirmed ended. The setting is as it was. */
+        MARKET_NOT_ENDED_HUB_UNTOUCHED,
 
         /** The Hub session is ended, the Market's was not touched; the write did not land. The setting is as it was. */
         NOT_COMMITTED,
 
         /** The Hub and the Market sessions are ended; the write did not land. The setting is as it was. */
         NOT_COMMITTED_MARKET_ENDED,
+
+        /** The Market session is ended, the Hub's was not touched (the row); the write did not land. The setting is as it was. */
+        NOT_COMMITTED_ONLY_MARKET_ENDED,
     }
 
     suspend fun run(change: Change): Result = ONE_AT_A_TIME.withLock {
@@ -87,23 +110,38 @@ class CoinomiSignInChange(
         val target = change.appliedTo(current) ?: return@withLock Result.NOT_ALLOWED
         if (target.signIn == current.signIn) return@withLock Result.ALREADY
         val rootMoves = target.siteKeyRoot != current.siteKeyRoot
+        // DigiScope's account stays the same only from the shared identity to the shared identity:
+        // a per-site one is derived under the root, so it moves with the root as well.
+        val hubMoves = !(current.digiScopeIdentity == DigiScopeIdentityKind.SHARED && target.digiScopeIdentity == DigiScopeIdentityKind.SHARED)
 
+        var held = false
         try {
-            if (attempt("hub session") { endHubSession() } != true) return@withLock Result.HUB_NOT_ENDED
+            if (hubMoves) {
+                held = true
+                when (attempt("hub session") { endHubSession() }) {
+                    HubEnd.ENDED -> Unit
+                    HubEnd.ENDED_CACHE_KEPT -> return@withLock Result.HUB_CACHE_NOT_CLEARED
+                    HubEnd.NOT_ENDED, null -> return@withLock Result.HUB_NOT_ENDED
+                }
+            }
             if (rootMoves && attempt("market session") { endMarketSession() } != true) {
-                return@withLock Result.MARKET_NOT_ENDED
+                return@withLock if (hubMoves) Result.MARKET_NOT_ENDED else Result.MARKET_NOT_ENDED_HUB_UNTOUCHED
             }
             if (attempt("commit") { commit(change) } != true) {
-                return@withLock if (rootMoves) Result.NOT_COMMITTED_MARKET_ENDED else Result.NOT_COMMITTED
+                return@withLock when {
+                    !hubMoves -> Result.NOT_COMMITTED_ONLY_MARKET_ENDED
+                    rootMoves -> Result.NOT_COMMITTED_MARKET_ENDED
+                    else -> Result.NOT_COMMITTED
+                }
             }
             // The hold kept every login out of the store, so this finds nothing. Kept as a second
             // line: it cannot stop the change (it has landed), and what it could not confirm is logged.
-            if (attempt("hub session after the commit") { endHubSession() } != true) {
+            if (hubMoves && attempt("hub session after the commit") { endHubSession() } != HubEnd.ENDED) {
                 runCatching { Log.w(TAG, "the Hub session could not be confirmed ended after the change") }
             }
             Result.CHANGED
         } finally {
-            attempt("release") { releaseHub() }
+            if (held) attempt("release") { releaseHub() }
         }
     }
 

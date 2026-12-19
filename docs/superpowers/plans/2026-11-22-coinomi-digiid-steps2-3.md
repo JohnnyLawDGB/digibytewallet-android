@@ -577,6 +577,22 @@ first-run restore finds coins on paths this wallet does not watch.
 >     `digiid_settings_unreadable` reworded so it is true with no record too.
 >   - The Hub sign-out also deletes the cached chat messages. The failure texts say which sessions
 >     were ended; a notice survives a lock (`settings_digiid` resumes after the unlock).
+> - **Review round 2 (2026-12-19):**
+>   - **The token erase no longer takes the store's in-memory view for the file.** Whenever a
+>     store's file is on the device, `eraseLanded` writes a mark and then removes the token and the
+>     mark: two real changes, each of which must land. So a removal that an ordinary logout, a 401 or
+>     another instance of the store left only in the view is still taken out of the file. Not shown
+>     on a real `SharedPreferences` (the repo has no Robolectric or instrumented harness); shown on a
+>     model store that skips a no-change commit and writes the whole map.
+>   - **The row no longer signs the user out of the Hub** (it runs only while DigiScope is signed
+>     with the shared identity, which no root moves): dialog, gate, Market end, one commit.
+>   - **The row names the app's own keys as the restore question does** (`restore_source_holdfast`
+>     with the app's name); `digiid_site_keys_digibyte` is gone.
+>   - A failed delete of the cached chat messages has its own text; the notice is dropped by the
+>     navigation as soon as anything but the lock's way back to the screen is shown; a record that
+>     holds `DIGIBYTE` + `SITE` gets a locked reason that is true for it.
+>   - **Owner decisions recorded in PR #348:** the row stays locked while the switch is on (two
+>     steps for a wallet restored as Coinomi); the row without a Hub sign-out; the label.
 
 **Files**
 - Create `app/…/ui/settings/DigiIdSettingsScreen.kt`, `DigiIdSettingsViewModel.kt`; route
