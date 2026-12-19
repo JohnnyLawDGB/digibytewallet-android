@@ -39,10 +39,18 @@ class HubPostSigningTest {
     private val client = mockk<DigiScopeClient>(relaxed = true)
     private val socket = mockk<HubWebSocket>(relaxed = true)
     private val opened = mutableListOf<androidx.lifecycle.ViewModel>()
+    /** The threads the own address was derived on. */
+    private val derivedOn = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+
+    private fun until(what: String, test: () -> Boolean) {
+        val end = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+        while (!test() && System.nanoTime() < end) Thread.sleep(5)
+        org.junit.Assert.assertTrue(what, test())
+    }
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { identity.address() } returns "Didentity"
+        every { identity.address() } answers { derivedOn += Thread.currentThread(); "Didentity" }
         every { identity.sign(any()) } answers { signed += firstArg<String>(); signature }
         every { client.isLoggedIn() } returns false
         coEvery { client.getMessages(any(), any(), any()) } returns emptyList()
@@ -76,14 +84,50 @@ class HubPostSigningTest {
 
     /** Locked at first: no own address, so no message is marked as the user's; after the unlock it is derived again. */
     @Test fun `the chat's own address comes back after an unlock`() {
-        every { identity.address() } returns null
+        every { identity.address() } answers { derivedOn += Thread.currentThread(); null }
         val vm = chat()
         assertEquals("", vm.myAddress.value)
+        val asked = derivedOn.size
         vm.refreshMyAddress()
+        until("asked again") { derivedOn.size > asked }
         assertEquals("still locked", "", vm.myAddress.value)
-        every { identity.address() } returns "Didentity"
+        every { identity.address() } answers { derivedOn += Thread.currentThread(); "Didentity" }
         vm.refreshMyAddress()
+        until("derived after the unlock") { vm.myAddress.value == "Didentity" }
+    }
+
+    /**
+     * COINOMI-DIGIID-APP U2: the Settings switch changes the DigiScope identity with no restart, while a
+     * chat view-model made before it may still be alive. On the next resume its own address is the new
+     * identity's, so messages posted as the other account are no longer marked as the user's.
+     */
+    @Test fun `the chat's own address follows a change of the signing identity`() {
+        val vm = chat()
         assertEquals("Didentity", vm.myAddress.value)
+        every { identity.address() } answers { derivedOn += Thread.currentThread(); "Dcoinomi" }
+        vm.refreshMyAddress()
+        until("the new identity's address") { vm.myAddress.value == "Dcoinomi" }
+        // A lock in between does not blank an address that was known.
+        every { identity.address() } answers { derivedOn += Thread.currentThread(); null }
+        val asked = derivedOn.size
+        vm.refreshMyAddress()
+        until("asked again") { derivedOn.size > asked }
+        Thread.sleep(50)
+        assertEquals("Dcoinomi", vm.myAddress.value)
+    }
+
+    /** Review round 1: the derivation reads the wallet's record and derives a key; a resume or a send must not do that on the main thread. */
+    @Test fun `the own address is re-derived off the calling thread`() {
+        val vm = chat()
+        derivedOn.clear()
+        val caller = Thread.currentThread()
+        vm.refreshMyAddress()
+        until("derived") { derivedOn.isNotEmpty() }
+        org.junit.Assert.assertTrue("derived on the calling thread", derivedOn.none { it === caller })
+        derivedOn.clear()
+        vm.sendMessage("gm")
+        until("derived after a send") { derivedOn.isNotEmpty() }
+        org.junit.Assert.assertTrue("a send derived on the calling thread", derivedOn.none { it === caller })
     }
 
     /** A post the wallet cannot sign (locked, or its Digi-ID setting unreadable) is not sent, and the screen says so. */

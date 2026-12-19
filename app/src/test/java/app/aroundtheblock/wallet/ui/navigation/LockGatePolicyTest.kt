@@ -172,7 +172,7 @@ class WipeRouteGatePolicyTest {
         // after the PIN the user landed on wallet home and had to open Recover funds again.
         assertEquals("recover_funds", routeToResumeAfterUnlock("recover_funds"))
         for (route in listOf("settings_security", "settings_network",
-                "settings_display", "settings_about")) {
+                "settings_display", "settings_about", "settings_digiid")) {
             assertEquals(route, routeToResumeAfterUnlock(route))
         }
     }

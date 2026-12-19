@@ -538,6 +538,62 @@ first-run restore finds coins on paths this wallet does not watch.
 
 ### Task U2: Settings → Digi-ID, the toggle [gated · strings cluster]
 
+> **Status 2026-12-19: built, draft PR (gated), branch `feat/coinomi-u2-settings-toggle`, stacked on U1
+> (#347).** As built, where it differs from the text below:
+> - **The action is a class in the core**, `core/digiid/CoinomiSignInChange` (read, Hub sign-out,
+>   Market sign-out when the root changes, one commit), so it is tested over a real seed record and
+>   real token stores (`core/…/digiid/CoinomiSignInChangeTest`). The view-model
+>   (`app/…/ui/settings/CoinomiSignInToggleTest`) holds the switch's states and the texts.
+> - **`DigiScopeClient.logoutConfirmed()`** is new: `logout()` does not say whether the token store
+>   was erased. It erases, reads back and sends the server logout. The client also counts sign-outs,
+>   and a login that started before one stores no token and revokes the session the server made: a
+>   login signed with the old identity cannot put its session back after the sign-out.
+> - **`MarketSessionEnd`** is new (app): the wipe's `WebSessionEnd` does not read the jar back. This
+>   one waits for the cookie store's answer and then checks that neither DigiStamp host has a cookie.
+> - **Four strings beyond the table:** `digiid_change_market_note` (the dialog says the Market
+>   sign-out, question 9), `digiid_change_failed_hub`, `digiid_change_failed_market` (a failed step
+>   says which one, since "You were signed out of the Hub" is not true of the first), and
+>   `digiid_settings_unreadable` (the disabled switch's reason, question 7).
+> - **Asking for what is already set does nothing** (no sign-out, no write).
+> - **After the commit the Hub session is ended once more.** It cannot stop the change, which has
+>   landed. Since review round 1 it is a second line only (logins are held, below).
+> - **The chat's own address is re-derived on every resume** (`ChatViewModel.refreshMyAddress`): it
+>   was derived once per view-model, so it would have kept the old identity's address after the switch.
+> - **Review round 1 (2026-12-19), all in the same PR:**
+>   - **Question 5's row is built**: "Site sign-in keys: DigiByte app / Standard" on the same screen,
+>     through the same action (it always moves the root, so the Hub and the Market are both signed
+>     out first). `WalletIdentityProperties.withSiteKeyRoot`, `WalletManager.setSiteKeyRoot`. It can
+>     be changed only while DigiScope is signed with the shared identity (the switch off); it leaves
+>     no previous root. While the switch is on it shows "Standard" and says the switch must be off.
+>     `DIGIBYTE` + `SITE` is in no table of the design and no control makes it. **For the owner:**
+>     whether a wallet with the switch on should be able to change what Off goes back to.
+>   - **The token erase reports only a write that landed** (`HubTokenStore.eraseLanded`): a refused
+>     write is put back into the process's view and the erase stays owed until one lands, so "try
+>     again" can no longer change the setting beside the old account's token. The wipe's
+>     `clearConfirmed` is unchanged.
+>   - **Logins are held** from the first sign-out until the change has landed or stopped, so no
+>     login signed with the old key reaches the store; the second sign-out is belt and braces.
+>   - Nine more strings (the row's seven, `digiid_change_failed_both`, `digiid_change_unknown`), and
+>     `digiid_settings_unreadable` reworded so it is true with no record too.
+>   - The Hub sign-out also deletes the cached chat messages. The failure texts say which sessions
+>     were ended; a notice survives a lock (`settings_digiid` resumes after the unlock).
+> - **Review round 2 (2026-12-19):**
+>   - **The token erase no longer takes the store's in-memory view for the file.** Whenever a
+>     store's file is on the device, `eraseLanded` writes a mark and then removes the token and the
+>     mark: two real changes, each of which must land. So a removal that an ordinary logout, a 401 or
+>     another instance of the store left only in the view is still taken out of the file. Not shown
+>     on a real `SharedPreferences` (the repo has no Robolectric or instrumented harness); shown on a
+>     model store that skips a no-change commit and writes the whole map.
+>   - **The row no longer signs the user out of the Hub** (it runs only while DigiScope is signed
+>     with the shared identity, which no root moves): dialog, gate, Market end, one commit.
+>   - **The row names the app's own keys as the restore question does** (`restore_source_holdfast`
+>     with the app's name); `digiid_site_keys_digibyte` is gone.
+>   - A failed delete of the cached chat messages has its own text; the notice is dropped by the
+>     navigation as soon as anything but the lock's way back to the screen is shown; a record that
+>     holds `DIGIBYTE` + `SITE` gets a locked reason that is true for it.
+>   - **Owner decisions recorded in PR #348:** the row stays locked while the switch is on (two
+>     steps for a wallet restored as Coinomi); the row without a Hub sign-out; the label.
+
 **Files**
 - Create `app/…/ui/settings/DigiIdSettingsScreen.kt`, `DigiIdSettingsViewModel.kt`; route
   `settings_digiid` in `AppNavigation.kt`; a row in `SettingsScreen.kt` under Security (question 3).
