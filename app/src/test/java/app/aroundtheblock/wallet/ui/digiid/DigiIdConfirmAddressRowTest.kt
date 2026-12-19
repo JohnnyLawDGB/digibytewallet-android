@@ -14,6 +14,7 @@ import io.mockk.every
 import io.mockk.mockk
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -124,6 +125,25 @@ class DigiIdConfirmAddressRowTest {
         assertEquals("DOpened", approvableAddressFor(v.identity.value))
     }
 
+    /** Two reads can be under way at once (a resume and a wallet state change): only the newest may answer. */
+    @Test fun `an earlier read that finishes after a later one does not replace the later answer`() {
+        val slow = CompletableDeferred<Shown>()
+        var asked = 0
+        coEvery { manager.shownIdentity(any()) } coAnswers {
+            if (asked++ == 0) slow.await() else Shown.Address("DNewer", coinomiSignIn = true)
+        }
+        val v = vm()
+        v.loadIdentity(site)                       // the earlier read, still waiting
+        v.loadIdentity(site)                       // the later read, answered at once
+        until("the later answer") { approvableAddressFor(v.identity.value) == "DNewer" }
+
+        slow.complete(Shown.Address("DOlder", coinomiSignIn = false))
+        Thread.sleep(100)                          // room for a late write, were there one
+
+        assertEquals(2, asked)
+        assertEquals(Shown.Address("DNewer", coinomiSignIn = true), v.identity.value)
+    }
+
     @Test fun `a wallet state change before any request was shown asks for nothing`() {
         vm()
         walletState.value = WalletState.Unlocked
@@ -144,7 +164,7 @@ class DigiIdConfirmAddressRowTest {
 
         coVerify(exactly = 1) { manager.authenticate(site, shown) }
         assertEquals(refused, v.authResult.value)
-        assertEquals("DSecond", approvableAddressFor(v.identity.value))
+        until("the row was reloaded") { approvableAddressFor(v.identity.value) == "DSecond" }
     }
 
     // ── The screen, as code ────────────────────────────────────────────────────────────────────
@@ -156,7 +176,18 @@ class DigiIdConfirmAddressRowTest {
             assertTrue("R.string.$key is not used", Regex("""R\.string\.$key(?!\w)""").containsMatchIn(screen.code))
         }
         assertEquals(listOf("identity"), screen.calls("addressRowFor").single().arguments)
-        assertTrue(screen.calls("viewModel.loadIdentity").isNotEmpty())
+    }
+
+    /**
+     * The address is asked for on every resume, not once: a one-shot effect leaves a row that loaded with no
+     * address as it was when the user comes back from unlocking or from Settings.
+     */
+    @Test fun `the screen asks for the address inside its resume effect, and nowhere else`() {
+        assertEquals(1, screen.calls("viewModel.loadIdentity").size)
+        assertTrue(
+            "viewModel.loadIdentity is not called in a LifecycleResumeEffect",
+            Regex("""LifecycleResumeEffect\s*\([^)]*\)\s*\{[^{}]*viewModel\s*\.\s*loadIdentity\s*\(""").containsMatchIn(screen.code),
+        )
     }
 
     /**

@@ -10,6 +10,7 @@ import app.aroundtheblock.wallet.core.digiid.DigiIdManager
 import app.aroundtheblock.wallet.core.digiid.DigiIdSigner
 import app.aroundtheblock.wallet.core.model.DigiIdRequest
 import app.aroundtheblock.wallet.core.model.DigiIdResult
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -42,6 +43,9 @@ class DigiIdViewModel @Inject constructor(
     /** The request on screen: the one [identity] is about, and is asked about again when the wallet changes. */
     private var shownRequest: DigiIdRequest? = null
 
+    /** The read of [identity] under way, if any. Main thread only, as every caller of [loadIdentity] is. */
+    private var identityLoad: Job? = null
+
     init {
         // A row that loaded with no address (the wallet could give none yet) must not stay that way once
         // the wallet opens: with no address shown there is nothing to approve. The first value is the
@@ -55,10 +59,15 @@ class DigiIdViewModel @Inject constructor(
      * Derives the address [request] would be signed with, off the main thread (DigiIdManager). Signs nothing.
      * The screen calls it when it appears and on every resume. The value on screen stays until the new one
      * arrives.
+     *
+     * Only the newest read may answer: a resume and a wallet state change can ask at the same moment, and
+     * an earlier read that finishes last must not put its older answer back. The earlier one is cancelled,
+     * so it never reaches the assignment.
      */
     fun loadIdentity(request: DigiIdRequest) {
         shownRequest = request
-        viewModelScope.launch { _identity.value = digiIdManager.shownIdentity(request) }
+        identityLoad?.cancel()
+        identityLoad = viewModelScope.launch { _identity.value = digiIdManager.shownIdentity(request) }
     }
 
     /**
@@ -72,7 +81,7 @@ class DigiIdViewModel @Inject constructor(
             _isLoading.value = true
             _authResult.value = null
             val result = digiIdManager.authenticate(request, shownAddress)
-            if (result is DigiIdResult.Error) _identity.value = digiIdManager.shownIdentity(request)
+            if (result is DigiIdResult.Error) loadIdentity(request)
             _authResult.value = result
             _isLoading.value = false
         }
