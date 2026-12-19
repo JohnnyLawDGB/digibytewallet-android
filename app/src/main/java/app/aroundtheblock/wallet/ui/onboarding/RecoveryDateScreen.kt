@@ -140,6 +140,14 @@ fun RecoveryDateScreen(
                 )
             }
 
+            // TX-QUEUE PR 5 (design 7.2): what no restore can give back.
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.restore_unconfirmed_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFFCC66)
+            )
+
             Spacer(Modifier.height(20.dp))
 
             Button(

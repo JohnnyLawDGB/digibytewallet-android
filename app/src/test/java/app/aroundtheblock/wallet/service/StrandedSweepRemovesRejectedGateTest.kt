@@ -53,10 +53,8 @@ class StrandedSweepRemovesRejectedGateTest {
 
     @Test fun `a refused plain DGB send is removed with its record, and is not republished`() {
         val branch = removal
-        assertEquals("the refused send is not removed from the wallet", 1, sync.calls("NativeBridge.removeTransaction", branch).size)
-        val forget = sync.calls("store.remove", branch)
-        assertEquals("the refused send's record is not forgotten", 1, forget.size)
-        assertEquals(listOf("txid"), forget.single().arguments)
+        assertEquals("the refused send is not removed from the wallet", 1, sync.calls("removeSendMarked", branch).size)
+        assertTrue("the records of what was removed are not forgotten", sync.code.substring(branch).contains("removed.forEach(store::remove)"))
         assertTrue("the branch goes on to republish what it removed", sync.code.substring(branch).contains("continue"))
         val publish = sync.calls("SendOrder.republishStranded", sweep).single()
         assertTrue("the removal is decided after the republish", branch.first < publish.range.first)

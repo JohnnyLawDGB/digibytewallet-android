@@ -292,7 +292,9 @@ class WalletProvisionerTest {
 
         val after = d.prefsSnapshot()
         for ((name, held) in before) assertEquals("store $name changed", held, after[name])
-        for (name in after.keys - before.keys - WalletRegistry.PREFS - newRecord) {
+        // TX-QUEUE PR 5: beside its record, a restored wallet gets its own "restored" mark.
+        assertTrue("restored" in after.getValue("dgb_send_marks_${entry.id}"))
+        for (name in after.keys - before.keys - WalletRegistry.PREFS - newRecord - "dgb_send_marks_${entry.id}") {
             assertTrue("store $name was written: ${after[name]}", after.getValue(name).isEmpty())
         }
         assertEquals(legacyKeys, d.vault.keys.filterKeys { WalletStores.walletIdOfAlias(it) == WalletIds.LEGACY })

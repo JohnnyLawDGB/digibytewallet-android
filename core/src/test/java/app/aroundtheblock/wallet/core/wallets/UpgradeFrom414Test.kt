@@ -57,7 +57,7 @@ class UpgradeFrom414Test {
     }
 
     /** Stores of [WalletStores] that 4.1.4 never had: absent from the fixture, and a launch creating one is a write. */
-    private val NEW_SINCE_414 = setOf("dgb_quickstart", "dgb_restore_nudge")
+    private val NEW_SINCE_414 = setOf("dgb_quickstart", "dgb_restore_nudge", "dgb_send_marks")
 
     /** File stores 4.1.4 never wrote: TX-QUEUE D7's in-flight record (only a wallet above the checkpoint limit
      *  that sent with this build has one). */

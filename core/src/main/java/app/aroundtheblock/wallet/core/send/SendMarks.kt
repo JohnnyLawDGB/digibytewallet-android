@@ -1,0 +1,229 @@
+package app.aroundtheblock.wallet.core.send
+
+import android.content.Context
+import android.content.SharedPreferences
+import app.aroundtheblock.wallet.core.wallets.WalletScope
+import app.aroundtheblock.wallet.core.wallets.WalletStores
+
+/**
+ * TX-QUEUE PR 5 (design 7.1, 7.2): `dgb_send_marks`, the marks beside a send. Per wallet and per network, on
+ * the list every erase reads ([WalletStores.WALLET_AND_NETWORK_PREFS]).
+ *
+ *  - [Kind.REMOVED]: the wallet let go of a send that could still confirm (6.5). Written BEFORE the removal.
+ *  - [Kind.NOTE]: a send that was in flight when the user rebuilt the wallet from the chain (6.6). Written
+ *    before the rebuild clears anything.
+ *  - **restored**: this wallet was made by a restore that did not keep its stores (7.2).
+ *  - **acknowledged**: the user has read the notice of one mark, or of a record the wallet does not hold (5.7).
+ *
+ * The "rolled back" marks are NOT here: PR 4 keeps them in `dgb_sync_data`, where they go with the checkpoint
+ * that may hold the marked send ([app.aroundtheblock.wallet.core.RolledBackSends]).
+ *
+ * Rules: every write is one `commit()`, and answers whether it landed. The file carries the identity of the
+ * wallet it belongs to (the seed record's v2 fingerprint). A file of another wallet is never shown and is
+ * deleted; when the loaded wallet's own identity cannot be read, the file is neither shown, written nor
+ * deleted. A read never throws. A mark that cannot be read stays on disk and is counted ([View.unreadable]).
+ * Holds no key, no signature and no transaction. Reading creates no file.
+ */
+class SendMarks internal constructor(
+    private val prefs: SharedPreferences,
+    /** The loaded wallet's v2 fingerprint, or null when it cannot be read now. */
+    private val owner: () -> String?,
+) {
+    constructor(context: Context, scope: WalletScope) : this(
+        prefsOf(context, scope),
+        { recordIdentity(context, scope) },
+    )
+
+    enum class Kind(internal val key: String) { REMOVED("removed"), NOTE("note") }
+
+    /** What a send moved, as far as its record says. */
+    enum class What { DGB, DIGIDOLLAR, ASSET, UNKNOWN }
+
+    /** One mark. [payee] blank and [amountSats] 0: not known. */
+    data class Mark(
+        val kind: Kind,
+        val txid: String,
+        val what: What = What.UNKNOWN,
+        val amountSats: Long = 0L,
+        val payee: String = "",
+        val timeMs: Long = 0L,
+    )
+
+    /** The file as read. [readable] false: whose it is, or what it holds, cannot be told now. */
+    data class View(
+        val marks: List<Mark> = emptyList(),
+        val restored: Boolean = false,
+        private val acks: Set<String> = emptySet(),
+        /** The keys whose mark could not be read; they stay on disk. */
+        val unreadable: Set<String> = emptySet(),
+        val readable: Boolean = true,
+    ) {
+        fun of(kind: Kind): List<Mark> = marks.filter { it.kind == kind }
+        fun has(kind: Kind, txid: String): Boolean = marks.any { it.kind == kind && it.txid == txid }
+        /** A removed send's notice was acknowledged. */
+        fun removedAcknowledged(txid: String): Boolean = "$ACK_REMOVED$txid" in acks
+        /** The "not in your history" notice of [txid] (a record or a note) was acknowledged. */
+        fun missingAcknowledged(txid: String): Boolean = "$ACK_MISSING$txid" in acks
+    }
+
+    private enum class Whose { NOBODY, MINE, ANOTHER, UNKNOWN }
+
+    private fun whose(held: Map<String, *>): Whose {
+        if (held.isEmpty()) return Whose.NOBODY
+        val me = runCatching(owner).getOrNull()?.takeIf { it.isNotEmpty() } ?: return Whose.UNKNOWN
+        return if (held[OWNER] == me) Whose.MINE else Whose.ANOTHER
+    }
+
+    private fun held(): Map<String, *>? = runCatching { HashMap<String, Any?>(prefs.all) }.getOrNull()
+
+    /** What the file holds for the loaded wallet. Another wallet's file is deleted here. Never throws. */
+    fun read(): View {
+        val held = held() ?: return View(readable = false)
+        when (whose(held)) {
+            Whose.NOBODY -> return View()
+            Whose.UNKNOWN -> return View(readable = false)
+            Whose.ANOTHER -> { clear(); return View() }
+            Whose.MINE -> Unit
+        }
+        val marks = ArrayList<Mark>()
+        val acks = HashSet<String>()
+        val unreadable = HashSet<String>()
+        for ((key, value) in held) {
+            when {
+                key == OWNER || key == RESTORED -> Unit
+                key.startsWith(ACK_REMOVED) || key.startsWith(ACK_MISSING) -> acks += key
+                else -> decode(key, value)?.let { marks += it } ?: run { unreadable += key }
+            }
+        }
+        return View(marks.sortedWith(compareBy({ it.timeMs }, { it.txid })), held.containsKey(RESTORED), acks, unreadable)
+    }
+
+    /** Writes [marks] in one commit; a mark already there for the same send keeps its payee when the new one has
+     *  none. True when every one of them reads back from a commit that landed. Nothing to write: true. */
+    fun add(marks: Collection<Mark>): Boolean {
+        if (marks.isEmpty()) return true
+        val before = read()
+        return write { e ->
+            for (m in marks) {
+                val old = before.marks.firstOrNull { it.kind == m.kind && it.txid == m.txid }
+                val keep = if (old != null && old.payee.isNotEmpty() && m.payee.isEmpty()) old else m
+                e.putString(keyOf(m.kind, m.txid), encode(keep))
+                // A mark written again is a new fact: its notice is owed again.
+                if (m.kind == Kind.REMOVED) e.remove("$ACK_REMOVED${m.txid}")
+            }
+        }
+    }
+
+    /** Takes back marks of [kind] for [txids] (a removal that did not happen). */
+    fun drop(kind: Kind, txids: Collection<String>): Boolean {
+        if (held()?.isEmpty() == true || txids.isEmpty()) return true
+        return write { e -> txids.forEach { e.remove(keyOf(kind, it)) } }
+    }
+
+    /**
+     * A send of [txid] was made and saved anew: what was marked about an earlier send of the same bytes is over.
+     * True when nothing of it is left. An empty file is left alone, whoever the wallet is.
+     */
+    fun forget(txid: String): Boolean {
+        val held = held() ?: return false
+        val keys = keysOf(txid).filter { it in held }
+        when (whose(held)) {
+            Whose.NOBODY, Whose.ANOTHER -> return true
+            Whose.UNKNOWN -> return false
+            Whose.MINE -> Unit
+        }
+        return keys.isEmpty() || write { e -> keys.forEach { e.remove(it) } }
+    }
+
+    /** This wallet was restored from its phrase and its stores were not kept. */
+    fun markRestored(nowMs: Long = System.currentTimeMillis()): Boolean = write { it.putLong(RESTORED, nowMs) }
+
+    /** The user acknowledged notices: of removed sends, of sends not in the history, and the restore's. */
+    fun acknowledge(removed: Collection<String>, missing: Collection<String>, restored: Boolean): Boolean {
+        if (removed.isEmpty() && missing.isEmpty() && !restored) return true
+        return write { e ->
+            removed.forEach { e.putBoolean("$ACK_REMOVED$it", true) }
+            missing.forEach { e.putBoolean("$ACK_MISSING$it", true) }
+            if (restored) e.remove(RESTORED)
+        }
+    }
+
+    /**
+     * Drops what is marked or acknowledged about a send that has confirmed: [confirmed] answers whether a txid is
+     * held with the gate's 3 confirmations. A question that throws keeps the mark.
+     */
+    fun prune(confirmed: (String) -> Boolean): Boolean {
+        val held = held() ?: return false
+        if (whose(held) != Whose.MINE) return true
+        val done = held.keys.filter { key -> txidOf(key)?.let { runCatching { confirmed(it) }.getOrDefault(false) } ?: false }
+        return done.isEmpty() || write { e -> done.forEach { e.remove(it) } }
+    }
+
+    /**
+     * Whether the sweep must leave [txid] alone: the wallet let it go and the user was told so. A file that
+     * cannot be read, or a mark in it that cannot, answers true (the refusing side).
+     */
+    fun blocksRepublish(txid: String): Boolean = read().let { v ->
+        !v.readable || v.has(Kind.REMOVED, txid) || v.unreadable.any { it.endsWith(txid) }
+    }
+
+    /** The identity the file carries, whoever it belongs to; null with no file. */
+    fun ownerOnDisk(): String? = runCatching { prefs.all[OWNER] as? String }.getOrNull()
+
+    /** Clears the file, durably. An empty one is not committed: that would create its file. */
+    fun clear(): Boolean {
+        val held = held() ?: return false
+        return held.isEmpty() || runCatching { prefs.edit().clear().commit() }.getOrDefault(false)
+    }
+
+    private fun write(edit: (SharedPreferences.Editor) -> Unit): Boolean {
+        val me = runCatching(owner).getOrNull()?.takeIf { it.isNotEmpty() } ?: return false
+        val held = held() ?: return false
+        return runCatching {
+            val e = prefs.edit()
+            if (whose(held) == Whose.ANOTHER) e.clear()
+            e.putString(OWNER, me)
+            edit(e)
+            e.commit()
+        }.getOrDefault(false)
+    }
+
+    companion object {
+        const val BASE = "dgb_send_marks"
+        private const val OWNER = "owner"
+        private const val RESTORED = "restored"
+        private const val ACK_REMOVED = "ack.removed."
+        private const val ACK_MISSING = "ack.missing."
+        private const val VERSION = "1"
+
+        private fun prefsOf(context: Context, scope: WalletScope): SharedPreferences =
+            context.getSharedPreferences(WalletStores.prefsName(BASE, scope), Context.MODE_PRIVATE)
+
+        /** The seed record's v2 fingerprint: the identity of the wallet this scope holds. */
+        fun recordIdentity(context: Context, scope: WalletScope): String? =
+            context.getSharedPreferences(WalletStores.seedRecordPrefs(scope), Context.MODE_PRIVATE)
+                .getString("seed_fingerprint_v2", null)
+
+        private fun keyOf(kind: Kind, txid: String) = "${kind.key}.$txid"
+        private fun keysOf(txid: String) = Kind.entries.map { keyOf(it, txid) } + "$ACK_REMOVED$txid" + "$ACK_MISSING$txid"
+        private fun isTxid(s: String) = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
+        private fun txidOf(key: String): String? = key.substringAfterLast('.', "").takeIf(::isTxid)
+
+        // "1|what|sats|time|payee"; the payee last, so whatever it holds cannot shift a field.
+        private fun encode(m: Mark) = listOf(VERSION, m.what.name, m.amountSats, m.timeMs, m.payee).joinToString("|")
+
+        private fun decode(key: String, value: Any?): Mark? {
+            val kind = Kind.entries.firstOrNull { key.startsWith("${it.key}.") } ?: return null
+            val txid = txidOf(key) ?: return null
+            val p = (value as? String)?.split('|', limit = 5)?.takeIf { it.size == 5 && it[0] == VERSION } ?: return null
+            return Mark(
+                kind = kind,
+                txid = txid,
+                what = What.entries.firstOrNull { it.name == p[1] } ?: return null,
+                amountSats = p[2].toLongOrNull()?.takeIf { it >= 0L } ?: return null,
+                timeMs = p[3].toLongOrNull() ?: return null,
+                payee = p[4],
+            )
+        }
+    }
+}

@@ -11,11 +11,11 @@ import app.aroundtheblock.wallet.core.wallets.WalletStores
  * recipient from [Record.toAddress]. The list's amount, fee and date are the shared
  * core's (BRTxRows.h, core/TransactionRows), never this record's.
  *
- * Stored as a flat SharedPreferences map: each broadcast writes up to five
- * keys per txid: `<txid>.sent`, `<txid>.fee`, `<txid>.to`, `<txid>.self`, `<txid>.dd`.
+ * Stored as a flat SharedPreferences map: each broadcast writes up to six
+ * keys per txid: `<txid>.sent`, `<txid>.fee`, `<txid>.to`, `<txid>.self`, `<txid>.dd`, `<txid>.testnet`.
  * Lookups return null when the txid isn't ours.
  */
-class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(context)) {
+class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveWallet.scope(context)) {
 
     private val prefs = context.getSharedPreferences(WalletStores.prefsName(PREFS_NAME, scope), Context.MODE_PRIVATE)
 
@@ -47,6 +47,8 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
             .putString("$txid.to", toAddress)
             .putBoolean("$txid.self", isSelfTransfer)
             .putBoolean("$txid.dd", isDigiDollar)
+            .putBoolean("$txid$TESTNET", scope.testnet)
+            .remove("$txid$MISSING")
             .commit()   // TX-QUEUE (design 5.6, step 5): durable before the send is published
     }
 
@@ -59,7 +61,12 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
      * process left, whose send the restarted wallet does not hold (its save never landed), is given up. Not a record:
      * the activity list never sees it. False when the commit did not land.
      */
-    fun noteIntent(txid: String): Boolean = prefs.edit().putLong("$txid$INTENT", PROCESS_SESSION).commit()
+    fun noteIntent(txid: String): Boolean = prefs.edit()
+        .putLong("$txid$INTENT", PROCESS_SESSION)
+        .putBoolean("$txid$TESTNET", scope.testnet)
+        // A send made again (the same bytes) is looked after again, whatever was decided about the earlier one.
+        .remove("$txid.settled").remove("$txid$MISSING")
+        .commit()
 
     /** The order took the send back: no sweep may publish it. True when the commit landed. */
     fun dropIntent(txid: String): Boolean = prefs.edit().remove("$txid$INTENT").commit()
@@ -94,7 +101,29 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
      *  not yet [markSettled]. The sweep re-fluffs any of these the wallet still sees as
      *  unconfirmed — a Dandelion stem killed mid-embargo (process death before the fluff
      *  timer fires) otherwise strands the tx forever. */
-    fun pendingTxids(): Set<String> = pendingTxidsOf(prefs.all.keys)
+    fun pendingTxids(): Set<String> = prefs.all.let { held -> pendingTxidsOf(held.keys).filterTo(HashSet()) { onThisNetwork(held, it) } }
+
+    /**
+     * TX-QUEUE PR 5 (design 6.7): the sends marked missing: the wallet's history is complete and does not have
+     * them. Out of the sweep's working set (nothing to publish), but not settled: each may still confirm, and the
+     * user is told before the next send ([app.aroundtheblock.wallet.core.send.SendNotices]).
+     */
+    fun missingTxids(): Set<String> = prefs.all.let { held ->
+        held.keys.filter { it.endsWith(MISSING) }.mapTo(HashSet()) { it.removeSuffix(MISSING) }
+            .filterTo(HashSet()) { onThisNetwork(held, it) }
+    }
+
+    /** Marks [txid] missing, durably. A settled one is no longer settled: the wallet does not have it after all. */
+    fun markMissing(txid: String): Boolean =
+        prefs.edit().putBoolean("$txid$MISSING", true).putBoolean("$txid$TESTNET", scope.testnet).remove("$txid.settled").commit()
+
+    /** The legacy wallet keeps one file for both networks: a send of the other network is not this session's to
+     *  look for. One recorded before PR 5 names no network: its payee says it when that is a testnet address. */
+    private fun onThisNetwork(held: Map<String, *>, txid: String): Boolean {
+        val testnet = held["$txid$TESTNET"] as? Boolean
+            ?: (held["$txid.to"] as? String).orEmpty().let { it.startsWith("dgbt1") || it.startsWith("TD") }
+        return testnet == scope.testnet
+    }
 
     /** Settle a recorded send for the sweep: the wallet holds it at a confirmed height (or has
      *  aged it out of its recent-transaction window, which only a confirmed tx does), or the
@@ -104,7 +133,7 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
     fun markSettled(txid: String) {
         // An intent with no record (design 5.6) has nothing for the activity list to keep: it goes whole.
         if (!prefs.contains("$txid.sent")) { remove(txid); return }
-        prefs.edit().putBoolean("$txid.settled", true).remove("$txid$INTENT").apply()
+        prefs.edit().putBoolean("$txid.settled", true).remove("$txid$INTENT").remove("$txid$MISSING").apply()
     }
 
     fun isSettled(txid: String): Boolean = prefs.getBoolean("$txid.settled", false)
@@ -127,10 +156,18 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
     /** Forget every recorded send. Used by the full chain rebuild, which discards the
      *  local transaction cache entirely and re-derives it from on-chain data.
      *  commit() (synchronous): the rebuild kills the process right after, so an async
-     *  apply() could be dropped before it flushes. */
+     *  apply() could be dropped before it flushes.
+     *  Only this network's: the rebuild discards and notes this network's history, and the other network's
+     *  records are the only evidence of its sends. */
     fun clearAll() {
-        prefs.edit().clear().commit()
+        val held = HashMap<String, Any?>(prefs.all)
+        val edit = prefs.edit()
+        for (key in held.keys) if (onThisNetwork(held, key.substringBefore('.'))) edit.remove(key)
+        edit.commit()
     }
+
+    /** Another wallet takes this one's place: every record goes, of both networks. True when none is left. */
+    fun clearEveryNetwork(): Boolean = prefs.all.isEmpty() || prefs.edit().clear().commit()
 
     /** Forget a recorded send (all of its keys). Used after a phantom double-spend
      *  is dropped so it isn't re-checked on the next launch. */
@@ -145,12 +182,16 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
             .remove("$txid.sweeps")
             .remove("$txid.sweptAt")
             .remove("$txid$INTENT")
+            .remove("$txid$MISSING")
+            .remove("$txid$TESTNET")
             .apply()
     }
 
     companion object {
         private const val PREFS_NAME = "dgb_outgoing_tx"
         private const val INTENT = ".intent"
+        private const val MISSING = ".missing"
+        private const val TESTNET = ".testnet"
 
         /** This process: an intent is written with it ([noteIntent]), so [intentWaits] can tell an intent of this
          *  process from one an earlier process left. A wallet switch restarts the process. */
@@ -163,7 +204,7 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
             }
 
         /** The txids the sweep still has to look after: recorded or about to be published ([noteIntent]), and
-         *  not settled. Pure. */
+         *  neither settled nor marked missing. Pure. */
         fun pendingTxidsOf(keys: Collection<String>): Set<String> {
             val settled = keys.mapNotNullTo(HashSet()) { key ->
                 if (key.endsWith(".settled")) key.removeSuffix(".settled") else null
@@ -171,7 +212,10 @@ class OutgoingTxStore(context: Context, scope: WalletScope = ActiveWallet.scope(
             val intents = keys.mapNotNullTo(HashSet()) { key ->
                 if (key.endsWith(INTENT)) key.removeSuffix(INTENT) else null
             }
-            return (recordedTxidsOf(keys) + intents).filterNotTo(HashSet()) { it in settled }
+            val missing = keys.mapNotNullTo(HashSet()) { key ->
+                if (key.endsWith(MISSING)) key.removeSuffix(MISSING) else null
+            }
+            return (recordedTxidsOf(keys) + intents).filterNotTo(HashSet()) { it in settled || it in missing }
         }
     }
 }

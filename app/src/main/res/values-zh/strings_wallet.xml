@@ -963,4 +963,17 @@
     <string name="lost_pin_active_unreadable">这些单词是正确的，但此应用在该网络上打开的钱包无法读取。没有任何更改。</string>
     <string name="lost_pin_no_phrase">没有恢复短语，就无法在此应用中打开这个钱包。清除应用存储或卸载应用会将此应用中的每一个钱包从这部手机上删除，只有每个钱包各自的恢复短语才能找回其中的资金。</string>
     <string name="lost_pin_prompt_subtitle">确认您的屏幕锁以打开钱包密钥</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">发送之前</string>
+    <string name="send_notice_understood">我明白</string>
+    <string name="send_notice_removed">向 %2$s 发送的 %1$s 已从您的钱包中移除。移除并没有阻止它。它仍有可能被确认。再次付款前，请先与对方核实。</string>
+    <string name="send_notice_removed_unnamed">之前的一笔发送已从您的钱包中移除。移除并没有阻止它。它仍有可能被确认。再次向同一个人付款前，请先与对方核实。</string>
+    <string name="send_notice_missing">向 %2$s 发送的 %1$s 不在您钱包的历史记录中。它仍有可能被确认。再次付款前，请先与对方核实。</string>
+    <string name="send_notice_missing_unnamed">之前的一笔发送不在您钱包的历史记录中。它仍有可能被确认。再次向同一个人付款前，请先与对方核实。</string>
+    <string name="send_notice_looking">已向 %2$s 发送 %1$s。您的钱包正在重建历史记录，尚未找到这笔发送。</string>
+    <string name="send_notice_looking_unnamed">您的钱包正在重建历史记录，尚未找到您之前的一笔发送。</string>
+    <string name="send_notice_restored">此钱包是通过恢复短语恢复的。如果您在此之前发送的付款尚未确认，钱包无法显示它。如果您最近发送过付款，请在再次付款前与对方核实。</string>
+    <string name="send_notice_unreadable">无法读取有关之前发送的部分记录。再次向他人付款前，请先查看您的活动记录。</string>
+    <string name="restore_unconfirmed_notice">如果您在过去几分钟内从此钱包发送过付款，请等它确认后再发送。恢复的钱包看不到尚未确认的付款。</string>
+    <string name="reconcile_stuck_not_stopped">移除一笔发送并不能阻止它。它之后仍有可能被确认。</string>
 </resources>

@@ -21,7 +21,7 @@ internal class AccountScanFixture(filesDir: File, val scope: WalletScope = Walle
 
     /** A restored wallet that reached the tip on this network before any account tree was on. */
     fun restoredAndSynced() = apply {
-        record.edit().putString("wallet_origin", "restored").putString("encrypted_seed_v2", "00").commit()
+        record.edit().putString("wallet_origin", "restored").putString("encrypted_seed_v2", "00").putString("seed_fingerprint_v2", "me").commit()
         sync.edit().putBoolean("has_synced", true).commit()
         rebuild.edit().putBoolean("done", true).commit()
     }
@@ -59,6 +59,7 @@ internal class AccountScanFixture(filesDir: File, val scope: WalletScope = Walle
         dataEraser = mockk(relaxed = true),
         quiesceNative = { },
         stopSyncForRebuild = stopSync,
+        walletSends = app.aroundtheblock.wallet.core.send.FakeWalletSends(),
         scope = scope,
         checkpointTimeNative = checkpointTime,
         nowMs = { nowMs },

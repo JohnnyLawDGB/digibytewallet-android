@@ -44,6 +44,15 @@ object HeldTx {
         State.UNKNOWN
     }
 
+    /** The wallet's answer for [txid] now; [UNKNOWN] when the bridge cannot give one. */
+    fun read(txid: String): Long = try {
+        app.aroundtheblock.wallet.core.bridge.NativeBridge.heldTransactionHeight(txid)
+    } catch (e: Exception) {
+        UNKNOWN
+    } catch (e: LinkageError) {
+        UNKNOWN
+    }
+
     /** The wallet certainly does not have the send: [State.NOT_HELD] and nothing else. */
     fun provenAbsent(answer: Long): Boolean = stateOf(answer) == State.NOT_HELD
 

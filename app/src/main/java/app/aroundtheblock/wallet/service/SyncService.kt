@@ -885,7 +885,7 @@ class SyncService : Service() {
             runCatching {
                 val now = System.currentTimeMillis()
                 if (StrandedSendSweepGate.periodicDue(now, lastStrandedRebroadcastMs, STRANDED_REBROADCAST_INTERVAL_MS, sweepPeerCounts) {
-                        OutgoingTxStore(this@SyncService).pendingTxids().isNotEmpty()
+                        strandedSweepSends().isNotEmpty()
                     }
                 ) {
                     lastStrandedRebroadcastMs = now
@@ -3770,11 +3770,12 @@ class SyncService : Service() {
      * unconfirmed. Recovers Dandelion stems stranded by a process death during
      * the embargo window. A double-spend is rejected and dropped.
      *
-     * Which sends that is, [StrandedSendSelector] decides from the wallet's own transaction
-     * list: a send the wallet holds at a confirmed height — listed at one, or aged out of the
-     * list's recent window, which only a confirmed tx does — is settled in the store and never
-     * re-published; an unconfirmed one is re-published a bounded number of times and then held.
-     * The sweep's working set is the store's pending records, so a settled send costs nothing
+     * Which sends that is, [StrandedSendSelector] decides from what the wallet answers for each
+     * txid: a send held at a confirmed height is settled in the store and never re-published; an
+     * unconfirmed one is re-published a bounded number of times and then held; one the wallet does
+     * not hold is left alone until its history is complete and it is at the tip, and is then marked
+     * missing, not settled (TX-QUEUE design 6.7). The sweep's working set is the store's pending
+     * and missing records and the in-flight record's send, so a settled send costs nothing
      * on later ticks. A re-announced confirmed tx is not harmless: every peer sees this wallet
      * announce an old send of its own, on a timer, for as long as it runs.
      *
@@ -3787,19 +3788,8 @@ class SyncService : Service() {
      * double-spend (its inputs were already spent), and is held rather than flooded.
      */
     private suspend fun rebroadcastStrandedSends() {
-        val store = OutgoingTxStore(this)
-        val recorded = store.pendingTxids()
-        if (recorded.isEmpty()) return
-        // The wallet's own view of every recorded send, read as StrandedSendSelector documents.
-        // A read the wallet could not produce (thrown, null, or blank) ends this sweep: nothing is
-        // tried, settled or counted against a send on the strength of a list nobody looked at. The
-        // blank check runs inside the runCatching so a null string from the bridge is caught here
-        // and never reaches the startup caller, which has no handler of its own.
-        val details = runCatching { NativeBridge.getTransactionDetails().takeIf { it.isNotBlank() } }.getOrNull()
-        if (details == null) {
-            android.util.Log.w("SyncService", "stranded-send sweep: no transaction list this tick; skipped")
-            return
-        }
+        if (stoodDownForWipe) return
+        val store = OutgoingTxStore(this, walletScope)
         val now = System.currentTimeMillis()
         // TX-QUEUE (design 5.6, review 3): a send the wallet may still come to hold is never settled or given up
         // on absence: an intent with no record noted by this process (a take-back that could not prove the disk
@@ -3809,17 +3799,23 @@ class SyncService : Service() {
         val waitsAbsent: (String) -> Boolean = { txid ->
             app.aroundtheblock.wallet.core.send.InFlightSend.sweepWaits(inFlight, txid, store::intentWaits)
         }
+        val sends = strandedSweepSends(store, inFlight)
+        if (sends.isEmpty()) return
         // A send marked "rolled back" was taken back (the user was told nothing was sent): no sweep publishes it,
         // and while the marks cannot be read nothing is published.
         val marked = runCatching { app.aroundtheblock.wallet.core.RolledBackSends(this, walletScope).all() }.getOrNull()
-        val decisions = StrandedSendSelector.select(recorded, details, store::sweepAttempts, now, waitsAbsent)
+        // TX-QUEUE PR 5 (design 6.7): a send the wallet does not hold is decided only with the history complete and
+        // the wallet at the tip. Either one unreadable: not now.
+        val canTellMissing = runCatching { NativeBridge.isSendHistoryComplete() }.getOrDefault(false) && atSendTip()
+        val decisions = StrandedSendSelector.select(
+            sends, { NativeBridge.heldTransactionHeight(it) }, store::sweepAttempts, now, canTellMissing, store.missingTxids(), waitsAbsent,
+        )
         var dropped = false
         for (decision in decisions) {
             val txid = decision.txid
             if (decision.settles) {
-                // Confirmed (listed at a height, or aged out of the wallet's recent window), or
-                // not held by the wallet after every attempt: leave the sweep's working set. The
-                // record stays for the activity list.
+                // Held at a confirmed height: leaves the sweep's working set. The record stays for
+                // the activity list.
                 store.markSettled(txid)
                 android.util.Log.i("SyncService",
                     "stranded-send sweep: settled ${LogTag.tx(txid)} (${decision.action}" +
@@ -3827,6 +3823,14 @@ class SyncService : Service() {
                 continue
             }
             if (decision.action == StrandedSendSelector.Action.HOLD || decision.action == StrandedSendSelector.Action.WAIT) continue
+            if (decision.action == StrandedSendSelector.Action.MARK_MISSING) {
+                // Not for a send of an order still running, nor one taken back (its mark settles it).
+                if (marked != null && txid !in marked && !app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid)) {
+                    val landed = store.markMissing(txid)
+                    android.util.Log.w("SyncService", "stranded-send sweep: ${LogTag.tx(txid)} is not in the wallet's complete history; marked missing (landed=$landed)")
+                }
+                continue
+            }
             if (marked == null || txid in marked) {
                 android.util.Log.i("SyncService", "stranded-send sweep: ${LogTag.tx(txid)} is rolled back (or the marks are unreadable); not published")
                 continue
@@ -3861,8 +3865,10 @@ class SyncService : Service() {
                 refusedByPeers = refusalHold.observe(txid) { isRefusedByPeers(txid) },
             ) ?: app.aroundtheblock.wallet.core.sync.PublishOutcome.Action.KEEP
             if (action == app.aroundtheblock.wallet.core.sync.PublishOutcome.Action.REMOVE_AND_UNLOCK) {
-                if (runCatching { NativeBridge.removeTransaction(txid) }.getOrDefault(false)) {
-                    store.remove(txid)
+                // TX-QUEUE PR 5 (design 6.5): marked "removed" first: peers refused it, but it could still confirm.
+                val removed = removeSendMarked(txid)
+                if (removed != null) {
+                    removed.forEach(store::remove)
                     refusalHold.forget(txid)
                     dropped = true
                     android.util.Log.i("SyncService",
@@ -3891,8 +3897,10 @@ class SyncService : Service() {
                 // NativeBridge can no longer look it up.
                 val outputs = runCatching { NativeBridge.getTransactionOutputsForHash(txid) }
                     .getOrNull()?.toList()
-                if (runCatching { NativeBridge.removeTransaction(txid) }.getOrDefault(false)) {
-                    store.remove(txid)
+                // TX-QUEUE PR 5: marked "removed" first, unless what beat it is in a block (then it never can confirm).
+                val removed = removeSendMarked(txid)
+                if (removed != null) {
+                    removed.forEach(store::remove)
                     app.aroundtheblock.wallet.core.sync.InvalidSendRemoval.forget(refusalHold, txid)
                     dropped = true
                     if (outputs != null) {
@@ -3912,6 +3920,8 @@ class SyncService : Service() {
                 }
                 continue
             }
+            // Invalid when the sweep chose, valid again by now: the next sweep decides it afresh.
+            if (decision.action != StrandedSendSelector.Action.REPUBLISH) continue
             // Valid but unconfirmed → RE-PUBLISH to recover a stem stranded by a
             // process death. fluffTransaction only floods a tx already in the
             // peer manager's in-memory publishedTx, which a restart empties — so
@@ -3955,10 +3965,25 @@ class SyncService : Service() {
                     "Dandelion recovery: ${LogTag.tx(txid)} still un-relayed after re-publish (attempt $attempt)")
             }
         }
+        // Marks of sends that have their 3 confirmations have nothing left to say.
+        runCatching { app.aroundtheblock.wallet.core.send.SendNotices.prune(this, walletScope) }
         // Persist the wallet tx set so any drops survive a restart.
         if (dropped) {
             runCatching { WalletTxPersister(this@SyncService).persistCheckpoint { stoodDownForWipe } }
         }
+    }
+
+    /** What the sweep looks at: the pending and missing records, and the in-flight record's send, settled or not. */
+    private fun strandedSweepSends(
+        store: OutgoingTxStore = OutgoingTxStore(this, walletScope),
+        inFlight: Result<app.aroundtheblock.wallet.core.send.InFlightSend.Record?> =
+            runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.load(this, walletScope) },
+    ): Set<String> = app.aroundtheblock.wallet.core.send.InFlightSend.sweepLooksAt(store.pendingTxids() + store.missingTxids(), inFlight)
+
+    /** The sweep's one removal of a send ([app.aroundtheblock.wallet.core.send.SendRemoval]): what went, or null. */
+    private fun removeSendMarked(txid: String): Set<String>? {
+        if (stoodDownForWipe) return null
+        return runCatching { app.aroundtheblock.wallet.core.send.SendRemoval.remove(this, walletScope, txid) }.getOrNull()
     }
 
     /**

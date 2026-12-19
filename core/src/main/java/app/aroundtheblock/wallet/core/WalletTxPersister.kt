@@ -164,6 +164,10 @@ class WalletTxPersister(
     /** TX-QUEUE (design 5.6): a send taken back is never published by the sweep. */
     fun dropSendIntent(txid: String): Boolean = runCatching { OutgoingTxStore(context, scope).dropIntent(txid) }.getOrDefault(false)
 
+    /** This wallet's send marks (design 7.1, PR 5). */
+    fun sendMarks(): app.aroundtheblock.wallet.core.send.SendMarks =
+        app.aroundtheblock.wallet.core.send.SendMarks(context, scope)
+
     /** This wallet's "rolled back" marks (design 5.6). */
     fun rolledBackSends(): RolledBackSends = RolledBackSends(context, scope)
 

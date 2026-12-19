@@ -974,4 +974,17 @@
     <string name="lost_pin_active_unreadable">Bu kelimeler doğru, ancak uygulamanın bu ağda açtığı cüzdan okunamadı. Hiçbir şey değiştirilmedi.</string>
     <string name="lost_pin_no_phrase">Kurtarma ifadesi olmadan bu cüzdan bu uygulamada açılamaz. Uygulamanın depolamasını temizlemek veya uygulamayı kaldırmak bu uygulamadaki her cüzdanı bu telefondan siler ve her cüzdanın fonlarını yalnızca kendi kurtarma ifadesi geri getirebilir.</string>
     <string name="lost_pin_prompt_subtitle">Cüzdan anahtarını açmak için ekran kilidinizi onaylayın</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Göndermeden önce</string>
+    <string name="send_notice_understood">Anladım</string>
+    <string name="send_notice_removed">%2$s adresine yapılan %1$s gönderimi cüzdanınızdan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Yeniden ödemeden önce kişiye sorun.</string>
+    <string name="send_notice_removed_unnamed">Önceki bir gönderim cüzdanınızdan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Ödeme yaptığınız kişiye yeniden ödemeden önce ona sorun.</string>
+    <string name="send_notice_missing">%2$s adresine yapılan %1$s gönderimi cüzdanınızın geçmişinde yok. Hâlâ onaylanabilir. Yeniden ödemeden önce kişiye sorun.</string>
+    <string name="send_notice_missing_unnamed">Önceki bir gönderim cüzdanınızın geçmişinde yok. Hâlâ onaylanabilir. Ödeme yaptığınız kişiye yeniden ödemeden önce ona sorun.</string>
+    <string name="send_notice_looking">%2$s adresine %1$s gönderildi. Cüzdanınız geçmişini yeniden oluşturuyor ve bu gönderimi henüz bulamadı.</string>
+    <string name="send_notice_looking_unnamed">Cüzdanınız geçmişini yeniden oluşturuyor ve önceki gönderimlerinizden birini henüz bulamadı.</string>
+    <string name="send_notice_restored">Bu cüzdan kurtarma ifadesinden geri yüklendi. Bundan önce gönderdiğiniz bir ödemeyi, henüz onaylanmadıysa gösteremez. Yakın zamanda ödeme gönderdiyseniz yeniden ödemeden önce kişiye sorun.</string>
+    <string name="send_notice_unreadable">Önceki gönderimlerle ilgili bazı notlar okunamadı. Birine yeniden ödeme yapmadan önce etkinliğinizi kontrol edin.</string>
+    <string name="restore_unconfirmed_notice">Son birkaç dakika içinde bu cüzdandan ödeme gönderdiyseniz, yeniden göndermeden önce onaylanmasını bekleyin. Geri yüklenen bir cüzdan onaylanmamış ödemeyi göremez.</string>
+    <string name="reconcile_stuck_not_stopped">Bir gönderimi kaldırmak onu durdurmaz. Daha sonra yine de onaylanabilir.</string>
 </resources>

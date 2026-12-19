@@ -24,7 +24,9 @@
 > | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) has no caller in the bridge yet; the bridge already uses the header's refusal hold (`jni_stranded_refusal.c`). |
 > | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Inert, no bridge. **Not in the wallet's pin** (`98040bc7c`). Its KAT, `cancel_send_kat`, is on android branch `feat/cancel-send-kats`, not merged. That branch pins core `c8befcbe1`, behind `develop`'s pin, so it needs a rebase and a pin move before its PR can open. |
 > | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | not built. The completion roadmap calls it TX-CORE-4. It merges in the core only when PR 4 is ready, so no earlier pin closes the gate on an unwired app. |
-> | 4 to 10, app | not started. |
+> | 4, app | built, in review (android #343). |
+> | 5, app | built on PR 4, not yet reviewed (2026-12-19). See "As built, PR 5" below. |
+> | 6 to 10, app | not started. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -63,6 +65,27 @@
 > - **Still open for the wiring PR:** heights from an abandoned branch survive a rescan or a
 >   manager rebuilt from a stale saved tip (a wallet-wide question, not only the gate's); the
 >   mark trusts the heights the platform loads.
+>
+> **As built, PR 5 (2026-12-19). Where this text and the code differ, the code and this note are right:**
+>
+> - **The "rolled back" marks stay in `dgb_sync_data`,** where PR 4 put them, not in `dgb_send_marks` (7.1, 7.2).
+>   They go with the checkpoint that may hold the marked send, which is what makes them safe to clear.
+> - **The rebuild's note step exists on Android only** (`SendsInFlightNote`, between STOP_SYNC and ARM_RERUN).
+>   Core PR 2 did not add it to `BRChainRebuild.h`. Nor does `BRStrandedSend.h` have the rules of 6.7: it still
+>   settles a send a full list lacks, and one given up after three tries. Both are core changes iOS needs.
+> - **The notices stand in `SpendAuth.authorizeSpend`,** the one entry every spend passes before its credential
+>   prompt: after the review screen and before the PIN, not before the review (5.7).
+> - **The "missing" notice does not ask whether the wallet is at the tip.** No send starts before the history is
+>   complete, and from then on "not in your history" is true. Marking the record missing does ask (6.7).
+> - **A missing or removed send that cannot be described gets a notice with no payee.** An asset send has no
+>   record, only its intent; a send from another device has no payee the app knows.
+> - **Sends the wallet does not hold are a card above the activity list,** not rows in it, until acknowledged.
+> - **A removal marks every send of the wallet that goes with it,** and a new send of the same bytes ends what was
+>   marked about the earlier one, as review 6 of PR 4 found for "rolled back".
+> - **A record of a send names its network** (`<txid>.testnet`): the legacy wallet keeps one file for both, and one
+>   network's sends must not be called missing on the other, nor cleared by its rebuild.
+> - **An in-flight record's send is in the sweep whether settled or not** (PR 4's second final review, item 1).
+> - The "cancel lost" notice comes with Cancel (PR 8), the two that need a request with PR 6.
 >
 > The owner decided, all on 2026-11-22, in his words:
 >

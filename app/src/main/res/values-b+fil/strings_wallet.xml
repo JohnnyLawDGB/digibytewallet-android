@@ -974,4 +974,17 @@
     <string name="lost_pin_active_unreadable">Tama ang mga salitang ito, pero hindi mabasa ang wallet na binubuksan ng app sa network na ito. Walang binago.</string>
     <string name="lost_pin_no_phrase">Kung walang recovery phrase, hindi mabubuksan ang wallet na ito sa app na ito. Ang pagbura ng storage ng app o pag-uninstall nito ay nagbubura sa bawat wallet ng app na ito mula sa teleponong ito, at ang sariling recovery phrase lang ng bawat wallet ang makakapagbalik ng pondo nito.</string>
     <string name="lost_pin_prompt_subtitle">Kumpirmahin ang screen lock para buksan ang key ng wallet</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Bago ka magpadala</string>
+    <string name="send_notice_understood">Naiintindihan ko</string>
+    <string name="send_notice_removed">Inalis sa iyong wallet ang padalang %1$s sa %2$s. Hindi ito napahinto ng pag-alis. Maaari pa rin itong makumpirma. Magtanong muna sa tao bago magbayad ulit.</string>
+    <string name="send_notice_removed_unnamed">May naunang padala na inalis sa iyong wallet. Hindi ito napahinto ng pag-alis. Maaari pa rin itong makumpirma. Magtanong muna sa taong binayaran mo bago mo siya bayaran ulit.</string>
+    <string name="send_notice_missing">Wala sa kasaysayan ng iyong wallet ang padalang %1$s sa %2$s. Maaari pa itong makumpirma. Magtanong muna sa tao bago magbayad ulit.</string>
+    <string name="send_notice_missing_unnamed">May naunang padala na wala sa kasaysayan ng iyong wallet. Maaari pa itong makumpirma. Magtanong muna sa taong binayaran mo bago mo siya bayaran ulit.</string>
+    <string name="send_notice_looking">Ipinadala ang %1$s sa %2$s. Binubuo muli ng iyong wallet ang kasaysayan nito at hindi pa nito nahahanap ang padalang ito.</string>
+    <string name="send_notice_looking_unnamed">Binubuo muli ng iyong wallet ang kasaysayan nito at hindi pa nito nahahanap ang isa sa mga nauna mong padala.</string>
+    <string name="send_notice_restored">Na-restore ang wallet na ito mula sa recovery phrase nito. Hindi nito maipapakita ang bayad na ipinadala mo bago iyon kung hindi pa ito nakukumpirma. Kung may ipinadala ka kamakailan, magtanong muna sa tao bago magbayad ulit.</string>
+    <string name="send_notice_unreadable">Hindi mabasa ang ilang tala tungkol sa mga naunang padala. Tingnan ang iyong aktibidad bago magbayad ulit sa sinuman.</string>
+    <string name="restore_unconfirmed_notice">Kung nagpadala ka ng bayad mula sa wallet na ito sa nakalipas na ilang minuto, hintayin muna itong makumpirma bago magpadala ulit. Hindi nakikita ng na-restore na wallet ang bayad na hindi pa nakukumpirma.</string>
+    <string name="reconcile_stuck_not_stopped">Hindi napapahinto ng pag-alis ang isang padala. Maaari pa rin itong makumpirma sa ibang pagkakataon.</string>
 </resources>

@@ -36,6 +36,7 @@ class WalletManagerHistoryRebuildTest {
         dataEraser = mockk(relaxed = true),
         quiesceNative = { },
         stopSyncForRebuild = { },
+        walletSends = app.aroundtheblock.wallet.core.send.FakeWalletSends(),
     )
 
     private fun ctx(): Context {
@@ -108,7 +109,8 @@ class WalletManagerHistoryRebuildTest {
     @Test fun rebuildFromChainRescan_stillForgetsRecordedSends() {
         val c = ctx()
         OutgoingTxStore(c).record("ff66", 1L, 1L, "to")
-        walletManager(c).rebuildFromChainRescan()
+        c.getSharedPreferences("dgb_wallet_seed", Context.MODE_PRIVATE).edit().putString("seed_fingerprint_v2", "me").commit()
+        assertTrue(walletManager(c).rebuildFromChainRescan())
         assertNull(OutgoingTxStore(c).lookup("ff66"))
     }
 

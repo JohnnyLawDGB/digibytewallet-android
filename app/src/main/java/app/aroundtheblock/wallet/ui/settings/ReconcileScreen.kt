@@ -527,6 +527,11 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                 color = Color(0xFFB0BEC5),
                 fontSize = 13.sp,
             )
+            Text(
+                stringResource(R.string.reconcile_stuck_not_stopped),
+                color = Color(0xFFFFCC66),
+                fontSize = 13.sp,
+            )
             OutlinedButton(
                 onClick = {
                     scope.launch {

@@ -963,4 +963,17 @@
     <string name="lost_pin_active_unreadable">Những từ này đúng, nhưng không thể đọc ví mà ứng dụng mở trên mạng này. Không có gì bị thay đổi.</string>
     <string name="lost_pin_no_phrase">Không có cụm từ khôi phục thì không thể mở ví này trong ứng dụng. Xóa bộ nhớ ứng dụng hoặc gỡ cài đặt sẽ xóa mọi ví của ứng dụng khỏi điện thoại này, và chỉ cụm từ khôi phục của từng ví mới lấy lại được tiền của ví đó.</string>
     <string name="lost_pin_prompt_subtitle">Xác nhận khóa màn hình để mở khóa ví</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Trước khi bạn gửi</string>
+    <string name="send_notice_understood">Tôi hiểu</string>
+    <string name="send_notice_removed">Khoản gửi %1$s đến %2$s đã bị xóa khỏi ví của bạn. Việc xóa không dừng được khoản gửi đó. Nó vẫn có thể được xác nhận. Hãy hỏi lại người nhận trước khi trả lần nữa.</string>
+    <string name="send_notice_removed_unnamed">Một khoản gửi trước đó đã bị xóa khỏi ví của bạn. Việc xóa không dừng được khoản gửi đó. Nó vẫn có thể được xác nhận. Hãy hỏi lại người bạn đã trả trước khi trả họ lần nữa.</string>
+    <string name="send_notice_missing">Khoản gửi %1$s đến %2$s không có trong lịch sử ví của bạn. Nó vẫn có thể được xác nhận. Hãy hỏi lại người nhận trước khi trả lần nữa.</string>
+    <string name="send_notice_missing_unnamed">Một khoản gửi trước đó không có trong lịch sử ví của bạn. Nó vẫn có thể được xác nhận. Hãy hỏi lại người bạn đã trả trước khi trả họ lần nữa.</string>
+    <string name="send_notice_looking">Đã gửi %1$s đến %2$s. Ví của bạn đang xây dựng lại lịch sử và chưa tìm thấy khoản gửi này.</string>
+    <string name="send_notice_looking_unnamed">Ví của bạn đang xây dựng lại lịch sử và chưa tìm thấy một khoản gửi trước đó của bạn.</string>
+    <string name="send_notice_restored">Ví này được khôi phục từ cụm từ khôi phục. Ví không thể hiển thị khoản thanh toán bạn đã gửi trước đó nếu khoản đó chưa được xác nhận. Nếu bạn vừa gửi gần đây, hãy hỏi lại người nhận trước khi trả lần nữa.</string>
+    <string name="send_notice_unreadable">Không đọc được một số ghi chú về các khoản gửi trước đó. Hãy kiểm tra hoạt động của bạn trước khi trả ai đó lần nữa.</string>
+    <string name="restore_unconfirmed_notice">Nếu bạn đã gửi một khoản thanh toán từ ví này trong vài phút qua, hãy đợi khoản đó được xác nhận trước khi gửi lần nữa. Ví được khôi phục không thấy được khoản thanh toán chưa được xác nhận.</string>
+    <string name="reconcile_stuck_not_stopped">Xóa một khoản gửi không dừng được nó. Nó vẫn có thể được xác nhận sau đó.</string>
 </resources>

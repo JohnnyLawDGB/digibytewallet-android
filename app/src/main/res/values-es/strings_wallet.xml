@@ -987,4 +987,17 @@
     <string name="lost_pin_active_unreadable">Estas palabras son correctas, pero no se pudo leer la billetera que esta app abre en esta red. No se cambió nada.</string>
     <string name="lost_pin_no_phrase">Sin una frase de recuperación, esta billetera no se puede abrir en esta app. Borrar el almacenamiento de la app o desinstalarla elimina todas las billeteras de esta app de este teléfono, y solo la frase de recuperación de cada billetera puede recuperar sus fondos.</string>
     <string name="lost_pin_prompt_subtitle">Confirma el bloqueo de pantalla para abrir la clave de la billetera</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Antes de enviar</string>
+    <string name="send_notice_understood">Entiendo</string>
+    <string name="send_notice_removed">Un envío de %1$s a %2$s se quitó de tu billetera. Quitarlo no lo detuvo. Aún podría confirmarse. Consulta con la persona antes de volver a pagar.</string>
+    <string name="send_notice_removed_unnamed">Un envío anterior se quitó de tu billetera. Quitarlo no lo detuvo. Aún podría confirmarse. Consulta con la persona a la que pagaste antes de volver a pagarle.</string>
+    <string name="send_notice_missing">Un envío de %1$s a %2$s no está en el historial de tu billetera. Aún podría confirmarse. Consulta con la persona antes de volver a pagar.</string>
+    <string name="send_notice_missing_unnamed">Un envío anterior no está en el historial de tu billetera. Aún podría confirmarse. Consulta con la persona a la que pagaste antes de volver a pagarle.</string>
+    <string name="send_notice_looking">Enviaste %1$s a %2$s. Tu billetera está reconstruyendo su historial y aún no ha encontrado este envío.</string>
+    <string name="send_notice_looking_unnamed">Tu billetera está reconstruyendo su historial y aún no ha encontrado uno de tus envíos anteriores.</string>
+    <string name="send_notice_restored">Esta billetera se restauró con su frase de recuperación. No puede mostrar un pago que enviaste antes si todavía no se ha confirmado. Si enviaste uno hace poco, consulta con la persona antes de volver a pagar.</string>
+    <string name="send_notice_unreadable">No se pudieron leer algunas notas sobre envíos anteriores. Revisa tu actividad antes de volver a pagar a alguien.</string>
+    <string name="restore_unconfirmed_notice">Si enviaste un pago desde esta billetera en los últimos minutos, espera a que se confirme antes de volver a enviar. Una billetera restaurada no puede ver un pago sin confirmar.</string>
+    <string name="reconcile_stuck_not_stopped">Quitar un envío no lo detiene. Aún podría confirmarse más tarde.</string>
 </resources>

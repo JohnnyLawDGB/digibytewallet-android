@@ -30,9 +30,12 @@ class StrandedSweepSettlesConfirmedGateTest {
     @Test fun `the sweep takes its selection from the selector, over the pending records`() {
         val selects = sync.calls("StrandedSendSelector.select", sweep)
         assertEquals("the sweep must ask the selector exactly once", 1, selects.size)
-        assertEquals(listOf("recorded", "details", "store::sweepAttempts", "now", "waitsAbsent"), selects.single().arguments)
-        assertEquals("the sweep reads the pending records once", 1, sync.calls("store.pendingTxids", sweep).size)
-        assertEquals("the wallet's transaction list is read once, for the selector", 1, sync.calls("NativeBridge.getTransactionDetails", sweep).size)
+        assertEquals(
+            listOf("sends", "{ NativeBridge.heldTransactionHeight(it) }", "store::sweepAttempts", "now", "canTellMissing", "store.missingTxids()", "waitsAbsent"),
+            selects.single().arguments,
+        )
+        assertEquals("the sweep asks for its sends once", 1, sync.calls("strandedSweepSends", sweep).size)
+        assertTrue("the sweep reads the 100-row list again", sync.calls("NativeBridge.getTransactionDetails", sweep).isEmpty())
         assertTrue("the sweep still parses the transaction list on its own", sync.calls("split", sweep).isEmpty())
     }
 
@@ -49,23 +52,41 @@ class StrandedSweepSettlesConfirmedGateTest {
         assertTrue("a send is settled before anything is published", settles.single().range.first < publishes.single().range.first)
     }
 
-    @Test fun `a transaction list the wallet could not produce ends the sweep before any decision`() {
-        // The read and its blank check both stand inside runCatching, so a thrown read and a null
-        // string alike become null here — and null leaves the function before the selector, the
-        // store or the bridge is asked anything. The startup caller has no handler of its own.
-        val read = sync.calls("NativeBridge.getTransactionDetails", sweep).single()
-        // `runCatching { … }` takes its lambda without brackets, so it is found by its brace.
-        val block = Regex("""runCatching\s*\{""").findAll(sync.code)
-            .filter { it.range.first in sweep }
-            .mapNotNull { sync.blockAt(it.range.last) }
-            .single { read.range.first in it }
-        assertEquals("the blank check is inside the runCatching", 1, sync.calls("isNotBlank", block).size)
-        val select = sync.calls("StrandedSendSelector.select", sweep).single()
-        val between = sync.code.substring(block.last, select.range.first)
-        assertTrue("no early return between the read and the selector", Regex("""if\s*\(\s*details\s*==\s*null\s*\)[\s\S]*?\breturn\b""").containsMatchIn(between))
-        for (asked in listOf("store.markSettled", "store.noteSweepAttempt", "SendOrder.republishStranded", "store.sweepAttempts")) {
-            assertTrue("$asked is asked before the list is read", sync.calls(asked, sweep).all { it.range.first > select.range.first })
-        }
+    /** TX-QUEUE PR 5 (design 6.7): a send the wallet lacks is decided only with the history complete and the wallet
+     *  at the tip, is marked missing in the store and nothing else, and not for an order running or taken back. */
+    @Test fun `the sweep marks a missing send only at the tip, and settles none for being absent`() {
+        val body = sync.code.substring(sweep)
+        assertTrue(Regex("""val canTellMissing = runCatching \{ NativeBridge\.isSendHistoryComplete\(\) \}\.getOrDefault\(false\) && atSendTip\(\)""").containsMatchIn(body))
+        val branch = sync.branchesOn("decision.action == StrandedSendSelector.Action.MARK_MISSING", sweep).single()
+        val code = sync.code.substring(branch)
+        assertEquals(1, sync.calls("store.markMissing", sweep).size)
+        assertEquals(1, sync.calls("store.markMissing", branch).size)
+        assertTrue(code.contains("if (marked != null && txid !in marked && !app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid))"))
+        assertTrue(code.trimEnd().removeSuffix("}").trimEnd().endsWith("continue"))
+        assertTrue(branch.last < sync.calls("SendOrder.republishStranded", sweep).single().range.first)
+    }
+
+    /** Only [StrandedSendSelector.Action.REPUBLISH] reaches the publish: a send held as invalid is examined for
+     *  removal and goes no further. */
+    @Test fun `a send that is only examined is not published`() {
+        val body = sync.code.substring(sweep)
+        val stop = body.indexOf("if (decision.action != StrandedSendSelector.Action.REPUBLISH) continue")
+        assertTrue(stop >= 0)
+        assertTrue(stop > body.indexOf("InvalidSendRemoval.mayRemove"))
+        assertTrue(stop < body.indexOf("SendOrder.republishStranded"))
+    }
+
+    /** Every removal goes through the one that writes its "removed" mark first (design 6.5). */
+    @Test fun `the sweep removes a send only through the marked removal`() {
+        assertEquals(2, sync.calls("removeSendMarked", sweep).size)
+        assertTrue(sync.calls("NativeBridge.removeTransaction", sweep).isEmpty())
+        // The one direct removal left is the start's, of a send the user was told was never sent.
+        assertEquals(1, sync.calls("NativeBridge.removeTransaction").size)
+        val helper = sync.range("private fun removeSendMarked(", "\n    }\n")!!
+        assertTrue(sync.code.substring(helper).contains("SendRemoval.remove(this, walletScope, txid)"))
+        val manager = KotlinSourceGate.of(File("../core/src/main/java/app/aroundtheblock/wallet/core/WalletManager.kt").readText())
+        assertTrue(manager.calls("NativeBridge.removeTransaction").isEmpty())
+        assertEquals(1, manager.calls("SendRemoval.remove").size)
     }
 
     @Test fun `the sweep publishes a send once per sweep, under the store's count`() {
@@ -80,7 +101,10 @@ class StrandedSweepSettlesConfirmedGateTest {
 
     @Test fun `nothing in the service sweeps over settled records`() {
         assertTrue("SyncService still reads every recorded send, settled or not", sync.calls("allTxids").isEmpty())
-        assertEquals("the timer gate and the sweep read the pending records", 2, sync.calls("pendingTxids").size)
+        assertEquals("the timer gate and the sweep read one set", 1, sync.calls("pendingTxids").size)
+        val one = sync.range("private fun strandedSweepSends(", "\n\n")!!
+        assertTrue(sync.code.substring(one).contains("InFlightSend.sweepLooksAt(store.pendingTxids() + store.missingTxids(), inFlight)"))
+        assertEquals("the timer gate and the sweep", 2, sync.calls("strandedSweepSends").count { it.range.first !in one })
     }
 
     /**
@@ -112,7 +136,9 @@ class StrandedSweepSettlesConfirmedGateTest {
         val body = sync.code.substring(sweep)
         assertTrue("the sweep publishes the bridge directly", sync.calls("NativeBridge.publishTransaction", sweep).isEmpty())
         val republish = sync.calls("SendOrder.republishStranded", sweep).single()
-        val running = sync.calls("SendOrder.inProgress", sweep).single()
+        // Asked twice: before a missing mark, and before the publish.
+        assertEquals(2, sync.calls("SendOrder.inProgress", sweep).size)
+        val running = sync.calls("SendOrder.inProgress", sweep).last()
         val note = sync.calls("store.noteSweepAttempt", sweep).single()
         assertTrue("a running order's send is counted as an attempt", running.range.first < note.range.first)
         assertTrue(note.range.first < republish.range.first)
