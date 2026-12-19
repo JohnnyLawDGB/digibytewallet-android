@@ -53,6 +53,9 @@ sealed class WalletState {
     data object Unlocked : WalletState()
 }
 
+/** [WalletManager.sealedIdentityIs]: the sealed wallet is the typed one, another one, or cannot be read. */
+enum class SealedIdentity { SAME, DIFFERENT, UNREADABLE }
+
 /**
  * Outcome of [WalletManager.clearStuckSends]: [dropped] un-mineable sends
  * removed, [kept] left alone (either confirmed on-chain or unconfirmed-but-
@@ -403,6 +406,10 @@ class WalletManager @Suppress("LongParameterList") constructor(
             }
             if (recovered) {
                 _walletState.value = WalletState.Unlocked
+                // LOST-PIN-PHRASE-FIRST: the user typed this wallet's phrase in this process, so the PIN
+                // that follows may be set without asking for it again. Memory only, bound to this
+                // record's identity; cleared when the PIN lands and by any wipe.
+                recordIdentity()?.let { app.aroundtheblock.wallet.core.security.LostPinMark.set(scope, it) }
                 // Where the account scan starts is this restore's own, written before the open: it stays.
                 clearSyncData(keepAccountsFloor = watchedAccounts.isNotEmpty())
                 // Nothing is stored for this network now, and its first scan starts at the chosen date
@@ -565,6 +572,37 @@ class WalletManager @Suppress("LongParameterList") constructor(
 
     /** The record's mnemonic-based fingerprint (v1, records from before the derived identity), or null. */
     fun recordFingerprintV1(): String? = prefs.getString(KEY_FINGERPRINT_V1, null)
+
+    /**
+     * LOST-PIN-PHRASE-FIRST, step 4a: is the wallet SEALED in this record the one whose identity is
+     * [typedIdentity] ([SeedFingerprint.v2] of the seed derived from what the user typed)? The stored
+     * fingerprints are plain, unauthenticated prefs, so this, not they, is the authority. Decrypts the
+     * seed and the stored passphrase, derives, compares and zeroes every buffer; loads nothing native.
+     * A record holding no v2 gets the sealed one written on a match, so the next check needs no decrypt.
+     *
+     * @throws KeystoreUserAuthRequiredException / KeystoreKeyInvalidatedException as [loadSeed].
+     */
+    fun sealedIdentityIs(typedIdentity: String): SealedIdentity {
+        val seedBytes = loadSeed() ?: return SealedIdentity.UNREADABLE
+        var pass: ByteArray? = null
+        var derived: ByteArray? = null
+        try {
+            pass = when (val stored = storedPassphrase()) {
+                is StoredPassphrase.Present -> stored.bytes
+                StoredPassphrase.None -> null
+                is StoredPassphrase.Unknown -> return SealedIdentity.UNREADABLE
+            }
+            derived = deriveSeedForIdentity(seedBytes, pass) ?: return SealedIdentity.UNREADABLE
+            val sealed = SeedFingerprint.v2(derived)
+            if (sealed != typedIdentity) return SealedIdentity.DIFFERENT
+            if (!prefs.contains(KEY_FINGERPRINT_V2)) prefs.edit().putString(KEY_FINGERPRINT_V2, sealed).commit()
+            return SealedIdentity.SAME
+        } finally {
+            derived?.fill(0)
+            pass?.fill(0)
+            seedBytes.fill(0)
+        }
+    }
 
     /**
      * Restore wallet from persisted encrypted seed on app restart.
@@ -1330,6 +1368,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
      */
     suspend fun wipeWallet(): WipeReport {
         fun attempt(what: String, block: () -> Boolean): Boolean = wipeStep(what, block)
+        // LOST-PIN-PHRASE-FIRST: a phrase proved before the wipe proves nothing about what follows it.
+        app.aroundtheblock.wallet.core.security.LostPinMark.clear()
 
         // Stop what runs the wallet's session in this process, so nothing it holds is written
         // after the erase below. Each one is asked, whatever the one before it did.

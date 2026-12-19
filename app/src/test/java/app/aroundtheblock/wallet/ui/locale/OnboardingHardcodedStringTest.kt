@@ -46,6 +46,8 @@ class OnboardingHardcodedStringTest {
         "ui/onboarding/SeedDisplayScreen.kt",
         "ui/onboarding/SeedVerifyScreen.kt",
         "ui/onboarding/PinSetupScreen.kt",
+        // LOST-PIN-PHRASE-FIRST: a wallet record with no PIN starts here, before anything else.
+        "ui/onboarding/LostPinPhraseScreen.kt",
         // KS-BIND: the no-screen-lock notice shown at setup.
         "ui/onboarding/SeedKeyBindingStep.kt",
         "ui/onboarding/UnlockScreen.kt",

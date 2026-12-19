@@ -29,7 +29,7 @@ internal fun onboardingViewModel(
     context: Context = mockk(relaxed = true),
     foregroundVisits: app.aroundtheblock.wallet.ForegroundVisits = app.aroundtheblock.wallet.ForegroundVisits(),
 ): OnboardingViewModel = OnboardingViewModel(
-    walletManager, OnboardingPin(pinManager, registry), scanService,
+    walletManager, OnboardingPin(pinManager, registry, mockk(relaxed = true)), scanService,
     SavedStateHandle(mapOf("mode" to if (mode == OnboardingMode.ADD) "add" else "first_run")),
     provisioner, switcher, registry, context, quickStartScans, foregroundVisits,
 )
