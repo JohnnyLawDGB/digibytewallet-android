@@ -12,16 +12,17 @@
       WebView traffic too, so one declaration protects both the pages and the API calls.
 
       The same pins as app.aroundtheblock.wallet.core.network.DigistampPins.PINS (leaf, Let's Encrypt
-      YE1, and the ISRG Root YE / X2 / X1 backups), in the same order. PlatformPinSetParityTest fails
+      YE1, and the ISRG Root YE / YR / X2 / X1 backups), in the same order. PlatformPinSetParityTest fails
       when the two differ, or when a retired pin is listed here. No expiration attribute: an expired
-      pin-set stops pinning, which would fail open. Captured 2026-11-16 after the 2026-11-15 renewal (new key, YE2 to YE1).
+      pin-set stops pinning, which would fail open. Captured 2026-12-20 after the 2026-12-06 renewal (new key).
     -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">assets.digistamp.co</domain>
         <pin-set>
-            <pin digest="SHA-256">xE7728UUKiYra6OrpskzYbD6XjX5dk++KBIBkSgbshY=</pin>
+            <pin digest="SHA-256">rJrhY0aQ+lRNiTAkF/pUyGBO3SpOV49lia1dEwXmmYw=</pin>
             <pin digest="SHA-256">brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4=</pin>
             <pin digest="SHA-256">sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=</pin>
+            <pin digest="SHA-256">fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=</pin>
             <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
             <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
         </pin-set>
@@ -32,16 +33,17 @@
       for the same reason as the host above: the platform pin-set is what covers the WebView.
 
       The same pins as app.aroundtheblock.wallet.core.network.DigistampIdPins.PINS (leaf, Let's
-      Encrypt YE2, and the ISRG Root YE / X2 / X1 backups), in the same order; PlatformPinSetParityTest
-      holds them equal. This host has its own certificate and key, and its intermediate (YE2) is not
-      the one above (YE1). No expiration attribute, as above. Captured 2026-11-21 from the live chain.
+      Encrypt YE1, and the ISRG Root YE / YR / X2 / X1 backups), in the same order; PlatformPinSetParityTest
+      holds them equal. Since 2026-12-06 this host serves the same certificate as the one above;
+      its list stays its own. No expiration attribute, as above. Captured 2026-12-20 from the live chain.
     -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">id.digistamp.co</domain>
         <pin-set>
-            <pin digest="SHA-256">4dpnWZ66VWKWEIqNBMK+Q1c+aROvD560F9yvVxr6+H4=</pin>
-            <pin digest="SHA-256">s/tdAOmUzd8syaTuqfgGvFcn6DzA5Cmb+Vby1ST+U3Y=</pin>
+            <pin digest="SHA-256">rJrhY0aQ+lRNiTAkF/pUyGBO3SpOV49lia1dEwXmmYw=</pin>
+            <pin digest="SHA-256">brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4=</pin>
             <pin digest="SHA-256">sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=</pin>
+            <pin digest="SHA-256">fk6IOKit1ild5647BH06ujSIq5XbCgqlbYl6ANhhi88=</pin>
             <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
             <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
         </pin-set>

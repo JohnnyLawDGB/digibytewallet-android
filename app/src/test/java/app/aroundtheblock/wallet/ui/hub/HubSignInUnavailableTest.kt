@@ -63,6 +63,30 @@ class HubSignInUnavailableTest {
         }
     }
 
+    /** Signed out, a 503 keeps the sign-in button, so the user can try again; signed in there is nothing to press. */
+    @Test fun `the card for a 503 has the sign-in button only when signed out`() {
+        val view = code("hub/ProfileView.kt")
+        val branch = view.substringAfter("is ProfileState.Unavailable ->").substringBefore("is ProfileState.")
+        assertTrue(branch, Regex("""action\s*=\s*if\s*\(\s*state\.signedIn\s*\)\s*null\s*else\s*stringResource\(R\.string\.hub_signin_button\)""").containsMatchIn(branch))
+        assertTrue(branch, Regex("""onAction\s*=\s*signIn\b""").containsMatchIn(branch))
+        val card = view.substringAfter("private fun AccountPromptCard(").substringBefore("\n@Composable")
+        assertTrue("the card draws its button without an action, or never", Regex("""if\s*\(\s*action\s*!=\s*null\s*\)\s*\{[^}]*\bButton\(""").containsMatchIn(card))
+    }
+
+    /** The title is the login's own for every failure but a 503, and the screen draws the title it is given. */
+    @Test fun `the Digi-ID screen's title says unavailable for a 503 and failed for anything else`() {
+        val screen = code("digiid/DigiIdConfirmScreen.kt")
+        val failure = screen.substringAfter("is DigiIdResult.Error ->")
+        assertTrue(Regex("""title\s*=\s*if\s*\(\s*currentResult\.code\s*==\s*DigiIdResult\.Error\.SERVICE_UNAVAILABLE\s*\)\s*""" +
+            """R\.string\.signin_unavailable_title\s*else\s*R\.string\.did_failed\b""").containsMatchIn(failure))
+        val drawn = screen.substringAfter("private fun ResultContent(")
+        assertTrue("the title passed in is not the one drawn", Regex("""text\s*=\s*stringResource\(title\)""").containsMatchIn(drawn))
+    }
+
+    /** A screen without its comments, so a commented-out line proves nothing. */
+    private fun code(screen: String): String = app.aroundtheblock.wallet.ui.KotlinSourceGate
+        .of(File("src/main/java/app/aroundtheblock/wallet/ui/$screen").readText()).code
+
     @Test fun `the Digi-ID screen draws a 503 from string resources`() {
         val screen = File("src/main/java/app/aroundtheblock/wallet/ui/digiid/DigiIdConfirmScreen.kt").readText()
         assertTrue(Regex("""SERVICE_UNAVAILABLE -> stringResource\(R\.string\.signin_unavailable, request\.domain\)""").containsMatchIn(screen))

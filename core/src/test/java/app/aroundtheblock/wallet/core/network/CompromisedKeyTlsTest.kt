@@ -96,14 +96,14 @@ class CompromisedKeyTlsTest {
         unmockkStatic(Log::class)
     }
 
-    /** The shared client's part that matters here: the check, with the stolen test key on its list. */
+    /** The shared client's part that matters here: the check, with the retired test key on its list. */
     private fun client(vararg protocols: Protocol = arrayOf(Protocol.HTTP_1_1)): OkHttpClient {
-        val trust = trusting(stolen.certificate, good.certificate)
+        val trust = trusting(retired.certificate, good.certificate)
         val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
         return OkHttpClient.Builder()
             .sslSocketFactory(tls.socketFactory, trust)
             .protocols(protocols.toList())
-            .hostnameVerifier(CompromisedKeys.refusing(setOf(CertificatePinner.pin(stolen.certificate))))
+            .hostnameVerifier(CompromisedKeys.refusing(setOf(CertificatePinner.pin(retired.certificate))))
             .build()
     }
 
@@ -118,7 +118,7 @@ class CompromisedKeyTlsTest {
     }
 
     @Test fun `a server with a compromised key receives no byte of a request`() {
-        val server = Server(stolen)
+        val server = Server(retired)
         val refused = assertThrows(SSLPeerUnverifiedException::class.java) { client().newCall(post(server.url)).execute().close() }
         assertTrue(refused.message.orEmpty(), "compromised" in refused.message.orEmpty())
         assertNothingWasSent(server)
@@ -126,7 +126,7 @@ class CompromisedKeyTlsTest {
 
     /** Over HTTP/2 the client speaks first (its preface), so the check must come before that too. */
     @Test fun `a server with a compromised key receives no byte over HTTP 2`() {
-        val server = Server(stolen, arrayOf("h2", "http/1.1"))
+        val server = Server(retired, arrayOf("h2", "http/1.1"))
         assertThrows(SSLPeerUnverifiedException::class.java) {
             client(Protocol.HTTP_2, Protocol.HTTP_1_1).newCall(post(server.url)).execute().close()
         }
@@ -135,7 +135,7 @@ class CompromisedKeyTlsTest {
 
     /** OkHttp runs no network interceptor for a WebSocket: this is why the check is not one. */
     @Test fun `the Hub socket sends nothing to a server with a compromised key`() {
-        val server = Server(stolen)
+        val server = Server(retired)
         val digiScope = mockk<DigiScopeClient> { every { getToken() } returns "session-token" }
         val hub = HubWebSocket(client(), digiScope, route = { TorRoute.Direct }, url = server.url.replace("https", "wss") + "/api/hub/ws")
         assertTrue("no socket was started", hub.connect())
@@ -144,7 +144,7 @@ class CompromisedKeyTlsTest {
 
     /** A client derived from the shared one, with a pinner of its own, as every DigiScope client is. */
     @Test fun `a derived client refuses it too`() {
-        val server = Server(stolen)
+        val server = Server(retired)
         val derived = DigiScopeClient.pinned(client())
         assertThrows(SSLPeerUnverifiedException::class.java) { derived.newCall(post(server.url)).execute().close() }
         assertNothingWasSent(server)
@@ -160,7 +160,7 @@ class CompromisedKeyTlsTest {
 
     companion object {
         @ClassRule @JvmField val tmp = TemporaryFolder()
-        private val stolen by lazy { HeldKey(tmp.root, "stolen") }
+        private val retired by lazy { HeldKey(tmp.root, "retired") }
         private val good by lazy { HeldKey(tmp.root, "good") }
     }
 }

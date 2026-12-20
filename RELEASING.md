@@ -121,10 +121,13 @@ proves nothing about this one.
    `./gradlew :core:testMainnetDebugUnitTest :app:testMainnetPlayDebugUnitTest :app:testMainnetSideloadDebugUnitTest --continue`.
 3. **JNI registry:** `python3 scripts/gen-jni-registry.py --check`.
 4. **Submodule pin:** `scripts/check-submodule-pin.sh`.
-5. **Upgrade test on an emulator** holding the previous release with a funded test wallet:
+5. **Certificate pins:** `scripts/check-pins-live.sh` exits 0, run on the day of the build. Exit 3
+   (INCOMPLETE: a host that is expected to be down was not checked) is not a pass, and neither is
+   exit 2. A pin that went stale after the last release ships stale in this one.
+6. **Upgrade test on an emulator** holding the previous release with a funded test wallet:
    install over it; saved data loads, sync completes, balance and history are unchanged, the
    missing-funds scan is clean.
-6. **Pre-publish UI suite:** `scripts/pre-publish-test.sh`: eight scenarios on emulators at
+7. **Pre-publish UI suite:** `scripts/pre-publish-test.sh`: eight scenarios on emulators at
    API 28, 33, 34 and 35; `Overall: PASS`, with `PREPUB_ALLOW_SKIP` unset. A skipped scenario
    makes the run `Overall: INCOMPLETE` (exit 2), which is not a pass. It drives the real UI
    and each scenario can fail (first run, wallet creation with and without a screen lock,
@@ -132,7 +135,7 @@ proves nothing about this one.
    the insufficient-funds refusal, a 60 s soak); the script header lists the assertions.
    Know what it does not cover: it runs the **debug** build, on **emulators**, and **sends no
    coins**. Its upgrade scenario installs over a wallet that is empty, so it does not replace
-   gate 5, and nothing here exercises the release-signed build, a physical device or a
+   gate 6, and nothing here exercises the release-signed build, a physical device or a
    real spend.
    The upgrade scenario needs the previous release as a debug APK of the same package at
    `test-fixtures/previous-release.apk`. It is not in git; build it at the previous
@@ -254,7 +257,7 @@ is written. Output, under `dist/vX.Y.Z/`:
 [ ] 1  RELEASE-X.Y.Z-SCOPE.md complete; frozen at cut
 [ ] 2  release/digibyte-mobile-X.Y.Z cut; version + versionCode bumped (README.md and CLAUDE.md lines too); checkpoints refreshed
 [ ] 3  core landed by merge; check-submodule-pin.sh OK
-[ ] 4  KATs all green · unit tests ×3 · JNI registry · upgrade test PASS · pre-publish suite `Overall: PASS` (no SKIP; INCOMPLETE is not a pass) — at the release commit
+[ ] 4  KATs all green · unit tests ×3 · JNI registry · check-pins-live.sh exit 0 (3 is not a pass) · upgrade test PASS · pre-publish suite `Overall: PASS` (no SKIP; INCOMPLETE is not a pass) — at the release commit
 [ ] 5  build-release.sh in the owner's terminal (it also runs check-play-device-reach.sh on the APK and the AAB)
 [ ] 6  signer = release cert on both artifacts · SHA256SUMS from disk
 [ ] 7  source commit tagged · releases repo (hashes in notes, re-hash the live APK) · Play · digiscope.me link (latest.json untouched)
