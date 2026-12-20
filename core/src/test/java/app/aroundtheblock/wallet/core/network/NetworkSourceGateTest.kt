@@ -122,6 +122,45 @@ class NetworkSourceGateTest {
         assertTrue("a client changes the shared TLS checks:\n" + changes.joinToString("\n"), changes.isEmpty())
     }
 
+    /**
+     * The gates here look for names, so a name must mean what it says: nothing of OkHttp, of Java's TLS or
+     * of the pin lists is imported under another name or given one, and nothing else is imported under theirs.
+     */
+    private val renamed = Regex(
+        """^\s*import\s+(?:okhttp3|javax\.net\.ssl|java\.security\.cert|app\.aroundtheblock\.wallet\.core\.network)\..*\sas\s""" +
+            """|^\s*import\s.*\sas\s+`?(?:OkHttpClient|CertificatePinner|HostnameVerifier|DigiScopePins|DigistampPins|CompromisedKeys)\b""" +
+            """|\btypealias\b.*=.*\b(?:okhttp3|OkHttpClient|CertificatePinner|DigiScopePins|DigistampPins|CompromisedKeys|ssl)\b""",
+    )
+
+    @Test fun `no network type is used under another name`() {
+        val found = offenders(renamed, ::codeOnly)
+        assertTrue("a type the gates look for by name goes by another:\n" + found.joinToString("\n"), found.isEmpty())
+        val seen = listOf(
+            "import okhttp3.CertificatePinner as P", "import okhttp3.OkHttpClient as C", "import javax.net.ssl.HostnameVerifier as V",
+            "import app.aroundtheblock.wallet.core.network.DigiScopePins as Pins", "import other.Pins as DigiScopePins",
+            "typealias Client = okhttp3.OkHttpClient", "private typealias P = CertificatePinner",
+        )
+        assertEquals("a rename the gate does not see", emptyList<String>(), seen.filter { !renamed.containsMatchIn(it) })
+        val fine = listOf("import okhttp3.OkHttpClient", "import io.matthewnelson.kmp.tor.runtime.TorState as KmpTorState", "val x = y as OkHttpClient")
+        assertEquals("not a rename, but reported", emptyList<String>(), fine.filter { renamed.containsMatchIn(it) })
+    }
+
+    /**
+     * These gates read Kotlin, in the folders of [roots]. Shipped code anywhere else would go unread: a Java
+     * file, or a source set added later (a debug or testnet folder), fails here until the gates read it.
+     */
+    @Test fun `every shipped source file is one the gates read`() {
+        val modules = listOf("app", "core", "game", "native").map { File(repo, "$it/src") }
+        for (m in modules) assertTrue("$m is missing", m.isDirectory)
+        val testSet = Regex("""^(?:test|androidTest)(?:$|[A-Z])|^testFixtures""")
+        val unread = modules.flatMap { m ->
+            m.listFiles { f -> f.isDirectory && !testSet.containsMatchIn(f.name) }!!.flatMap { set ->
+                set.walkTopDown().filter { it.isFile && it.extension in setOf("java", "kt") }.toList()
+            }
+        }.map { it.relativeTo(repo).invariantSeparatorsPath }.filter { it !in sources }.sorted()
+        assertEquals("shipped source the network gates do not read", emptyList<String>(), unread)
+    }
+
     /** The search is checked against samples, so a spelling it cannot see fails here. */
     @Test fun `the TLS gate sees a change however it is written`() {
         val elsewhere = "core/src/main/java/Elsewhere.kt"

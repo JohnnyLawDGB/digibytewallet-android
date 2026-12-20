@@ -121,9 +121,14 @@ proves nothing about this one.
    `./gradlew :core:testMainnetDebugUnitTest :app:testMainnetPlayDebugUnitTest :app:testMainnetSideloadDebugUnitTest --continue`.
 3. **JNI registry:** `python3 scripts/gen-jni-registry.py --check`.
 4. **Submodule pin:** `scripts/check-submodule-pin.sh`.
-5. **Certificate pins:** `scripts/check-pins-live.sh` exits 0, run on the day of the build. Exit 3
-   (INCOMPLETE: a host that is expected to be down was not checked) is not a pass, and neither is
-   exit 2. A pin that went stale after the last release ships stale in this one.
+5. **Certificate pins:** `scripts/check-pins-live.sh` exits 0, run on the day of the build. A pin that
+   went stale after the last release ships stale in this one. Exit 1 and exit 2 stop the release.
+   **Exit 3 (INCOMPLETE) means a host on the script's `EXPECTED_DOWN` list was not checked. Only the
+   owner may accept it:** for this one release, naming the host, recorded in the private scope file.
+   Every other host must pass. What is then unproven is that the app can connect to that host's new
+   server at all. The list is part of the script, so the release commit must already carry the right
+   one (a host that is back taken off, a date still ahead): every gate runs on the exact commit that
+   is built.
 6. **Upgrade test on an emulator** holding the previous release with a funded test wallet:
    install over it; saved data loads, sync completes, balance and history are unchanged, the
    missing-funds scan is clean.
@@ -257,7 +262,7 @@ is written. Output, under `dist/vX.Y.Z/`:
 [ ] 1  RELEASE-X.Y.Z-SCOPE.md complete; frozen at cut
 [ ] 2  release/digibyte-mobile-X.Y.Z cut; version + versionCode bumped (README.md and CLAUDE.md lines too); checkpoints refreshed
 [ ] 3  core landed by merge; check-submodule-pin.sh OK
-[ ] 4  KATs all green · unit tests ×3 · JNI registry · check-pins-live.sh exit 0 (3 is not a pass) · upgrade test PASS · pre-publish suite `Overall: PASS` (no SKIP; INCOMPLETE is not a pass) — at the release commit
+[ ] 4  KATs all green · unit tests ×3 · JNI registry · check-pins-live.sh exit 0 (exit 3 only if the owner accepted it by host name in the scope file) · upgrade test PASS · pre-publish suite `Overall: PASS` (no SKIP; INCOMPLETE is not a pass) — at the release commit
 [ ] 5  build-release.sh in the owner's terminal (it also runs check-play-device-reach.sh on the APK and the AAB)
 [ ] 6  signer = release cert on both artifacts · SHA256SUMS from disk
 [ ] 7  source commit tagged · releases repo (hashes in notes, re-hash the live APK) · Play · digiscope.me link (latest.json untouched)

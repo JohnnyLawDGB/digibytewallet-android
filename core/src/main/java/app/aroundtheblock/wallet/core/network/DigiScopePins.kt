@@ -51,8 +51,7 @@ object DigiScopePins {
 
     /**
      * Values that were pinned for THIS host and must never be pinned for it again. Retired is not the
-     * same as compromised: the intermediates are sound and other hosts may pin them (DigistampPins
-     * pins YE1 today). Of these only the last leaf is also in [CompromisedKeys].
+     * same as compromised: the intermediates are sound and the host may serve them. Of these only the last leaf is also in [CompromisedKeys].
      */
     val RETIRED_PINS = listOf(
         "sha256/VDo86Ks/QFE3kVoOXkmNVWTovKKNMFQsBd4KGvoP8OU=", // retired 2026-07-10 (old leaf, expired)
