@@ -59,6 +59,20 @@ class CompromisedKeysTest {
         }
     }
 
+    /**
+     * A server proves it holds the key of the FIRST certificate it sends and of no other, so that one
+     * decides: a compromised key is refused with its issuer's certificate behind it, and a sound one is
+     * not refused for whatever certificate stands after it.
+     */
+    @Test fun `the server's own certificate decides, whatever stands behind it`() {
+        val retired = logged.first().certificate
+        val issuer = certificateResource("letsencrypt/int-ye1")
+        fun chain(vararg c: X509Certificate) = mockk<SSLSession> { every { peerCertificates } returns arrayOf(*c) }
+        val check = CompromisedKeys.refusing(CompromisedKeys.PINS, HostnameVerifier { _, _ -> true })
+        assertThrows(SSLPeerUnverifiedException::class.java) { check.verify("api.digiscope.me", chain(retired, issuer)) }
+        assertTrue(check.verify("api.digiscope.me", chain(issuer, retired)))
+    }
+
     @Test fun `no host pins a compromised key`() {
         val pinned = DigiScopePins.PINS + DigistampPins.PINS + DigistampIdPins.PINS
         assertEquals(emptySet<String>(), pinned.intersect(CompromisedKeys.PINS))
