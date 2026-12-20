@@ -48,7 +48,7 @@ interface WalletSends {
     }
 
     /** One row of [details]. [confirmed]: it has a height. */
-    data class Row(val txid: String, val fee: Long, val confirmed: Boolean, val sent: Long, val received: Long)
+    data class Row(val txid: String, val fee: Long, val confirmed: Boolean, val sent: Long, val received: Long, val height: Long = 0L)
 
     companion object {
         /** The native list, or null for one that came back blank from a wallet that has transactions: that is a
@@ -70,6 +70,7 @@ interface WalletSends {
                     confirmed = height > 0L && height < InFlightSend.TX_UNCONFIRMED,
                     sent = p[5].toLongOrNull() ?: return null,
                     received = p[6].toLongOrNull() ?: return null,
+                    height = height,
                 )
             }
             return rows
@@ -106,6 +107,27 @@ object SendRemoval {
         return rows.any { it.confirmed && it.txid != txid && inputs(it.txid).orEmpty().any { i -> i in mine } }
     }
 
+    /**
+     * Which of [marks] can never confirm: another transaction that spends one of its coins has the gate's 3
+     * confirmations by its [verifiedMark], or it is built on a send that can never confirm. Only a send the wallet
+     * certainly does not hold, and only a spend that can be seen: anything else keeps its mark.
+     */
+    fun neverToConfirm(marks: List<SendMarks.Mark>, wallet: WalletSends, verifiedMark: Long): Set<String> {
+        val open = marks.filter { it.inputs.isNotEmpty() && HeldTx.provenAbsent(runCatching { wallet.heldHeight(it.txid) }.getOrDefault(HeldTx.UNKNOWN)) }
+        if (open.isEmpty()) return emptySet()
+        val deep = WalletSends.rows(runCatching { wallet.details() }.getOrNull()).orEmpty()
+            .filter { it.confirmed && InFlightSend.confirmedAtMark(it.height, verifiedMark) }
+        val spent = HashMap<String, MutableSet<String>>()
+        for (row in deep) for (coin in runCatching { wallet.inputs(row.txid) }.getOrNull().orEmpty()) spent.getOrPut(coin) { HashSet() } += row.txid
+        val dead = HashSet<String>()
+        do {
+            val more = open.filter { m ->
+                m.txid !in dead && m.inputs.any { coin -> spent[coin].orEmpty().any { it != m.txid } || coin.substringBefore('|') in dead }
+            }.map { it.txid }
+        } while (dead.addAll(more))
+        return dead
+    }
+
     /** What is known of [txid] for its mark: the app's record first, else the wallet's own row. */
     fun describe(
         kind: SendMarks.Kind,
@@ -129,7 +151,8 @@ object SendRemoval {
             row != null && row.fee >= 0L -> (row.sent - row.received - row.fee).coerceAtLeast(0L)
             else -> 0L
         }
-        return SendMarks.Mark(kind, txid, what, amount, record?.toAddress.orEmpty(), nowMs, toSelf = record?.isSelfTransfer == true)
+        return SendMarks.Mark(kind, txid, what, amount, record?.toAddress.orEmpty(), nowMs, toSelf = record?.isSelfTransfer == true,
+            inputs = runCatching { wallet.inputs(txid) }.getOrNull().orEmpty().toSet())
     }
 
     /** What [remove] did. */
@@ -178,13 +201,13 @@ object SendRemoval {
         if (stop()) return@withSaveLock Outcome.NotSaved(going)
         val noRecord = going.map { runCatching { dropInFlight(it) }.getOrDefault(false) }.all { it }
         // Above the checkpoint limit nothing is ever written: the frozen checkpoint may hold the send, and
-        // [resolveAtLoad] finishes a removal marked finished at each load.
+        // [resolveAtLoad] repeats a removal so marked at each load.
         val saved = runCatching { saver.save(stop) }.getOrDefault(WalletTxPersister.Result.FAILED)
         if (!noRecord || (saved != WalletTxPersister.Result.WRITTEN && saved != WalletTxPersister.Result.REFUSED_OVER_LIMIT)) {
             return@withSaveLock Outcome.NotSaved(going)
         }
-        // Above the limit the mark is the only thing that keeps the send out: not finished, not done.
-        if (!marks.finish(ids) && saved == WalletTxPersister.Result.REFUSED_OVER_LIMIT) return@withSaveLock Outcome.NotSaved(going)
+        // Then the mark is the only thing that keeps the send out: not on it, not done.
+        if (saved == WalletTxPersister.Result.REFUSED_OVER_LIMIT && !marks.finishOverLimit(ids)) return@withSaveLock Outcome.NotSaved(going)
         Outcome.Done(going)
     }
 
@@ -216,7 +239,7 @@ object SendRemoval {
      *  - The removal was not finished (the process died, or the save failed), or the send came back since and was
      *    saved. It may be on the network, so the safe side is to keep it: its coins stay spent and the gate stays
      *    closed on it. Its mark becomes a note ([SendMarks.removedToNotes]), so the sweep looks after it as before.
-     *  - The removal was finished and the wallet is above the checkpoint limit: what was loaded is a checkpoint
+     *  - The removal was finished above the checkpoint limit and the wallet is above it still: what was loaded is a checkpoint
      *    frozen before the removal, not news of the send. It is removed again, its mark stays, and nothing new is
      *    said. Without this it would come back at every launch. [overLimit] that cannot be read is false.
      */
@@ -225,7 +248,7 @@ object SendRemoval {
             val answer = runCatching { wallet.heldHeight(m.txid) }.getOrDefault(HeldTx.UNKNOWN)
             answer == 0L || HeldTx.stateOf(answer) == HeldTx.State.INVALID
         }
-        val (again, resume) = held.partition { it.finished && overLimit }
+        val (again, resume) = held.partition { it.overLimit && overLimit }
         val kept = again.filterNot { m ->
             runCatching { wallet.remove(m.txid) }.getOrDefault(false) ||
                 HeldTx.provenAbsent(runCatching { wallet.heldHeight(m.txid) }.getOrDefault(HeldTx.UNKNOWN))

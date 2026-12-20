@@ -15,7 +15,24 @@ import app.aroundtheblock.wallet.core.wallets.WalletStores
  * keys per txid: `<txid>.sent`, `<txid>.fee`, `<txid>.to`, `<txid>.self`, `<txid>.dd`, `<txid>.asset`, `<txid>.testnet`.
  * Lookups return null when the txid isn't ours.
  */
-class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveWallet.scope(context)) {
+class OutgoingTxStore(private val context: Context, private val scope: WalletScope = ActiveWallet.scope(context)) {
+
+    /**
+     * Whether these are known to be another wallet's: the file names an owner ([owner]) and it is not the identity
+     * of the wallet stored here now. Such records are given to no reader, and the next write starts the file anew.
+     * They are left when an erase did not land, or the process died between a restore's record and its clear.
+     */
+    private fun anothers(): Boolean {
+        val named = owner() ?: return false
+        val mine = identity() ?: return false
+        return named != mine
+    }
+
+    private fun identity(): String? =
+        runCatching { app.aroundtheblock.wallet.core.send.SendMarks.recordIdentity(context, scope) }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** Every entry, or none when the file is another wallet's. */
+    private fun entries(): Map<String, *> = if (anothers()) emptyMap<String, Any?>() else prefs.all
 
     private val prefs = context.getSharedPreferences(WalletStores.prefsName(PREFS_NAME, scope), Context.MODE_PRIVATE)
 
@@ -44,6 +61,8 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
             if (WipeGuard.wiping) false
             else {
                 val e = prefs.edit()
+                if (anothers()) e.clear()
+                identity()?.let { e.putString(OWNER, it) }
                 edit(e)
                 if (durable) e.commit() else { e.apply(); true }
             }
@@ -67,7 +86,7 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
             .putBoolean("$txid.dd", isDigiDollar)
             .putBoolean("$txid$ASSET", isAsset)
             .putBoolean("$txid$TESTNET", scope.testnet)
-            .remove("$txid$MISSING")
+            .removeMissing(txid)
             .remove("$txid$WAS_MISSING")
         }
     }
@@ -86,11 +105,11 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         // taken back, that evidence comes back with it ([dropIntent]).
         val earlier = prefs.all["$txid$INTENT"] as? Long
         val unrecorded = !prefs.contains("$txid.sent") && earlier != null && earlier != PROCESS_SESSION
-        if (unrecorded || prefs.getBoolean("$txid$MISSING", false)) e.putBoolean("$txid$WAS_MISSING", true)
+        if (unrecorded || isMissing(txid)) e.putBoolean("$txid$WAS_MISSING", true)
         e.putLong("$txid$INTENT", PROCESS_SESSION)
             .putBoolean("$txid$TESTNET", scope.testnet)
             // A send made again (the same bytes) is looked after again, whatever was decided about the earlier one.
-            .remove("$txid.settled").remove("$txid$MISSING")
+            .remove("$txid.settled").removeMissing(txid)
     }
 
     /** The order took the send back: no sweep may publish it. An earlier send of the same bytes that was missing
@@ -109,9 +128,10 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
      * left, which the wallet built at this start does not hold, is given up as before (its save never landed).
      */
     fun intentWaits(txid: String): Boolean =
-        !prefs.contains("$txid.sent") && (prefs.all["$txid$INTENT"] as? Long) == PROCESS_SESSION
+        entries().let { "$txid.sent" !in it && (it["$txid$INTENT"] as? Long) == PROCESS_SESSION }
 
     fun lookup(txid: String): Record? {
+        if (anothers()) return null
         val sent = prefs.getLong("$txid.sent", -1L)
         if (sent < 0L) return null
         return Record(
@@ -126,30 +146,38 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
     }
 
     /** All recorded send txids, settled or not. */
-    fun allTxids(): Set<String> = recordedTxidsOf(prefs.all.keys)
+    fun allTxids(): Set<String> = recordedTxidsOf(entries().keys)
 
     /** The recorded sends the stranded-send sweep still looks after: every recorded txid
      *  not yet [markSettled]. The sweep re-fluffs any of these the wallet still sees as
      *  unconfirmed — a Dandelion stem killed mid-embargo (process death before the fluff
      *  timer fires) otherwise strands the tx forever. */
-    fun pendingTxids(): Set<String> = prefs.all.let { held -> pendingTxidsOf(held.keys).filterTo(HashSet()) { onThisNetwork(held, it) } }
+    fun pendingTxids(): Set<String> = entries().let { held ->
+        pendingTxidsOf(held.keys).filterTo(HashSet()) { onThisNetwork(held, it) && "$it$missingHere" !in held }
+    }
 
     /**
      * TX-QUEUE PR 5 (design 6.7): the sends marked missing: the wallet's history is complete and does not have
      * them. Out of the sweep's working set (nothing to publish), but not settled: each may still confirm, and the
      * user is told before the next send ([app.aroundtheblock.wallet.core.send.SendNotices]).
      */
-    fun missingTxids(): Set<String> = prefs.all.let { held ->
-        held.keys.filter { it.endsWith(MISSING) }.mapTo(HashSet()) { it.removeSuffix(MISSING) }
+    fun missingTxids(): Set<String> = entries().let { held ->
+        held.keys.filter { it.endsWith(MISSING) || it.endsWith(missingHere) }.mapTo(HashSet()) { it.substringBefore('.') }
             .filterTo(HashSet()) { onThisNetwork(held, it) }
     }
+
+    /** "Missing" for a send of no known network, on this network alone: the other one may hold it and publish it. */
+    private val missingHere: String get() = if (scope.testnet) MISSING_TESTNET else MISSING_MAINNET
+    private fun isMissing(txid: String) = entries().let { "$txid$MISSING" in it || "$txid$missingHere" in it }
+    private fun android.content.SharedPreferences.Editor.removeMissing(txid: String) =
+        remove("$txid$MISSING").remove("$txid$MISSING_MAINNET").remove("$txid$MISSING_TESTNET")
 
     /** Marks [txid] missing, durably. A settled one is no longer settled: the wallet does not have it after all. A
      *  send whose network is not known stays so: this wallet not having it does not make it this network's. */
     fun markMissing(txid: String): Boolean {
         val known = networkKnown(txid) || !prefs.contains("$txid.sent")
         return write { e ->
-            e.putBoolean("$txid$MISSING", true).remove("$txid.settled")
+            e.putBoolean("$txid" + if (known) MISSING else missingHere, true).remove("$txid.settled")
             if (known) e.putBoolean("$txid$TESTNET", scope.testnet)
         }
     }
@@ -163,7 +191,7 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         (held["$txid$TESTNET"] as? Boolean)?.let { return it }
         val to = (held["$txid.to"] as? String).orEmpty()
         return when {
-            to.startsWith("dgbt1") || to.startsWith("TD") -> true
+            to.startsWith("dgbt1") || to.startsWith("TD") || to.startsWith("m") || to.startsWith("n") || to.startsWith("2") -> true
             to.startsWith("dgb1") || to.startsWith("D") || to.startsWith("S") -> false
             else -> null
         }
@@ -186,7 +214,7 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         // An intent with no record (design 5.6) has nothing for the activity list to keep: it goes whole.
         if (!prefs.contains("$txid.sent")) { remove(txid); return }
         write(durable = false) {
-            it.putBoolean("$txid.settled", true).remove("$txid$INTENT").remove("$txid$MISSING").remove("$txid$WAS_MISSING")
+            it.putBoolean("$txid.settled", true).remove("$txid$INTENT").removeMissing(txid).remove("$txid$WAS_MISSING")
         }
     }
 
@@ -220,13 +248,31 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
     }
 
     /**
-     * Whose records these are, said only when a restore could not tell ([WalletManager.recoverWallet]): the v2
-     * fingerprint of the wallet that was here before, or [OWNER_UNKNOWN]. The next unlock that knows its own
-     * identity decides by it. Null removes it.
+     * Whose these records are: the v2 fingerprint of their wallet, on every write. [WalletManager] names the wallet
+     * that was here before it stores another's seed record, and the loaded wallet at an unlock, for records written
+     * before PR 5. [OWNER_UNKNOWN] when that wallet had no identity to name. True when the file says so, or is empty.
      */
-    fun setOwner(identity: String?): Boolean = write { if (identity == null) it.remove(OWNER) else it.putString(OWNER, identity) }
+    fun nameOwner(identity: String): Boolean = WalletTxPersister.withSaveLock(scope) {
+        when {
+            prefs.all.isEmpty() || owner() == identity -> true
+            WipeGuard.wiping -> false
+            else -> {
+                val before = owner()
+                prefs.edit().putString(OWNER, identity).commit().also { landed ->
+                    // This process must not read an owner the file does not name.
+                    if (!landed) prefs.edit().apply { if (before == null) remove(OWNER) else putString(OWNER, before) }.commit()
+                }
+            }
+        }
+    }
+
+    /** No longer named: a restore that stored nothing puts the file back as it was. */
+    fun forgetOwner(): Boolean = prefs.all[OWNER] == null || prefs.edit().remove(OWNER).commit()
     fun owner(): String? = runCatching { prefs.all[OWNER] as? String }.getOrNull()
     fun isEmpty(): Boolean = prefs.all.isEmpty()
+
+    /** Nothing is here, or it names [identity]. */
+    fun ownedBy(identity: String): Boolean = isEmpty() || owner() == identity
 
     /** Another wallet takes this one's place: every record goes, of both networks. True when none is left. */
     fun clearEveryNetwork(): Boolean = prefs.all.isEmpty() || prefs.edit().clear().commit()
@@ -241,13 +287,16 @@ class OutgoingTxStore(context: Context, private val scope: WalletScope = ActiveW
         private const val PREFS_NAME = "dgb_outgoing_tx"
         private const val INTENT = ".intent"
         private const val MISSING = ".missing"
+        private const val MISSING_MAINNET = ".missing_mainnet"
+        private const val MISSING_TESTNET = ".missing_testnet"
         private const val TESTNET = ".testnet"
         private const val ASSET = ".asset"
         private const val WAS_MISSING = ".was"
         private const val OWNER = "owner"
         const val OWNER_UNKNOWN = "?"
         private val KEYS = listOf(
-            ".sent", ".fee", ".to", ".self", ".dd", ".settled", ".sweeps", ".sweptAt", INTENT, MISSING, TESTNET, ASSET, WAS_MISSING,
+            ".sent", ".fee", ".to", ".self", ".dd", ".settled", ".sweeps", ".sweptAt", INTENT, MISSING, MISSING_MAINNET, MISSING_TESTNET,
+            TESTNET, ASSET, WAS_MISSING,
         )
 
         /** This process: an intent is written with it ([noteIntent]), so [intentWaits] can tell an intent of this

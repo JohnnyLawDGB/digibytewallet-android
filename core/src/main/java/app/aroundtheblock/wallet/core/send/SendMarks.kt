@@ -43,8 +43,10 @@ class SendMarks internal constructor(
     /** What a send moved, as far as its record says. */
     enum class What { DGB, DIGIDOLLAR, ASSET, UNKNOWN }
 
-    /** One mark. [payee] blank and [amountSats] 0: not known. [toSelf]: it paid this wallet. [finished] (a removal):
-     *  the wallet was saved without the send. False: the removal may not have outlived the process ([SendRemoval.resolveAtLoad]). */
+    /** One mark. [payee] blank and [amountSats] 0: not known. [toSelf]: it paid this wallet. [inputs]: the
+     *  coins it spends, `txid|vout`, empty when not known: once another send of one of them is deep enough in the
+     *  chain, this one can never confirm ([SendNotices.prune]). [overLimit] (a removal): it was finished while the
+     *  wallet was above the checkpoint limit, where no checkpoint is written without it ([SendRemoval.resolveAtLoad]). */
     data class Mark(
         val kind: Kind,
         val txid: String,
@@ -53,7 +55,8 @@ class SendMarks internal constructor(
         val payee: String = "",
         val timeMs: Long = 0L,
         val toSelf: Boolean = false,
-        val finished: Boolean = false,
+        val inputs: Set<String> = emptySet(),
+        val overLimit: Boolean = false,
     )
 
     /** The file as read. [readable] false: whose it is, or what it holds, cannot be told now. */
@@ -105,26 +108,28 @@ class SendMarks internal constructor(
         return View(marks.sortedWith(compareBy({ it.timeMs }, { it.txid })), held.containsKey(RESTORED), acks, unreadable)
     }
 
-    /** Writes [marks] in one commit; a mark already there for the same send keeps its payee when the new one has
-     *  none. True when every one of them reads back from a commit that landed. Nothing to write: true. */
+    /** Writes [marks] in one commit. One already there for the same send lends the new one what it says of the send
+     *  (what, how much, to whom) when the new one does not know; the state and the time are always the new one's. True when every one of them reads back from a commit that landed. Nothing to write: true. */
     fun add(marks: Collection<Mark>): Boolean {
         if (marks.isEmpty()) return true
         val before = read()
         return write { e ->
             for (m in marks) {
                 val old = before.marks.firstOrNull { it.kind == m.kind && it.txid == m.txid }
-                val keep = if (old != null && old.payee.isNotEmpty() && m.payee.isEmpty()) old else m
-                e.putString(keyOf(m.kind, m.txid), encode(keep))
+                val described = if (old == null || old.payee.isEmpty() || m.payee.isNotEmpty()) m
+                else m.copy(what = old.what, amountSats = old.amountSats, payee = old.payee, toSelf = old.toSelf)
+                val inputs = m.inputs.ifEmpty { old?.inputs.orEmpty() }
+                e.putString(keyOf(m.kind, m.txid), encode(described.copy(inputs = inputs)))
                 // A mark written again is a new fact: its notice is owed again.
                 if (m.kind == Kind.REMOVED) e.remove("$ACK_REMOVED${m.txid}")
             }
         }
     }
 
-    /** The removals of [txids] are saved. */
-    fun finish(txids: Collection<String>): Boolean {
-        val mine = read().of(Kind.REMOVED).filter { it.txid in txids && !it.finished }
-        return mine.isEmpty() || write { e -> mine.forEach { e.putString(keyOf(it.kind, it.txid), encode(it.copy(finished = true))) } }
+    /** The removals of [txids] were finished above the checkpoint limit. */
+    fun finishOverLimit(txids: Collection<String>): Boolean {
+        val mine = read().of(Kind.REMOVED).filter { it.txid in txids && !it.overLimit }
+        return mine.isEmpty() || write { e -> mine.forEach { e.putString(keyOf(it.kind, it.txid), encode(it.copy(overLimit = true))) } }
     }
 
     /**
@@ -136,7 +141,7 @@ class SendMarks internal constructor(
         return mine.isEmpty() || write { e ->
             for (m in mine) {
                 e.remove(keyOf(Kind.REMOVED, m.txid)).remove("$ACK_REMOVED${m.txid}").remove("$ACK_MISSING${m.txid}")
-                e.putString(keyOf(Kind.NOTE, m.txid), encode(m.copy(kind = Kind.NOTE, finished = false)))
+                e.putString(keyOf(Kind.NOTE, m.txid), encode(m.copy(kind = Kind.NOTE, overLimit = false)))
             }
         }
     }
@@ -176,13 +181,13 @@ class SendMarks internal constructor(
     }
 
     /**
-     * Drops what is marked or acknowledged about a send that has confirmed: [confirmed] answers whether a txid is
-     * held with the gate's 3 confirmations. A question that throws keeps the mark.
+     * Drops what is marked or acknowledged about a send that is [over]: confirmed, or never to confirm. A question
+     * that throws keeps the mark.
      */
-    fun prune(confirmed: (String) -> Boolean): Boolean {
+    fun prune(over: (String) -> Boolean): Boolean {
         val held = held() ?: return false
         if (whose(held) != Whose.MINE) return true
-        val done = held.keys.filter { key -> txidOf(key)?.let { runCatching { confirmed(it) }.getOrDefault(false) } ?: false }
+        val done = held.keys.filter { key -> txidOf(key)?.let { runCatching { over(it) }.getOrDefault(false) } ?: false }
         return done.isEmpty() || write { e -> done.forEach { e.remove(it) } }
     }
 
@@ -246,7 +251,7 @@ class SendMarks internal constructor(
         private const val ACK_MISSING = "ack.missing."
         private const val VERSION = "1"
         private const val SELF = "s"
-        private const val FINISHED = "f"
+        private const val OVER_LIMIT = "o"
 
         private fun prefsOf(context: Context, scope: WalletScope): SharedPreferences =
             context.getSharedPreferences(WalletStores.prefsName(BASE, scope), Context.MODE_PRIVATE)
@@ -261,15 +266,16 @@ class SendMarks internal constructor(
         private fun isTxid(s: String) = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
         private fun txidOf(key: String): String? = key.substringAfterLast('.', "").takeIf(::isTxid)
 
-        // "1|what|sats|time|flags|payee"; the payee last, so whatever it holds cannot shift a field.
+        // "1|what|sats|time|flags|txid:vout,...|payee"; the payee last, so whatever it holds cannot shift a field.
         private fun encode(m: Mark) = listOf(
-            VERSION, m.what.name, m.amountSats, m.timeMs, (if (m.toSelf) SELF else "") + (if (m.finished) FINISHED else ""), m.payee,
+            VERSION, m.what.name, m.amountSats, m.timeMs, (if (m.toSelf) SELF else "") + (if (m.overLimit) OVER_LIMIT else ""),
+            m.inputs.joinToString(",") { it.replace('|', ':') }, m.payee,
         ).joinToString("|")
 
         private fun decode(key: String, value: Any?): Mark? {
             val kind = Kind.entries.firstOrNull { key.startsWith("${it.key}.") } ?: return null
             val txid = txidOf(key) ?: return null
-            val p = (value as? String)?.split('|', limit = 6)?.takeIf { it.size == 6 && it[0] == VERSION } ?: return null
+            val p = (value as? String)?.split('|', limit = 7)?.takeIf { it.size == 7 && it[0] == VERSION } ?: return null
             return Mark(
                 kind = kind,
                 txid = txid,
@@ -277,8 +283,9 @@ class SendMarks internal constructor(
                 amountSats = p[2].toLongOrNull()?.takeIf { it >= 0L } ?: return null,
                 timeMs = p[3].toLongOrNull() ?: return null,
                 toSelf = SELF in p[4],
-                finished = FINISHED in p[4],
-                payee = p[5],
+                overLimit = OVER_LIMIT in p[4],
+                inputs = p[5].split(',').filter { it.isNotEmpty() }.mapTo(LinkedHashSet()) { it.replace(':', '|') },
+                payee = p[6],
             )
         }
     }

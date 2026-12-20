@@ -47,6 +47,9 @@ internal class FakeWalletSends(
 /** TX-QUEUE PR 5 (design 7.1): the marks store, the marked removal, the rebuild's notes and the notices. */
 class SendMarksTest {
 
+    /** The guard outlives a wipe in this JVM. */
+    @org.junit.After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
     @get:Rule val tmp = TemporaryFolder()
     private val scope = WalletScope.legacy(false)
     private val root by lazy { tmp.newFolder() }
@@ -176,7 +179,7 @@ class SendMarksTest {
         assertEquals(setOf(a, b, c), dropped.toSet())
         assertEquals(1, saver.saves)
         val byId = marks().read().of(Kind.REMOVED).associateBy { it.txid }
-        assertEquals(Mark(Kind.REMOVED, a, What.DGB, 600L, "dgb1qpayee", 9L, finished = true), byId[a])
+        assertEquals(Mark(Kind.REMOVED, a, What.DGB, 600L, "dgb1qpayee", 9L, inputs = setOf("${tx('9')}|0")), byId[a])
         assertEquals("from the wallet's own row", 650L, byId[b]!!.amountSats)
         assertNull("a receive is not a send of this wallet", byId[c])
     }
@@ -391,7 +394,7 @@ class SendMarksTest {
         for (answer in listOf(WalletTxPersister.Result.FAILED, WalletTxPersister.Result.EMPTY, WalletTxPersister.Result.ABORTED)) {
             marks().clear(); saver.answer = answer
             assertEquals("$answer", SendRemoval.Outcome.NotSaved(setOf(a)), remove(FakeWalletSends().apply { row(a) }))
-            assertFalse(marks().read().marks.single().finished)
+            assertFalse(marks().read().marks.single().overLimit)
             // The loaded wallet holds it again: kept, whatever the limit, published as before, and its evidence stays.
             for (over in listOf(false, true)) {
                 marks().removedToNotes(listOf(a)); marks().clear(); marks().add(listOf(mark))
@@ -433,7 +436,7 @@ class SendMarksTest {
     @Test fun `a send that came back and was saved, or confirmed, is never removed at a load`() {
         identity("me")
         for (height in listOf(0L, HeldTx.INVALID, 24_000_000L, HeldTx.NOT_HELD, HeldTx.UNKNOWN)) {
-            marks().clear(); marks().add(listOf(mark.copy(finished = true)))
+            marks().clear(); marks().add(listOf(mark.copy(overLimit = true)))
             val w = FakeWalletSends(held = mutableMapOf(a to height))
             SendRemoval.resolveAtLoad(w, marks(), overLimit = false)
             assertTrue(w.removed.isEmpty())
@@ -481,7 +484,7 @@ class SendMarksTest {
         }
         // The erase lands inside the native removal: the wipe has ended, and still nothing is put back.
         marks().clear(); prefs("dgb_send_marks").let { pair.second.delete("dgb_send_marks") }
-        val w = FakeWalletSends().apply { row(a); onRemove = { guard.begin(); pair.second.delete("dgb_send_marks"); guard.end() } }
+        val w = FakeWalletSends().apply { row(a); onRemove = { guard.begin(); pair.second.delete("dgb_send_marks"); guard.end(false) } }
         run(w, guard.stopSince())
         assertFalse("the removal wrote the wiped checkpoint back", file.exists())
         assertFalse(onDisk().exists())
@@ -494,7 +497,7 @@ class SendMarksTest {
             assertFalse(marks().markRestored() || store.noteIntent(a) || store.markMissing(a) || store.dropIntent(a))
             store.record(a, 1L, 1L, "dgb1q"); store.markSettled(a); store.noteSweepAttempt(a, 1L); store.remove(a)
             assertFalse(app.aroundtheblock.wallet.core.RolledBackSends(ctx, scope).add(a))
-        } finally { guard.end() }
+        } finally { guard.end(false) }
         assertFalse(file.exists() || onDisk().exists() || InFlightSend.file(ctx, scope).exists())
         assertFalse(File(root, "shared_prefs/dgb_outgoing_tx.xml").exists())
         assertEquals(WalletTxPersister.Result.WRITTEN, persister.persistCheckpoint())
@@ -571,7 +574,7 @@ class SendMarksTest {
         fun said() = SendNotices.read(ctx, scope) { HeldTx.NOT_HELD }.map { (it as SendNotice.Missing).send }
         assertEquals(listOf("", "DMainnet"), said().map { it.payee })
         main.markMissing(a)
-        assertEquals("not having it does not make it mainnet's", setOf(a), test.missingTxids())
+        assertEquals("not having it does not make it mainnet's", setOf(a), test.pendingTxids())
         assertEquals("", said().first().payee)
         // The wallet that holds it says whose it is.
         test.noteSweepAttempt(a, 1L)
@@ -600,5 +603,116 @@ class SendMarksTest {
         fun wired(t: String) = SendRemoval.remove(ctx, scope, t, FakeWalletSends().apply { row(t) }, { false }, saver)
         assertEquals(done(b), wired(b)); assertTrue(InFlightSend.file(ctx, scope).exists())
         assertEquals(done(a), wired(a)); assertFalse(InFlightSend.file(ctx, scope).exists())
+    }
+
+    // ── a mark that has become false ──
+
+    private val coin = "${tx('9')}|0"
+    private fun native(mark: Long, held: Map<String, Long> = emptyMap()) = object : InFlightSend.Native {
+        override fun heldHeight(txid: String) = held[txid] ?: HeldTx.NOT_HELD
+        override fun place(signedTx: ByteArray, timestampSec: Long) = -1
+        override fun verifiedMark() = mark
+    }
+
+    @Test fun `a removed send whose coin is spent deep in the chain is not warned about any more`() {
+        identity("me")
+        val store = OutgoingTxStore(ctx, scope)
+        val child = tx('d')
+        fun w(height: Long = 100L, spender: String = b, spends: String = coin, held: Long = HeldTx.NOT_HELD) =
+            FakeWalletSends(held = mutableMapOf(a to held, child to HeldTx.NOT_HELD)).apply { row(spender, height = height); this.spends[spender] = listOf(spends) }
+        fun start() {
+            marks().clear()
+            marks().add(listOf(mark.copy(inputs = setOf(coin, "${tx('8')}|1")), Mark(Kind.NOTE, child, inputs = setOf("$a|1")), Mark(Kind.NOTE, c)))
+            store.record(a, 1L, 1L, "dgb1qa"); store.markMissing(a)
+        }
+        fun left(w: WalletSends, at: Long) = run { start(); SendNotices.prune(ctx, scope, native(at), w); marks().read().marks.map { it.txid }.toSet() }
+        val all = setOf(a, child, c)
+        assertEquals("2 confirmations", all, left(w(), 101L))
+        assertEquals("3: it, and what was built on it, never confirm", setOf(c), left(w(), 102L))
+        assertEquals("its record is settled too", emptySet<String>(), store.missingTxids())
+        for ((why, wallet) in mapOf(
+            "unconfirmed spend" to w(height = InFlightSend.TX_UNCONFIRMED), "another output" to w(spends = "${tx('9')}|1"),
+            "its own confirmation" to w(spender = a), "held, so not settled here" to w(held = 0L), "invalid but held" to w(held = HeldTx.INVALID),
+            "cannot be asked" to w(held = HeldTx.UNKNOWN), "no list" to w().apply { list = null }, "spend's inputs unread" to w().apply { spends.clear() },
+        )) assertEquals(why, all, left(wallet, 10_000L))
+        assertEquals("no verified mark", all, left(w(), 0L))
+    }
+
+    @Test fun `a removal records the coins of the send, and a mark without them is kept`() {
+        identity("me")
+        remove(FakeWalletSends().apply { row(a); spends[a] = listOf(coin) })
+        assertEquals(setOf(coin), marks().read().marks.single().inputs)
+        assertEquals(emptySet<String>(), SendRemoval.neverToConfirm(listOf(Mark(Kind.NOTE, a)), FakeWalletSends().apply { row(b, height = 1L) }, 100L))
+    }
+
+    @Test fun `marking a send again keeps only what was known of it`() {
+        identity("me")
+        val old = Mark(Kind.REMOVED, a, What.ASSET, 0L, "dgb1qold", 5L, toSelf = true, inputs = setOf(coin), overLimit = true)
+        marks().add(listOf(old))
+        marks().add(listOf(Mark(Kind.REMOVED, a, What.DGB, 7L, timeMs = 9L)))
+        assertEquals(old.copy(timeMs = 9L, overLimit = false), marks().read().marks.single())
+        val known = Mark(Kind.REMOVED, a, What.DGB, 7L, "dgb1qnew", 11L)
+        marks().add(listOf(known))
+        assertEquals(known.copy(inputs = setOf(coin)), marks().read().marks.single())
+    }
+
+    /** Removed above the limit, back, removed again and the process dies before it is done: it was not done. */
+    @Test fun `a second removal that does not finish is not taken for the first one`() {
+        identity("me"); saver.answer = WalletTxPersister.Result.REFUSED_OVER_LIMIT
+        val unnamed = { w: WalletSends, stopAt: () -> Boolean ->
+            SendRemoval.remove(a, w, marks(), { null }, saver, { true }, stopAt, nowMs = 9L)
+        }
+        marks().add(listOf(mark.copy(overLimit = true)))
+        var asked = 0
+        unnamed(FakeWalletSends().apply { row(a) }) { asked++ >= 2 }
+        val w = FakeWalletSends(held = mutableMapOf(a to 0L))
+        SendRemoval.resolveAtLoad(w, marks(), overLimit = true)
+        assertTrue("an unfinished removal was repeated", w.removed.isEmpty())
+        assertFalse(sweepMark())
+    }
+
+    /** Removed under the limit, where the checkpoint was written without it; it came back; then the wallet grew. */
+    @Test fun `a removal finished under the limit is not repeated once the wallet is above it`() {
+        identity("me")
+        assertEquals(done(a), remove(FakeWalletSends().apply { row(a) }))
+        val w = FakeWalletSends(held = mutableMapOf(a to 0L))
+        SendRemoval.resolveAtLoad(w, marks(), overLimit = true)
+        assertTrue("a send that came back from the network was removed at a load", w.removed.isEmpty())
+        assertEquals(Kind.NOTE, marks().read().marks.single().kind)
+    }
+
+    // ── whose the records are ──
+
+    @Test fun `records known to be another wallet's are given to no reader, and the next write drops them`() {
+        identity("them")
+        val store = OutgoingTxStore(ctx, scope)
+        store.record(a, 5L, 1L, "dgb1qthem"); store.noteIntent(b); store.record(c, 5L, 1L, "dgb1qthem"); store.markMissing(c)
+        assertEquals("them", store.owner())
+        identity("me")
+        assertNull(store.lookup(a)); assertNull(store.lookup(c))
+        assertTrue(store.pendingTxids().isEmpty() && store.missingTxids().isEmpty() && store.allTxids().isEmpty())
+        assertFalse(store.intentWaits(b))
+        assertEquals(emptyList<SendNotice>(), SendNotices.read(ctx, scope) { HeldTx.NOT_HELD })
+        store.record(tx('d'), 1L, 1L, "dgb1qme")
+        assertEquals("me", store.owner())
+        assertFalse(prefs("dgb_outgoing_tx").all.values.contains("dgb1qthem"))
+        // Not known to be another's: an identity that cannot be read now, or a file from before PR 5.
+        identity(null); assertEquals("dgb1qme", store.lookup(tx('d'))!!.toAddress)
+        prefs("dgb_outgoing_tx").edit().remove("owner").commit()
+        identity("me"); assertEquals("dgb1qme", store.lookup(tx('d'))!!.toAddress)
+    }
+
+    @Test fun `m, n and 2 payees are testnet, and missing on one network does not stop the other`() {
+        val main = OutgoingTxStore(ctx, scope); val test = OutgoingTxStore(ctx, WalletScope.legacy(true))
+        for ((t, to) in listOf(a to "mPayee", b to "nPayee", c to "2Payee")) prefs("dgb_outgoing_tx").apply { seed("$t.sent", 5L); seed("$t.to", to) }
+        assertEquals(emptySet<String>(), main.pendingTxids()); assertEquals(setOf(a, b, c), test.pendingTxids())
+        val u = tx('d')
+        prefs("dgb_outgoing_tx").apply { seed("$u.sent", 5L); seed("$u.to", "xUnknown") }
+        main.markMissing(u)
+        assertEquals(setOf(u), main.missingTxids()); assertEquals(emptySet<String>(), main.pendingTxids())
+        assertEquals("its own network still publishes it", setOf(a, b, c, u), test.pendingTxids())
+        assertEquals(emptySet<String>(), test.missingTxids())
+        main.noteIntent(u); assertEquals(emptySet<String>(), main.missingTxids())
+        main.dropIntent(u); assertEquals(setOf(u), main.missingTxids())
     }
 }

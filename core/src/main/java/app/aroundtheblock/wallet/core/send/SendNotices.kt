@@ -65,7 +65,7 @@ object SendNotices {
         val records = (store.pendingTxids() + store.missingTxids())
             .filterNot { it in rolledBack || SendOrder.inProgress(it) || store.intentWaits(it) }
             .sorted().map { describe(it, if (store.networkKnown(it)) store.lookup(it) else null) }
-        // Whose records these are cannot be told: no payee is shown, and the user hears that something is there.
+        // The store itself gives none when they are known to be another wallet's. Whose they are cannot be told: no payee is shown, and the user hears that something is there.
         if (records.isNotEmpty() && SendMarks.recordIdentity(context, scope) == null) return listOf(SendNotice.Unreadable)
         owed(SendMarks(context, scope).read(), records, { txid -> HeldTx.state { held(txid) } })
     } catch (e: Exception) {
@@ -98,9 +98,21 @@ object SendNotices {
         restored = false,
     )
 
-    /** Drops marks of sends that have 3 confirmations by the gate's own mark ([InFlightSend.confirmedAtMark]). */
-    fun prune(context: Context, scope: WalletScope, native: InFlightSend.Native = InFlightSend.Native.Bridge): Boolean {
+    /**
+     * Drops the marks of sends nothing more is to be said about: those with 3 confirmations by the gate's own mark
+     * ([InFlightSend.confirmedAtMark]), and those that can never confirm ([SendRemoval.neverToConfirm]), whose
+     * records are settled as well.
+     */
+    fun prune(
+        context: Context,
+        scope: WalletScope,
+        native: InFlightSend.Native = InFlightSend.Native.Bridge,
+        wallet: WalletSends = WalletSends.Bridge,
+    ): Boolean {
         val mark = runCatching { native.verifiedMark() }.getOrDefault(0L)
-        return SendMarks(context, scope).prune { InFlightSend.confirmedAtMark(native.heldHeight(it), mark) }
+        val marks = SendMarks(context, scope)
+        val dead = SendRemoval.neverToConfirm(marks.read().marks, wallet, mark)
+        if (dead.isNotEmpty()) OutgoingTxStore(context, scope).run { (pendingTxids() + missingTxids()).filter { it in dead }.forEach(::markSettled) }
+        return marks.prune { it in dead || InFlightSend.confirmedAtMark(native.heldHeight(it), mark) }
     }
 }

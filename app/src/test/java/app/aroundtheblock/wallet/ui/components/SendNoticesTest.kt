@@ -97,6 +97,13 @@ class SendNoticesTest {
         assertEquals("with nothing owed there is nothing to ask", Triple(true, 1, emptyList<SendNotice>()), spend(emptyList()) {})
     }
 
+    @Test fun `each kind of notice is asked about when it is the only one`() {
+        for (one in listOf(SendNotice.Restored, SendNotice.Unreadable, SendNotice.Missing(mark(What.UNKNOWN)), SendNotice.Removed(mark(What.UNKNOWN)))) {
+            assertEquals(Triple(false, 0, emptyList<SendNotice>()), spend(listOf(one)) { it.dismiss() })
+            assertEquals(Triple(true, 1, listOf(one)), spend(listOf(one)) { it.understood() })
+        }
+    }
+
     @Test fun `a swipe away or cancel stops the send and acknowledges nothing`() {
         assertEquals(Triple(false, 0, emptyList<SendNotice>()), spend(owed) { it.dismiss() })
         assertEquals("a late tap does not count", Triple(false, 0, emptyList<SendNotice>()), spend(owed) { it.dismiss(); it.understood() })

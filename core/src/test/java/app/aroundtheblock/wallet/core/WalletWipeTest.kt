@@ -46,6 +46,9 @@ import java.io.File
  */
 class WalletWipeTest {
 
+    /** The guard outlives a wipe in this JVM. */
+    @org.junit.After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
     @get:Rule val tmp = TemporaryFolder()
 
     @Before fun silenceLog() {
@@ -156,10 +159,41 @@ class WalletWipeTest {
             val stop = WipeGuard.stopSince()
             wm.wipeWallet()
             assertTrue("$seen", seen.size >= 3 && seen.all { it })
-            assertFalse(WipeGuard.wiping)
             assertTrue("an operation under way before it still stops", stop())
-            assertFalse(WipeGuard.stopSince()())
+            // The fake eraser's seed is gone by what it answers: the guard stands until the process ends.
+            assertEquals(throws.isEmpty(), WipeGuard.wiping)
+            WipeGuard.resetForTest()
         }
+    }
+
+    /** A holder of the save lock may be half way through writing what is about to be erased: the wipe waits for it. */
+    @Test fun `the wipe waits for the holder of the save lock before it stops or erases anything`() = runTest {
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val held = java.util.concurrent.CountDownLatch(1)
+        val writer = Thread {
+            WalletTxPersister.withSaveLock(app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)) {
+                held.countDown()
+                while (!WipeGuard.wiping) Thread.sleep(5)
+                Thread.sleep(200)
+                order += "the writer let go"
+            }
+        }.apply { start() }
+        held.await()
+        val wm = walletManager(eraser = object : WalletDataEraser by RecordingEraser() {
+            override fun eraseSeedCiphertext(): Boolean { order += "erase"; return true }
+        })
+        wm.addSessionStop { order += "stop" }
+        wm.wipeWallet()
+        writer.join()
+        assertEquals(listOf("the writer let go", "stop", "erase"), order)
+    }
+
+    /** One JVM runs every test class: a wipe that erased its seed must not stop the writers of the next one. */
+    @Test fun `every test that wipes releases the guard`() {
+        val wipes = java.io.File("src/test/java").walkTopDown().filter { it.extension == "kt" }
+            .filter { f -> f.readLines().any { l -> !l.trimStart().startsWith("*") && !l.trimStart().startsWith("//") && Regex("\\.(wipeWallet\\(\\)|wipeThenReleasePin\\()").containsMatchIn(l) } }.toList()
+        assertTrue("the scan is blind", wipes.size >= 8)
+        assertEquals(emptyList<String>(), wipes.filterNot { "WipeGuard.resetForTest()" in it.readText() }.map { it.name })
     }
 
     @Test fun `a step that reports failure makes the wipe report failure`() = runTest {
