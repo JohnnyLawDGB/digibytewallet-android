@@ -595,6 +595,9 @@
     <string name="did_address_locked">Adresi görmek için cüzdanın kilidini açın</string>
     <string name="did_coinomi_signin_on">Bu cüzdan için Coinomi uyumlu oturum açma açık</string>
     <string name="did_address_changed">Oturum açma adresi gösterildikten sonra değişti, bu yüzden hiçbir şey gönderilmedi. Adresi kontrol edip yeniden onaylayın.</string>
+    <string name="signin_unavailable_title">Geçici olarak kullanılamıyor</string>
+    <string name="signin_unavailable">%1$s oturum açma hizmeti geçici olarak kullanılamıyor. Cüzdanınızda veya anahtarlarında bir sorun yok. Daha sonra tekrar deneyin.</string>
+    <string name="hub_signin_failed">Oturum açılamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Bir kurtarma ifadesinden oluşturulan Hiyerarşik Deterministik cüzdan. Tek bir yedekten birçok adres üretebilir: tek bir ana anahtardan sınırsız hesap numarası almak gibi.</string>
     <string name="ab_path_desc">Adreslerinizi üretmek için kullanılan türetme yolu. 84 = BIP84 standardı, 20 = DigiByte coin türü (SLIP44), 0 = ilk hesap. Böylece BIP84 uyumlu her cüzdan adreslerinizi aynı kurtarma ifadesinden geri getirebilir. Ian Coleman\'ın BIP39 aracıyla uyumludur.</string>

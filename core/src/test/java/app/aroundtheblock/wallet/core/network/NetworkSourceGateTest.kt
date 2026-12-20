@@ -79,6 +79,17 @@ class NetworkSourceGateTest {
         )
     }
 
+    /**
+     * The compromised-key check is the shared client's hostname verifier, so every derived client keeps
+     * it unless it sets one of its own. None may; nor may one change how a certificate is trusted.
+     */
+    @Test fun `the compromised-key check is set on the shared client and replaced nowhere`() {
+        assertTrue("the shared client does not carry CompromisedKeys.hostnameVerifier",
+            Regex("""\.hostnameVerifier\(\s*CompromisedKeys\.hostnameVerifier\s*\)""").containsMatchIn(codeOnly(sharedClient)))
+        val replaced = offenders(Regex("""\.\s*(hostnameVerifier|sslSocketFactory)\s*\("""), ::codeOnly, allowed = setOf(sharedClient))
+        assertTrue("a client replaces the shared TLS checks:\n" + replaced.joinToString("\n"), replaced.isEmpty())
+    }
+
     // ── 3. the DigiScope host ──────────────────────────────────────────────────
 
     private val host = Regex("""api\.digiscope\.me|DigiScopePins\.HOST""")
