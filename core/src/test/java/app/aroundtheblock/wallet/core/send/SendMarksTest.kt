@@ -717,4 +717,27 @@ class SendMarksTest {
         main.noteIntent(u); assertEquals(emptySet<String>(), main.missingTxids())
         main.dropIntent(u); assertEquals(setOf(u), main.missingTxids())
     }
+
+    /** Above the limit the mark is also what keeps the send out of the wallet: it outlives its notice. */
+    @Test fun `a dead send removed above the limit is not said, and stays removed at every load`() {
+        identity("me")
+        marks().add(listOf(mark.copy(inputs = setOf(coin), overLimit = true)))
+        val store = OutgoingTxStore(ctx, scope); store.record(a, 1L, 1L, "dgb1qa"); store.markMissing(a)
+        assertEquals(1, owed(marks().read()).size)
+        repeat(2) { load ->
+            val frozen = FakeWalletSends(held = mutableMapOf(a to 0L))
+            SendRemoval.resolveAtLoad(frozen, marks(), overLimit = true)
+            assertEquals("load $load", listOf(a), frozen.removed)
+            val synced = FakeWalletSends().apply { row(b, height = 100L); spends[b] = listOf(coin) }
+            repeat(2) { SendNotices.prune(ctx, scope, native(200L), synced) }
+            assertEquals(emptyList<SendNotice>(), SendNotices.read(ctx, scope) { HeldTx.NOT_HELD })
+            assertTrue(marks().read().marks.single().overLimit)
+        }
+        assertEquals(emptySet<String>(), store.missingTxids())
+        // Removed anew, it is said anew; confirmed after all, its mark has nothing left to do.
+        marks().add(listOf(mark)); assertEquals(1, owed(marks().read()).size)
+        marks().add(listOf(mark.copy(overLimit = true)))
+        SendNotices.prune(ctx, scope, native(200L, mapOf(a to 100L)), FakeWalletSends(held = mutableMapOf(a to 100L)))
+        assertTrue(marks().read().marks.isEmpty())
+    }
 }

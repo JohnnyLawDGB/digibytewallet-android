@@ -250,7 +250,9 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
     /**
      * Whose these records are: the v2 fingerprint of their wallet, on every write. [WalletManager] names the wallet
      * that was here before it stores another's seed record, and the loaded wallet at an unlock, for records written
-     * before PR 5. [OWNER_UNKNOWN] when that wallet had no identity to name. True when the file says so, or is empty.
+     * before PR 5. A wallet with no v2 fingerprint is named by its v1 ([OWNER_V1]), and one with neither by the seed
+     * record it had ([OWNER_RECORD]): neither is a v2 fingerprint, so a wallet stored since reads them as another's
+     * until an unlock has decided. True when the file says so, or is empty.
      */
     fun nameOwner(identity: String): Boolean = WalletTxPersister.withSaveLock(scope) {
         when {
@@ -293,7 +295,8 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
         private const val ASSET = ".asset"
         private const val WAS_MISSING = ".was"
         private const val OWNER = "owner"
-        const val OWNER_UNKNOWN = "?"
+        const val OWNER_V1 = "v1:"
+        const val OWNER_RECORD = "?"
         private val KEYS = listOf(
             ".sent", ".fee", ".to", ".self", ".dd", ".settled", ".sweeps", ".sweptAt", INTENT, MISSING, MISSING_MAINNET, MISSING_TESTNET,
             TESTNET, ASSET, WAS_MISSING,

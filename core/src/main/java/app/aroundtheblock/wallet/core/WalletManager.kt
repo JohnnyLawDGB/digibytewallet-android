@@ -431,9 +431,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 // of a payment that has not confirmed. Any other wallet's go, and the user is told once what a
                 // restore cannot show. An identity that cannot be worked out: nothing is deleted, nothing shown.
                 val identityNow = recordIdentity()
-                val keepSendEvidence = identityNow == null || identityNow in ownersBefore
+                // The owner named above may be a v1: the mnemonic's, of a wallet from before passphrases.
+                val sameByV1 = passphrase?.takeIf { it.isNotEmpty() } == null &&
+                    OutgoingTxStore(context, scope).owner() == OutgoingTxStore.OWNER_V1 + SeedFingerprint.v1(mnemonicBytes)
+                val keepSendEvidence = identityNow == null || identityNow in ownersBefore || sameByV1
+                if (sameByV1 && identityNow != null) OutgoingTxStore(context, scope).nameOwner(identityNow)
                 clearSyncData(keepAccountsFloor = watchedAccounts.isNotEmpty(), keepSendEvidence = keepSendEvidence)
-                if (!keepSendEvidence) markRestored() else if (identityNow != null) dropForeignSendEvidence(identityNow)
+                if (!keepSendEvidence) markRestored() else if (identityNow != null) dropForeignSendEvidence(identityNow, keepRecords = sameByV1)
                 // Nothing is stored for this network now, and its first scan starts at the chosen date
                 // with every tree the wallet opened with (design 7.1). Not landing costs nothing: the
                 // first sync start records it too (AccountScan.coverAtFirstSync).
@@ -641,6 +645,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
      *   it is there to watch.
      */
     fun restoreFromDisk(beforeNative: () -> Unit = {}): Boolean {
+        // Before anything below can seal the seed anew: which record this is, for records of sends named by it.
+        val recordName = seedRecordName()
         val seedBytes = loadSeed() ?: return false
         // The stored passphrase MUST come along. This is the unlock path — it runs on every
         // restart, on resume, and from BootGuard. Rebuilding a passphrase wallet without it
@@ -732,7 +738,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 android.util.Log.w("WalletManager", "wallet identity unavailable; leaving sync data intact")
             } else {
                 val verdict = SeedFingerprint.evaluate(storedFingerprints(), seedBytes, identitySeed)
-                val recordsUnnamedAreMine = unnamedSendRecordsAre(verdict.v2ToWrite, SeedFingerprint.v1(seedBytes))
+                val recordsAreMine = sendRecordsAre(
+                    verdict.v2ToWrite, SeedFingerprint.v1(seedBytes), hasPassphrase = storedPass?.isNotEmpty() == true, recordName,
+                )
                 // Its account scan record was dropped above, before the native window, or we did not get here.
                 // The record still names the account trees, so where their scan starts stays too.
                 // TX-QUEUE PR 5: the send evidence has its own verdict, below: "changed" also says "no fingerprint
@@ -741,7 +749,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 if (verdict.writeV2) {
                     prefs.edit().putString("seed_fingerprint_v2", verdict.v2ToWrite).apply()
                 }
-                settleSendEvidence(verdict.v2ToWrite, recordsUnnamedAreMine)
+                settleSendEvidence(verdict.v2ToWrite, recordsAreMine)
             }
 
             // BIP84 upgrade detection: mark migration complete.
@@ -843,6 +851,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val success = buildingWallet { restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched)) }
             if (success) {
                 _walletState.value = WalletState.Unlocked
+                // A wallet that opened from the disk was not erased, whatever a wipe that failed half way left set.
+                WipeGuard.newWallet()
                 resolveUnfinishedRemovals()
                 // A passphrase stored with a NUL opened the wallet of the part before it; record that (R13).
                 if ((stored as? StoredPassphrase.Present)?.legacyNul == true) runCatching { migrateLegacyNulPassphrase() }
@@ -2532,15 +2542,26 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun sendEvidenceOwners(): Set<String> = sendStoreOwners() + setOfNotNull(recordIdentity())
 
     /**
-     * At an unlock, asked before this start writes its own fingerprint: records of sends that name no owner are
-     * from before PR 5. Are they the wallet's whose identity is [derived] ([v1]: its mnemonic's fingerprint)? The
-     * marks' owner goes first, then the seed record's fingerprints. With neither, the seed record is still the one
-     * that was here when they were written (a later one is never stored before they are named): they are.
+     * At an unlock, asked before this start writes its own fingerprint: are the records of sends the wallet's whose
+     * identity is [derived] ([v1]: its mnemonic's fingerprint)?
+     *
+     *  - Named by a v2 fingerprint: when it is this one.
+     *  - Named by a v1: the wallet had no passphrase then. The same mnemonic is the same wallet when no passphrase
+     *    opens it now, or when the seed record was not replaced (it still has no v2).
+     *  - Named by the seed record it had ([recordName]: the one here now): when that record is still the one. A
+     *    restore that died after the naming replaced nothing.
+     *  - Not named: from before PR 5. The marks' owner goes first, then the seed record's fingerprints. With
+     *    neither, the seed record is still the one that was here when they were written, since a later one is never
+     *    stored before they are named: they are.
      */
-    private fun unnamedSendRecordsAre(derived: String, v1: String): Boolean {
+    private fun sendRecordsAre(derived: String, v1: String, hasPassphrase: Boolean, recordName: String): Boolean {
+        val owner = OutgoingTxStore(context, scope).owner()
         val marks = marksOwners()
         val stored = storedFingerprints()
         return when {
+            owner == derived -> true
+            owner == OutgoingTxStore.OWNER_V1 + v1 -> !hasPassphrase || stored.v2 == null
+            owner != null -> owner == recordName
             derived in marks -> true
             marks.isNotEmpty() -> false
             stored.v2 != null -> stored.v2 == derived
@@ -2549,25 +2570,33 @@ class WalletManager @Suppress("LongParameterList") constructor(
         }
     }
 
+    /** Names the seed record here now by what is sealed in it (its ciphertext, not its seed). */
+    private fun seedRecordName(): String = OutgoingTxStore.OWNER_RECORD + SeedFingerprint.v1(
+        (V2_ENVELOPE_FIELDS + LEGACY_ENVELOPE_FIELDS).joinToString("|") { prefs.getString(it, null).orEmpty() }.toByteArray(),
+    )
+
     /**
      * At every unlock, before anything reads them: the send evidence on disk is the loaded wallet's, or goes. A
-     * restore of another phrase may have died before its clear, or its clear may not have landed. Records with no
-     * owner named that are this wallet's ([unnamedAreMine]) are named now. Erased: the user is told, as after the
-     * restore. An erase that does not land leaves records no reader is given, and is tried at the next unlock.
+     * restore of another phrase may have died before its clear, or its clear may not have landed. Records that are
+     * this wallet's ([recordsAreMine]) name it from now on, and stay even when that does not land. Erased: the user
+     * is told, as after the restore. An erase that does not land leaves records no reader is given, and is tried at
+     * the next unlock.
      */
-    private fun settleSendEvidence(identity: String, unnamedAreMine: Boolean) {
+    private fun settleSendEvidence(identity: String, recordsAreMine: Boolean) {
         runCatching {
             val records = OutgoingTxStore(context, scope)
-            if (unnamedAreMine && records.owner() == null) records.nameOwner(identity)
+            if (recordsAreMine) records.nameOwner(identity)
             val told = identity in marksOwners()
-            if (dropForeignSendEvidence(identity) || (!records.ownedBy(identity) && !told)) markRestored()
+            val foreignLeft = { !recordsAreMine && !records.ownedBy(identity) }
+            if (dropForeignSendEvidence(identity, keepRecords = recordsAreMine) || (foreignLeft() && !told)) markRestored()
         }.onFailure { android.util.Log.w("WalletManager", "send evidence not settled", it) }
     }
 
-    /** Erases what is not [identity]'s: the records of sends, and each network's marks. True when some of it was and is gone. */
-    private fun dropForeignSendEvidence(identity: String): Boolean {
+    /** Erases what is not [identity]'s: the records of sends (not with [keepRecords]), and each network's marks. True
+     *  when some of it was and is gone. */
+    private fun dropForeignSendEvidence(identity: String, keepRecords: Boolean): Boolean {
         val records = OutgoingTxStore(context, scope)
-        var dropped = !records.ownedBy(identity) && records.clearEveryNetwork()
+        var dropped = !keepRecords && !records.ownedBy(identity) && records.clearEveryNetwork()
         for (network in networksOfRecord()) {
             val marks = app.aroundtheblock.wallet.core.send.SendMarks(context, network)
             val owner = marks.ownerOnDisk()
@@ -2589,7 +2618,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun nameSendRecordsOwner(): (() -> Unit)? {
         val records = OutgoingTxStore(context, scope)
         if (records.isEmpty() || records.owner() != null) return { }
-        if (!records.nameOwner(recordIdentity() ?: marksOwners().singleOrNull() ?: OutgoingTxStore.OWNER_UNKNOWN)) {
+        val owner = recordIdentity() ?: marksOwners().singleOrNull()
+            ?: recordFingerprintV1()?.let { OutgoingTxStore.OWNER_V1 + it } ?: seedRecordName()
+        if (!records.nameOwner(owner)) {
             android.util.Log.w("WalletManager", "the records of sends could not be named; no wallet was made")
             return null
         }

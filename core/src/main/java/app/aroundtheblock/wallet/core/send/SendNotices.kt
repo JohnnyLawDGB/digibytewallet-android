@@ -65,7 +65,8 @@ object SendNotices {
         val records = (store.pendingTxids() + store.missingTxids())
             .filterNot { it in rolledBack || SendOrder.inProgress(it) || store.intentWaits(it) }
             .sorted().map { describe(it, if (store.networkKnown(it)) store.lookup(it) else null) }
-        // The store itself gives none when they are known to be another wallet's. Whose they are cannot be told: no payee is shown, and the user hears that something is there.
+        // The store itself gives none when they are known to be another wallet's. Whose they are cannot be told: no
+        // payee is shown, and the user hears that something is there.
         if (records.isNotEmpty() && SendMarks.recordIdentity(context, scope) == null) return listOf(SendNotice.Unreadable)
         owed(SendMarks(context, scope).read(), records, { txid -> HeldTx.state { held(txid) } })
     } catch (e: Exception) {
@@ -101,7 +102,9 @@ object SendNotices {
     /**
      * Drops the marks of sends nothing more is to be said about: those with 3 confirmations by the gate's own mark
      * ([InFlightSend.confirmedAtMark]), and those that can never confirm ([SendRemoval.neverToConfirm]), whose
-     * records are settled as well.
+     * records are settled as well. One of those whose removal finished above the checkpoint limit keeps its mark
+     * and only stops being said: the frozen checkpoint may hold it, and the mark is what keeps it out at each load
+     * ([SendRemoval.resolveAtLoad]).
      */
     fun prune(
         context: Context,
@@ -111,8 +114,11 @@ object SendNotices {
     ): Boolean {
         val mark = runCatching { native.verifiedMark() }.getOrDefault(0L)
         val marks = SendMarks(context, scope)
-        val dead = SendRemoval.neverToConfirm(marks.read().marks, wallet, mark)
+        val view = marks.read()
+        val dead = SendRemoval.neverToConfirm(view.marks, wallet, mark)
+        val quiet = view.of(SendMarks.Kind.REMOVED).filter { it.overLimit && it.txid in dead }.mapTo(HashSet()) { it.txid }
+        marks.acknowledge(removed = quiet.filterNot(view::removedAcknowledged), missing = emptyList(), restored = false)
         if (dead.isNotEmpty()) OutgoingTxStore(context, scope).run { (pendingTxids() + missingTxids()).filter { it in dead }.forEach(::markSettled) }
-        return marks.prune { it in dead || InFlightSend.confirmedAtMark(native.heldHeight(it), mark) }
+        return marks.prune { (it in dead && it !in quiet) || InFlightSend.confirmedAtMark(native.heldHeight(it), mark) }
     }
 }
