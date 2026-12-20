@@ -342,9 +342,10 @@ class SendMarksTest {
             override fun removeTransaction(txid: String) = true
             override fun mayHold(txid: String) = true
             override fun holdsValid(txid: String) = true
+            override fun strandedGroup(txid: String, planned: Collection<String>) = StrandedGroup(StrandedGroup.ADDED, listOf(StrandedGroup.Step(txid, true)))
         }
         val real = SendOrder.Saver.Of(persister)
-        fun sweep() = SendOrder.republishStranded(a, real, persister.rolledBackSends(), native, { ByteArray(1) }, {})
+        fun sweep() = SendOrder.republishStranded(a, real, persister.rolledBackSends(), native, fetch = { ByteArray(1) }, publish = { true })
         assertEquals(SendOrder.Republish.MARKED, sweep())
         val saved = object : SendOrder.Saver by real { override fun save() = WalletTxPersister.Result.WRITTEN }
         assertEquals(SendOrder.Outcome.Sent(a, true), SendOrder.send(ByteArray(1), native, saved, persister.rolledBackSends(), {}, { a }))
@@ -540,6 +541,7 @@ class SendMarksTest {
             override fun removeTransaction(txid: String) = true
             override fun mayHold(txid: String) = false
             override fun holdsValid(txid: String) = false
+            override fun strandedGroup(txid: String, planned: Collection<String>) = StrandedGroup(StrandedGroup.ADDED, listOf(StrandedGroup.Step(txid, true)))
         }
         SendOrder.send(ByteArray(1), native, saver, app.aroundtheblock.wallet.core.RolledBackSends(ctx, scope), {}, { a })
         assertEquals(emptyList<SendNotice>(), during)

@@ -1019,4 +1019,18 @@
     <string name="send_notice_removed_self">इस वॉलेट में आपका किया गया एक ट्रांसफ़र इससे हटा दिया गया। हटाने से वह रुका नहीं है। उसकी पुष्टि अब भी हो सकती है। उसे दोहराने से पहले अपनी गतिविधि जाँच लें।</string>
     <string name="send_notice_missing_self">इस वॉलेट में आपका किया गया एक ट्रांसफ़र इसके इतिहास में नहीं है। उसकी पुष्टि अब भी हो सकती है। उसे दोहराने से पहले अपनी गतिविधि जाँच लें।</string>
     <string name="send_notice_clear">यह सूचना हटाएँ</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">इस भुगतान की पुष्टि अभी नहीं हुई है। हो सकता है यह नेटवर्क तक न पहुँचा हो।</string>
+    <string name="send_state_cannot_check">आपका वॉलेट 20 मिनट से इस भुगतान की जाँच नहीं कर पाया है। हो सकता है इसकी पुष्टि हो गई हो। आपका वॉलेट अभी बता नहीं सकता।</string>
+    <string name="send_state_reported">नेटवर्क के अनुसार इस भुगतान की पुष्टि हो गई है। आपके वॉलेट ने अभी इसे सत्यापित नहीं किया है।</string>
+    <string name="send_rescan">फिर से स्कैन करें</string>
+    <string name="send_rescan_warning">अगर आप अभी फिर से स्कैन करते हैं, तो जब तक आपका वॉलेट नेटवर्क के बराबर नहीं आ जाता, आप भेज नहीं सकते।</string>
+    <string name="send_rescan_wait">प्रतीक्षा करें</string>
+    <string name="send_rescan_now">अभी फिर से स्कैन करें</string>
+    <string name="send_again_done">आपके वॉलेट ने यह भुगतान नेटवर्क को फिर से दिया है। पुष्टि होने में अब भी कुछ मिनट लग सकते हैं।</string>
+    <string name="send_again_earlier">यह भुगतान पहले के ऐसे भुगतानों पर निर्भर है जिनकी पुष्टि नहीं हुई है। आपके वॉलेट ने उनमें से सबसे पुराने नेटवर्क को फिर से दिए हैं। उनकी पुष्टि होने के बाद इसे फिर से आज़माएँ।</string>
+    <string name="send_again_no_peer">आपका वॉलेट अभी नेटवर्क से जुड़ा नहीं है। कुछ भी फिर से नहीं भेजा गया। जुड़ने पर पुनः प्रयास करें।</string>
+    <string name="send_again_not_now">यह भुगतान अभी फिर से नहीं भेजा जा सका। अपनी गतिविधि देखें।</string>
+    <string name="send_rescan_started">फिर से स्कैन शुरू हो गया है। आपका वॉलेट ब्लॉक फिर से ला रहा है।</string>
+    <string name="send_rescan_not_started">फिर से स्कैन शुरू नहीं हुआ। हो सकता है आपका वॉलेट नेटवर्क से जुड़ा न हो। एक मिनट बाद पुनः प्रयास करें।</string>
 </resources>

@@ -67,17 +67,18 @@ class SendStartupWiringGateTest {
     }
 
     @Test fun `atSendTip passes the rescan state and the unrecovered band`() {
-        val at = sync.code.indexOf("private fun atSendTip(): Boolean")
+        assertTrue(sync.code.contains("private fun atSendTip(): Boolean = atSendTip(this, walletScope)"))
+        val at = sync.code.indexOf("internal fun atSendTip(context: android.content.Context, scope: WalletScope): Boolean")
         assertTrue("atSendTip not found", at >= 0)
-        val body = sq(at until minOf(sync.code.length, at + 1_200)).substringBefore("private var lastCheckpointResult")
+        val body = sq(at until minOf(sync.code.length, at + 1_200)).substringBefore("const val CHANNEL_ID")
         // The tip is the core's one function over live reads (a read that throws is "not at the tip", tested there):
         // nothing here catches, defaults or decides.
-        assertTrue("atSendTip is exactly SyncTip.atTipNow", body.startsWith("private fun atSendTip(): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow("))
+        assertTrue("atSendTip is exactly SyncTip.atTipNow", body.startsWith("internal fun atSendTip(context: android.content.Context, scope: WalletScope): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow("))
         assertTrue("no default of its own", !body.contains("getOrDefault") && !body.contains("runCatching") && !body.contains("catch"))
         assertTrue("a rescan in progress is not the tip", body.contains("bridgeRescanning = { NativeBridge.isBridgeRescanning() },"))
         assertTrue(
             "an unrecovered compact-filter band is not the tip",
-            body.contains("unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(this, walletScope) != null },"),
+            body.contains("unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(context, scope) != null },"),
         )
         assertTrue("headers", body.contains("headerHeight = { NativeBridge.getLastBlockHeight() },"))
         assertTrue("the newest checkpoint", body.contains("newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,"))

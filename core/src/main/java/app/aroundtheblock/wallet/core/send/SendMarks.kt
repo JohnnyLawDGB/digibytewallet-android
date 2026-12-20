@@ -12,6 +12,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletStores
  *  - [Kind.REMOVED]: the wallet let go of a send that could still confirm (6.5). Written BEFORE the removal.
  *  - [Kind.NOTE]: a send that was in flight when the user rebuilt the wallet from the chain (6.6). Written
  *    before the rebuild clears anything.
+ *  - **reported** (PR 7, 6.2): the endpoint's "confirmed at height h" for a send held without a height
+ *    ([ReportedConfirmations]).
  *  - **restored**: this wallet was made by a restore that did not keep its stores (7.2).
  *  - **acknowledged**: the user cleared the card of one mark, or of a record the wallet does not hold. "I
  *    understand" before a send lets that send go on and stores nothing, except for the restore's notice.
@@ -59,6 +61,9 @@ class SendMarks internal constructor(
         val overLimit: Boolean = false,
     )
 
+    /** The endpoint gave [txid] the block [height]. [refuted]: the wallet's own scan covered it and found nothing. */
+    data class Reported(val txid: String, val height: Long, val timeMs: Long, val refuted: Boolean = false)
+
     /** The file as read. [readable] false: whose it is, or what it holds, cannot be told now. */
     data class View(
         val marks: List<Mark> = emptyList(),
@@ -67,7 +72,15 @@ class SendMarks internal constructor(
         /** The keys whose mark could not be read; they stay on disk. */
         val unreadable: Set<String> = emptySet(),
         val readable: Boolean = true,
+        val reported: List<Reported> = emptyList(),
     ) {
+        /** The height the endpoint gave [txid], which the wallet has neither verified nor refuted; null for none. */
+        fun reportedHeight(txid: String): Long? = reported.firstOrNull { it.txid == txid && !it.refuted }?.height
+
+        /** [SendMarks.blocksRepublish] of this reading. */
+        fun blocksRepublish(txid: String): Boolean =
+            !readable || has(Kind.REMOVED, txid) || unreadable.any { it.endsWith(txid) }
+
         fun of(kind: Kind): List<Mark> = marks.filter { it.kind == kind }
         fun has(kind: Kind, txid: String): Boolean = marks.any { it.kind == kind && it.txid == txid }
         /** The user cleared the card of a removed send. */
@@ -98,14 +111,16 @@ class SendMarks internal constructor(
         val marks = ArrayList<Mark>()
         val acks = HashSet<String>()
         val unreadable = HashSet<String>()
+        val reported = ArrayList<Reported>()
         for ((key, value) in held) {
             when {
                 key == OWNER || key == RESTORED -> Unit
                 key.startsWith(ACK_REMOVED) || key.startsWith(ACK_MISSING) -> acks += key
+                key.startsWith(REPORTED) -> decodeReported(key, value)?.let { reported += it } ?: run { unreadable += key }
                 else -> decode(key, value)?.let { marks += it } ?: run { unreadable += key }
             }
         }
-        return View(marks.sortedWith(compareBy({ it.timeMs }, { it.txid })), held.containsKey(RESTORED), acks, unreadable)
+        return View(marks.sortedWith(compareBy({ it.timeMs }, { it.txid })), held.containsKey(RESTORED), acks, unreadable, reported = reported)
     }
 
     /** Writes [marks] in one commit. One already there for the same send lends the new one what it says of the send
@@ -167,6 +182,18 @@ class SendMarks internal constructor(
         return keys.isEmpty() || write { e -> keys.forEach { e.remove(it) } }
     }
 
+    /** Keeps the endpoint's answer. One already there for the same height stays as it is, refuted or not: true, and
+     *  nothing is written. */
+    fun noteReported(txid: String, height: Long, nowMs: Long): Boolean {
+        if (read().reported.any { it.txid == txid && it.height == height }) return true
+        return write { it.putString("$REPORTED$txid", encode(Reported(txid, height, nowMs))) }
+    }
+
+    /** The scan covered [r]'s block without the send: the answer no longer counts, and is not kept again. */
+    fun refuteReported(r: Reported): Boolean = write { it.putString("$REPORTED${r.txid}", encode(r.copy(refuted = true))) }
+
+    fun dropReported(txids: Collection<String>): Boolean = write { e -> txids.forEach { e.remove("$REPORTED$it") } }
+
     /** This wallet was restored from its phrase and its stores were not kept. */
     fun markRestored(nowMs: Long = System.currentTimeMillis()): Boolean = write { it.putLong(RESTORED, nowMs) }
 
@@ -195,9 +222,7 @@ class SendMarks internal constructor(
      * Whether the sweep must leave [txid] alone: the wallet let it go and the user was told so. A file that
      * cannot be read, or a mark in it that cannot, answers true (the refusing side).
      */
-    fun blocksRepublish(txid: String): Boolean = read().let { v ->
-        !v.readable || v.has(Kind.REMOVED, txid) || v.unreadable.any { it.endsWith(txid) }
-    }
+    fun blocksRepublish(txid: String): Boolean = read().blocksRepublish(txid)
 
     /** Whether a mark or an acknowledgement names a send: what [prune] has work for. */
     fun namesSends(): Boolean = runCatching { prefs.all.keys.any { txidOf(it) != null } }.getOrDefault(false)
@@ -249,6 +274,7 @@ class SendMarks internal constructor(
         private const val RESTORED = "restored"
         private const val ACK_REMOVED = "ack.removed."
         private const val ACK_MISSING = "ack.missing."
+        private const val REPORTED = "reported."
         private const val VERSION = "1"
         private const val SELF = "s"
         private const val OVER_LIMIT = "o"
@@ -271,6 +297,19 @@ class SendMarks internal constructor(
             VERSION, m.what.name, m.amountSats, m.timeMs, (if (m.toSelf) SELF else "") + (if (m.overLimit) OVER_LIMIT else ""),
             m.inputs.joinToString(",") { it.replace('|', ':') }, m.payee,
         ).joinToString("|")
+
+        // "1|height|time|r"; the last field empty until refuted.
+        private fun encode(r: Reported) = listOf(VERSION, r.height, r.timeMs, if (r.refuted) "r" else "").joinToString("|")
+
+        private fun decodeReported(key: String, value: Any?): Reported? {
+            val p = (value as? String)?.split('|')?.takeIf { it.size == 4 && it[0] == VERSION } ?: return null
+            return Reported(
+                txid = txidOf(key) ?: return null,
+                height = p[1].toLongOrNull()?.takeIf { it > 0L } ?: return null,
+                timeMs = p[2].toLongOrNull() ?: return null,
+                refuted = p[3] == "r",
+            )
+        }
 
         private fun decode(key: String, value: Any?): Mark? {
             val kind = Kind.entries.firstOrNull { key.startsWith("${it.key}.") } ?: return null

@@ -44,6 +44,12 @@
  *                        and stemmedOut 1 from the stem. Not being held as valid is no reason to refuse it.
  *   republish_history_off a send the wallet holds as valid goes out again by both entries with the history flag
  *                        off (it is counted already: a republish, not a new send).
+ *   stranded_group       NativeBridge_strandedSendGroup (PR 7): a chain A <- B <- C asked for by C answers A, B, C in
+ *                        that order, whatever their txids, with the one wait on C; what this pass published already
+ *                        is not named again, and a send behind another's group answers ALREADY_THERE; a confirmed
+ *                        ancestor is left out; a confirmed, an unknown and an invalid send answer EMPTY.
+ *   stranded_long        a chain of 30: the 25 oldest, the send not among them. A chain of 110, which the core's walk
+ *                        gives up on: the send alone.
  *   history_flag         NativeBridge_clearSendHistoryComplete turns the flag off (the gate reads
  *                        HISTORY_INCOMPLETE again); NativeBridge_setSendHistoryComplete is refused while the
  *                        bridge's own rescan runs with the flag off, and sets it otherwise.
@@ -107,6 +113,9 @@ static jbyte *h_GetByteArrayElements(JNIEnv *e, jbyteArray a, jboolean *c) { (vo
 static void h_ReleaseByteArrayElements(JNIEnv *e, jbyteArray a, jbyte *p, jint m) { (void)e; (void)a; (void)p; (void)m; }
 static void h_GetByteArrayRegion(JNIEnv *e, jbyteArray a, jsize s, jsize n, jbyte *b) { (void)e; memcpy(b, (jbyte *)((HObj *)a)->data + s, (size_t)n); }
 static void h_SetByteArrayRegion(JNIEnv *e, jbyteArray a, jsize s, jsize n, const jbyte *b) { (void)e; memcpy((jbyte *)((HObj *)a)->data + s, b, (size_t)n); }
+static jobjectArray h_NewObjectArray(JNIEnv *e, jsize n, jclass c, jobject v) { (void)e; (void)c; (void)v; return hnew(n, sizeof(jobject)); }
+static jobject h_GetObjectArrayElement(JNIEnv *e, jobjectArray a, jsize i) { (void)e; return ((jobject *)((HObj *)a)->data)[i]; }
+static void h_SetObjectArrayElement(JNIEnv *e, jobjectArray a, jsize i, jobject o) { (void)e; ((jobject *)((HObj *)a)->data)[i] = o; }
 static void h_SetIntArrayRegion(JNIEnv *e, jintArray a, jsize s, jsize n, const jint *b) { (void)e; memcpy((jint *)((HObj *)a)->data + s, b, (size_t)n * sizeof(jint)); }
 static void h_SetLongArrayRegion(JNIEnv *e, jlongArray a, jsize s, jsize n, const jlong *b) { (void)e; memcpy((jlong *)((HObj *)a)->data + s, b, (size_t)n * sizeof(jlong)); }
 
@@ -117,6 +126,9 @@ static const struct JNINativeInterface g_table = {
     .GetStringUTFChars = h_GetStringUTFChars,
     .ReleaseStringUTFChars = h_ReleaseStringUTFChars,
     .GetArrayLength = h_GetArrayLength,
+    .NewObjectArray = h_NewObjectArray,
+    .GetObjectArrayElement = h_GetObjectArrayElement,
+    .SetObjectArrayElement = h_SetObjectArrayElement,
     .NewByteArray = h_NewByteArray,
     .NewIntArray = h_NewIntArray,
     .NewLongArray = h_NewLongArray,
@@ -666,6 +678,105 @@ static void scenario_republish_history_off(void)
 
 static HObj *gateState(void) { return NativeBridge_sendGateState(ENV, NULL); }
 
+/* strandedSendGroup for `h`, `planned` published already: "result" and each step as tags, e.g. "0 A B C*" (* = wait).
+ * The tags are the caller's names for the hashes; a hash it does not name reads "?". */
+static const char *group(UInt256 h, const UInt256 planned[], size_t plannedCount, const UInt256 named[], const char *names)
+{
+    static char out[512];
+    HObj *p = hnew((jsize)plannedCount, sizeof(jobject)), *a;
+    size_t at = 0;
+
+    for (size_t i = 0; i < plannedCount; i++) ((jobject *)p->data)[i] = txidOf(planned[i]);
+    a = NativeBridge_strandedSendGroup(ENV, NULL, txidOf(h), p);
+    if (! a) return "null";
+    at += (size_t)snprintf(out + at, sizeof(out) - at, "%s", (const char *)((HObj *)((jobject *)a->data)[0])->data);
+    for (jsize i = 1; i < a->len; i++) {
+        const char *step = ((HObj *)((jobject *)a->data)[i])->data;
+        char tag = '?';
+
+        for (size_t k = 0; names[k]; k++) if (strncmp(step, ((HObj *)txidOf(named[k]))->data, 64) == 0) tag = names[k];
+        at += (size_t)snprintf(out + at, sizeof(out) - at, " %c%s", tag, strcmp(step + 64, "|1") == 0 ? "*" : "");
+    }
+    return out;
+}
+static void expect(const char *got, const char *want, const char *what)
+{
+    check(strcmp(got, want) == 0, what);
+    if (strcmp(got, want) != 0) printf("      got \"%s\", wanted \"%s\"\n", got, want);
+}
+
+static void scenario_stranded_group(void)
+{
+    BRTransaction *coin, *t[3], *conflict, *loser, *coin2;
+    UInt256 h[3], unknown = UINT256_ZERO, junk = UINT256_ZERO;
+
+    boot(1);
+    unknown.u8[3] = 0x42;
+    coin = addCoin(350, 0x21);
+    for (int i = 0; i < 3; i++) {
+        t[i] = mkSpend(i ? t[i - 1] : coin, g_addr[380 + i].s, 1000000, g_signer, g_kseed);
+        h[i] = t[i]->txHash;
+        check(reg(BRTransactionCopy(t[i]), BR_WALLET_REGISTER_TRUSTED) == BR_WALLET_REGISTER_KEPT, "setup: the wallet holds a send of the chain");
+    }
+
+    expect(group(h[2], NULL, 0, h, "ABC"), "0 A B C*", "the last send of a chain: its parents first, then it, one wait");
+    expect(group(h[1], NULL, 0, h, "ABC"), "0 A B*", "a send in the middle: not the one built on it");
+    expect(group(h[0], NULL, 0, h, "ABC"), "0 A*", "the first: itself");
+    expect(group(h[2], h, 1, h, "ABC"), "0 B C*", "the first went out already in this pass: not again");
+    expect(group(h[0], h, 3, h, "ABC"), "1", "a send that went out behind another's group: ALREADY_THERE, nothing to publish");
+    expect(group(unknown, NULL, 0, h, "ABC"), "3", "a txid the wallet does not hold: EMPTY");
+    check(NativeBridge_strandedSendGroup(ENV, NULL, h_NewStringUTF(ENV, "abcd"), hnew(0, sizeof(jobject))) == NULL, "a txid that is not one: null");
+    check(strcmp(group(h[2], &junk, 1, h, "ABC"), "null") == 0, "an unreadable entry in what was published: null, not a plan");
+
+    BRWalletUpdateTransactions(g_wallet, &h[0], 1, g_tip - 3, (uint32_t)time(NULL));
+    check(heldHeight(h[0]) == (long)(g_tip - 3), "setup: the first confirms");
+    expect(group(h[2], NULL, 0, h, "ABC"), "0 B C*", "a confirmed ancestor is not published again");
+    expect(group(h[0], NULL, 0, h, "ABC"), "3", "nor is a confirmed send");
+
+    coin2 = addCoin(351, 0x22);
+    loser = mkSpend(coin2, g_addr[390].s, 1000000, g_signer, g_kseed);
+    check(reg(BRTransactionCopy(loser), BR_WALLET_REGISTER_TRUSTED) == BR_WALLET_REGISTER_KEPT, "setup: another send");
+    conflict = mkSpend(coin2, g_addr[391].s, 2000000, g_signer, g_kseed);
+    conflict->blockHeight = g_tip - 5;
+    check(reg(BRTransactionCopy(conflict), BR_WALLET_REGISTER_CHECKED) == BR_WALLET_REGISTER_KEPT, "setup: a conflicting spend of its coin is confirmed");
+    expect(group(loser->txHash, NULL, 0, h, "ABC"), "3", "a send held as invalid: EMPTY");
+
+    shutdown_all();
+    for (int i = 0; i < 3; i++) BRTransactionFree(t[i]);
+    BRTransactionFree(coin); BRTransactionFree(coin2); BRTransactionFree(loser); BRTransactionFree(conflict);
+}
+
+#define LONG_CHAIN 110
+
+static void scenario_stranded_long(void)
+{
+    BRTransaction *t[LONG_CHAIN], *coin;
+    UInt256 last;
+    HObj *a;
+    int inOrder = 1;
+
+    boot(1);
+    coin = addCoin(350, 0x21);
+    for (int i = 0; i < LONG_CHAIN; i++) {
+        t[i] = mkSpend(i ? t[i - 1] : coin, g_addr[i % 300].s, 100000, g_signer, g_kseed);
+        if (reg(BRTransactionCopy(t[i]), BR_WALLET_REGISTER_TRUSTED) != BR_WALLET_REGISTER_KEPT) check(0, "setup: the chain is held");
+    }
+
+    a = NativeBridge_strandedSendGroup(ENV, NULL, txidOf(t[29]->txHash), hnew(0, sizeof(jobject)));
+    check(a && a->len == 1 + (jsize)BR_STRANDED_GROUP_MAX, "a chain of 30: as many as a group may have");
+    for (jsize i = 1; a && i < a->len; i++) {
+        if (strncmp(((HObj *)((jobject *)a->data)[i])->data, ((HObj *)txidOf(t[i - 1]->txHash))->data, 64) != 0) inOrder = 0;
+    }
+    check(a && inOrder, "...its oldest, in order; the send asked for is not among them");
+
+    last = t[LONG_CHAIN - 1]->txHash;
+    expect(group(last, NULL, 0, &last, "Z"), "0 Z*", "a chain the core's walk gives up on: the send alone, as before the rule");
+
+    shutdown_all();
+    for (int i = 0; i < LONG_CHAIN; i++) BRTransactionFree(t[i]);
+    BRTransactionFree(coin);
+}
+
 static void scenario_history_flag(void)
 {
     boot(0);
@@ -700,6 +811,8 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "publish_sent", scenario_publish_sent },
     { "publish_foreign_sweep", scenario_publish_foreign_sweep },
     { "republish_history_off", scenario_republish_history_off },
+    { "stranded_group", scenario_stranded_group },
+    { "stranded_long", scenario_stranded_long },
     { "history_flag", scenario_history_flag },
 };
 

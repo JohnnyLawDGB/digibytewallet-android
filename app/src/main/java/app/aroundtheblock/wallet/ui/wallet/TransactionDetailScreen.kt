@@ -32,6 +32,7 @@ import app.aroundtheblock.wallet.ui.asset.assetAmountText
 import app.aroundtheblock.wallet.ui.components.CONFIRMED_THRESHOLD
 import app.aroundtheblock.wallet.ui.components.TxKind
 import app.aroundtheblock.wallet.ui.components.TypedAmount
+import app.aroundtheblock.wallet.ui.components.UnconfirmedSendPanel
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteGreen
 import app.aroundtheblock.wallet.ui.theme.DigiByteRed
@@ -62,6 +63,8 @@ fun TransactionDetailScreen(
     // asset it moved, not with the DGB marker value.
     val txKinds by viewModel.txKinds.collectAsStateWithLifecycle()
     val txTypedAmounts by viewModel.txTypedAmounts.collectAsStateWithLifecycle()
+    val unconfirmedSends by viewModel.unconfirmedSends.collectAsStateWithLifecycle()
+    val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -102,6 +105,15 @@ fun TransactionDetailScreen(
             tx = tx,
             assetAmount = assetAmountForDetail(txKinds[tx.txid], txTypedAmounts[tx.txid]),
             onNavigateBack = onNavigateBack,
+            unconfirmed = {
+                UnconfirmedSendPanel(
+                    shown = unconfirmedSends[tx.txid],
+                    result = sendActions[tx.txid],
+                    onTryAgain = { viewModel.trySendAgain(tx.txid) },
+                    onRescan = { viewModel.rescanForSend(tx.txid) },
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            },
         )
     }
 }
@@ -111,7 +123,9 @@ private fun TransactionDetailContent(
     tx: TransactionEntity,
     /** The asset and quantity an asset transaction moved; null for any other transaction. */
     assetAmount: AssetTxAmount?,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    /** Under the status: what the wallet says of a send that has not confirmed. */
+    unconfirmed: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -198,6 +212,8 @@ private fun TransactionDetailContent(
                 ConfirmationsBadge(tx.confirmations)
             }
         }
+
+        unconfirmed()
 
         Spacer(modifier = Modifier.height(16.dp))
 

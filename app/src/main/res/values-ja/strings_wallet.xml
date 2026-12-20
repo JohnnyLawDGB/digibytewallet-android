@@ -1008,4 +1008,18 @@
     <string name="send_notice_removed_self">このウォレットへの移動の 1 つがウォレットから削除されました。削除しても移動は止まっていません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
     <string name="send_notice_missing_self">このウォレットへの移動の 1 つが履歴にありません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
     <string name="send_notice_clear">この通知を消去</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">この送金はまだ承認されていません。ネットワークに届いていない可能性があります。</string>
+    <string name="send_state_cannot_check">ウォレットはこの送金を20分間確認できていません。すでに承認されている可能性がありますが、ウォレットではまだ判断できません。</string>
+    <string name="send_state_reported">ネットワークはこの送金が承認済みだと報告しています。ウォレットではまだ検証できていません。</string>
+    <string name="send_rescan">再スキャン</string>
+    <string name="send_rescan_warning">今すぐ再スキャンすると、ウォレットがネットワークに追いつくまで送金できません。</string>
+    <string name="send_rescan_wait">待つ</string>
+    <string name="send_rescan_now">今すぐ再スキャン</string>
+    <string name="send_again_done">この送金をもう一度ネットワークに送りました。承認まで、まだ数分かかることがあります。</string>
+    <string name="send_again_earlier">この送金は、まだ承認されていない以前の送金に依存しています。そのうち最も古いものをもう一度ネットワークに送りました。それらが承認されてから、この送金を再試行してください。</string>
+    <string name="send_again_no_peer">ウォレットは現在ネットワークに接続していません。再送信は行われていません。接続してから再試行してください。</string>
+    <string name="send_again_not_now">この送金は現在再送信できませんでした。アクティビティを確認してください。</string>
+    <string name="send_rescan_started">再スキャンを開始しました。ウォレットがブロックを取得し直しています。</string>
+    <string name="send_rescan_not_started">再スキャンは開始されませんでした。ウォレットがネットワークに接続していない可能性があります。1分ほどしてから再試行してください。</string>
 </resources>

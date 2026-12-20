@@ -21,12 +21,13 @@
 > | PR of section 8.3 | State on 2026-12-02 |
 > |---|---|
 > | 1, core: the gate | merged: core #105 (2026-11-29); pinned with `send_gate_kat` by android #316. **Inert**: no platform code states a wallet's history, so no wallet enforces it. |
-> | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) has no caller in the bridge yet; the bridge already uses the header's refusal hold (`jni_stranded_refusal.c`). |
+> | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) is called by the bridge since PR 7 (`strandedSendGroup`); the bridge already used the header's refusal hold (`jni_stranded_refusal.c`). |
 > | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Inert, no bridge. **Not in the wallet's pin** (`98040bc7c`). Its KAT, `cancel_send_kat`, is on android branch `feat/cancel-send-kats`, not merged. That branch pins core `c8befcbe1`, behind `develop`'s pin, so it needs a rebase and a pin move before its PR can open. |
 > | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | not built. The completion roadmap calls it TX-CORE-4. It merges in the core only when PR 4 is ready, so no earlier pin closes the gate on an unwired app. |
-> | 4, app | built, in review (android #343). |
+> | 4, app | merged: android #343 (2026-12-20). |
 > | 5, app | built on PR 4, not yet reviewed (2026-12-19). See "As built, PR 5" below. |
-> | 6 to 10, app | not started. |
+> | 7, app | built on PR 5, not yet reviewed (2026-12-20). See "As built, PR 7" below. |
+> | 6, 8, 9, 10, app | not started. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -81,12 +82,12 @@
 >   which names its kind (`<txid>.asset`), so its notice says DigiAsset and not the DGB marker. It has only an
 >   intent until its publish returns; a process that dies before that leaves nothing to name. A send from another
 >   device has no payee the app knows. A transfer into this wallet has its own words: there is no one to ask.
-> - **Sends the wallet does not hold are a card above the activity list,** not rows in it. *Recommended to the
->   owner, not answered yet:* the card stays until the wallet holds the send again or the user clears that card;
+> - **Sends the wallet does not hold are a card above the activity list,** not rows in it. *Decided by the
+>   owner, 2026-12-20:* the card stays until the payment is found, can no longer confirm, or the user clears it;
 >   "I understand" before a send lets that send go on and nothing else, so the notice returns before every send until then.
 > - **A missing send that is held again without a height is not published again by the sweep.** The removal rules
->   still look at it. *Recommended to the owner, not answered yet:* publishing it is the user's "Try again" (PR 7). Until
->   it confirms no new send can start, and until PR 7 there is no button for it.
+>   still look at it. *Decided by the owner, 2026-12-20:* it is not resent by itself; the user resends it with "Try again" (PR 7).
+>   Until it confirms no new send can start.
 > - **An unfinished removal keeps the send.** A removal is mark, remove, save. If the process dies or the save does
 >   not land, the next load holds the send again. It may be on the network, so the safe side is to keep it: its
 >   coins stay spent and the gate waits for it. Its "removed" mark becomes a note, in one commit, at the load and
@@ -121,6 +122,31 @@
 >   missing on one network does not stop the other from publishing it.
 > - **An in-flight record's send is in the sweep whether settled or not** (PR 4's second final review, item 1).
 > - The "cancel lost" notice comes with Cancel (PR 8), the two that need a request with PR 6.
+>
+> **As built, PR 7 (2026-12-20). Where this text and the code differ, the code and this note are right:**
+>
+> - **Parents first is wired here, not in PR 4** (8.3). One new read-only native, `strandedSendGroup`, answers with the
+>   core's own plan for one send (`BRWalletUnconfirmedAncestry`, `BRStrandedPlanAddGroup`). The sweep and "Try again"
+>   publish that group in one hold of the save lock. Every member must be one that may go out, or none goes; the
+>   sweep's attempt is counted only when the group goes out.
+> - **A missing send that is held again is not resent by itself** (owner, 2026-12-20), so the sweep does not carry it
+>   as the parent of another send either. "Try again" does. It is offered in the states below, so after 20 blocks at the tip, with or without a record.
+> - **"Try again" asks for no PIN.** This text names none, and all it can do is publish the bytes the wallet holds. It
+>   goes to every connected peer, as the sweep's publish does, also with Dandelion on.
+> - **A block counts when it is scanned,** not when its header arrives: the lower of the header tip and the scan's
+>   frontier. A pause of more than a minute between two looks, or more than 10 blocks between them, is catching
+>   up, and the 20 start again.
+> - **"Cannot check yet" goes before "Not confirmed yet"** when both hold: a wallet that sees no blocks does not say a
+>   send is late.
+> - **An endpoint's answer the scan has passed is dropped after 20 more blocks, not at once** (6.2). The core asks
+>   peers for that block again when it gets the answer. Dropped at once, the answer would never hide anything in a
+>   wallet at the tip, and Cancel (PR 8) would stand on a send that is in a block. It is kept for sends only.
+> - **Rescan is the core's `BRPeerManagerRescan`.** No screen started it before. It fetches the headers again and
+>   cures a tip on a dead branch. It does not scan a block again whose filter was lost: that is the core's re-check,
+>   which the confirmation check asks for every 5 minutes. It does nothing without a connection, so the screen says
+>   it started only when the tip has moved back. Its line about sends (6.6) is shown before every rescan: the floor
+>   is not known to the app.
+> - **"Your wallet is catching up" is on one row,** that of the send the gate names. A deep rescan leaves many at 0.
 >
 > The owner decided, all on 2026-11-22, in his words:
 >

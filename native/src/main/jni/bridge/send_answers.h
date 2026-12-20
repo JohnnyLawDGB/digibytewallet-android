@@ -30,4 +30,13 @@
  */
 #define STEM_GATE_REFUSED (-1)
 
+/*
+ * NativeBridge_strandedSendGroup, its first element (Kotlin: StrandedGroup.ADDED, ALREADY_THERE, DID_NOT_FIT,
+ * EMPTY): the core's BRStrandedGroupResult. The bridge does not compile when one of them moves in the core.
+ */
+#define STRANDED_GROUP_ADDED 0          /* at least one transaction to publish now; the rest of the answer names them */
+#define STRANDED_GROUP_ALREADY_THERE 1  /* every transaction of it went out earlier in this pass */
+#define STRANDED_GROUP_DID_NOT_FIT 2    /* no room in the plan: nothing to publish, and not an attempt */
+#define STRANDED_GROUP_EMPTY 3          /* the wallet holds no such send as valid and unconfirmed */
+
 #endif /* SEND_ANSWERS_H */

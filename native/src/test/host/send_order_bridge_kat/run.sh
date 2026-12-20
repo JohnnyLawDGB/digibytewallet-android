@@ -35,7 +35,7 @@ done
 SCENARIOS=(register_answers register_not_taken register_reservation stale_refusal
            stale_refusal_flood stale_refusal_stem delivered_verdict held_height
            publish_gate_refused publish_core_refused publish_sent publish_foreign_sweep republish_history_off
-           history_flag)
+           stranded_group stranded_long history_flag)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -158,6 +158,15 @@ arm refuse-history-off     "republish_history_off" jni_transaction.c \
     's/return !BRWalletSendGatePublishAllows\(g_wallet, tx, NULL\);/return !BRWalletSendGatePublishAllows(g_wallet, tx, NULL) || !BRWalletHistoryComplete(g_wallet);/'
 arm core-refusal-as-txid   "publish_core_refused" - -DPUBLISH_CORE_REFUSAL_UNFIXED=1
 arm not-taken-as-not-own   "register_not_taken"   - -DWALLET_SPEND_NOT_TAKEN_UNFIXED=1
+# PR 7, parents first: the core's own "each send alone" (the sweep before the rule), the fallback of a walk that gave
+# up, what this pass published already, and a send the wallet holds only as invalid.
+arm group-send-alone       "stranded_group stranded_long" - -DSTRANDED_ANCESTORS_UNFIXED
+arm group-no-fallback      "stranded_long" jni_transaction.c \
+    's/BRWalletSendGateForTx\(g_wallet, t\)\.heldValid\) chain\[chainCount\+\+\] = h;/0) chain[chainCount++] = h;/'
+arm group-planned-ignored  "stranded_group" jni_transaction.c \
+    's/(return NULL; \}\n\s*)planCount\+\+;/$1(void)0;/'
+arm group-invalid-taken    "stranded_group" jni_transaction.c \
+    's/BRWalletSendGateForTx\(g_wallet, t\)\.heldValid\) chain/1) chain/'
 wait_builds
 
 FAIL=0

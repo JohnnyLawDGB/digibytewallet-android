@@ -1008,4 +1008,18 @@
     <string name="send_notice_removed_self">Một khoản chuyển bạn thực hiện vào ví này đã bị xóa khỏi ví. Việc xóa không dừng được khoản đó. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
     <string name="send_notice_missing_self">Một khoản chuyển bạn thực hiện vào ví này không có trong lịch sử của ví. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
     <string name="send_notice_clear">Xóa thông báo này</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Khoản gửi này chưa được xác nhận. Có thể nó chưa đến được mạng lưới.</string>
+    <string name="send_state_cannot_check">Ví của bạn không kiểm tra được khoản gửi này trong 20 phút. Có thể nó đã được xác nhận. Ví của bạn chưa thể biết.</string>
+    <string name="send_state_reported">Mạng lưới báo khoản gửi này đã được xác nhận. Ví của bạn chưa kiểm chứng điều đó.</string>
+    <string name="send_rescan">Quét lại</string>
+    <string name="send_rescan_warning">Nếu quét lại ngay bây giờ, bạn không thể gửi cho đến khi ví bắt kịp mạng lưới.</string>
+    <string name="send_rescan_wait">Đợi</string>
+    <string name="send_rescan_now">Quét lại ngay</string>
+    <string name="send_again_done">Ví của bạn đã đưa khoản gửi này lên mạng lưới một lần nữa. Có thể vẫn cần vài phút để được xác nhận.</string>
+    <string name="send_again_earlier">Khoản gửi này dựa trên các khoản gửi trước chưa được xác nhận. Ví của bạn đã đưa các khoản cũ nhất lên mạng lưới một lần nữa. Hãy thử lại khoản này sau khi chúng được xác nhận.</string>
+    <string name="send_again_no_peer">Ví của bạn hiện không kết nối với mạng lưới. Không có gì được gửi lại. Hãy thử lại khi ví đã kết nối.</string>
+    <string name="send_again_not_now">Hiện không thể gửi lại khoản này. Hãy kiểm tra hoạt động của bạn.</string>
+    <string name="send_rescan_started">Đã bắt đầu quét lại. Ví của bạn đang tải lại các khối.</string>
+    <string name="send_rescan_not_started">Việc quét lại chưa bắt đầu. Có thể ví của bạn không kết nối với mạng lưới. Hãy thử lại sau một phút.</string>
 </resources>

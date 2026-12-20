@@ -1357,6 +1357,8 @@ class SyncService : Service() {
                 // state: `hasReachedSynced` starts from the saved has_synced, so a wallet that synced before it
                 // grew past the checkpoint limit would otherwise never have its record placed or deleted.
                 tendInFlightSend()
+                // TX-QUEUE PR 7 (design 6.2): blocks at the tip are counted with the app in the background too.
+                if (!stoodDownForWipe) UnconfirmedSendsWatch.look(this@SyncService)
                 // TX-QUEUE D5/D7: a wallet synced at load (has_synced on) whose history flag is off still needs
                 // the tip check below: place 3 is the only place a wallet above the checkpoint limit gets the
                 // flag, and place 2 is asked again when the one completion came before SyncTip.atTip() held
@@ -3781,6 +3783,10 @@ class SyncService : Service() {
      * on later ticks. A re-announced confirmed tx is not harmless: every peer sees this wallet
      * announce an old send of its own, on a timer, for as long as it runs.
      *
+     * Parents first (TX-QUEUE PR 7, design 6.1): a send goes out behind its unconfirmed ancestors, whatever their
+     * own schedule says and recorded or not, with one wait for the group; nothing goes out twice in one sweep. The
+     * order is the core's ([app.aroundtheblock.wallet.core.send.SendOrder.republishStranded]).
+     *
      * One publish per sweep, with verification. Both callers wait for a handshaken
      * peer ([StrandedSendSweepGate]), but a handshaken peer is not proof of relay
      * (especially over Tor), so after the publish we wait and check
@@ -3815,6 +3821,7 @@ class SyncService : Service() {
             sends, { NativeBridge.heldTransactionHeight(it) }, store::sweepAttempts, now, canTellMissing, store.missingTxids(), waitsAbsent,
         )
         var dropped = false
+        val published = mutableListOf<String>()   // by this sweep, a send or an ancestor of one
         for (decision in decisions) {
             val txid = decision.txid
             if (decision.settles) {
@@ -3940,28 +3947,33 @@ class SyncService : Service() {
             if (!shouldSweepRepublish(Broadcaster.isEmbargoPending(txid))) continue
             // A send whose order is still running in this process is that order's to publish (review 4 of PR 4).
             if (app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid)) continue
-            // Counted before the fetch: a send the wallet does not hold is given up after the
-            // same number of tries, instead of being looked for on every tick.
-            store.noteSweepAttempt(txid, now)
             // One publish per sweep. The retry is the next sweep, and the store's attempt count
             // bounds it: a send that stays unconfirmed is published on three consecutive sweeps
             // and then once an hour, never three times fifteen seconds apart while an earlier
-            // publish still awaits its verdict.
-            val attempt = store.sweepAttempts(txid).count
+            // publish still awaits its verdict. Counted just before the publish, and only when the
+            // send's group goes out (or went out behind another send of this sweep).
             // TX-QUEUE (review 4 of PR 4): read, decided and published under the save lock, with the marks read
             // inside it, and never while the send's order is running: a sweep during an order's save used to publish
             // the send the order then took back.
             val persister = WalletTxPersister(this@SyncService, scope = walletScope)
+            val before = published.size
             val republished = runCatching {
                 app.aroundtheblock.wallet.core.send.SendOrder.republishStranded(
                     txid, app.aroundtheblock.wallet.core.send.SendOrder.Saver.Of(persister), persister.rolledBackSends(),
+                    planned = published,
+                    // A missing send that came back goes out only by the user's "Try again", behind another send too.
+                    mayCarry = { it !in store.missingTxids() },
+                    onTaken = { store.noteSweepAttempt(txid, now) },
+                    onPublished = { published += it },
                 )
             }.getOrNull()
+            val attempt = store.sweepAttempts(txid).count
             if (republished != app.aroundtheblock.wallet.core.send.SendOrder.Republish.PUBLISHED) {
                 android.util.Log.w("SyncService",
                     "Dandelion recovery: ${LogTag.tx(txid)} not re-published ($republished)")
-                continue
             }
+            // One wait for the group; none when it handed nothing over.
+            if (published.size == before) continue
             delay(15_000L)
             val relays = runCatching { NativeBridge.getRelayCount(txid) }.getOrDefault(0)
             if (relays > 0) {
@@ -4140,14 +4152,7 @@ class SyncService : Service() {
      * ([app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow]: a read that throws answers "not at the tip", and a
      * height that reads 0 is not the tip).
      */
-    private fun atSendTip(): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow(
-        headerHeight = { NativeBridge.getLastBlockHeight() },
-        newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
-        peerHeight = { NativeBridge.getEstimatedBlockHeight() },
-        scanFrontier = { NativeBridge.getLowestNeededHeight() },
-        bridgeRescanning = { NativeBridge.isBridgeRescanning() },
-        unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(this, walletScope) != null },
-    )
+    private fun atSendTip(): Boolean = atSendTip(this, walletScope)
 
     /** The last answer of the checkpoint gate's writer ([persistWalletTransactionsCheckpoint]); D7 reads it. */
     @Volatile private var lastCheckpointResult: WalletTxPersister.Result? = null
@@ -4463,6 +4468,16 @@ class SyncService : Service() {
     }
 
     companion object {
+        /** [atSendTip]'s one wiring, for a reader outside the service too ([UnconfirmedSendsWatch]). */
+        internal fun atSendTip(context: android.content.Context, scope: WalletScope): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow(
+            headerHeight = { NativeBridge.getLastBlockHeight() },
+            newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
+            peerHeight = { NativeBridge.getEstimatedBlockHeight() },
+            scanFrontier = { NativeBridge.getLowestNeededHeight() },
+            bridgeRescanning = { NativeBridge.isBridgeRescanning() },
+            unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(context, scope) != null },
+        )
+
         const val CHANNEL_ID       = "dgb_sync_channel"
         const val NOTIFICATION_ID  = 1
 

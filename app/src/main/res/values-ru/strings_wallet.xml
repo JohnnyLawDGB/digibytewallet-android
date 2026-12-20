@@ -1041,4 +1041,18 @@
     <string name="send_notice_removed_self">Ваш перевод в этот кошелёк удалён из него. Удаление его не остановило. Он ещё может подтвердиться. Проверьте историю операций, прежде чем повторять его.</string>
     <string name="send_notice_missing_self">Вашего перевода в этот кошелёк нет в его истории. Он ещё может подтвердиться. Проверьте историю операций, прежде чем повторять его.</string>
     <string name="send_notice_clear">Убрать это уведомление</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Этот платёж ещё не подтверждён. Возможно, он не дошёл до сети.</string>
+    <string name="send_state_cannot_check">Кошелёк не может проверить этот платёж уже 20 минут. Возможно, он подтверждён. Кошелёк пока не может этого определить.</string>
+    <string name="send_state_reported">Сеть сообщает, что этот платёж подтверждён. Кошелёк ещё не проверил это.</string>
+    <string name="send_rescan">Пересканировать</string>
+    <string name="send_rescan_warning">Если начать повторное сканирование сейчас, вы не сможете отправлять, пока кошелёк не догонит сеть.</string>
+    <string name="send_rescan_wait">Подождать</string>
+    <string name="send_rescan_now">Пересканировать сейчас</string>
+    <string name="send_again_done">Кошелёк снова предложил этот платёж сети. Подтверждение всё ещё может занять несколько минут.</string>
+    <string name="send_again_earlier">Этот платёж зависит от прежних платежей, которые не подтверждены. Кошелёк снова предложил сети самые старые из них. Повторите этот, когда они подтвердятся.</string>
+    <string name="send_again_no_peer">Сейчас кошелёк не подключён к сети. Ничего не было отправлено повторно. Повторите, когда он подключится.</string>
+    <string name="send_again_not_now">Сейчас не удалось отправить этот платёж повторно. Проверьте историю операций.</string>
+    <string name="send_rescan_started">Повторное сканирование началось. Кошелёк заново загружает блоки.</string>
+    <string name="send_rescan_not_started">Повторное сканирование не началось. Возможно, кошелёк не подключён к сети. Повторите через минуту.</string>
 </resources>

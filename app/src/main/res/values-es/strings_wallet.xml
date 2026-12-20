@@ -1032,4 +1032,18 @@
     <string name="send_notice_removed_self">Una transferencia que hiciste a esta billetera se quitó de ella. Quitarla no la detuvo. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
     <string name="send_notice_missing_self">Una transferencia que hiciste a esta billetera no está en su historial. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
     <string name="send_notice_clear">Quitar este aviso</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Este envío aún no se ha confirmado. Es posible que no haya llegado a la red.</string>
+    <string name="send_state_cannot_check">Tu billetera no ha podido comprobar este envío durante 20 minutos. Puede que se haya confirmado. Tu billetera aún no puede saberlo.</string>
+    <string name="send_state_reported">La red indica que este envío está confirmado. Tu billetera aún no lo ha verificado.</string>
+    <string name="send_rescan">Reescanear</string>
+    <string name="send_rescan_warning">Si reescaneas ahora, no podrás enviar hasta que tu billetera se haya puesto al día.</string>
+    <string name="send_rescan_wait">Esperar</string>
+    <string name="send_rescan_now">Reescanear ahora</string>
+    <string name="send_again_done">Tu billetera ha vuelto a ofrecer este envío a la red. Aún puede tardar unos minutos en confirmarse.</string>
+    <string name="send_again_earlier">Este envío depende de envíos anteriores que no se han confirmado. Tu billetera ha vuelto a ofrecer a la red los más antiguos. Reintenta este cuando aquellos se hayan confirmado.</string>
+    <string name="send_again_no_peer">Tu billetera no está conectada a la red en este momento. No se ha reenviado nada. Reinténtalo cuando esté conectada.</string>
+    <string name="send_again_not_now">Este envío no se ha podido reenviar en este momento. Revisa tu actividad.</string>
+    <string name="send_rescan_started">El reescaneo ha comenzado. Tu billetera está descargando los bloques de nuevo.</string>
+    <string name="send_rescan_not_started">El reescaneo no ha comenzado. Es posible que tu billetera no esté conectada a la red. Reinténtalo en un minuto.</string>
 </resources>

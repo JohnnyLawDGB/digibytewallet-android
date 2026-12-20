@@ -33,6 +33,7 @@ import app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth
 import app.aroundtheblock.wallet.ui.components.BalanceDisplay
 import app.aroundtheblock.wallet.ui.components.TransactionItem
 import app.aroundtheblock.wallet.ui.components.TxKind
+import app.aroundtheblock.wallet.ui.components.UnconfirmedSendPanel
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteBlue
 import app.aroundtheblock.wallet.ui.theme.DigiByteNavy
@@ -83,6 +84,8 @@ fun WalletScreen(
     val txTypedAmounts by viewModel.txTypedAmounts.collectAsStateWithLifecycle()
     // What each DigiDollar transaction did: its row's label and direction.
     val txDdEvents by viewModel.txDdEvents.collectAsStateWithLifecycle()
+    val unconfirmedSends by viewModel.unconfirmedSends.collectAsStateWithLifecycle()
+    val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
     val price by viewModel.price.collectAsStateWithLifecycle()
     val pricesShown by viewModel.pricesShown.collectAsStateWithLifecycle()
     val torState by viewModel.torState.collectAsStateWithLifecycle()
@@ -452,6 +455,13 @@ fun WalletScreen(
                     kind = txKinds[tx.txid] ?: TxKind.DGB,
                     typedAmount = txTypedAmounts[tx.txid],
                     ddEvent = txDdEvents[tx.txid]
+                )
+                UnconfirmedSendPanel(
+                    shown = unconfirmedSends[tx.txid],
+                    result = sendActions[tx.txid],
+                    onTryAgain = { viewModel.trySendAgain(tx.txid) },
+                    onRescan = { viewModel.rescanForSend(tx.txid) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
         }

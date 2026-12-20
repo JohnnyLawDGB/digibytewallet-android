@@ -89,12 +89,18 @@ object SendOrder {
         /** Whether the wallet holds [txid] as its own and valid ([HeldTx.heldValid]): what the sweep may publish. */
         fun holdsValid(txid: String): Boolean
 
+        /** What a republish of [txid] publishes, its unconfirmed ancestors first ([StrandedGroup]), less what this
+         *  pass published already ([planned]); null when it cannot be asked. */
+        fun strandedGroup(txid: String, planned: Collection<String>): StrandedGroup?
+
         object Bridge : Native {
             override fun txidOf(signedTx: ByteArray): String? = NativeBridge.rawTransactionId(signedTx)
             override fun registerSend(signedTx: ByteArray): Int = NativeBridge.registerSend(signedTx)
             override fun removeTransaction(txid: String): Boolean = NativeBridge.removeTransaction(txid)
             override fun mayHold(txid: String): Boolean = HeldTx.mayHold(NativeBridge.heldTransactionHeight(txid))
             override fun holdsValid(txid: String): Boolean = HeldTx.heldValid(NativeBridge.heldTransactionHeight(txid))
+            override fun strandedGroup(txid: String, planned: Collection<String>): StrandedGroup? =
+                StrandedGroup.parse(NativeBridge.strandedSendGroup(txid, planned.toTypedArray()))
         }
     }
 
@@ -338,53 +344,94 @@ object SendOrder {
         return finishTakeBack(txid, gone = false, marked = mark(txid, marks), marks, saver)
     }
 
-    /** The stranded-send sweep's answer for one send ([republishStranded]). */
+    /** [republishStranded]'s answer for one send. */
     enum class Republish {
-        /** Handed to the network from the wallet's own copy. */
+        /** Handed to the network from the wallet's own copy, behind its unconfirmed ancestors. */
         PUBLISHED,
-        /** A send of this process is still in [send] (being saved, taken back, or not yet handed to its publisher). */
+        /** Its chain is longer than a node takes: the oldest of its ancestors went out, the send did not. */
+        ANCESTORS_ONLY,
+        /** It went out earlier in this pass, behind another send's group. */
+        ALREADY_PUBLISHED,
+        /** It, or a send it stands on, is still in [send] (being saved, taken back, or not yet handed to its
+         *  publisher), or stemmed and under its embargo. */
         IN_PROGRESS,
-        /** Marked "rolled back" or "removed", or the marks cannot be read. */
+        /** It, or a send it stands on, is marked "rolled back" or "removed", the marks cannot be read, or the caller
+         *  does not let it out. */
         MARKED,
-        /** The wallet does not hold it as its own and valid (or its bytes cannot be read). */
+        /** The wallet does not hold it as its own, valid and unconfirmed (or bytes of the group cannot be read). */
         NOT_HELD,
+        /** The bridge refused a member of the group. Nothing after it was handed over. */
+        REFUSED,
     }
 
     /**
-     * TX-QUEUE (design 5.6, review 4 of PR 4): the stranded-send sweep's publish of one send, the only publish
-     * outside [send]. Its read, decision and publish happen under the save lock, with the marks read inside it,
-     * so it can never interleave with an order's register, save and take-back; and a send whose order is still
-     * running in this process ([inProgress]: from before its registration until its publisher has returned) is
-     * left to that order. Without both, a sweep running during an order's save published the send its intent
-     * had just listed, and the order then took it back and told the user nothing was sent; or flooded a send the
-     * order was about to stem.
+     * TX-QUEUE (design 5.6, review 4 of PR 4): the publish of a send the wallet already holds, for the stranded-send
+     * sweep and "Try again" ([TryAgain]): the only publish outside [send]. Its read, decision and publish happen
+     * under the save lock, with the marks read inside it, so it can never interleave with an order's register, save
+     * and take-back; and a send whose order is still running in this process ([inProgress]: from before its
+     * registration until its publisher has returned) is left to that order. Without both, a sweep running during an
+     * order's save published the send its intent had just listed, and the order then took it back and told the user
+     * nothing was sent; or flooded a send the order was about to stem.
+     *
+     * PR 7 (design 6.1): parents first. What goes out is the core's group ([StrandedGroup]), whatever the ancestors'
+     * own schedules say. Every member must be one that may go out; if one may not, none does, since a child without
+     * its parent is an orphan to every node. The caller takes one wait for the group.
+     *
+     * @param planned what this pass published already
+     * @param mayCarry whether the caller lets a member out
+     * @param onTaken the send's turn is used (its group goes out now, or went out before): asked before the first publish
+     * @param onPublished each txid handed over, in order
+     * @param publish false when the bridge refused it
      */
     fun republishStranded(
         txid: String,
         saver: Saver,
         marks: RolledBackSends,
         native: Native = Native.Bridge,
+        planned: Collection<String> = emptyList(),
+        mayCarry: (String) -> Boolean = { true },
+        onTaken: () -> Unit = {},
+        onPublished: (String) -> Unit = {},
         fetch: (String) -> ByteArray? = { NativeBridge.getSerializedTransactionForHash(it) },
-        publish: (ByteArray) -> Unit = { NativeBridge.publishTransaction(it) },
+        publish: (ByteArray) -> Boolean = FLOOD_HELD,
     ): Republish {
         if (inProgress(txid)) return Republish.IN_PROGRESS
         return saver.withSaveLock {
+            if (app.aroundtheblock.wallet.core.WipeGuard.wiping) return@withSaveLock Republish.NOT_HELD
             val marked = runCatching { marks.all() }.getOrNull()
-            when {
-                inProgress(txid) -> Republish.IN_PROGRESS
-                marked == null || txid in marked || runCatching { saver.letGo(txid) }.getOrDefault(true) -> Republish.MARKED
-                !runCatching { native.holdsValid(txid) }.getOrDefault(false) -> Republish.NOT_HELD
-                else -> {
-                    val raw = runCatching { fetch(txid) }.getOrNull()
-                    if (raw == null) Republish.NOT_HELD
-                    else {
-                        runCatching { publish(raw) }
-                        Republish.PUBLISHED
-                    }
-                }
+            fun whyNot(member: String): Republish? = when {
+                inProgress(member) || stemPending(member) -> Republish.IN_PROGRESS
+                marked == null || member in marked || runCatching { saver.letGo(member) }.getOrDefault(true) -> Republish.MARKED
+                !runCatching { mayCarry(member) }.getOrDefault(false) -> Republish.MARKED
+                !runCatching { native.holdsValid(member) }.getOrDefault(false) -> Republish.NOT_HELD
+                else -> null
             }
+            whyNot(txid)?.let { return@withSaveLock it }
+            val group = runCatching { native.strandedGroup(txid, planned) }.getOrNull()
+            when (group?.result) {
+                StrandedGroup.ADDED -> Unit
+                StrandedGroup.ALREADY_THERE -> { onTaken(); return@withSaveLock Republish.ALREADY_PUBLISHED }
+                else -> return@withSaveLock Republish.NOT_HELD
+            }
+            val members = group.steps.map { it.txid }
+            members.firstNotNullOfOrNull(::whyNot)?.let { return@withSaveLock it }
+            val bytes = members.map { runCatching { fetch(it) }.getOrNull() ?: return@withSaveLock Republish.NOT_HELD }
+            onTaken()
+            members.zip(bytes).forEach { (member, raw) ->
+                if (!runCatching { publish(raw) }.getOrDefault(false)) return@withSaveLock Republish.REFUSED
+                onPublished(member)
+            }
+            if (txid in members) Republish.PUBLISHED else Republish.ANCESTORS_ONLY
         }
     }
+
+    /** Stemmed by this process and not yet released: a flood would undo the stem. */
+    private fun stemPending(txid: String): Boolean = !app.aroundtheblock.wallet.core.dandelion.shouldSweepRepublish(
+        app.aroundtheblock.wallet.core.dandelion.Broadcaster.isEmbargoPending(txid),
+    )
+
+    /** [republishStranded]'s publish: to every connected peer. False when the bridge refused it. */
+    internal val FLOOD_HELD: (ByteArray) -> Boolean = { NativeBridge.publishTransaction(it) != null }
 
     /** The txids whose [send] is running in this process, each with how many runs hold it. */
     private val running = java.util.concurrent.ConcurrentHashMap<String, Int>()

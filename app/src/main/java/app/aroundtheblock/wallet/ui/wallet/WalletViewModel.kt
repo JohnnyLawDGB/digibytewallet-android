@@ -15,9 +15,13 @@ import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.db.dao.TransactionDao
 import app.aroundtheblock.wallet.core.db.dao.WalletConfigDao
 import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
+import app.aroundtheblock.wallet.R
+import app.aroundtheblock.wallet.ui.components.SendActionResult
 import app.aroundtheblock.wallet.ui.components.TxKind
 import app.aroundtheblock.wallet.ui.components.TypedAmount
 import app.aroundtheblock.wallet.ui.components.classifyTxKind
+import app.aroundtheblock.wallet.ui.components.rescanText
+import app.aroundtheblock.wallet.ui.components.tryAgainText
 import app.aroundtheblock.wallet.core.model.SyncProgressInfo
 import app.aroundtheblock.wallet.core.model.SyncStage
 import app.aroundtheblock.wallet.core.model.SyncState
@@ -213,6 +217,41 @@ class WalletViewModel @Inject constructor(
      *  never from the sign of the transaction's DGB movement. */
     private val _txDdEvents = MutableStateFlow<Map<String, DigiDollarEvent>>(emptyMap())
     val txDdEvents: StateFlow<Map<String, DigiDollarEvent>> = _txDdEvents.asStateFlow()
+
+    /** TX-QUEUE PR 7 (design 6.2): the sends that have not confirmed and need a word, by txid. */
+    val unconfirmedSends: StateFlow<Map<String, app.aroundtheblock.wallet.core.send.UnconfirmedSends.Shown>> by lazy {
+        app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.of(application).shown
+    }
+
+    /** What the last "Try again" or "Rescan" on a send came to, by txid. */
+    private val _sendActions = MutableStateFlow<Map<String, SendActionResult>>(emptyMap())
+    val sendActions: StateFlow<Map<String, SendActionResult>> = _sendActions.asStateFlow()
+
+    /** One action at a time on a send. [act] answers with the words for its result, which are taken down after
+     *  [SEND_RESULT_MS]: they say how things stood at the tap. [failed]: the words when it threw. */
+    private fun onSend(txid: String, failed: Int, act: () -> Int) {
+        if (_sendActions.value[txid]?.let { it.text == null } == true) return
+        _sendActions.update { it + (txid to SendActionResult(null)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val done = SendActionResult(runCatching(act).onFailure { android.util.Log.w("WalletVM", "send action failed", it) }.getOrDefault(failed))
+            _sendActions.update { it + (txid to done) }
+            delay(SEND_RESULT_MS)
+            _sendActions.update { if (it[txid] === done) it - txid else it }
+        }
+    }
+
+    /** "Try again": the same signed bytes once more, its unconfirmed ancestors first. Signs nothing, so asks no PIN. */
+    fun trySendAgain(txid: String) = onSend(txid, failed = R.string.send_again_not_now) {
+        tryAgainText(app.aroundtheblock.wallet.core.send.TryAgain.run(application, activeScope, txid))
+    }
+
+    /** "Rescan": the core's rescan. It does nothing without a connection, and says nothing; that it started shows in
+     *  the tip, which it moves back at once. With no peer, what is asked for is the connection. */
+    fun rescanForSend(txid: String) = onSend(txid, failed = rescanText(started = false)) {
+        val before = NativeBridge.getLastBlockHeight()
+        if (NativeBridge.getHandshakedPeerCount() > 0) NativeBridge.rescan() else requestRecreateNearTip()
+        rescanText(started = NativeBridge.getLastBlockHeight() < before)
+    }
 
     /** Pull-to-refresh spinner state for the wallet screen. */
     private val _isRefreshing = MutableStateFlow(false)
@@ -1103,6 +1142,9 @@ class WalletViewModel @Inject constructor(
         walletManager.getDigiDollarReceiveAddress()
 
     companion object {
+        /** How long the words for a "Try again" or a "Rescan" stay. */
+        private const val SEND_RESULT_MS = 60_000L
+
         /** Peer-count=0 must persist this long before the watchdog fires. */
         private const val STALL_THRESHOLD_MS = 60_000L
 

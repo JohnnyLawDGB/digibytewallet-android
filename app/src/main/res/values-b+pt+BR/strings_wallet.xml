@@ -1030,4 +1030,18 @@
     <string name="send_notice_removed_self">Uma transferência que você fez para esta carteira foi removida dela. Removê-la não a interrompeu. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
     <string name="send_notice_missing_self">Uma transferência que você fez para esta carteira não está no histórico dela. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
     <string name="send_notice_clear">Limpar este aviso</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Este envio ainda não foi confirmado. Talvez não tenha chegado à rede.</string>
+    <string name="send_state_cannot_check">Sua carteira não conseguiu verificar este envio por 20 minutos. Ele pode ter sido confirmado. Sua carteira ainda não sabe dizer.</string>
+    <string name="send_state_reported">A rede informa que este envio foi confirmado. Sua carteira ainda não verificou isso.</string>
+    <string name="send_rescan">Nova varredura</string>
+    <string name="send_rescan_warning">Se você fizer uma nova varredura agora, não poderá enviar até que sua carteira esteja atualizada.</string>
+    <string name="send_rescan_wait">Aguardar</string>
+    <string name="send_rescan_now">Varrer agora</string>
+    <string name="send_again_done">Sua carteira ofereceu este envio à rede de novo. A confirmação ainda pode levar alguns minutos.</string>
+    <string name="send_again_earlier">Este envio depende de envios anteriores que não foram confirmados. Sua carteira ofereceu os mais antigos à rede de novo. Tente este de novo quando eles forem confirmados.</string>
+    <string name="send_again_no_peer">Sua carteira não está conectada à rede no momento. Nada foi reenviado. Tente de novo quando ela estiver conectada.</string>
+    <string name="send_again_not_now">Não foi possível reenviar este envio agora. Verifique sua atividade.</string>
+    <string name="send_rescan_started">A nova varredura começou. Sua carteira está buscando os blocos de novo.</string>
+    <string name="send_rescan_not_started">A nova varredura não começou. Sua carteira pode não estar conectada à rede. Tente de novo em um minuto.</string>
 </resources>
