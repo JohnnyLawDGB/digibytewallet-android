@@ -10,6 +10,9 @@
 #   - a pin labelled "leaf" or "intermediate" is not in it ("backup" pins above it are not required);
 #   - the host pins only roots ("root") and the chain holds none of them.
 #
+# A host that accepts a connection on port 443 and gives no certificate is up and wrong, so it fails too,
+# on the list below or not.
+#
 # A host that cannot be reached is NOT CHECKED, never passed. One on EXPECTED_DOWN is known to be off:
 # until the date beside it that does not fail the run, but the run does not read as a pass either (exit 3,
 # and the daily workflow shows a warning). After that date a host that is down fails like any other. A
@@ -30,7 +33,8 @@ ALL=(DigistampPins.kt DigistampIdPins.kt DigiScopePins.kt digiscope.me)
 # 2026-12-20: the DigiScope server is being replaced. host=last day it may be down, UTC. A later date is a
 # decision, not a chore: ask why the server is still off before moving it.
 EXPECTED_DOWN="api.digiscope.me=2027-01-31 digiscope.me=2027-01-31"
-CHAIN_DIR=""            # --self-test: read <dir>/<host>.pem in place of connecting (no file = unreachable)
+CHAIN_DIR=""            # --self-test: read <dir>/<host>.pem in place of connecting (no file = unreachable, empty = no chain)
+PORT=443
 NOW="$(date -u +%s)"    # --self-test moves it
 
 pins_in() { grep -oE 'sha256/[A-Za-z0-9+/]{43}='; }
@@ -42,8 +46,13 @@ key_pin() {   # certificate file -> its key as a pin
 
 fetch_chain() {   # host, dir -> dir/c1.pem (the server's own), c2.pem, ...
     if [ -n "$CHAIN_DIR" ]; then cat "$CHAIN_DIR/$1.pem" 2>/dev/null
-    else timeout 30 openssl s_client -connect "$1:443" -servername "$1" -showcerts </dev/null 2>/dev/null
+    else timeout 30 openssl s_client -connect "$1:$PORT" -servername "$1" -showcerts </dev/null 2>/dev/null
     fi | awk -v d="$2" '/-----BEGIN CERT/{n++; on=1} on{print > (d "/c" n ".pem")} /-----END CERT/{on=0}'
+}
+
+accepts_connection() {   # host -> 0 when something answers on the port at all
+    if [ -n "$CHAIN_DIR" ]; then [ -e "$CHAIN_DIR/$1.pem" ]
+    else timeout 15 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$PORT" 2>/dev/null; fi
 }
 
 down_until() {   # host -> its last allowed day, empty when it is not listed
@@ -107,10 +116,12 @@ check_all() {   # pins files and host names... -> the exit code above
         until="$(down_until "$host")"
         dir="$(mktemp -d)"; fetch_chain "$host" "$dir"
         if [ ! -f "$dir/c1.pem" ]; then
-            if [ -z "$until" ]; then echo "UNREACHABLE: $host served no chain"; unreachable="$unreachable $host"
+            if accepts_connection "$host"; then
+                echo "NO CERTIFICATE: $host accepts a connection on port $PORT and gives no certificate chain"; fail=1
+            elif [ -z "$until" ]; then echo "UNREACHABLE: $host accepts no connection"; unreachable="$unreachable $host"
             elif [[ "$today" > "$until" ]]; then
-                echo "STILL DOWN: $host served no chain, and it was expected back by $until"; unreachable="$unreachable $host"
-            else echo "NOT CHECKED: $host served no chain; it may be down until $until"; expected="$expected $host"; fi
+                echo "STILL DOWN: $host accepts no connection, and it was expected back by $until"; unreachable="$unreachable $host"
+            else echo "NOT CHECKED: $host accepts no connection; it may be down until $until"; expected="$expected $host"; fi
         else
             check_host "$host" "$dir" "$block" || fail=1
             [ -z "$until" ] || { echo "ANSWERS AGAIN: $host is up; take it off EXPECTED_DOWN"; fail=1; }
@@ -152,12 +163,18 @@ self_test() {
     cert foreign api.digiscope.me other other "$API" 90
     cert up up.example int int "subjectAltName=DNS:up.example" 90
     cert up2 up.example int int "subjectAltName=DNS:up.example" 90
+    cert client api.digiscope.me int int "$API"$'\n'"extendedKeyUsage=clientAuth" 90
     cert apex digiscope.me int int "subjectAltName=DNS:digiscope.me" 90
     cert apex-old digiscope.me int int "subjectAltName=DNS:digiscope.me" 90 old
 
     local PINDIR="$t/pins" COMPROMISED="$t/pins/Bad.kt" X1="$t/x1.pem" CHAIN_DIR="$t/chains" NOW BAD
     NOW="$(date -u +%s)"
-    local EXPECTED_DOWN="" day=86400
+    local EXPECTED_DOWN="" day=86400 le="$ROOT/core/src/test/resources/tls"
+    # What this machine trusts must not matter. Its store is made to trust the other authority and the real
+    # X2, so a verification that reads it accepts chains it must refuse.
+    mkdir "$t/store"; cp "$t/other.pem" "$le/letsencrypt/isrg-root-x2.pem" "$t/store/"
+    openssl rehash "$t/store" || { echo "SELF-TEST FAILED: could not make the machine's store"; failed=1; }
+    local -x SSL_CERT_DIR="$t/store" SSL_CERT_FILE="$t/other.pem"
     printf 'setOf(\n"%s", // old\n)\n' "$(key_pin "$t/old.pem")" >"$COMPROMISED"
     printf 'const val HOST = "api.digiscope.me"\nval PINS = listOf(\n"%s", // root, YE\n"%s", // root, X1\n)\nval RETIRED_PINS = listOf(\n"%s", // leaf\n)\n' \
         "$(key_pin "$t/ye.pem")" "$(key_pin "$t/x1.pem")" "$(key_pin "$t/old.pem")" >"$t/pins/Roots.kt"
@@ -186,6 +203,16 @@ self_test() {
     expect 1 "REJECTED: a phone would refuse the chain api.digiscope.me" "a certificate for another name" Roots.kt
     serve api.digiscope.me api int ye-by-x1
     NOW=$((NOW + 91 * day)) expect 1 "REJECTED: a phone would refuse the chain api.digiscope.me" "an expired certificate" Roots.kt
+    serve api.digiscope.me client int ye-by-x1
+    expect 1 "REJECTED: a phone would refuse the chain api.digiscope.me" "a certificate that is not for a server" Roots.kt
+    serve api.digiscope.me api int
+    X1="$t/ye-by-x1.pem" expect 1 "REJECTED: a phone would refuse the chain api.digiscope.me" "an anchor that is not a root" Roots.kt
+    # Real certificates, on a day they were valid: the issuer's alternate chain ends at X2, its default at X1.
+    local ct="$le/digiscope-ct/api-2026-11-22.pem" real="$le/letsencrypt" then; then="$(date -u -d 2026-12-20 +%s)"
+    cat "$ct" "$real/int-ye1.pem" "$real/root-ye-by-x2.pem" "$real/isrg-root-x2.pem" >"$t/chains/api.digiscope.me.pem"
+    X1="$real/isrgrootx1.pem" NOW="$then" expect 1 "REJECTED: a phone would refuse the chain api.digiscope.me" "the issuer's real chain that ends at X2" api.digiscope.me
+    cat "$ct" "$real/int-ye1.pem" "$real/root-ye-by-x2.pem" "$real/root-x2-by-x1.pem" >"$t/chains/api.digiscope.me.pem"
+    X1="$real/isrgrootx1.pem" NOW="$then" expect 0 "PASS:" "the issuer's real chain that ends at X1" api.digiscope.me
     serve api.digiscope.me api
     expect 1 "NOT COVERED: the chain api.digiscope.me" "a chain with no pinned root" Roots.kt
     serve api.digiscope.me old int ye-by-x1
@@ -200,12 +227,24 @@ self_test() {
     local until; until="$(date -u -d "@$((NOW + 5 * day))" +%F)"
     EXPECTED_DOWN="api.digiscope.me=$until"
     expect 3 "NOT checked, expected to be down: api.digiscope.me" "a host known to be down is neither a pass nor a failure" Roots.kt Leaf.kt
+    : >"$t/chains/api.digiscope.me.pem"
+    expect 1 "NO CERTIFICATE: api.digiscope.me" "a listed host that accepts a connection and gives no certificate" Roots.kt Leaf.kt
+    down api.digiscope.me
     NOW=$((NOW + 5 * day)) expect 3 "INCOMPLETE" "its last allowed day" Roots.kt Leaf.kt
     NOW=$((NOW + 6 * day)) expect 2 "STILL DOWN: api.digiscope.me" "the day after" Roots.kt Leaf.kt
     serve up.example up2 int ye-by-x1
     expect 1 "STALE: up.example" "a stale leaf is not hidden by a host that is down" Roots.kt Leaf.kt
     serve api.digiscope.me api int ye-by-x1; serve up.example up int ye-by-x1
     expect 1 "ANSWERS AGAIN: api.digiscope.me" "a host on the list that answers" Roots.kt Leaf.kt
+    # The same two answers from a real socket, on this machine: one that says nothing, then nothing at all.
+    local port listener; : >"$t/port"
+    python3 -I -c 'import socket, sys
+s = socket.create_server(("127.0.0.1", 0)); open(sys.argv[1], "w").write(str(s.getsockname()[1]))
+while True: s.accept()[0].close()' "$t/port" & listener=$!
+    for _ in $(seq 50); do [ -s "$t/port" ] && break; sleep 0.1; done; port="$(cat "$t/port")"
+    CHAIN_DIR="" PORT="$port" expect 1 "NO CERTIFICATE: 127.0.0.1" "a real socket that accepts and hangs up" 127.0.0.1
+    kill "$listener"; wait "$listener" 2>/dev/null
+    CHAIN_DIR="" PORT="$port" expect 2 "UNREACHABLE: 127.0.0.1" "a real port nothing listens on" 127.0.0.1
     rm -rf "$t"
     [ "$failed" -eq 0 ] && echo "SELF-TEST PASS"
     return "$failed"
