@@ -20,16 +20,18 @@ class SendClocks {
     private var highest: Long? = null  // the highest block verified at the tip
     private var atTip = false
     private var lastLookMs: Long? = null
-    private val firstSeen = HashMap<String, Long>()   // [credited] when a key was first seen
+    private val firstSeen = HashMap<String, Long>()   // [credited] when a send was first seen
     private var sends: Set<String> = emptySet()
     private var openSinceMs: Long? = null             // the last tick with the app open
     private var stalledMs = 0L
+    private var openStalledMs = 0L    // time with the app open since the wallet was [stalled], not yet taken
 
     /**
      * What the wallet says now. [verified]: the highest block both held and scanned. [sends]: its valid sends with no
-     * height. [others]: further keys whose blocks are counted the same way ([blocksSince]).
+     * height. Returns how many blocks, verified at the tip, this look added to the count.
      */
-    @Synchronized fun look(nowMs: Long, atTip: Boolean, verified: Long, sends: Set<String>, others: Set<String> = emptySet()) {
+    @Synchronized fun look(nowMs: Long, atTip: Boolean, verified: Long, sends: Set<String>): Long {
+        val before = credited
         val paused = lastLookMs.let { it == null || nowMs - it !in 0..MAX_GAP_MS }
         lastLookMs = nowMs
         if (atTip) {
@@ -41,10 +43,10 @@ class SendClocks {
         }
         this.atTip = atTip
         this.sends = sends
-        val keys = sends + others
-        firstSeen.keys.retainAll(keys)
-        keys.forEach { firstSeen.putIfAbsent(it, credited) }
+        firstSeen.keys.retainAll(sends)
+        sends.forEach { firstSeen.putIfAbsent(it, credited) }
         if (sends.isEmpty()) stalledMs = 0L
+        return credited - before
     }
 
     /** Time passes. Apart from [look], so that a wallet that cannot even be asked still runs this clock. */
@@ -53,16 +55,19 @@ class SendClocks {
         openSinceMs = if (appOpen) nowMs else null
         if (!appOpen || since == null || sends.isEmpty()) return
         val passed = nowMs - since
-        if (passed in 0..MAX_GAP_MS) stalledMs += passed
+        if (passed !in 0..MAX_GAP_MS) return
+        if (stalledMs >= STALL_MS) openStalledMs += passed
+        stalledMs += passed
     }
 
-    /** Blocks counted for [key]; 0 while the wallet is not at the tip. */
-    @Synchronized fun blocksSince(key: String): Long {
-        val seen = firstSeen[key] ?: return 0L
-        return if (atTip) credited - maxOf(seen, reachedTipAt) else 0L
-    }
+    /** Time with the app open in a [stalled] wallet since the last call, as the blocks it would have brought. */
+    @Synchronized fun takeStalledBlocks(): Long = (openStalledMs / BLOCK_MS).also { openStalledMs %= BLOCK_MS }
 
-    fun overdue(txid: String): Boolean = blocksSince(txid) >= BLOCKS
+    /** False while the wallet is not at the tip. */
+    @Synchronized fun overdue(txid: String): Boolean {
+        val seen = firstSeen[txid] ?: return false
+        return atTip && credited - maxOf(seen, reachedTipAt) >= BLOCKS
+    }
 
     @Synchronized fun stalled(): Boolean = sends.isNotEmpty() && stalledMs >= STALL_MS
 
@@ -71,6 +76,8 @@ class SendClocks {
         const val BLOCKS = 20L
         /** Item G of section 9.2. The longest gap between blocks measured on mainnet was 608 s. */
         const val STALL_MS = 20 * 60 * 1000L
+        /** DigiByte's block spacing. */
+        const val BLOCK_MS = 15_000L
         const val MAX_GAP_MS = 60_000L
         const val MAX_STEP = 10L
     }

@@ -1011,15 +1011,22 @@
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">这笔发送尚未确认。它可能没有到达网络。</string>
     <string name="send_state_cannot_check">您的钱包已有 20 分钟无法检查这笔发送。它可能已经确认，但您的钱包目前还无法判断。</string>
-    <string name="send_state_reported">网络报告这笔发送已确认。您的钱包尚未验证这一点。</string>
+    <string name="send_state_reported">一台服务器报告这笔发送已确认。您的钱包尚未验证这一点。</string>
     <string name="send_rescan">重新扫描</string>
-    <string name="send_rescan_warning">如果现在重新扫描，在钱包赶上网络进度之前您将无法发送。</string>
+    <string name="send_rescan_warning">重新扫描会从此钱包创建之前开始重新获取区块头。这可能需要很长时间。完成之前，您无法发送任何付款。</string>
     <string name="send_rescan_wait">等待</string>
     <string name="send_rescan_now">立即重新扫描</string>
-    <string name="send_again_done">您的钱包已再次向网络提交这笔发送。确认仍可能需要几分钟。</string>
+    <string name="send_again_done">您的钱包已再次向所有已连接的节点提交这笔发送。确认仍可能需要几分钟。</string>
     <string name="send_again_earlier">这笔发送依赖于之前尚未确认的发送。您的钱包已再次向网络提交其中最早的几笔。请等它们确认后再重试这一笔。</string>
     <string name="send_again_no_peer">您的钱包目前未连接到网络。没有重新发送任何内容。请在连接后重试。</string>
     <string name="send_again_not_now">目前无法重新发送这笔交易。请查看您的活动记录。</string>
     <string name="send_rescan_started">重新扫描已开始。您的钱包正在重新获取区块。</string>
     <string name="send_rescan_not_started">重新扫描没有开始。您的钱包可能未连接到网络。请一分钟后重试。</string>
+    <string name="send_headers_left">待获取的区块头：约 %1$s 个。</string>
+    <string name="send_again_parent">这笔发送依赖于之前的一笔发送，而您的钱包目前无法重新发送那一笔，因此这一笔也没有重新发送。</string>
+    <string name="send_check_again">再次检查</string>
+    <string name="send_check_asked">您的钱包将再次向节点请求该区块。这可能需要几分钟。</string>
+    <string name="send_check_not_reached">您的钱包尚未到达该区块。到达后会进行检查。</string>
+    <string name="send_check_no_peer">您的钱包目前未连接到网络。请在连接后重试。</string>
+    <string name="send_action_failed">操作未成功。请一分钟后重试。</string>
 </resources>

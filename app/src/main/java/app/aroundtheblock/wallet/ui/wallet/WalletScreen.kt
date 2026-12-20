@@ -458,9 +458,8 @@ fun WalletScreen(
                 )
                 UnconfirmedSendPanel(
                     shown = unconfirmedSends[tx.txid],
-                    result = sendActions[tx.txid],
-                    onTryAgain = { viewModel.trySendAgain(tx.txid) },
-                    onRescan = { viewModel.rescanForSend(tx.txid) },
+                    status = sendActions[tx.txid],
+                    onAction = { viewModel.onSendAction(tx.txid, it) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }

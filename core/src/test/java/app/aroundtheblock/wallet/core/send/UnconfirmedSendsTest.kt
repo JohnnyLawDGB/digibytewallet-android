@@ -33,7 +33,11 @@ class UnconfirmedSendsTest {
     private var now = 0L
     private var gate: SendGate.State = SendGate.State.Waiting(a, 0)
     private var rolledBack: Set<String>? = emptySet()
-    private val sends by lazy { UnconfirmedSends(wallet, marks, { rolledBack!! }, { gate }, { UnconfirmedSends.Tip(atTip, tip) }) }
+    private var mark = 1_000L
+    private var peerHeight = 10_000L
+    private val sends by lazy { UnconfirmedSends(wallet, marks, { rolledBack!! }, { gate }, { onTip(); UnconfirmedSends.Tip(atTip, tip, mark, peerHeight) }) }
+    private var onTip: () -> Unit = {}
+    private fun answer(height: Long, txid: String = a) = ReportedConfirmations.keep(marks, txid, height, 0L, 4, 10_000L)
 
     private fun hold(txid: String, sent: Long = 1_000L) { wallet.row(txid, sent = sent); wallet.held[txid] = 0L }
     private fun state(txid: String = a) = sends.shown.value[txid]?.state
@@ -102,8 +106,6 @@ class UnconfirmedSendsTest {
     @Test fun `a late send whose wallet then sees no block cannot be checked any more`() {
         hold(a); step(); run(20); assertEquals(UnconfirmedSendState.NOT_CONFIRMED, state())
         minutes(20); assertEquals(UnconfirmedSendState.CANNOT_CHECK, state())
-        ReportedConfirmations.keep(marks, a, 5_000L, 0L, 0, 0L); step()
-        assertEquals("the endpoint's answer stands above both clocks", UnconfirmedSendState.REPORTED_CONFIRMED, state())
     }
 
     @Test fun `time in the background or frozen is not time the app was open`() {
@@ -136,14 +138,22 @@ class UnconfirmedSendsTest {
 
     // ── "Reported confirmed, not verified" ──
 
-    @Test fun `the endpoint's answer hides try again whatever the clocks say, and survives a restart`() {
+    @Test fun `a server's answer hides try again, offers the block check, and survives a restart`() {
         hold(a); step(); run(20)
-        assertTrue(ReportedConfirmations.keep(marks, a, tip + 5, held = 0L, peers = 0, peerHeight = 0L))
+        assertTrue(answer(tip + 5))
         step(); assertEquals(UnconfirmedSendState.REPORTED_CONFIRMED, state())
-        assertEquals(listOf(Action.RESCAN), actions())
+        assertEquals(listOf(Action.CHECK_AGAIN), actions())
         val again = UnconfirmedSends(wallet, SendMarks(pair.first, scope), { emptySet() }, { gate }, { UnconfirmedSends.Tip(false, 0L) })
         again.look(1L)
         assertEquals(UnconfirmedSendState.REPORTED_CONFIRMED, again.shown.value[a]?.state)
+    }
+
+    /** A stalled wallet can check neither the send nor the answer: it needs the rescan, and still no "Try again". */
+    @Test fun `a stalled wallet with an answer is offered the rescan and not try again`() {
+        hold(a); step(); answer(2_000L); minutes(20)
+        assertEquals(UnconfirmedSendState.CANNOT_CHECK, state())
+        assertEquals(listOf(Action.RESCAN), actions())
+        assertTrue(sends.shown.value.getValue(a).reported)
     }
 
     @Test fun `the answer is kept before the core is asked, for sends only, whatever the core says`() = runBlocking {
@@ -161,31 +171,52 @@ class UnconfirmedSendsTest {
         assertFalse("not held", keep(990L, held = HeldTx.NOT_HELD)); assertFalse("cannot be asked", keep(990L, held = HeldTx.UNKNOWN))
         assertFalse("has a height", keep(990L, held = 900L)); assertFalse(keep(0L)); assertFalse(keep(InFlightSend.TX_UNCONFIRMED))
         assertFalse("above the peers", keep(1_021L))
+        assertFalse("no peer to hold it against", keep(990L, peers = 0)); assertFalse("peers that say nothing", keep(990L, peerHeight = 0L))
         assertTrue(marks.read().reported.isEmpty())
-        assertTrue(keep(1_020L)); assertTrue("no peers to compare with", keep(5_000L, peers = 0))
-        assertTrue("held, beaten for now", keep(990L, held = HeldTx.INVALID))
+        assertTrue(keep(1_020L)); assertTrue("held, beaten for now", keep(990L, held = HeldTx.INVALID))
     }
 
-    @Test fun `an answer the scan went past is set aside, and the same height does not come back`() {
+    @Test fun `an answer counts for 60 blocks at the tip and no more`() {
+        hold(a); step(); answer(tip); step()
+        run(59); assertEquals(UnconfirmedSendState.REPORTED_CONFIRMED, state())
+        run(1); assertEquals(UnconfirmedSendState.NOT_CONFIRMED, state()); assertEquals(listOf(Action.TRY_AGAIN), actions())
+        val used = marks.read().reported.single()
+        answer(tip); answer(tip + 3); step()
+        assertEquals("nothing more is written for it", used, marks.read().reported.single())
+        assertEquals("its time is up, whatever height comes next", UnconfirmedSendState.NOT_CONFIRMED, state())
+        assertNull("Try again itself asks the same", marks.read().reportedHeight(a))
+    }
+
+    @Test fun `answers that keep changing share one send's time`() {
         hold(a); step()
-        ReportedConfirmations.keep(marks, a, tip, 0L, 0, 0L)
-        step(); run(19)
-        assertEquals("the core may still be asking for that block", UnconfirmedSendState.REPORTED_CONFIRMED, state())
-        run(1); assertEquals(UnconfirmedSendState.NOT_CONFIRMED, state())
-        assertTrue(ReportedConfirmations.keep(marks, a, 1_001L, 0L, 0, 0L)); step()
-        assertEquals("another height is news", UnconfirmedSendState.REPORTED_CONFIRMED, state())
+        repeat(12) { i -> answer(9_000L + i); run(5) }
+        assertEquals(UnconfirmedSendState.NOT_CONFIRMED, state())
+        hold(b); answer(9_000L, b); step()
+        assertEquals("another send has its own", UnconfirmedSendState.REPORTED_CONFIRMED, state(b))
     }
 
-    @Test fun `the same height is not kept again once refuted`() {
-        marks.noteReported(a, 50L, 1L); marks.refuteReported(marks.read().reported.single())
-        marks.noteReported(a, 50L, 2L); assertNull(marks.read().reportedHeight(a))
-        assertEquals(1L, marks.read().reported.single().timeMs)
+    @Test fun `the time used is kept over a restart`() {
+        hold(a); step(); answer(tip); step(); run(55)
+        val again = UnconfirmedSends(wallet, SendMarks(pair.first, scope), { emptySet() }, { gate }, { UnconfirmedSends.Tip(true, tip) })
+        fun more(n: Int) = repeat(n) { tip++; now += 10_000L; again.look(now) }
+        more(1); assertEquals(UnconfirmedSendState.REPORTED_CONFIRMED, again.shown.value[a]?.state)
+        more(5); assertNull("5 more and it is over", again.shown.value[a])
     }
 
-    @Test fun `an answer above what was scanned stands however many blocks pass`() {
-        hold(a); step()
-        ReportedConfirmations.keep(marks, a, 9_000L, 0L, 0, 0L); step(); run(60)
-        assertEquals(UnconfirmedSendState.REPORTED_CONFIRMED, state())
+    @Test fun `a stalled wallet charges the time it was open instead of blocks`() {
+        hold(a); step(); answer(9_000L); minutes(20)
+        assertEquals(listOf(Action.RESCAN), actions())
+        minutes(14); assertEquals(listOf(Action.RESCAN), actions())
+        minutes(60, open = false); assertEquals("not while closed", listOf(Action.RESCAN), actions())
+        minutes(2); assertEquals(listOf(Action.TRY_AGAIN, Action.RESCAN), actions())
+    }
+
+    @Test fun `an answer is held against the peers again at each look`() {
+        hold(a); step(); answer(9_000L)
+        peerHeight = 0L; step(); assertEquals("no peer says anything", UnconfirmedSendState.REPORTED_CONFIRMED, state())
+        peerHeight = 8_980L; step(); assertEquals(UnconfirmedSendState.REPORTED_CONFIRMED, state())
+        peerHeight = 8_979L; step(); assertNull(state())
+        peerHeight = 10_000L; step(); assertNull("set aside for good", state())
     }
 
     @Test fun `an answer goes when the wallet has the height or no longer holds the send, not when it cannot say`() {
@@ -194,6 +225,59 @@ class UnconfirmedSendsTest {
         wallet.held[a] = HeldTx.INVALID; step(); assertEquals(1, marks.read().reported.size)
         wallet.held[a] = 50L; step(); assertTrue(marks.read().reported.isEmpty())
         marks.noteReported(b, 50L, 1L); step(); assertTrue("not held", marks.read().reported.isEmpty())
+    }
+
+    @Test fun `check again hands the kept height to the core, and only when the core can use it`() {
+        val asked = mutableListOf<String>()
+        fun check(height: Long?, peers: Int = 3, mark: Long = 100L) =
+            ReportedConfirmations.checkAgain(a, { if (it == a) height else null }, { peers }, { mark }) { t, h -> asked += "$t $h" }
+        assertEquals(ReportedConfirmations.Check.NO_ANSWER, check(null))
+        assertEquals(ReportedConfirmations.Check.NO_PEER, check(90L, peers = 0))
+        assertEquals(ReportedConfirmations.Check.NOT_REACHED, check(101L))
+        assertTrue(asked.isEmpty())
+        assertEquals(ReportedConfirmations.Check.ASKED, check(100L)); assertEquals(listOf("$a 100"), asked)
+    }
+
+    // ── the rescan ──
+
+    private fun start(peers: Int = 3, marks: List<Long> = listOf(1_000L, 400L), running: Boolean = false): Pair<Rescan.Start, List<String>> {
+        val log = mutableListOf<String>(); val reads = marks.iterator()
+        return Rescan.start({ peers }, { reads.next() }, { running }, { log += "rescan" }, { log += "reconnect" }, { log += "from $it" }) to log
+    }
+
+    @Test fun `a rescan is called started only when the mark went down`() {
+        assertEquals(Rescan.Start.STARTED to listOf("rescan", "from 1000"), start())
+        assertEquals(Rescan.Start.NOT_STARTED to listOf("rescan"), start(marks = listOf(1_000L, 1_000L)))
+        assertEquals(Rescan.Start.NOT_STARTED to listOf("rescan"), start(marks = listOf(1_000L, 1_001L)))
+        assertEquals(Rescan.Start.NOT_CONNECTED to listOf("reconnect"), start(peers = 0))
+        assertEquals(Rescan.Start.ALREADY_RUNNING to emptyList<String>(), start(running = true))
+    }
+
+    @Test fun `while a rescan runs it is shown with what is left, and no other is offered`() {
+        hold(a); step(); minutes(20); assertEquals(listOf(Action.TRY_AGAIN, Action.RESCAN), actions())
+        assertNull(sends.shown.value.getValue(a).headersLeft)
+        atTip = false; mark = 200L; sends.rescanStarted(1_000L, now); step()
+        assertEquals(9_800L, sends.shown.value.getValue(a).headersLeft); assertEquals(listOf(Action.TRY_AGAIN), actions())
+        assertTrue(sends.fetchingHeaders(now, mark))
+        minutes(30); assertTrue("stuck on the way, and still running", sends.fetchingHeaders(now, mark)); assertEquals(listOf(Action.TRY_AGAIN), actions())
+        mark = 1_000L; step(); minutes(3)
+        assertFalse("back where it stood, and no longer climbing", sends.fetchingHeaders(now, mark))
+        assertEquals(listOf(Action.TRY_AGAIN, Action.RESCAN), actions())
+    }
+
+    @Test fun `a tip that climbs needs no rescan, and one that stands still below the peers does`() {
+        hold(a); atTip = false; step()
+        repeat(21 * 6) { mark += 10; step() }
+        assertEquals(UnconfirmedSendState.CANNOT_CHECK, state()); assertEquals(listOf(Action.TRY_AGAIN), actions())
+        assertEquals(10_000L - mark, sends.shown.value.getValue(a).headersLeft)
+        minutes(3); assertEquals(listOf(Action.TRY_AGAIN, Action.RESCAN), actions()); assertNull(sends.shown.value.getValue(a).headersLeft)
+    }
+
+    @Test fun `a second look while one is under way does nothing`() {
+        hold(a); var looks = 0
+        onTip = { looks++; if (looks == 1) sends.look(now) }
+        step(); assertEquals(1, looks)
+        step(); assertEquals("and the next one runs", 2, looks)
     }
 
     @Test fun `an answer that cannot be read stops a republish, and another wallet's is not shown`() {
@@ -233,8 +317,10 @@ class UnconfirmedSendsTest {
     }
 
     @Test fun `a block counts once it is scanned, not when its header arrives`() {
-        assertEquals(UnconfirmedSends.Tip(true, 95L), UnconfirmedSends.Tip.of(true, 100L, 96L))
-        assertEquals(UnconfirmedSends.Tip(true, 100L), UnconfirmedSends.Tip.of(true, 100L, 101L))
-        assertFalse(UnconfirmedSends.Tip.of(true, 100L, 0L).atTip)
+        fun tip(frontier: Long, peers: Int = 2) = UnconfirmedSends.Tip.of(true, 100L, frontier, 99L, peers, 120L)
+        assertEquals(UnconfirmedSends.Tip(true, 95L, 99L, 120L), tip(96L))
+        assertEquals(UnconfirmedSends.Tip(true, 100L, 99L, 120L), tip(101L))
+        assertFalse(tip(0L).atTip)
+        assertEquals("without a peer its height is nobody's", 0L, tip(101L, peers = 0).peerHeight)
     }
 }

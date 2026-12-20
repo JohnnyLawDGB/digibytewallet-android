@@ -4,17 +4,21 @@ import android.content.Context
 import android.os.SystemClock
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.send.ReportedConfirmations
+import app.aroundtheblock.wallet.core.send.Rescan
+import app.aroundtheblock.wallet.core.send.SendActions
 import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.send.SendMarks
+import app.aroundtheblock.wallet.core.send.TryAgain
 import app.aroundtheblock.wallet.core.send.UnconfirmedSends
 import app.aroundtheblock.wallet.core.send.WalletSends
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
+import app.aroundtheblock.wallet.ui.settings.requestSyncResumeNearTip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * TX-QUEUE PR 7 (design 6.2): this process's one [UnconfirmedSends], over the wallet it runs, and what drives its
@@ -27,7 +31,7 @@ object UnconfirmedSendsWatch {
     const val PERIOD_MS = 5_000L
 
     @Volatile private var instance: UnconfirmedSends? = null
-    private val looking = AtomicBoolean(false)
+    @Volatile private var runner: SendActions? = null
 
     /** Its own scope: a look stuck on a native lock must not hold up the clock or the screen that started it. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -43,21 +47,67 @@ object UnconfirmedSendsWatch {
             marks = SendMarks(app, wallet),
             rolledBack = { RolledBackSends(app, wallet).all() },
             gate = { SendGate.read() },
-            tip = { UnconfirmedSends.Tip.of(SyncService.atSendTip(app, wallet), NativeBridge.getLastBlockHeight(), NativeBridge.getLowestNeededHeight()) },
+            tip = {
+                UnconfirmedSends.Tip.of(
+                    atTip = SyncService.atSendTip(app, wallet),
+                    headerHeight = NativeBridge.getLastBlockHeight(),
+                    scanFrontier = NativeBridge.getLowestNeededHeight(),
+                    mark = NativeBridge.getSendGateVerifiedMark(),
+                    peers = NativeBridge.getHandshakedPeerCount(),
+                    peerHeight = NativeBridge.getEstimatedBlockHeight(),
+                )
+            },
         )
     }
 
-    /** One look, now, on the caller's thread; nothing while another is under way. */
+    /** What the user taps on such a send, one for the process. */
+    fun actions(context: Context): SendActions = runner ?: synchronized(this) {
+        runner ?: buildActions(context.applicationContext).also { runner = it }
+    }
+
+    private fun buildActions(app: Context): SendActions {
+        val wallet = ActiveWallet.scope(app)
+        val sends = of(app)
+        return SendActions(
+            scope = scope,
+            tryAgain = { txid -> TryAgain.run(app, wallet, txid) },
+            rescan = {
+                Rescan.start(
+                    peers = { NativeBridge.getHandshakedPeerCount() },
+                    verifiedMark = { NativeBridge.getSendGateVerifiedMark() },
+                    running = { sends.fetchingHeaders(SystemClock.elapsedRealtime(), NativeBridge.getSendGateVerifiedMark()) },
+                    rescan = { NativeBridge.rescan() },
+                    reconnect = { requestSyncResumeNearTip(app) },
+                    started = { from -> sends.rescanStarted(from, SystemClock.elapsedRealtime()) },
+                )
+            },
+            checkAgain = { txid ->
+                ReportedConfirmations.checkAgain(
+                    txid,
+                    reportedHeight = { SendMarks(app, wallet).read().reportedHeight(it) },
+                    peers = { NativeBridge.getHandshakedPeerCount() },
+                    verifiedMark = { NativeBridge.getSendGateVerifiedMark() },
+                    // The time only labels a height the core takes, and it never takes a server's.
+                    confirm = { id, height -> NativeBridge.confirmTransaction(id, height, 0L) },
+                )
+            },
+        )
+    }
+
+    /** The headers a rescan would fetch again: from the checkpoint it returns to, up to the tip. 0: not known. */
+    fun rescanHeaders(): Long = runCatching {
+        val from = NativeBridge.getWalletBirthCheckpointHeight()
+        if (from <= 0L) 0L else (NativeBridge.getEstimatedBlockHeight() - from).coerceAtLeast(0L)
+    }.getOrDefault(0L)
+
+    /** One look, now, on the caller's thread. */
     fun look(context: Context) {
-        if (!looking.compareAndSet(false, true)) return
         try {
             of(context).look(SystemClock.elapsedRealtime())
         } catch (e: Exception) {
             android.util.Log.w("UnconfirmedSends", "look failed", e)
         } catch (e: LinkageError) {
             android.util.Log.w("UnconfirmedSends", "look failed", e)
-        } finally {
-            looking.set(false)
         }
     }
 

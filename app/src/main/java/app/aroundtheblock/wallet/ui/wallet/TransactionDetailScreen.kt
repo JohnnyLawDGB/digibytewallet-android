@@ -108,9 +108,8 @@ fun TransactionDetailScreen(
             unconfirmed = {
                 UnconfirmedSendPanel(
                     shown = unconfirmedSends[tx.txid],
-                    result = sendActions[tx.txid],
-                    onTryAgain = { viewModel.trySendAgain(tx.txid) },
-                    onRescan = { viewModel.rescanForSend(tx.txid) },
+                    status = sendActions[tx.txid],
+                    onAction = { viewModel.onSendAction(tx.txid, it) },
                     modifier = Modifier.padding(top = 16.dp),
                 )
             },

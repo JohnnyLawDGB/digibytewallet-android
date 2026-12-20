@@ -20,15 +20,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.aroundtheblock.wallet.R
+import app.aroundtheblock.wallet.core.send.ReportedConfirmations
+import app.aroundtheblock.wallet.core.send.Rescan
+import app.aroundtheblock.wallet.core.send.SendActions
 import app.aroundtheblock.wallet.core.send.TryAgain
 import app.aroundtheblock.wallet.core.send.UnconfirmedSendState
+import app.aroundtheblock.wallet.core.send.UnconfirmedSendState.Action
 import app.aroundtheblock.wallet.core.send.UnconfirmedSends
-
-/** What the last tap on a send's action came to. [text] null: under way. */
-data class SendActionResult(@StringRes val text: Int?)
+import app.aroundtheblock.wallet.service.UnconfirmedSendsWatch
+import java.text.NumberFormat
 
 /** TX-QUEUE PR 7 (design 6.2): the state in the user's words. */
 @StringRes
@@ -39,16 +43,43 @@ internal fun unconfirmedSendText(state: UnconfirmedSendState): Int = when (state
     UnconfirmedSendState.CATCHING_UP -> R.string.send_gate_wait_catching_up
 }
 
-@StringRes
-internal fun tryAgainText(result: TryAgain.Result): Int = when (result) {
-    TryAgain.Result.SENT -> R.string.send_again_done
-    TryAgain.Result.EARLIER_ONLY -> R.string.send_again_earlier
-    TryAgain.Result.NO_PEER -> R.string.send_again_no_peer
-    TryAgain.Result.NOT_NOW -> R.string.send_again_not_now
-}
+/** Everything the panel says of the send itself: its state, a server's answer beside it, and the headers to go. */
+internal fun unconfirmedSendTexts(context: android.content.Context, shown: UnconfirmedSends.Shown): List<String> = listOfNotNull(
+    context.getString(unconfirmedSendText(shown.state)),
+    context.getString(R.string.send_state_reported).takeIf { shown.reported && shown.state != UnconfirmedSendState.REPORTED_CONFIRMED },
+    shown.headersLeft?.let { context.getString(R.string.send_headers_left, NumberFormat.getIntegerInstance().format(it)) },
+)
 
 @StringRes
-internal fun rescanText(started: Boolean): Int = if (started) R.string.send_rescan_started else R.string.send_rescan_not_started
+internal fun actionText(action: Action): Int = when (action) {
+    Action.TRY_AGAIN -> R.string.send_fail_try_again
+    Action.RESCAN -> R.string.send_rescan
+    Action.CHECK_AGAIN -> R.string.send_check_again
+}
+
+/** What a tap came to. A rescan that runs already says so in the state's own lines. */
+@StringRes
+internal fun resultText(result: SendActions.Result): Int? = when (result) {
+    is SendActions.Result.Tried -> when (result.result) {
+        TryAgain.Result.SENT -> R.string.send_again_done
+        TryAgain.Result.EARLIER_ONLY -> R.string.send_again_earlier
+        TryAgain.Result.PARENT_HELD_BACK -> R.string.send_again_parent
+        TryAgain.Result.NO_PEER -> R.string.send_again_no_peer
+        TryAgain.Result.NOT_NOW -> R.string.send_again_not_now
+    }
+    is SendActions.Result.Rescanned -> when (result.result) {
+        Rescan.Start.STARTED -> R.string.send_rescan_started
+        Rescan.Start.NOT_CONNECTED, Rescan.Start.NOT_STARTED -> R.string.send_rescan_not_started
+        Rescan.Start.ALREADY_RUNNING -> null
+    }
+    is SendActions.Result.Checked -> when (result.result) {
+        ReportedConfirmations.Check.ASKED -> R.string.send_check_asked
+        ReportedConfirmations.Check.NOT_REACHED -> R.string.send_check_not_reached
+        ReportedConfirmations.Check.NO_PEER -> R.string.send_check_no_peer
+        ReportedConfirmations.Check.NO_ANSWER -> null
+    }
+    SendActions.Result.Failed -> R.string.send_action_failed
+}
 
 /**
  * Under a send's row and on its details: what the wallet says of a send that has not confirmed, and what can be done
@@ -59,14 +90,13 @@ internal fun rescanText(started: Boolean): Int = if (started) R.string.send_resc
 @Composable
 fun UnconfirmedSendPanel(
     shown: UnconfirmedSends.Shown?,
-    result: SendActionResult?,
-    onTryAgain: () -> Unit,
-    onRescan: () -> Unit,
+    status: SendActions.Status?,
+    onAction: (Action) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (shown == null) return
+    val context = LocalContext.current
     var askRescan by remember { mutableStateOf(false) }
-    val busy = result != null && result.text == null
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -74,25 +104,39 @@ fun UnconfirmedSendPanel(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(stringResource(unconfirmedSendText(shown.state)), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFCC66))
-        result?.text?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
+        unconfirmedSendTexts(context, shown).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFCC66)) }
+        status?.result?.let(::resultText)?.let {
+            Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+        }
         if (shown.actions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.actions.forEach { action ->
-                when (action) {
-                    UnconfirmedSendState.Action.TRY_AGAIN ->
-                        TextButton(onClick = onTryAgain, enabled = !busy) { Text(stringResource(R.string.send_fail_try_again)) }
-                    UnconfirmedSendState.Action.RESCAN ->
-                        TextButton(onClick = { askRescan = true }, enabled = !busy) { Text(stringResource(R.string.send_rescan)) }
-                }
+                TextButton(
+                    onClick = { if (action == Action.RESCAN) askRescan = true else onAction(action) },
+                    enabled = status?.mayRun != false,
+                ) { Text(stringResource(actionText(action))) }
             }
         }
     }
-    // Said before every rescan (design 6.6): it lowers what the wallet has verified, and sends wait until that is back.
-    if (askRescan) AlertDialog(
-        onDismissRequest = { askRescan = false },
+    // Said before every rescan (design 6.6). Gone when a rescan is no longer offered, as when one has started.
+    if (askRescan && Action.RESCAN in shown.actions) RescanDialog(
+        onDismiss = { askRescan = false },
+        onRescan = { askRescan = false; onAction(Action.RESCAN) },
+    )
+}
+
+@Composable
+private fun RescanDialog(onDismiss: () -> Unit, onRescan: () -> Unit) {
+    val headers = remember { UnconfirmedSendsWatch.rescanHeaders() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.send_rescan)) },
-        text = { Text(stringResource(R.string.send_rescan_warning)) },
-        confirmButton = { TextButton(onClick = { askRescan = false; onRescan() }) { Text(stringResource(R.string.send_rescan_now)) } },
-        dismissButton = { TextButton(onClick = { askRescan = false }) { Text(stringResource(R.string.send_rescan_wait)) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.send_rescan_warning))
+                if (headers > 0L) Text(stringResource(R.string.send_headers_left, NumberFormat.getIntegerInstance().format(headers)))
+            }
+        },
+        confirmButton = { TextButton(onClick = onRescan) { Text(stringResource(R.string.send_rescan_now)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.send_rescan_wait)) } },
     )
 }

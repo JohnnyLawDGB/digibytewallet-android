@@ -352,16 +352,18 @@ object SendOrder {
         ANCESTORS_ONLY,
         /** It went out earlier in this pass, behind another send's group. */
         ALREADY_PUBLISHED,
-        /** It, or a send it stands on, is still in [send] (being saved, taken back, or not yet handed to its
+        /** It is still in [send] (being saved, taken back, or not yet handed to its
          *  publisher), or stemmed and under its embargo. */
         IN_PROGRESS,
-        /** It, or a send it stands on, is marked "rolled back" or "removed", the marks cannot be read, or the caller
-         *  does not let it out. */
+        /** It is marked "rolled back" or "removed", the marks cannot be read, or the caller does not let it out. */
         MARKED,
-        /** The wallet does not hold it as its own, valid and unconfirmed (or bytes of the group cannot be read). */
+        /** The wallet does not hold it as its own, valid and unconfirmed (or its bytes cannot be read). */
         NOT_HELD,
-        /** The bridge refused a member of the group. Nothing after it was handed over. */
+        /** The bridge refused it. Its ancestors had gone out. */
         REFUSED,
+        /** A send it stands on may not go out now (marked, in progress, kept in by the caller, unreadable, or refused
+         *  by the bridge), or what it stands on cannot be listed. The send itself was not handed over. */
+        PARENT_HELD_BACK,
     }
 
     /**
@@ -411,14 +413,16 @@ object SendOrder {
             when (group?.result) {
                 StrandedGroup.ADDED -> Unit
                 StrandedGroup.ALREADY_THERE -> { onTaken(); return@withSaveLock Republish.ALREADY_PUBLISHED }
+                StrandedGroup.UNLISTED -> return@withSaveLock Republish.PARENT_HELD_BACK
                 else -> return@withSaveLock Republish.NOT_HELD
             }
             val members = group.steps.map { it.txid }
-            members.firstNotNullOfOrNull(::whyNot)?.let { return@withSaveLock it }
-            val bytes = members.map { runCatching { fetch(it) }.getOrNull() ?: return@withSaveLock Republish.NOT_HELD }
+            fun blame(member: String, own: Republish) = if (member == txid) own else Republish.PARENT_HELD_BACK
+            members.firstNotNullOfOrNull { m -> whyNot(m)?.let { blame(m, it) } }?.let { return@withSaveLock it }
+            val bytes = members.map { runCatching { fetch(it) }.getOrNull() ?: return@withSaveLock blame(it, Republish.NOT_HELD) }
             onTaken()
             members.zip(bytes).forEach { (member, raw) ->
-                if (!runCatching { publish(raw) }.getOrDefault(false)) return@withSaveLock Republish.REFUSED
+                if (!runCatching { publish(raw) }.getOrDefault(false)) return@withSaveLock blame(member, Republish.REFUSED)
                 onPublished(member)
             }
             if (txid in members) Republish.PUBLISHED else Republish.ANCESTORS_ONLY

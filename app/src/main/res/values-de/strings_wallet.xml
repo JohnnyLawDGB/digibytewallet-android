@@ -1030,15 +1030,22 @@
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Diese Zahlung ist noch nicht bestätigt. Möglicherweise hat sie das Netzwerk nicht erreicht.</string>
     <string name="send_state_cannot_check">Ihre Wallet konnte diese Zahlung seit 20 Minuten nicht prüfen. Sie könnte bestätigt sein. Ihre Wallet kann es noch nicht sagen.</string>
-    <string name="send_state_reported">Das Netzwerk meldet diese Zahlung als bestätigt. Ihre Wallet hat das noch nicht überprüft.</string>
+    <string name="send_state_reported">Ein Server meldet diese Zahlung als bestätigt. Ihre Wallet hat das noch nicht überprüft.</string>
     <string name="send_rescan">Neu scannen</string>
-    <string name="send_rescan_warning">Wenn Sie jetzt neu scannen, können Sie erst wieder senden, wenn Ihre Wallet aufgeholt hat.</string>
+    <string name="send_rescan_warning">Ein Rescan ruft die Block-Header erneut ab, beginnend vor der Erstellung dieser Wallet. Das kann lange dauern. Bis er abgeschlossen ist, können Sie keine Zahlung senden.</string>
     <string name="send_rescan_wait">Warten</string>
     <string name="send_rescan_now">Jetzt neu scannen</string>
-    <string name="send_again_done">Ihre Wallet hat diese Zahlung dem Netzwerk erneut angeboten. Die Bestätigung kann trotzdem noch einige Minuten dauern.</string>
+    <string name="send_again_done">Ihre Wallet hat diese Zahlung erneut angeboten, und zwar allen verbundenen Peers. Die Bestätigung kann trotzdem noch einige Minuten dauern.</string>
     <string name="send_again_earlier">Diese Zahlung baut auf früheren Zahlungen auf, die noch nicht bestätigt sind. Ihre Wallet hat die ältesten davon dem Netzwerk erneut angeboten. Versuchen Sie es mit dieser erneut, sobald jene bestätigt sind.</string>
     <string name="send_again_no_peer">Ihre Wallet ist gerade nicht mit dem Netzwerk verbunden. Es wurde nichts erneut gesendet. Versuchen Sie es erneut, sobald sie verbunden ist.</string>
     <string name="send_again_not_now">Diese Zahlung konnte gerade nicht erneut gesendet werden. Prüfen Sie Ihre Aktivität.</string>
     <string name="send_rescan_started">Der Rescan hat begonnen. Ihre Wallet ruft die Blöcke erneut ab.</string>
     <string name="send_rescan_not_started">Der Rescan hat nicht begonnen. Ihre Wallet ist möglicherweise nicht mit dem Netzwerk verbunden. Versuchen Sie es in einer Minute erneut.</string>
+    <string name="send_headers_left">Abzurufende Block-Header: etwa %1$s.</string>
+    <string name="send_again_parent">Diese Zahlung baut auf einer früheren Zahlung auf, die Ihre Wallet gerade nicht erneut senden kann. Daher wurde auch diese nicht erneut gesendet.</string>
+    <string name="send_check_again">Erneut prüfen</string>
+    <string name="send_check_asked">Ihre Wallet fragt diesen Block erneut bei ihren Peers an. Das kann einige Minuten dauern.</string>
+    <string name="send_check_not_reached">Ihre Wallet hat diesen Block noch nicht erreicht. Sie prüft ihn, sobald sie dort ankommt.</string>
+    <string name="send_check_no_peer">Ihre Wallet ist gerade nicht mit dem Netzwerk verbunden. Versuchen Sie es erneut, sobald sie verbunden ist.</string>
+    <string name="send_action_failed">Das hat nicht funktioniert. Versuchen Sie es in einer Minute erneut.</string>
 </resources>

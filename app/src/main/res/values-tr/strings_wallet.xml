@@ -1022,15 +1022,22 @@
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Bu gönderim henüz onaylanmadı. Ağa ulaşmamış olabilir.</string>
     <string name="send_state_cannot_check">Cüzdanınız 20 dakikadır bu gönderimi kontrol edemiyor. Onaylanmış olabilir. Cüzdanınız bunu henüz bilemiyor.</string>
-    <string name="send_state_reported">Ağ bu gönderimi onaylanmış olarak bildiriyor. Cüzdanınız bunu henüz doğrulamadı.</string>
+    <string name="send_state_reported">Bir sunucu bu gönderimi onaylanmış olarak bildiriyor. Cüzdanınız bunu henüz doğrulamadı.</string>
     <string name="send_rescan">Yeniden tara</string>
-    <string name="send_rescan_warning">Şimdi yeniden tararsanız, cüzdanınız ağa yetişene kadar gönderim yapamazsınız.</string>
+    <string name="send_rescan_warning">Yeniden tarama, blok başlıklarını bu cüzdanın oluşturulmasından öncesinden başlayarak yeniden alır. Bu uzun sürebilir. Bitene kadar hiçbir ödeme gönderemezsiniz.</string>
     <string name="send_rescan_wait">Bekle</string>
     <string name="send_rescan_now">Şimdi yeniden tara</string>
-    <string name="send_again_done">Cüzdanınız bu gönderimi ağa yeniden sundu. Onaylanması yine de birkaç dakika sürebilir.</string>
+    <string name="send_again_done">Cüzdanınız bu gönderimi bağlı olduğu tüm eşlere yeniden sundu. Onaylanması yine de birkaç dakika sürebilir.</string>
     <string name="send_again_earlier">Bu gönderim, onaylanmamış önceki gönderimlere dayanıyor. Cüzdanınız bunların en eskilerini ağa yeniden sundu. Onlar onaylandıktan sonra bunu tekrar deneyin.</string>
     <string name="send_again_no_peer">Cüzdanınız şu anda ağa bağlı değil. Hiçbir şey yeniden gönderilmedi. Bağlandığında tekrar deneyin.</string>
     <string name="send_again_not_now">Bu gönderim şu anda yeniden gönderilemedi. Etkinliğinizi kontrol edin.</string>
     <string name="send_rescan_started">Yeniden tarama başladı. Cüzdanınız blokları yeniden alıyor.</string>
     <string name="send_rescan_not_started">Yeniden tarama başlamadı. Cüzdanınız ağa bağlı olmayabilir. Bir dakika sonra tekrar deneyin.</string>
+    <string name="send_headers_left">Alınacak blok başlığı: yaklaşık %1$s.</string>
+    <string name="send_again_parent">Bu gönderim, cüzdanınızın şu anda yeniden gönderemediği önceki bir gönderime dayanıyor; bu yüzden bu da yeniden gönderilmedi.</string>
+    <string name="send_check_again">Yeniden kontrol et</string>
+    <string name="send_check_asked">Cüzdanınız o bloğu eşlerinden yeniden isteyecek. Bu birkaç dakika sürebilir.</string>
+    <string name="send_check_not_reached">Cüzdanınız o bloğa henüz ulaşmadı. Ulaştığında kontrol edecek.</string>
+    <string name="send_check_no_peer">Cüzdanınız şu anda ağa bağlı değil. Bağlandığında tekrar deneyin.</string>
+    <string name="send_action_failed">Bu işe yaramadı. Bir dakika sonra tekrar deneyin.</string>
 </resources>

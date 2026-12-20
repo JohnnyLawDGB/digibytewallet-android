@@ -1642,20 +1642,23 @@ NativeBridge_strandedSendGroup(JNIEnv *env, jobject thiz, jstring jtxid, jobject
     }
 
     size_t chainCount = BRWalletUnconfirmedAncestry(g_wallet, h, chain, BR_STRANDED_GROUP_MAX, NULL);
+    int unlisted = 0;
     if (chainCount == 0) {   /* the walk ran out of its bounds, or there is no such send: BRWallet.h tells them apart so */
         BRTransaction *t = BRWalletCopyTransactionForHash(g_wallet, h);
-        if (t && t->blockHeight == TX_UNCONFIRMED && BRWalletSendGateForTx(g_wallet, t).heldValid) chain[chainCount++] = h;
+        unlisted = t && t->blockHeight == TX_UNCONFIRMED && BRWalletSendGateForTx(g_wallet, t).heldValid;
         if (t) BRTransactionFree(t);
     }
 
     size_t first = planCount;
-    BRStrandedGroupResult r = BRStrandedPlanAddGroup(plan, &planCount, cap, chain, chainCount);
+    /* Parents nobody could list cannot be checked or sent first, so nothing goes out: not the send alone, which the
+     * core's header allows a platform to do. */
+    int r = unlisted ? STRANDED_GROUP_UNLISTED : (int)BRStrandedPlanAddGroup(plan, &planCount, cap, chain, chainCount);
 
     jclass strClass = (*env)->FindClass(env, "java/lang/String");
     jobjectArray arr = strClass ? (*env)->NewObjectArray(env, (jsize)(1 + planCount - first), strClass, NULL) : NULL;
     for (size_t i = first; arr && i <= planCount; i++) {   /* i == first: the result; then step i - 1 */
         char line[80];
-        if (i == first) snprintf(line, sizeof(line), "%d", (int)r);
+        if (i == first) snprintf(line, sizeof(line), "%d", r);
         else {
             for (int b = 0; b < 32; b++) sprintf(line + b * 2, "%02x", plan[i - 1].txHash.u8[31 - b]);
             snprintf(line + 64, sizeof(line) - 64, "|%d", plan[i - 1].waitAfter ? 1 : 0);

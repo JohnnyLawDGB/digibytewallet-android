@@ -61,8 +61,11 @@ class SendMarks internal constructor(
         val overLimit: Boolean = false,
     )
 
-    /** The endpoint gave [txid] the block [height]. [refuted]: the wallet's own scan covered it and found nothing. */
-    data class Reported(val txid: String, val height: Long, val timeMs: Long, val refuted: Boolean = false)
+    /** The endpoint gave [txid] the block [height]; 0: an answer was set aside. [hidden]: how many blocks, verified at
+     *  the tip, the endpoint's answers have hidden "Try again" of this send for, over every answer and restart. */
+    data class Reported(val txid: String, val height: Long, val timeMs: Long, val hidden: Long = 0L) {
+        val counts: Boolean get() = height > 0L && hidden < ReportedConfirmations.MAX_HIDDEN_BLOCKS
+    }
 
     /** The file as read. [readable] false: whose it is, or what it holds, cannot be told now. */
     data class View(
@@ -74,8 +77,8 @@ class SendMarks internal constructor(
         val readable: Boolean = true,
         val reported: List<Reported> = emptyList(),
     ) {
-        /** The height the endpoint gave [txid], which the wallet has neither verified nor refuted; null for none. */
-        fun reportedHeight(txid: String): Long? = reported.firstOrNull { it.txid == txid && !it.refuted }?.height
+        /** The height the endpoint gave [txid] and the wallet has not verified; null for none that still counts. */
+        fun reportedHeight(txid: String): Long? = reported.firstOrNull { it.txid == txid && it.counts }?.height
 
         /** [SendMarks.blocksRepublish] of this reading. */
         fun blocksRepublish(txid: String): Boolean =
@@ -182,15 +185,15 @@ class SendMarks internal constructor(
         return keys.isEmpty() || write { e -> keys.forEach { e.remove(it) } }
     }
 
-    /** Keeps the endpoint's answer. One already there for the same height stays as it is, refuted or not: true, and
-     *  nothing is written. */
+    /** Keeps the endpoint's answer. What its answers have used up of this send's time stays used, whatever height they
+     *  name. Nothing is written for the height that is there, nor once the time is up: true for both. */
     fun noteReported(txid: String, height: Long, nowMs: Long): Boolean {
-        if (read().reported.any { it.txid == txid && it.height == height }) return true
-        return write { it.putString("$REPORTED$txid", encode(Reported(txid, height, nowMs))) }
+        val old = read().reported.firstOrNull { it.txid == txid }
+        if (old != null && (old.height == height || old.hidden >= ReportedConfirmations.MAX_HIDDEN_BLOCKS)) return true
+        return putReported(Reported(txid, height, nowMs, old?.hidden ?: 0L))
     }
 
-    /** The scan covered [r]'s block without the send: the answer no longer counts, and is not kept again. */
-    fun refuteReported(r: Reported): Boolean = write { it.putString("$REPORTED${r.txid}", encode(r.copy(refuted = true))) }
+    fun putReported(r: Reported): Boolean = write { it.putString("$REPORTED${r.txid}", encode(r)) }
 
     fun dropReported(txids: Collection<String>): Boolean = write { e -> txids.forEach { e.remove("$REPORTED$it") } }
 
@@ -298,16 +301,16 @@ class SendMarks internal constructor(
             m.inputs.joinToString(",") { it.replace('|', ':') }, m.payee,
         ).joinToString("|")
 
-        // "1|height|time|r"; the last field empty until refuted.
-        private fun encode(r: Reported) = listOf(VERSION, r.height, r.timeMs, if (r.refuted) "r" else "").joinToString("|")
+        // "1|height|time|hidden"
+        private fun encode(r: Reported) = listOf(VERSION, r.height, r.timeMs, r.hidden).joinToString("|")
 
         private fun decodeReported(key: String, value: Any?): Reported? {
             val p = (value as? String)?.split('|')?.takeIf { it.size == 4 && it[0] == VERSION } ?: return null
             return Reported(
                 txid = txidOf(key) ?: return null,
-                height = p[1].toLongOrNull()?.takeIf { it > 0L } ?: return null,
+                height = p[1].toLongOrNull()?.takeIf { it >= 0L } ?: return null,
                 timeMs = p[2].toLongOrNull() ?: return null,
-                refuted = p[3] == "r",
+                hidden = p[3].toLongOrNull()?.takeIf { it >= 0L } ?: return null,
             )
         }
 

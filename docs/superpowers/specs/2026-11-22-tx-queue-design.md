@@ -139,16 +139,25 @@
 > - **A block counts when it is scanned,** not when its header arrives: the lower of the header tip and the scan's
 >   frontier. A pause of more than a minute between two looks, or more than 10 blocks between them, is catching
 >   up, and the 20 start again.
-> - **"Cannot check yet" goes before "Not confirmed yet"** when both hold: a wallet that sees no blocks does not say a
->   send is late.
-> - **An endpoint's answer the scan has passed is dropped after 20 more blocks, not at once** (6.2). The core asks
->   peers for that block again when it gets the answer. Dropped at once, the answer would never hide anything in a
->   wallet at the tip, and Cancel (PR 8) would stand on a send that is in a block. It is kept for sends only.
-> - **Rescan is the core's `BRPeerManagerRescan`.** No screen started it before. It fetches the headers again and
->   cures a tip on a dead branch. It does not scan a block again whose filter was lost: that is the core's re-check,
->   which the confirmation check asks for every 5 minutes. It does nothing without a connection, so the screen says
->   it started only when the tip has moved back. Its line about sends (6.6) is shown before every rescan: the floor
->   is not known to the app.
+> - **"Cannot check yet" goes before the other two** when they hold as well: a wallet that sees no blocks does not say a
+>   send is late, and can check no server's answer. With an answer it offers Rescan and no "Try again".
+> - **An endpoint's answers hide "Try again" of one send for at most 60 blocks, in all** (6.2; proposed to the owner):
+>   blocks verified at the tip, counted per send over every height and every restart; in a stalled wallet, time with
+>   the app open in their place. That is about 15 minutes. Then no answer counts for that send again. It replaces "dropped
+>   once the scan has passed the height": the core asks peers for that block again at each confirmation check, so an
+>   answer dropped at once would hide nothing in a wallet at the tip. An answer is kept only when peers report a height
+>   to hold it against, is held against it again at every look, and is kept for sends only. PR 8 reads the same.
+> - **"Reported confirmed" offers "Check again", not Rescan:** the kept height goes to the core once more, which asks
+>   the peers for that block (`BRPeerManagerApplyServerHeight`). No server is asked.
+> - **Rescan is the core's `BRPeerManagerRescan`, offered for "Cannot check yet" only,** and not while a rescan runs or
+>   the headers climb: the row then shows how many are left. A tip that stands still below the peers is not
+>   climbing; that is the dead branch a rescan cures. No screen started it before. It "started" when the wallet's
+>   verified mark went down. Its dialog (6.6) comes before every rescan, with the number of headers.
+> - **A rescan left the manager's cached tip where it was** until a peer connected or relayed a block, so the wallet read
+>   as synced. The bridge corrects it. The core should refresh its cache in `BRPeerManagerRescan`; iOS has the same gap.
+> - **A chain whose parents the core cannot list is not published at all.** The core's header lets a platform publish the
+>   send alone; here its parents could not be checked or sent first.
+> - **"Try again" pauses for a minute after a send went out,** the same for every screen.
 > - **"Your wallet is catching up" is on one row,** that of the send the gate names. A deep rescan leaves many at 0.
 >
 > The owner decided, all on 2026-11-22, in his words:
@@ -1374,6 +1383,12 @@ Cancel hidden.
   when both clocks have started again and the next check may be minutes away.
 - Not kept: an answer for a transaction the wallet does not hold; and an answer naming a
   height more than 20 blocks above the height the wallet's peers report, when there are peers.
+> **Corrected 2026-12-20 (PR 7).** Where the list below says Rescan, or when an answer is dropped, "As built, PR 7" at
+> the top is right. A rescan proves nothing about a send. It moves the header tip back to the checkpoint a week before
+> the wallet was made (about 2,000,000 headers for a year-old wallet) and fetches the headers again. It leaves the
+> record of scanned blocks alone, so a block whose filter was lost is not looked at again; and until the headers are back
+> the core refuses every height a server names, so the one check that could prove the send cannot run either.
+
 - A send with a kept answer is in this state, whatever the two clocks say.
 - Text: "The network reports this send as confirmed. Your wallet has not verified that yet."
 - Actions: **Rescan** only. **No Cancel and no Try again.** Cancelling a send that is in a
@@ -1796,6 +1811,11 @@ as invalid, the gate follows X, and the "cancel lost" notice is shown. No money 
 
 D2 allows no override. So each case needs a stated way out. None of them adds a server query,
 and none of them opens the gate without proof.
+
+> **Corrected 2026-12-20 (PR 7).** "Rescan. The wallet proves the height itself" is not what a rescan does (see the note
+> in 6.2). It is the way out of a tip that has stalled on a dead branch, and of nothing else in this table. A send that
+> confirmed without this wallet seeing it is found by the core's re-check of its block: the confirmation check asks for
+> it every 5 minutes, and the user with "Check again".
 
 | Case | What the user sees | The way out |
 |---|---|---|

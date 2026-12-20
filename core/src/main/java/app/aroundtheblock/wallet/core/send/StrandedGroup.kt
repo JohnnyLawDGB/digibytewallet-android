@@ -18,9 +18,12 @@ data class StrandedGroup(val result: Int, val steps: List<Step>) {
         const val DID_NOT_FIT = 2
         const val EMPTY = 3
 
+        /** The bridge's own: the wallet holds the send, and the core could not list what it stands on. */
+        const val UNLISTED = 4
+
         /** The native answer, or null for one that is missing or not understood: then nothing is published. */
         fun parse(raw: Array<String>?): StrandedGroup? {
-            val result = raw?.firstOrNull()?.toIntOrNull()?.takeIf { it in ADDED..EMPTY } ?: return null
+            val result = raw?.firstOrNull()?.toIntOrNull()?.takeIf { it in ADDED..UNLISTED } ?: return null
             val steps = raw.drop(1).map { line ->
                 val txid = line.substringBefore('|')
                 if (txid.length != 64 || txid.any { it !in '0'..'9' && it !in 'a'..'f' }) return null

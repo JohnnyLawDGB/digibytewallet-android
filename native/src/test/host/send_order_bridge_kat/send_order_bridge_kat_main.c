@@ -49,7 +49,11 @@
  *                        is not named again, and a send behind another's group answers ALREADY_THERE; a confirmed
  *                        ancestor is left out; a confirmed, an unknown and an invalid send answer EMPTY.
  *   stranded_long        a chain of 30: the 25 oldest, the send not among them. A chain of 110, which the core's walk
- *                        gives up on: the send alone.
+ *                        gives up on: UNLISTED, and nothing to publish (never the send alone). With 30 sends
+ *                        published already in the pass, a group of 25 still fits.
+ *   rescan_tip           NativeBridge_rescan on a connected manager: the verified mark and getLastBlockHeight both read
+ *                        the block it went back to, at once and after a keepalive, until the manager has news; not
+ *                        connected, neither moves.
  *   history_flag         NativeBridge_clearSendHistoryComplete turns the flag off (the gate reads
  *                        HISTORY_INCOMPLETE again); NativeBridge_setSendHistoryComplete is refused while the
  *                        bridge's own rescan runs with the flag off, and sets it otherwise.
@@ -680,14 +684,19 @@ static HObj *gateState(void) { return NativeBridge_sendGateState(ENV, NULL); }
 
 /* strandedSendGroup for `h`, `planned` published already: "result" and each step as tags, e.g. "0 A B C*" (* = wait).
  * The tags are the caller's names for the hashes; a hash it does not name reads "?". */
+static HObj *groupOf(UInt256 h, const UInt256 planned[], size_t plannedCount)
+{
+    HObj *p = hnew((jsize)plannedCount, sizeof(jobject));
+
+    for (size_t i = 0; i < plannedCount; i++) ((jobject *)p->data)[i] = txidOf(planned[i]);
+    return NativeBridge_strandedSendGroup(ENV, NULL, txidOf(h), p);
+}
 static const char *group(UInt256 h, const UInt256 planned[], size_t plannedCount, const UInt256 named[], const char *names)
 {
     static char out[512];
-    HObj *p = hnew((jsize)plannedCount, sizeof(jobject)), *a;
+    HObj *a = groupOf(h, planned, plannedCount);
     size_t at = 0;
 
-    for (size_t i = 0; i < plannedCount; i++) ((jobject *)p->data)[i] = txidOf(planned[i]);
-    a = NativeBridge_strandedSendGroup(ENV, NULL, txidOf(h), p);
     if (! a) return "null";
     at += (size_t)snprintf(out + at, sizeof(out) - at, "%s", (const char *)((HObj *)((jobject *)a->data)[0])->data);
     for (jsize i = 1; i < a->len; i++) {
@@ -726,6 +735,9 @@ static void scenario_stranded_group(void)
     expect(group(h[0], h, 3, h, "ABC"), "1", "a send that went out behind another's group: ALREADY_THERE, nothing to publish");
     expect(group(unknown, NULL, 0, h, "ABC"), "3", "a txid the wallet does not hold: EMPTY");
     check(NativeBridge_strandedSendGroup(ENV, NULL, h_NewStringUTF(ENV, "abcd"), hnew(0, sizeof(jobject))) == NULL, "a txid that is not one: null");
+    { BRWallet *w = g_wallet; g_wallet = NULL;
+      check(strcmp(group(h[2], NULL, 0, h, "ABC"), "null") == 0, "no wallet loaded: null");
+      g_wallet = w; }
     check(strcmp(group(h[2], &junk, 1, h, "ABC"), "null") == 0, "an unreadable entry in what was published: null, not a plan");
 
     BRWalletUpdateTransactions(g_wallet, &h[0], 1, g_tip - 3, (uint32_t)time(NULL));
@@ -751,7 +763,7 @@ static void scenario_stranded_group(void)
 static void scenario_stranded_long(void)
 {
     BRTransaction *t[LONG_CHAIN], *coin;
-    UInt256 last;
+    UInt256 last, planned[30];
     HObj *a;
     int inOrder = 1;
 
@@ -770,11 +782,63 @@ static void scenario_stranded_long(void)
     check(a && inOrder, "...its oldest, in order; the send asked for is not among them");
 
     last = t[LONG_CHAIN - 1]->txHash;
-    expect(group(last, NULL, 0, &last, "Z"), "0 Z*", "a chain the core's walk gives up on: the send alone, as before the rule");
+    expect(group(last, NULL, 0, &last, "Z"), "4", "a chain the core's walk gives up on: UNLISTED, not the send alone");
+
+    for (int i = 0; i < 30; i++) planned[i] = t[60 + i]->txHash;   /* more than a group: the plan must hold both */
+    a = groupOf(t[29]->txHash, planned, 30);
+    check(a && a->len == 1 + (jsize)BR_STRANDED_GROUP_MAX, "30 published already: the group of 25 still fits");
 
     shutdown_all();
     for (int i = 0; i < LONG_CHAIN; i++) BRTransactionFree(t[i]);
     BRTransactionFree(coin);
+}
+
+static void scenario_rescan_tip(void)
+{
+    BRMerkleBlock *b;
+    uint32_t floor;
+
+    boot(1);
+    floor = g_tip;
+    MGR_LOCK(g_peerManager);
+    g_peerManager->maxConnectCount = 0;                            /* the fixture dials nobody */
+    b = BRMerkleBlockNew();
+    b->height = floor + 50;
+    b->blockHash.u8[0] = 0x77;
+    b->prevBlock = g_peerManager->lastBlock->blockHash;
+    b->timestamp = (uint32_t)time(NULL) - 60;
+    BRSetAdd(g_peerManager->blocks, b);
+    g_peerManager->lastBlock = b;
+    _BRPeerManagerRefreshCachedStatus(g_peerManager);
+    MGR_UNLOCK(g_peerManager);
+    BRWalletSetBlockHeight(g_wallet, floor + 50);
+    NativeBridge_keepAlivePeers(ENV, NULL);
+#define MARK ((uint32_t)NativeBridge_getSendGateVerifiedMark(ENV, NULL))
+#define TIP  ((uint32_t)NativeBridge_getLastBlockHeight(ENV, NULL))
+    check(MARK == floor + 50 && TIP == floor + 50, "setup: 50 blocks above the start, by the mark and by the tip");
+
+    g_peerManager->isConnected = 0;
+    NativeBridge_rescan(ENV, NULL);
+    check(MARK == floor + 50 && TIP == floor + 50, "not connected: the rescan does nothing, and neither says it did");
+
+    g_peerManager->isConnected = 1;
+    NativeBridge_rescan(ENV, NULL);
+    check(MARK == floor, "connected: the mark is at the block the rescan went back to when the call returns");
+    check(TIP == floor, "...and so is getLastBlockHeight");
+    _refreshBridgeStatusMirror();
+    check(TIP == floor, "...also after the next refresh, while the manager still has no news");
+
+    MGR_LOCK(g_peerManager);
+    g_peerManager->lastBlock = b;                                  /* the headers came back */
+    _BRPeerManagerRefreshCachedStatus(g_peerManager);
+    atomic_store(&g_peerManager->cachedLastHeight, floor + 20);    /* half way first */
+    MGR_UNLOCK(g_peerManager);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 20, "the manager's news is read as it is");
+    atomic_store(&g_peerManager->cachedLastHeight, floor + 50);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 50, "...also when it reaches the height the rescan started from");
+    shutdown_all();
 }
 
 static void scenario_history_flag(void)
@@ -813,6 +877,7 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "republish_history_off", scenario_republish_history_off },
     { "stranded_group", scenario_stranded_group },
     { "stranded_long", scenario_stranded_long },
+    { "rescan_tip", scenario_rescan_tip },
     { "history_flag", scenario_history_flag },
 };
 

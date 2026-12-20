@@ -1011,15 +1011,22 @@
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Khoản gửi này chưa được xác nhận. Có thể nó chưa đến được mạng lưới.</string>
     <string name="send_state_cannot_check">Ví của bạn không kiểm tra được khoản gửi này trong 20 phút. Có thể nó đã được xác nhận. Ví của bạn chưa thể biết.</string>
-    <string name="send_state_reported">Mạng lưới báo khoản gửi này đã được xác nhận. Ví của bạn chưa kiểm chứng điều đó.</string>
+    <string name="send_state_reported">Một máy chủ báo khoản gửi này đã được xác nhận. Ví của bạn chưa kiểm chứng điều đó.</string>
     <string name="send_rescan">Quét lại</string>
-    <string name="send_rescan_warning">Nếu quét lại ngay bây giờ, bạn không thể gửi cho đến khi ví bắt kịp mạng lưới.</string>
+    <string name="send_rescan_warning">Quét lại sẽ tải lại các tiêu đề khối, từ trước khi ví này được tạo. Việc này có thể mất nhiều thời gian. Bạn không thể gửi bất kỳ khoản thanh toán nào cho đến khi quét xong.</string>
     <string name="send_rescan_wait">Đợi</string>
     <string name="send_rescan_now">Quét lại ngay</string>
-    <string name="send_again_done">Ví của bạn đã đưa khoản gửi này lên mạng lưới một lần nữa. Có thể vẫn cần vài phút để được xác nhận.</string>
+    <string name="send_again_done">Ví của bạn đã đưa lại khoản gửi này cho mọi peer mà ví đang kết nối. Có thể vẫn cần vài phút để được xác nhận.</string>
     <string name="send_again_earlier">Khoản gửi này dựa trên các khoản gửi trước chưa được xác nhận. Ví của bạn đã đưa các khoản cũ nhất lên mạng lưới một lần nữa. Hãy thử lại khoản này sau khi chúng được xác nhận.</string>
     <string name="send_again_no_peer">Ví của bạn hiện không kết nối với mạng lưới. Không có gì được gửi lại. Hãy thử lại khi ví đã kết nối.</string>
     <string name="send_again_not_now">Hiện không thể gửi lại khoản này. Hãy kiểm tra hoạt động của bạn.</string>
     <string name="send_rescan_started">Đã bắt đầu quét lại. Ví của bạn đang tải lại các khối.</string>
     <string name="send_rescan_not_started">Việc quét lại chưa bắt đầu. Có thể ví của bạn không kết nối với mạng lưới. Hãy thử lại sau một phút.</string>
+    <string name="send_headers_left">Số tiêu đề khối cần tải: khoảng %1$s.</string>
+    <string name="send_again_parent">Khoản gửi này dựa trên một khoản gửi trước mà ví của bạn hiện không thể gửi lại, nên khoản này cũng không được gửi lại.</string>
+    <string name="send_check_again">Kiểm tra lại</string>
+    <string name="send_check_asked">Ví của bạn sẽ hỏi lại các peer về khối đó. Việc này có thể mất vài phút.</string>
+    <string name="send_check_not_reached">Ví của bạn chưa đến khối đó. Ví sẽ kiểm tra khi đến nơi.</string>
+    <string name="send_check_no_peer">Ví của bạn hiện không kết nối với mạng lưới. Hãy thử lại khi ví đã kết nối.</string>
+    <string name="send_action_failed">Không thành công. Hãy thử lại sau một phút.</string>
 </resources>

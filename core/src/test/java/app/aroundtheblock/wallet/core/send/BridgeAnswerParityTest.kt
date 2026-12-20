@@ -55,6 +55,7 @@ class BridgeAnswerParityTest {
         assertEquals(c("STRANDED_GROUP_ALREADY_THERE"), StrandedGroup.ALREADY_THERE.toLong())
         assertEquals(c("STRANDED_GROUP_DID_NOT_FIT"), StrandedGroup.DID_NOT_FIT.toLong())
         assertEquals(c("STRANDED_GROUP_EMPTY"), StrandedGroup.EMPTY.toLong())
+        assertEquals(c("STRANDED_GROUP_UNLISTED"), StrandedGroup.UNLISTED.toLong())
     }
 
     @Test fun `the header defines nothing this test does not tie`() {
@@ -62,6 +63,7 @@ class BridgeAnswerParityTest {
             "REGISTER_SEND_TAKEN", "REGISTER_SEND_GATE_REFUSED", "REGISTER_SEND_NOT_OWN", "REGISTER_SEND_HELD_ALREADY",
             "REGISTER_SEND_NOT_DONE", "HELD_HEIGHT_NOT_HELD", "HELD_HEIGHT_INVALID", "HELD_HEIGHT_UNKNOWN", "STEM_GATE_REFUSED",
             "STRANDED_GROUP_ADDED", "STRANDED_GROUP_ALREADY_THERE", "STRANDED_GROUP_DID_NOT_FIT", "STRANDED_GROUP_EMPTY",
+            "STRANDED_GROUP_UNLISTED",
         )
         assertEquals("a new answer in send_answers.h needs its Kotlin twin tied here", tied, defines.keys)
         val raw = Regex("""(?m)^#define\s+([A-Z_]+)\b""").findAll(header.readText()).map { it.groupValues[1] }.toSet() - "SEND_ANSWERS_H"

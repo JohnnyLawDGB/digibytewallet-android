@@ -24,6 +24,8 @@ object TryAgain {
         EARLIER_ONLY,
         /** No peer to hand it to. */
         NO_PEER,
+        /** A send it is built on cannot go out now, so it did not either. */
+        PARENT_HELD_BACK,
         /** Not published: marked, reported confirmed, in an order of its own, or no longer valid and unconfirmed. */
         NOT_NOW,
     }
@@ -50,6 +52,7 @@ object TryAgain {
         return when (done) {
             SendOrder.Republish.PUBLISHED -> Result.SENT
             SendOrder.Republish.ANCESTORS_ONLY -> Result.EARLIER_ONLY
+            SendOrder.Republish.PARENT_HELD_BACK -> Result.PARENT_HELD_BACK
             else -> Result.NOT_NOW
         }
     }

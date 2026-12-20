@@ -1022,15 +1022,22 @@
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Hindi pa nakukumpirma ang padalang ito. Maaaring hindi ito nakarating sa network.</string>
     <string name="send_state_cannot_check">Hindi nasuri ng iyong wallet ang padalang ito sa loob ng 20 minuto. Maaaring nakumpirma na ito. Hindi pa ito matukoy ng iyong wallet.</string>
-    <string name="send_state_reported">Iniuulat ng network na nakumpirma na ang padalang ito. Hindi pa ito nabeberipika ng iyong wallet.</string>
+    <string name="send_state_reported">Iniuulat ng isang server na nakumpirma na ang padalang ito. Hindi pa ito nabeberipika ng iyong wallet.</string>
     <string name="send_rescan">Mag-scan ulit</string>
-    <string name="send_rescan_warning">Kung mag-scan ka ulit ngayon, hindi ka makakapagpadala hangga\'t hindi nakakahabol ang iyong wallet.</string>
+    <string name="send_rescan_warning">Kinukuha ulit ng muling pag-scan ang mga block header, mula bago ginawa ang wallet na ito. Maaari itong tumagal nang matagal. Hindi ka makakapagpadala ng anumang bayad hangga\'t hindi ito tapos.</string>
     <string name="send_rescan_wait">Maghintay</string>
     <string name="send_rescan_now">Mag-scan na ulit</string>
-    <string name="send_again_done">Inialok ulit ng iyong wallet sa network ang padalang ito. Maaari pa ring abutin ng ilang minuto bago ito makumpirma.</string>
+    <string name="send_again_done">Inialok ulit ng iyong wallet ang padalang ito sa lahat ng peer kung saan ito nakakonekta. Maaari pa ring abutin ng ilang minuto bago ito makumpirma.</string>
     <string name="send_again_earlier">Nakabatay ang padalang ito sa mga naunang padala na hindi pa nakukumpirma. Inialok ulit ng iyong wallet sa network ang mga pinakaluma sa mga iyon. Subukan ulit ito kapag nakumpirma na ang mga iyon.</string>
     <string name="send_again_no_peer">Hindi nakakonekta ang iyong wallet sa network ngayon. Walang ipinadala ulit. Subukan ulit kapag nakakonekta na ito.</string>
     <string name="send_again_not_now">Hindi maipadala ulit ang padalang ito ngayon. Tingnan ang iyong aktibidad.</string>
     <string name="send_rescan_started">Nagsimula na ang muling pag-scan. Kinukuha ulit ng iyong wallet ang mga block.</string>
     <string name="send_rescan_not_started">Hindi nagsimula ang muling pag-scan. Maaaring hindi nakakonekta ang iyong wallet sa network. Subukan ulit makalipas ang isang minuto.</string>
+    <string name="send_headers_left">Mga block header na kukunin: humigit-kumulang %1$s.</string>
+    <string name="send_again_parent">Nakabatay ang padalang ito sa isang naunang padala na hindi maipadala ulit ng iyong wallet ngayon, kaya hindi rin ito ipinadala ulit.</string>
+    <string name="send_check_again">Suriin ulit</string>
+    <string name="send_check_asked">Hihingin ulit ng iyong wallet ang block na iyon sa mga peer nito. Maaari itong tumagal ng ilang minuto.</string>
+    <string name="send_check_not_reached">Hindi pa naaabot ng iyong wallet ang block na iyon. Susuriin nito iyon kapag naroon na ito.</string>
+    <string name="send_check_no_peer">Hindi nakakonekta ang iyong wallet sa network ngayon. Subukan ulit kapag nakakonekta na ito.</string>
+    <string name="send_action_failed">Hindi iyon gumana. Subukan ulit makalipas ang isang minuto.</string>
 </resources>

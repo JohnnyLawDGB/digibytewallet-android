@@ -35,7 +35,7 @@ done
 SCENARIOS=(register_answers register_not_taken register_reservation stale_refusal
            stale_refusal_flood stale_refusal_stem delivered_verdict held_height
            publish_gate_refused publish_core_refused publish_sent publish_foreign_sweep republish_history_off
-           stranded_group stranded_long history_flag)
+           stranded_group stranded_long rescan_tip history_flag)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -109,6 +109,8 @@ build_bg shipped32 32 "$BRIDGE_DIR"
 
 # ---- the comparison arms ----
 # arm <name> <"scenarios that must fail"> <file | -> <perl substitution | -Dflag>
+# A scenario written "!name" must be stopped by the sanitizer, and "~name" by its leak check; a plain one must fail
+# its own checks.
 ARMS=()
 ARM_FAILS=()
 arm() {
@@ -158,15 +160,28 @@ arm refuse-history-off     "republish_history_off" jni_transaction.c \
     's/return !BRWalletSendGatePublishAllows\(g_wallet, tx, NULL\);/return !BRWalletSendGatePublishAllows(g_wallet, tx, NULL) || !BRWalletHistoryComplete(g_wallet);/'
 arm core-refusal-as-txid   "publish_core_refused" - -DPUBLISH_CORE_REFUSAL_UNFIXED=1
 arm not-taken-as-not-own   "register_not_taken"   - -DWALLET_SPEND_NOT_TAKEN_UNFIXED=1
-# PR 7, parents first: the core's own "each send alone" (the sweep before the rule), the fallback of a walk that gave
-# up, what this pass published already, and a send the wallet holds only as invalid.
+# PR 7, parents first: the core's own "each send alone" (the sweep before the rule), a chain nobody could list sent
+# alone, what this pass published already, a send the wallet holds only as invalid, the group's wait, and no wallet.
 arm group-send-alone       "stranded_group stranded_long" - -DSTRANDED_ANCESTORS_UNFIXED
-arm group-no-fallback      "stranded_long" jni_transaction.c \
-    's/BRWalletSendGateForTx\(g_wallet, t\)\.heldValid\) chain\[chainCount\+\+\] = h;/0) chain[chainCount++] = h;/'
+arm group-unlisted-alone   "stranded_long" jni_transaction.c \
+    's/(unlisted = t && [^\n]*heldValid;)/$1 if (unlisted) { chain[chainCount++] = h; unlisted = 0; }/'
 arm group-planned-ignored  "stranded_group" jni_transaction.c \
     's/(return NULL; \}\n\s*)planCount\+\+;/$1(void)0;/'
 arm group-invalid-taken    "stranded_group" jni_transaction.c \
-    's/BRWalletSendGateForTx\(g_wallet, t\)\.heldValid\) chain/1) chain/'
+    's/(unlisted = t && t->blockHeight == TX_UNCONFIRMED) && BRWalletSendGateForTx\(g_wallet, t\)\.heldValid;/$1;/'
+arm group-wait-lost        "stranded_group" jni_transaction.c \
+    's/plan\[i - 1\]\.waitAfter \? 1 : 0/0/'
+arm group-no-wallet        "stranded_group" jni_transaction.c \
+    's/if \(!g_wallet \|\| UInt256IsZero\(h\) \|\| before < 0/if (UInt256IsZero(h) || before < 0/'
+arm group-plan-too-small   "!stranded_long" jni_transaction.c \
+    's/size_t cap = \(size_t\)before \+ BR_STRANDED_GROUP_MAX/size_t cap = BR_STRANDED_GROUP_MAX/'
+arm group-plan-leaked      "~stranded_group ~stranded_long" jni_transaction.c \
+    's/    free\(plan\);\n    return arr;/    return arr;/'
+# The tip after a rescan: the manager's cache read as it is, and the correction kept after there is news.
+arm rescan-tip-cached      "rescan_tip" jni_peer.c \
+    's/if \(real < cached\) \{/if (0) {/'
+arm rescan-tip-kept        "rescan_tip" jni_peer.c \
+    's/if \(stale\) atomic_store_explicit\(&g_tipStale, 0, memory_order_relaxed\);/(void)0;/'
 wait_builds
 
 FAIL=0
@@ -189,8 +204,11 @@ echo "=== red-before-green: each arm fails exactly its scenarios ==="
 for i in "${!ARMS[@]}"; do
     name="${ARMS[$i]}"; fails="${ARM_FAILS[$i]}"; red=0
     for s in "${SCENARIOS[@]}"; do
-        r="$(run "$BUILD_DIR/$name" "$s" 0 2>/dev/null)"
-        if [[ "$fails" == *" $s "* ]]; then
+        leaks=0; [[ "$fails" == *" ~$s "* ]] && leaks=1
+        r="$(run "$BUILD_DIR/$name" "$s" "$leaks" 2>/dev/null)"
+        if [[ "$fails" == *" !$s "* || "$fails" == *" ~$s "* ]]; then
+            if [ "$r" = san ]; then red=$((red + 1)); else echo "  [$name $s] GATE FAILURE: expected the sanitizer, got $r"; FAIL=1; fi
+        elif [[ "$fails" == *" $s "* ]]; then
             if [ "$r" = fail ]; then red=$((red + 1)); else echo "  [$name $s] GATE FAILURE: expected fail, got $r"; FAIL=1; fi
         elif [ "$r" != pass ]; then
             echo "  [$name $s] GATE FAILURE: expected pass, got $r"; FAIL=1
