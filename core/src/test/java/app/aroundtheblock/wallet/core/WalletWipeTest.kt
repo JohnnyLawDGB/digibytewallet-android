@@ -188,6 +188,22 @@ class WalletWipeTest {
         assertEquals(listOf("the writer let go", "stop", "erase"), order)
     }
 
+    /** A cancellation leaves the wipe by a throw. Whether the wallet is still on the device decides the guard. */
+    @Test fun `a wipe that throws leaves the guard set only when the seed is gone`() = runTest {
+        for (gone in listOf(true, false)) {
+            val prefs = InMemoryPrefsFactory()
+            if (!gone) prefs.prefsFor("dgb_wallet_seed").seed("encrypted_seed_v2", "00")
+            val wm = walletManager(
+                ctx = wipeTestContext(prefs, tmp.newFolder()), eraser = RecordingEraser(),
+                um = mockk { io.mockk.coEvery { clearAll() } throws kotlinx.coroutines.CancellationException("the screen went away") },
+            )
+            assertEquals("precondition", !gone, wm.hasSavedWallet())
+            assertTrue(runCatching { wm.wipeWallet() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertEquals(gone, WipeGuard.wiping)
+            WipeGuard.resetForTest()
+        }
+    }
+
     /** One JVM runs every test class: a wipe that erased its seed must not stop the writers of the next one. */
     @Test fun `every test that wipes releases the guard`() {
         val wipes = java.io.File("src/test/java").walkTopDown().filter { it.extension == "kt" }

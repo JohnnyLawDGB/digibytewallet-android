@@ -94,9 +94,9 @@ class SendStoresClearingTest {
             utxoManager = mockk(relaxed = true),
             dataEraser = mockk(relaxed = true),
             quiesceNative = { },
-            createNative = { _, _ -> true },
+            createNative = { _, _ -> onRecover() },
             recoverNative = { _, _, _, _ -> onRecover() },
-            seedNative = { m, _ -> if (derives) seedOf(m) else null },
+            seedNative = { m, pass -> if (derives) seedOf(m + (pass ?: ByteArray(0))) else null },
             rescanNative = { },
             birthHeightNative = { 1L },
             releaseDatabaseKey = { true },
@@ -436,5 +436,99 @@ class SendStoresClearingTest {
             // Not while a wipe is running.
             WipeGuard.begin(); WipeGuard.newWallet(); assertTrue(WipeGuard.wiping); WipeGuard.end(seedGone = false)
         }
+    }
+
+    // ── records that name their wallet without a v2 fingerprint, or not at all ──
+
+    private val v1 = SeedFingerprint.v1(mine.toByteArray())
+    /** An old install: records of sends that name no one, and a seed record with [fingerprint] at most. */
+    private fun old(fingerprint: String?) = Phone().apply { restore(mine); clearMarks(); records415(); dropFingerprints(fingerprint) }
+    /** The process dies inside a restore, after the records were named and before another seed record is stored. */
+    private fun Phone.dieInRestore(phrase: String) {
+        onRecover = { throw ThreadDeath() }
+        try { restore(phrase) } catch (_: ThreadDeath) {}
+        onRecover = { true }
+        assertNotNull(records().owner())
+    }
+
+    @Test fun `a restore that died after naming the records costs the wallet nothing`() {
+        for (fingerprint in listOf(null, v1)) {
+            val p = old(fingerprint); p.dieInRestore(other)
+            assertEquals(fingerprint != null, p.records().owner()!!.startsWith("v1:"))
+            p.prefs("dgb_outgoing_tx").refuseNextWrites = 2   // not even when the new name does not land
+            p.unlock(); assertTrue("$fingerprint", p.prefs("dgb_outgoing_tx").contains("${tx('b')}.sent"))
+            p.unlock()
+            assertEquals("$fingerprint", "dgb1qold", (p.notices().single() as SendNotice.Missing).send.payee)
+            assertEquals(p.prefs("dgb_wallet_seed").getString("seed_fingerprint_v2", null), p.records().owner())
+        }
+    }
+
+    @Test fun `named without a v2, the records are still another wallet's once another seed is stored`() {
+        for (fingerprint in listOf(null, v1)) for (derives in listOf(true, false)) {
+            val p = old(fingerprint); p.prefs("dgb_outgoing_tx").let { file ->
+                p.onRecover = { file.refuseWrites = true; true }   // the clear after the new record does not land
+                p.derives = derives; assertTrue(p.restore(other)); p.derives = true
+                file.refuseWrites = false
+            }
+            val next = Phone(root = p.root, vault = p.vault)
+            assertTrue("precondition: the file still has them", next.prefs("dgb_outgoing_tx").contains("${tx('b')}.sent"))
+            why = "$fingerprint $derives"
+            if (derives) next.assertNothingOfTheOldWallet()
+            next.unlock(); next.assertNothingOfTheOldWallet()
+            assertTrue(SendNotice.Restored in next.notices())
+        }
+    }
+
+    @Test fun `a v1 name is the same wallet only without a passphrase`() {
+        for (pass in listOf(null, "x".toByteArray())) {
+            val p = old(v1)
+            assertTrue(p.wm().recoverWallet(mine, 1_600_000_000L, pass, WalletIdentityProperties.forRestoredUnasked(emptySet())))
+            assertEquals(pass == null, p.records().lookup(tx('b')) != null)
+            assertEquals(pass != null, p.marks().read().restored)
+        }
+    }
+
+    /** The same words with a passphrase are another wallet, and the process died before the clear. */
+    @Test fun `an unlock does not take a v1 name for a passphrase wallet's own`() {
+        val p = old(v1)
+        p.onRecover = { p.prefs("dgb_outgoing_tx").refuseWrites = true; true }
+        assertTrue(p.wm().recoverWallet(mine, 1_600_000_000L, "x".toByteArray(), WalletIdentityProperties.forRestoredUnasked(emptySet())))
+        val next = Phone(root = p.root, vault = p.vault)
+        assertTrue("precondition", next.prefs("dgb_outgoing_tx").contains("${tx('b')}.sent"))
+        next.unlock()
+        next.assertNothingOfTheOldWallet()
+        assertTrue(next.prefs("dgb_outgoing_tx").all.isEmpty())
+    }
+
+    @Test fun `records that name no one go when the marks or the old fingerprint are another wallet's`() {
+        val p = old(null); p.prefs("dgb_send_marks").seed("owner", "them")
+        val q = old("another")
+        for (x in listOf(p, q)) { x.unlock(); x.assertNothingOfTheOldWallet(); assertTrue(x.prefs("dgb_outgoing_tx").all.isEmpty()) }
+    }
+
+    @Test fun `a create that fails takes its name back`() {
+        val p = old(null); p.onRecover = { false }
+        assertFalse(p.wm().createWallet(other))
+        assertNull(p.records().owner())
+    }
+
+    @Test fun `a same-phrase restore keeps its own half of the evidence and drops another wallet's`() {
+        val p = Phone(); p.restore(mine); p.evidence(); p.records415("dgb1qthem"); p.prefs("dgb_outgoing_tx").seed("owner", "them")
+        assertTrue(p.restore(mine))
+        assertTrue(p.marks().read().has(Kind.REMOVED, tx('a')))
+        assertTrue(p.prefs("dgb_outgoing_tx").all.isEmpty())
+    }
+
+    // ── the wipe guard ──
+
+    @Test fun `adding a wallet, or opening one from the disk, releases a guard left set`() {
+        val added = Phone(WalletScope("0123456789abcdef", testnet = false))
+        WipeGuard.begin(); WipeGuard.end(seedGone = true)
+        assertTrue(added.wm().storeRecordOnly(mine, null, 1L, app.aroundtheblock.wallet.core.wallets.WalletOrigin.CREATED, WalletIdentityProperties.forCreated()))
+        assertFalse(WipeGuard.wiping)
+        val opened = Phone(); opened.restore(mine)
+        WipeGuard.begin(); WipeGuard.end(seedGone = true)
+        opened.unlock()
+        assertFalse(WipeGuard.wiping)
     }
 }
