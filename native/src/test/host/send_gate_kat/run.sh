@@ -44,7 +44,7 @@ shopt -u nullglob
 GATE_INC=(-I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include")
 
 # arm -> where its seam must be present
-ARMS=(TWO_CONFIRMATIONS NO_GUARD UNCONFIRMED_RULE CURRENT_TIP HISTORY INVALID ANY_TX ALWAYS_ENFORCED ALL_MODES
+ARMS=(TWO_CONFIRMATIONS NO_GUARD UNCONFIRMED_RULE CURRENT_TIP HISTORY INVALID ANY_TX INERT_DEFAULT ALL_MODES
       REGISTER PROMOTE REORG MARK_PROVEN MARK_RANGE LOWER UNPROVEN SIGNER PUBLISH REQUESTED HASTX_LISTED HASTX_RECORD
       MANAGER_MARK PUBLISH_DEREF)
 seam_file() {
@@ -63,19 +63,20 @@ done
 # The scenarios each arm must fail: exactly these, no others. Where an arm fails a scenario that is not named
 # after it, that is the rule showing through a second door: with the registration check gone (REGISTER) the two
 # peer handlers let a listed send in, because the registration is what refuses it there; with every mode held
-# back (ALL_MODES) another device's conflicting send is refused in the scenarios that register one.
+# back (ALL_MODES) another device's conflicting send is refused in the scenarios that register one, and, since the
+# gate is enforced from creation (TX-CORE-4), a wallet whose history is not stated yet cannot even take its coins.
 expect() {
     case "$1" in
         TWO_CONFIRMATIONS) echo "closed_012_open_3 count_three reorg rescan stale_mark" ;;
         NO_GUARD)          echo "count_guard manager_rescan_lowers rescan" ;;
         UNCONFIRMED_RULE)  echo "twenty" ;;
         CURRENT_TIP)       echo "mark_range reload" ;;
-        HISTORY)           echo "core_never_sets_history history unarmed_inert" ;;
+        HISTORY)           echo "core_never_sets_history history unwired_closed unwired_closed_publish" ;;
         INVALID)           echo "invalid_open legacy_order" ;;
         ANY_TX)            echo "mark_range receive_open sweep_foreign" ;;
-        ALWAYS_ENFORCED)   echo "unarmed_inert unarmed_inert_publish" ;;
-        ALL_MODES)         echo "hastx_record_promoted invalid_open legacy_order other_device publish_own_record_removed" ;;
-        REGISTER)          echo "g2_refuses hastx_listed_refused history publish_refused requested_refused rescan sweep_wallet_coin two_at_once unproven_height" ;;
+        INERT_DEFAULT)     echo "core_never_sets_history unwired_closed unwired_closed_publish" ;;
+        ALL_MODES)         echo "build_order core_never_sets_history hastx_record_promoted history invalid_open legacy_order mark other_device publish_own_record_removed unwired_closed unwired_closed_publish" ;;
+        REGISTER)          echo "g2_refuses hastx_listed_refused history publish_refused requested_refused rescan sweep_wallet_coin two_at_once unproven_height unwired_closed unwired_closed_publish" ;;
         PROMOTE)           echo "own_send_promote_refused" ;;
         REORG)             echo "reorg" ;;
         MARK_PROVEN)       echo "closed_012_open_3 manager_start_lowers mark mark_range server_then_p2p stale_mark" ;;
@@ -84,10 +85,10 @@ expect() {
         UNPROVEN)          echo "unproven_height" ;;
         MANAGER_MARK)      echo "manager_rescan_lowers manager_start_lowers" ;;
         PUBLISH_DEREF)     echo "publish_own_record_removed" ;;
-        SIGNER)            echo "history signer" ;;
-        PUBLISH)           echo "publish_own_record_removed publish_refused" ;;
+        SIGNER)            echo "history signer unwired_closed" ;;
+        PUBLISH)           echo "publish_own_record_removed publish_refused unwired_closed_publish" ;;
         REQUESTED)         echo "requested_refused" ;;
-        HASTX_LISTED)      echo "hastx_listed_refused" ;;
+        HASTX_LISTED)      echo "hastx_listed_refused unwired_closed_publish" ;;
         HASTX_RECORD)      echo "hastx_record_promoted" ;;
     esac
 }

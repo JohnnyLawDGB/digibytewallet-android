@@ -1018,6 +1018,42 @@ alone. Still holding the save lock:
 While a "rolled back" mark stands, nothing publishes that txid and nothing adopts it. The
 sweep, Try again and the start table of 5.3 all read the marks first.
 
+A new send of the same txid (the user sends again; a sweep, DigiDollar transfer or asset move
+signs the same bytes again) is the one exception, and it is a fresh order, not an adoption:
+once its own save has landed holding the send (above the limit, its in-flight record), still
+under the save lock and before it is recorded or published, its mark is deleted. A mark that
+cannot be deleted takes the send back and publishes nothing. Without this a mark left standing
+would make the next start remove a send that is on the network (review 6 of PR 4).
+
+**As built, the final review of PR 4 (2026-12-19).** Three answers the order and the stores
+read were each several states behind one value. They are told apart now, and each reader
+takes the refusing side:
+
+- **Taken now, or held already.** The registration says whether it put the send into the
+  wallet in this call, or the wallet held it before (the same signed bytes were sent earlier:
+  a sweep, a recovery move and a retry sign them again). Only a send this order took is taken
+  back. One the wallet held already is saved and published again like any other; when its
+  intent or its save does not land, nothing is removed, marked or deleted (the order did not
+  put it there, it may be on the network, and a removal takes its dependents with it), nothing
+  is published by that order, and the screen says the send may already be on the network.
+- **Does the wallet hold this txid.** Four answers, not two: held as one of its own and valid
+  (its height); not held as one of its own; held as its own but invalid now; and "cannot be
+  asked" (no wallet loaded). Only "not held" proves the wallet, and so a checkpoint it then
+  writes, is free of a send: only on it is a "rolled back" mark settled, an in-flight record
+  dropped as gone, or a take-back called durable. A send held as invalid can still beat its
+  conflict to a block, so its record and its mark stay; nothing publishes it. "Cannot be
+  asked" changes nothing.
+- **At the tip, the in-flight record is tended as "at the tip" whatever the checkpoint writer
+  answered.** A wallet whose checkpoint is frozen at exactly the limit is written again at the
+  tip, so "the writer refused" is not the condition for giving up a record the wallet never
+  takes. It is given up only when the wallet answers that it does not hold the send. The record's
+  placement is kept per wallet and forgotten whenever a wallet object is built, and a pass that a
+  build overtakes deletes nothing.
+- **A publish the core refuses is reported as refused.** The bridge asks the core's own
+  publish rule before it hands a send over. A send the wallet holds as invalid is answered
+  as a gate refusal by both publish entries, never as a txid, and never as "stemmed": no
+  embargo is armed for a transaction that is not listed.
+
 At every start, each "rolled back" mark is read before the request table and before the first
 sweep: if the wallet holds the txid, it is removed (the existing removal; no peer manager is
 paired yet at that point, and the bridge then removes from the wallet alone,

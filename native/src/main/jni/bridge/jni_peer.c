@@ -2140,3 +2140,36 @@ NativeBridge_getAutoFetchCFiltersThrough(JNIEnv *env, jobject thiz) {
     if (!g_peerManager) return 0;
     return (jlong)BRPeerManagerGetAutoFetchCFiltersThrough(g_peerManager);
 }
+
+/* ---------- TX-QUEUE (PR 4): "history complete" and the bridge's rescan ----------
+ *
+ * The send gate (BRSendGate.h) is closed in a new wallet object until the platform says the wallet's
+ * history is complete (TX-CORE-4). Kotlin says so only behind SyncTip.atTip() and with no account scan
+ * owed (SendHistory.kt); these two are its native half. */
+
+/* 1 while the bridge runs the rescan it starts after a first sync (condition 4 of SyncTip.atTip()). */
+jboolean JNICALL
+NativeBridge_isBridgeRescanning(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    return g_isRescanning ? JNI_TRUE : JNI_FALSE;
+}
+
+/* Sets "history complete" on the wallet in memory. Refused (JNI_FALSE, nothing changed) with no wallet,
+ * and while the bridge is in its rescan with the flag still off: a second lock behind SyncTip.atTip()
+ * (design 5.2). JNI_TRUE when the flag is on after the call. */
+jboolean JNICALL
+NativeBridge_setSendHistoryComplete(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    if (!g_wallet) return JNI_FALSE;
+    if (BRWalletHistoryComplete(g_wallet)) return JNI_TRUE;
+    if (g_isRescanning) {
+        LOGW("setSendHistoryComplete: the bridge is in its rescan; history complete stays off");
+        return JNI_FALSE;
+    }
+    BRWalletSetHistoryComplete(g_wallet);
+    LOGI("setSendHistoryComplete: history complete; the send gate may open");
+    return JNI_TRUE;
+}

@@ -53,7 +53,18 @@ object StaleDataWiper {
         // The display currency is a device setting that used to live in this file: move it out
         // first (owner decision, 2026-11-12). The breaker can run before anything has read it.
         app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.moveFromLegacy(context, suffix)
-        val syncData = clearPrefs(context, WalletStores.prefsName("dgb_sync_data", scope))
+        // The transaction checkpoint (`saved_transactions<net>.bin`, TX-CKPT-CAP) is file-backed; a corrupt one
+        // is exactly what this breaker exists to clear. Deleted BEFORE dgb_sync_data is cleared: the "rolled
+        // back" marks in that file go with the checkpoint that may hold a marked send (TX-QUEUE 5.6), so they
+        // are kept while it survives, and a start that dies between the two steps leaves both.
+        val savedTransactions = runCatching { SavedTransactionsStore.delete(context, scope) }.getOrDefault(false) &&
+            gone { SavedTransactionsStore.file(context, scope) }
+        val syncData = runCatching {
+            app.aroundtheblock.wallet.core.RolledBackSends.clearSyncFile(
+                context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE),
+                savedTransactions,
+            )
+        }.getOrDefault(false)
         val peerCache = clearPrefs(context, WalletStores.prefsName("dgb_bloom_peers", scope))
 
         val reset = CfRecoveryPolicy.decide(CfRecoveryPolicy.Reason.WALLET_RESET)
@@ -83,10 +94,6 @@ object StaleDataWiper {
         // .clear() above never touches it.
         SavedBlockStore.delete(context, scope)
         val savedBlocks = gone { SavedBlockStore.file(context, scope) }
-        // The transaction checkpoint (`saved_transactions<net>.bin`, TX-CKPT-CAP) is file-backed as
-        // well; a corrupt one is exactly what this breaker exists to clear.
-        val savedTransactions = runCatching { SavedTransactionsStore.delete(context, scope) }.getOrDefault(false) &&
-            gone { SavedTransactionsStore.file(context, scope) }
         // ChainTipStore's persisted value went out with the dgb_sync_data .clear() above, but its
         // in-memory mirror did not — and this runs from BootGuard on a crash-loop recovery, in a
         // process that keeps running afterwards. Left stale, the mirror would be re-persisted on

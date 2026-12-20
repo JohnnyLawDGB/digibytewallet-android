@@ -18,7 +18,11 @@ import app.aroundtheblock.wallet.core.OutgoingTxStore.SweepAttempts
  *    in a row and then once per [HOLD_MS], for as long as it stays unconfirmed;
  *  - absent from a full window → aged out of it, so confirmed: settled;
  *  - absent from a window that is not full → the wallet does not hold it: tried [MAX_ATTEMPTS]
- *    times (a send recorded a moment before the wallet registered it), then settled as given up.
+ *    times (a send recorded a moment before the wallet registered it), then settled as given up;
+ *  - absent, and the caller says the wallet may still come to hold it (`waitsAbsent`: an intent with
+ *    no record of this process, or the txid of a D7 in-flight record not yet placed) → [Action.WAIT]:
+ *    never settled or given up on absence. Settling such an intent removes it whole, and the send,
+ *    once held, would then never be published (TX-QUEUE design 5.6, review 3).
  *
  * A confirmed send that the sweep once read as "not listed, so unconfirmed" was re-published to
  * every peer every 90 s for as long as the wallet ran; the invariant here is that a send the
@@ -49,11 +53,14 @@ object StrandedSendSelector {
         SETTLE_AGED_OUT,
         /** Not held by the wallet after every attempt: nothing left to re-publish. */
         SETTLE_GAVE_UP,
+        /** Not listed, and the wallet may still come to hold it (an intent of this process, or a D7 in-flight
+         *  record not yet placed): neither re-published, counted nor settled this sweep. */
+        WAIT,
     }
 
     data class Decision(val txid: String, val action: Action, val height: Long? = null) {
         /** True when the send leaves the sweep's working set. */
-        val settles: Boolean get() = action != Action.REPUBLISH && action != Action.HOLD
+        val settles: Boolean get() = action != Action.REPUBLISH && action != Action.HOLD && action != Action.WAIT
     }
 
     /** The wallet's list as read: each listed txid to its height (null when the row's height
@@ -96,16 +103,21 @@ object StrandedSendSelector {
      * @param detailsText the wallet's transaction list, as the bridge returns it
      * @param attempts the sweep's attempt count and last attempt time for a txid
      * @param nowMs the current wall-clock time
+     * @param waitsAbsent whether a txid the list does not show may still come to be held ([Action.WAIT])
      */
     fun select(
         recorded: Collection<String>,
         detailsText: String,
         attempts: (String) -> SweepAttempts,
         nowMs: Long,
+        waitsAbsent: (String) -> Boolean = { false },
     ): List<Decision> {
         if (detailsText.isBlank()) return emptyList()
         val details = parseDetails(detailsText)
-        return recorded.sorted().map { txid -> decide(txid, details, attempts(txid), nowMs) }
+        return recorded.sorted().map { txid ->
+            if (txid !in details.heights && waitsAbsent(txid)) Decision(txid, Action.WAIT)
+            else decide(txid, details, attempts(txid), nowMs)
+        }
     }
 
     private fun decide(txid: String, details: Details, tried: SweepAttempts, nowMs: Long): Decision {

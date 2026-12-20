@@ -189,6 +189,34 @@ class StaleDataWiperWalletResetTest {
         assertEquals("the scan ledger was not removed", false, reportedLedger)
     }
 
+    /**
+     * PR 4 review 5 (low): the "rolled back" marks (TX-QUEUE 5.6) live in `dgb_sync_data` and go WITH the
+     * checkpoint that may hold the marked send. The breaker deletes the checkpoint first; one it could not
+     * delete keeps its marks, so the marked send is never loaded from it unmarked and published.
+     */
+    @Test
+    fun `the cleanup keeps the rolled-back marks while the checkpoint survives`() {
+        val txid = "ab".repeat(32)
+        val stays = Harness().apply {
+            syncState()
+            prefs.store("dgb_sync_data")[app.aroundtheblock.wallet.core.RolledBackSends.KEY] = setOf(txid)
+            app.aroundtheblock.wallet.core.sync.SavedTransactionsStore.file(context).apply {
+                mkdirs(); File(this, "kept").writeText("kept")
+            }
+        }
+        assertEquals(false, StaleDataWiper.wipeSyncBlobs(stays.context))
+        assertEquals(setOf(txid), stays.prefs.store("dgb_sync_data")[app.aroundtheblock.wallet.core.RolledBackSends.KEY])
+        assertFalse(stays.prefs.store("dgb_sync_data").containsKey("has_synced"))
+
+        val goes = Harness().apply {
+            syncState()
+            prefs.store("dgb_sync_data")[app.aroundtheblock.wallet.core.RolledBackSends.KEY] = setOf(txid)
+            app.aroundtheblock.wallet.core.sync.SavedTransactionsStore.file(context).writeBytes(byteArrayOf(1, 0, 0, 0, 7))
+        }
+        assertEquals(true, StaleDataWiper.wipeSyncBlobs(goes.context))
+        assertFalse(goes.prefs.store("dgb_sync_data").containsKey(app.aroundtheblock.wallet.core.RolledBackSends.KEY))
+    }
+
     // ── Through the policy ───────────────────────────────────────────────────
 
     @Test
@@ -254,6 +282,9 @@ class StaleDataWiperWalletResetTest {
             every { prefs.getInt(any(), any()) } answers { (backing[firstArg<String>()] as? Int) ?: secondArg() }
             every { prefs.getLong(any(), any()) } answers { (backing[firstArg<String>()] as? Long) ?: secondArg() }
             every { prefs.getString(any(), any()) } answers { (backing[firstArg<String>()] as? String) ?: secondArg() }
+            every { prefs.getStringSet(any(), any()) } answers {
+                @Suppress("UNCHECKED_CAST") ((backing[firstArg<String>()] as? Set<String>)?.toMutableSet() ?: secondArg())
+            }
             every { prefs.contains(any()) } answers { backing.containsKey(firstArg<String>()) }
             every { prefs.edit() } answers { editor(name, backing) }
             return prefs
@@ -266,6 +297,7 @@ class StaleDataWiperWalletResetTest {
             every { editor.putInt(any(), any()) } answers { backing[firstArg<String>()] = secondArg<Int>(); editor }
             every { editor.putLong(any(), any()) } answers { backing[firstArg<String>()] = secondArg<Long>(); editor }
             every { editor.putString(any(), any()) } answers { backing[firstArg<String>()] = secondArg<String?>(); editor }
+            every { editor.putStringSet(any(), any()) } answers { backing[firstArg<String>()] = secondArg<Set<String>?>()?.toSet(); editor }
             every { editor.remove(any()) } answers { backing.remove(firstArg<String>()); editor }
             every { editor.clear() } answers { clears = true; backing.clear(); editor }
             every { editor.commit() } answers {

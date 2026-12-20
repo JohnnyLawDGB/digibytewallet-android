@@ -3,7 +3,7 @@
 //
 // THE INVARIANT. The bridge builds a DigiDollar transfer at review, reads what it pays and frees it
 // (previewDigiDollar), and after the credential prompt builds it again and signs it only if it is the
-// approved send at the approved fee (sendApprovedDigiDollar). Both go through BRDigiDollarSend.h, which
+// approved send at the approved fee (signApprovedDigiDollar). Both go through BRDigiDollarSend.h, which
 // this KAT compiles against the live core:
 //   (1) the preview's fee is the built transfer's own fee -- its inputs minus its outputs -- not the
 //       0.1 DGB floor the confirmation used to show whatever the transfer paid (a DGB change below the

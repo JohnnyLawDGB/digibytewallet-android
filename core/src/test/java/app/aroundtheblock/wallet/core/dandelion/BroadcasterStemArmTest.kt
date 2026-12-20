@@ -37,22 +37,6 @@ class BroadcasterStemArmTest {
         override fun fluffTransaction(txid: String) { fluffCalls += txid }
     }
 
-    /** The native DigiDollar send, as the spend path hands it to [Broadcaster.sendDigiDollar]. */
-    private class FakeDigiDollarSend {
-        /** Whether the core's stem would take a DigiDollar send the bridge is asked to stem. */
-        var stemTakes: Boolean = true
-        var signs: Boolean = true
-        val calls = mutableListOf<Boolean>()   // the stem flag of each call
-        /** Fresh per test: an embargo armed by one test outlives it in the [Broadcaster] singleton. */
-        val txid: String = java.util.UUID.randomUUID().toString().replace("-", "").repeat(2)
-        fun send(stem: Boolean): StemResult? {
-            calls += stem
-            if (!signs) return null
-            return StemResult(txid, stemmed = stem && stemTakes)
-        }
-    }
-
-    private val dd = FakeDigiDollarSend()
     private val tx = byteArrayOf(1, 2, 3)
     private lateinit var fake: FakeBridge
     private lateinit var original: BroadcastBridge
@@ -85,6 +69,21 @@ class BroadcasterStemArmTest {
         assertEquals("the bridge already flooded it", 0, fake.publishCalls.size)
     }
 
+    /** Review of PR 4 (design 5.2): the stem entry reports a gate refusal as a refusal, so it is not flooded. */
+    @Test fun `a stem the send gate refused is not flooded`() {
+        fake.stemResult = StemResult.of(null, StemResult.GATE_REFUSED_FLAG)
+        assertEquals(null, Broadcaster.broadcast(tx))
+        assertEquals(1, fake.stemCalls.size)
+        assertEquals("a refused send was flooded", 0, fake.publishCalls.size)
+    }
+
+    @Test fun `the bridge's stem answer reads null with no flag as nothing handled, -1 as refused`() {
+        assertEquals(null, StemResult.of(null, 0))
+        assertEquals(true, StemResult.of(null, -1)?.gateRefused)
+        assertEquals(StemResult(STEM_TXID, stemmed = true), StemResult.of(STEM_TXID, 1))
+        assertEquals(StemResult(STEM_TXID, stemmed = false), StemResult.of(STEM_TXID, 0))
+    }
+
     @Test fun `no capable peer publishes plainly`() {
         fake.hasPeer = false
         assertEquals(FLOOD_TXID, Broadcaster.broadcast(tx))
@@ -108,46 +107,11 @@ class BroadcasterStemArmTest {
         assertEquals(1, fake.publishCalls.size)
     }
 
-    // --- DigiDollar sends use the Dandelion++ broadcast path too ---
-
-    private fun sendDd() = Broadcaster.sendDigiDollar(dd::send)
-
-    @Test fun `a DigiDollar send with Dandelion++ on and a capable peer stems and arms the embargo`() {
-        assertEquals(dd.txid, sendDd())
-        assertEquals(listOf(true), dd.calls)
-        assertTrue(Broadcaster.isEmbargoPending(dd.txid))
-        assertEquals(0, fake.publishCalls.size)
-    }
-
-    @Test fun `a DigiDollar send with Dandelion++ off floods with no embargo`() {
-        Broadcaster.dandelionEnabled = false
-        assertEquals(dd.txid, sendDd())
-        assertEquals(listOf(false), dd.calls)
-        assertFalse(Broadcaster.isEmbargoPending(dd.txid))
-    }
-
-    @Test fun `a DigiDollar send with no capable peer floods with no embargo`() {
-        fake.hasPeer = false
-        assertEquals(dd.txid, sendDd())
-        assertEquals(listOf(false), dd.calls)
-        assertFalse(Broadcaster.isEmbargoPending(dd.txid))
-    }
-
-    @Test fun `a DigiDollar stem the bridge flooded instead returns the txid with no embargo and no second publish`() {
-        dd.stemTakes = false
-        assertEquals(dd.txid, sendDd())
-        assertEquals("one send call, the stem requested", listOf(true), dd.calls)
-        assertFalse(Broadcaster.isEmbargoPending(dd.txid))
-        assertEquals(0, fake.publishCalls.size)
-        assertEquals(0, fake.stemCalls.size)
-    }
-
-    @Test fun `a DigiDollar send that signed nothing returns null and publishes nothing`() {
-        dd.signs = false
-        assertEquals(null, sendDd())
-        assertEquals(1, dd.calls.size)
-        assertEquals(0, fake.publishCalls.size)
-        assertFalse(Broadcaster.isEmbargoPending(dd.txid))
+    // DigiDollar sends take the same path: since TX-QUEUE (design 5.6) the transfer is signed alone
+    // (signApprovedDigiDollar) and its bytes are published by [Broadcaster.broadcast] through the send order,
+    // so the tests above cover it. There is no separate DigiDollar entry any more.
+    @Test fun `there is no separate DigiDollar publish entry`() {
+        assertFalse(Broadcaster::class.java.declaredMethods.any { it.name == "sendDigiDollar" })
     }
 
     private companion object {

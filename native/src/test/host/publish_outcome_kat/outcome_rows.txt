@@ -1,0 +1,12 @@
+# BRPublishOutcomeOf (core BRPublishOutcome.h), row by row, as publish_outcome_kat prints it on Linux.
+# Never edited alone: publish_outcome_kat fails when it differs from the header, and the Kotlin unit test
+# PublishOutcomeRowsParityTest holds core/sync/PublishOutcome.kt to it. Regenerate: outcome_rows_main.c.
+# name errno kind shouldRetry isTerminal   (kind: BRPublishKind 0 Accepted, 1 Rejected, 2 NotDelivered,
+#                                         3 UnconfirmedDelivery, 4 GateRefused)
+ACCEPTED 0 0 0 0
+EINVAL 22 1 0 1
+ENOTCONN 107 2 1 0
+ETIMEDOUT 110 3 1 0
+GATE 1 4 0 0
+ECANCELED 125 2 1 0
+OTHER 999 2 1 0

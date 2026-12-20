@@ -157,7 +157,9 @@ class WatchAccountsFlowTest {
         for (rel in listOf("ui/wallet/SendScreen.kt", "ui/asset/AssetSendScreen.kt")) {
             assertTrue(rel, gate(rel).code.contains("AccountScanWaitNotice()"))
         }
-        assertTrue(gate("ui/components/SpendAuth.kt").code.contains("sendWaitText(AccountScan.sendWait(appContext))"))
+        // TX-QUEUE (PR 4): the refused prompt's text is the account scan's reason, else the send gate's.
+        assertTrue(gate("ui/components/SpendAuth.kt").code.contains("sendWaitMessage(localized, admission(spendsWalletCoins), AccountScan.sendWait(appContext))"))
+        assertTrue(gate("ui/components/AccountScanWait.kt").code.contains("else -> context.getString(sendWaitText(scanWait) ?: R.string.send_wait_for_sync)"))
         assertTrue(gate("ui/settings/SettingsScreen.kt").code.contains("WatchAccountsSettingsRow(navController)"))
         assertTrue(gate("ui/navigation/AppNavigation.kt").written.contains("composable(\"watch_accounts\")"))
     }

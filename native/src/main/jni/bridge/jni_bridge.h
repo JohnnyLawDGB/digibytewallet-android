@@ -153,6 +153,17 @@ static inline void _walletReadUnlock(int *guard) { (void)guard; pthread_rwlock_u
 int seed_is_valid(void);
 int seed_sign_transaction(BRWallet *wallet, BRTransaction *tx, int forkId);
 int seed_derive_key(BRKey *outKey, uint32_t chain, uint32_t index);
+/* TX-QUEUE, Cancel this send: the one seed read of the cancel (jni_wallet.c). `entry` is
+ * BRPeerManagerCancelSend; its one caller is NativeBridge_cancelSend (cancel_send_kat). */
+typedef BRCancelSendResult (*cancel_send_entry_fn)(BRPeerManager *manager, UInt256 txHash, uint64_t approvedFee,
+                                                   uint64_t approvedAmount, const UInt256 approvedLater[],
+                                                   size_t approvedLaterCount, const void *seed, size_t seedLen,
+                                                   const BRCancelSendPlatform *platform, BRTransaction **cancelOut,
+                                                   UInt256 **removedOut, size_t *removedCountOut);
+BRCancelSendResult seed_cancel_send(cancel_send_entry_fn entry, BRPeerManager *manager, UInt256 txHash,
+                                    uint64_t approvedFee, uint64_t approvedAmount, const UInt256 approvedLater[],
+                                    size_t approvedLaterCount, const BRCancelSendPlatform *platform,
+                                    BRTransaction **cancelOut, UInt256 **removedOut, size_t *removedCountOut);
 /* Digi-ID per-site identity through the core's BRDigiId.h (Coinomi design step 2, task A2): the
  * identity of uri[0, uriLen) at account index 0 under `root`, from g_seed. Both write a
  * NUL-terminated answer into out[0, outCap) and return 1, or return 0 with out[0] NUL: locked, an

@@ -94,6 +94,28 @@ class PreparedSendTest {
         assertTrue("a refused signature is not reported as a failure: $result", result is TxResult.Error)
     }
 
+    /** PR 343 review 10: the gate closed while the prompt was up, and the core's signer gate (G1) refused. The
+     *  screen says why with the gate's wording; a refusal with an open or unreadable gate stays "not sent". */
+    @Test fun `a signer refusal while the send gate holds sends back is the gate's refusal`() = runTest {
+        val send = prepared()
+        native.signerSigns = false
+        for (held in listOf(
+            app.aroundtheblock.wallet.core.send.SendGate.State.Waiting("a".repeat(64), 1),
+            app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete,
+        )) {
+            native.gate = held
+            assertEquals(held.toString(), TxResult.Refused(SendRefusal.SEND_GATE), builder().sendPrepared(send))
+        }
+        for (open in listOf(
+            app.aroundtheblock.wallet.core.send.SendGate.State.Open,
+            app.aroundtheblock.wallet.core.send.SendGate.State.Unknown,
+        )) {
+            native.gate = open
+            assertEquals(open.toString(), TxResult.Error(SpendPreflight.NOT_SENT), builder().sendPrepared(send))
+        }
+        assertFalse(native.events.any { it.startsWith("broadcast") })
+    }
+
     @Test fun `the activity record keeps the fee that was signed`() = runTest {
         builder().sendPrepared(prepared())
 

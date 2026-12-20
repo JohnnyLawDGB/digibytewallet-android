@@ -365,11 +365,7 @@ class AssetViewModel @Inject constructor(
     val planning: StateFlow<Boolean> = _planning.asStateFlow()
     private var planJob: Job? = null
 
-    private fun TxResult.toSendState(): SendState = when (this) {
-        is TxResult.Success -> SendState.Success(txid)
-        is TxResult.Error -> SendState.Failure(message)
-        is TxResult.Refused -> SendState.Refused(reason, limit)
-    }
+    private fun TxResult.toSendState(): SendState = assetSendStateOf(this)
 
     /** Decimals of [asset] as the wallet holds them: the scale its quantities are typed and shown at. */
     private fun divisibilityOf(asset: OwnedAsset): Int = asset.metadata?.decimals ?: 0
@@ -449,7 +445,12 @@ class AssetViewModel @Inject constructor(
         object Idle : SendState()
         object Sending : SendState()
         data class Success(val txid: String) : SendState()
+        /** Saved and held, but the publisher gave no answer; the wallet keeps publishing it. Never "broadcast". */
+        data class NotYetRelayed(val txid: String) : SendState()
         data class Failure(val message: String) : SendState()
+        /** TX-QUEUE (design 5.6): taken back, but the wallet could not confirm its saved copy is gone, so it may
+         *  still go out at the next start. Never "Send failed", and never a re-armed form (PR 343 review 10). */
+        data class Unsure(val heldAlready: Boolean = false) : SendState()
         data class Refused(val reason: SendRefusal, val limit: Long? = null) : SendState()
     }
 
@@ -465,4 +466,18 @@ class AssetViewModel @Inject constructor(
             assetInputCount = 1, dgbInputCount = 1, outputCount = 3, opReturnBytes = 40, feePerKb = DEFAULT_FEE_PER_KB,
         )
     }
+}
+
+/** What the asset send screen shows for [result]. */
+internal fun assetSendStateOf(result: TxResult): AssetViewModel.SendState = when (result) {
+    is TxResult.Success ->
+        if (result.delivery == app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED) AssetViewModel.SendState.NotYetRelayed(result.txid)
+        else AssetViewModel.SendState.Success(result.txid)
+    is TxResult.Error ->
+        when (app.aroundtheblock.wallet.core.send.SendFailure.of(result.message).kind) {
+            app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE -> AssetViewModel.SendState.Unsure()
+            app.aroundtheblock.wallet.core.send.SendFailure.Kind.HELD_ALREADY -> AssetViewModel.SendState.Unsure(heldAlready = true)
+            else -> AssetViewModel.SendState.Failure(result.message)
+        }
+    is TxResult.Refused -> AssetViewModel.SendState.Refused(result.reason, result.limit)
 }

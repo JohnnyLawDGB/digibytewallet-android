@@ -158,8 +158,9 @@ fun AssetSendScreen(
         // is unit-tested rather than only observable by sending a real asset on a device —
         // which is how the "still spinning after a successful send" report was found.
         val screenState = app.aroundtheblock.wallet.core.asset.AssetSendScreenState.of(
-            sendSucceeded = sendState is AssetViewModel.SendState.Success,
+            sendSucceeded = sendState is AssetViewModel.SendState.Success || sendState is AssetViewModel.SendState.NotYetRelayed,
             assetLoaded = asset != null,
+            sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure,
         )
 
         // ── Terminal result banner (success / failure) ───────────────────
@@ -170,10 +171,23 @@ fun AssetSendScreen(
                 detail = "txid ${s.txid.take(12)}…${s.txid.takeLast(8)}",
                 onDismiss = { viewModel.resetSendState() }
             )
+            is AssetViewModel.SendState.NotYetRelayed -> SendResultBanner(
+                success = false,
+                title = stringResource(R.string.send_not_relayed_title),
+                detail = stringResource(R.string.send_not_relayed_body),
+                onDismiss = { viewModel.resetSendState() }
+            )
             is AssetViewModel.SendState.Failure -> SendResultBanner(
                 success = false,
                 title = stringResource(R.string.as_send_failed),
                 detail = s.message,
+                onDismiss = { viewModel.resetSendState() }
+            )
+            // Taken back but it may still go out, or held already by an earlier try (design 5.6): not "Send failed", and no retry.
+            is AssetViewModel.SendState.Unsure -> SendResultBanner(
+                success = false,
+                title = stringResource(R.string.send_fail_unsure_title),
+                detail = stringResource(if (s.heldAlready) R.string.send_fail_held_already else R.string.send_fail_unsure),
                 onDismiss = { viewModel.resetSendState() }
             )
             is AssetViewModel.SendState.Refused -> SendResultBanner(
@@ -184,6 +198,12 @@ fun AssetSendScreen(
                     app.aroundtheblock.wallet.core.SendRefusal.RULES_UNKNOWN -> refusedUnknown
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNVERIFIED -> refusedUnverified
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNCONFIRMED -> refusedUnconfirmed
+                    app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE -> {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        androidx.compose.runtime.remember(s) {
+                            app.aroundtheblock.wallet.ui.components.sendGateRefusedMessage(context)
+                        }
+                    }
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_SPANS_ADDRESSES -> stringResource(
                         R.string.as_refused_spans_addresses,
                         java.math.BigDecimal.valueOf(s.limit ?: 0L)
