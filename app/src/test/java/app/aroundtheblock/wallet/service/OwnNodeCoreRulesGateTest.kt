@@ -55,4 +55,18 @@ class OwnNodeCoreRulesGateTest {
             sync.calls("NativeBridge.clearPinnedPeer", own).size, Regex("""ownNodePinned\s*=\s*false""").findAll(code).count())
         assertEquals(1, Regex("""ownNodePinned\s*=\s*true""").findAll(code).count())
     }
+
+    /* RESCAN-KEEPS-PINNED-PEER: a rescan keeps a pinned download peer only when the bridge was told the pin is the
+     * own node's (setOwnNodePinnedPeer); any other pin is released first (rescan_pin_policy.h, its values in
+     * rescan_pinned_peer_kat). So the own node must be pinned through that call, and nothing else may use it: a
+     * watchdog pin marked as the own node's would survive a rescan and hold the wallet on the peer it was stuck on. */
+    @Test fun `only the own node's pin is marked as the own node's`() {
+        val own = body("injectCustomNode")
+        assertEquals("injectCustomNode pins the own node through setOwnNodePinnedPeer, once",
+            1, sync.calls("NativeBridge.setOwnNodePinnedPeer", own).size)
+        assertEquals("injectCustomNode must not pin through setPinnedPeer: a rescan would release the own node",
+            0, sync.calls("NativeBridge.setPinnedPeer", own).size)
+        assertEquals("setOwnNodePinnedPeer outside injectCustomNode would keep a watchdog's peer through a rescan",
+            0, sync.calls("NativeBridge.setOwnNodePinnedPeer").count { it.range.first !in own })
+    }
 }

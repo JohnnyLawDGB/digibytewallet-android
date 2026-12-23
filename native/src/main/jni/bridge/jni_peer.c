@@ -18,6 +18,7 @@
 #include "BRPeerPenalty.h"
 #include "dandelion_state.h"
 #include "checkpoint_time.h"
+#include "rescan_pin_policy.h"
 
 static void _applyDandelionState(void);   /* defined with the Dandelion JNI setters */
 
@@ -145,6 +146,24 @@ static int g_ownNodeExclusive = 0;
  * g_pinnedPort==0 means "no pin" (inert: the re-apply is a no-op). */
 static UInt128  g_pinnedAddr = { .u64 = {0, 0} };
 static uint16_t g_pinnedPort = 0;
+
+/* Who set the pin: 1 when it is the user's own node (setOwnNodePinnedPeer), 0 when it is a peer the wallet chose
+ * (setPinnedPeer: the tip-stall and BIP158 watchdogs' pick from the seeder's pool). The core cannot tell them apart,
+ * and a rescan keeps a pinned download peer, so the bridge clears a pin that is not the own node's before every
+ * rescan (_clearWatchdogPinBeforeRescan, rescan_pin_policy.h). */
+static int g_pinIsOwnNode = 0;
+
+/* Before a rescan: clear the pin unless it is the own node's (rescan_pin_policy.h). Writes only g_pinnedPort (0 is
+ * "no pin"; the address is then inert), because bridge_syncStopped calls this from a core callback without
+ * PEER_GUARD, as it already reads g_peerManager there. BRPeerManagerClearPinnedPeer takes the manager's lock, which
+ * neither caller holds (BRPeerManagerRescan takes it next). */
+static void _clearWatchdogPinBeforeRescan(void) {
+    if (! g_peerManager) return;
+    if (! rescan_clears_pin(g_pinnedPort, g_pinIsOwnNode, g_ownNodeExclusive)) return;
+    LOGI("rescan: releasing the watchdog's pinned peer (not the own node) so a new download peer is chosen");
+    g_pinnedPort = 0;
+    BRPeerManagerClearPinnedPeer(g_peerManager);
+}
 
 /* ---------- The callback handler (JNI-CB-HANDLER) ----------
  *
@@ -324,6 +343,7 @@ static void bridge_syncStopped(void *info, int error) {
              * already in the peer list (startSync prepends them).
              * Don't use SetFixedPeer — it disconnects everything and clears
              * the peer array, causing reconnection failures. */
+            _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
             BRPeerManagerRescan(g_peerManager);
             /* Don't fire onSyncComplete yet — wait for rescan to finish */
         } else {
@@ -769,11 +789,28 @@ NativeBridge_injectPeerByIp(JNIEnv *env, jobject thiz,
  * priority-peer prepend; the caller (Kotlin injectCustomNode) is responsible
  * for ALSO adding this peer to the live pool via injectPeerByIp — this
  * function only pins + sets the exclusivity flag. */
+static void _setPinnedPeerLocked(JNIEnv *env, jstring ipStr, jint port, jboolean exclusive, int ownNode);
+
+/* A peer the wallet chose (the watchdogs' pick from the seeder's pool): cleared before a rescan. */
 void JNICALL
 NativeBridge_setPinnedPeer(JNIEnv *env, jobject thiz,
                                                         jstring ipStr, jint port, jboolean exclusive) {
     (void)thiz;
     PEER_GUARD();
+    _setPinnedPeerLocked(env, ipStr, port, exclusive, 0);
+}
+
+/* The user's own node (SyncService.injectCustomNode): kept through a rescan. */
+void JNICALL
+NativeBridge_setOwnNodePinnedPeer(JNIEnv *env, jobject thiz,
+                                                               jstring ipStr, jint port, jboolean exclusive) {
+    (void)thiz;
+    PEER_GUARD();
+    _setPinnedPeerLocked(env, ipStr, port, exclusive, 1);
+}
+
+/* Caller holds PEER_GUARD. */
+static void _setPinnedPeerLocked(JNIEnv *env, jstring ipStr, jint port, jboolean exclusive, int ownNode) {
     /* INVARIANT: exclusivity must never be live without a matching pin. Default
      * it OFF and arm it only once a valid IPv4 pin is actually stored below.
      * Otherwise a malformed IP with exclusive=true would leave
@@ -793,6 +830,7 @@ NativeBridge_setPinnedPeer(JNIEnv *env, jobject thiz,
         g_pinnedAddr = addr;
         g_pinnedPort = (uint16_t)port;
         g_ownNodeExclusive = exclusive ? 1 : 0;  /* armed only WITH a valid pin */
+        g_pinIsOwnNode = ownNode ? 1 : 0;
         /* Also pin the live manager immediately, if one exists. */
         if (g_peerManager) {
             BRPeerManagerSetPinnedPeer(g_peerManager, addr, (uint16_t)port, exclusive ? 1 : 0);
@@ -811,6 +849,7 @@ NativeBridge_clearPinnedPeer(JNIEnv *env, jobject thiz) {
      * future manager by startSync; also clear the live manager if present. */
     g_pinnedAddr = UINT128_ZERO;
     g_pinnedPort = 0;
+    g_pinIsOwnNode = 0;
     if (g_peerManager) BRPeerManagerClearPinnedPeer(g_peerManager);
 }
 
@@ -1136,6 +1175,7 @@ NativeBridge_rescan(JNIEnv *env, jobject thiz) {
 
     if (g_peerManager) {
         LOGI("rescan: triggering BRPeerManagerRescan");
+        _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
         BRPeerManagerRescan(g_peerManager);
     } else {
         LOGW("rescan: peer manager not initialized");
