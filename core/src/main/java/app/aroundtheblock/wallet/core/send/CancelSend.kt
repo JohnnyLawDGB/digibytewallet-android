@@ -266,7 +266,8 @@ object CancelSend {
         runCatching { records.recordCancel(cancelTxid, plan.amount, plan.fee) }
 
         // 4. The save; 5. the publish of a saved cancel only.
-        if (!save(cancelTxid, raw, replaced, saver, stop) || !marks.putCancel(x, made3.copy(saved = true))) return Outcome.Saving(cancelTxid, gone)
+        val holds = { HeldTx.heldAsOwn(wallet.heldHeight(cancelTxid)) }
+        if (!save(cancelTxid, raw, replaced, saver, stop, holds) || !marks.putCancel(x, made3.copy(saved = true))) return Outcome.Saving(cancelTxid, gone)
         val published = runCatching { SendOrder.publishCancel(cancelTxid, saver, orderNative, fetch = { native.fetch(it) }, publish = publish) }.getOrDefault(false)
         return Outcome.Sent(cancelTxid, published, gone)
     }
@@ -283,16 +284,22 @@ object CancelSend {
      * the checkpoint and the cancel's record ([InFlightSend.loadWith] does not add a cancel the checkpoint holds); the
      * checkpoint alone. Never the payment beside its cancel, never neither once the cancel was saved.
      */
-    private fun save(cancelTxid: String, raw: ByteArray?, replaced: Set<String>, saver: SendOrder.Saver, stop: () -> Boolean): Boolean {
+    private fun save(
+        cancelTxid: String, raw: ByteArray?, replaced: Set<String>, saver: SendOrder.Saver, stop: () -> Boolean, holds: () -> Boolean,
+    ): Boolean {
         // A record that cannot be read may be the payment's: nothing is written over it, and nothing is saved.
         val stored = runCatching { saver.inFlightTxid() }.getOrElse { return false }
         val retire = stored != null && stored in replaced
         if (retire && (raw == null || stop() || !runCatching { saver.saveCancelInFlight(cancelTxid, raw, replaced) }.getOrDefault(false))) return false
+        val heldBefore = runCatching(holds).getOrDefault(false)
         return when (runCatching { saver.save(stop) }.getOrDefault(WalletTxPersister.Result.FAILED)) {
             WalletTxPersister.Result.WRITTEN -> {
-                // The checkpoint holds the cancel: its record (written above, or by an earlier attempt) is not needed.
+                // The checkpoint holds the cancel only if the wallet held it when it was written: [holds] is asked before
+                // and after, under the save lock, which every writer of the checkpoint takes. Then the record (written
+                // above, or by an earlier attempt) is not needed. Otherwise the record is the cancel's only copy on disk
+                // and stays (#358 review: a cancel not placed yet, written out of a checkpoint, lost with its record).
                 // One left behind is harmless (the load does not add it twice), so the answer does not wait on it.
-                if (retire || stored == cancelTxid) runCatching { saver.clearInFlightOf(cancelTxid) }
+                if ((retire || stored == cancelTxid) && heldBefore && runCatching(holds).getOrDefault(false)) runCatching { saver.clearInFlightOf(cancelTxid) }
                 true
             }
             WalletTxPersister.Result.REFUSED_OVER_LIMIT -> retire || (raw != null && !stop() &&
@@ -456,8 +463,14 @@ object CancelSend {
                     // The cancel's own record is a save of it, so the mark may say saved. Below the limit (a death between
                     // the record's rewrite and the checkpoint, #358 review) the checkpoint is still tried: once it lands
                     // it holds the cancel and the record is deleted. Above the limit it is refused and the record stays.
-                    val saved = if (inFile) { runCatching { save(c.cancelTxid, null, c.later + c.txid, saver, stop) }; true }
-                        else save(c.cancelTxid, raw, c.later + c.txid, saver, stop)
+                    val holds = { HeldTx.heldAsOwn(wallet.heldHeight(c.cancelTxid)) }
+                    // Only a cancel the wallet holds now: one not placed yet (the record is read as holding it, the
+                    // wallet answers otherwise) is left to InFlightSend.tend to place, and a checkpoint written now would
+                    // not hold it (#358 review). The record is its save either way.
+                    val saved = if (inFile) {
+                        if (runCatching(holds).getOrDefault(false)) runCatching { save(c.cancelTxid, null, c.later + c.txid, saver, stop, holds) }
+                        true
+                    } else save(c.cancelTxid, raw, c.later + c.txid, saver, stop, holds)
                     if (saved && marks.putCancel(c.txid, c.copy(saved = true)) &&
                         runCatching { SendOrder.publishCancel(c.cancelTxid, saver, orderNative, fetch = { native.fetch(it) }, publish = publish) }.getOrDefault(false)
                     ) published += c.cancelTxid

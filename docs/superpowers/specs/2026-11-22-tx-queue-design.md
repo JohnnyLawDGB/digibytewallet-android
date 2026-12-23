@@ -225,6 +225,9 @@
 >   and the roll-forward retries with the bytes fetched again. Safe, and slower only in that rare case. The roll-forward
 >   of a cancel whose own record holds it marks it saved (the record is a save) and still tries the checkpoint, so that
 >   below the limit the record is retired as soon as a checkpoint lands.
+>   The record is deleted only when the wallet held the cancel before and after that checkpoint was written (asked
+>   under the save lock); a cancel not placed yet stays in its record, its only copy on disk, and the roll-forward does
+>   not try a checkpoint for it (InFlightSend.tend places it first).
 > - **No notices before a cancel's PIN:** a cancel pays this wallet. Its prompt (`SpendAuth.authorizeCancel`) is not
 >   refused by the send gate, which is closed on the very send a cancel replaces; it is refused while the history is not
 >   complete or an account scan is owed, as the core refuses.

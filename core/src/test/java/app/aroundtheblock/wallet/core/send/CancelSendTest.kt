@@ -81,12 +81,14 @@ class CancelSendTest {
         override fun save(): WalletTxPersister.Result {
             val r = if (answers.size > 1) answers.removeFirst() else answers.first()
             events += "save $r lock=$depth saved=${marks.read().cancels.firstOrNull()?.let { it.cancelTxid + ":" + it.saved }}"
+            onSave()
             disk?.let { d -> d.snap("before the checkpoint"); if (r == WalletTxPersister.Result.WRITTEN) { d.checkpoint = d.atSave; d.snap("after the checkpoint") } }
             return r
         }
         override fun saveInFlight(txid: String, signedTx: ByteArray) = error("a cancel names what it replaced")
         override fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean {
             inFlight = txid to replaced
+            onRecord()
             val d = disk ?: return true
             d.snap("before the record"); inFlightWrites++
             return InFlightSend.write(ctx, InFlightSend.Record(txid, signedTx, 7L, replaced), scope).also { d.snap("after the record") }
@@ -96,6 +98,9 @@ class CancelSendTest {
         var disk: Disk? = null
         var inFlightWrites = 0
         var inFlightUnreadable = false
+        /** Runs as the checkpoint is written: what the wallet held then is what it holds. */
+        var onSave: () -> Unit = {}
+        var onRecord: () -> Unit = {}
         override fun inFlightTxid(): String? {
             if (inFlightUnreadable) throw InFlightSend.UnreadableRecord(null)
             return if (disk == null) null else InFlightSend.load(ctx, scope)?.txid
@@ -646,6 +651,52 @@ class CancelSendTest {
         assertTrue("the checkpoint was tried", events.any { it.startsWith("save WRITTEN") })
         assertNull("and, once it landed, the record went", InFlightSend.load(ctx, scope))
         assertEquals(0, saver.inFlightWrites)
+    }
+
+    // ── #358 review: a record is deleted only for a checkpoint that holds its cancel ──
+
+    @Test fun `a cancel the wallet does not hold yet stays in its record, saved, and no checkpoint is tried`() {
+        // The reviewer's probe: the record was rewritten, the process died, the next start left it unplaced.
+        marks.putCancel(x, SendMarks.Cancel(send, cancelTxid = c))
+        wallet.held[x] = HeldTx.NOT_HELD; wallet.row(c, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = HeldTx.NOT_HELD
+        assertTrue(InFlightSend.write(ctx, rc, scope))
+        saver.disk = Disk(checkpoint(e), checkpoint(e))
+        assertEquals(State.ROLL_FORWARD, state(entry()!!, inFlight = c, replaced = setOf(x)))
+        tend(inFlight = CancelSend.InFlightRef(c, setOf(x)))
+        assertTrue("the record is its save", entry()!!.saved)
+        assertTrue("no checkpoint is written for a cancel the wallet does not hold", events.none { it.startsWith("save") })
+        assertEquals("the record, the cancel's only copy, stays", c, InFlightSend.load(ctx, scope)!!.txid)
+    }
+
+    @Test fun `a checkpoint written without the cancel never deletes its record`() {
+        // The direct save, retire false: the record is already the cancel's; the wallet drops it as the checkpoint is written.
+        assertTrue(InFlightSend.write(ctx, rc, scope))
+        saver.disk = Disk(checkpoint(e), checkpoint(e))
+        saver.onSave = { wallet.held[c] = HeldTx.NOT_HELD }
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        assertTrue(events.any { it.startsWith("save WRITTEN") })
+        assertEquals(c, InFlightSend.load(ctx, scope)!!.txid)
+        assertTrue(entry()!!.saved)
+    }
+
+    @Test fun `a payment's record retired by a checkpoint without the cancel keeps the cancel's record`() {
+        // Retire true: the payment's record is rewritten as the cancel's, then the wallet drops the cancel at the write.
+        assertTrue(InFlightSend.write(ctx, InFlightSend.Record(x, x.toByteArray(), 7L), scope))
+        saver.disk = Disk(checkpoint(e), checkpoint(e))
+        saver.onSave = { wallet.held[c] = HeldTx.NOT_HELD }
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        val r = InFlightSend.load(ctx, scope)!!
+        assertEquals(c to setOf(x), r.txid to r.replaced)
+    }
+
+    @Test fun `a checkpoint written before the wallet took the cancel never deletes its record`() {
+        // The wallet held no cancel while the checkpoint was written, and takes it just after: that checkpoint lacks it.
+        assertTrue(InFlightSend.write(ctx, InFlightSend.Record(x, x.toByteArray(), 7L), scope))
+        saver.disk = Disk(checkpoint(e), checkpoint(e))
+        saver.onRecord = { wallet.held[c] = HeldTx.NOT_HELD }
+        saver.onSave = { wallet.held[c] = 0L }
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        assertEquals(c, InFlightSend.load(ctx, scope)!!.txid)
     }
 
     @Test fun `the wired Try again releases an interrupted cancel through the marks`() {
