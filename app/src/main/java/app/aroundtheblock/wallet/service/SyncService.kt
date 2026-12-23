@@ -1603,6 +1603,18 @@ class SyncService : Service() {
                 val pendingCycles = try { NativeBridge.getConvoyAbandonmentPending() } catch (_: Throwable) { 0 }
                 val nowMs = System.currentTimeMillis()
 
+                // TX-QUEUE PR 7: a rescan the user started is left to run. Its frozen scan frontier is not a stall, and
+                // every recovery below would throw it away. The clocks start again when it is over.
+                if (userRescanRunning()) {
+                    if (pinnedThisStall) {
+                        if (NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) {
+                            runCatching { NativeBridge.clearPinnedPeer() }
+                        }
+                        pinnedThisStall = false
+                    }
+                    state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
+                    continue
+                }
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)
                 if (state.progressed) {
                     // Recovered (or legitimately re-initialised at a new floor) — release
@@ -1851,6 +1863,12 @@ class SyncService : Service() {
             var scanProgressMs = startedAt
             while (true) {
                 kotlinx.coroutines.delay(BIP158_WATCHDOG_POLL_MS)
+                // TX-QUEUE PR 7: as in the tip-stall watchdog, nothing here acts while a rescan the user started runs.
+                if (userRescanRunning()) {
+                    val standDownMs = System.currentTimeMillis()
+                    cfNetProgressMs = standDownMs; scanProgressMs = standDownMs; lastBlockProgressMs = standDownMs
+                    continue
+                }
                 val cfTipNow = try { NativeBridge.getCFChainTipHeight() } catch (_: Throwable) { 0 }
                 val blockTip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
                 val gap = blockTip - cfTipNow.toLong()
@@ -2745,7 +2763,23 @@ class SyncService : Service() {
         }
     }
 
+    /**
+     * TX-QUEUE PR 7: a rescan the user started is running ([app.aroundtheblock.wallet.core.send.UserRescan]); the
+     * watchdogs stand down. It ends with the headers back, at the tip, on another peer manager, or after
+     * [app.aroundtheblock.wallet.core.send.UserRescan.STALL_MS] without a new header. A read that fails ends it.
+     */
+    private fun userRescanRunning(): Boolean = runCatching {
+        app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.look(
+            nowMs = android.os.SystemClock.elapsedRealtime(),
+            mark = NativeBridge.getSendGateVerifiedMark(),
+            manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
+            atTip = atSendTip(),
+        )
+    }.getOrDefault(false)
+
     private suspend fun recreatePeerManagerResumingNearTip(reason: String) {
+        // The manager is rebuilt near the saved tip: a rescan the user started does not go on after it.
+        app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end()
         val result = app.aroundtheblock.wallet.core.sync.RecreateSequence.run(
             flushPersistedState = { flushLiveStateBeforeRecreate() },
             reloadBlocksNearTip = { reloadSavedBlocksNearTip() },

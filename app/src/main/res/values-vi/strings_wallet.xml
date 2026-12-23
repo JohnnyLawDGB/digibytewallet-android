@@ -1031,4 +1031,7 @@
     <string name="send_check_not_reached">Ví của bạn chưa đến khối đó. Ví sẽ kiểm tra khi đến nơi.</string>
     <string name="send_check_no_peer">Ví của bạn hiện không kết nối với mạng lưới. Hãy thử lại khi ví đã kết nối.</string>
     <string name="send_action_failed">Không thành công. Hãy thử lại sau một phút.</string>
+    <string name="send_check_not_on_chain">Ví của bạn không thể kiểm tra khối đó: khối đó không nằm trên chuỗi mà ví của bạn theo. Máy chủ có thể sai.</string>
+    <string name="send_check_unprovable">Ví của bạn không có bản sao của phần chuỗi đó nên không thể kiểm tra khối đó.</string>
+    <string name="send_action_no_answer">Ví của bạn không trả lời kịp. Hãy thử lại sau một phút.</string>
 </resources>

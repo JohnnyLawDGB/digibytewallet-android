@@ -19,6 +19,8 @@ class SendActions(
     private val tryAgain: (txid: String) -> TryAgain.Result,
     private val rescan: () -> Rescan.Start,
     private val checkAgain: (txid: String) -> ReportedConfirmations.Check,
+    /** Where the work runs: native calls, which can block. */
+    private val work: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO,
 ) {
     sealed interface Result {
         data class Tried(val result: TryAgain.Result) : Result
@@ -26,6 +28,8 @@ class SendActions(
         data class Checked(val result: ReportedConfirmations.Check) : Result
         /** It threw. Whether anything was done is not known. */
         data object Failed : Result
+        /** No answer within [HUNG_MS]. Whether anything was done is not known; it may still come. */
+        data object TimedOut : Result
     }
 
     /** [result] null: under way. */
@@ -33,7 +37,7 @@ class SendActions(
         val mayRun: Boolean get() = when (result) {
             null -> false
             is Result.Tried -> result.result != TryAgain.Result.SENT && result.result != TryAgain.Result.EARLIER_ONLY
-            is Result.Rescanned, is Result.Failed -> true
+            is Result.Rescanned, is Result.Failed, is Result.TimedOut -> true
             is Result.Checked -> result.result != ReportedConfirmations.Check.ASKED
         }
     }
@@ -50,16 +54,24 @@ class SendActions(
             if (action == Action.RESCAN && now.values.any { it.action == Action.RESCAN && it.result == null }) return false
             _status.value = now + (txid to begun)
         }
+        // A native call that hangs must not leave the buttons dead.
         scope.launch {
-            val result = runCatching {
-                when (action) {
-                    Action.TRY_AGAIN -> Result.Tried(tryAgain(txid))
-                    Action.RESCAN -> Result.Rescanned(rescan())
-                    Action.CHECK_AGAIN -> Result.Checked(checkAgain(txid))
-                }
-            }.getOrDefault(Result.Failed)
+            delay(HUNG_MS)
+            set { if (it[txid] === begun) it + (txid to Status(action, Result.TimedOut)) else it }
+        }
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(work) {
+                runCatching {
+                    when (action) {
+                        Action.TRY_AGAIN -> Result.Tried(tryAgain(txid))
+                        Action.RESCAN -> Result.Rescanned(rescan())
+                        Action.CHECK_AGAIN -> Result.Checked(checkAgain(txid))
+                    }
+                }.getOrDefault(Result.Failed)
+            }
             val done = Status(action, result)
-            set { it + (txid to done) }
+            // A late answer still says what happened, unless the send has moved on to another action.
+            set { if (it[txid].let { s -> s === begun || s?.result == Result.TimedOut }) it + (txid to done) else it }
             delay(SHOW_MS)
             set { if (it[txid] === done) it - txid else it }
         }
@@ -70,5 +82,6 @@ class SendActions(
 
     companion object {
         const val SHOW_MS = 60_000L
+        const val HUNG_MS = 30_000L
     }
 }

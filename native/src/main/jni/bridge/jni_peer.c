@@ -77,13 +77,18 @@ static int64_t _nowMonotonicMs(void) {
 /* The manager's tip as its lock-free cache has it, corrected after a rescan. BRPeerManagerRescan moves the tip
  * back but leaves the cache at the old one until a peer next connects or relays a block; with no peer that is never.
  * Read as it is, the wallet looked synced to every reader of getLastBlockHeight (SyncTip, the sync screen, the
- * watchdogs) while its tip was far below. g_tipStale: the cached value a rescan left behind, 0 for none; while the
- * cache still reads that, the answer is g_tipReal. Any other value is news, and ends it. */
+ * watchdogs) while its tip was far below. g_tipStale: the cached value a rescan left behind, 0 for none. While the
+ * cache still reads that, the answer is the wallet's verified mark, which the rescan lowered and every header the
+ * manager takes raises (no higher than g_tipStale), so the headers' return to exactly that height reads right too;
+ * g_tipReal stands in with no wallet. Any other cached value is news, and ends it. */
 static _Atomic uint32_t g_tipStale, g_tipReal;
 
 static uint32_t _managerTip(BRPeerManager *m) {
     uint32_t h = BRPeerManagerLastBlockHeight(m), stale = atomic_load_explicit(&g_tipStale, memory_order_acquire);
-    if (stale && h == stale) return atomic_load_explicit(&g_tipReal, memory_order_relaxed);
+    if (stale && h == stale) {
+        uint32_t mark = g_wallet ? BRWalletVerifiedMark(g_wallet) : atomic_load_explicit(&g_tipReal, memory_order_relaxed);
+        return mark < stale ? mark : stale;
+    }
     if (stale) atomic_store_explicit(&g_tipStale, 0, memory_order_relaxed);
     return h;
 }
@@ -382,7 +387,7 @@ static void bridge_txStatusUpdate(void *info) {
     if (cb.onSyncProgress && g_peerManager && !g_isRescanning) {
         double progress = BRPeerManagerSyncProgress(g_peerManager, 0);
         if (progress < 1.0) {
-            jlong height = (jlong)BRPeerManagerLastBlockHeight(g_peerManager);
+            jlong height = (jlong)_managerTip(g_peerManager);
             (*env)->CallVoidMethod(env, CB_OBJ(cb), cb.onSyncProgress,
                                    (jfloat)progress, height);
         }

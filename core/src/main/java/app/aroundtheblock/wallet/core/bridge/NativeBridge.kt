@@ -270,6 +270,12 @@ object NativeBridge {
      */
     external fun strandedSendGroup(txid: String, planned: Array<String>): Array<String>?
 
+    /**
+     * TX-QUEUE PR 7 (design 6.2): the height a server gave [txid], handed to the core once more; the core's answer
+     * ([app.aroundtheblock.wallet.core.send.ReportedConfirmations.RECHECKING] and the others). It never takes the height.
+     */
+    external fun recheckServerHeight(txid: String, blockHeight: Long): Int
+
     // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry
     // (conflict C2, option (a)); no caller until PR 8. ===
 

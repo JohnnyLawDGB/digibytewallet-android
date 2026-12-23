@@ -164,6 +164,10 @@
 >   verified mark went down. Its dialog (6.6) comes before every rescan, with the number of headers.
 > - **A rescan left the manager's cached tip where it was** until a peer connected or relayed a block, so the wallet read
 >   as synced. The bridge corrects it. The core should refresh its cache in `BRPeerManagerRescan`; iOS has the same gap.
+> - **The sync watchdogs stand down while a rescan the user started runs** (`UserRescan`). A rescan leaves the scan
+>   frontier where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and
+>   threw the rescan away. They resume when the headers are back or at the tip, on another peer manager, or after 5
+>   minutes without a new header. "Check again" says what the core answered (a second native, `recheckServerHeight`).
 > - **A chain whose parents the core cannot list is not published at all.** The core's header lets a platform publish the
 >   send alone; here its parents could not be checked or sent first.
 > - **"Try again" pauses for a minute after a send went out,** the same for every screen.

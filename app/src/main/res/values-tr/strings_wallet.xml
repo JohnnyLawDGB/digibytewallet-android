@@ -1042,4 +1042,7 @@
     <string name="send_check_not_reached">Cüzdanınız o bloğa henüz ulaşmadı. Ulaştığında kontrol edecek.</string>
     <string name="send_check_no_peer">Cüzdanınız şu anda ağa bağlı değil. Bağlandığında tekrar deneyin.</string>
     <string name="send_action_failed">Bu işe yaramadı. Bir dakika sonra tekrar deneyin.</string>
+    <string name="send_check_not_on_chain">Cüzdanınız o bloğu kontrol edemiyor: cüzdanınızın izlediği zincirde değil. Sunucu yanılıyor olabilir.</string>
+    <string name="send_check_unprovable">Cüzdanınızda zincirin o kısmının bir kopyası yok, bu yüzden o bloğu kontrol edemiyor.</string>
+    <string name="send_action_no_answer">Cüzdanınız zamanında yanıt vermedi. Bir dakika sonra tekrar deneyin.</string>
 </resources>

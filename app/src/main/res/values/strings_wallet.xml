@@ -1189,4 +1189,7 @@
     <string name="send_check_not_reached">Your wallet has not reached that block yet. It will check it when it gets there.</string>
     <string name="send_check_no_peer">Your wallet is not connected to the network right now. Try again when it is connected.</string>
     <string name="send_action_failed">That did not work. Try again in a minute.</string>
+    <string name="send_check_not_on_chain">Your wallet cannot check that block: it is not on the chain your wallet follows. The server may be wrong.</string>
+    <string name="send_check_unprovable">Your wallet holds no copy of that part of the chain, so it cannot check that block.</string>
+    <string name="send_action_no_answer">Your wallet did not answer in time. Try again in a minute.</string>
 </resources>
