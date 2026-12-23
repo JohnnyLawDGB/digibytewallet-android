@@ -105,11 +105,19 @@ class NetworkDestinationsGateTest {
         assertEquals("jni_peer.c MAINNET_PRIORITY_PEER_IPS must equal the core's canon (BRPeerCanon.h)", canon, bridge)
     }
 
+    /** The old DigiScope server's address went back to its hosting provider: whoever has it next is not a peer of ours. */
+    @Test
+    fun theRetiredDigiScopeAddressIsNowhereInTheCode() {
+        val found = scan().hosts["134.199.198.90"].orEmpty()
+        assertTrue("134.199.198.90 is still in ${found.sorted()}", found.isEmpty())
+        assertTrue("it is still listed", table("destinations").none { "134.199.198.90" in it.entries })
+    }
+
     /** The scan is not vacuous: it reaches the files and finds what is known to be there. */
     @Test
     fun theScanFindsTheKnownDestinations() {
         val s = scan()
-        for (h in listOf("api.digiscope.me", "seed.digibyte.io", "134.199.198.90", "api.coingecko.com", "assets.digistamp.co", "id.digistamp.co")) {
+        for (h in listOf("api.digiscope.me", "seed.digibyte.io", "129.212.182.152", "api.coingecko.com", "assets.digistamp.co", "id.digistamp.co")) {
             assertTrue("the scan no longer finds $h: the gate is not reading the sources it should", h in s.hosts)
         }
         assertTrue("the scan read too few files", s.fileCount > 200)
