@@ -95,7 +95,8 @@ class ReconcileP2shContractTest {
         val node = DgbNodeClient.digiScopeOnly(ctx, recorded(seen))
         val history = runBlocking { node.addressHistoryBatch(distinctAddresses(walletAddresses)) }
         assertNotNull(history)
-        assertEquals(0, history!!.size)
+        assertEquals(0, history!!.transactions.size)
+        assertTrue("the replay's count matches what was sent", history.complete)
         assertEquals(walletAddresses, seen.single().second)
     }
 }
