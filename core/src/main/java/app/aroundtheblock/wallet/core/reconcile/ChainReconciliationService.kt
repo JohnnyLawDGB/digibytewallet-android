@@ -410,7 +410,11 @@ class ChainReconciliationService(
         // ONE batched POST per 500 addresses (not one GET per address) — stays
         // well under the server's request limiter that the per-address loop tripped.
         val history = nodeClient.addressHistoryBatch(addrs) ?: return 0
-        val toImport = planHistoryImport(listOf(history), known)
+        if (!history.complete) {
+            android.util.Log.w("ChainReconciliation",
+                "address-history answer named fewer addresses than were sent: importing what came back, pass not covered")
+        }
+        val toImport = planHistoryImport(listOf(history.transactions), known)
         val outcome = importPlannedHistory(
             toImport = toImport,
             fetch = { tx -> nodeClient.fetchRawTx(tx.txid, tx.height) },
@@ -434,8 +438,9 @@ class ChainReconciliationService(
         // Coverage means: the node answered for the whole owned address set AND every
         // tx we planned to import actually landed in the wallet. Anything less and we
         // cannot claim an abandoned band was re-covered.
-        lastHistoryPassCovered = outcome.covered
-        if (!outcome.covered) {
+        // A short server answer (HistoryBatch.complete false) imports what it returned and covers nothing.
+        lastHistoryPassCovered = historyPassCovered(outcome.covered, history)
+        if (!lastHistoryPassCovered) {
             android.util.Log.w("ChainReconciliation",
                 "address-history pass did NOT cover the owned set " +
                     "(${outcome.unrecovered}/${toImport.size} tx unrecovered) — " +

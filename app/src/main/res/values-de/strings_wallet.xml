@@ -391,6 +391,9 @@
     <string name="al_count">%1$d Assets gefunden</string>
     <string name="al_artifacts"> · %1$d Artefakte</string>
     <string name="al_index_catching_up">Der DigiAsset-Index holt gerade auf. Die hier gezeigten Assets sind der letzte bekannte Stand; neu empfangene erscheinen, sobald er fertig ist.</string>
+    <string name="al_index_unreachable">Der DigiAsset-Index ist nicht erreichbar. Die hier gezeigten Assets sind der letzte bekannte Stand; neu empfangene erscheinen, sobald er antwortet.</string>
+    <string name="al_none_unchecked">DigiAssets konnten nicht geprüft werden</string>
+    <string name="al_none_catching_up">Noch keine DigiAssets angezeigt</string>
 
     <string name="rf_title">Guthaben aus einer anderen Wallet wiederherstellen</string>
     <string name="rf_checking_paths">Ältere Ableitungspfade werden geprüft…</string>
@@ -766,6 +769,7 @@
     </plurals>
     <string name="restore_unreachable_body">Die Prüfung konnte nicht ausgeführt werden. Die Synchronisierung findet die eigenen Formate dieser Wallet trotzdem, nachdem Sie fortfahren; versuchen Sie es erneut oder nutzen Sie später Einstellungen → Guthaben aus einer anderen Wallet wiederherstellen für die Formate anderer Apps.</string>
     <string name="restore_none_body">Auf den geprüften Formaten liegt nichts Unausgegebenes. Die Synchronisierung findet die eigenen Transaktionen dieser Wallet trotzdem, nachdem Sie fortfahren.</string>
+    <string name="restore_profile_unchecked">Konnte nicht geprüft werden</string>
     <string name="restore_nonnative_note">%1$s DGB liegen auf dem Adressformat einer anderen App. Nach der Wiederherstellung werden Sie zu „Guthaben aus einer anderen Wallet wiederherstellen“ weitergeleitet, um sie in diese Wallet zu übertragen: nichts wird übertragen, bevor Sie dort bestätigen.</string>
     <string name="restore_pass_nothing_found">Mit der eingegebenen Passphrase wurde nichts gefunden. Eine Passphrase hat keine Prüfsumme: Eine falsche öffnet ohne Fehlermeldung eine andere, leere Wallet. Prüfen Sie sie auf Tippfehler, oder, falls Sie beim Erstellen der Wallet keine festgelegt haben, gehen Sie zurück und schließen Sie das Passphrase-Feld.</string>
     <plurals name="restore_addresses_scanned">

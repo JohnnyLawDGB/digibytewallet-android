@@ -233,6 +233,8 @@ class Bip158WatchdogPolicyTest {
         alreadyRecovered: Boolean = false,
         scanStalledMs: Long = SCAN_FROZEN,
         abandonmentPendingCycles: Int = 0,
+        blockTip: Long = 23_800_000L,
+        cfTip: Long = 23_779_855L,
     ) = shouldRecoverFrozenCf(
         blockClimbing = blockClimbing,
         cfFrozenMs = cfFrozenMs,
@@ -240,7 +242,17 @@ class Bip158WatchdogPolicyTest {
         alreadyRecovered = alreadyRecovered,
         scanStalledMs = scanStalledMs,
         abandonmentPendingCycles = abandonmentPendingCycles,
+        blockTip = blockTip,
+        cfTip = cfTip,
     )
+
+    /** TX-QUEUE PR 7: with the headers below the filter headers (a rescan fetching them again) nothing is frozen, whatever
+     *  the clocks say. */
+    @Test fun `no frozen-filter recovery while the headers are below the filter headers`() {
+        assertEquals(true, frozenCf())
+        assertEquals(false, frozenCf(blockTip = 23_779_855L))
+        assertEquals(false, frozenCf(blockTip = 22_000_000L, cfFrozenMs = Long.MAX_VALUE / 2, scanStalledMs = Long.MAX_VALUE / 2))
+    }
 
     @Test
     fun `cfTip frozen past the window while headers climb triggers recovery`() {
@@ -254,6 +266,7 @@ class Bip158WatchdogPolicyTest {
                 blockClimbing = true,
                 cfFrozenMs = CF_FROZEN_RECOVERY_MS,
                 cfNetMax = 23_779_855,
+                blockTip = 23_800_000L, cfTip = 23_779_855L,
                 alreadyRecovered = false,
                 scanStalledMs = SCAN_FROZEN,
                 abandonmentPendingCycles = 0,
@@ -277,6 +290,7 @@ class Bip158WatchdogPolicyTest {
                 blockClimbing = true,
                 cfFrozenMs = CF_FROZEN_RECOVERY_MS * 5,
                 cfNetMax = 23_779_855,
+                blockTip = 23_800_000L, cfTip = 23_779_855L,
                 alreadyRecovered = false,
                 scanStalledMs = SCAN_ADVANCING,
                 abandonmentPendingCycles = 0,
@@ -297,6 +311,7 @@ class Bip158WatchdogPolicyTest {
                 blockClimbing = true,
                 cfFrozenMs = CF_FROZEN_RECOVERY_MS * 5,
                 cfNetMax = 23_779_855,
+                blockTip = 23_800_000L, cfTip = 23_779_855L,
                 alreadyRecovered = false,
                 scanStalledMs = SCAN_FROZEN,
                 abandonmentPendingCycles = 1,
@@ -312,6 +327,7 @@ class Bip158WatchdogPolicyTest {
                 blockClimbing = true,
                 cfFrozenMs = CF_FROZEN_RECOVERY_MS - 1,
                 cfNetMax = 23_779_855,
+                blockTip = 23_800_000L, cfTip = 23_779_855L,
                 alreadyRecovered = false,
                 scanStalledMs = SCAN_FROZEN,
                 abandonmentPendingCycles = 0,
@@ -329,6 +345,7 @@ class Bip158WatchdogPolicyTest {
                 blockClimbing = false,
                 cfFrozenMs = CF_FROZEN_RECOVERY_MS * 3,
                 cfNetMax = 23_779_855,
+                blockTip = 23_800_000L, cfTip = 23_779_855L,
                 alreadyRecovered = false,
                 scanStalledMs = SCAN_FROZEN,
                 abandonmentPendingCycles = 0,
@@ -347,6 +364,7 @@ class Bip158WatchdogPolicyTest {
                 blockClimbing = true,
                 cfFrozenMs = CF_FROZEN_RECOVERY_MS * 3,
                 cfNetMax = 0,
+                blockTip = 23_800_000L, cfTip = 23_779_855L,
                 alreadyRecovered = false,
                 scanStalledMs = SCAN_FROZEN,
                 abandonmentPendingCycles = 0,
@@ -362,6 +380,7 @@ class Bip158WatchdogPolicyTest {
                 blockClimbing = true,
                 cfFrozenMs = CF_FROZEN_RECOVERY_MS * 5,
                 cfNetMax = 23_779_855,
+                blockTip = 23_800_000L, cfTip = 23_779_855L,
                 alreadyRecovered = true,
                 scanStalledMs = SCAN_FROZEN,
                 abandonmentPendingCycles = 0,

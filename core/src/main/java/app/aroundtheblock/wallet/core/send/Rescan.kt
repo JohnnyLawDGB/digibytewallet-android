@@ -34,14 +34,24 @@ object Rescan {
 
 /**
  * A rescan the user started, for as long as it runs. One for the process ([PROCESS]): the screens read it, and so do
- * the sync watchdogs, which stand down meanwhile. A rescan leaves the scan's frontier where it was, so to them it looks
- * frozen while the headers climb, and their recoveries (a recreate near the saved tip, a header re-request, a pinned
- * peer, deleting the filter headers) would throw the rescan away, again and again.
+ * the sync watchdogs. A rescan leaves the scan's frontier where it was, so to them it looks frozen while the headers
+ * climb, and their DESTRUCTIVE recoveries (deleting the filter headers, the heal, the re-anchor, a rebuild near the saved
+ * tip) would throw the rescan away. While it runs ([from] is not null) none of those runs (`destructiveRecoveryAllowed`);
+ * the light ones (a header re-request, a pinned filter peer) run exactly as they do without a rescan.
  *
- * It ends when the headers are back where they stood or the wallet is at the tip; when the peer manager is not the one
- * it ran on (any recreate builds a new one, near the saved tip, and the rescan is gone with the old one); when the
- * manager cannot be named; and when the headers have not climbed for [STALL_MS]: then it has stopped, and the watchdogs
- * are what can get it going again. Every time is one monotonic clock that runs while the phone sleeps.
+ * It ends ([end], or [look] answering false): when the headers are back where they stood or at the tip; when the peer
+ * manager is not the one it ran on, or cannot be named; when the headers have not climbed for [STALL_MS]; and at
+ * [MAX_RESCAN_MS], whatever the rate. However it ends, [ends] counts up, and each watchdog sets its clocks back to zero
+ * once, so a destructive branch must earn its own whole threshold after the rescan, never on the poll that ends it.
+ * Every time is one monotonic clock that runs while the phone sleeps.
+ *
+ * Nothing here judges a rate or moves the download to another peer: that was tried, and dropped (the PR 7 as-built
+ * notes of the TX-QUEUE design).
+ *
+ * **What a rebuild does to it.** A rebuild (the watchdogs' last resort once the rescan is over, or one the user starts)
+ * builds the manager from the saved blocks, which are never written lower than they stood (the saved-blocks guard), so
+ * it starts near the tip the wallet had before the rescan: the rescan is gone, its headers are not fetched again, and
+ * the wallet is as it was before Rescan was tapped.
  */
 class UserRescan {
     private var from: Long? = null
@@ -49,75 +59,53 @@ class UserRescan {
     private var mark = 0L
     private var climbedMs = 0L
     private var startedMs = 0L
-    private var floor: Long? = null
-    private var windowMs = 0L
-    private var windowMark = 0L
-    private var slow = false
-    private var slowRun = 0
-    private var slowTotal = 0
+    private var ends = 0
 
     @Synchronized fun started(from: Long, manager: Long?, nowMs: Long) {
-        this.from = from; this.manager = manager; mark = 0L; climbedMs = nowMs; startedMs = nowMs; floor = null
-        slow = false; slowRun = 0; slowTotal = 0
+        this.from = from; this.manager = manager; mark = 0L; climbedMs = nowMs; startedMs = nowMs
     }
 
-    @Synchronized fun end() { from = null }
+    /** It is over (a rebuild). */
+    @Synchronized fun end() { if (from != null) endNow() }
 
-    /**
-     * What the wallet says now. True while the watchdogs stand down: the rescan runs, and climbed at least
-     * [HEALTHY_PER_WINDOW] headers in the last [WINDOW_MS]. In a slow window the rescan still runs (the screens show it,
-     * nothing is discarded), but the watchdogs' light recoveries are back: a header re-request or a pinned filter peer is
-     * what moves the download to a better peer. Their destructive recoveries, and the rebuild of the manager, stay off
-     * while the rescan runs (`destructiveRecoveryAllowed`), so the time a peer can keep a rescan slow is bounded on its own,
-     * whatever the number of headers: after [SLOW_RUN] slow windows in a row, or [SLOW_TOTAL] in all, the rescan has
-     * ended and every recovery is back. A rescan that keeps the healthy rate ends by [capMs] at the latest.
-     */
+    /** How many times a rescan has ended in this process: a watchdog that sees it change sets its clocks back once. */
+    @Synchronized fun ends(): Int = ends
+
+    /** What the wallet says now; true while the rescan runs, false once it has ended (or there is none). */
     @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean): Boolean {
         val top = from ?: return false
-        val stopped = nowMs - climbedMs !in 0..STALL_MS && mark <= this.mark
-        if (mark > this.mark && nowMs >= climbedMs) { this.mark = mark; climbedMs = nowMs }
-        val bottom0 = floor ?: mark
-        val capped = nowMs - startedMs > capMs(top - bottom0)
-        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || capped || nowMs < climbedMs) {
-            from = null
-            return false
-        }
-        if (floor == null) { floor = mark; windowMs = nowMs; windowMark = mark }
-        if (nowMs - windowMs >= WINDOW_MS) {
-            slow = mark - windowMark < minOf(HEALTHY_PER_WINDOW, (top - windowMark) / 2)   // near the end, half of what is left
-            windowMs = nowMs; windowMark = mark
-            if (slow) { slowRun++; slowTotal++ } else slowRun = 0
-            if (slowRun >= SLOW_RUN || slowTotal >= SLOW_TOTAL) { from = null; return false }
-        }
-        return !slow
+        // Several callers look, each on its own thread, and each reads its time before it waits on the wallet's and
+        // the manager's locks: a look can arrive with a time a little before the last climb another caller saw. That
+        // look is late, not a stall: it moves nothing and judges no stall (eighth review of PR 7). A time more than
+        // STALL_MS before that climb is no late look but a clock that went back, and ends the rescan.
+        val late = nowMs < climbedMs
+        val stopped = !late && nowMs - climbedMs > STALL_MS && mark <= this.mark
+        if (!late && mark > this.mark) { this.mark = mark; climbedMs = nowMs }
+        if (manager == null || manager != this.manager || atTip || mark >= top || stopped ||
+            climbedMs - nowMs > STALL_MS || nowMs - startedMs > MAX_RESCAN_MS) { endNow(); return false }
+        return true
     }
+
+    private fun endNow() { from = null; ends++ }
 
     /** The rescan's start height, while it runs; null when there is none. */
     @Synchronized fun from(): Long? = from
 
     companion object {
         /**
-         * Five minutes without a new header. A rescan fetches headers as fast as its peer sends them (hundreds a
-         * second), and a peer that sends none for long is dropped by the core well within this; the tip-stall
-         * watchdog's own fast tier waits three. Longer than that and the rescan has stopped.
+         * Five minutes without a new header. A rescan fetches headers as fast as its peer sends them, and a peer that
+         * sends none for long is dropped by the core well within this; the tip-stall watchdog's own fast tier waits
+         * three. Longer than that and the rescan has stopped.
          */
         const val STALL_MS = 5 * 60 * 1000L
 
-        /** The window the climb is measured over. */
-        const val WINDOW_MS = 5 * 60 * 1000L
-
-        /** 18,000 headers in 5 minutes, 60 a second: three quarters of the slowest rescan measured (80 a second on the
-         *  review's run). Below it a window is slow. */
-        const val HEALTHY_PER_WINDOW = 18_000L
-
-        /** Slow windows in a row, and in all, after which the rescan has ended: 20 and 30 minutes. Long enough for the light
-         *  recoveries (every 3 minutes) to have moved the download to another peer several times; short enough that a peer
-         *  that keeps a rescan slow cannot keep the manager from being rebuilt for long. */
-        const val SLOW_RUN = 4
-        const val SLOW_TOTAL = 6
-
-        /** The longest a rescan of [headers] runs: at [HEALTHY_PER_WINDOW] it is done by then, and two windows more. */
-        fun capMs(headers: Long): Long = WINDOW_MS * (headers.coerceAtLeast(0L) / HEALTHY_PER_WINDOW + 2L)
+        /**
+         * The longest a rescan holds the destructive recoveries off, whatever its rate: 24 hours, so a peer that drips
+         * one header every few minutes cannot hold them off for longer. PROVISIONAL: no device rate has been measured,
+         * so this is not derived from one. The one place it is set; a measurement (the Moto G is to be measured) may
+         * change it.
+         */
+        const val MAX_RESCAN_MS = 24 * 60 * 60 * 1000L
 
         val PROCESS = UserRescan()
     }
