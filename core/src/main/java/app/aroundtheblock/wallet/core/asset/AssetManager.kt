@@ -16,6 +16,7 @@ import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
 import app.aroundtheblock.wallet.core.db.entity.UtxoEntity
 import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService
 import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService.Companion.displaySafe
+import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService.Companion.toDisplayModel
 import app.aroundtheblock.wallet.core.model.AssetData
 import app.aroundtheblock.wallet.core.model.AssetMetadata
 import app.aroundtheblock.wallet.core.model.OwnedAsset
@@ -921,21 +922,8 @@ class AssetManager(
                 OwnedAsset(
                     assetId = assetId,
                     quantity = quantity,
-                    metadata = meta?.let {
-                        AssetMetadata(
-                            assetId = it.assetId,
-                            name = it.name,
-                            symbol = it.symbol,
-                            description = it.description,
-                            decimals = it.decimals,
-                            totalSupply = it.totalSupply,
-                            issuerAddress = it.issuerAddress,
-                            imageUrl = it.imageUrl,
-                            metadataCid = it.metadataCid,
-                            media = app.aroundtheblock.wallet.core.ipfs.AssetMediaEntries.decode(it.mediaJson),
-                            documentRead = it.mediaJson != null,
-                        )
-                    },
+                    // The one row-to-screen mapping (documentRead included); idempotent displaySafe.
+                    metadata = meta?.toDisplayModel(),
                     utxoCount = utxoCount,
                     transferRules = transferRuleState(assetId),
                 )
