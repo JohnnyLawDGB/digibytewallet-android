@@ -162,7 +162,7 @@ static int g_isRescanning = 0;
 
 
 /* Own-node exclusive-pairing flag — set by setPinnedPeer/clearPinnedPeer. When
- * set, startSync suppresses the digiscope.me (mainnet) / testnet26 priority-
+ * set, startSync suppresses the mainnet canon / testnet26 priority-
  * peer prepend so the wallet dials ONLY the pinned own-node. */
 static int g_ownNodeExclusive = 0;
 
@@ -349,9 +349,8 @@ static void bridge_syncStopped(void *info, int error) {
             LOGI("bridge_syncStopped: first sync done, triggering rescan for missed transactions");
 
             /* Rescan re-downloads blocks with the bloom filter active to find
-             * transactions matching wallet addresses. The priority peer
-             * (digiscope.me) is already at the top of the peer list from
-             * _injectPriorityPeer, so it will be tried first on reconnect.
+             * transactions matching wallet addresses. The priority peers are
+             * already in the peer list (startSync prepends them).
              * Don't use SetFixedPeer — it disconnects everything and clears
              * the peer array, causing reconnection failures. */
             _rescanAndNoteTip(g_peerManager);
@@ -550,14 +549,13 @@ static size_t g_savedPeersCount = 0;
 
 /* testnet26 has no mainnet-shaped seeder infra (api.digiscope.me only knows
  * mainnet peers), so on testnet these two hardcoded public testnet26 nodes
- * stand in for the digiscope.me priority peer below — same mechanism, same
+ * stand in for the mainnet priority peers below — same mechanism, same
  * reliability guarantee (always in the pool even if DNS seeds are sparse).
  * testnet26 nodes serve BIP157/158 compact filters (NODE_COMPACT_FILTERS)
  * rather than bloom — bloom is deprecated/off by default on modern Core, so
  * the SPV core only keeps a testnet peer that serves compact filters (see the
  * relaxed accept gate in BRPeerManager.c). 95.111.238.51 is a verified
- * compact-filter testnet26 node (the testnet analog of the mainnet digiscope
- * filter peer); it is listed first. The other two are kept as connectivity
+ * compact-filter testnet26 node; it is listed first. The other two are kept as connectivity
  * fallbacks. They are tagged compact-filter-capable so filter-first selection
  * dials them; the real service bits from each peer's version message govern
  * retention. */
@@ -578,9 +576,9 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * peerblockfilters on. Hardcoding them makes the wallet self-bootstrapping: a
  * reliable, diverse set of BIP157/158 filter nodes is ALWAYS in the pool even
  * if the seeder is unreachable or churns — so a fresh install is never stranded
- * on one seeder or one peer. This DEMOTES digiscope.me from THE single priority
- * peer to just one-of-N (134.199.198.90, listed first), removing the author's
- * node as a single point of dependence on the data path.
+ * on one seeder or one peer. The author's own server was one of the set until
+ * 2026-12; it was replaced and its address went back to the hosting provider, so
+ * it was removed, and nothing was put in its place. No entry is special.
  *
  * Raw IP literals (not hostnames) match TESTNET_PRIORITY_PEER_IPS and avoid a
  * DNS dependency on the sovereignty-critical bootstrap path. The live seeder
@@ -589,11 +587,11 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * to "stranded".
  *
  * The set is MIXED: some serve bloom+CF (services 0x44d), some are CF-only
- * (0x449, bloom off by default on modern Core). All 15 are tagged
+ * (0x449, bloom off by default on modern Core). All of them are tagged
  * compact-filter-capable (no bloom) so BRPeerManager's filter-first selection
  * dials them and the sync-mode-gated mainnet accept gate (admits CF-only,
  * BRPeerManager.c) keeps them; the real service bits from each peer's version
- * message govern retention afterward. The 15 span distinct /16 subnets, but
+ * message govern retention afterward. They span distinct /16 subnets, but
  * that is only a ROUGH diversity signal — NOT a guarantee of operator/ASN
  * independence (several fall in shared-hosting ranges, e.g. DigitalOcean /
  * Linode, and some may be co-located or author-run). So the cfheaders
@@ -601,11 +599,10 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * by the actual operator diversity of the seeder set, which this comment
  * cannot vouch for — this is a curated multi-operator bootstrap, strictly
  * better than the single-seeder/single-peer it replaces, not a trustless one.
- * SNAPSHOT 2026-07-15 — re-pull from the seeder when operators rotate. */
+ * SNAPSHOT 2026-07-15, less one address removed 2026-12-20 — re-pull from the seeder when operators rotate. */
 #define MAINNET_PRIORITY_PEER_SERVICES (SERVICES_NODE_NETWORK | SERVICES_NODE_COMPACT_FILTERS)
 #define MAINNET_PRIORITY_PEER_PORT  12024
 static const char *MAINNET_PRIORITY_PEER_IPS[] = {
-    "134.199.198.90",   /* digiscope.me (author node — now one-of-N, not THE peer) */
     "129.212.182.152",
     "134.56.44.241",
     "174.131.163.123",
@@ -797,7 +794,7 @@ NativeBridge_injectPeerByIp(JNIEnv *env, jobject thiz,
 
 /* Pin the peer manager to a single own-node (IP literal only — no DNS under
  * the lock, modeled on addDandelionPeer). `exclusive` also flips
- * g_ownNodeExclusive so startSync() suppresses the digiscope.me / testnet26
+ * g_ownNodeExclusive so startSync() suppresses the mainnet canon / testnet26
  * priority-peer prepend; the caller (Kotlin injectCustomNode) is responsible
  * for ALSO adding this peer to the live pool via injectPeerByIp — this
  * function only pins + sets the exclusivity flag. */
@@ -886,7 +883,7 @@ NativeBridge_peerManagerGeneration(JNIEnv *env, jobject thiz) {
  * stuck manager (silent mass-disconnect after long Doze idle, where the dead peers
  * still occupy the connection slots so BRPeerManagerConnect won't dial fresh ones).
  * The caller must follow with startSync(), which tears the manager down and rebuilds
- * a fresh one that re-dials from g_savedPeers + the digiscope.me priority peer. */
+ * a fresh one that re-dials from g_savedPeers + the priority peers. */
 void JNICALL
 NativeBridge_forceReconnect(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
@@ -1021,8 +1018,7 @@ NativeBridge_startSync(JNIEnv *env, jobject thiz) {
         /* Prepend the priority peer(s) (resolved above, before the lock) so a
          * reliable node is always in the pool, even if DNS seeds aren't
          * re-queried.
-         * Mainnet: the DigiDollar oracle set (15 filter nodes incl. digiscope.me,
-         * now one-of-N) — all tagged compact-filter-capable so filter-first
+         * Mainnet: the DigiDollar oracle set (MAINNET_PRIORITY_PEER_IPS) — all tagged compact-filter-capable so filter-first
          * selection dials them and the wallet always holds several filter peers,
          * never stranded on one seeder or one peer.
          * Testnet: the hardcoded testnet26 peers in place of the oracle set. */
