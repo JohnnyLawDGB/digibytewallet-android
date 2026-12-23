@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Host KAT runner for rescan_pinned_peer_kat: BRPeerManagerRescan keeps a pinned download peer connected, a candidate
-# and the download peer, and still moves the tip back (see the header of rescan_pinned_peer_kat_main.c). Compiles the
-# REAL, live submodule BRPeer.c + BRPeerManager.c into the test (same link line as download_peer_promote_kat), under
-# ASan, twice:
-#   shipped               must pass every case;
-#   -DRESCAN_PIN_UNFIXED  the old drop of a pinned download peer: must fail, and on the pinned cases' checks.
+# Host KAT runner for rescan_pinned_peer_kat: a rescan keeps the own node's pinned download peer (connected, a
+# candidate, the download peer, asked for headers again), releases any other pin first (bridge/rescan_pin_policy.h),
+# and still moves the tip back (see the header of rescan_pinned_peer_kat_main.c). Compiles the REAL, live submodule
+# BRPeer.c + BRPeerManager.c and the real bridge header into the test (same link line as download_peer_promote_kat),
+# under ASan, three times:
+#   shipped                      must pass every case;
+#   -DRESCAN_PIN_UNFIXED         the core's old drop of a pinned download peer: must fail every [pin] section, and
+#                                nothing else;
+#   -DRESCAN_PIN_POLICY_UNFIXED  a bridge that never releases a pin: must fail every [bridge] section, and nothing else.
 #
 # Compiler: clang, NOT gcc, and `-include stdint.h` -- same crypto/odocrypt.h reasons as bip340_kat.
 set -uo pipefail
@@ -25,6 +28,7 @@ build() {   # $1 out, rest: -D flags
     -fsanitize=address -fno-omit-frame-pointer -g \
     -I "$CORE_DIR" \
     -I "$CORE_DIR/secp256k1/include" \
+    -I "$REPO_ROOT/native/src/main/jni/bridge" \
     "$SCRIPT_DIR/rescan_pinned_peer_kat_main.c" \
     "$CORE_DIR/BRWallet.c" \
     "$CORE_DIR/BRTransaction.c" \
@@ -54,30 +58,37 @@ build() {   # $1 out, rest: -D flags
 }
 
 build "$BUILD_DIR/shipped" || { echo "GATE FAILED: the shipped build did not compile"; exit 1; }
-build "$BUILD_DIR/unfixed" -DRESCAN_PIN_UNFIXED || { echo "GATE FAILED: the red arm did not compile"; exit 1; }
+build "$BUILD_DIR/core_red" -DRESCAN_PIN_UNFIXED || { echo "GATE FAILED: the core red arm did not compile"; exit 1; }
+build "$BUILD_DIR/bridge_red" -DRESCAN_PIN_POLICY_UNFIXED || { echo "GATE FAILED: the bridge red arm did not compile"; exit 1; }
 
-echo "== shipped core (must pass) =="
+echo "== shipped (must pass) =="
 timeout 120 "$BUILD_DIR/shipped"
 rc=$?
-if [ "$rc" -ne 0 ]; then echo "GATE FAILED: the shipped core failed (rc=$rc)"; exit 1; fi
+if [ "$rc" -ne 0 ]; then echo "GATE FAILED: the shipped build failed (rc=$rc)"; exit 1; fi
+
+# red_arm <binary> <tag> <name>: must exit non-zero, fail at least one check in every section tagged <tag>, and fail
+# none outside them. The red arms are judged on their checks only, not on LeakSanitizer.
+red_arm() {
+    local bin="$1" tag="$2" name="$3" out rc verdict
+    echo
+    echo "== red arm $name (must fail every $tag section, and only those) =="
+    out="$(ASAN_OPTIONS=detect_leaks=0 timeout 120 "$bin" 2>&1)"
+    rc=$?
+    printf '%s\n' "$out"
+    if [ "$rc" -eq 0 ]; then echo "GATE FAILED: $name passed, so the KAT does not see it"; exit 1; fi
+    if [ "$rc" -eq 124 ]; then echo "GATE FAILED: $name timed out"; exit 1; fi
+    grep -q '^PASSED\|^FAILED' <<<"$out" || { echo "GATE FAILED: $name did not reach its verdict (rc=$rc)"; exit 1; }
+    verdict="$(awk -v tag="$tag" '
+        /^-- /    { if (sec != "" && tagged && fails[sec] == 0) missed++; sec = $0; tagged = index($0, tag) > 0; fails[sec] = 0 }
+        /FAIL:/   { fails[sec]++; if (! tagged) stray++ }
+        END       { if (sec != "" && tagged && fails[sec] == 0) missed++; print missed + 0, stray + 0 }' <<<"$out")"
+    read -r missed stray <<<"$verdict"
+    if [ "$missed" -ne 0 ]; then echo "GATE FAILED: $name passed $missed $tag section(s)"; exit 1; fi
+    if [ "$stray" -ne 0 ]; then echo "GATE FAILED: $name failed $stray check(s) outside the $tag sections"; exit 1; fi
+}
+
+red_arm "$BUILD_DIR/core_red" "[pin]" "-DRESCAN_PIN_UNFIXED"
+red_arm "$BUILD_DIR/bridge_red" "[bridge]" "-DRESCAN_PIN_POLICY_UNFIXED"
 
 echo
-echo "== red arm -DRESCAN_PIN_UNFIXED (must fail on the pinned cases) =="
-# The red arm is judged on its checks only, not on LeakSanitizer.
-red="$(ASAN_OPTIONS=detect_leaks=0 timeout 120 "$BUILD_DIR/unfixed" 2>&1)"
-rc=$?
-printf '%s\n' "$red"
-if [ "$rc" -eq 0 ]; then echo "GATE FAILED: the red arm passed, so the KAT does not see the old drop"; exit 1; fi
-if [ "$rc" -eq 124 ]; then echo "GATE FAILED: the red arm timed out"; exit 1; fi
-# It must fail for the right reason: in both pinned cases the pinned peer left the candidates, and no check failed in
-# the other cases (their behaviour is the old one in both builds).
-pinned_fail="$(grep -c 'FAIL: the pinned peer stays a candidate' <<<"$red")"
-other_fail="$(awk '/^-- /{pinned = /a pinned download peer/} /FAIL:/ && !pinned {n++} END{print n+0}' <<<"$red")"
-if [ "$pinned_fail" -ne 2 ]; then
-    echo "GATE FAILED: the red arm did not fail the pinned-candidate check in both pinned cases ($pinned_fail of 2)"; exit 1
-fi
-if [ "$other_fail" -ne 0 ]; then
-    echo "GATE FAILED: the red arm failed $other_fail check(s) outside the pinned cases"; exit 1
-fi
-echo
-echo "GATE PASSED: the shipped core keeps a pinned download peer; the red arm loses it in both pinned cases"
+echo "GATE PASSED: the shipped build keeps the own node and releases a watchdog's pin; each red arm fails its sections"
