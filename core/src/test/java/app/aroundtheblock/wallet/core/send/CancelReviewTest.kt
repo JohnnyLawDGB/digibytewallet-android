@@ -234,6 +234,9 @@ class CancelReviewTest {
         wallet.held[x] = 0L
         tend(overLimit = true)
         assertTrue(marks.read().blocksRepublish(x))
+        // N4: below the limit too, the mark stays while the wallet still holds the send.
+        tend(overLimit = false)
+        assertTrue(marks.read().has(Kind.CANCELLED, x))
         wallet.held[x] = HeldTx.NOT_HELD
         tend(overLimit = true)
         assertTrue("above the limit it may come back at the next load", marks.read().has(Kind.CANCELLED, x))

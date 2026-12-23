@@ -260,7 +260,9 @@ object CancelSend {
             ?: return Outcome.Unclear   // the mark stays without a txid: [tend] adopts the cancel
         val raw = bytes ?: runCatching { native.fetch(cancelTxid) }.getOrNull()
         val made3 = entry.copy(cancelTxid = cancelTxid)
-        marks.putCancel(x, made3)
+        // Not saved before its txid is in the mark: a start that finds the cancel on disk would otherwise read the send
+        // as interrupted. The cancel stays in memory; [tend] adopts it and saves it (second review, item 1a).
+        if (!marks.putCancel(x, made3)) return Outcome.Saving(cancelTxid, gone)
         runCatching { records.recordCancel(cancelTxid, plan.amount, plan.fee) }
 
         // 4. The save; 5. the publish of a saved cancel only.
@@ -295,6 +297,14 @@ object CancelSend {
 
     // ── the marks against the wallet ──
 
+    /** The in-flight record, as a cancel's mark reads it: its send and the sends it replaced. */
+    data class InFlightRef(val txid: String, val replaced: Set<String> = emptySet())
+
+    /** [inFlight] holds a cancel of this send that the mark does not name yet: the mark is read as naming it, unsaved. */
+    private fun Cancel.withInFlight(inFlight: InFlightRef?): Cancel =
+        if (inFlight == null || txid !in inFlight.replaced || cancelTxid == inFlight.txid || saved) this
+        else copy(cancelTxid = inFlight.txid, saved = false, interrupted = false)
+
     /** The start table of design 6.4, as one answer per mark. */
     enum class State {
         /** The call never finished, or its cancel never reached the disk: X is held. The earlier cancel's mark comes back, or
@@ -327,11 +337,15 @@ object CancelSend {
      * confirmations by the gate's verified [mark], each with the txids spending it. [inFlight]: the in-flight record's
      * txid (above the checkpoint limit a cancel not yet placed counts as held, and is not published until it is).
      */
-    fun stateOf(c: Cancel, held: (String) -> Long, deepSpends: Map<String, Set<String>>, mark: Long, inFlight: String?, lostAcked: Boolean): State {
+    fun stateOf(c0: Cancel, held: (String) -> Long, deepSpends: Map<String, Set<String>>, mark: Long, inFlight: InFlightRef?, lostAcked: Boolean): State {
+        // An in-flight record (above the checkpoint limit) whose cancel replaced this send is evidence of that cancel,
+        // whatever the mark says: it was saved, perhaps not placed yet (second review, item 1b).
+        val c = c0.withInFlight(inFlight)
+        val inFlightTxid = inFlight?.txid
         fun ask(t: String) = runCatching { held(t) }.getOrDefault(HeldTx.UNKNOWN)
         val x = ask(c.txid)
         val cc = c.cancelTxid.takeIf { it.isNotEmpty() }?.let(::ask)
-        val cInFlight = c.cancelTxid.isNotEmpty() && c.cancelTxid == inFlight
+        val cInFlight = c.cancelTxid.isNotEmpty() && c.cancelTxid == inFlightTxid
         val beaten = (cc != null && InFlightSend.confirmedAtMark(cc, mark)) ||
             c.send.inputs.any { coin -> deepSpends[coin].orEmpty().any { it != c.txid } }
         return when {
@@ -373,7 +387,7 @@ object CancelSend {
         records: Records,
         saver: SendOrder.Saver,
         atLoad: Boolean,
-        inFlight: () -> String? = { null },
+        inFlight: () -> InFlightRef? = { null },
         native: Native = Native.Bridge,
         orderNative: SendOrder.Native = SendOrder.Native.Bridge,
         stop: () -> Boolean = WipeGuard.stopSince(),
@@ -397,7 +411,9 @@ object CancelSend {
         val held: (String) -> Long = { runCatching { wallet.heldHeight(it) }.getOrDefault(HeldTx.UNKNOWN) }
         for (start in view.cancels) {
             if (stop() || SendOrder.busyWith(start.txid)) continue
-            var c = start
+            var c = start.withInFlight(flight)
+            // The record names a cancel the mark did not: written into the mark before anything acts on it.
+            if (c != start && !marks.putCancel(c.txid, c)) continue
             var state = stateOf(c, held, deep, mark, flight, view.lostAcknowledged(c.txid))
             if (state == State.ADOPT) {
                 val found = findCancel(wallet, c.send.inputs, c.later + c.txid) ?: continue
@@ -414,7 +430,7 @@ object CancelSend {
                     marks.putCancel(c.txid, keep, dropLater = if (keep == null) c.later else emptyList())
                 }
                 State.ROLL_FORWARD -> if (!atLoad) {
-                    val inFile = c.cancelTxid == flight
+                    val inFile = c.cancelTxid == flight?.txid
                     val raw = if (inFile) null else runCatching { native.fetch(c.cancelTxid) }.getOrNull()
                     if ((inFile || save(c.cancelTxid, raw, c.later + c.txid, saver, stop)) && marks.putCancel(c.txid, c.copy(saved = true)) &&
                         runCatching { SendOrder.publishCancel(c.cancelTxid, saver, orderNative, fetch = { native.fetch(it) }, publish = publish) }.getOrDefault(false)
@@ -456,8 +472,8 @@ object CancelSend {
 
     // ── wired ──
 
-    private fun inFlightTxid(context: Context, scope: WalletScope): String? =
-        runCatching { InFlightSend.load(context, scope)?.txid }.getOrNull()
+    private fun inFlightTxid(context: Context, scope: WalletScope): InFlightRef? =
+        runCatching { InFlightSend.load(context, scope)?.let { InFlightRef(it.txid, it.replaced) } }.getOrNull()
 
     fun prepare(context: Context, scope: WalletScope, txid: String, assetsHeld: Boolean): Prepared {
         val store = OutgoingTxStore(context, scope)

@@ -113,7 +113,7 @@ class CancelSendTest {
     private fun run(p: CancelSend.Plan = plan(), key: Any = scope, stop: () -> Boolean = { false }) = CancelSend.run(
         p, true, key, wallet, saver, marks, records, rolledBack = { emptySet() }, native = native, orderNative = orderNative, stop = stop, nowMs = 5L, publish = publish,
     )
-    private fun tend(atLoad: Boolean = false, inFlight: String? = null) =
+    private fun tend(atLoad: Boolean = false, inFlight: CancelSend.InFlightRef? = null) =
         CancelSend.tend(wallet, marks, records, saver, atLoad, { inFlight }, native, orderNative, { false }, 6L, publish)
     private fun entry() = marks.read().cancelOf(x)
 
@@ -250,8 +250,8 @@ class CancelSendTest {
 
     // ── a death at each point, against the start table ──
 
-    private fun state(e: SendMarks.Cancel, inFlight: String? = null, mark: Long = 1_000L, acked: Boolean = false) =
-        CancelSend.stateOf(e, wallet::heldHeight, CancelSend.deepSpends(wallet, mark), mark, inFlight, acked)
+    private fun state(e: SendMarks.Cancel, inFlight: String? = null, mark: Long = 1_000L, acked: Boolean = false, replaced: Set<String> = emptySet()) =
+        CancelSend.stateOf(e, wallet::heldHeight, CancelSend.deepSpends(wallet, mark), mark, inFlight?.let { CancelSend.InFlightRef(it, replaced) }, acked)
 
     @Test fun `every death of the order leaves exactly one of the two in the wallet, and only the cancel is ever published`() {
         val noTxid = SendMarks.Cancel(send)
@@ -411,5 +411,37 @@ class CancelSendTest {
         assertTrue(hold.lastVerdict(c)); assertTrue("reading it changes nothing", hold.lastVerdict(c))
         hold.observe(c) { false }; assertFalse(hold.lastVerdict(c))
         hold.forget(c); assertFalse(hold.lastVerdict(c))
+    }
+
+    // ── the second review ──
+
+    @Test fun `a txid that cannot be written into the mark stops before the save`() {
+        native.onCancel = { prefs("dgb_send_marks").refuseWrites = true }
+        assertEquals(CancelSend.Outcome.Saving(c, mapOf(x to listOf("0|100000|00"))), run())
+        assertTrue("nothing was saved without the txid in the mark", events.none { it.startsWith("save") })
+        assertTrue(published.isEmpty())
+        prefs("dgb_send_marks").refuseWrites = false
+        assertEquals("the mark has no txid: the next pass adopts the cancel", "", entry()!!.cancelTxid)
+        assertEquals(listOf(c), tend())
+    }
+
+    @Test fun `an in-flight record whose cancel replaced the send is a cancel, never an interruption`() {
+        // Above the limit: the record holding the cancel landed, the mark lacks its txid, and the wallet built at the
+        // load holds X (the record could not be placed).
+        marks.putCancel(x, SendMarks.Cancel(send))
+        assertEquals(State.ROLL_FORWARD, state(entry()!!, inFlight = c, replaced = setOf(x)))
+        assertEquals("a record of another send says nothing of this one", State.NOT_MADE, state(entry()!!, inFlight = c, replaced = setOf(y)))
+        tend(atLoad = true, inFlight = CancelSend.InFlightRef(c, setOf(x)))
+        val e = entry()!!
+        assertEquals(c to false, e.cancelTxid to e.interrupted)
+        assertTrue("Try again finds no interruption to release, so it publishes nothing", marks.read().blocksRepublish(x))
+        assertTrue(marks.releaseInterrupted(x)); assertTrue(marks.read().blocksRepublish(x))
+    }
+
+    @Test fun `the wired Try again releases an interrupted cancel through the marks`() {
+        val src = File("src/main/java/app/aroundtheblock/wallet/core/send/TryAgain.kt").readText()
+        val wired = src.substringAfter("fun run(context: Context, scope: WalletScope, txid: String): Result {")
+        assertTrue(wired.contains("release = marks::releaseInterrupted,"))
+        assertTrue(src.contains("if (!saver.withSaveLock { runCatching { release(txid) }.getOrDefault(false) }) return Result.NOT_NOW"))
     }
 }

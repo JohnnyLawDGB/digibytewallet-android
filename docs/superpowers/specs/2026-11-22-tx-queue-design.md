@@ -203,7 +203,10 @@
 >   pass while the gate waits on the send being cancelled. The offer asks with its last answer; the reconcile screen offers
 >   a cancel only when one can be made now, and otherwise removes the stale send as before (review H1).
 > - **A cancel lost to a death before its save landed holds the send back** and asks the user: Try again or Cancel again
->   (review M1; recommended to the owner, pending). The start table's first two rows no longer make X an ordinary stuck send.
+>   (review M1; owner, 2026-12-23: "go with recommended"). The start table's first two rows no longer make X an ordinary
+>   stuck send. The owner decided the same day, as recommended: Cancel wherever the core's plan qualifies (asset,
+>   DigiDollar, other-device and child sends included); a refused cancel is kept and not republished for the session; no
+>   Cancel panel for swept coins.
 > - **"Cannot check yet" offers Cancel only on a send seen for 20 minutes**; a lost saved cancel may be cancelled again
 >   from there too. Clearing a "was cancelled" card keeps its mark while a frozen checkpoint could bring the send back.
 > - **A send from another device has no payee here:** no Kotlin code reads an address from a script. Its mark and notices
