@@ -271,14 +271,35 @@ object CancelSend {
         return Outcome.Sent(cancelTxid, published, gone)
     }
 
-    /** Step 4: the checkpoint, or above its limit the in-flight record of the cancel and what it replaced. */
-    private fun save(cancelTxid: String, raw: ByteArray?, replaced: Set<String>, saver: SendOrder.Saver, stop: () -> Boolean): Boolean =
-        when (runCatching { saver.save(stop) }.getOrDefault(WalletTxPersister.Result.FAILED)) {
-            WalletTxPersister.Result.WRITTEN -> true
-            WalletTxPersister.Result.REFUSED_OVER_LIMIT -> raw != null && !stop() &&
-                runCatching { saver.saveCancelInFlight(cancelTxid, raw, replaced) }.getOrDefault(false)
+    /**
+     * Step 4: the checkpoint, or above its limit the in-flight record of the cancel and what it replaced.
+     *
+     * An in-flight record of a send this cancel replaces (a wallet that was above the limit) is retired as part of this
+     * save, never left to a later poll (#358, Codex P2): a checkpoint holding the cancel beside a record of the payment
+     * would bring both back at the next start. So, before the checkpoint is written, that record is rewritten as the
+     * cancel's own (version 2, naming what it replaced), and only after a checkpoint that landed is it deleted, while it
+     * still holds the cancel. A death at any point leaves one of: the old record and no cancel on disk (the cancel did
+     * not complete: [State.NOT_MADE]); the cancel's record (the load leaves the replaced sends out and adds the cancel);
+     * the checkpoint and the cancel's record ([InFlightSend.loadWith] does not add a cancel the checkpoint holds); the
+     * checkpoint alone. Never the payment beside its cancel, never neither once the cancel was saved.
+     */
+    private fun save(cancelTxid: String, raw: ByteArray?, replaced: Set<String>, saver: SendOrder.Saver, stop: () -> Boolean): Boolean {
+        // A record that cannot be read may be the payment's: nothing is written over it, and nothing is saved.
+        val stored = runCatching { saver.inFlightTxid() }.getOrElse { return false }
+        val retire = stored != null && stored in replaced
+        if (retire && (raw == null || stop() || !runCatching { saver.saveCancelInFlight(cancelTxid, raw, replaced) }.getOrDefault(false))) return false
+        return when (runCatching { saver.save(stop) }.getOrDefault(WalletTxPersister.Result.FAILED)) {
+            WalletTxPersister.Result.WRITTEN -> {
+                // The checkpoint holds the cancel: its record (written above, or by an earlier attempt) is not needed.
+                // One left behind is harmless (the load does not add it twice), so the answer does not wait on it.
+                if (retire || stored == cancelTxid) runCatching { saver.clearInFlightOf(cancelTxid) }
+                true
+            }
+            WalletTxPersister.Result.REFUSED_OVER_LIMIT -> retire || (raw != null && !stop() &&
+                runCatching { saver.saveCancelInFlight(cancelTxid, raw, replaced) }.getOrDefault(false))
             else -> false
         }
+    }
 
     /**
      * The cancel of a send that spent [inputs], when its txid was not handed back: a transaction the wallet holds as its

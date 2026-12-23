@@ -127,6 +127,12 @@ object SendOrder {
         /** PR 8: whether a cancel of [replaced] could be saved, above the checkpoint limit too. */
         fun mayHoldCancel(replaced: Set<String>): Boolean = true
 
+        /** PR 8 (#358, Codex P2): the txid of the in-flight record, null when there is none; throws when it cannot be read. */
+        fun inFlightTxid(): String? = null
+
+        /** PR 8: deletes the in-flight record only while it holds [txid] ([InFlightSend.deleteIf]). True when none of it is left. */
+        fun clearInFlightOf(txid: String): Boolean = false
+
         /** Step 3: the send's intent, durably ([app.aroundtheblock.wallet.core.OutgoingTxStore.noteIntent]). */
         fun noteIntent(txid: String): Boolean
 
@@ -146,6 +152,8 @@ object SendOrder {
             override fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean =
                 persister.saveInFlight(txid, signedTx, replaced)
             override fun mayHoldCancel(replaced: Set<String>): Boolean = persister.inFlightMayHoldCancel(replaced)
+            override fun inFlightTxid(): String? = persister.inFlightTxid()
+            override fun clearInFlightOf(txid: String): Boolean = persister.clearInFlightOf(txid)
             override fun noteIntent(txid: String): Boolean = persister.noteSendIntent(txid)
             override fun dropIntent(txid: String): Boolean = persister.dropSendIntent(txid)
             override fun forgetSendMarks(txid: String): Boolean = persister.sendMarks().forget(txid)

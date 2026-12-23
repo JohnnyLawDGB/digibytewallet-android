@@ -145,6 +145,14 @@ class WalletTxPersister(
         InFlightSend.delete(context, scope).also { if (it) InFlightSend.setPlacement(scope, InFlightSend.Placement.NONE) }
     }
 
+    /** PR 8: the txid of the in-flight record, null when there is none ([InFlightSend.UnreadableRecord] when unreadable). */
+    fun inFlightTxid(): String? = withSaveLock { InFlightSend.load(context, scope)?.txid }
+
+    /** PR 8: deletes the in-flight record only while it holds [txid] ([InFlightSend.deleteIf]). */
+    fun clearInFlightOf(txid: String): Boolean = withSaveLock {
+        InFlightSend.deleteIf(context, txid, scope).also { if (it) InFlightSend.setPlacement(scope, InFlightSend.Placement.NONE) }
+    }
+
     /**
      * TX-QUEUE D7: whether the in-flight record may now hold [txid] ([InFlightSend.mayReplace]): not while it
      * holds another send of this wallet that is still confirming or not yet placed.

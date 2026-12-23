@@ -81,11 +81,26 @@ class CancelSendTest {
         override fun save(): WalletTxPersister.Result {
             val r = if (answers.size > 1) answers.removeFirst() else answers.first()
             events += "save $r lock=$depth saved=${marks.read().cancels.firstOrNull()?.let { it.cancelTxid + ":" + it.saved }}"
+            disk?.let { d -> d.snap("before the checkpoint"); if (r == WalletTxPersister.Result.WRITTEN) { d.checkpoint = d.atSave; d.snap("after the checkpoint") } }
             return r
         }
         override fun saveInFlight(txid: String, signedTx: ByteArray) = error("a cancel names what it replaced")
-        override fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean { inFlight = txid to replaced; return true }
+        override fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean {
+            inFlight = txid to replaced
+            val d = disk ?: return true
+            d.snap("before the record"); inFlightWrites++
+            return InFlightSend.write(ctx, InFlightSend.Record(txid, signedTx, 7L, replaced), scope).also { d.snap("after the record") }
+        }
         override fun mayHoldCancel(replaced: Set<String>) = mayHold
+        /** #358 Codex P2: with [disk], the in-flight record is the real file and the checkpoint is [Disk.checkpoint]. */
+        var disk: Disk? = null
+        var inFlightWrites = 0
+        override fun inFlightTxid(): String? = if (disk == null) null else InFlightSend.load(ctx, scope)?.txid
+        override fun clearInFlightOf(txid: String): Boolean {
+            val d = disk ?: return true
+            d.snap("before the delete")
+            return InFlightSend.deleteIf(ctx, txid, scope).also { d.snap("after the delete") }
+        }
         override fun clearInFlight() = true
         override fun inFlightMayReplace(txid: String) = true
         override fun noteIntent(txid: String) = true
@@ -452,6 +467,103 @@ class CancelSendTest {
         tend(atLoad = true, inFlight = CancelSend.InFlightRef(z, setOf(x)))
         assertEquals("the mark still names its own cancel, saved", saved, entry())
         assertTrue("nothing rolled forward to the record's cancel", published.none { it == z } && events.none { it.startsWith("save") })
+    }
+
+    // ── #358, Codex P2: the in-flight record of a replaced send is retired by the save itself ──
+
+    /** What a death would leave on disk: the checkpoint and the in-flight file's bytes, at each step of the save. */
+    inner class Disk(var checkpoint: ByteArray, val atSave: ByteArray) {
+        val snaps = mutableListOf<Triple<String, ByteArray, ByteArray?>>()
+        fun snap(label: String) {
+            val f = InFlightSend.file(ctx, scope)
+            snaps += Triple(label, checkpoint.copyOf(), if (f.exists()) f.readBytes() else null)
+        }
+    }
+
+    /** A checkpoint of unconfirmed records, each the txid's ASCII (the fakes' txidOf). */
+    private fun checkpoint(vararg ids: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        fun u32(v: Long) = (0 until 4).forEach { out.write(((v shr (8 * it)) and 0xff).toInt()) }
+        u32(ids.size.toLong())
+        for (id in ids) { u32(id.length.toLong()); u32(0x7fffffffL); u32(0L); out.write(id.toByteArray()) }
+        return out.toByteArray()
+    }
+
+    private fun idsOf(cp: ByteArray): List<String> {
+        fun u32(at: Int) = (0 until 4).fold(0L) { v, i -> v or ((cp[at + i].toLong() and 0xff) shl (8 * i)) }
+        var pos = 4
+        return (0 until u32(0).toInt()).map { val len = u32(pos).toInt(); String(cp, pos + 12, len).also { pos += 12 + len } }
+    }
+
+    /** The next start's wallet, from what is on disk: WalletManager's load, the checkpoint then [InFlightSend.loadWith]. */
+    private fun nextLoad(cp: ByteArray, record: ByteArray?): List<String> {
+        var wallet = idsOf(cp)
+        InFlightSend.loadWith(cp, wallet.size, record?.let(InFlightSend::decode), emptySet(), { b -> idsOf(b).also { wallet = it }.size }, {}, { String(it) })
+        return wallet
+    }
+
+    private fun assertEveryDeathLeavesOne(d: Disk) {
+        d.snap("the end")
+        var recordWritten = false
+        for ((at, cp, rec) in d.snaps) {
+            if (at == "after the record") recordWritten = true
+            val w = nextLoad(cp, rec)
+            assertFalse("a death $at: the payment beside its cancel ($w)", x in w && c in w)
+            if (recordWritten) assertEquals("a death $at: the cancel, once, and not the payment ($w)", 1, w.count { it == c })
+            else assertTrue("a death $at, before the cancel reached the disk: the payment ($w)", x in w && c !in w)
+        }
+    }
+
+    @Test fun `a save that brings the wallet below the limit retires the payment's in-flight record with it`() {
+        val z = tx('e')
+        assertTrue(InFlightSend.write(ctx, InFlightSend.Record(x, x.toByteArray(), 7L), scope))   // above the limit, X was saved here
+        val d = Disk(checkpoint(z), checkpoint(z, c)); saver.disk = d
+        val sent = run()
+        assertTrue("$sent", sent is CancelSend.Outcome.Sent && sent.cancelTxid == c)
+        assertEquals(c to true, entry()!!.cancelTxid to entry()!!.saved)
+        assertEveryDeathLeavesOne(d)
+        assertEquals(listOf("before the record", "after the record", "before the checkpoint", "after the checkpoint", "before the delete", "after the delete", "the end"), d.snaps.map { it.first })
+        assertNull("the cancel is in the checkpoint: no record is left", InFlightSend.load(ctx, scope))
+    }
+
+    @Test fun `a death after the checkpoint and before the record's deletion loads the cancel once`() {
+        // The disk at that point: the checkpoint holds the cancel, the record is the cancel's (naming X).
+        val cp = checkpoint(tx('e'), c)
+        val rec = InFlightSend.encode(InFlightSend.Record(c, c.toByteArray(), 7L, setOf(x)))
+        assertEquals(listOf(tx('e'), c), nextLoad(cp, rec))
+        var did: InFlightSend.Loaded? = null
+        InFlightSend.loadWith(cp, 2, InFlightSend.decode(rec), emptySet(), { idsOf(it).size }, {}, { String(it) }).also { did = it }
+        assertEquals(InFlightSend.Loaded.IN_CHECKPOINT, did)
+        // And one that still held X as well: X is left out.
+        assertEquals(listOf(tx('e'), c), nextLoad(checkpoint(tx('e'), x, c), rec))
+    }
+
+    @Test fun `still above the limit, the payment's record becomes the cancel's, written once`() {
+        assertTrue(InFlightSend.write(ctx, InFlightSend.Record(x, x.toByteArray(), 7L), scope))
+        saver.answers = ArrayDeque(listOf(WalletTxPersister.Result.REFUSED_OVER_LIMIT))
+        val d = Disk(checkpoint(tx('e')), checkpoint(tx('e'), c)); saver.disk = d
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        assertEquals(1, saver.inFlightWrites)
+        val rec = InFlightSend.load(ctx, scope)!!
+        assertEquals(c to setOf(x), rec.txid to rec.replaced)
+        assertEveryDeathLeavesOne(d)
+    }
+
+    @Test fun `above the limit with no record, the cancel's record is written after the refusal`() {
+        saver.answers = ArrayDeque(listOf(WalletTxPersister.Result.REFUSED_OVER_LIMIT))
+        val d = Disk(checkpoint(tx('e')), checkpoint(tx('e'), c)); saver.disk = d
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        assertEquals(listOf("before the checkpoint", "before the record", "after the record"), d.snaps.map { it.first })
+        assertEquals(c, InFlightSend.load(ctx, scope)!!.txid)
+        assertEquals(listOf(tx('e'), c), nextLoad(d.checkpoint, InFlightSend.file(ctx, scope).readBytes()))
+    }
+
+    @Test fun `a record of another send is neither rewritten nor deleted by a cancel's save`() {
+        assertTrue(InFlightSend.write(ctx, InFlightSend.Record(y, y.toByteArray(), 7L), scope))
+        saver.disk = Disk(checkpoint(tx('e')), checkpoint(tx('e'), c))
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        assertEquals(0, saver.inFlightWrites)
+        assertEquals(y, InFlightSend.load(ctx, scope)!!.txid)
     }
 
     @Test fun `the wired Try again releases an interrupted cancel through the marks`() {

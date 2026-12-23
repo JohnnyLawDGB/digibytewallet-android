@@ -274,7 +274,13 @@ object InFlightSend {
     }
 
     /** What [loadWith] did at a start. */
-    enum class Loaded { NO_RECORD, ROLLED_BACK_DELETED, APPENDED, NOT_PLACED, UNDONE }
+    enum class Loaded { NO_RECORD, ROLLED_BACK_DELETED, APPENDED, NOT_PLACED, UNDONE, IN_CHECKPOINT }
+
+    /** Whether [checkpoint] has a record of [txid]; false when that cannot be worked out. */
+    private fun holds(checkpoint: ByteArray, txid: String, txidOf: (ByteArray) -> String?): Boolean {
+        val without = withoutRecords(checkpoint, setOf(txid), txidOf) ?: return false
+        return SavedTransactionsCheckpoint.declaredCount(without) != SavedTransactionsCheckpoint.declaredCount(checkpoint)
+    }
 
     /**
      * At a start, after the checkpoint [checkpoint] loaded [loaded] records ([load] is the native load, which
@@ -285,7 +291,9 @@ object InFlightSend {
      *    alone is loaded again) and the record stays, not placed;
      *  - otherwise the record is not placed yet: the wallet is built without it.
      * A cancel's record: the sends it replaced are left out first ([txidOf] names each record of the checkpoint). When
-     * that cannot be done the record is not placed; the cancel's mark still keeps the send from being published.
+     * that cannot be done the record is not placed; the cancel's mark still keeps the send from being published. A
+     * cancel's record whose cancel the checkpoint already holds is not added again ([Loaded.IN_CHECKPOINT]): the save
+     * that wrote that checkpoint deletes the record next, and a death between the two leaves both.
      */
     fun loadWith(
         checkpoint: ByteArray,
@@ -300,6 +308,12 @@ object InFlightSend {
         if (record.txid in rolledBack) { runCatching(deleteRecord); return Loaded.ROLLED_BACK_DELETED }
         if (SavedTransactionsCheckpoint.declaredCount(checkpoint) != loaded.toLong()) return Loaded.NOT_PLACED
         val base = if (record.replaced.isEmpty()) checkpoint else withoutRecords(checkpoint, record.replaced, txidOf) ?: return Loaded.NOT_PLACED
+        // A cancel's record whose cancel the checkpoint already holds (a death between the save that wrote it and the
+        // record's deletion, #358 Codex P2): the checkpoint, without what the cancel replaced, is the wallet.
+        if (record.replaced.isNotEmpty() && holds(base, record.txid, txidOf)) {
+            if (!base.contentEquals(checkpoint)) load(base)
+            return Loaded.IN_CHECKPOINT
+        }
         val withSend = appendLast(base, record) ?: return Loaded.NOT_PLACED
         if (load(withSend).toLong() == SavedTransactionsCheckpoint.declaredCount(withSend)) return Loaded.APPENDED
         load(checkpoint)
