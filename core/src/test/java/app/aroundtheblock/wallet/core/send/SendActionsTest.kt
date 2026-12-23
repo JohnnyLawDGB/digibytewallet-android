@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.send
 
 import app.aroundtheblock.wallet.core.send.UnconfirmedSendState.Action
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -82,6 +83,29 @@ class SendActionsTest {
         assertEquals(SendActions.Result.TimedOut, slow.status.value.getValue("a").result)
         work.runCurrent(); time.runCurrent()
         assertEquals("the answer came after all", SendActions.Result.Tried(TryAgain.Result.SENT), slow.status.value.getValue("a").result)
+    }
+
+    /** A tap that timed out, a second tap that answered, then the first one's answer: it is not the news. */
+    @Test fun `a late answer does not overwrite the answer of a later tap`() {
+        val pool = java.util.concurrent.Executors.newCachedThreadPool()
+        val first = java.util.concurrent.CountDownLatch(1)
+        var calls = 0
+        val late = SendActions(CoroutineScope(StandardTestDispatcher(time)),
+            tryAgain = { if (calls++ == 0) first.await(); TryAgain.Result.SENT }, rescan = { Rescan.Start.STARTED },
+            checkAgain = { ReportedConfirmations.Check.NOT_REACHED },
+            work = pool.asCoroutineDispatcher())
+        fun settle(rounds: Int = 500, until: () -> Boolean) { repeat(rounds) { time.runCurrent(); if (until()) return; Thread.sleep(10) } }
+        try {
+            assertTrue(late.run("a", Action.TRY_AGAIN)); time.runCurrent()
+            time.advanceTimeBy(30_001L); time.runCurrent()
+            assertEquals(SendActions.Result.TimedOut, late.status.value.getValue("a").result)
+            assertTrue(late.run("a", Action.CHECK_AGAIN))
+            settle { late.status.value["a"]?.result != null }
+            assertEquals(SendActions.Result.Checked(ReportedConfirmations.Check.NOT_REACHED), late.status.value.getValue("a").result)
+            first.countDown()
+            settle(rounds = 100) { false }   // a second for the first call's answer to come back
+            assertEquals("the check's answer stands", SendActions.Result.Checked(ReportedConfirmations.Check.NOT_REACHED), late.status.value.getValue("a").result)
+        } finally { first.countDown(); pool.shutdownNow() }
     }
 
     @Test fun `one rescan is started at a time, from any send`() {

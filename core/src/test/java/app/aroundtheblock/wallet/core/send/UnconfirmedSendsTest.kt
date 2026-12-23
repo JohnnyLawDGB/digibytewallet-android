@@ -232,13 +232,18 @@ class UnconfirmedSendsTest {
     @Test fun `check again hands the kept height to the core, and only when the core can use it`() {
         val asked = mutableListOf<String>(); var core = ReportedConfirmations.RECHECKING
         fun check(height: Long?, peers: Int = 3, mark: Long = 100L) =
-            ReportedConfirmations.checkAgain(a, { if (it == a) height else null }, { peers }, { mark }) { t, h -> asked += "$t $h"; core }
+            ReportedConfirmations.checkAgain(a, { if (it == a) height else null }, { peers }, { mark }, { t, h -> asked += "$t $h"; core }, held = { 0L })
         assertEquals(ReportedConfirmations.Check.NO_ANSWER, check(null))
         assertEquals(ReportedConfirmations.Check.NO_PEER, check(90L, peers = 0))
         assertEquals(ReportedConfirmations.Check.NOT_REACHED, check(101L))
         assertTrue(asked.isEmpty())
         assertEquals(ReportedConfirmations.Check.ASKED, check(100L)); assertEquals(listOf("$a 100"), asked)
         core = ReportedConfirmations.REFUSED; assertEquals("the core's own answer", ReportedConfirmations.Check.NOT_ON_CHAIN, check(100L))
+        fun checkHeld(now: Long) = ReportedConfirmations.checkAgain(a, { 100L }, { 3 }, { 100L }, { _, _ -> ReportedConfirmations.REFUSED }, held = { now })
+        assertEquals("confirmed since the tap: nothing about the server", ReportedConfirmations.Check.CONFIRMED, checkHeld(100L))
+        assertEquals("gone since the tap: nothing either", ReportedConfirmations.Check.NO_ANSWER, checkHeld(HeldTx.NOT_HELD))
+        assertEquals(ReportedConfirmations.Check.NO_ANSWER, checkHeld(HeldTx.UNKNOWN))
+        assertEquals("still pending: then it is the server's block", ReportedConfirmations.Check.NOT_ON_CHAIN, checkHeld(0L))
         core = ReportedConfirmations.UNPROVABLE; assertEquals(ReportedConfirmations.Check.UNPROVABLE, check(100L))
         core = ReportedConfirmations.NOT_ASKED; assertEquals(ReportedConfirmations.Check.NO_ANSWER, check(100L))
         core = ReportedConfirmations.TAKEN; assertEquals(ReportedConfirmations.Check.ASKED, check(100L))

@@ -142,7 +142,10 @@ extern pthread_rwlock_t g_walletRwLock;
 static inline void _walletReadUnlock(int *guard) { (void)guard; pthread_rwlock_unlock(&g_walletRwLock); }
 #ifdef WALLET_READ_GUARD_UNFIXED
 #define WALLET_READ_GUARD() ((void)0)
+#define WALLET_TRY_READ() 0
 #else
+/* 1 when the wallet read lock was taken without waiting; the caller unlocks it. */
+#define WALLET_TRY_READ() (pthread_rwlock_tryrdlock(&g_walletRwLock) == 0)
 #define WALLET_READ_GUARD() \
     int _walletReadGuard __attribute__((cleanup(_walletReadUnlock), unused)) = \
         (pthread_rwlock_rdlock(&g_walletRwLock), 0)

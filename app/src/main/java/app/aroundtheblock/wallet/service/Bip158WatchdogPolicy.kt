@@ -613,3 +613,13 @@ internal fun TipStallState.scanStalledMs(nowMs: Long): Long =
 /** How long the RAW block-header tip has been frozen (the residual dead-branch
  *  conjunct in [isTipStallArmed]). */
 internal fun TipStallState.blockTipStalledMs(nowMs: Long): Long = nowMs - lastTipAdvanceMs
+
+/**
+ * TX-QUEUE PR 7: whether a DESTRUCTIVE recovery may run: one that deletes the filter headers or the scan ledger, re-anchors
+ * the filter chain, or rebuilds the peer manager (which ends the rescan). Never while a rescan the user started runs
+ * ([app.aroundtheblock.wallet.core.send.UserRescan.from] is its start height, null for none), whether or not the watchdogs
+ * stand down: a peer that drips headers ends the stand-down, and so lets the LIGHT recoveries (a header re-request, a
+ * pinned peer) work, but it must not be able to steer the wallet into throwing its rescan and its filter state away. The
+ * rescan itself is bounded: it ends when its headers stop for five minutes, at the tip, on another manager, or at its cap.
+ */
+internal fun destructiveRecoveryAllowed(userRescanFrom: Long?): Boolean = userRescanFrom == null

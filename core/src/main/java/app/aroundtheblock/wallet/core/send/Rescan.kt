@@ -48,22 +48,51 @@ class UserRescan {
     private var manager: Long? = null
     private var mark = 0L
     private var climbedMs = 0L
+    private var startedMs = 0L
+    private var floor: Long? = null
+    private var windowMs = 0L
+    private var windowMark = 0L
+    private var slow = false
+    private var slowRun = 0
+    private var slowTotal = 0
 
     @Synchronized fun started(from: Long, manager: Long?, nowMs: Long) {
-        this.from = from; this.manager = manager; mark = 0L; climbedMs = nowMs
+        this.from = from; this.manager = manager; mark = 0L; climbedMs = nowMs; startedMs = nowMs; floor = null
+        slow = false; slowRun = 0; slowTotal = 0
     }
 
     @Synchronized fun end() { from = null }
 
-    /** What the wallet says now; true while the rescan runs. */
+    /**
+     * What the wallet says now. True while the watchdogs stand down: the rescan runs, and climbed at least
+     * [HEALTHY_PER_WINDOW] headers in the last [WINDOW_MS]. In a slow window the rescan still runs (the screens show it,
+     * nothing is discarded), but the watchdogs' light recoveries are back: a header re-request or a pinned filter peer is
+     * what moves the download to a better peer. Their destructive recoveries, and the rebuild of the manager, stay off
+     * while the rescan runs (`destructiveRecoveryAllowed`), so the time a peer can keep a rescan slow is bounded on its own,
+     * whatever the number of headers: after [SLOW_RUN] slow windows in a row, or [SLOW_TOTAL] in all, the rescan has
+     * ended and every recovery is back. A rescan that keeps the healthy rate ends by [capMs] at the latest.
+     */
     @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean): Boolean {
         val top = from ?: return false
         val stopped = nowMs - climbedMs !in 0..STALL_MS && mark <= this.mark
         if (mark > this.mark && nowMs >= climbedMs) { this.mark = mark; climbedMs = nowMs }
-        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || nowMs < climbedMs) from = null
-        return from != null
+        val bottom0 = floor ?: mark
+        val capped = nowMs - startedMs > capMs(top - bottom0)
+        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || capped || nowMs < climbedMs) {
+            from = null
+            return false
+        }
+        if (floor == null) { floor = mark; windowMs = nowMs; windowMark = mark }
+        if (nowMs - windowMs >= WINDOW_MS) {
+            slow = mark - windowMark < minOf(HEALTHY_PER_WINDOW, (top - windowMark) / 2)   // near the end, half of what is left
+            windowMs = nowMs; windowMark = mark
+            if (slow) { slowRun++; slowTotal++ } else slowRun = 0
+            if (slowRun >= SLOW_RUN || slowTotal >= SLOW_TOTAL) { from = null; return false }
+        }
+        return !slow
     }
 
+    /** The rescan's start height, while it runs; null when there is none. */
     @Synchronized fun from(): Long? = from
 
     companion object {
@@ -73,6 +102,22 @@ class UserRescan {
          * watchdog's own fast tier waits three. Longer than that and the rescan has stopped.
          */
         const val STALL_MS = 5 * 60 * 1000L
+
+        /** The window the climb is measured over. */
+        const val WINDOW_MS = 5 * 60 * 1000L
+
+        /** 18,000 headers in 5 minutes, 60 a second: three quarters of the slowest rescan measured (80 a second on the
+         *  review's run). Below it a window is slow. */
+        const val HEALTHY_PER_WINDOW = 18_000L
+
+        /** Slow windows in a row, and in all, after which the rescan has ended: 20 and 30 minutes. Long enough for the light
+         *  recoveries (every 3 minutes) to have moved the download to another peer several times; short enough that a peer
+         *  that keeps a rescan slow cannot keep the manager from being rebuilt for long. */
+        const val SLOW_RUN = 4
+        const val SLOW_TOTAL = 6
+
+        /** The longest a rescan of [headers] runs: at [HEALTHY_PER_WINDOW] it is done by then, and two windows more. */
+        fun capMs(headers: Long): Long = WINDOW_MS * (headers.coerceAtLeast(0L) / HEALTHY_PER_WINDOW + 2L)
 
         val PROCESS = UserRescan()
     }

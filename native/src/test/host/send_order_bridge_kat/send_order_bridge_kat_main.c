@@ -55,6 +55,9 @@
  *                        the block it went back to, at once and after a keepalive, until the manager has news; not
  *                        connected, neither moves. Headers that come back to exactly the height it started from
  *                        read right before the manager refreshes its cache.
+ *   rescan_tip_swap      after a rescan, the tip is read while a wallet swap holds the wallet lock for writing and
+ *                        g_wallet points at a freed wallet (a create or restore half way): no read of it, and the
+ *                        tip the rescan went back to. The peer thread that does this holds no wallet guard.
  *   recheck_answers      NativeBridge_recheckServerHeight answers with the core's own word: re-checking for a block the
  *                        wallet holds, refused above its tip or for a txid it does not hold pending, unprovable below
  *                        the headers it holds, and not asked with no peer manager.
@@ -857,6 +860,42 @@ static void scenario_rescan_tip(void)
     shutdown_all();
 }
 
+static void scenario_rescan_tip_swap(void)
+{
+    BRMerkleBlock *b;
+    BRWallet *w, *gone;
+    uint32_t floor;
+
+    boot(1);
+    floor = g_tip;
+    MGR_LOCK(g_peerManager);
+    g_peerManager->maxConnectCount = 0;
+    b = BRMerkleBlockNew();
+    b->height = floor + 50; b->blockHash.u8[0] = 0x78;
+    b->prevBlock = g_peerManager->lastBlock->blockHash; b->timestamp = (uint32_t)time(NULL) - 60;
+    BRSetAdd(g_peerManager->blocks, b);
+    g_peerManager->lastBlock = b;
+    _BRPeerManagerRefreshCachedStatus(g_peerManager);
+    MGR_UNLOCK(g_peerManager);
+    BRWalletSetBlockHeight(g_wallet, floor + 50);
+    g_peerManager->isConnected = 1;
+    NativeBridge_rescan(ENV, NULL);
+    BRWalletSetBlockHeight(g_wallet, floor + 30);   /* headers coming back */
+
+    gone = BRWalletNew(NULL, 0, g_keys.bip84);       /* the wallet a swap is freeing */
+    BRWalletFree(gone);
+    w = g_wallet;
+    pthread_rwlock_wrlock(&g_walletRwLock);
+    g_wallet = gone;
+    _refreshBridgeStatusMirror();                    /* as a peer thread's callback does */
+    check(TIP == floor, "during the swap: the tip the rescan went back to, and the freed wallet not read");
+    g_wallet = w;
+    pthread_rwlock_unlock(&g_walletRwLock);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 30, "after it: the wallet's mark again");
+    shutdown_all();
+}
+
 static void scenario_recheck_answers(void)
 {
     BRTransaction *coin, *send;
@@ -917,6 +956,7 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "stranded_group", scenario_stranded_group },
     { "stranded_long", scenario_stranded_long },
     { "rescan_tip", scenario_rescan_tip },
+    { "rescan_tip_swap", scenario_rescan_tip_swap },
     { "recheck_answers", scenario_recheck_answers },
     { "history_flag", scenario_history_flag },
 };

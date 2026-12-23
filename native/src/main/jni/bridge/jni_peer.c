@@ -86,7 +86,14 @@ static _Atomic uint32_t g_tipStale, g_tipReal;
 static uint32_t _managerTip(BRPeerManager *m) {
     uint32_t h = BRPeerManagerLastBlockHeight(m), stale = atomic_load_explicit(&g_tipStale, memory_order_acquire);
     if (stale && h == stale) {
-        uint32_t mark = g_wallet ? BRWalletVerifiedMark(g_wallet) : atomic_load_explicit(&g_tipReal, memory_order_relaxed);
+        /* A peer thread holds no wallet guard: the wallet is read only under a read lock tried without waiting,
+         * which a create or restore holds for writing while it frees and swaps g_wallet. Not had: the tip the rescan
+         * went back to, until the next refresh. */
+        uint32_t mark = atomic_load_explicit(&g_tipReal, memory_order_relaxed);
+        if (WALLET_TRY_READ()) {
+            if (g_wallet) mark = BRWalletVerifiedMark(g_wallet);
+            pthread_rwlock_unlock(&g_walletRwLock);
+        }
         return mark < stale ? mark : stale;
     }
     if (stale) atomic_store_explicit(&g_tipStale, 0, memory_order_relaxed);
