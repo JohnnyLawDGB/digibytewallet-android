@@ -30,6 +30,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.isTestnet
 import app.aroundtheblock.wallet.ui.components.SensitiveDialog
+import app.aroundtheblock.wallet.ui.components.RetiredAddressConfirm
+import app.aroundtheblock.wallet.ui.components.retiredSendAllowed
 import app.aroundtheblock.wallet.ui.components.rememberSpendAuth
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteGreen
@@ -751,6 +753,13 @@ private fun SendConfirmationDialog(
                     )
                 }
 
+                var retiredConfirmed by remember(address) { mutableStateOf(false) }
+                RetiredAddressConfirm(
+                    address = address,
+                    confirmed = retiredConfirmed,
+                    onConfirmedChange = { retiredConfirmed = it },
+                )
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 HorizontalDivider()
@@ -779,6 +788,7 @@ private fun SendConfirmationDialog(
                     Button(
                         onClick = onConfirm,
                         modifier = Modifier.weight(1f),
+                        enabled = retiredSendAllowed(address, retiredConfirmed),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         )
@@ -830,6 +840,13 @@ private fun DigiDollarConfirmationDialog(
                     value = String.format(java.util.Locale.US, "%.8f DGB", ddFeeDgb)
                 )
 
+                var retiredConfirmed by remember(address) { mutableStateOf(false) }
+                RetiredAddressConfirm(
+                    address = address,
+                    confirmed = retiredConfirmed,
+                    onConfirmedChange = { retiredConfirmed = it },
+                )
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 HorizontalDivider()
@@ -858,6 +875,7 @@ private fun DigiDollarConfirmationDialog(
                     Button(
                         onClick = onConfirm,
                         modifier = Modifier.weight(1f),
+                        enabled = retiredSendAllowed(address, retiredConfirmed),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         )

@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Hindi maihanda ang pagpapadalang ito ng DigiDollar. Tiyaking may sapat kang DGB para bayaran ang bayad sa network.</string>
     <string name="send_verify_warning">Suriing mabuti ang buong address sa itaas.\nHindi na maibabalik ang mga transaksyon.</string>
+    <string name="send_retired_title">Ito ay lumang deposit address ng DigiScope</string>
+    <string name="send_retired_body">Hindi na ginagamit ng DigiScope ang address na ito mula nang palitan ang server nito. Maaaring hawak na ng iba ang mga key nito, kaya ang bayad dito ay maaaring hindi kailanman makarating sa DigiScope at hindi na maibabalik. Bago magpadala, kunin ang kasalukuyang address ng DigiScope sa digiscope.me.</string>
+    <string name="send_retired_confirm">Naiintindihan ko, at gusto ko pa ring magpadala sa address na ito</string>
     <string name="send_send">Ipadala</string>
     <string name="send_success">Tagumpay</string>
     <string name="send_sent_title">Naipadala ang Transaksyon!</string>

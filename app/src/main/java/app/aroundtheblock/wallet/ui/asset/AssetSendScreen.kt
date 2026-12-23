@@ -30,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.model.AssetQuantity
 import app.aroundtheblock.wallet.core.model.OwnedAsset
 import app.aroundtheblock.wallet.ui.components.SensitiveDialog
+import app.aroundtheblock.wallet.ui.components.RetiredAddressConfirm
+import app.aroundtheblock.wallet.ui.components.retiredSendAllowed
 import app.aroundtheblock.wallet.ui.components.rememberSpendAuth
 import kotlinx.coroutines.launch
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
@@ -632,6 +634,13 @@ private fun AssetSendConfirmDialog(
                     cost = plannedCost,
                 )
 
+                var retiredConfirmed by remember(recipientAddress) { mutableStateOf(false) }
+                RetiredAddressConfirm(
+                    address = recipientAddress,
+                    confirmed = retiredConfirmed,
+                    onConfirmedChange = { retiredConfirmed = it },
+                )
+
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(12.dp))
@@ -659,7 +668,7 @@ private fun AssetSendConfirmDialog(
                     Button(
                         onClick = onConfirm,
                         modifier = Modifier.weight(1f),
-                        enabled = !sending,
+                        enabled = !sending && retiredSendAllowed(recipientAddress, retiredConfirmed),
                         colors = ButtonDefaults.buttonColors(containerColor = DigiByteBlue)
                     ) {
                         if (sending) {

@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Bu DigiDollar gönderimi hazırlanamadı. Ağ ücretini ödemek için yeterli DGB\'niz olduğunu kontrol edin.</string>
     <string name="send_verify_warning">Yukarıdaki tam adresi dikkatle doğrulayın.\nİşlemler geri alınamaz.</string>
+    <string name="send_retired_title">Bu, DigiScope\'un eski bir yatırma adresi</string>
+    <string name="send_retired_body">DigiScope, sunucusu değiştirildiğinde bu adresi kullanmayı bıraktı. Anahtarları artık başka birinin elinde olabilir; bu adrese yapılan bir ödeme DigiScope\'a hiç ulaşmayabilir ve geri alınamaz. Göndermeden önce DigiScope\'un güncel adresini digiscope.me adresinden alın.</string>
+    <string name="send_retired_confirm">Anladım ve yine de bu adrese göndermek istiyorum</string>
     <string name="send_send">Gönder</string>
     <string name="send_success">Başarılı</string>
     <string name="send_sent_title">İşlem gönderildi!</string>

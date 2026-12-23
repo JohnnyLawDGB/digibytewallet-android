@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">无法准备此 DigiDollar 发送。请确认您持有足够的 DGB 来支付网络手续费。</string>
     <string name="send_verify_warning">请仔细核对上方的完整地址。\n交易不可撤销。</string>
+    <string name="send_retired_title">这是 DigiScope 的旧充值地址</string>
+    <string name="send_retired_body">DigiScope 更换服务器后已停用此地址。其密钥现在可能在他人手中，因此向它付款可能永远到不了 DigiScope，而且无法撤回。发送前，请先在 digiscope.me 获取 DigiScope 当前的地址。</string>
+    <string name="send_retired_confirm">我明白，仍要发送到此地址</string>
     <string name="send_send">发送</string>
     <string name="send_success">成功</string>
     <string name="send_sent_title">交易已发送！</string>

@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Не удалось подготовить эту отправку DigiDollar. Убедитесь, что у вас достаточно DGB для оплаты комиссии сети.</string>
     <string name="send_verify_warning">Внимательно проверьте полный адрес выше.\nТранзакции необратимы.</string>
+    <string name="send_retired_title">Это старый адрес пополнения DigiScope</string>
+    <string name="send_retired_body">DigiScope перестал использовать этот адрес после замены сервера. Его ключи теперь могут быть у кого-то другого, поэтому платёж на этот адрес может так и не дойти до DigiScope, и отменить его нельзя. Перед отправкой узнайте текущий адрес DigiScope на digiscope.me.</string>
+    <string name="send_retired_confirm">Я понимаю и всё равно хочу отправить на этот адрес</string>
     <string name="send_send">Отправить</string>
     <string name="send_success">Успешно</string>
     <string name="send_sent_title">Транзакция отправлена!</string>
