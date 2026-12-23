@@ -270,8 +270,9 @@ object NativeBridge {
      */
     external fun strandedSendGroup(txid: String, planned: Array<String>): Array<String>?
 
-    // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry
-    // (conflict C2, option (a)); no caller until PR 8. ===
+    // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry. Called only by
+    // core/send/CancelSend.kt (PR 8; CancelSendWiringTest)
+    // (conflict C2, option (a)). ===
 
     /** `[result, inputCount, inputTotal, vsize, fee, amount, laterCount]` of a cancel of [txid]; read-only. */
     external fun cancelSendPlan(txid: String, assetDetectionComplete: Boolean): LongArray?

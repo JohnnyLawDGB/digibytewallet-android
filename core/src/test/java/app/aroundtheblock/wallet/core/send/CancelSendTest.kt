@@ -1,0 +1,411 @@
+package app.aroundtheblock.wallet.core.send
+
+import android.content.Context
+import app.aroundtheblock.wallet.core.FilePrefs
+import app.aroundtheblock.wallet.core.OutgoingTxStore
+import app.aroundtheblock.wallet.core.WalletTxPersister
+import app.aroundtheblock.wallet.core.filePrefsContext
+import app.aroundtheblock.wallet.core.send.CancelSend.State
+import app.aroundtheblock.wallet.core.send.CancelSend.Why
+import app.aroundtheblock.wallet.core.send.SendMarks.Kind
+import app.aroundtheblock.wallet.core.send.SendMarks.Mark
+import app.aroundtheblock.wallet.core.send.SendMarks.What
+import app.aroundtheblock.wallet.core.wallets.WalletScope
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * TX-QUEUE PR 8 (design 6.4): "Cancel this send": the order of what is written, the death at each point against the
+ * start table, the refusals that change nothing, and what the user is told.
+ */
+class CancelSendTest {
+
+    @After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
+    @get:Rule val tmp = TemporaryFolder()
+    private val scope = WalletScope.legacy(false)
+    private val pair by lazy { filePrefsContext(tmp.newFolder()) }
+    private val ctx: Context get() = pair.first
+    private fun prefs(name: String): FilePrefs = pair.second.prefsFor(name)
+    private val marks by lazy { prefs("dgb_wallet_seed").seed("seed_fingerprint_v2", "me"); SendMarks(ctx, scope) }
+
+    private val x = tx('a'); private val y = tx('b'); private val c = tx('c'); private val coin = "${tx('9')}|0"
+    private val events = mutableListOf<String>()
+    private val wallet = FakeWalletSends().apply {
+        row(x, sent = 10_000L, received = 2_000L); held[x] = 0L; spends[x] = listOf(coin)
+    }
+
+    /** The core, as `BRPeerManagerCancelSend` answers: on 0 the send and its later sends leave, the cancel comes in. */
+    private inner class FakeNative : CancelSend.Native {
+        var answer = 0
+        var bytes = true
+        var throwAfterSwap = false
+        var mark = 1_000L
+        val fetched = mutableListOf<String>()
+        var onCancel: () -> Unit = {}
+        override fun plan(txid: String, assetsHeld: Boolean) = longArrayOf(planAnswer.toLong(), 1, 8_000, 110, 110, 7_890, (planLater ?: laterIds.size).toLong())
+        var planLater: Int? = null
+        var planAnswer = 0
+        var laterIds = arrayOf<String>()
+        override fun later(txid: String, assetsHeld: Boolean) = laterIds
+        override fun cancel(txid: String, fee: Long, amount: Long, later: Array<String>, assetsHeld: Boolean, result: IntArray, removed: Array<String?>): ByteArray? {
+            onCancel()
+            events += "native lock=${saver.depth} mark=${marks.read().cancelOf(txid)?.let { it.cancelTxid.isEmpty() && txid in it.send.txid }}"
+            if (answer != 0) { result[0] = answer; return null }
+            (listOf(txid) + later).forEach { wallet.held[it] = HeldTx.NOT_HELD }
+            wallet.row(c, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = 0L; wallet.spends[c] = listOf(coin)
+            if (throwAfterSwap) throw IllegalStateException("the call died after the swap")
+            result[0] = 0
+            removed[0] = (later.toList() + txid).joinToString(",")
+            return if (bytes) c.toByteArray() else null
+        }
+        override fun txidOf(signedTx: ByteArray) = String(signedTx).takeIf { it.length == 64 }
+        override fun fetch(txid: String): ByteArray? { fetched += txid; return if (wallet.held[txid] == 0L) txid.toByteArray() else null }
+        override fun verifiedMark() = mark
+    }
+    private val native = FakeNative()
+
+    private inner class FakeSaver : SendOrder.Saver {
+        var depth = 0
+        var answers = ArrayDeque(listOf(WalletTxPersister.Result.WRITTEN))
+        var mayHold = true
+        var inFlight: Pair<String, Set<String>>? = null
+        override fun <T> withSaveLock(block: () -> T): T { depth++; try { return block() } finally { depth-- } }
+        override fun save(): WalletTxPersister.Result {
+            val r = if (answers.size > 1) answers.removeFirst() else answers.first()
+            events += "save $r lock=$depth saved=${marks.read().cancels.firstOrNull()?.let { it.cancelTxid + ":" + it.saved }}"
+            return r
+        }
+        override fun saveInFlight(txid: String, signedTx: ByteArray) = error("a cancel names what it replaced")
+        override fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean { inFlight = txid to replaced; return true }
+        override fun mayHoldCancel(replaced: Set<String>) = mayHold
+        override fun clearInFlight() = true
+        override fun inFlightMayReplace(txid: String) = true
+        override fun noteIntent(txid: String) = true
+        override fun dropIntent(txid: String) = true
+        override fun letGo(txid: String) = marks.read().blocksRepublish(txid)
+    }
+    private val saver = FakeSaver()
+
+    private val orderNative = object : SendOrder.Native {
+        override fun txidOf(signedTx: ByteArray) = String(signedTx)
+        override fun registerSend(signedTx: ByteArray) = error("a cancel registers nothing")
+        override fun removeTransaction(txid: String) = error("a cancel removes nothing itself")
+        override fun mayHold(txid: String) = HeldTx.mayHold(wallet.heldHeight(txid))
+        override fun holdsValid(txid: String) = HeldTx.heldValid(wallet.heldHeight(txid))
+        override fun strandedGroup(txid: String, planned: Collection<String>) = null
+    }
+
+    private val store by lazy { OutgoingTxStore(ctx, scope) }
+    private val records by lazy { CancelSend.Records.Of(store) }
+    private val published = mutableListOf<String>()
+    private val publish: (ByteArray) -> String? = { String(it).also { t -> published += t; events += "publish $t lock=${saver.depth}" } }
+
+    private val send = Mark(Kind.NOTE, x, What.DGB, 7_900L, "dgb1qpayee", inputs = setOf(coin))
+    private fun plan(later: List<Mark> = emptyList()) = CancelSend.Plan(send, fee = 110, amount = 7_890, later = later)
+    private fun run(p: CancelSend.Plan = plan(), key: Any = scope, stop: () -> Boolean = { false }) = CancelSend.run(
+        p, true, key, wallet, saver, marks, records, rolledBack = { emptySet() }, native = native, orderNative = orderNative, stop = stop, nowMs = 5L, publish = publish,
+    )
+    private fun tend(atLoad: Boolean = false, inFlight: String? = null) =
+        CancelSend.tend(wallet, marks, records, saver, atLoad, { inFlight }, native, orderNative, { false }, 6L, publish)
+    private fun entry() = marks.read().cancelOf(x)
+
+    // ── the parity of the core's answers ──
+
+    @Test fun `the core's answers are the same numbers in C and in Kotlin`() {
+        val header = File("../native/src/main/jni/digibytewallet-core/BRCancelSend.h").readText()
+        val body = header.substringAfter("typedef enum {").substringBefore("} BRCancelSendResult;")
+        val names = Regex("""\bBR_CANCEL_([A-Z_]+)""").findAll(body).map { it.groupValues[1] }.toList()
+        assertEquals("BR_CANCEL_OK = 0 and in order from there", "OK", names.first())
+        assertTrue(body.contains("BR_CANCEL_OK = 0,"))
+        assertEquals(names, Why.entries.filter { it.code >= 0 }.sortedBy { it.code }.map { it.name })
+        names.forEachIndexed { i, n -> assertEquals(n, i, Why.valueOf(n).code) }
+        assertTrue("the app's own answers are never a core number", Why.entries.filter { it.code < 0 }.none { Why.of(it.code) != null })
+    }
+
+    // ── the dialog ──
+
+    @Test fun `the figures are the core's, exactly, and a cancel or a reported send is refused`() {
+        wallet.row(y); wallet.held[y] = 0L; wallet.spends[y] = listOf("$x|1")
+        native.laterIds = arrayOf(y)
+        val ready = CancelSend.prepare(x, true, marks.read(), wallet, { null }, native, 5L) as CancelSend.Prepared.Ready
+        assertEquals(110L to 7_890L, ready.plan.fee to ready.plan.amount)
+        assertEquals(listOf(y), ready.plan.later.map { it.txid })
+        assertEquals(setOf(coin), ready.plan.send.inputs)
+        native.planLater = 1; native.laterIds = arrayOf()
+        assertEquals("the later sends changed between the two reads", CancelSend.Prepared.Refused(Why.CHANGED), CancelSend.prepare(x, true, marks.read(), wallet, { null }, native))
+        native.planLater = null; native.laterIds = arrayOf(y)
+        native.planAnswer = Why.NOT_OLDEST.code
+        assertEquals(CancelSend.Prepared.Refused(Why.NOT_OLDEST), CancelSend.prepare(x, true, marks.read(), wallet, { null }, native))
+        native.planAnswer = 0
+        assertTrue(ReportedConfirmations.keep(marks, x, 900L, 0L, 4, 1_000L))
+        assertEquals(CancelSend.Prepared.Refused(Why.REPORTED), CancelSend.prepare(x, true, marks.read(), wallet, { null }, native))
+    }
+
+    // ── the order of what is written ──
+
+    @Test fun `mark, native call, txid and record, save, saved, publish, in one hold of the save lock, and only the cancel goes out`() {
+        val out = run()
+        assertEquals(CancelSend.Outcome.Sent(c, true, mapOf(x to listOf("0|100000|00"))), out)
+        assertEquals(listOf("native lock=1 mark=true", "save WRITTEN lock=1 saved=$c:false", "publish $c lock=2"), events)
+        assertEquals(listOf(c), published)
+        val e = entry()!!
+        assertEquals(c to true, e.cancelTxid to e.saved)
+        assertEquals(setOf(coin), e.send.inputs)
+        assertTrue("the cancel is looked after by the sweep", c in store.pendingTxids())
+        assertTrue(store.lookup(c)!!.isSelfTransfer)
+        assertTrue("nothing publishes the send it replaced", marks.read().blocksRepublish(x))
+        assertFalse("a saved cancel is republished like any send", marks.read().blocksRepublish(c))
+    }
+
+    @Test fun `a refusal changes nothing, the mark this run wrote goes, an earlier saved cancel comes back`() {
+        native.answer = Why.NOT_APPROVED.code
+        assertEquals(CancelSend.Outcome.Refused(Why.NOT_APPROVED), run())
+        assertNull(entry()); assertTrue(events.none { it.startsWith("save") } && published.isEmpty())
+        // An earlier cancel, saved and lost from the disk: either may confirm. A refused new one leaves it as it was.
+        val before = SendMarks.Cancel(send, cancelTxid = tx('e'), saved = true)
+        assertTrue(marks.putCancel(x, before))
+        assertEquals(CancelSend.Outcome.Refused(Why.NOT_APPROVED), run())
+        assertEquals(before, entry())
+    }
+
+    @Test fun `a mark that does not land makes no cancel`() {
+        marks.read()
+        prefs("dgb_send_marks").refuseWrites = true
+        assertEquals(CancelSend.Outcome.Refused(Why.NOT_NOTED), run())
+        assertTrue(events.isEmpty())
+    }
+
+    @Test fun `a cancel above the checkpoint limit that could not be saved is not made`() {
+        saver.mayHold = false
+        assertEquals(CancelSend.Outcome.Refused(Why.NOT_NOW), run())
+        assertTrue(events.isEmpty()); assertNull(entry())
+    }
+
+    @Test fun `above the limit the cancel is saved in the in-flight record with what it replaced`() {
+        saver.answers = ArrayDeque(listOf(WalletTxPersister.Result.REFUSED_OVER_LIMIT))
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        assertEquals(c to setOf(x), saver.inFlight)
+    }
+
+    @Test fun `OK with no bytes is replaced, the cancel is read from the wallet, saved and published`() {
+        native.bytes = false
+        assertEquals(c, (run() as CancelSend.Outcome.Sent).cancelTxid)
+        assertEquals(listOf(c), published)
+    }
+
+    @Test fun `a call with no answer is asked of the wallet`() {
+        native.answer = -1   // as a call that threw before it answered
+        native.onCancel = { throw IllegalStateException("died") }
+        assertEquals("the send is still held: nothing changed", CancelSend.Outcome.Refused(Why.NOT_NOW), run())
+        assertNull(entry())
+        native.onCancel = {}; native.answer = 0; native.throwAfterSwap = true
+        assertEquals("the send is gone: the cancel replaced it", c, (run() as CancelSend.Outcome.Sent).cancelTxid)
+        native.throwAfterSwap = false
+        wallet.held[x] = HeldTx.UNKNOWN; wallet.held.remove(c)
+        marks.putCancel(x, null)
+        native.onCancel = { throw IllegalStateException("died") }; native.answer = -1
+        assertEquals(CancelSend.Outcome.Unclear, run())
+        assertEquals("the mark stays for the start table", "", entry()!!.cancelTxid)
+    }
+
+    @Test fun `a save that does not land rolls forward, never back, and publishes only once it lands`() {
+        saver.answers = ArrayDeque(listOf(WalletTxPersister.Result.FAILED))
+        assertEquals(CancelSend.Outcome.Saving(c, mapOf(x to listOf("0|100000|00"))), run())
+        assertTrue(published.isEmpty())
+        assertEquals(c to false, entry()!!.let { it.cancelTxid to it.saved })
+        assertTrue("an unsaved cancel is not republished by the sweep", marks.read().blocksRepublish(c))
+        assertEquals("at a load nothing is saved or published", emptyList<String>(), tend(atLoad = true))
+        assertEquals(emptyList<String>(), tend())   // the save fails again
+        saver.answers = ArrayDeque(listOf(WalletTxPersister.Result.WRITTEN))
+        assertEquals(listOf(c), tend())
+        assertTrue(entry()!!.saved)
+    }
+
+    @Test fun `one cancel at a time per wallet, and a wipe stops it before anything is written`() {
+        native.onCancel = { assertEquals(CancelSend.Outcome.Refused(Why.NOT_NOW), run()) }
+        assertTrue(run() is CancelSend.Outcome.Sent)
+        marks.putCancel(x, null); wallet.held[x] = 0L
+        assertEquals(CancelSend.Outcome.Refused(Why.NOT_NOW), run(stop = { true }))
+        assertNull(entry())
+    }
+
+    @Test fun `a cancel of a cancel, a send a server reports confirmed, and one marked removed are refused after the PIN too`() {
+        assertTrue(marks.putCancel(y, SendMarks.Cancel(Mark(Kind.NOTE, y, inputs = setOf("q|0")), cancelTxid = x)))
+        assertEquals(CancelSend.Outcome.Refused(Why.IS_CANCEL), run())
+        marks.putCancel(y, null)
+        ReportedConfirmations.keep(marks, x, 900L, 0L, 4, 1_000L)
+        assertEquals(CancelSend.Outcome.Refused(Why.REPORTED), run())
+        marks.dropReported(listOf(x)); marks.add(listOf(Mark(Kind.REMOVED, x)))
+        assertEquals(CancelSend.Outcome.Refused(Why.NOT_NOW), run())
+        assertTrue(events.isEmpty())
+    }
+
+    // ── a death at each point, against the start table ──
+
+    private fun state(e: SendMarks.Cancel, inFlight: String? = null, mark: Long = 1_000L, acked: Boolean = false) =
+        CancelSend.stateOf(e, wallet::heldHeight, CancelSend.deepSpends(wallet, mark), mark, inFlight, acked)
+
+    @Test fun `every death of the order leaves exactly one of the two in the wallet, and only the cancel is ever published`() {
+        val noTxid = SendMarks.Cancel(send)
+        // Died after the mark, before or inside the call: the disk has X. The mark goes; X is an ordinary stuck send.
+        assertEquals(State.NOT_MADE, state(noTxid))
+        // Died after the txid, before the save landed: the disk still has X.
+        assertEquals(State.NOT_MADE, state(noTxid.copy(cancelTxid = c)))
+        // The save landed, "saved" did not: the disk has the cancel. Roll forward.
+        wallet.held[x] = HeldTx.NOT_HELD; wallet.row(c, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = 0L; wallet.spends[c] = listOf(coin)
+        assertEquals(State.ROLL_FORWARD, state(noTxid.copy(cancelTxid = c)))
+        // The swap reached the disk, the txid did not: adopt the cancel by the coins it spends.
+        assertEquals(State.ADOPT, state(noTxid))
+        // Normal.
+        assertEquals(State.WAITING, state(noTxid.copy(cancelTxid = c, saved = true)))
+        // A save that landed was lost afterwards: X is back, either may confirm.
+        wallet.held[x] = 0L; wallet.held[c] = HeldTx.NOT_HELD
+        assertEquals(State.ONE_OF_TWO, state(noTxid.copy(cancelTxid = c, saved = true)))
+        // Neither: the history was cleared since.
+        wallet.held[x] = HeldTx.NOT_HELD
+        assertEquals(State.GONE, state(noTxid.copy(cancelTxid = c, saved = true)))
+        // A cancel above the limit that is not placed yet counts as held.
+        assertEquals(State.ROLL_FORWARD, state(noTxid.copy(cancelTxid = c), inFlight = c))
+        // A wallet that cannot be asked decides nothing.
+        wallet.held[x] = HeldTx.UNKNOWN
+        assertEquals(State.UNKNOWN, state(noTxid.copy(cancelTxid = c)))
+    }
+
+    @Test fun `the start table acts, an unfinished cancel goes with its record, an adopted one is saved and published`() {
+        // Died inside the call: the mark goes, and nothing else changes.
+        marks.putCancel(x, SendMarks.Cancel(send, later = setOf(y)), add = listOf(Mark(Kind.LATER, y)))
+        tend(atLoad = true)
+        assertNull(entry()); assertFalse(marks.read().has(Kind.LATER, y))
+        // Died after the txid, before the save: the cancel's record goes too.
+        marks.putCancel(x, SendMarks.Cancel(send, cancelTxid = c)); records.recordCancel(c, 1, 1)
+        tend(atLoad = true)
+        assertNull(entry()); assertNull(store.lookup(c))
+        // The swap is on disk, the txid is not.
+        wallet.held[x] = HeldTx.NOT_HELD; wallet.row(c, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = 0L; wallet.spends[c] = listOf(coin)
+        marks.putCancel(x, SendMarks.Cancel(send))
+        assertEquals(emptyList<String>(), tend(atLoad = true))
+        assertEquals(c to false, entry()!!.let { it.cancelTxid to it.saved })
+        assertEquals(listOf(c), tend())
+        assertTrue(entry()!!.saved)
+    }
+
+    @Test fun `a transaction that pays elsewhere is never adopted as the cancel`() {
+        wallet.held[x] = HeldTx.NOT_HELD
+        wallet.row(c, sent = 8_000L, received = 2_000L, fee = "110"); wallet.held[c] = 0L; wallet.spends[c] = listOf(coin)
+        assertNull(CancelSend.findCancel(wallet, setOf(coin), setOf(x)))
+        marks.putCancel(x, SendMarks.Cancel(send))
+        tend()
+        assertEquals("", entry()!!.cancelTxid)
+        assertTrue(published.isEmpty())
+    }
+
+    // ── what decides the outcome, and what the user is told ──
+
+    @Test fun `the cancel wins at 3 confirmations by the gate's mark, and not one sooner`() {
+        run()
+        wallet.list = ""; wallet.row(c, height = 999L, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = 999L
+        native.mark = 1_000L
+        assertEquals(State.WAITING, state(entry()!!, mark = 1_000L))
+        native.mark = 1_001L
+        tend()
+        assertNull(entry())
+        val v = marks.read()
+        assertEquals(listOf(x), v.of(Kind.CANCELLED).map { it.txid })
+        assertEquals(listOf(SendNotice.Cancelled(v.of(Kind.CANCELLED).single())),
+            SendNotices.owed(v, emptyList(), { HeldTx.stateOf(wallet.heldHeight(it)) }, { wallet.heldHeight(it) > 0 }))
+        assertFalse("a card, not a notice before a send", SendNotices.owed(v, emptyList(), { HeldTx.State.NOT_HELD }).any { it.beforeSend })
+    }
+
+    /**
+     * The coordinator's sequence (PR 7's second review): a server's 60 blocks are used up and Cancel is offered for a
+     * payment that is really in a block. The core cannot know and builds the cancel; no node takes it. The app must not
+     * say anything was cancelled, must not keep publishing the cancel, and must say the payment went through.
+     */
+    @Test fun `a cancel of a payment that had already confirmed, nothing says cancelled, the cancel is not sent for ever, the payment is named`() {
+        val asked = (run() as CancelSend.Outcome.Sent).cancelTxid
+        // The wallet's scan reaches X's block: X sorts before the cancel, which is invalid (cancel_send_kat).
+        wallet.held[x] = 990L; wallet.held[c] = HeldTx.INVALID
+        wallet.list = ""; wallet.row(x, height = 990L, sent = 10_000L, received = 2_000L); wallet.row(asked, sent = 8_000L, received = 7_890L, fee = "110")
+        assertEquals(State.LOST, state(entry()!!))
+        tend()
+        val v = marks.read()
+        val owed = SendNotices.owed(v, emptyList(), { HeldTx.stateOf(wallet.heldHeight(it)) }, { wallet.heldHeight(it) > 0 })
+        assertEquals(listOf(SendNotice.Lost(entry()!!.send)), owed)
+        assertTrue("it is said before the next send", owed.single().beforeSend)
+        assertTrue(v.of(Kind.CANCELLED).isEmpty())
+        assertFalse("an invalid cancel is never published", HeldTx.heldValid(wallet.heldHeight(asked)))
+        // A cancel the network refuses on evidence that held is not published again by the sweep.
+        assertTrue(CancelSend.sweepGivesUp(isCancel = true, terminal = true, refusedHeld = true))
+        assertFalse(CancelSend.sweepGivesUp(isCancel = true, terminal = true, refusedHeld = false))
+        assertFalse(CancelSend.sweepGivesUp(isCancel = false, terminal = true, refusedHeld = true))
+        // Cleared and 3 deep, the cancel gone: nothing more is said or kept.
+        assertTrue(marks.acknowledgeLost(x))
+        wallet.held[c] = HeldTx.NOT_HELD; native.mark = 993L
+        tend()
+        assertNull(entry())
+        assertEquals(emptyList<SendNotice>(), SendNotices.owed(marks.read(), emptyList(), { HeldTx.stateOf(wallet.heldHeight(it)) }, { wallet.heldHeight(it) > 0 }))
+    }
+
+    @Test fun `when the original wins, the later sends cancelled with it become sends that may still confirm`() {
+        wallet.row(y); wallet.held[y] = 0L; wallet.spends[y] = listOf("$x|1")
+        run(plan(later = listOf(Mark(Kind.LATER, y, What.DGB, 5L, "dgb1qy"))))
+        val v0 = marks.read()
+        assertEquals(listOf(SendNotice.Later(v0.of(Kind.LATER).single())),
+            SendNotices.owed(v0, emptyList(), { HeldTx.stateOf(wallet.heldHeight(it)) }).filterIsInstance<SendNotice.Later>())
+        assertTrue(v0.blocksRepublish(y))
+        wallet.held[x] = 990L; wallet.held[c] = HeldTx.INVALID
+        tend()
+        val v = marks.read()
+        assertEquals(listOf(y), v.of(Kind.REMOVED).map { it.txid })
+        assertTrue(v.of(Kind.LATER).isEmpty())
+    }
+
+    @Test fun `a fresh send of the same bytes never ends an undecided cancel`() {
+        run()
+        assertFalse(marks.forget(x))
+        assertTrue(entry() != null)
+    }
+
+    @Test fun `a cancel removed by hand is marked for the send it cancelled, never for itself`() {
+        run()
+        val removal = SendRemoval.remove(c, wallet, marks, { null }, saver, { true }, { false }, nowMs = 9L)
+        assertTrue(removal is SendRemoval.Outcome.Done)
+        val removed = marks.read().of(Kind.REMOVED)
+        assertEquals(listOf(x), removed.map { it.txid })
+        assertEquals("dgb1qpayee", removed.single().payee)
+    }
+
+    @Test fun `the rebuild notes no send a cancel speaks for`() {
+        run()
+        val notes = SendsInFlightNote.of(wallet, setOf(x, c), { null }, emptySet(), emptySet(), 1L, marks.read()::inACancel)
+        assertEquals(emptyList<String>(), notes!!.map { it.txid })
+    }
+
+    @Test fun `only CancelSend calls the native cancel`() {
+        val roots = listOf(File("src/main/java/app/aroundtheblock/wallet"), File("../app/src/main/java/app/aroundtheblock/wallet"))
+        val callers = roots.flatMap { r -> r.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
+            .filter { f -> f.readLines().any { l -> !l.trimStart().startsWith("*") && !l.trimStart().startsWith("//") && "NativeBridge.cancelSend(" in l } }
+            .map { it.name }
+        assertEquals(listOf("CancelSend.kt"), callers)
+    }
+
+    @Test fun `the sweep reads the hold's last verdict without observing a second time`() {
+        var t = 0L
+        val hold = app.aroundtheblock.wallet.core.sync.RefusalHold({ t }, { 1L }, holdMs = 10L)
+        assertFalse(hold.lastVerdict(c))
+        hold.observe(c) { true }
+        assertFalse("one sighting is no verdict", hold.lastVerdict(c))
+        t = 10L; hold.observe(c) { true }
+        assertTrue(hold.lastVerdict(c)); assertTrue("reading it changes nothing", hold.lastVerdict(c))
+        hold.observe(c) { false }; assertFalse(hold.lastVerdict(c))
+        hold.forget(c); assertFalse(hold.lastVerdict(c))
+    }
+}

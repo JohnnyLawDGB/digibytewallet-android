@@ -32,6 +32,7 @@ class SpendGateWiringTest {
         "hub/ChatView.kt" to listOf("viewModel.sendMessage"),                           // Hub chat message (identity signing)
         "settings/NodePairConfirmScreen.kt" to listOf("viewModel.pairFromUri"),         // own-node pairing
         "settings/DigiIdSettingsScreen.kt" to listOf("viewModel.change"),               // which key signs in to sites (COINOMI-DIGIID-APP U2)
+        "components/CancelSend.kt" to listOf("flow.approve"),                           // "Cancel this send" (TX-QUEUE PR 8)
     )
 
     private val gatedScreens = gatedCalls.keys.toList()
@@ -45,10 +46,15 @@ class SpendGateWiringTest {
      */
     private val spendScreens = setOf("wallet/SendScreen.kt", "asset/AssetSendScreen.kt", "recovery/RecoverFundsScreen.kt")
 
-    private fun promptOf(rel: String): String = if (rel in spendScreens) "authorizeSpend" else "authorize"
+    private fun promptOf(rel: String): String = when (rel) {
+        in spendScreens -> "authorizeSpend"
+        // A cancel is a spend the send gate does not refuse: it replaces the send the gate waits on (D6).
+        "components/CancelSend.kt" -> "authorizeCancel"
+        else -> "authorize"
+    }
 
     /** Any call of either entry, on anything. */
-    private val anyPrompt = Regex("""\.\s*authorize(?:Spend)?\s*\(""")
+    private val anyPrompt = Regex("""\.\s*authorize(?:Spend|Cancel)?\s*\(""")
 
     /** The screen as code: comments and the text inside literals reference nothing. */
     private fun gate(rel: String): KotlinSourceGate = KotlinSourceGate.of(File(uiRoot, rel).readText())

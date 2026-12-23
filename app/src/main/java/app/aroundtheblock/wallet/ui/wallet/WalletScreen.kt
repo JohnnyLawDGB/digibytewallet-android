@@ -86,6 +86,8 @@ fun WalletScreen(
     val txDdEvents by viewModel.txDdEvents.collectAsStateWithLifecycle()
     val unconfirmedSends by viewModel.unconfirmedSends.collectAsStateWithLifecycle()
     val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
+    // TX-QUEUE PR 8: "Cancel this send", opened from a row's panel.
+    app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
     val price by viewModel.price.collectAsStateWithLifecycle()
     val pricesShown by viewModel.pricesShown.collectAsStateWithLifecycle()
     val torState by viewModel.torState.collectAsStateWithLifecycle()

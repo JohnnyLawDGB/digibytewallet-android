@@ -1357,6 +1357,7 @@ class SyncService : Service() {
                 // state: `hasReachedSynced` starts from the saved has_synced, so a wallet that synced before it
                 // grew past the checkpoint limit would otherwise never have its record placed or deleted.
                 tendInFlightSend()
+                tendCancels()
                 // TX-QUEUE PR 7 (design 6.2): blocks at the tip are counted with the app in the background too.
                 if (!stoodDownForWipe) UnconfirmedSendsWatch.look(this@SyncService)
                 // TX-QUEUE D5/D7: a wallet synced at load (has_synced on) whose history flag is off still needs
@@ -3817,8 +3818,12 @@ class SyncService : Service() {
         // TX-QUEUE PR 5 (design 6.7): a send the wallet does not hold is decided only with the history complete and
         // the wallet at the tip. Either one unreadable: not now.
         val canTellMissing = runCatching { NativeBridge.isSendHistoryComplete() }.getOrDefault(false) && atSendTip()
+        // TX-QUEUE PR 8: what a cancel says about a send decides it; marks that cannot be read decide nothing here.
+        val cancels = runCatching { app.aroundtheblock.wallet.core.send.SendMarks(this, walletScope).read() }.getOrNull()?.takeIf { it.readable }
         val decisions = StrandedSendSelector.select(
             sends, { NativeBridge.heldTransactionHeight(it) }, store::sweepAttempts, now, canTellMissing, store.missingTxids(), waitsAbsent,
+            cancelDecides = { cancels == null || cancels.cancelOf(it) != null || cancels.has(app.aroundtheblock.wallet.core.send.SendMarks.Kind.LATER, it) },
+            isCancel = { cancels == null || cancels.cancelMadeBy(it) != null },
         )
         var dropped = false
         val published = mutableListOf<String>()   // by this sweep, a send or an ancestor of one
@@ -3875,6 +3880,13 @@ class SyncService : Service() {
                 plainDgb = isPlainDgbSend(txid),
                 refusedByPeers = refusalHold.observe(txid) { isRefusedByPeers(txid) },
             ) ?: app.aroundtheblock.wallet.core.sync.PublishOutcome.Action.KEEP
+            // TX-QUEUE PR 8: a cancel is never removed as refused, and one the network refuses is not published again in
+            // this session: the payment it cancels is most likely in a block this wallet has not seen.
+            val isCancel = cancels?.cancelMadeBy(txid) != null
+            if (app.aroundtheblock.wallet.core.send.CancelSend.sweepGivesUp(isCancel, outcome?.isTerminal == true, refusalHold.lastVerdict(txid))) {
+                refusedCancels += txid
+                UnconfirmedSendsWatch.of(this).cancelRefused(txid)
+            }
             if (action == app.aroundtheblock.wallet.core.sync.PublishOutcome.Action.REMOVE_AND_UNLOCK) {
                 // TX-QUEUE PR 5 (design 6.5): marked "removed" first: peers refused it, but it could still confirm.
                 val removed = removeSendMarked(txid)
@@ -3944,6 +3956,8 @@ class SyncService : Service() {
             // (BRPeerManagerPublishTx) and floods it to all connected peers.
             // A stem of this process still under its embargo is not stranded: flooding it would
             // announce it from this wallet to every peer and undo the stem.
+            // A cancel the network refuses is not sent again by the sweep in this session (PR 8); "Try again" still can.
+            if (txid in refusedCancels) continue
             if (!shouldSweepRepublish(Broadcaster.isEmbargoPending(txid))) continue
             // A send whose order is still running in this process is that order's to publish (review 4 of PR 4).
             if (app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid)) continue
@@ -4008,6 +4022,9 @@ class SyncService : Service() {
      * read, is not one — and so is never removed by the stranded-send sweep.
      */
     private fun isPlainDgbSend(txid: String): Boolean {
+        // TX-QUEUE PR 8 (design 6.4): a cancel is never removed as refused. Marks that cannot be read: not plain.
+        val view = runCatching { app.aroundtheblock.wallet.core.send.SendMarks(this, walletScope).read() }.getOrNull()
+        if (view == null || !view.readable || view.cancelMadeBy(txid) != null) return false
         val raw = runCatching { NativeBridge.getSerializedTransactionForHash(txid) }.getOrNull() ?: return false
         val asset = runCatching { NativeBridge.isAssetTransaction(raw) }.getOrDefault(true)
         val digiDollar = runCatching { NativeBridge.digiDollarTxType(txid) }.getOrDefault(-1)
@@ -4192,6 +4209,22 @@ class SyncService : Service() {
     private fun tendInFlightSend() {
         if (stoodDownForWipe) return
         runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.tend(this, atTip = false, scope = walletScope) }
+    }
+
+    /** TX-QUEUE PR 8: cancels the sweep stopped publishing in this session (the network refused them). */
+    private val refusedCancels = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    @Volatile private var lastCancelTendMs = 0L
+
+    /**
+     * TX-QUEUE PR 8 (design 6.4): each "cancel requested" mark read against the wallet, with or without peers: a cancel
+     * whose save did not land is saved again and then published; one that won or lost is said so. At most every 30 s.
+     */
+    private fun tendCancels() {
+        if (stoodDownForWipe) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastCancelTendMs < CANCEL_TEND_INTERVAL_MS) return
+        lastCancelTendMs = now
+        app.aroundtheblock.wallet.core.send.CancelSend.tend(this, walletScope, atLoad = false)
     }
 
     /**
@@ -4478,6 +4511,7 @@ class SyncService : Service() {
             unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(context, scope) != null },
         )
 
+        private const val CANCEL_TEND_INTERVAL_MS = 30_000L
         const val CHANNEL_ID       = "dgb_sync_channel"
         const val NOTIFICATION_ID  = 1
 

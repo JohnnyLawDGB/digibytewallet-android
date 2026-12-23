@@ -132,9 +132,9 @@ class WalletTxPersister(
      * the new record stands is asked of the wallet at the next pass, not assumed: a wallet built since the send
      * was registered may not hold it.
      */
-    fun saveInFlight(txid: String, signedTx: ByteArray): Boolean = withSaveLock {
+    fun saveInFlight(txid: String, signedTx: ByteArray, replaced: Set<String> = emptySet()): Boolean = withSaveLock {
         val r = runCatching {
-            InFlightSend.Record(txid, signedTx, nowMs() / 1000L)
+            InFlightSend.Record(txid, signedTx, nowMs() / 1000L, replaced)
         }.getOrNull() ?: return@withSaveLock false
         if (WipeGuard.wiping) return@withSaveLock false
         InFlightSend.write(context, r, scope).also { InFlightSend.forgetPlacement(scope) }
@@ -151,6 +151,16 @@ class WalletTxPersister(
      */
     fun inFlightMayReplace(txid: String): Boolean = withSaveLock {
         runCatching { inFlightMayReplace(txid, InFlightSend.Native.Bridge) }.getOrDefault(false)
+    }
+
+    /** PR 8: whether the in-flight record may hold a cancel of [replaced] ([InFlightSend.mayReplaceWithCancel]). */
+    fun inFlightMayHoldCancel(replaced: Set<String>, native: InFlightSend.Native = InFlightSend.Native.Bridge): Boolean = withSaveLock {
+        runCatching {
+            val mark = InFlightSend.buildMark(scope) ?: return@runCatching false
+            val stored = InFlightSend.load(context, scope)
+            InFlightSend.mayReplaceWithCancel(stored, replaced, InFlightSend.placement(scope, stored, native), native) &&
+                InFlightSend.unchangedSince(scope, mark)
+        }.getOrDefault(false)
     }
 
     /** [inFlightMayReplace] over [native] (a JVM test substitutes a fake): the stored record, and this wallet's

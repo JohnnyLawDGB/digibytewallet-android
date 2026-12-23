@@ -133,7 +133,7 @@ class AuthGateViewModel @Inject constructor(
 
     /** What the user must read before this send's prompt ([SendNotices]). */
     suspend fun sendNotices(): List<SendNotice> = withContext(Dispatchers.IO) {
-        SendNotices.read(appContext, ActiveWallet.scope(appContext))
+        SendNotices.read(appContext, ActiveWallet.scope(appContext)).filter { it.beforeSend }
     }
 
     /** The user understood [notices]: this send goes on. A write that does not land only means one is shown again. */
@@ -149,6 +149,14 @@ class AuthGateViewModel @Inject constructor(
             runCatching { Toast.makeText(localized, text, Toast.LENGTH_LONG).show() }
         }
     }
+
+    /**
+     * TX-QUEUE PR 8: whether a cancel may be asked for now. Not by the send gate, which is closed on the very send a
+     * cancel replaces (D6: it starts no new send): only while the history is complete and no account scan is owed. The
+     * core asks the same itself (BR_CANCEL_HISTORY_INCOMPLETE).
+     */
+    fun cancelMayStart(): Boolean = AccountScan.sendAllowed(appContext) &&
+        SendGate.read().let { it is SendGate.State.Open || it is SendGate.State.Waiting }
 
     /**
      * Wipe-after-N tripped inside a spend dialog. Same sequence as UnlockScreen: PinManager
@@ -249,6 +257,20 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
             return false
         }
         return awaitPin(subtitle)
+    }
+
+    /**
+     * TX-QUEUE PR 8 (design 6.4): the prompt of "Cancel this send". A cancel is a spend: the PIN or biometric at that
+     * moment, through [authorize]. It is not refused by the send gate (the gate waits on the send being cancelled), only
+     * while the history is not complete or an account scan is owed ([AuthGateViewModel.cancelMayStart]). No notices: a
+     * cancel pays this wallet. Must be called on Main.
+     */
+    suspend fun authorizeCancel(activity: FragmentActivity?, title: String, subtitle: String): Boolean {
+        if (!spendAllowedBeforePrompt { vm.cancelMayStart() }) {
+            vm.showSpendWaits()
+            return false
+        }
+        return authorize(activity, title, subtitle)
     }
 
     /**

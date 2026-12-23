@@ -4,6 +4,11 @@ import android.content.Context
 import android.os.SystemClock
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.SpendPreflight
+import app.aroundtheblock.wallet.core.send.CancelSend
+import app.aroundtheblock.wallet.core.send.CancelSendFlow
+import app.aroundtheblock.wallet.ui.settings.ReconcileScreenEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import app.aroundtheblock.wallet.core.send.ReportedConfirmations
 import app.aroundtheblock.wallet.core.send.Rescan
 import app.aroundtheblock.wallet.core.send.SendActions
@@ -32,6 +37,7 @@ object UnconfirmedSendsWatch {
 
     @Volatile private var instance: UnconfirmedSends? = null
     @Volatile private var runner: SendActions? = null
+    @Volatile private var cancelFlow: CancelSendFlow? = null
 
     /** Its own scope: a look stuck on a native lock must not hold up the clock or the screen that started it. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -57,7 +63,42 @@ object UnconfirmedSendsWatch {
                     peerHeight = NativeBridge.getEstimatedBlockHeight(),
                 )
             },
+            cancelOffer = { CancelSend.offer(it) },
         )
+    }
+
+    /** TX-QUEUE PR 8: "Cancel this send", one for the process, so a cancel under way outlives the screen it began on. */
+    fun cancels(context: Context): CancelSendFlow = cancelFlow ?: synchronized(this) {
+        cancelFlow ?: buildCancels(context.applicationContext).also { cancelFlow = it }
+    }
+
+    private fun buildCancels(ctx: Context): CancelSendFlow {
+        val wallet = ActiveWallet.scope(ctx)
+        return CancelSendFlow(
+            scope = scope,
+            // The pre-spend pass holds every asset output out first (SpendPreflight): the core needs to be told it ran.
+            prepare = { txid -> CancelSend.prepare(ctx, wallet, txid, SpendPreflight.completed()) },
+            run = { plan ->
+                val outcome = CancelSend.run(ctx, wallet, plan, SpendPreflight.completed())
+                clearAssetRows(ctx, outcome)
+                look(ctx)
+                outcome
+            },
+        )
+    }
+
+    /** An asset send's rows are cleaned as for a dead send (design 6.4); a re-send then reads the attempt as CONFLICTED. */
+    private suspend fun clearAssetRows(ctx: Context, outcome: CancelSend.Outcome) {
+        val gone = when (outcome) {
+            is CancelSend.Outcome.Sent -> outcome.gone
+            is CancelSend.Outcome.Saving -> outcome.gone
+            else -> return
+        }
+        runCatching {
+            val assets = EntryPointAccessors.fromApplication(ctx, ReconcileScreenEntryPoint::class.java).assetManager()
+            val owned = assets.buildOwnedScriptHexes()
+            if (owned.isNotEmpty()) gone.forEach { (txid, outputs) -> assets.clearDeadAssetSend(txid, owned, outputs) }
+        }.onFailure { android.util.Log.w("UnconfirmedSends", "asset rows not cleaned after a cancel", it) }
     }
 
     /** What the user taps on such a send, one for the process. */
