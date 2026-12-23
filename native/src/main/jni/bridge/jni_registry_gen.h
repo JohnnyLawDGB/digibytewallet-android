@@ -75,6 +75,7 @@ jstring JNICALL NativeBridge_getDerivationPath(JNIEnv *env, jobject thiz);  /* j
 jlong JNICALL NativeBridge_getDigiDollarBalance(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
 jstring JNICALL NativeBridge_getDigiDollarReceiveAddress(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
 jstring JNICALL NativeBridge_getDigiDollarTaprootKeyHex(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
+jstring JNICALL NativeBridge_getDownloadPeerName(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 jlong JNICALL NativeBridge_getEstimatedBlockHeight(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 jlong JNICALL NativeBridge_getEstimatedFee(JNIEnv *env, jobject thiz, jint priority);  /* jni_transaction.c */
 jstring JNICALL NativeBridge_getFilterElementStats(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
@@ -272,6 +273,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "getDigiDollarBalance", "()J", (void *) NativeBridge_getDigiDollarBalance }, \
     { "getDigiDollarReceiveAddress", "()Ljava/lang/String;", (void *) NativeBridge_getDigiDollarReceiveAddress }, \
     { "getDigiDollarTaprootKeyHex", "()Ljava/lang/String;", (void *) NativeBridge_getDigiDollarTaprootKeyHex }, \
+    { "getDownloadPeerName", "()Ljava/lang/String;", (void *) NativeBridge_getDownloadPeerName }, \
     { "getEstimatedBlockHeight", "()J", (void *) NativeBridge_getEstimatedBlockHeight }, \
     { "getEstimatedFee", "(I)J", (void *) NativeBridge_getEstimatedFee }, \
     { "getFilterElementStats", "()Ljava/lang/String;", (void *) NativeBridge_getFilterElementStats }, \
@@ -400,6 +402,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 195
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 196
 
 #endif

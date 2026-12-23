@@ -1,74 +1,99 @@
 package app.aroundtheblock.wallet.core.send
 
+import app.aroundtheblock.wallet.core.send.UserRescan.State
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** TX-QUEUE PR 7: how long a rescan the user started counts as running, for the screens and the sync watchdogs. */
+/** TX-QUEUE PR 7: how a rescan the user started runs, for the screens and the sync watchdogs. */
 class UserRescanTest {
     private val r = UserRescan()
     private var now = 0L
-    private fun look(mark: Long, manager: Long? = 1L, atTip: Boolean = false, ms: Long = 60_000L): Boolean { now += ms; return r.look(now, mark, manager, atTip) }
+    private fun look(mark: Long, manager: Long? = 1L, atTip: Boolean = false, ms: Long = 60_000L, peer: String? = "p"): State {
+        now += ms; return r.look(now, mark, manager, atTip, peer)
+    }
 
     @Test fun `it runs while the headers climb, however long that takes`() {
         val top = 1_000_000L + 80L * 60 * 121
         r.started(top, 1L, now)
         var mark = 1_000_000L
-        repeat(120) { mark += 80 * 60; assertTrue("minute $it", look(mark)) }
+        repeat(120) { mark += 80 * 60; assertEquals("minute $it", State.RUNNING, look(mark)) }
         assertEquals(top, r.from())
     }
 
-    @Test fun `it ends when the headers are back, at the tip, on another manager, or with none to name`() {
-        fun case(what: String, look: () -> Boolean) { r.started(10_000L, 1L, now); assertTrue(look(10L)); assertFalse(what, look()); assertNull(what, r.from()) }
+    @Test fun `it ends when the headers are back, at the tip, on another manager, or with none to name, and counts each end`() {
+        fun case(what: String, last: () -> State) {
+            val before = r.ends()
+            r.started(10_000L, 1L, now); assertEquals(State.RUNNING, look(10L))
+            assertEquals(what, State.NONE, last()); assertNull(what, r.from()); assertEquals(what, before + 1, r.ends())
+        }
         case("back where it stood") { look(10_000L) }
         case("at the tip") { look(20L, atTip = true) }
         case("another manager") { look(20L, manager = 2L) }
         case("no manager to name") { look(20L, manager = null) }
-        r.started(10_000L, 1L, now); r.end(); assertFalse("ended by a recreate", look(10L))
+        case("a rebuild") { r.end(); State.NONE }
+        val ends = r.ends(); r.end(); assertEquals("ending nothing counts nothing", ends, r.ends())
     }
 
     @Test fun `five minutes without a header and it has stopped`() {
         r.started(10_000L, 1L, now)
         look(10L); look(10L, ms = UserRescan.STALL_MS - 60_000L); look(10L, ms = 60_000L)
-        assertEquals("still running: five minutes", 10_000L, r.from())
-        assertFalse(look(10L, ms = 1L)); assertNull(r.from())
+        assertEquals(10_000L, r.from())
+        assertEquals(State.NONE, look(10L, ms = 1L)); assertNull(r.from())
     }
 
-    /** A peer that sends one header every four minutes never trips the five-minute stop. */
-    @Test fun `a peer that drips headers gets the watchdogs back within one window, and the rescan ends in four`() {
-        r.started(2_000_000L, 1L, now)
+    /** No rate is measured: slow is a quarter of the rescan's own best, and never above the floor's 5 a second for an honest steady one. */
+    @Test fun `a steady rescan is never slow, at any rate above the floor`() {
+        for (perMinute in listOf(80L * 60, 40L * 60, 6L * 60)) {
+            r.started(100_000_000L, 1L, now)
+            var mark = 1_000_000L
+            val states = (1..120).map { mark += perMinute; look(mark) }
+            assertTrue("$perMinute a minute: ${states.toSet()}", states.all { it == State.RUNNING })
+            assertFalse(r.takeRotation())
+        }
+    }
+
+    @Test fun `a drop to a quarter of the best window is slow, and a move off that peer is asked for after two`() {
+        r.started(100_000_000L, 1L, now)
         var mark = 1_000_000L
-        assertTrue(look(mark))
-        val standing = (1..12).map { mark += 1; look(mark, ms = 4 * 60_000L) to r.from() }
-        assertEquals("the first window, and then never again", listOf(true), standing.map { it.first }.takeWhile { it })
-        assertEquals("not thrown away at once", 2_000_000L, standing[3].second)
-        val ended = standing.indexOfFirst { it.second == null }
-        assertTrue("four slow windows in a row end it: $ended", ended in 6..9)
+        repeat(10) { mark += 4_800; look(mark) }                  // 24,000 a window
+        val slow = (1..12).map { mark += 1_100; look(mark) }       // 5,500 a window: under a quarter
+        assertEquals(State.SLOW, slow.last())
+        assertTrue(r.takeRotation()); assertFalse("asked once per peer", r.takeRotation())
+        repeat(5) { mark += 4_800; look(mark, peer = "q") }
+        assertEquals("a good peer: it stands down again", State.RUNNING, look(mark + 4_800, peer = "q"))
     }
 
-    @Test fun `slow windows are counted in all, not only in a row`() {
-        r.started(10_000_000L, 1L, now)
+    @Test fun `slow on three download peers ends it, and so do eight slow windows on one`() {
+        r.started(100_000_000L, 1L, now)
         var mark = 1_000_000L
-        assertTrue(look(mark))
-        var minutes = 0
-        while (r.from() != null && minutes < 600) { minutes++; mark += if ((minutes - 1) / 5 % 2 == 0) 3_700L else 20L; look(mark) }
-        assertTrue("six slow windows, one in two: an hour, not the cap's ${UserRescan.capMs(9_000_000L) / 3_600_000L} hours: $minutes", minutes in 55..65)
+        var minute = 0
+        while (r.from() != null && minute < 300) { minute++; mark += 200; look(mark, peer = "p${minute / 10}") }
+        assertTrue("three peers: minute $minute", minute in 15..25)
+        r.started(100_000_000L, 1L, now); minute = 0
+        while (r.from() != null && minute < 300) { minute++; mark += 200; look(mark, peer = "same") }
+        assertTrue("eight windows on one peer: minute $minute", minute in 38..45)
     }
 
-    @Test fun `the cap is the time the healthy rate needs, and two windows`() {
-        assertEquals(UserRescan.WINDOW_MS * (2_000_000L / UserRescan.HEALTHY_PER_WINDOW + 2), UserRescan.capMs(2_000_000L))
-        assertEquals(2 * UserRescan.WINDOW_MS, UserRescan.capMs(-5L))
+    @Test fun `the cap ends a rescan that would outrun the floor's time`() {
+        assertEquals(UserRescan.WINDOW_MS * (2_000_000L / UserRescan.FLOOR_PER_WINDOW + 2), UserRescan.capMs(2_000_000L))
+        r.started(1_003_000L, 1L, now)
+        var mark = 1_000_000L
+        assertEquals(State.RUNNING, look(mark))
+        repeat(25) { mark += 20; look(mark, ms = 60_000L) }
+        assertEquals("a window of slow headers and the cap of 3,000 headers (3 windows) has passed", null, r.from())
     }
 
     @Test fun `the last headers of a rescan are not too few to count`() {
         r.started(1_003_000L, 1L, now)
-        assertTrue(look(1_000_000L)); assertTrue(look(1_002_000L, ms = 4 * 60_000L)); assertTrue(look(1_002_990L, ms = 60_000L))
+        assertEquals(State.RUNNING, look(1_000_000L)); look(1_002_000L, ms = 4 * 60_000L)
+        assertEquals(State.RUNNING, look(1_002_990L, ms = 60_000L))
     }
 
     @Test fun `a clock that went back ends it`() {
         r.started(10_000L, 1L, now); now = -10_000_000L
-        assertFalse(r.look(now, 10L, 1L, false))
+        assertEquals(State.NONE, r.look(now, 10L, 1L, false, "p"))
     }
 }

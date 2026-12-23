@@ -164,14 +164,18 @@
 >   verified mark went down. Its dialog (6.6) comes before every rescan, with the number of headers.
 > - **A rescan left the manager's cached tip where it was** until a peer connected or relayed a block, so the wallet read
 >   as synced. The bridge corrects it. The core should refresh its cache in `BRPeerManagerRescan`; iOS has the same gap.
-> - **The sync watchdogs stand down while a rescan the user started runs** (`UserRescan`). A rescan leaves the scan
->   frontier where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and
->   threw the rescan away. They resume when the headers are back or at the tip, on another peer manager, or after 5
->   minutes without a new header; and they come back, the rescan running on, in a window of 5 minutes with fewer than
->   18,000 new headers (60 a second). Four such windows in a row, or six in all, end the rescan; one that keeps the rate
->   ends when that rate would have finished it, and two windows more. While a rescan the user started runs at
->   all, no destructive recovery runs (`destructiveRecoveryAllowed`): no deletion of the filter headers, no re-anchor,
->   no heal and no rebuild of the manager. "Check again" says what the core answered (a second native, `recheckServerHeight`).
+> - **The sync watchdogs and a rescan the user started** (`UserRescan`, three states). A rescan leaves the scan frontier
+>   where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and threw the
+>   rescan away. RUNNING: they stand down with their clocks at zero. SLOW (a 5-minute window under a quarter of the
+>   rescan's own best window, and never under 1,500 headers): the rescan runs on and only their light recoveries run; two
+>   slow windows on one download peer ask for a move off it (a header re-request and a pinned filter peer). It ends when
+>   the headers are back or at the tip, on another peer manager, after 5 minutes without a new header, when slow windows
+>   came from 3 download peers, after 8 slow windows, or at its cap; and when it ends both loops set their clocks back
+>   once, so nothing destructive fires on the poll that ends it. While it runs no destructive recovery runs
+>   (`destructiveRecoveryAllowed`), and the frozen-filter recovery also needs the headers above the filter headers,
+>   which during a rescan they are not. No device rate has been measured; the numbers are relative for that reason. A
+>   rebuild starts near the tip the wallet had before Rescan (the saved blocks are never written lower), so the rescan
+>   is then gone. "Check again" says what the core answered (a second native, `recheckServerHeight`).
 > - **A chain whose parents the core cannot list is not published at all.** The core's header lets a platform publish the
 >   send alone; here its parents could not be checked or sent first.
 > - **"Try again" pauses for a minute after a send went out,** the same for every screen.

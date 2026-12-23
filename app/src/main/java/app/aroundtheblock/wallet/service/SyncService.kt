@@ -1595,6 +1595,7 @@ class SyncService : Service() {
             var lastFastMs = 0L          // fast-tier (orphan / can't-hold-filter-peer) throttle
             var pinRotation = 0          // rotate through the validated filter pool when pinning
             var pinnedThisStall = false  // did we pin a canon filter peer for this stall?
+            var rescanEndsSeen = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
             while (true) {
                 kotlinx.coroutines.delay(TIP_STALL_WATCHDOG_POLL_MS)
                 val tip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
@@ -1605,7 +1606,7 @@ class SyncService : Service() {
 
                 // TX-QUEUE PR 7: a rescan the user started is left to run. Its frozen scan frontier is not a stall, and
                 // every recovery below would throw it away. The clocks start again when it is over.
-                if (userRescanRunning()) {
+                if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {
                     if (pinnedThisStall) {
                         if (NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) {
                             runCatching { NativeBridge.clearPinnedPeer() }
@@ -1614,6 +1615,24 @@ class SyncService : Service() {
                     }
                     state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
                     continue
+                }
+                // A rescan just ended (for slowness, or any other way): the clocks start from now, once.
+                val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
+                if (rescanEndsNow != rescanEndsSeen) {
+                    rescanEndsSeen = rescanEndsNow
+                    state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
+                }
+                // A slow rescan's download peer: re-request the headers and pin a validated filter peer (the fast tier's
+                // light recovery). Nothing is rebuilt or deleted for it.
+                if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation()) {
+                    runCatching { NativeBridge.rerequestHeadersFromTip() }
+                    val rotation = pinRotation++
+                    val fp = if (NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) nextValidatedFilterPeer(rotation) else null
+                    if (fp != null) {
+                        android.util.Log.i("SyncService", "rescan slow on its download peer: pinning canon filter peer ${fp.first}:${fp.second}")
+                        runCatching { NativeBridge.setPinnedPeer(fp.first, fp.second, false) }
+                        pinnedThisStall = true
+                    }
                 }
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)
                 if (state.progressed) {
@@ -1861,13 +1880,22 @@ class SyncService : Service() {
             // would then read the whole clean re-climb as one unbounded freeze.
             var scanNetMax = try { NativeBridge.getLowestNeededHeight() } catch (_: Throwable) { 0L }
             var scanProgressMs = startedAt
+            var rescanEndsSeen = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
             while (true) {
                 kotlinx.coroutines.delay(BIP158_WATCHDOG_POLL_MS)
                 // TX-QUEUE PR 7: as in the tip-stall watchdog, nothing here acts while a rescan the user started runs.
-                if (userRescanRunning()) {
+                if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {
                     val standDownMs = System.currentTimeMillis()
                     cfNetProgressMs = standDownMs; scanProgressMs = standDownMs; lastBlockProgressMs = standDownMs
                     continue
+                }
+                // A rescan just ended: the clocks start from now, once, so nothing destructive fires on the poll that ends
+                // it with clocks that ran during the rescan.
+                val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
+                if (rescanEndsNow != rescanEndsSeen) {
+                    rescanEndsSeen = rescanEndsNow
+                    val endedMs = System.currentTimeMillis()
+                    cfNetProgressMs = endedMs; scanProgressMs = endedMs; lastBlockProgressMs = endedMs
                 }
                 // A rescan that is too slow to stand the watchdogs down still runs: nothing that throws it away does.
                 val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())
@@ -1937,6 +1965,7 @@ class SyncService : Service() {
                 if (destructiveOk && shouldRecoverFrozenCf(
                         blockClimbing, nowMs - cfNetProgressMs, cfNetMax, cfFrozenRecoveredThisSession,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
+                        blockTip = blockTip, cfTip = cfTipNow.toLong(),
                         suppressionMaxMs = suppressionMaxMs)) {
                     cfFrozenRecoveredThisSession = true
                     android.util.Log.w("SyncService",
@@ -2766,18 +2795,21 @@ class SyncService : Service() {
     }
 
     /**
-     * TX-QUEUE PR 7: a rescan the user started is running ([app.aroundtheblock.wallet.core.send.UserRescan]); the
-     * watchdogs stand down. It ends with the headers back, at the tip, on another peer manager, or after
-     * [app.aroundtheblock.wallet.core.send.UserRescan.STALL_MS] without a new header. A read that fails ends it.
+     * TX-QUEUE PR 7: the state of a rescan the user started ([app.aroundtheblock.wallet.core.send.UserRescan]): RUNNING, the
+     * watchdogs stand down; SLOW, only their light recoveries run; NONE, as before. A read that fails ends it.
      */
-    private fun userRescanRunning(): Boolean = runCatching {
+    private fun userRescanState(): app.aroundtheblock.wallet.core.send.UserRescan.State = runCatching {
         app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.look(
             nowMs = android.os.SystemClock.elapsedRealtime(),
             mark = NativeBridge.getSendGateVerifiedMark(),
             manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
             atTip = atSendTip(),
+            downloadPeer = runCatching { NativeBridge.getDownloadPeerName() }.getOrNull()?.takeIf { it.isNotEmpty() },
         )
-    }.getOrDefault(false)
+    }.getOrElse {
+        app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end()
+        app.aroundtheblock.wallet.core.send.UserRescan.State.NONE
+    }
 
     private suspend fun recreatePeerManagerResumingNearTip(reason: String) {
         // The manager is rebuilt near the saved tip: a rescan the user started does not go on after it.

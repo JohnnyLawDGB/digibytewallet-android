@@ -2206,3 +2206,16 @@ NativeBridge_setSendHistoryComplete(JNIEnv *env, jobject thiz)
     LOGI("setSendHistoryComplete: history complete; the send gate may open");
     return JNI_TRUE;
 }
+
+/* TX-QUEUE PR 7: the download peer, "host:port", empty with none (BRPeerManagerDownloadPeerName, read under the manager's
+ * lock into its own buffer; copied here under PEER_GUARD, so no manager can be freed meanwhile). NULL with no manager. */
+jstring JNICALL
+NativeBridge_getDownloadPeerName(JNIEnv *env, jobject thiz)
+{
+    (void)thiz;
+    PEER_GUARD();
+    if (!g_peerManager) return NULL;
+    char name[64];
+    snprintf(name, sizeof(name), "%s", BRPeerManagerDownloadPeerName(g_peerManager));
+    return (*env)->NewStringUTF(env, name);
+}

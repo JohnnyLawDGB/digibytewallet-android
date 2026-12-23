@@ -34,16 +34,36 @@ object Rescan {
 
 /**
  * A rescan the user started, for as long as it runs. One for the process ([PROCESS]): the screens read it, and so do
- * the sync watchdogs, which stand down meanwhile. A rescan leaves the scan's frontier where it was, so to them it looks
- * frozen while the headers climb, and their recoveries (a recreate near the saved tip, a header re-request, a pinned
- * peer, deleting the filter headers) would throw the rescan away, again and again.
+ * the sync watchdogs. A rescan leaves the scan's frontier where it was, so to them it looks frozen while the headers
+ * climb, and their recoveries (a rebuild near the saved tip, deleting the filter headers) would throw the rescan away.
  *
- * It ends when the headers are back where they stood or the wallet is at the tip; when the peer manager is not the one
- * it ran on (any recreate builds a new one, near the saved tip, and the rescan is gone with the old one); when the
- * manager cannot be named; and when the headers have not climbed for [STALL_MS]: then it has stopped, and the watchdogs
- * are what can get it going again. Every time is one monotonic clock that runs while the phone sleeps.
+ * Three states for the watchdogs ([look]):
+ *  - [State.RUNNING]: they stand down and keep their clocks at zero;
+ *  - [State.SLOW]: the last window climbed too little (below). The rescan runs on and the screens show it; the watchdogs'
+ *    light recoveries run (a header re-request, a pinned filter peer), their destructive ones do not
+ *    (`destructiveRecoveryAllowed`). When one download peer has been slow for [PEER_SLOW_LIMIT] windows, a move to
+ *    another peer is asked for ([takeRotation]);
+ *  - ended ([State.NONE], and [ends] counts up): each watchdog sets its clocks back to zero once ([ends]), so a
+ *    destructive branch must earn its own whole threshold after the rescan, never on the poll that ends it.
+ *
+ * It ends when the headers are back where they stood or at the tip; when the peer manager is not the one it ran on, or
+ * cannot be named; when the headers have not climbed for [STALL_MS]; and for slowness: slow windows on [SLOW_PEERS]
+ * different download peers (the peers are not what is slow, so it is this device, or the network), or [SLOW_TOTAL] in
+ * all. Every time is one monotonic clock that runs while the phone sleeps.
+ *
+ * **Slow is relative.** No device rate has been measured yet: 80 headers a second, used in earlier tests, was a
+ * simulation input. So a window is slow when it climbs less than a quarter of this rescan's own best window, and never
+ * below [FLOOR_PER_WINDOW]. An honest phone that is slow throughout is never slow by its own measure; a peer that drops
+ * to a trickle after a better one is.
+ *
+ * **What a rebuild does to it.** A rebuild (the watchdogs' last resort, or one the user starts) builds the manager from
+ * the saved blocks, which are never written lower than they stood (the saved-blocks guard), so it starts near the tip
+ * the wallet had before the rescan: the rescan is gone, its headers are not fetched again, and the wallet is as it was
+ * before Rescan was tapped.
  */
 class UserRescan {
+    enum class State { NONE, RUNNING, SLOW }
+
     private var from: Long? = null
     private var manager: Long? = null
     private var mark = 0L
@@ -52,72 +72,86 @@ class UserRescan {
     private var floor: Long? = null
     private var windowMs = 0L
     private var windowMark = 0L
+    private var best = 0L
     private var slow = false
-    private var slowRun = 0
+    private var peer: String? = null
+    private val slowByPeer = HashMap<String, Int>()
     private var slowTotal = 0
+    private var rotation = false
+    private var ends = 0
 
     @Synchronized fun started(from: Long, manager: Long?, nowMs: Long) {
         this.from = from; this.manager = manager; mark = 0L; climbedMs = nowMs; startedMs = nowMs; floor = null
-        slow = false; slowRun = 0; slowTotal = 0
+        best = 0L; slow = false; peer = null; slowByPeer.clear(); slowTotal = 0; rotation = false
     }
 
-    @Synchronized fun end() { from = null }
+    /** It is over (a rebuild). */
+    @Synchronized fun end() { if (from != null) { from = null; ends++ } }
 
-    /**
-     * What the wallet says now. True while the watchdogs stand down: the rescan runs, and climbed at least
-     * [HEALTHY_PER_WINDOW] headers in the last [WINDOW_MS]. In a slow window the rescan still runs (the screens show it,
-     * nothing is discarded), but the watchdogs' light recoveries are back: a header re-request or a pinned filter peer is
-     * what moves the download to a better peer. Their destructive recoveries, and the rebuild of the manager, stay off
-     * while the rescan runs (`destructiveRecoveryAllowed`), so the time a peer can keep a rescan slow is bounded on its own,
-     * whatever the number of headers: after [SLOW_RUN] slow windows in a row, or [SLOW_TOTAL] in all, the rescan has
-     * ended and every recovery is back. A rescan that keeps the healthy rate ends by [capMs] at the latest.
-     */
-    @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean): Boolean {
-        val top = from ?: return false
+    /** How many times a rescan has ended in this process: a watchdog that sees it change sets its clocks back once. */
+    @Synchronized fun ends(): Int = ends
+
+    /** A move off the download peer was asked for since the last call. */
+    @Synchronized fun takeRotation(): Boolean = rotation.also { rotation = false }
+
+    /** What the wallet says now. [downloadPeer]: the peer the headers come from, null when not known. */
+    @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean, downloadPeer: String? = null): State {
+        val top = from ?: return State.NONE
+        if (downloadPeer != null) peer = downloadPeer
         val stopped = nowMs - climbedMs !in 0..STALL_MS && mark <= this.mark
         if (mark > this.mark && nowMs >= climbedMs) { this.mark = mark; climbedMs = nowMs }
-        val bottom0 = floor ?: mark
-        val capped = nowMs - startedMs > capMs(top - bottom0)
-        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || capped || nowMs < climbedMs) {
-            from = null
-            return false
-        }
+        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || nowMs < climbedMs ||
+            nowMs - startedMs > capMs(top - (floor ?: mark))) return endNow()
         if (floor == null) { floor = mark; windowMs = nowMs; windowMark = mark }
         if (nowMs - windowMs >= WINDOW_MS) {
-            slow = mark - windowMark < minOf(HEALTHY_PER_WINDOW, (top - windowMark) / 2)   // near the end, half of what is left
+            val climbed = mark - windowMark
+            best = maxOf(best, climbed)
+            // Near the end fewer are left than a window takes: half of what is left is enough.
+            slow = climbed < minOf(maxOf(FLOOR_PER_WINDOW, best / 4), (top - windowMark) / 2)
             windowMs = nowMs; windowMark = mark
-            if (slow) { slowRun++; slowTotal++ } else slowRun = 0
-            if (slowRun >= SLOW_RUN || slowTotal >= SLOW_TOTAL) { from = null; return false }
+            if (slow) {
+                slowTotal++
+                val key = peer ?: UNKNOWN_PEER
+                val n = (slowByPeer[key] ?: 0) + 1
+                slowByPeer[key] = n
+                if (n == PEER_SLOW_LIMIT) rotation = true
+                if (slowByPeer.size >= SLOW_PEERS || slowTotal >= SLOW_TOTAL) return endNow()
+            }
         }
-        return !slow
+        return if (slow) State.SLOW else State.RUNNING
     }
+
+    private fun endNow(): State { from = null; ends++; return State.NONE }
 
     /** The rescan's start height, while it runs; null when there is none. */
     @Synchronized fun from(): Long? = from
 
     companion object {
         /**
-         * Five minutes without a new header. A rescan fetches headers as fast as its peer sends them (hundreds a
-         * second), and a peer that sends none for long is dropped by the core well within this; the tip-stall
-         * watchdog's own fast tier waits three. Longer than that and the rescan has stopped.
+         * Five minutes without a new header. A rescan fetches headers as fast as its peer sends them, and a peer that
+         * sends none for long is dropped by the core well within this; the tip-stall watchdog's own fast tier waits
+         * three. Longer than that and the rescan has stopped.
          */
         const val STALL_MS = 5 * 60 * 1000L
 
         /** The window the climb is measured over. */
         const val WINDOW_MS = 5 * 60 * 1000L
 
-        /** 18,000 headers in 5 minutes, 60 a second: three quarters of the slowest rescan measured (80 a second on the
-         *  review's run). Below it a window is slow. */
-        const val HEALTHY_PER_WINDOW = 18_000L
+        /** 1,500 headers in 5 minutes, 5 a second: a peer that sends fewer is trickling, whatever the phone. Not a
+         *  measured rate (none is yet): low enough that no working phone should fall under it. */
+        const val FLOOR_PER_WINDOW = 1_500L
 
-        /** Slow windows in a row, and in all, after which the rescan has ended: 20 and 30 minutes. Long enough for the light
-         *  recoveries (every 3 minutes) to have moved the download to another peer several times; short enough that a peer
-         *  that keeps a rescan slow cannot keep the manager from being rebuilt for long. */
-        const val SLOW_RUN = 4
-        const val SLOW_TOTAL = 6
+        /** Slow windows from one download peer before a move off it is asked for. */
+        const val PEER_SLOW_LIMIT = 2
 
-        /** The longest a rescan of [headers] runs: at [HEALTHY_PER_WINDOW] it is done by then, and two windows more. */
-        fun capMs(headers: Long): Long = WINDOW_MS * (headers.coerceAtLeast(0L) / HEALTHY_PER_WINDOW + 2L)
+        /** Slow on this many download peers, or this many slow windows in all (40 minutes), and the rescan has ended. */
+        const val SLOW_PEERS = 3
+        const val SLOW_TOTAL = 8
+
+        private const val UNKNOWN_PEER = "?"
+
+        /** The longest a rescan of [headers] runs: at [FLOOR_PER_WINDOW] it is done by then, and two windows more. */
+        fun capMs(headers: Long): Long = WINDOW_MS * (headers.coerceAtLeast(0L) / FLOOR_PER_WINDOW + 2L)
 
         val PROCESS = UserRescan()
     }
@@ -141,7 +175,7 @@ class HeaderClimb(private val rescan: UserRescan = UserRescan()) {
         this.mark = mark
         this.verified = verified
         this.peerHeight = peerHeight
-        rescan.look(nowMs, mark, manager, atTip)
+        rescan.look(nowMs, mark, manager, atTip, downloadPeer = null)
     }
 
     fun rescanStarted(from: Long, manager: Long?, nowMs: Long) = rescan.started(from, manager, nowMs)

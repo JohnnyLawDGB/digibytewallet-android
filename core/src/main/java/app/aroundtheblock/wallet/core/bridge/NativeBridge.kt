@@ -276,6 +276,9 @@ object NativeBridge {
      */
     external fun recheckServerHeight(txid: String, blockHeight: Long): Int
 
+    /** TX-QUEUE PR 7: the peer the headers come from, "host:port"; empty with none. For counting a slow rescan per peer. */
+    external fun getDownloadPeerName(): String?
+
     // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry
     // (conflict C2, option (a)); no caller until PR 8. ===
 

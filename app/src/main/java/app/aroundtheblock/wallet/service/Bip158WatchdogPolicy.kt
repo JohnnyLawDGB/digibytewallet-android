@@ -143,9 +143,15 @@ internal fun shouldRecoverFrozenCf(
     alreadyRecovered: Boolean,
     scanStalledMs: Long,
     abandonmentPendingCycles: Int,
+    blockTip: Long,
+    cfTip: Long,
     thresholdMs: Long = CF_FROZEN_RECOVERY_MS,
     suppressionMaxMs: Long = CONVOY_SUPPRESSION_MAX_MS_FALLBACK,
 ): Boolean =
+    // TX-QUEUE PR 7: the filter headers can be "frozen while the headers climb" only with the headers ABOVE them. During a
+    // rescan they are below (the headers are being fetched again from a floor), whatever the clocks say, and a deletion
+    // then would throw the filter state and the rescan away for nothing.
+    blockTip > cfTip &&
     !alreadyRecovered && blockClimbing && cfNetMax > 0 && cfFrozenMs >= thresholdMs &&
         // PACED-CONVOY GATE (spec Part D fix I-2) — THE dangerous branch. During a
         // healthy convoy climb the single connected filter-capable peer can drop:
