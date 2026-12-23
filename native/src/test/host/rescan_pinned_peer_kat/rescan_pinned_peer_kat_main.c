@@ -13,12 +13,19 @@
  *
  * The core cannot tell the own node from the other user of the pin slot, the tip-stall and BIP158 watchdogs, which
  * pin a stranger from the seeder's pool. So the bridge releases a pin that is not the own node's before every rescan
- * (bridge/rescan_pin_policy.h, the real header; the two lines of jni_peer.c's _clearWatchdogPinBeforeRescan around
- * it are MIRRORED in bridgeRescan below, because jni_peer.c pulls in <jni.h> and cannot be host-compiled).
+ * (bridge/rescan_pin_policy.h for the decision, bridge/bridge_pin_state.h for the pin and its locked operations: both
+ * the real headers). Only the wiring is MIRRORED in bridgeRescan / applyPin below (jni_peer.c pulls in <jni.h> and
+ * cannot be host-compiled); RescanPinReleaseGateTest pins that wiring in the source.
+ *
+ * The release before the first-sync rescan runs in a core callback without PEER_GUARD, so the pin has a lock of its
+ * own (bridge_pin_state.h). The [race] section runs a real setOwnNodePinnedPeer store in a second thread, started
+ * between the release's decision and its clear (the RESCAN_PIN_RACE_HOOK seam): the own node's pin must survive.
  *
  * Sections tagged [pin] must fail under -DRESCAN_PIN_UNFIXED (the old drop of a pinned download peer), and only
  * they; sections tagged [bridge] must fail under -DRESCAN_PIN_POLICY_UNFIXED (the bridge never releases a pin), and
- * only they. Note that "stays the download peer" passes in the core red arm too (the drop only schedules the hang-up;
+ * only they; sections tagged [race] must fail under -DRESCAN_PIN_RACE_UNFIXED (the pin lock taken by nobody), and only
+ * they. The race section is [bridge] too: it starts from a watchdog's pin, which a bridge that never releases
+ * keeps. Note that "stays the download peer" passes in the core red arm too (the drop only schedules the hang-up;
  * downloadPeer changes when the peer's thread ends it): the arm is caught by the candidate, connection and getheaders
  * checks, not by that one.
  *
@@ -31,6 +38,9 @@
 #include <string.h>
 #include <errno.h>
 #include <time.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <stdatomic.h>
 
 #include "BRWallet.h"
 #include "BRBIP32Sequence.h"
@@ -54,6 +64,9 @@ static void kat_BRPeerSendGetheaders(BRPeer *peer, const UInt256 locators[], siz
 #undef BRPeerSendGetheaders
 
 #include "rescan_pin_policy.h"
+static void kat_race_hook(void);
+#define RESCAN_PIN_RACE_HOOK() kat_race_hook()
+#include "bridge_pin_state.h"
 
 static int g_fail = 0;
 static uint32_t g_peerHeight = 0;
@@ -142,15 +155,48 @@ static void checkTipMovedBack(Fixture *f)
     check(f->m->syncStartHeight == f->m->lastBlock->height + 1, "...and the sync starts again from there");
 }
 
-/* The bridge's rescan entry: release a pin that is not the own node's, then rescan. MIRRORS jni_peer.c
- * _clearWatchdogPinBeforeRescan + BRPeerManagerRescan; the decision is the real rescan_clears_pin. */
-static void bridgeRescan(BRPeerManager *m, uint16_t *bridgePinnedPort, int pinIsOwnNode, int exclusive)
+/* jni_peer.c's _applyPinToManager, MIRRORED: the live manager takes the pin, or loses it at port 0. */
+static void applyPin(void *ctx, const BridgePin *pin)
 {
-    if (rescan_clears_pin(*bridgePinnedPort, pinIsOwnNode, exclusive)) {
-        *bridgePinnedPort = 0;
-        BRPeerManagerClearPinnedPeer(m);
-    }
+    BRPeerManager *m = ctx;
+    if (! m) return;
+    if (pin->port != 0) BRPeerManagerSetPinnedPeer(m, pin->addr, pin->port, pin->exclusive);
+    else BRPeerManagerClearPinnedPeer(m);
+}
+
+/* jni_peer.c's rescan entries, MIRRORED: _clearWatchdogPinBeforeRescan (the real bridge_pin_release_for_rescan),
+ * then BRPeerManagerRescan. */
+static pthread_mutex_t g_katPinMutex = PTHREAD_MUTEX_INITIALIZER;
+static void bridgeRescan(BRPeerManager *m, BridgePin *pin)
+{
+    bridge_pin_release_for_rescan(&g_katPinMutex, pin, applyPin, m);
     BRPeerManagerRescan(m);
+}
+
+/* The race seam: when armed, start a setOwnNodePinnedPeer store (the real bridge_pin_store) in another thread and give
+ * it time to land before the release goes on to its clear. With the lock it waits for the release; without, it lands. */
+static int g_raceArmed = 0, g_raceStarted = 0;
+static atomic_int g_raceEntered;
+static pthread_t g_raceThread;
+static struct { BridgePin *pin; BRPeerManager *m; UInt128 addr; uint16_t port; } g_race;
+
+static void *raceSetter(void *arg)
+{
+    (void)arg;
+    atomic_store(&g_raceEntered, 1);
+    bridge_pin_store(&g_katPinMutex, g_race.pin, 1, g_race.addr, g_race.port, 1, 1, applyPin, g_race.m);
+    return NULL;
+}
+
+static void kat_race_hook(void)
+{
+    if (! g_raceArmed) return;
+    g_raceArmed = 0;
+    atomic_store(&g_raceEntered, 0);
+    if (pthread_create(&g_raceThread, NULL, raceSetter, NULL) != 0) { printf("FIXTURE: no thread\n"); exit(1); }
+    g_raceStarted = 1;
+    while (! atomic_load(&g_raceEntered)) usleep(1000);
+    usleep(200 * 1000);   /* the store either waits on the lock or has landed by now */
 }
 
 static void checkDroppedAsBefore(Fixture *f, BRPeer *dl)
@@ -309,12 +355,12 @@ int main(void)
     {
         Fixture f = makeFixture();
         BRPeer *dl = addPeer(f.m, 0x01), *a = addPeer(f.m, 0x02);
-        uint16_t bridgePort = dl->port;
+        BridgePin pin = { .addr = UINT128_ZERO, .port = 0, .exclusive = 0, .ownNode = 0 };
         f.m->downloadPeer = dl;
-        BRPeerManagerSetPinnedPeer(f.m, dl->address, dl->port, 0);   /* setPinnedPeer(fp, false) */
+        bridge_pin_store(&g_katPinMutex, &pin, 1, dl->address, dl->port, 0, 0, applyPin, f.m);   /* setPinnedPeer(fp, false) */
 
-        bridgeRescan(f.m, &bridgePort, 0, 0);
-        check(bridgePort == 0 && f.m->pinnedPort == 0, "the pin is released, in the bridge and in the manager");
+        bridgeRescan(f.m, &pin);
+        check(pin.port == 0 && f.m->pinnedPort == 0, "the pin is released, in the bridge and in the manager");
         checkTipMovedBack(&f);
         checkDroppedAsBefore(&f, dl);
         killPeer(f.m, dl);
@@ -327,14 +373,39 @@ int main(void)
         Fixture f = makeFixture();
         BRPeer *dl = addPeer(f.m, 0x01);
         addPeer(f.m, 0x02);
-        uint16_t bridgePort = dl->port;
+        BridgePin pin = { .addr = UINT128_ZERO, .port = 0, .exclusive = 0, .ownNode = 0 };
         f.m->downloadPeer = dl;
-        BRPeerManagerSetPinnedPeer(f.m, dl->address, dl->port, 0);   /* setOwnNodePinnedPeer(ip, port, false) */
+        bridge_pin_store(&g_katPinMutex, &pin, 1, dl->address, dl->port, 0, 1, applyPin, f.m);   /* setOwnNodePinnedPeer(ip, port, false) */
 
-        bridgeRescan(f.m, &bridgePort, 1, 0);
-        check(bridgePort == dl->port && f.m->pinnedPort == dl->port, "the pin stays, in the bridge and in the manager");
+        bridgeRescan(f.m, &pin);
+        check(pin.port == dl->port && pin.ownNode == 1 && f.m->pinnedPort == dl->port,
+              "the pin stays, in the bridge and in the manager");
         checkTipMovedBack(&f);
         checkKeptAndAsked(&f, dl);
+        freeFixture(&f);
+    }
+
+    printf("\n-- [race] [bridge] setOwnNodePinnedPeer between the release's decision and its clear: the own node's pin survives --\n");
+    {
+        Fixture f = makeFixture();
+        BRPeer *dl = addPeer(f.m, 0x01);
+        BridgePin pin = { .addr = UINT128_ZERO, .port = 0, .exclusive = 0, .ownNode = 0 };
+        UInt128 own = dl->address; own.u8[15] = 0x05;   /* the own node, not yet connected */
+        f.m->downloadPeer = dl;
+        bridge_pin_store(&g_katPinMutex, &pin, 1, dl->address, dl->port, 0, 0, applyPin, f.m);   /* a watchdog's pin */
+        g_race.pin = &pin; g_race.m = f.m; g_race.addr = own; g_race.port = 12024;
+        g_raceArmed = 1;
+
+        int released = bridge_pin_release_for_rescan(&g_katPinMutex, &pin, applyPin, f.m);
+        if (g_raceStarted) pthread_join(g_raceThread, NULL);
+        check(g_raceStarted, "the setter ran between the decision and the clear");
+        g_raceArmed = 0; g_raceStarted = 0;
+        check(released == 1, "the release decided on the watchdog's pin");
+        check(UInt128Eq(pin.addr, own) && pin.port == 12024 && pin.ownNode == 1 && pin.exclusive == 1,
+              "the bridge holds the own node's exclusive pin afterwards");
+        check(UInt128Eq(f.m->pinnedAddr, own) && f.m->pinnedPort == 12024 && f.m->pinnedExclusive == 1,
+              "...and so does the manager");
+        check(! (pin.exclusive && pin.port == 0), "exclusive is never left on without a pin");
         freeFixture(&f);
     }
 

@@ -7,7 +7,9 @@
 #   shipped                      must pass every case;
 #   -DRESCAN_PIN_UNFIXED         the core's old drop of a pinned download peer: must fail every [pin] section, and
 #                                nothing else;
-#   -DRESCAN_PIN_POLICY_UNFIXED  a bridge that never releases a pin: must fail every [bridge] section, and nothing else.
+#   -DRESCAN_PIN_POLICY_UNFIXED  a bridge that never releases a pin: must fail every [bridge] section, and nothing else;
+#   -DRESCAN_PIN_RACE_UNFIXED    the pin lock taken by nobody (bridge_pin_state.h): must fail every [race] section, and
+#                                nothing else.
 #
 # Compiler: clang, NOT gcc, and `-include stdint.h` -- same crypto/odocrypt.h reasons as bip340_kat.
 set -uo pipefail
@@ -60,6 +62,7 @@ build() {   # $1 out, rest: -D flags
 build "$BUILD_DIR/shipped" || { echo "GATE FAILED: the shipped build did not compile"; exit 1; }
 build "$BUILD_DIR/core_red" -DRESCAN_PIN_UNFIXED || { echo "GATE FAILED: the core red arm did not compile"; exit 1; }
 build "$BUILD_DIR/bridge_red" -DRESCAN_PIN_POLICY_UNFIXED || { echo "GATE FAILED: the bridge red arm did not compile"; exit 1; }
+build "$BUILD_DIR/race_red" -DRESCAN_PIN_RACE_UNFIXED || { echo "GATE FAILED: the race red arm did not compile"; exit 1; }
 
 echo "== shipped (must pass) =="
 timeout 120 "$BUILD_DIR/shipped"
@@ -89,6 +92,7 @@ red_arm() {
 
 red_arm "$BUILD_DIR/core_red" "[pin]" "-DRESCAN_PIN_UNFIXED"
 red_arm "$BUILD_DIR/bridge_red" "[bridge]" "-DRESCAN_PIN_POLICY_UNFIXED"
+red_arm "$BUILD_DIR/race_red" "[race]" "-DRESCAN_PIN_RACE_UNFIXED"
 
 echo
-echo "GATE PASSED: the shipped build keeps the own node and releases a watchdog's pin; each red arm fails its sections"
+echo "GATE PASSED: the shipped build keeps the own node, releases a watchdog's pin, and the pin lock holds; each red arm fails its sections"
