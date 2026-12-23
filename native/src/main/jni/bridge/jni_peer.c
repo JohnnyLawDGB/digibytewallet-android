@@ -2206,28 +2206,3 @@ NativeBridge_setSendHistoryComplete(JNIEnv *env, jobject thiz)
     LOGI("setSendHistoryComplete: history complete; the send gate may open");
     return JNI_TRUE;
 }
-
-/* TX-QUEUE PR 7: the download peer, "host:port", empty with none (BRPeerManagerDownloadPeerName, read under the manager's
- * lock into its own buffer; copied here under PEER_GUARD, so no manager can be freed meanwhile). NULL with no manager. */
-jstring JNICALL
-NativeBridge_getDownloadPeerName(JNIEnv *env, jobject thiz)
-{
-    (void)thiz;
-    PEER_GUARD();
-    if (!g_peerManager) return NULL;
-    char name[64];
-    snprintf(name, sizeof(name), "%s", BRPeerManagerDownloadPeerName(g_peerManager));
-    return (*env)->NewStringUTF(env, name);
-}
-
-/* TX-QUEUE PR 7: a slow rescan moves its download to another peer (BRPeerManagerSwapDownloadPeer). The tip, the wallet's
- * height and its scan stay where they are. JNI_TRUE when a download peer was dropped. */
-jboolean JNICALL
-NativeBridge_swapDownloadPeer(JNIEnv *env, jobject thiz)
-{
-    (void)env; (void)thiz;
-    PEER_GUARD();
-    jboolean dropped = (g_peerManager && BRPeerManagerSwapDownloadPeer(g_peerManager)) ? JNI_TRUE : JNI_FALSE;
-    _refreshBridgeStatusMirror();
-    return dropped;
-}

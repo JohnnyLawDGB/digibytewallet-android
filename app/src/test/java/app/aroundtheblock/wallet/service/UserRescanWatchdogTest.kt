@@ -1,9 +1,9 @@
 package app.aroundtheblock.wallet.service
 
 import app.aroundtheblock.wallet.core.send.UserRescan
-import app.aroundtheblock.wallet.core.send.UserRescan.State
 import app.aroundtheblock.wallet.ui.KotlinSourceGate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,13 +11,12 @@ import java.io.File
 
 /**
  * TX-QUEUE PR 7: the sync watchdogs and a rescan the user started. A rescan leaves the scan frontier where it was, so to
- * the watchdogs it looked frozen while the headers climbed, and their recoveries threw the rescan away. The two loops are
- * replayed here poll by poll with the real policy functions and the real [UserRescan], in the order SyncService runs them
- * (the source assertions at the end hold the service to that order):
- *  1. RUNNING: stand down, clocks at zero, nothing else;
- *  2. a rescan that ended since the last poll: the clocks start from now, once;
- *  3. a move off a slow download peer, when asked for (the tip-stall loop);
- *  4. the policies, the destructive ones only with no rescan running.
+ * the watchdogs it looks frozen while the headers climb, and their destructive recoveries would throw the rescan away.
+ * The two loops are replayed here poll by poll with the real policy functions and the real [UserRescan], in the order
+ * SyncService runs them (the source assertions at the end hold the service to that order):
+ *  1. the rescan is told what the wallet says, which ends it when it is over;
+ *  2. a rescan that ended since the last poll, however it ended: the clocks start from now, once;
+ *  3. the policies: the destructive ones only with no rescan running, the light ones as always.
  */
 class UserRescanWatchdogTest {
 
@@ -25,29 +24,26 @@ class UserRescanWatchdogTest {
     private val floor = 22_000_000L                // where the rescan went back to
     private val top = 24_600_000L                  // where the headers stood, and where the peers are
 
-    /** Headers a minute at minute [m] of the rescan. */
-    private fun interface Rate { fun at(m: Int): Long }
+    private class Run(val fired: List<String>, val endedAt: Int?)
 
-    private class Run(val fired: List<String>, val endedAt: Int?, val rotations: Int)
-
-    /** The tip-stall loop, one poll a minute, scan frozen at [scan], from a stall of 20 minutes when Rescan is tapped. */
-    private fun tipStall(minutes: Int, rate: Rate, gate: Boolean = true, peerAt: ((Int) -> String)? = null): Run {
+    /**
+     * The tip-stall loop, one poll a minute, scan frozen, from a stall of 20 minutes when Rescan is tapped.
+     * [perMinute]: headers a minute at minute m. [gate]: the destructive tier waits for the rescan.
+     */
+    private fun tipStall(minutes: Int, perMinute: (Int) -> Long, gate: Boolean = true): Run {
         val rescan = UserRescan()
         var now = 20 * minute
         var mark = floor
         val scan = 23_000_000L
         var state = initialTipStallState(tip = top, scan = scan, nowMs = 0L).step(top, scan, now)
         rescan.started(from = top, manager = 1L, nowMs = now)
-        var seen = rescan.ends(); var lastTier2 = 0L; var lastFast = 0L; var endedAt: Int? = null; var rotations = 0
+        var seen = rescan.ends(); var lastTier2 = 0L; var lastFast = 0L; var endedAt: Int? = null
         val fired = mutableListOf<String>()
         for (i in 0 until minutes) {
-            now += minute; mark = minOf(top, mark + rate.at(i))
-            // A swap moves the download to the next peer, unless the test says who it is.
-            val st = rescan.look(now, mark, 1L, atTip = false, downloadPeer = peerAt?.invoke(i) ?: "p$rotations")
+            now += minute; mark = minOf(top, mark + perMinute(i))
+            rescan.look(now, mark, 1L, atTip = false)
             if (endedAt == null && rescan.from() == null) endedAt = i
-            if (gate && st == State.RUNNING) { state = initialTipStallState(mark, scan, now); continue }
-            if (gate && rescan.ends() != seen) { seen = rescan.ends(); state = initialTipStallState(mark, scan, now) }
-            if (rescan.takeRotation()) rotations++
+            if (rescan.ends() != seen) { seen = rescan.ends(); state = initialTipStallState(mark, scan, now) }
             state = state.step(tipNow = mark, scanNow = scan, nowMs = now)
             val window = isConvoyWindowFull(mark, scan)
             when {
@@ -60,24 +56,71 @@ class UserRescanWatchdogTest {
                     now - lastFast >= 3 * minute -> { fired += "pin@$i"; lastFast = now }
             }
         }
-        return Run(fired, endedAt, rotations)
+        return Run(fired, endedAt)
     }
 
+    private fun at(event: String): Int = event.substringAfter('@').toInt()
+
+    // ── the tip-stall loop ──
+
+    /** A hostile peer drips a header every few minutes for the whole of the 24 hours. */
+    @Test fun `a dripping peer gets no rebuild during the rescan, the light recoveries run, and the limit ends it`() {
+        val r = tipStall(26 * 60, { m -> if (m % 4 == 0) 1L else 0L })
+        val end = r.endedAt ?: error("the rescan did not end: ${r.fired.take(5)}")
+        assertEquals("the 24-hour limit ended it", 24 * 60, end)
+        assertTrue("no rebuild while it ran: ${r.fired.filter { it.startsWith("recreate") }}",
+            r.fired.none { it.startsWith("recreate") && at(it) < end })
+        assertTrue("the light recoveries ran during it", r.fired.any { (it.startsWith("pin") || it.startsWith("rerequest")) && at(it) < end })
+        val firstRebuild = r.fired.firstOrNull { it.startsWith("recreate") }?.let(::at)
+        assertTrue("the rebuild earns its own 20 minutes after the end ($end): $firstRebuild", firstRebuild != null && firstRebuild >= end + 20)
+        val without = tipStall(60, { m -> if (m % 4 == 0) 1L else 0L }, gate = false).fired
+        assertTrue("without the gate it rebuilds during the rescan: $without", without.any { it.startsWith("recreate") })
+    }
+
+    @Test fun `a healthy rescan is never rebuilt, and the light recoveries run as they always have`() {
+        val r = tipStall(60, { 80L * 60 })
+        assertNull(r.endedAt)
+        assertTrue(r.fired.toString(), r.fired.none { it.startsWith("recreate") })
+        val without = tipStall(60, { 80L * 60 }, gate = false).fired
+        assertTrue("the replay sees what the watchdog did before: $without", without.any { it.startsWith("recreate") })
+        assertEquals("the light ones are the same with or without a rescan",
+            without.filter { it.startsWith("pin") && at(it) < at(without.first { w -> w.startsWith("recreate") }) },
+            r.fired.filter { it.startsWith("pin") && at(it) < at(without.first { w -> w.startsWith("recreate") }) })
+    }
+
+    /** An honest 6 a second: 2,600,000 headers would take 120 hours. It runs to the limit, never rebuilt meanwhile. */
+    @Test fun `an honest 6 a second rescan runs until the limit`() {
+        val r = tipStall(25 * 60, { 6L * 60 })
+        val end = r.endedAt ?: error("not ended")
+        assertEquals(24 * 60, end)
+        assertTrue(r.fired.none { it.startsWith("recreate") && at(it) < end })
+    }
+
+    // ── the BIP158 loop, and the poll after a rescan ends ──
+
+    private enum class End { BACK, TIP, MANAGER, REBUILD, STALL, LIMIT }
+
     /**
-     * The BIP158 loop's frozen-filter recovery (it deletes the filter headers and rebuilds), one poll each 15 seconds.
-     * [cfTip]: the filter headers' tip, frozen. [resetOnEnd]: the clocks start again when the rescan ends.
+     * The BIP158 loop's frozen-filter recovery (it deletes the filter headers and rebuilds), one poll each 15 seconds, the
+     * filter headers frozen at [cfTip] throughout, the headers climbing 300 a poll (but for a stall). The rescan ends at
+     * about poll [endPoll] for [why]. [resetOnEnd]: the clocks start again when it ends.
      */
-    private fun bip158(polls: Int, perPoll: (Int) -> Long, cfTip: Long, resetOnEnd: Boolean = true, precondition: Boolean = true): Run {
-        val rescan = UserRescan(); rescan.started(top, 1L, 0L)
-        var now = 0L; var mark = floor; var cfNetProgress = 0L; var scanProgress = 0L; var seen = rescan.ends(); var endedAt: Int? = null
+    private fun bip158(why: End, cfTip: Long, endPoll: Int = 200, polls: Int = endPoll + 40, resetOnEnd: Boolean = true,
+                       precondition: Boolean = true): Run {
+        val rescan = UserRescan()
+        val from = if (why == End.BACK) floor + 300L * endPoll else top
+        var now = 0L
+        rescan.started(from, 1L, if (why == End.LIMIT) UserRescan.MAX_RESCAN_MS * -1 + 15_000L * endPoll - 1 else 0L)
+        var mark = floor; var cfNetProgress = 0L; var scanProgress = 0L; var seen = rescan.ends(); var endedAt: Int? = null
         val fired = mutableListOf<String>()
         for (poll in 1..polls) {
             now += 15_000L
             val before = mark
-            mark = minOf(top, mark + perPoll(poll))
-            val st = rescan.look(now, mark, 1L, false, "p")
+            val stalled = why == End.STALL && poll in (endPoll - 21) until endPoll
+            if (!stalled) mark += 300
+            if (why == End.REBUILD && poll == endPoll) rescan.end()
+            rescan.look(now, mark, manager = if (why == End.MANAGER && poll >= endPoll) 2L else 1L, atTip = why == End.TIP && poll >= endPoll)
             if (endedAt == null && rescan.from() == null) endedAt = poll
-            if (st == State.RUNNING) { cfNetProgress = now; scanProgress = now; continue }
             if (resetOnEnd && rescan.ends() != seen) { seen = rescan.ends(); cfNetProgress = now; scanProgress = now }
             val destructiveOk = destructiveRecoveryAllowed(rescan.from())
             if (destructiveOk && shouldRecoverFrozenCf(mark > before, now - cfNetProgress, cfTip.toInt(), false, now - scanProgress, 0,
@@ -85,79 +128,34 @@ class UserRescanWatchdogTest {
                 fired += "delete@$poll"; cfNetProgress = now; scanProgress = now
             }
         }
-        return Run(fired, endedAt, 0)
+        return Run(fired, endedAt)
     }
-
-    // ── a healthy rescan ──
-
-    @Test fun `the tip-stall watchdog does nothing for an hour of a rescan that keeps its pace`() {
-        assertEquals(emptyList<String>(), tipStall(60, { 80L * 60 }).fired)
-        val without = tipStall(60, { 80L * 60 }, gate = false).fired
-        assertTrue("the replay sees what the watchdog did before: $without", without.any { it.startsWith("recreate") } && without.any { it.startsWith("pin") })
-    }
-
-    /** No device rate has been measured. A weak phone with honest peers is slow throughout, and never slow by its own measure. */
-    @Test fun `an honest weak phone keeps its rescan`() {
-        val r = tipStall(90, { 40L * 60 })
-        assertNull(r.endedAt); assertEquals(emptyList<String>(), r.fired); assertEquals(0, r.rotations)
-        // In the low band: two moves, then the third peer's rate is the phone's own, and the stand-down is whole again.
-        for (perSecond in listOf(15L, 6L, 5L)) {
-            val low = tipStall(180, { perSecond * 60 })
-            assertNull("$perSecond/s: not ended", low.endedAt)
-            assertEquals("$perSecond/s: two peers moved off", 2, low.rotations)
-            assertTrue("$perSecond/s: no rebuild: ${low.fired}", low.fired.none { it.startsWith("recreate") })
-            assertTrue("$perSecond/s: light recoveries ran in the band: ${low.fired}", low.fired.isNotEmpty())
-        }
-    }
-
-    // ── a peer that slows the rescan ──
-
-    /** Fast first, then a trickle from one peer: a move off it is asked for, and the rebuild comes last. */
-    @Test fun `a peer that drops to a trickle is moved off first, and the rebuild comes only after the rescan has ended`() {
-        val r = tipStall(240, { m -> if (m < 30) 80L * 60 else 3L * 60 }, peerAt = { m -> "p${(m - 30).coerceAtLeast(0) / 15}" })
-        assertTrue("a move off the slow peer was asked for: ${r.rotations}", r.rotations >= 1)
-        val end = r.endedAt ?: error("the rescan did not end: ${r.fired}")
-        val firstRebuild = r.fired.firstOrNull { it.startsWith("recreate") }?.substringAfter('@')?.toInt()
-        assertTrue("light recoveries came first: ${r.fired}", r.fired.first().let { it.startsWith("pin") || it.startsWith("rerequest") })
-        assertTrue("no rebuild while the rescan ran, and the rebuild earns its own 20 minutes after it ends ($end): ${r.fired}",
-            firstRebuild != null && firstRebuild >= end + 20)
-    }
-
-    /** A hostile peer that trickles from the start: never fast, so never "slow" by its own measure; the floor catches it. */
-    @Test fun `a peer that trickles below the floor from the start is moved off and the rescan ends within 45 minutes`() {
-        val r = tipStall(120, { 4L * 60 })
-        assertTrue(r.rotations >= 1)
-        val end = r.endedAt ?: error("not ended: ${r.fired}")
-        assertTrue("ended at minute $end", end <= 45)
-    }
-
-    @Test fun `it resumes, with fresh clocks, when the rescan is over`() {
-        // 2,600,000 headers at 300 a second: back in about 145 minutes. Its fast tier then waits its own 3 minutes.
-        val r = tipStall(200, { 300L * 60 })
-        assertTrue(r.fired.toString(), r.fired.isNotEmpty() && r.fired.first().substringAfter('@').toInt() >= 144 + 3)
-    }
-
-    // ── the poll that ends a rescan ──
 
     /**
-     * The fourth review's case: a rescan ended for slowness, and on that same BIP158 poll its clocks were 20 minutes stale,
-     * so the frozen-filter recovery deleted the filter headers at once. Two guards, each shown alone: the clocks start
-     * again when the rescan ends, and the headers must stand above the filter headers.
+     * A rescan's end, for every reason, into the next BIP158 polls. With the headers above the filter headers (a wedge of
+     * their own), the deletion earns its whole two minutes after the end, never on the ending poll. With them below, it
+     * never fires. Each guard is shown alone.
      */
-    @Test fun `the poll that ends a rescan for slowness deletes nothing`() {
-        val trickle: (Int) -> Long = { p -> if (p < 120) 80L * 15 else 1L }
-        // The filter headers below the headers (a wedge of their own), so only the clock reset stands in the way.
-        val low = bip158(480, trickle, cfTip = 21_000_000L)
-        val end = low.endedAt ?: error("not ended")
-        val first = low.fired.firstOrNull()?.substringAfter('@')?.toInt()
-        assertTrue("ended for slowness: poll $end", end > 120)
-        assertTrue("nothing on the ending poll; the 2-minute threshold is earned after it: ${low.fired}", first == null || first >= end + 8)
-        val stale = bip158(480, trickle, cfTip = 21_000_000L, resetOnEnd = false)
-        assertEquals("without the reset it deletes on the very poll that ends the rescan", "delete@${stale.endedAt}", stale.fired.firstOrNull())
-        // The filter headers at the old tip, above the headers being fetched again: nothing, whatever the clocks say.
-        assertEquals(emptyList<String>(), bip158(480, trickle, cfTip = top, resetOnEnd = false).fired)
-        val noPrecondition = bip158(480, trickle, cfTip = top, resetOnEnd = false, precondition = false)
-        assertTrue("without the precondition it deletes: ${noPrecondition.fired}", noPrecondition.fired.isNotEmpty())
+    @Test fun `the poll that ends a rescan deletes nothing, whatever ended it`() {
+        val below = 21_000_000L   // the filter headers below the headers: blockTip > cfTip
+        for (why in End.values()) {
+            val r = bip158(why, cfTip = below)
+            val end = r.endedAt ?: error("$why: not ended")
+            assertTrue("$why ended near poll 200: $end", end in 199..201)
+            val first = r.fired.firstOrNull()?.let(::at)
+            assertTrue("$why: nothing on the ending poll; the two minutes are earned after it: ${r.fired}", first != null && first >= end + 8)
+            assertEquals("$why: nothing during the rescan", emptyList<String>(), r.fired.filter { at(it) <= end })
+            val stale = bip158(why, cfTip = below, resetOnEnd = false)
+            if (why != End.STALL) {   // a stall stops the headers, and so the "climbing" a deletion needs, on its ending poll
+                assertEquals("$why: without the reset it deletes on the very poll that ends the rescan", "delete@${stale.endedAt}", stale.fired.firstOrNull())
+            } else {
+                assertTrue("$why: without the reset it deletes at once: ${stale.fired}", stale.fired.first().let(::at) <= stale.endedAt!! + 1)
+            }
+            // The filter headers above the headers being fetched again (blockTip > cfTip false): nothing, whatever the clocks.
+            assertEquals("$why: above", emptyList<String>(), bip158(why, cfTip = top + 100_000L, resetOnEnd = false).fired)
+            assertTrue("$why: without the precondition it deletes",
+                bip158(why, cfTip = top + 100_000L, resetOnEnd = false, precondition = false).fired.isNotEmpty())
+        }
     }
 
     // ── SyncService runs the loops in this order ──
@@ -166,39 +164,38 @@ class UserRescanWatchdogTest {
     private fun body(start: String): String = sync.code.substring(sync.code.indexOf(start)).let { it.substring(0, it.indexOf("\n    }\n")) }
     private fun at(b: String, s: String): Int = b.indexOf(s).also { assertTrue("not found: $s", it >= 0) }
 
-    @Test fun `each loop stands down, then starts its clocks again once, before any policy`() {
+    @Test fun `each loop looks at the rescan, starts its clocks again once when it ends, and gates only the destructive steps`() {
         val tip = body("private fun startTipStallWatchdog()")
-        val running = at(tip, "if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {")
+        val look = at(tip, "lookAtUserRescan()")
         val ends = at(tip, "if (rescanEndsNow != rescanEndsSeen) {")
         val reset = at(tip.substring(ends), "state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)")
-        val rotate = at(tip, "if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation() &&\n" +
-            "                    NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) {")
         val step = at(tip, "state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)")
-        assertTrue(running < ends && ends < rotate && rotate < step && reset < tip.substring(ends).indexOf("}"))
-        assertTrue("the move off a slow peer is the core's swap", tip.substring(rotate, step).contains("runCatching { NativeBridge.swapDownloadPeer() }"))
-        assertTrue("a swap that did not happen is asked for again",
-            tip.substring(rotate, step).contains("if (!swapped) app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.rotationFailed()"))
+        assertTrue(look < ends && ends < step && reset < tip.substring(ends).indexOf("}"))
+        assertFalse("nothing between the look and the policies skips a poll (the light recoveries run)",
+            tip.substring(look, step).contains("continue"))
         assertTrue(tip.contains("if (destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from()) && shouldForceReconnectOnStall("))
-        assertTrue("a pinned peer is let go on a stand-down", tip.substring(running, ends).contains("runCatching { NativeBridge.clearPinnedPeer() }"))
+        for (light in listOf("} else if (shouldRerequestHeadersOnStall(", "} else if (shouldFastRecoverOnStall(")) {
+            assertTrue("a light tier is not gated: $light", tip.contains(light))
+        }
+        assertEquals("one gate in the tip-stall loop", 1, Regex("""destructiveRecoveryAllowed\(""").findAll(tip).count())
 
         val bip = body("private fun startBip158Watchdog(")
-        val bRunning = at(bip, "if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {")
-        assertTrue("its clocks start again on a stand-down", bip.substring(bRunning).startsWith("if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {\n" +
-            "                    val standDownMs = System.currentTimeMillis()\n" +
-            "                    cfNetProgressMs = standDownMs; scanProgressMs = standDownMs; lastBlockProgressMs = standDownMs\n                    continue"))
+        val bLook = at(bip, "lookAtUserRescan()")
         val bEnds = at(bip, "if (rescanEndsNow != rescanEndsSeen) {")
-        assertTrue("and once when a rescan ends", bip.substring(bEnds).contains("cfNetProgressMs = endedMs; scanProgressMs = endedMs; lastBlockProgressMs = endedMs"))
+        assertTrue("its clocks start again once when a rescan ends",
+            bip.substring(bEnds).contains("cfNetProgressMs = endedMs; scanProgressMs = endedMs; lastBlockProgressMs = endedMs"))
         val ok = at(bip, "val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())")
+        assertFalse("no stand-down skips a poll", bip.substring(bLook, ok).contains("continue"))
         for (call in listOf("if (destructiveOk && shouldRecoverFrozenCf(", "if (destructiveOk && shouldHealCorruptFilterChain(",
-                "when (if (!destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else decidePostTimeoutAction(")) {
-            assertTrue(call, at(bip, call) > ok && ok > bEnds && bEnds > bRunning)
+                ".let { if (it == PostTimeoutAction.REANCHOR && !destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else it }")) {
+            assertTrue(call, at(bip, call) > ok && ok > bEnds && bEnds > bLook)
         }
         assertTrue("the frozen-filter recovery is handed both tips", bip.contains("blockTip = blockTip, cfTip = cfTipNow.toLong(),"))
         assertEquals("one frozen-filter recovery", 1, Regex("""shouldRecoverFrozenCf\(""").findAll(bip).count())
 
         assertTrue(body("private suspend fun recreatePeerManagerResumingNearTip(").contains("UserRescan.PROCESS.end()"))
-        val state = body("private fun userRescanState()")
-        assertTrue(state.contains("manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull()"))
-        assertTrue(state.contains("downloadPeer = runCatching { NativeBridge.getDownloadPeerName() }.getOrNull()?.takeIf { it.isNotEmpty() }"))
+        val looks = body("private fun lookAtUserRescan()")
+        assertTrue(looks.contains("manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull()"))
+        assertTrue("a read that fails ends it", looks.contains(".onFailure { app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end() }"))
     }
 }

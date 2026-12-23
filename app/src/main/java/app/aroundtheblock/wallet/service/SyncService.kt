@@ -1604,33 +1604,13 @@ class SyncService : Service() {
                 val pendingCycles = try { NativeBridge.getConvoyAbandonmentPending() } catch (_: Throwable) { 0 }
                 val nowMs = System.currentTimeMillis()
 
-                // TX-QUEUE PR 7: a rescan the user started is left to run. Its frozen scan frontier is not a stall, and
-                // every recovery below would throw it away. The clocks start again when it is over.
-                if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {
-                    if (pinnedThisStall) {
-                        if (NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) {
-                            runCatching { NativeBridge.clearPinnedPeer() }
-                        }
-                        pinnedThisStall = false
-                    }
-                    state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
-                    continue
-                }
-                // A rescan just ended (for slowness, or any other way): the clocks start from now, once.
+                // TX-QUEUE PR 7: a rescan the user started. While it runs only the destructive tier below (the rebuild) waits;
+                // the light ones run as they always have. When it ends, however it ends, the clocks start from now, once.
+                lookAtUserRescan()
                 val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
                 if (rescanEndsNow != rescanEndsSeen) {
                     rescanEndsSeen = rescanEndsNow
                     state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
-                }
-                // A slow rescan's download peer: the core drops it (BRPeerManagerSwapDownloadPeer) and another one takes the
-                // download; the tip stays where it is. Nothing is rebuilt or deleted for it. Never with a paired own node
-                // the watchdogs may not move off (the core also refuses to swap a pinned peer). A swap that did not happen
-                // is asked for again on the next slow window.
-                if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation() &&
-                    NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) {
-                    val swapped = runCatching { NativeBridge.swapDownloadPeer() }.getOrDefault(false)
-                    if (!swapped) app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.rotationFailed()
-                    android.util.Log.i("SyncService", "rescan slow on its download peer: swapped=$swapped")
                 }
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)
                 if (state.progressed) {
@@ -1881,21 +1861,16 @@ class SyncService : Service() {
             var rescanEndsSeen = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
             while (true) {
                 kotlinx.coroutines.delay(BIP158_WATCHDOG_POLL_MS)
-                // TX-QUEUE PR 7: as in the tip-stall watchdog, nothing here acts while a rescan the user started runs.
-                if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {
-                    val standDownMs = System.currentTimeMillis()
-                    cfNetProgressMs = standDownMs; scanProgressMs = standDownMs; lastBlockProgressMs = standDownMs
-                    continue
-                }
-                // A rescan just ended: the clocks start from now, once, so nothing destructive fires on the poll that ends
-                // it with clocks that ran during the rescan.
+                // TX-QUEUE PR 7: as in the tip-stall watchdog, a rescan the user started holds off only the destructive steps
+                // (the frozen-filter deletion, the heal, the re-anchor). When it ends, however it ends, the clocks start
+                // from now, once, so nothing destructive fires on the poll that ends it with clocks that ran during it.
+                lookAtUserRescan()
                 val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
                 if (rescanEndsNow != rescanEndsSeen) {
                     rescanEndsSeen = rescanEndsNow
                     val endedMs = System.currentTimeMillis()
                     cfNetProgressMs = endedMs; scanProgressMs = endedMs; lastBlockProgressMs = endedMs
                 }
-                // A rescan that is too slow to stand the watchdogs down still runs: nothing that throws it away does.
                 val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())
                 val cfTipNow = try { NativeBridge.getCFChainTipHeight() } catch (_: Throwable) { 0 }
                 val blockTip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
@@ -2098,11 +2073,11 @@ class SyncService : Service() {
                 // filters at the floor. The skipped gap was already bloom-scanned —
                 // gated on hasReachedSynced, which is that guarantee.
                 if (elapsedMs >= BIP158_FALLBACK_TIMEOUT_MS) {
-                    when (if (!destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else decidePostTimeoutAction(
+                    when (decidePostTimeoutAction(
                         hasReachedSynced, reanchoredThisSession, nowMs - reanchorAtMs,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
                         suppressionMaxMs = suppressionMaxMs,
-                    )) {
+                    ).let { if (it == PostTimeoutAction.REANCHOR && !destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else it }) {
                         PostTimeoutAction.REANCHOR -> {
                             val reanchored = try {
                                 NativeBridge.reanchorCompactFilterChainAtFloor()
@@ -2793,20 +2768,18 @@ class SyncService : Service() {
     }
 
     /**
-     * TX-QUEUE PR 7: the state of a rescan the user started ([app.aroundtheblock.wallet.core.send.UserRescan]): RUNNING, the
-     * watchdogs stand down; SLOW, only their light recoveries run; NONE, as before. A read that fails ends it.
+     * TX-QUEUE PR 7: tells a rescan the user started ([app.aroundtheblock.wallet.core.send.UserRescan]) what the wallet says
+     * now, which ends it when it is over. A read that fails ends it.
      */
-    private fun userRescanState(): app.aroundtheblock.wallet.core.send.UserRescan.State = runCatching {
-        app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.look(
-            nowMs = android.os.SystemClock.elapsedRealtime(),
-            mark = NativeBridge.getSendGateVerifiedMark(),
-            manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
-            atTip = atSendTip(),
-            downloadPeer = runCatching { NativeBridge.getDownloadPeerName() }.getOrNull()?.takeIf { it.isNotEmpty() },
-        )
-    }.getOrElse {
-        app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end()
-        app.aroundtheblock.wallet.core.send.UserRescan.State.NONE
+    private fun lookAtUserRescan() {
+        runCatching {
+            app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.look(
+                nowMs = android.os.SystemClock.elapsedRealtime(),
+                mark = NativeBridge.getSendGateVerifiedMark(),
+                manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
+                atTip = atSendTip(),
+            )
+        }.onFailure { app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end() }
     }
 
     private suspend fun recreatePeerManagerResumingNearTip(reason: String) {
