@@ -74,10 +74,15 @@ class UserRescan {
     /** What the wallet says now; true while the rescan runs, false once it has ended (or there is none). */
     @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean): Boolean {
         val top = from ?: return false
-        val stopped = nowMs - climbedMs !in 0..STALL_MS && mark <= this.mark
-        if (mark > this.mark && nowMs >= climbedMs) { this.mark = mark; climbedMs = nowMs }
-        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || nowMs < climbedMs ||
-            nowMs - startedMs > MAX_RESCAN_MS) { endNow(); return false }
+        // Several callers look, each on its own thread, and each reads its time before it waits on the wallet's and
+        // the manager's locks: a look can arrive with a time a little before the last climb another caller saw. That
+        // look is late, not a stall: it moves nothing and judges no stall (eighth review of PR 7). A time more than
+        // STALL_MS before that climb is no late look but a clock that went back, and ends the rescan.
+        val late = nowMs < climbedMs
+        val stopped = !late && nowMs - climbedMs > STALL_MS && mark <= this.mark
+        if (!late && mark > this.mark) { this.mark = mark; climbedMs = nowMs }
+        if (manager == null || manager != this.manager || atTip || mark >= top || stopped ||
+            climbedMs - nowMs > STALL_MS || nowMs - startedMs > MAX_RESCAN_MS) { endNow(); return false }
         return true
     }
 

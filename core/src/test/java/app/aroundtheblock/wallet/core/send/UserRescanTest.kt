@@ -75,6 +75,20 @@ class UserRescanTest {
         assertTrue(look(1_002_990L, ms = 60_000L))
     }
 
+    /** Eighth review: two callers, the one that read its time first arriving last, must not end a healthy rescan. */
+    @Test fun `a late look from another caller changes nothing`() {
+        r.started(24_600_000L, 1L, 1000L)
+        assertTrue(r.look(2001L, 22_000_500L, 1L, false))
+        assertTrue("a look that read its time a moment earlier is late, not a stall",
+            r.look(2000L, 22_000_500L, 1L, false))
+        assertTrue("even with an older mark", r.look(1500L, 22_000_100L, 1L, false))
+        assertEquals(24_600_000L, r.from()); assertEquals(0, r.ends())
+        assertTrue("the climb is still judged from the latest look", r.look(2001L + 60_000L, 22_001_000L, 1L, false))
+        assertTrue(r.look(2001L + 60_000L + UserRescan.STALL_MS, 22_001_000L, 1L, false))
+        assertFalse("and five minutes with no new header still ends it",
+            r.look(2001L + 60_000L + UserRescan.STALL_MS + 1L, 22_001_000L, 1L, false))
+    }
+
     @Test fun `a clock that went back ends it`() {
         r.started(10_000L, 1L, now); now = -10_000_000L
         assertFalse(r.look(now, 10L, 1L, false))
