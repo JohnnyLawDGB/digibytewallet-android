@@ -34,13 +34,38 @@ class RetiredAddressConfirmGateTest {
         }
     }
 
+    /** The exact lines, so the gate cannot be weakened (tick ignored, tick starting true, a `||`, another variable). */
+    private val enabledLines = mapOf(
+        "SendConfirmationDialog" to "enabled = retiredSendAllowed(address, retiredConfirmed),",
+        "DigiDollarConfirmationDialog" to "enabled = retiredSendAllowed(address, retiredConfirmed),",
+        "AssetSendConfirmDialog" to "enabled = !sending && retiredSendAllowed(recipientAddress, retiredConfirmed),",
+    )
+
     @Test fun `every send confirmation keeps Send disabled until the warning is confirmed`() {
-        for ((file, fn, _) in dialogs) {
+        for ((file, fn, address) in dialogs) {
             val code = body(file, fn)
-            assertTrue("$fn keeps no confirmation state", code.contains("var retiredConfirmed by remember"))
+            assertTrue("$fn: the tick must start unticked and follow its address",
+                code.contains("var retiredConfirmed by remember($address) { mutableStateOf(false) }"))
             assertTrue("$fn lets the warning set the confirmation", code.contains("onConfirmedChange = { retiredConfirmed = it }"))
-            assertTrue("$fn does not gate its Send button on the confirmation", code.contains("retiredSendAllowed("))
+            assertEquals("$fn: Send's enabled line", 1, code.lines().count { it.trim() == enabledLines.getValue(fn) })
+            assertEquals("$fn: one gate, on Send", 1, Regex("""retiredSendAllowed\(""").findAll(code).count())
         }
+    }
+
+    /** Recover funds can sweep to an address the user types: it carries the same warning and tick. */
+    @Test fun `a sweep to a typed address is gated the same way`() {
+        val code = File(main, "ui/recovery/RecoverFundsScreen.kt").readText()
+        assertTrue(code.contains("var retiredConfirmed by remember(trimmedAddr) { mutableStateOf(false) }"))
+        assertTrue(code.contains("RetiredAddressConfirm(\n                        address = trimmedAddr,"))
+        assertTrue(code.contains("addressValid == true && retiredSendAllowed(trimmedAddr, retiredConfirmed))"))
+    }
+
+    /** Every screen that calls the warning is held by a test above; a new one must be added here. */
+    @Test fun `no other screen shows the warning without being held here`() {
+        val held = setOf("ui/wallet/SendScreen.kt", "ui/asset/AssetSendScreen.kt", "ui/recovery/RecoverFundsScreen.kt", "ui/components/RetiredAddressConfirm.kt")
+        val callers = main.walk().filter { it.isFile && it.extension == "kt" && it.readText().contains("RetiredAddressConfirm(") }
+            .map { it.relativeTo(main).path }.toSet()
+        assertEquals(held, callers)
     }
 
     @Test fun `Send is allowed for an ordinary address, and for a retired one only once confirmed`() {

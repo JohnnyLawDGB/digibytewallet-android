@@ -305,7 +305,7 @@
     <!-- WARNING: the last thing shown before an irreversible transfer. "Irreversible" must stay
          blunt - no softening to "cannot usually be undone". -->
     <string name="send_verify_warning">Verify the full address above carefully.\nTransactions are irreversible.</string>
-    <string name="send_retired_title">This is DigiScope\'s old deposit address</string>
+    <string name="send_retired_title">This is one of DigiScope\'s old deposit addresses</string>
     <string name="send_retired_body">DigiScope stopped using this address when its server was replaced. Its keys may now be held by someone else, so a payment to it may never reach DigiScope and cannot be undone. Get DigiScope\'s current address from digiscope.me before you send.</string>
     <string name="send_retired_confirm">I understand, and I still want to send to this address</string>
     <string name="send_send">Send</string>

@@ -30,11 +30,21 @@ object RetiredDepositAddresses {
         "dgb1qy8y07vmj5xj0v2ehan7d28uj0g2c286h6sy5t7",
     )
 
-    // A bech32 address has one spelling in either case; a base58 one is case-sensitive, so it is matched as written.
-    private val bech32 = ALL.filter { it.startsWith("dgb1") }.toSet()
-    private val base58 = ALL.filterNot { it.startsWith("dgb1") }.toSet()
+    /**
+     * The other spelling of the two listed Taproot keys: a DigiDollar address and a `dgb1p` address name the same key
+     * (a 2-byte version 0x5285 and the 32-byte key, or bech32m with witness version 1). Derived from [ALL], not from
+     * DigiScope's list; `RetiredDepositAddressesTest` derives them again.
+     */
+    val ALIASES: List<String> = listOf(
+        "dgb1pks47zn3446hu65pulgnqud9kr2tgghm30xygd8zsfcs7quv2qnmqrq09d0", // = DD2cEw7w…VBh
+        "DD2K3JczqGxKLiDT1aigMREvQUVRtYLPtkhaSRBFSM86tc4T1EKL",             // = dgb1p35we2…j8jk
+    )
 
-    /** Whether [address] is one of [ALL]. Surrounding whitespace is ignored. */
+    // A bech32 address has one spelling in either case; a base58 one is case-sensitive, so it is matched as written.
+    private val bech32 = (ALL + ALIASES).filter { it.startsWith("dgb1") }.toSet()
+    private val base58 = (ALL + ALIASES).filterNot { it.startsWith("dgb1") }.toSet()
+
+    /** Whether [address] is one of [ALL] or [ALIASES]. Surrounding whitespace is ignored. */
     fun isRetired(address: String): Boolean {
         val a = address.trim()
         if (a.isEmpty()) return false
