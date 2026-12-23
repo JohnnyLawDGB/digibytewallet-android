@@ -4,7 +4,9 @@
  * -----------------------
  * A download that is too slow moves to another peer: the download peer is disconnected and its address leaves the
  * candidates, so another one is chosen, and the tip, the wallet's height and the send gate's verified mark stay where
- * they were. With no download peer, or a manager that is not connected, nothing changes. Before this entry the only way
+ * they were. With no download peer, or a manager that is not connected, nothing changes; nor when the download peer is
+ * the pinned one (the paired own node, exclusive or not): it stays connected and a candidate (red arm
+ * -DDOWNLOAD_PEER_SWAP_PIN_UNFIXED, the first swap, which dropped it). Before this entry the only way
  * to change the download peer was BRPeerManagerRescan, which also moves the tip back to a checkpoint: the red arm
  * (-DDOWNLOAD_PEER_SWAP_UNFIXED) is that.
  *
@@ -128,6 +130,30 @@ int main(void)
         m->isConnected = 0;
         check(BRPeerManagerSwapDownloadPeer(m) == 0, "not connected: nothing dropped");
         check(BRPeerConnectStatus(a) == BRPeerStatusConnected && isCandidate(m, a), "...and nothing touched");
+        check(BRPeerManagerLastBlockHeight(m) == tip, "the tip did not move");
+        m->downloadPeer = NULL;
+
+        drainPeers(m);
+        BRPeerManagerFree(m);
+        BRWalletFree(w);
+    }
+
+    /* The paired own node, pinned exclusive or not, is never swapped: the drop would take its address out of
+     * m->peers, and the pinned redial dials only an address still there, so it would not come back. */
+    for (int exclusive = 1; exclusive >= 0; exclusive--) {
+        printf("\n-- a pinned download peer (%s): not swapped --\n", exclusive ? "exclusive" : "not exclusive");
+        BRWallet *w = makeWallet();
+        BRPeerManager *m = BRPeerManagerNew(&BRMainNetParams, w, (uint32_t)time(NULL), NULL, 0, NULL, 0);
+        BRPeer *dl = addPeer(m, 0x01), *a = addPeer(m, 0x02);
+        uint32_t tip = BRPeerManagerLastBlockHeight(m);
+
+        m->downloadPeer = dl; m->isConnected = 1; m->maxConnectCount = 0;
+        BRPeerManagerSetPinnedPeer(m, dl->address, dl->port, exclusive);
+        check(BRPeerManagerSwapDownloadPeer(m) == 0, "the pinned download peer is not swapped");
+        check(isCandidate(m, dl), "...it stays a candidate (the pinned redial reads m->peers)");
+        check(BRPeerConnectStatus(dl) == BRPeerStatusConnected && BRPeerCloseCauseOf(dl) == BR_CLOSE_UNKNOWN &&
+              m->downloadPeer == dl, "...and stays connected, the download peer");
+        check(isCandidate(m, a) && BRPeerConnectStatus(a) == BRPeerStatusConnected, "the other peer is untouched");
         check(BRPeerManagerLastBlockHeight(m) == tip, "the tip did not move");
         m->downloadPeer = NULL;
 

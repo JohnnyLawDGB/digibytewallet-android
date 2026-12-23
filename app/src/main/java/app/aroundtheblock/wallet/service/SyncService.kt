@@ -1623,9 +1623,13 @@ class SyncService : Service() {
                     state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
                 }
                 // A slow rescan's download peer: the core drops it (BRPeerManagerSwapDownloadPeer) and another one takes the
-                // download; the tip stays where it is. Nothing is rebuilt or deleted for it.
-                if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation()) {
+                // download; the tip stays where it is. Nothing is rebuilt or deleted for it. Never with a paired own node
+                // the watchdogs may not move off (the core also refuses to swap a pinned peer). A swap that did not happen
+                // is asked for again on the next slow window.
+                if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation() &&
+                    NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) {
                     val swapped = runCatching { NativeBridge.swapDownloadPeer() }.getOrDefault(false)
+                    if (!swapped) app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.rotationFailed()
                     android.util.Log.i("SyncService", "rescan slow on its download peer: swapped=$swapped")
                 }
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)

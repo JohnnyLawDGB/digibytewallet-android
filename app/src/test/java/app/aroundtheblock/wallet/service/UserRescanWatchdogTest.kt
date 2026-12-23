@@ -171,10 +171,13 @@ class UserRescanWatchdogTest {
         val running = at(tip, "if (userRescanState() == app.aroundtheblock.wallet.core.send.UserRescan.State.RUNNING) {")
         val ends = at(tip, "if (rescanEndsNow != rescanEndsSeen) {")
         val reset = at(tip.substring(ends), "state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)")
-        val rotate = at(tip, "if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation()) {")
+        val rotate = at(tip, "if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation() &&\n" +
+            "                    NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) {")
         val step = at(tip, "state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)")
         assertTrue(running < ends && ends < rotate && rotate < step && reset < tip.substring(ends).indexOf("}"))
         assertTrue("the move off a slow peer is the core's swap", tip.substring(rotate, step).contains("runCatching { NativeBridge.swapDownloadPeer() }"))
+        assertTrue("a swap that did not happen is asked for again",
+            tip.substring(rotate, step).contains("if (!swapped) app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.rotationFailed()"))
         assertTrue(tip.contains("if (destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from()) && shouldForceReconnectOnStall("))
         assertTrue("a pinned peer is let go on a stand-down", tip.substring(running, ends).contains("runCatching { NativeBridge.clearPinnedPeer() }"))
 

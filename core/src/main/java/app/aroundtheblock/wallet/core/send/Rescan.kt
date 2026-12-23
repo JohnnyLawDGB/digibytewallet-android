@@ -59,8 +59,11 @@ object Rescan {
  *
  * **The low band.** A steady peer can still feed headers slowly on purpose. A window under [LOW_BAND_PER_WINDOW] is in
  * the low band: the light recoveries run, and after [PEER_SLOW_LIMIT] such windows on one download peer the download is
- * moved off it. The band alone never ends the rescan, and after [LOW_PEERS] download peers at the same low rate the rate
- * is taken as this device's own: no more moves, and the band no longer stops the stand-down.
+ * moved off it, again after [PEER_SLOW_LIMIT] more if the peer stays or comes back, and on the next window when a move
+ * did not happen ([rotationFailed]). The band alone never ends the rescan. The rate is taken as this device's own (no more
+ * moves, and the band no longer stops the stand-down) only when no window of this rescan reached the band and
+ * [PEER_SLOW_LIMIT] low windows each came from peers in [LOW_PEERS] network groups ([netGroup]), so one operator's peers
+ * cannot buy it; a later window above the band takes it back.
  *
  * **What a rebuild does to it.** A rebuild (the watchdogs' last resort, or one the user starts) builds the manager from
  * the saved blocks, which are never written lower than they stood (the saved-blocks guard), so it starts near the tip
@@ -86,23 +89,46 @@ class UserRescan {
     private var slowTotal = 0
     private val lowByPeer = HashMap<String, Int>()
     private var lowAccepted = false
+    /** Slow or low windows on each download peer since it was last moved off: [PEER_SLOW_LIMIT] of them ask for a move. */
+    private val sinceMove = HashMap<String, Int>()
     private var rotation = false
+    private var rotationPeer: String? = null
     private var ends = 0
 
     @Synchronized fun started(from: Long, manager: Long?, nowMs: Long) {
         this.from = from; this.manager = manager; mark = 0L; climbedMs = nowMs; startedMs = nowMs; floor = null
         best = 0L; slow = false; low = false; peer = null; slowByPeer.clear(); slowTotal = 0; rotation = false
-        lowByPeer.clear(); lowAccepted = false
+        lowByPeer.clear(); lowAccepted = false; sinceMove.clear(); rotationPeer = null
     }
 
     /** It is over (a rebuild). */
-    @Synchronized fun end() { if (from != null) { from = null; ends++ } }
+    @Synchronized fun end() { if (from != null) endNow() }
 
     /** How many times a rescan has ended in this process: a watchdog that sees it change sets its clocks back once. */
     @Synchronized fun ends(): Int = ends
 
-    /** A move off the download peer was asked for since the last call. */
-    @Synchronized fun takeRotation(): Boolean = rotation.also { rotation = false }
+    /**
+     * A move off the download peer was asked for since the last call. Taking it starts that peer's count again, so a
+     * peer that comes back under the same name, still slow, is moved off again after [PEER_SLOW_LIMIT] windows.
+     */
+    @Synchronized fun takeRotation(): Boolean {
+        if (!rotation) return false
+        rotation = false
+        rotationPeer?.let { sinceMove[it] = 0 }
+        return true
+    }
+
+    /** The move [takeRotation] asked for did not happen (the swap answered false): the next slow or low window asks again. */
+    @Synchronized fun rotationFailed() {
+        if (from == null) return
+        rotationPeer?.let { sinceMove[it] = PEER_SLOW_LIMIT - 1 }
+    }
+
+    private fun countTowardsMove(key: String) {
+        val n = (sinceMove[key] ?: 0) + 1
+        sinceMove[key] = n
+        if (n >= PEER_SLOW_LIMIT) { rotation = true; rotationPeer = key }
+    }
 
     /** What the wallet says now. [downloadPeer]: the peer the headers come from, null when not known. */
     @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean, downloadPeer: String? = null): State {
@@ -119,28 +145,33 @@ class UserRescan {
             // Near the end fewer are left than a window takes: half of what is left is enough.
             val enough = (top - windowMark) / 2
             slow = climbed < minOf(maxOf(FLOOR_PER_WINDOW, best / 4), enough)
+            // A window above the band: the rate is not the device's, whatever was accepted before.
+            if (climbed >= LOW_BAND_PER_WINDOW) lowAccepted = false
             low = !slow && !lowAccepted && climbed < minOf(LOW_BAND_PER_WINDOW, enough)
             windowMs = nowMs; windowMark = mark
             if (low) {
                 val key = peer ?: UNKNOWN_PEER
-                val n = (lowByPeer[key] ?: 0) + 1
-                lowByPeer[key] = n
-                if (n == PEER_SLOW_LIMIT) rotation = true
-                if (lowByPeer.size >= LOW_PEERS) { lowAccepted = true; low = false }
+                lowByPeer[key] = (lowByPeer[key] ?: 0) + 1
+                countTowardsMove(key)
+                // The device's own rate: never faster on this rescan, and [PEER_SLOW_LIMIT] low windows each on peers in
+                // [LOW_PEERS] network groups, so peers of one operator (one /16, one host's ports) count once.
+                val groups = lowByPeer.filterValues { it >= PEER_SLOW_LIMIT }.keys.map { netGroup(it) }.toSet()
+                if (best < LOW_BAND_PER_WINDOW && groups.size >= LOW_PEERS) {
+                    lowAccepted = true; low = false; rotation = false
+                }
             }
             if (slow) {
                 slowTotal++
                 val key = peer ?: UNKNOWN_PEER
-                val n = (slowByPeer[key] ?: 0) + 1
-                slowByPeer[key] = n
-                if (n == PEER_SLOW_LIMIT) rotation = true
+                slowByPeer[key] = (slowByPeer[key] ?: 0) + 1
+                countTowardsMove(key)
                 if (slowByPeer.size >= SLOW_PEERS || slowTotal >= SLOW_TOTAL) return endNow()
             }
         }
         return if (slow || low) State.SLOW else State.RUNNING
     }
 
-    private fun endNow(): State { from = null; ends++; return State.NONE }
+    private fun endNow(): State { from = null; ends++; rotation = false; rotationPeer = null; return State.NONE }
 
     /** The rescan's start height, while it runs; null when there is none. */
     @Synchronized fun from(): Long? = from
@@ -169,11 +200,29 @@ class UserRescan {
 
         private const val UNKNOWN_PEER = "?"
 
+        /**
+         * The network group of a download peer named "host:port" (`BRPeerManagerDownloadPeerName`): an IPv4 address's /16,
+         * any other address's first 32 bits, the core's rule (`_BRAddressNetGroup`), so that addresses one operator holds
+         * count once. A name that cannot be read is its own group.
+         */
+        fun netGroup(name: String): String {
+            val host = name.substringBeforeLast(':', name)
+            val v4 = host.split('.')
+            if (v4.size == 4 && v4.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }) return "4:${v4[0].toInt()}.${v4[1].toInt()}"
+            if (host.contains(':')) {
+                val head = host.substringBefore("::").split(':').filter { it.isNotEmpty() }
+                val first = if (host.startsWith("::")) emptyList() else head
+                val words = (first + listOf("0", "0")).take(2).map { it.toIntOrNull(16) ?: return "?:$host" }
+                return "6:${words[0]}:${words[1]}"
+            }
+            return "?:$host"
+        }
+
         /** 6,000 headers in 5 minutes, 20 a second: under it a window is in the low band. Not measured (no device rate is
          *  yet); set where a steady slow peer is still worth moving off. */
         const val LOW_BAND_PER_WINDOW = 6_000L
 
-        /** Download peers at the same low rate after which it is taken as the device's own. */
+        /** Network groups of download peers at the same low rate after which it is taken as the device's own. */
         const val LOW_PEERS = 3
 
         /**

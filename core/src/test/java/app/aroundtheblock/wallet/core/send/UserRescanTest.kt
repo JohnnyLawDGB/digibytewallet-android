@@ -121,4 +121,83 @@ class UserRescanTest {
         r.started(10_000L, 1L, now); now = -10_000_000L
         assertEquals(State.NONE, r.look(now, 10L, 1L, false, "p"))
     }
+
+    // ── The sixth review: the moves are asked for again, and the peers cannot buy the acceptance ──
+
+    private var mk = 0L
+    private fun begin() { r.started(100_000_000L, 1L, now); mk = 1_000_000L; look(mk) }
+    /** One 5-minute window of [perWindow] headers from [peer]; the state at its end. */
+    private fun window(perWindow: Long, peer: String): State { var st = State.NONE; repeat(5) { mk += perWindow / 5; st = look(mk, peer = peer) }; return st }
+
+    @Test fun `a swap that did not happen is asked for again on the next window`() {
+        begin()
+        window(1_500, "p"); window(1_500, "p")
+        assertTrue(r.takeRotation())
+        r.rotationFailed()
+        window(1_500, "p")
+        assertTrue("asked again", r.takeRotation())
+    }
+
+    @Test fun `a peer is moved off again, whenever it comes back or stays`() {
+        begin()
+        var rotations = 0
+        repeat(10) { window(1_500, "p"); if (r.takeRotation()) rotations++ }
+        assertEquals("one peer that stays: a move every two windows", 5, rotations)
+        begin()
+        for (name in listOf("a", "b", "a")) { window(1_500, name); window(1_500, name); assertTrue("$name moved off", r.takeRotation()) }
+    }
+
+    @Test fun `one operator's peers are one group, and the rate is never taken as the device's for them`() {
+        for (names in listOf(listOf("10.1.0.1:12024", "10.1.9.2:12024", "10.1.200.3:12024"),
+                             listOf("1.2.3.4:12024", "1.2.3.4:12025", "1.2.3.4:12026"))) {
+            begin()
+            var last = State.NONE
+            for (n in names) { window(4_500, n); last = window(4_500, n) }
+            assertEquals("$names: still in the band", State.SLOW, last)
+            assertTrue("$names: and still moved off", r.takeRotation())
+        }
+        begin()
+        var last = State.NONE
+        for (n in listOf("10.1.0.1:12024", "10.2.0.1:12024", "2001:db8::1:12024")) { window(4_500, n); last = window(4_500, n) }
+        assertEquals("three groups: the device's own rate", State.RUNNING, last)
+    }
+
+    @Test fun `each counted peer needs its own two low windows`() {
+        begin()
+        window(4_500, "a"); window(4_500, "a"); r.takeRotation()
+        window(4_500, "b"); window(4_500, "b"); r.takeRotation()
+        assertEquals("one window on the third is not enough", State.SLOW, window(4_500, "c"))
+        assertEquals(State.RUNNING, window(4_500, "c"))
+    }
+
+    @Test fun `a rescan that was faster is never taken as a slow device`() {
+        begin()
+        window(8_000, "a")
+        var last = State.NONE
+        for (n in listOf("a", "b", "c")) { window(4_500, n); last = window(4_500, n) }
+        assertEquals(State.SLOW, last)
+    }
+
+    @Test fun `a window above the band clears the acceptance`() {
+        begin()
+        for (n in listOf("a", "b", "c")) { window(4_500, n); window(4_500, n) }
+        assertEquals(State.RUNNING, window(4_500, "c"))
+        assertEquals(State.RUNNING, window(6_000, "c"))
+        assertEquals("in the band again", State.SLOW, window(4_500, "c"))
+    }
+
+    @Test fun `an end takes back a move not yet taken`() {
+        begin()
+        window(1_500, "p"); window(1_500, "p")
+        assertEquals(State.NONE, look(mk, atTip = true))
+        assertFalse(r.takeRotation())
+    }
+
+    @Test fun `the network group is the core's`() {
+        assertEquals("4:10.1", UserRescan.netGroup("10.1.2.3:12024"))
+        assertEquals(UserRescan.netGroup("2001:db8::1:12024"), UserRescan.netGroup("2001:db8:ffff::2:1"))
+        assertEquals("6:8193:3512", UserRescan.netGroup("2001:db8::1:12024"))
+        assertEquals("6:0:0", UserRescan.netGroup("::1:12024"))
+        assertTrue(UserRescan.netGroup("2001:db8::1:1") != UserRescan.netGroup("2001:db9::1:1"))
+    }
 }

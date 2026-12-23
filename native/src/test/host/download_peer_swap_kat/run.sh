@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Host KAT runner for download_peer_swap_kat: BRPeerManagerSwapDownloadPeer drops the download peer and leaves the
 # tip where it is (see the header of download_peer_swap_kat_main.c). Built twice: the shipped core, which must pass,
-# and the red arm -DDOWNLOAD_PEER_SWAP_UNFIXED (the old way, a rescan), which must fail.
+# the red arm -DDOWNLOAD_PEER_SWAP_UNFIXED (the old way, a rescan), and the red arm -DDOWNLOAD_PEER_SWAP_PIN_UNFIXED
+# (the first swap, which dropped a pinned own node), which must each fail.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,6 +50,7 @@ build() {   # $1 out, rest: -D flags
 }
 build "$BUILD_DIR/shipped" || { echo "GATE FAILED: the shipped build did not compile"; exit 1; }
 build "$BUILD_DIR/red" -DDOWNLOAD_PEER_SWAP_UNFIXED || { echo "GATE FAILED: the red arm did not compile"; exit 1; }
+build "$BUILD_DIR/redpin" -DDOWNLOAD_PEER_SWAP_PIN_UNFIXED || { echo "GATE FAILED: the pin red arm did not compile"; exit 1; }
 
 # LeakSanitizer stays on where the platform has it (Linux): every case drains its peers' pending
 # callbacks and frees its manager and wallet.
@@ -58,4 +60,10 @@ echo "=== red arm (the swap is a rescan, which moves the tip back): must fail ==
 OUT="$(ASAN_OPTIONS=detect_leaks=0 timeout 120 "$BUILD_DIR/red" 2>&1)"; RC=$?
 echo "$OUT" | grep FAIL || true
 if [ $RC -eq 0 ] || ! grep -q "FAIL: the tip did not move" <<<"$OUT"; then echo "GATE FAILED: the red arm (rc=$RC) did not fail on the tip"; exit 1; fi
+echo "=== pin red arm (the first swap, which dropped a pinned download peer): must fail, on both pins ==="
+OUT="$(ASAN_OPTIONS=detect_leaks=0 timeout 120 "$BUILD_DIR/redpin" 2>&1)"; RC=$?
+echo "$OUT" | grep FAIL || true
+if [ $RC -eq 0 ] || [ "$(grep -c "FAIL: the pinned download peer is not swapped" <<<"$OUT")" -ne 2 ]; then
+    echo "GATE FAILED: the pin red arm (rc=$RC) did not fail on both pins"; exit 1
+fi
 echo "ALL PASS: download_peer_swap_kat"
