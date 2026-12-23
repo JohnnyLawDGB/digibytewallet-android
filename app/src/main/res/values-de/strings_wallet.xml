@@ -1057,7 +1057,6 @@
     <string name="send_cancel_what">Storniert wird: %1$s.</string>
     <string name="send_cancel_body">Stornieren funktioniert nur, wenn das Netzwerk diese Zahlung noch nicht angenommen hat. Hat es sie schon angenommen, wird die Zahlung bestätigt und die Stornierung bewirkt nichts.</string>
     <string name="send_cancel_cost">Wenn die Stornierung gelingt, kostet sie eine Netzwerkgebühr von %1$s DGB, und %2$s DGB kommen in Ihre Wallet zurück.</string>
-    <string name="send_cancel_later">Damit werden auch %1$d spätere Zahlungen storniert, die darauf aufbauen. Diese Personen werden nicht bezahlt:</string>
     <string name="send_cancel_cannot_check">Ihre Wallet konnte diese Zahlung nicht prüfen. Sie ist vielleicht schon bestätigt. Dann bewirkt die Stornierung nichts, und die Zahlung erscheint wieder, sobald Ihre Wallet aufgeholt hat.</string>
     <string name="send_cancel_warn">Bezahlen Sie diese Person nicht auf anderem Weg, bis Ihre Wallet sagt, welche der beiden bestätigt wurde.</string>
     <string name="send_cancel_sent">Die Stornierung wurde gesendet. Die Zahlung ist noch nicht gestoppt: Entweder die Stornierung oder die Zahlung wird bestätigt. Bezahlen Sie diese Person nicht erneut, bis Ihre Wallet sagt, welche.</string>
@@ -1080,14 +1079,21 @@
     <string name="send_cancel_why_moment">Ihre Wallet kann die Stornierung gerade nicht erstellen. Versuchen Sie es gleich noch einmal.</string>
     <string name="send_cancel_row">Dies storniert Ihre Zahlung von %1$s an %2$s. Eine der beiden wird bestätigt. Bezahlen Sie diese Person nicht erneut, bis Ihre Wallet sagt, welche.</string>
     <string name="send_cancel_row_unnamed">Dies storniert eine frühere Zahlung. Eine der beiden wird bestätigt. Bezahlen Sie diese Person nicht erneut, bis Ihre Wallet sagt, welche.</string>
-    <string name="send_cancel_row_original">Für diese Zahlung wurde eine Stornierung gesendet. Eine der beiden wird bestätigt.</string>
+    <string name="send_cancel_row_original">Sie wollten diese Zahlung stornieren, und die Stornierung hat das Netzwerk vielleicht erreicht. Diese Zahlung oder die Stornierung kann noch bestätigt werden. Ihre Wallet sendet diese Zahlung nicht von selbst erneut.</string>
     <string name="send_cancel_row_refused">Das Netzwerk lehnt diese Stornierung ab. Die stornierte Zahlung ist vielleicht schon in einem Block. %1$s in den Einstellungen kann danach suchen.</string>
     <string name="send_cancel_row_late">Falls die stornierte Zahlung schon bestätigt war, kann diese Stornierung nicht bestätigt werden. %1$s in den Einstellungen kann danach suchen.</string>
     <string name="send_notice_lost">Eine Zahlung, die Sie stornieren wollten, wurde doch bezahlt: %1$s an %2$s. Die Stornierung hat sie nicht gestoppt. Bezahlen Sie sie nicht erneut.</string>
     <string name="send_notice_lost_unnamed">Eine Zahlung, die Sie stornieren wollten, wurde doch bezahlt. Die Stornierung hat sie nicht gestoppt. Prüfen Sie Ihre Aktivität, bevor Sie erneut bezahlen.</string>
-    <string name="send_notice_later">Ihre Zahlung von %1$s an %2$s wurde zusammen mit einer früheren Zahlung storniert. Sie kann noch durchgehen, bis Ihre Wallet sagt, dass die frühere storniert wurde.</string>
-    <string name="send_notice_later_unnamed">Eine Ihrer Zahlungen wurde zusammen mit einer früheren Zahlung storniert. Sie kann noch durchgehen, bis Ihre Wallet sagt, dass die frühere storniert wurde.</string>
+    <string name="send_notice_later">Ihre Zahlung von %1$s an %2$s baut auf einer Zahlung auf, die Sie stornieren wollten. Geht diese Stornierung durch, geht auch diese Zahlung nicht durch. Bis Ihre Wallet sagt, wie es ausging, kann sie noch bezahlt werden.</string>
+    <string name="send_notice_later_unnamed">Eine Ihrer Zahlungen baut auf einer Zahlung auf, die Sie stornieren wollten. Geht diese Stornierung durch, geht auch diese Zahlung nicht durch. Bis Ihre Wallet sagt, wie es ausging, kann sie noch bezahlt werden.</string>
     <string name="send_notice_cancelled">Ihre Zahlung von %1$s an %2$s wurde storniert. Sie kann nicht mehr durchgehen, und diese Person wurde damit nicht bezahlt.</string>
     <string name="send_notice_cancelled_unnamed">Eine Ihrer Zahlungen wurde storniert. Sie kann nicht mehr durchgehen.</string>
     <string name="reconcile_stuck_can_cancel">Das Netzwerk kennt diese Zahlungen nicht. Stornieren Sie sie, statt sie zu entfernen: Entfernen stoppt eine Zahlung nicht, eine bestätigte Stornierung schon.</string>
+    <string name="send_cancel_interrupted">Ihre Stornierung dieser Zahlung wurde nicht abgeschlossen. Es wurde nichts Neues gesendet, und Ihre Wallet sendet diese Zahlung nicht von selbst erneut. Wählen Sie „Erneut versuchen“, um sie zu senden, oder „Diese Zahlung stornieren“, um erneut zu stornieren.</string>
+    <string name="send_notice_interrupted">Ihre Stornierung einer Zahlung von %1$s an %2$s wurde nicht abgeschlossen. Es wurde nichts Neues gesendet. Öffnen Sie sie in Ihrer Aktivität und wählen Sie „Erneut versuchen“ oder „Diese Zahlung stornieren“.</string>
+    <string name="send_notice_interrupted_unnamed">Ihre Stornierung einer Ihrer Zahlungen wurde nicht abgeschlossen. Es wurde nichts Neues gesendet. Öffnen Sie sie in Ihrer Aktivität und wählen Sie „Erneut versuchen“ oder „Diese Zahlung stornieren“.</string>
+    <plurals name="send_cancel_later">
+        <item quantity="one">Damit wird auch %1$d spätere Zahlung storniert, die darauf aufbaut. Diese Person wird nicht bezahlt:</item>
+        <item quantity="other">Damit werden auch %1$d spätere Zahlungen storniert, die darauf aufbauen. Diese Personen werden nicht bezahlt:</item>
+    </plurals>
 </resources>

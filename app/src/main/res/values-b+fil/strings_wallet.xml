@@ -1049,7 +1049,6 @@
     <string name="send_cancel_what">Kinakansela: %1$s.</string>
     <string name="send_cancel_body">Gagana lang ang pagkansela kung hindi pa tinatanggap ng network ang padalang ito. Kung tinanggap na, makukumpirma ang padala at walang magagawa ang pagkansela.</string>
     <string name="send_cancel_cost">Kapag gumana ang pagkansela, may network fee itong %1$s DGB, at babalik sa wallet mo ang %2$s DGB.</string>
-    <string name="send_cancel_later">Kinakansela rin nito ang %1$d susunod na padalang nakabatay rito. Hindi mababayaran ang mga taong ito:</string>
     <string name="send_cancel_cannot_check">Hindi pa nasusuri ng wallet mo ang padalang ito. Maaaring nakumpirma na ito. Kung gayon, walang magagawa ang pagkansela, at lalabas muli ang bayad kapag nakahabol na ang wallet mo.</string>
     <string name="send_cancel_warn">Huwag bayaran ang taong ito sa ibang paraan hangga\'t hindi sinasabi ng wallet mo kung alin sa dalawa ang nakumpirma.</string>
     <string name="send_cancel_sent">Naipadala ang pagkansela. Hindi pa napipigilan ang bayad: makukumpirma ang pagkansela o ang bayad. Huwag bayaran muli ang taong ito hangga\'t hindi sinasabi ng wallet mo kung alin.</string>
@@ -1072,14 +1071,21 @@
     <string name="send_cancel_why_moment">Hindi magawa ng wallet mo ang pagkansela ngayon. Subukan muli mamaya.</string>
     <string name="send_cancel_row">Kinakansela nito ang padala mong %1$s sa %2$s. Isa sa dalawa ang makukumpirma. Huwag bayaran muli ang taong ito hangga\'t hindi sinasabi ng wallet mo kung alin.</string>
     <string name="send_cancel_row_unnamed">Kinakansela nito ang isang naunang padala. Isa sa dalawa ang makukumpirma. Huwag bayaran muli ang taong iyon hangga\'t hindi sinasabi ng wallet mo kung alin.</string>
-    <string name="send_cancel_row_original">May naipadalang pagkansela para sa padalang ito. Isa sa dalawa ang makukumpirma.</string>
+    <string name="send_cancel_row_original">Hiniling mong kanselahin ang padalang ito, at maaaring nakarating na sa network ang pagkansela. Ang padalang ito o ang pagkansela ay maaari pang makumpirma. Hindi muling ipapadala ng wallet mo ito nang kusa.</string>
     <string name="send_cancel_row_refused">Tinatanggihan ng network ang pagkanselang ito. Maaaring nasa isang block na ang bayad na kinakansela nito. Mahahanap ito ng %1$s sa Settings.</string>
     <string name="send_cancel_row_late">Kung nakumpirma na ang bayad na kinansela mo, hindi makukumpirma ang pagkanselang ito. Mahahanap ito ng %1$s sa Settings.</string>
     <string name="send_notice_lost">Nabayaran pa rin ang padalang sinubukan mong kanselahin: %1$s sa %2$s. Hindi ito napigilan ng pagkansela. Huwag na itong bayaran muli.</string>
     <string name="send_notice_lost_unnamed">Nabayaran pa rin ang padalang sinubukan mong kanselahin. Hindi ito napigilan ng pagkansela. Tingnan ang activity mo bago magbayad muli.</string>
-    <string name="send_notice_later">Ang padala mong %1$s sa %2$s ay kinansela kasama ng isang naunang padala. Maaari pa itong matuloy hangga\'t hindi sinasabi ng wallet mo na nakansela ang nauna.</string>
-    <string name="send_notice_later_unnamed">Isa sa mga padala mo ay kinansela kasama ng isang naunang padala. Maaari pa itong matuloy hangga\'t hindi sinasabi ng wallet mo na nakansela ang nauna.</string>
+    <string name="send_notice_later">Ang padala mong %1$s sa %2$s ay nakabatay sa padalang hiniling mong kanselahin. Kapag natuloy ang pagkanselang iyon, hindi rin matutuloy ito. Hangga\'t hindi sinasabi ng wallet mo ang resulta, maaari pa rin itong mabayaran.</string>
+    <string name="send_notice_later_unnamed">Isa sa mga padala mo ay nakabatay sa padalang hiniling mong kanselahin. Kapag natuloy ang pagkanselang iyon, hindi rin matutuloy ito. Hangga\'t hindi sinasabi ng wallet mo ang resulta, maaari pa rin itong mabayaran.</string>
     <string name="send_notice_cancelled">Nakansela ang padala mong %1$s sa %2$s. Hindi na ito matutuloy, at hindi nabayaran ang taong ito sa pamamagitan nito.</string>
     <string name="send_notice_cancelled_unnamed">Nakansela ang isa sa mga padala mo. Hindi na ito matutuloy.</string>
     <string name="reconcile_stuck_can_cancel">Hindi kilala ng network ang mga padalang ito. Kanselahin sila sa halip na alisin: hindi napipigilan ng pag-alis ang padala, pero napipigilan ito ng nakumpirmang pagkansela.</string>
+    <string name="send_cancel_interrupted">Hindi natapos ang pagkansela mo sa padalang ito. Walang bagong naipadala, at hindi muling ipapadala ng wallet mo ang bayad na ito nang kusa. Piliin ang Subukan muli para ipadala ito, o Kanselahin ang padalang ito para kanselahin itong muli.</string>
+    <string name="send_notice_interrupted">Hindi natapos ang pagkansela mo sa padalang %1$s sa %2$s. Walang bagong naipadala. Buksan ito sa activity mo para piliin ang Subukan muli o Kanselahin ang padalang ito.</string>
+    <string name="send_notice_interrupted_unnamed">Hindi natapos ang pagkansela mo sa isa sa mga padala mo. Walang bagong naipadala. Buksan ito sa activity mo para piliin ang Subukan muli o Kanselahin ang padalang ito.</string>
+    <plurals name="send_cancel_later">
+        <item quantity="one">Kinakansela rin nito ang %1$d susunod na padalang nakabatay rito. Hindi mababayaran ang taong ito:</item>
+        <item quantity="other">Kinakansela rin nito ang %1$d susunod na padalang nakabatay rito. Hindi mababayaran ang mga taong ito:</item>
+    </plurals>
 </resources>

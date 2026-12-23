@@ -1038,7 +1038,6 @@
     <string name="send_cancel_what">Yang dibatalkan: %1$s.</string>
     <string name="send_cancel_body">Pembatalan hanya berhasil jika jaringan belum menerima kiriman ini. Jika sudah, kiriman akan dikonfirmasi dan pembatalan tidak berpengaruh.</string>
     <string name="send_cancel_cost">Jika pembatalan berhasil, biayanya %1$s DGB untuk jaringan, dan %2$s DGB kembali ke dompet Anda.</string>
-    <string name="send_cancel_later">Ini juga membatalkan %1$d kiriman berikutnya yang dibuat di atasnya. Orang-orang itu tidak akan dibayar:</string>
     <string name="send_cancel_cannot_check">Dompet Anda belum dapat memeriksa kiriman ini. Mungkin sudah dikonfirmasi. Jika demikian, pembatalan tidak berpengaruh, dan pembayaran akan muncul lagi setelah dompet Anda menyusul.</string>
     <string name="send_cancel_warn">Jangan membayar orang ini dengan cara lain sampai dompet Anda menyebutkan mana dari keduanya yang dikonfirmasi.</string>
     <string name="send_cancel_sent">Pembatalan telah dikirim. Pembayaran belum dihentikan: pembatalan atau pembayaran yang akan dikonfirmasi. Jangan membayar orang ini lagi sampai dompet Anda menyebutkan yang mana.</string>
@@ -1061,14 +1060,20 @@
     <string name="send_cancel_why_moment">Dompet Anda tidak dapat membuat pembatalan saat ini. Coba lagi sebentar lagi.</string>
     <string name="send_cancel_row">Ini membatalkan kiriman Anda sebesar %1$s ke %2$s. Salah satu dari keduanya akan dikonfirmasi. Jangan membayar orang ini lagi sampai dompet Anda menyebutkan yang mana.</string>
     <string name="send_cancel_row_unnamed">Ini membatalkan kiriman sebelumnya. Salah satu dari keduanya akan dikonfirmasi. Jangan membayar orang itu lagi sampai dompet Anda menyebutkan yang mana.</string>
-    <string name="send_cancel_row_original">Pembatalan telah dikirim untuk kiriman ini. Salah satu dari keduanya akan dikonfirmasi.</string>
+    <string name="send_cancel_row_original">Anda meminta pembatalan kiriman ini, dan pembatalan itu mungkin sudah sampai ke jaringan. Kiriman ini atau pembatalannya masih bisa dikonfirmasi. Dompet Anda tidak akan mengirim kiriman ini lagi dengan sendirinya.</string>
     <string name="send_cancel_row_refused">Jaringan menolak pembatalan ini. Pembayaran yang dibatalkannya mungkin sudah ada di dalam blok. %1$s di Pengaturan dapat mencarinya.</string>
     <string name="send_cancel_row_late">Jika pembayaran yang Anda batalkan sudah dikonfirmasi, pembatalan ini tidak dapat dikonfirmasi. %1$s di Pengaturan dapat mencarinya.</string>
     <string name="send_notice_lost">Kiriman yang coba Anda batalkan ternyata tetap dibayar: %1$s ke %2$s. Pembatalan tidak menghentikannya. Jangan membayarnya lagi.</string>
     <string name="send_notice_lost_unnamed">Kiriman yang coba Anda batalkan ternyata tetap dibayar. Pembatalan tidak menghentikannya. Periksa aktivitas Anda sebelum membayar lagi.</string>
-    <string name="send_notice_later">Kiriman Anda sebesar %1$s ke %2$s dibatalkan bersama kiriman sebelumnya. Kiriman ini masih bisa terjadi sampai dompet Anda menyebutkan bahwa yang sebelumnya dibatalkan.</string>
-    <string name="send_notice_later_unnamed">Salah satu kiriman Anda dibatalkan bersama kiriman sebelumnya. Kiriman ini masih bisa terjadi sampai dompet Anda menyebutkan bahwa yang sebelumnya dibatalkan.</string>
+    <string name="send_notice_later">Kiriman Anda sebesar %1$s ke %2$s dibuat di atas kiriman yang Anda minta untuk dibatalkan. Jika pembatalan itu berhasil, kiriman ini juga tidak akan terjadi. Sampai dompet Anda menyebutkan hasilnya, kiriman ini masih bisa dibayar.</string>
+    <string name="send_notice_later_unnamed">Salah satu kiriman Anda dibuat di atas kiriman yang Anda minta untuk dibatalkan. Jika pembatalan itu berhasil, kiriman ini juga tidak akan terjadi. Sampai dompet Anda menyebutkan hasilnya, kiriman ini masih bisa dibayar.</string>
     <string name="send_notice_cancelled">Kiriman Anda sebesar %1$s ke %2$s telah dibatalkan. Kiriman ini tidak bisa terjadi lagi, dan orang ini tidak dibayar olehnya.</string>
     <string name="send_notice_cancelled_unnamed">Salah satu kiriman Anda telah dibatalkan. Kiriman ini tidak bisa terjadi lagi.</string>
     <string name="reconcile_stuck_can_cancel">Jaringan tidak mengenal kiriman ini. Batalkan, jangan hapus: menghapus kiriman tidak menghentikannya, sedangkan pembatalan yang dikonfirmasi menghentikannya.</string>
+    <string name="send_cancel_interrupted">Pembatalan kiriman ini tidak selesai. Tidak ada yang baru dikirim, dan dompet Anda tidak akan mengirim pembayaran ini lagi dengan sendirinya. Pilih Coba lagi untuk mengirimnya, atau Batalkan kiriman ini untuk membatalkannya lagi.</string>
+    <string name="send_notice_interrupted">Pembatalan kiriman sebesar %1$s ke %2$s tidak selesai. Tidak ada yang baru dikirim. Buka di aktivitas Anda untuk memilih Coba lagi atau Batalkan kiriman ini.</string>
+    <string name="send_notice_interrupted_unnamed">Pembatalan salah satu kiriman Anda tidak selesai. Tidak ada yang baru dikirim. Buka di aktivitas Anda untuk memilih Coba lagi atau Batalkan kiriman ini.</string>
+    <plurals name="send_cancel_later">
+        <item quantity="other">Ini juga membatalkan %1$d kiriman berikutnya yang dibuat di atasnya. Orang-orang itu tidak akan dibayar:</item>
+    </plurals>
 </resources>

@@ -132,9 +132,20 @@ object CancelSend {
 
     // ── the offer and the dialog ──
 
-    /** Whether a cancel of [txid] can be offered now, from the core's plan; null when it cannot be asked. */
-    fun offer(txid: String, native: Native = Native.Bridge): Why? =
-        runCatching { native.plan(txid, true)?.firstOrNull()?.toInt() }.getOrNull()?.let { Why.of(it) ?: Why.NOT_NOW }
+    /**
+     * Whether a cancel of [txid] can be offered now, from the core's plan, asked with what the cancel preflight last
+     * answered ([CancelPreflight.held]): a button is offered only for a cancel that the call would then make. Null when
+     * it cannot be asked. A cancel itself ([view]) is never offered one.
+     */
+    fun offer(
+        txid: String,
+        view: SendMarks.View? = null,
+        assetsHeld: Boolean = CancelPreflight.held,
+        native: Native = Native.Bridge,
+    ): Why? {
+        if (view?.cancelMadeBy(txid) != null) return Why.IS_CANCEL
+        return runCatching { native.plan(txid, assetsHeld)?.firstOrNull()?.toInt() }.getOrNull()?.let { Why.of(it) ?: Why.NOT_NOW }
+    }
 
     /**
      * The figures of a cancel of [txid], from the core's plan ([assetsHeld]: the pre-spend pass ran to completion in
@@ -286,8 +297,11 @@ object CancelSend {
 
     /** The start table of design 6.4, as one answer per mark. */
     enum class State {
-        /** The call never finished, or its cancel never reached the disk: X is held. The mark goes (or the earlier cancel's comes back). */
+        /** The call never finished, or its cancel never reached the disk: X is held. The earlier cancel's mark comes back, or
+         *  the mark says the cancel did not complete: X is held back and the user chooses (M1). */
         NOT_MADE,
+        /** The cancel did not complete and the user has not chosen yet: X is not published; Try again and Cancel are offered. */
+        INTERRUPTED,
         /** X is not held and the mark names no cancel: look for it among the wallet's transactions. */
         ADOPT,
         /** The cancel is held and its mark says "not saved yet": save, then publish. */
@@ -325,7 +339,12 @@ object CancelSend {
             beaten -> State.CANCELLED
             HeldTx.stateOf(x) == HeldTx.State.UNKNOWN || (cc != null && HeldTx.stateOf(cc) == HeldTx.State.UNKNOWN && !cInFlight) -> State.UNKNOWN
             cc != null && (HeldTx.heldAsOwn(cc) || cInFlight) -> if (c.saved) State.WAITING else State.ROLL_FORWARD
-            HeldTx.heldAsOwn(x) -> if (c.saved && c.cancelTxid.isNotEmpty()) State.ONE_OF_TWO else State.NOT_MADE
+            HeldTx.heldAsOwn(x) -> when {
+                c.saved && c.cancelTxid.isNotEmpty() -> State.ONE_OF_TWO
+                c.interrupted && c.cancelTxid.isEmpty() -> State.INTERRUPTED
+                else -> State.NOT_MADE
+            }
+            c.interrupted && c.cancelTxid.isEmpty() -> State.GONE
             c.cancelTxid.isEmpty() -> State.ADOPT
             else -> State.GONE
         }
@@ -360,10 +379,18 @@ object CancelSend {
         stop: () -> Boolean = WipeGuard.stopSince(),
         nowMs: Long = System.currentTimeMillis(),
         publish: (ByteArray) -> String? = SendOrder.PUBLISH,
+        /** Above the checkpoint limit a frozen checkpoint can bring a stopped send back at every load (L4). */
+        overLimit: () -> Boolean = { false },
     ): List<String> = saver.withSaveLock {
         val published = ArrayList<String>()
         val view = marks.read()
-        if (!view.readable || view.cancels.isEmpty() || stop()) return@withSaveLock published
+        if (!view.readable || stop()) return@withSaveLock published
+        // L4: the mark of a stopped send keeps it unpublished; it goes only once its card was cleared, the wallet
+        // certainly no longer holds it, and no frozen checkpoint can bring it back.
+        val spent = view.of(Kind.CANCELLED).filter { view.cancelledAcknowledged(it.txid) }
+            .filter { HeldTx.provenAbsent(runCatching { wallet.heldHeight(it.txid) }.getOrDefault(HeldTx.UNKNOWN)) }
+        if (spent.isNotEmpty() && !runCatching(overLimit).getOrDefault(true)) marks.dropCancelled(spent.map { it.txid })
+        if (view.cancels.isEmpty()) return@withSaveLock published
         val mark = runCatching { native.verifiedMark() }.getOrDefault(0L)
         val deep = deepSpends(wallet, mark)
         val flight = runCatching(inFlight).getOrNull()
@@ -381,7 +408,8 @@ object CancelSend {
             }
             when (state) {
                 State.NOT_MADE -> {
-                    val keep = c.notMade()
+                    // A death, or a call with no answer: the user was not told nothing changed (M1).
+                    val keep = c.notMade(toldUser = false)
                     if (c.cancelTxid.isNotEmpty() && c.cancelTxid != keep?.cancelTxid) runCatching { records.remove(c.cancelTxid) }
                     marks.putCancel(c.txid, keep, dropLater = if (keep == null) c.later else emptyList())
                 }
@@ -412,7 +440,7 @@ object CancelSend {
                         for (m in sends) if (HeldTx.provenAbsent(held(m.txid))) runCatching { records.settle(m.txid) }
                     }
                 }
-                State.ADOPT, State.ONE_OF_TWO, State.GONE, State.UNKNOWN -> Unit
+                State.ADOPT, State.ONE_OF_TWO, State.INTERRUPTED, State.GONE, State.UNKNOWN -> Unit
             }
         }
         published
@@ -448,10 +476,30 @@ object CancelSend {
     /** [tend] for [scope]'s wallet. Never throws. */
     fun tend(context: Context, scope: WalletScope, atLoad: Boolean, wallet: WalletSends = WalletSends.Bridge,
              saver: SendOrder.Saver = SendOrder.Saver.Of(WalletTxPersister(context, scope = scope))): List<String> = try {
-        tend(wallet, SendMarks(context, scope), Records.Of(OutgoingTxStore(context, scope)), saver, atLoad, inFlight = { inFlightTxid(context, scope) })
+        tend(wallet, SendMarks(context, scope), Records.Of(OutgoingTxStore(context, scope)), saver, atLoad, inFlight = { inFlightTxid(context, scope) },
+            overLimit = { app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit(context, scope) })
     } catch (e: Exception) {
         emptyList()
     } catch (e: LinkageError) {
         emptyList()
     }
+}
+
+/**
+ * TX-QUEUE PR 8 (review H1): the asset pass a cancel needs, `SpendPreflight.completedForCancel`. The core makes a cancel
+ * only when told asset detection ran to completion in this process; [held] is the last answer, which the offer asks.
+ */
+object CancelPreflight {
+    @Volatile var held: Boolean = false
+        private set
+
+    /** Runs the pass behind the account scan's rule (never the send gate). */
+    suspend fun run(pass: suspend () -> Boolean = { app.aroundtheblock.wallet.core.SpendPreflight.completedForCancel() }): Boolean =
+        try {
+            pass()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }.also { held = it }
 }

@@ -1060,7 +1060,6 @@
     <string name="send_cancel_what">Cancelando: %1$s.</string>
     <string name="send_cancel_body">Cancelar só funciona se a rede ainda não aceitou este envio. Se já aceitou, o envio será confirmado e o cancelamento não fará nada.</string>
     <string name="send_cancel_cost">Se o cancelamento funcionar, custa uma taxa de rede de %1$s DGB, e %2$s DGB voltam para sua carteira.</string>
-    <string name="send_cancel_later">Isto também cancela %1$d envios posteriores feitos a partir deste. Essas pessoas não serão pagas:</string>
     <string name="send_cancel_cannot_check">Sua carteira não conseguiu verificar este envio. Ele pode já estar confirmado. Nesse caso o cancelamento não faz nada, e o pagamento aparecerá de novo quando sua carteira se atualizar.</string>
     <string name="send_cancel_warn">Não pague esta pessoa de outra forma até sua carteira dizer qual dos dois foi confirmado.</string>
     <string name="send_cancel_sent">O cancelamento foi enviado. O pagamento ainda não foi interrompido: o cancelamento ou o pagamento será confirmado. Não pague esta pessoa de novo até sua carteira dizer qual.</string>
@@ -1083,14 +1082,22 @@
     <string name="send_cancel_why_moment">Sua carteira não pode fazer o cancelamento agora. Tente de novo em instantes.</string>
     <string name="send_cancel_row">Isto cancela seu envio de %1$s para %2$s. Um dos dois será confirmado. Não pague esta pessoa de novo até sua carteira dizer qual.</string>
     <string name="send_cancel_row_unnamed">Isto cancela um envio anterior. Um dos dois será confirmado. Não pague essa pessoa de novo até sua carteira dizer qual.</string>
-    <string name="send_cancel_row_original">Um cancelamento foi enviado para este envio. Um dos dois será confirmado.</string>
+    <string name="send_cancel_row_original">Você pediu para cancelar este envio, e esse cancelamento pode ter chegado à rede. Este envio ou o cancelamento ainda pode ser confirmado. Sua carteira não enviará este de novo sozinha.</string>
     <string name="send_cancel_row_refused">A rede recusa este cancelamento. O pagamento que ele cancela pode já estar em um bloco. %1$s nas Configurações pode procurá-lo.</string>
     <string name="send_cancel_row_late">Se o pagamento que você cancelou já estava confirmado, este cancelamento não pode ser confirmado. %1$s nas Configurações pode procurá-lo.</string>
     <string name="send_notice_lost">Um envio que você tentou cancelar foi pago afinal: %1$s para %2$s. O cancelamento não o impediu. Não pague de novo.</string>
     <string name="send_notice_lost_unnamed">Um envio que você tentou cancelar foi pago afinal. O cancelamento não o impediu. Verifique sua atividade antes de pagar de novo.</string>
-    <string name="send_notice_later">Seu envio de %1$s para %2$s foi cancelado junto com um envio anterior. Ele ainda pode ser concluído até sua carteira dizer que o anterior foi cancelado.</string>
-    <string name="send_notice_later_unnamed">Um dos seus envios foi cancelado junto com um envio anterior. Ele ainda pode ser concluído até sua carteira dizer que o anterior foi cancelado.</string>
+    <string name="send_notice_later">Seu envio de %1$s para %2$s depende de um envio que você pediu para cancelar. Se esse cancelamento se concretizar, este também não será concluído. Até sua carteira dizer qual, ele ainda pode ser pago.</string>
+    <string name="send_notice_later_unnamed">Um dos seus envios depende de um envio que você pediu para cancelar. Se esse cancelamento se concretizar, este também não será concluído. Até sua carteira dizer qual, ele ainda pode ser pago.</string>
     <string name="send_notice_cancelled">Seu envio de %1$s para %2$s foi cancelado. Ele não pode mais ser concluído, e esta pessoa não foi paga por ele.</string>
     <string name="send_notice_cancelled_unnamed">Um dos seus envios foi cancelado. Ele não pode mais ser concluído.</string>
     <string name="reconcile_stuck_can_cancel">A rede não conhece estes envios. Cancele-os em vez de removê-los: remover um envio não o impede, e um cancelamento confirmado impede.</string>
+    <string name="send_cancel_interrupted">O cancelamento deste envio não foi concluído. Nada novo foi enviado, e sua carteira não enviará este pagamento de novo sozinha. Escolha Tentar novamente para enviá-lo, ou Cancelar este envio para cancelá-lo de novo.</string>
+    <string name="send_notice_interrupted">O cancelamento de um envio de %1$s para %2$s não foi concluído. Nada novo foi enviado. Abra-o na sua atividade para escolher Tentar novamente ou Cancelar este envio.</string>
+    <string name="send_notice_interrupted_unnamed">O cancelamento de um dos seus envios não foi concluído. Nada novo foi enviado. Abra-o na sua atividade para escolher Tentar novamente ou Cancelar este envio.</string>
+    <plurals name="send_cancel_later">
+        <item quantity="one">Isto também cancela %1$d envio posterior feito a partir deste. Essa pessoa não será paga:</item>
+        <item quantity="many">Isto também cancela %1$d envios posteriores feitos a partir deste. Essas pessoas não serão pagas:</item>
+        <item quantity="other">Isto também cancela %1$d envios posteriores feitos a partir deste. Essas pessoas não serão pagas:</item>
+    </plurals>
 </resources>

@@ -69,6 +69,13 @@ fun spendAllowedBeforePrompt(mayStart: () -> Boolean): Boolean = try {
 }
 
 /**
+ * TX-QUEUE PR 8: whether a cancel's prompt may open: no account scan owed, and a wallet whose history is complete. The
+ * gate may wait on a send (the one being cancelled); it must not be unknown or rebuilding.
+ */
+fun cancelAllowedBeforePrompt(accountScanAllows: Boolean, gate: SendGate.State): Boolean =
+    accountScanAllows && (gate is SendGate.State.Open || gate is SendGate.State.Waiting)
+
+/**
  * The prompt's negative button reads "Use PIN" (BiometricAuth), and a swipe-away is the
  * same intent on devices that surface it as USER_CANCELED. A sensor that cannot serve —
  * locked out after failed attempts (canAuthenticate() still reports SUCCESS during a
@@ -155,8 +162,7 @@ class AuthGateViewModel @Inject constructor(
      * cancel replaces (D6: it starts no new send): only while the history is complete and no account scan is owed. The
      * core asks the same itself (BR_CANCEL_HISTORY_INCOMPLETE).
      */
-    fun cancelMayStart(): Boolean = AccountScan.sendAllowed(appContext) &&
-        SendGate.read().let { it is SendGate.State.Open || it is SendGate.State.Waiting }
+    fun cancelMayStart(): Boolean = cancelAllowedBeforePrompt(AccountScan.sendAllowed(appContext), SendGate.read())
 
     /**
      * Wipe-after-N tripped inside a spend dialog. Same sequence as UnlockScreen: PinManager

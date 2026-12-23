@@ -77,11 +77,19 @@ class SendMarks internal constructor(
         val saved: Boolean = false,
         val later: Set<String> = emptySet(),
         val earlier: String = "",
+        /** The cancel did not complete (the process died before its save landed): the send is held back, nothing new
+         *  went out, and the user chooses Try again or Cancel again (PR 8 review, M1). */
+        val interrupted: Boolean = false,
     ) {
         val txid: String get() = send.txid
 
-        /** What is left to say when this cancel was not made, or never reached the disk: nothing, or the earlier one. */
-        fun notMade(): Cancel? = if (earlier.isEmpty()) null else copy(cancelTxid = earlier, saved = true, earlier = "")
+        /** What is left when this cancel was not made, or never reached the disk: the earlier cancel, or (when the user
+         *  was not told so) a note that the cancel did not complete; [toldUser]: the user was told nothing changed. */
+        fun notMade(toldUser: Boolean): Cancel? = when {
+            earlier.isNotEmpty() -> copy(cancelTxid = earlier, saved = true, earlier = "", interrupted = false)
+            toldUser -> null
+            else -> copy(cancelTxid = "", saved = false, interrupted = true)
+        }
     }
 
     /** The endpoint gave [txid] the block [height]; 0: an answer was set aside. [hidden]: how many blocks, verified at
@@ -113,6 +121,9 @@ class SendMarks internal constructor(
 
         /** The user cleared the card of a cancel that lost. */
         fun lostAcknowledged(txid: String): Boolean = "$ACK_LOST$txid" in acks
+
+        /** The user cleared the card of a send a cancel stopped. Its mark stays while it may still keep the send out. */
+        fun cancelledAcknowledged(txid: String): Boolean = "$ACK_CANCELLED$txid" in acks
 
         /** The height the endpoint gave [txid] and the wallet has not verified; null for none that still counts. */
         fun reportedHeight(txid: String): Long? = reported.firstOrNull { it.txid == txid && it.counts }?.height
@@ -157,7 +168,7 @@ class SendMarks internal constructor(
         for ((key, value) in held) {
             when {
                 key == OWNER || key == RESTORED -> Unit
-                key.startsWith(ACK_REMOVED) || key.startsWith(ACK_MISSING) || key.startsWith(ACK_LOST) -> acks += key
+                key.startsWith(ACK_REMOVED) || key.startsWith(ACK_MISSING) || key.startsWith(ACK_LOST) || key.startsWith(ACK_CANCELLED) -> acks += key
                 key.startsWith(CANCEL) -> decodeCancel(key, value)?.let { cancels += it } ?: run { unreadable += key }
                 key.startsWith(REPORTED) -> decodeReported(key, value)?.let { reported += it } ?: run { unreadable += key }
                 else -> decode(key, value)?.let { marks += it } ?: run { unreadable += key }
@@ -226,6 +237,20 @@ class SendMarks internal constructor(
 
     /** The user cleared the card of the cancel of [txid] that lost. */
     fun acknowledgeLost(txid: String): Boolean = write { it.putBoolean("$ACK_LOST$txid", true) }
+
+    /** The user cleared the card of [txid], a send a cancel stopped (L4: the mark itself stays). */
+    fun acknowledgeCancelled(txid: String): Boolean = write { it.putBoolean("$ACK_CANCELLED$txid", true) }
+
+    /** The marks of sends a cancel stopped go, with their acknowledgements. */
+    fun dropCancelled(txids: Collection<String>): Boolean =
+        txids.isEmpty() || write { e -> txids.forEach { e.remove(keyOf(Kind.CANCELLED, it)).remove("$ACK_CANCELLED$it") } }
+
+    /** "Try again" on a send whose cancel did not complete: the user chose to send it after all. True when no such note is left. */
+    fun releaseInterrupted(txid: String): Boolean {
+        val c = read().cancelOf(txid) ?: return true
+        if (!c.interrupted) return true
+        return putCancel(txid, null, dropLater = c.later)
+    }
 
     /** Takes back marks of [kind] for [txids] (a removal that did not happen). */
     fun drop(kind: Kind, txids: Collection<String>): Boolean {
@@ -345,6 +370,8 @@ class SendMarks internal constructor(
         private const val REPORTED = "reported."
         private const val CANCEL = "cancel."
         private const val ACK_LOST = "ack.lost."
+        private const val ACK_CANCELLED = "ack.cancelled."
+        private const val INTERRUPTED = "i"
         private const val SAVED = "s"
         private const val VERSION = "1"
         private const val SELF = "s"
@@ -361,7 +388,7 @@ class SendMarks internal constructor(
         private fun keyOf(kind: Kind, txid: String) = "${kind.key}.$txid"
         private fun keysOf(txid: String) = Kind.entries.map { keyOf(it, txid) } + "$ACK_REMOVED$txid" + "$ACK_MISSING$txid"
         private fun ofACancel(key: String) =
-            listOf(CANCEL, ACK_LOST, "${Kind.LATER.key}.", "${Kind.CANCELLED.key}.").any(key::startsWith)
+            listOf(CANCEL, ACK_LOST, ACK_CANCELLED, "${Kind.LATER.key}.", "${Kind.CANCELLED.key}.").any(key::startsWith)
         private fun isTxid(s: String) = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
         private fun txidOf(key: String): String? = key.substringAfterLast('.', "").takeIf(::isTxid)
 
@@ -386,16 +413,16 @@ class SendMarks internal constructor(
 
         // "1|cancel's txid|saved|later,...|earlier|the send, as a note"
         private fun encode(c: Cancel) = listOf(
-            VERSION, c.cancelTxid, if (c.saved) SAVED else "", c.later.joinToString(","), c.earlier, encode(c.send.copy(kind = Kind.NOTE)),
+            VERSION, c.cancelTxid, (if (c.saved) SAVED else "") + (if (c.interrupted) INTERRUPTED else ""), c.later.joinToString(","), c.earlier, encode(c.send.copy(kind = Kind.NOTE)),
         ).joinToString("|")
 
         private fun decodeCancel(key: String, value: Any?): Cancel? {
             val txid = txidOf(key) ?: return null
             val p = (value as? String)?.split('|', limit = 6)?.takeIf { it.size == 6 && it[0] == VERSION } ?: return null
             val later = p[3].split(',').filter { it.isNotEmpty() }
-            if (listOf(p[1], p[4]).any { it.isNotEmpty() && !isTxid(it) } || !later.all(::isTxid) || (p[2] != SAVED && p[2] != "")) return null
+            if (listOf(p[1], p[4]).any { it.isNotEmpty() && !isTxid(it) } || !later.all(::isTxid) || p[2] !in setOf("", SAVED, INTERRUPTED, SAVED + INTERRUPTED)) return null
             val send = decode(keyOf(Kind.NOTE, txid), p[5]) ?: return null
-            return Cancel(send, p[1], p[2] == SAVED, later.toSet(), p[4])
+            return Cancel(send, p[1], SAVED in p[2], later.toSet(), p[4], INTERRUPTED in p[2])
         }
 
         private fun decode(key: String, value: Any?): Mark? {

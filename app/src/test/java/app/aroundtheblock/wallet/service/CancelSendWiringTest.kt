@@ -64,8 +64,37 @@ class CancelSendWiringTest {
         val dialog = flat("ui/components/CancelSend.kt")
         assertTrue(dialog.contains("if (spendAuth.authorizeCancel(context as? FragmentActivity, title, subtitle)) flow.approve(s.plan)"))
         val watch = flat("service/UnconfirmedSendsWatch.kt")
-        assertTrue("the core is told the asset pass ran", watch.contains("CancelSend.run(ctx, wallet, plan, SpendPreflight.completed())"))
-        assertTrue(watch.contains("cancelOffer = { CancelSend.offer(it) }"))
+        // Review H1: the send gate's preflight never runs the pass while the gate waits on the send being cancelled.
+        // The cancel's own preflight runs it (CancelReviewTest drives that from the gate's state to the core's answer).
+        assertTrue(watch.contains("prepare = { txid -> CancelSend.prepare(ctx, wallet, txid, CancelPreflight.run()) }"))
+        assertTrue(watch.contains("CancelSend.run(ctx, wallet, plan, CancelPreflight.run())"))
+        assertFalse("a cancel path asks the send gate's preflight", watch.contains("SpendPreflight.completed()"))
+        assertTrue(flat("ui/settings/ReconcileScreen.kt").contains("val assetsHeld = app.aroundtheblock.wallet.core.send.CancelPreflight.run()"))
+        assertTrue("the offer asks with the marks and the preflight's answer", watch.contains("cancelOffer = { CancelSend.offer(it, SendMarks(app, wallet).read()) }"))
+    }
+
+    @Test fun `a cancel's prompt opens only with the history complete and no scan owed, and asks for the PIN`() = kotlinx.coroutines.runBlocking {
+        // A5: the rule itself.
+        assertTrue(app.aroundtheblock.wallet.ui.components.cancelAllowedBeforePrompt(true, app.aroundtheblock.wallet.core.send.SendGate.State.Waiting(x, 1)))
+        assertTrue(app.aroundtheblock.wallet.ui.components.cancelAllowedBeforePrompt(true, app.aroundtheblock.wallet.core.send.SendGate.State.Open))
+        assertFalse(app.aroundtheblock.wallet.ui.components.cancelAllowedBeforePrompt(false, app.aroundtheblock.wallet.core.send.SendGate.State.Waiting(x, 1)))
+        assertFalse(app.aroundtheblock.wallet.ui.components.cancelAllowedBeforePrompt(true, app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete))
+        assertFalse(app.aroundtheblock.wallet.ui.components.cancelAllowedBeforePrompt(true, app.aroundtheblock.wallet.core.send.SendGate.State.Unknown))
+        // A7: the prompt is asked, and its answer is the answer.
+        io.mockk.mockkStatic(android.util.Log::class)
+        every { android.util.Log.w(any(), any<String>()) } returns 0
+        try {
+            var prompts = 0
+            val vm = mockk<app.aroundtheblock.wallet.ui.components.AuthGateViewModel>()
+            every { vm.cancelMayStart() } returns true
+            every { vm.hasPin() } answers { prompts++; false }
+            every { vm.showSpendWaits(any()) } returns Unit
+            assertFalse(app.aroundtheblock.wallet.ui.components.SpendAuth(vm).authorizeCancel(null, "t", "s"))
+            assertEquals("the prompt was asked", 1, prompts)
+            every { vm.cancelMayStart() } returns false
+            assertFalse(app.aroundtheblock.wallet.ui.components.SpendAuth(vm).authorizeCancel(null, "t", "s"))
+            assertEquals("no prompt when it may not start", 1, prompts)
+        } finally { io.mockk.unmockkStatic(android.util.Log::class) }
     }
 
     private val context = mockk<Context> { every { getString(any()) } answers { "s${firstArg<Int>()}" } }

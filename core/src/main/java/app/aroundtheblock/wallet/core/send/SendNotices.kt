@@ -24,6 +24,9 @@ sealed interface SendNotice {
     /** PR 8: a send that left the wallet with a cancelled one it was built on; not decided yet. Card only. */
     data class Later(val send: SendMarks.Mark) : SendNotice { override val beforeSend: Boolean get() = false }
 
+    /** PR 8 (M1): a cancel did not complete; the send is held back until the user chooses. Card only. */
+    data class Interrupted(val send: SendMarks.Mark) : SendNotice { override val beforeSend: Boolean get() = false }
+
     /** PR 8: a cancel won with 3 confirmations: this send can never go through. Card only. */
     data class Cancelled(val send: SendMarks.Mark) : SendNotice { override val beforeSend: Boolean get() = false }
 
@@ -67,7 +70,8 @@ object SendNotices {
             marks.cancels.filter { !marks.lostAcknowledged(it.txid) && runCatching { confirmed(it.txid) }.getOrDefault(false) }
                 .forEach { add(SendNotice.Lost(it.send)) }
             marks.of(SendMarks.Kind.LATER).filter { absent(it.txid) }.forEach { add(SendNotice.Later(it)) }
-            marks.of(SendMarks.Kind.CANCELLED).forEach { add(SendNotice.Cancelled(it)) }
+            marks.of(SendMarks.Kind.CANCELLED).filterNot { marks.cancelledAcknowledged(it.txid) }.forEach { add(SendNotice.Cancelled(it)) }
+            marks.cancels.filter { it.interrupted && it.cancelTxid.isEmpty() && !absent(it.txid) }.forEach { add(SendNotice.Interrupted(it.send)) }
             if (marks.restored) add(SendNotice.Restored)
             if (!marks.readable || marks.unreadable.isNotEmpty()) add(SendNotice.Unreadable)
         }
@@ -117,8 +121,9 @@ object SendNotices {
         val marks = SendMarks(context, scope)
         return when (notice) {
             is SendNotice.Lost -> marks.acknowledgeLost(notice.send.txid)
-            is SendNotice.Cancelled -> marks.drop(SendMarks.Kind.CANCELLED, listOf(notice.send.txid))
-            is SendNotice.Later -> false   // not decided yet: it stays until it is
+            // L4: the mark stays (it keeps the stopped send unpublished); only its card is cleared.
+            is SendNotice.Cancelled -> marks.acknowledgeCancelled(notice.send.txid)
+            is SendNotice.Later, is SendNotice.Interrupted -> false   // not decided yet: it stays until it is
             else -> marks.acknowledge(
                 removed = listOfNotNull((notice as? SendNotice.Removed)?.send?.txid),
                 missing = listOfNotNull((notice as? SendNotice.Missing)?.send?.txid),

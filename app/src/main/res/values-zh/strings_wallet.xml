@@ -1038,7 +1038,6 @@
     <string name="send_cancel_what">正在取消：%1$s。</string>
     <string name="send_cancel_body">只有在网络尚未接受此次发送时，取消才有效。如果网络已经接受，这笔发送会被确认，取消不起作用。</string>
     <string name="send_cancel_cost">如果取消成功，需支付 %1$s DGB 的网络手续费，%2$s DGB 会回到你的钱包。</string>
-    <string name="send_cancel_later">这也会取消基于它的 %1$d 笔后续发送。这些人不会收到付款：</string>
     <string name="send_cancel_cannot_check">你的钱包无法检查这笔发送。它可能已经被确认。如果是这样，取消不起作用，等钱包追上后付款会重新显示。</string>
     <string name="send_cancel_warn">在钱包显示两者中哪一笔被确认之前，不要用其他方式向此人付款。</string>
     <string name="send_cancel_sent">取消已发送。付款尚未被阻止：取消或付款之一会被确认。在钱包显示是哪一笔之前，不要再次向此人付款。</string>
@@ -1061,14 +1060,20 @@
     <string name="send_cancel_why_moment">钱包现在无法创建取消。请稍后再试。</string>
     <string name="send_cancel_row">这会取消你向 %2$s 发送的 %1$s。两者之一会被确认。在钱包显示是哪一笔之前，不要再次向此人付款。</string>
     <string name="send_cancel_row_unnamed">这会取消一笔较早的发送。两者之一会被确认。在钱包显示是哪一笔之前，不要再次向那个人付款。</string>
-    <string name="send_cancel_row_original">已为这笔发送发出取消。两者之一会被确认。</string>
+    <string name="send_cancel_row_original">你已要求取消这笔发送，取消可能已到达网络。这笔发送或取消仍可能被确认。钱包不会自行再次发送这笔。</string>
     <string name="send_cancel_row_refused">网络拒绝了这笔取消。它要取消的付款可能已经在区块中。设置中的“%1$s”可以查找它。</string>
     <string name="send_cancel_row_late">如果你取消的付款已经被确认，这笔取消就无法被确认。设置中的“%1$s”可以查找它。</string>
     <string name="send_notice_lost">你尝试取消的一笔发送最终还是付款了：向 %2$s 发送 %1$s。取消没有阻止它。请不要再次付款。</string>
     <string name="send_notice_lost_unnamed">你尝试取消的一笔发送最终还是付款了。取消没有阻止它。再次付款前请查看你的活动记录。</string>
-    <string name="send_notice_later">你向 %2$s 发送的 %1$s 已与一笔较早的发送一起被取消。在钱包显示较早那笔已被取消之前，它仍可能成功。</string>
-    <string name="send_notice_later_unnamed">你的一笔发送已与一笔较早的发送一起被取消。在钱包显示较早那笔已被取消之前，它仍可能成功。</string>
+    <string name="send_notice_later">你向 %2$s 发送的 %1$s 基于一笔你要求取消的发送。如果那笔取消成功，这笔也不会成功。在钱包显示结果之前，它仍可能被支付。</string>
+    <string name="send_notice_later_unnamed">你的一笔发送基于一笔你要求取消的发送。如果那笔取消成功，这笔也不会成功。在钱包显示结果之前，它仍可能被支付。</string>
     <string name="send_notice_cancelled">你向 %2$s 发送的 %1$s 已被取消。它不会再成功，此人没有通过它收到付款。</string>
     <string name="send_notice_cancelled_unnamed">你的一笔发送已被取消。它不会再成功。</string>
     <string name="reconcile_stuck_can_cancel">网络不认识这些发送。请取消而不是移除它们：移除一笔发送并不能阻止它，而已确认的取消可以。</string>
+    <string name="send_cancel_interrupted">此次发送的取消没有完成。没有发送任何新内容，钱包也不会自行再次发送这笔付款。选择“重试”发送它，或选择“取消此次发送”再次取消。</string>
+    <string name="send_notice_interrupted">向 %2$s 发送 %1$s 的取消没有完成。没有发送任何新内容。请在活动记录中打开它，选择“重试”或“取消此次发送”。</string>
+    <string name="send_notice_interrupted_unnamed">你的一笔发送的取消没有完成。没有发送任何新内容。请在活动记录中打开它，选择“重试”或“取消此次发送”。</string>
+    <plurals name="send_cancel_later">
+        <item quantity="other">这也会取消基于它的 %1$d 笔后续发送。这些人不会收到付款：</item>
+    </plurals>
 </resources>

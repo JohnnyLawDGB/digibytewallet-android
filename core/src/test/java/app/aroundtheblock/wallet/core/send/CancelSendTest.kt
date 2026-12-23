@@ -255,7 +255,7 @@ class CancelSendTest {
 
     @Test fun `every death of the order leaves exactly one of the two in the wallet, and only the cancel is ever published`() {
         val noTxid = SendMarks.Cancel(send)
-        // Died after the mark, before or inside the call: the disk has X. The mark goes; X is an ordinary stuck send.
+        // Died after the mark, before or inside the call: the disk has X. X is held back and the user asked (M1).
         assertEquals(State.NOT_MADE, state(noTxid))
         // Died after the txid, before the save landed: the disk still has X.
         assertEquals(State.NOT_MADE, state(noTxid.copy(cancelTxid = c)))
@@ -280,14 +280,18 @@ class CancelSendTest {
     }
 
     @Test fun `the start table acts, an unfinished cancel goes with its record, an adopted one is saved and published`() {
-        // Died inside the call: the mark goes, and nothing else changes.
+        // Died inside the call (M1): X is held back, nothing new went out, and the user is asked.
         marks.putCancel(x, SendMarks.Cancel(send, later = setOf(y)), add = listOf(Mark(Kind.LATER, y)))
         tend(atLoad = true)
-        assertNull(entry()); assertFalse(marks.read().has(Kind.LATER, y))
+        assertTrue(entry()!!.interrupted)
+        assertEquals(State.INTERRUPTED, state(entry()!!))
+        assertTrue("X is not republished", marks.read().blocksRepublish(x))
+        marks.putCancel(x, null, dropLater = setOf(y))
         // Died after the txid, before the save: the cancel's record goes too.
         marks.putCancel(x, SendMarks.Cancel(send, cancelTxid = c)); records.recordCancel(c, 1, 1)
         tend(atLoad = true)
-        assertNull(entry()); assertNull(store.lookup(c))
+        assertEquals("", entry()!!.cancelTxid); assertTrue(entry()!!.interrupted); assertNull(store.lookup(c))
+        marks.putCancel(x, null)
         // The swap is on disk, the txid is not.
         wallet.held[x] = HeldTx.NOT_HELD; wallet.row(c, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = 0L; wallet.spends[c] = listOf(coin)
         marks.putCancel(x, SendMarks.Cancel(send))

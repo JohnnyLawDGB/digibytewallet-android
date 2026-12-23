@@ -1038,7 +1038,6 @@
     <string name="send_cancel_what">キャンセル対象：%1$s。</string>
     <string name="send_cancel_body">キャンセルが有効なのは、ネットワークがまだこの送金を受け入れていない場合だけです。すでに受け入れていれば、送金は承認され、キャンセルは何もしません。</string>
     <string name="send_cancel_cost">キャンセルが成功した場合、ネットワーク手数料は %1$s DGB で、%2$s DGB がウォレットに戻ります。</string>
-    <string name="send_cancel_later">これにより、この送金をもとにした後の送金 %1$d 件もキャンセルされます。次の相手には支払われません：</string>
     <string name="send_cancel_cannot_check">ウォレットはこの送金を確認できていません。すでに承認されている可能性があります。その場合キャンセルは何もせず、ウォレットが追いついたときに支払いが再び表示されます。</string>
     <string name="send_cancel_warn">どちらが承認されたかウォレットが示すまで、この相手に別の方法で支払わないでください。</string>
     <string name="send_cancel_sent">キャンセルを送信しました。支払いはまだ止まっていません。キャンセルか支払いのどちらかが承認されます。どちらかウォレットが示すまで、この相手に再び支払わないでください。</string>
@@ -1061,14 +1060,20 @@
     <string name="send_cancel_why_moment">ウォレットは今キャンセルを作成できません。少ししてからもう一度お試しください。</string>
     <string name="send_cancel_row">これは %2$s への %1$s の送金をキャンセルします。どちらか一方が承認されます。どちらかウォレットが示すまで、この相手に再び支払わないでください。</string>
     <string name="send_cancel_row_unnamed">これは前の送金をキャンセルします。どちらか一方が承認されます。どちらかウォレットが示すまで、その相手に再び支払わないでください。</string>
-    <string name="send_cancel_row_original">この送金に対してキャンセルが送信されました。どちらか一方が承認されます。</string>
+    <string name="send_cancel_row_original">この送金のキャンセルを依頼しており、そのキャンセルはネットワークに届いている可能性があります。この送金かキャンセルのどちらかがまだ承認される可能性があります。ウォレットがこの送金を自動で再送することはありません。</string>
     <string name="send_cancel_row_refused">ネットワークはこのキャンセルを拒否しています。キャンセル対象の支払いはすでにブロックに含まれている可能性があります。設定の「%1$s」で探せます。</string>
     <string name="send_cancel_row_late">キャンセルした支払いがすでに承認されていた場合、このキャンセルは承認されません。設定の「%1$s」で探せます。</string>
     <string name="send_notice_lost">キャンセルしようとした送金は結局支払われました：%2$s への %1$s。キャンセルでは止まりませんでした。もう一度支払わないでください。</string>
     <string name="send_notice_lost_unnamed">キャンセルしようとした送金は結局支払われました。キャンセルでは止まりませんでした。再び支払う前に履歴を確認してください。</string>
-    <string name="send_notice_later">%2$s への %1$s の送金は、前の送金と一緒にキャンセルされました。前の送金のキャンセルが確定したとウォレットが示すまで、まだ成立する可能性があります。</string>
-    <string name="send_notice_later_unnamed">送金の一つが前の送金と一緒にキャンセルされました。前の送金のキャンセルが確定したとウォレットが示すまで、まだ成立する可能性があります。</string>
+    <string name="send_notice_later">%2$s への %1$s の送金は、キャンセルを依頼した送金をもとにしています。そのキャンセルが成立すれば、この送金も成立しません。結果をウォレットが示すまでは、まだ支払われる可能性があります。</string>
+    <string name="send_notice_later_unnamed">送金の一つは、キャンセルを依頼した送金をもとにしています。そのキャンセルが成立すれば、この送金も成立しません。結果をウォレットが示すまでは、まだ支払われる可能性があります。</string>
     <string name="send_notice_cancelled">%2$s への %1$s の送金はキャンセルされました。もう成立することはなく、この相手にはこの送金で支払われていません。</string>
     <string name="send_notice_cancelled_unnamed">送金の一つがキャンセルされました。もう成立することはありません。</string>
     <string name="reconcile_stuck_can_cancel">ネットワークはこれらの送金を知りません。削除せずにキャンセルしてください。削除しても送金は止まりませんが、承認されたキャンセルは止めます。</string>
+    <string name="send_cancel_interrupted">この送金のキャンセルは完了しませんでした。新たに送信されたものはなく、ウォレットがこの支払いを自動で再送することはありません。送るには「再試行」、もう一度キャンセルするには「この送金をキャンセル」を選んでください。</string>
+    <string name="send_notice_interrupted">%2$s への %1$s の送金のキャンセルは完了しませんでした。新たに送信されたものはありません。履歴で開いて「再試行」か「この送金をキャンセル」を選んでください。</string>
+    <string name="send_notice_interrupted_unnamed">送金の一つのキャンセルは完了しませんでした。新たに送信されたものはありません。履歴で開いて「再試行」か「この送金をキャンセル」を選んでください。</string>
+    <plurals name="send_cancel_later">
+        <item quantity="other">これにより、この送金をもとにした後の送金 %1$d 件もキャンセルされます。次の相手には支払われません：</item>
+    </plurals>
 </resources>

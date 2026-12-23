@@ -74,6 +74,7 @@ internal fun sendNoticeText(context: Context, notice: SendNotice, rebuilding: Bo
         is SendNotice.Lost -> if (notice.send.toSelf) context.getString(R.string.send_notice_lost_unnamed) else named(notice.send, R.string.send_notice_lost, R.string.send_notice_lost_unnamed)
         is SendNotice.Later -> named(notice.send, R.string.send_notice_later, R.string.send_notice_later_unnamed)
         is SendNotice.Cancelled -> named(notice.send, R.string.send_notice_cancelled, R.string.send_notice_cancelled_unnamed)
+        is SendNotice.Interrupted -> named(notice.send, R.string.send_notice_interrupted, R.string.send_notice_interrupted_unnamed)
         SendNotice.Restored -> context.getString(R.string.send_notice_restored)
         SendNotice.Unreadable -> context.getString(R.string.send_notice_unreadable)
     }
@@ -155,7 +156,7 @@ fun SendNoticesCard(modifier: Modifier = Modifier) {
                     else -> {
                         val rebuilding = SendGate.read() is SendGate.State.HistoryIncomplete
                         SendNotices.read(app, ActiveWallet.scope(app))
-                            .filter { it is SendNotice.Missing || (!rebuilding && (it is SendNotice.Removed || it is SendNotice.Lost || it is SendNotice.Cancelled || it is SendNotice.Later)) } to rebuilding
+                            .filter { it is SendNotice.Missing || (!rebuilding && (it is SendNotice.Removed || it is SendNotice.Lost || it is SendNotice.Cancelled || it is SendNotice.Later || it is SendNotice.Interrupted)) } to rebuilding
                     }
                 }
             }
@@ -174,7 +175,7 @@ fun SendNoticesCard(modifier: Modifier = Modifier) {
         notices.forEach { notice ->
             Text(sendNoticeText(context, notice, rebuilding), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFCC66))
             // A send cancelled with an earlier one is not decided yet: its card stays until it is.
-            if (!rebuilding && notice !is SendNotice.Later) TextButton(onClick = {
+            if (!rebuilding && notice !is SendNotice.Later && notice !is SendNotice.Interrupted) TextButton(onClick = {
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         val app = context.applicationContext

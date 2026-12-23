@@ -1131,7 +1131,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 }
                 if (!dead && !orphan && !stale) { kept++; return@runCatching } // slow but still valid — spare it
                 // TX-QUEUE PR 8 (design 6.5): a stale send a cancel can be made for is offered a cancel, not removed.
-                if (stale && runCatching { cancellable(txid) }.getOrDefault(false)) { kept++; cancelOffered += txid; return@runCatching }
+                if (stale && runCatching { cancellable(txid) }.getOrDefault(false)) { cancelOffered += txid; return@runCatching }   // not "kept": offered a cancel
 
                 // Ordering is load-bearing (see dead-asset-send-clear design doc):
                 // remove the transaction from the wallet FIRST. Only once native

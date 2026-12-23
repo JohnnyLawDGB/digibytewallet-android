@@ -53,6 +53,7 @@ internal fun cancelNoteText(context: android.content.Context, note: UnconfirmedS
         UnconfirmedSends.CancelNote.CANCELLING -> named(R.string.send_cancel_row, R.string.send_cancel_row_unnamed)
         UnconfirmedSends.CancelNote.SAVING -> context.getString(R.string.send_cancel_saving)
         UnconfirmedSends.CancelNote.REFUSED -> context.getString(R.string.send_cancel_row_refused, context.getString(R.string.set_scan_funds))
+        UnconfirmedSends.CancelNote.INTERRUPTED -> context.getString(R.string.send_cancel_interrupted)
     }
 }
 

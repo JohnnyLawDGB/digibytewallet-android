@@ -75,7 +75,7 @@ internal fun cancelAskTexts(context: Context, ask: CancelSendFlow.Step.Ask): Lis
     add(context.getString(R.string.send_cancel_body))
     add(context.getString(R.string.send_cancel_cost, dgbExact(plan.fee), dgbExact(plan.amount)))
     if (plan.later.isNotEmpty()) {
-        add(context.getString(R.string.send_cancel_later, plan.later.size))
+        add(context.resources.getQuantityString(R.plurals.send_cancel_later, plan.later.size, plan.later.size))
         plan.later.forEach { add("• " + cancelSendLine(it)) }
     }
     if (ask.cannotCheck) add(context.getString(R.string.send_cancel_cannot_check))

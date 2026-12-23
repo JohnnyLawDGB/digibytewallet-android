@@ -99,7 +99,10 @@ class CancelOfferTest {
     @Test fun `a send whose saved cancel was lost is offered a new one only after 20 blocks, and never Try again`() {
         val oneOfTwo = { s: UnconfirmedSendState -> UnconfirmedSends.cancelOffered(s, Why.OK, isCancel = false, blocked = true, oneOfTwo = true) }
         assertTrue(oneOfTwo(UnconfirmedSendState.NOT_CONFIRMED))
-        assertFalse(oneOfTwo(UnconfirmedSendState.CANNOT_CHECK))
+        // Review L6 and the way out: from "Cannot check yet" too, once the send is old enough.
+        assertFalse(UnconfirmedSends.cancelOffered(UnconfirmedSendState.CANNOT_CHECK, Why.OK, false, true, true, oldEnough = false))
+        assertTrue(UnconfirmedSends.cancelOffered(UnconfirmedSendState.CANNOT_CHECK, Why.OK, false, true, true, oldEnough = true))
+        assertFalse(oneOfTwo(UnconfirmedSendState.CATCHING_UP))
         assertFalse("blocked otherwise", UnconfirmedSends.cancelOffered(UnconfirmedSendState.NOT_CONFIRMED, Why.OK, false, blocked = true, oneOfTwo = false))
         assertFalse(UnconfirmedSends.cancelOffered(UnconfirmedSendState.NOT_CONFIRMED, Why.OK, isCancel = true, blocked = false, oneOfTwo = false))
         hold(a)

@@ -1196,7 +1196,6 @@
     <string name="send_cancel_what">Cancelling: %1$s.</string>
     <string name="send_cancel_body">Cancelling works only if the network has not accepted this send. If it already has, the send will confirm and the cancel does nothing.</string>
     <string name="send_cancel_cost">If the cancel works it costs a network fee of %1$s DGB, and %2$s DGB comes back to your wallet.</string>
-    <string name="send_cancel_later">Cancelling this also cancels %1$d later sends built on it. Those people will not be paid:</string>
     <string name="send_cancel_cannot_check">Your wallet has not been able to check this send. It may already have confirmed. If it has, the cancel does nothing, and the payment will show again when your wallet has caught up.</string>
     <string name="send_cancel_warn">Do not pay this person another way until your wallet says which of the two confirmed.</string>
     <string name="send_cancel_sent">The cancel was sent. The payment is not stopped yet: either the cancel or the payment will confirm. Do not pay this person again until your wallet says which.</string>
@@ -1219,14 +1218,21 @@
     <string name="send_cancel_why_moment">Your wallet cannot make the cancel right now. Try again in a moment.</string>
     <string name="send_cancel_row">This cancels your send of %1$s to %2$s. One of the two will confirm. Do not pay this person again until your wallet says which.</string>
     <string name="send_cancel_row_unnamed">This cancels an earlier send. One of the two will confirm. Do not pay that person again until your wallet says which.</string>
-    <string name="send_cancel_row_original">A cancel was sent for this send. One of the two will confirm.</string>
+    <string name="send_cancel_row_original">You asked to cancel this send, and that cancel may have reached the network. Either this send or the cancel can still confirm. Your wallet will not send this one again by itself.</string>
     <string name="send_cancel_row_refused">The network refuses this cancel. The payment it cancels may already be in a block. %1$s in Settings can look for it.</string>
     <string name="send_cancel_row_late">If the payment you cancelled had already confirmed, this cancel cannot confirm. %1$s in Settings can look for it.</string>
     <string name="send_notice_lost">A send you tried to cancel was paid after all: %1$s to %2$s. The cancel did not stop it. Do not pay it again.</string>
     <string name="send_notice_lost_unnamed">A send you tried to cancel was paid after all. The cancel did not stop it. Check your activity before you pay again.</string>
-    <string name="send_notice_later">Your send of %1$s to %2$s was cancelled together with an earlier send. It could still go through until your wallet says the earlier one was cancelled.</string>
-    <string name="send_notice_later_unnamed">One of your sends was cancelled together with an earlier send. It could still go through until your wallet says the earlier one was cancelled.</string>
+    <string name="send_notice_later">Your send of %1$s to %2$s was built on a send you asked to cancel. If that cancel goes through, this one will not go through either. Until your wallet says which, it may still be paid.</string>
+    <string name="send_notice_later_unnamed">One of your sends was built on a send you asked to cancel. If that cancel goes through, this one will not go through either. Until your wallet says which, it may still be paid.</string>
     <string name="send_notice_cancelled">Your send of %1$s to %2$s was cancelled. It can no longer go through, and this person was not paid by it.</string>
     <string name="send_notice_cancelled_unnamed">One of your sends was cancelled. It can no longer go through.</string>
     <string name="reconcile_stuck_can_cancel">The network does not know these sends. Cancel them rather than remove them: removing a send does not stop it, and a cancel that confirms does.</string>
+    <string name="send_cancel_interrupted">Your cancel of this send did not complete. Nothing new was sent, and your wallet will not send this payment again by itself. Choose Try again to send it, or Cancel this send to cancel it again.</string>
+    <string name="send_notice_interrupted">Your cancel of a send of %1$s to %2$s did not complete. Nothing new was sent. Open it in your activity to choose Try again or Cancel this send.</string>
+    <string name="send_notice_interrupted_unnamed">Your cancel of one of your sends did not complete. Nothing new was sent. Open it in your activity to choose Try again or Cancel this send.</string>
+    <plurals name="send_cancel_later">
+        <item quantity="one">Cancelling this also cancels %1$d later send built on it. That person will not be paid:</item>
+        <item quantity="other">Cancelling this also cancels %1$d later sends built on it. Those people will not be paid:</item>
+    </plurals>
 </resources>

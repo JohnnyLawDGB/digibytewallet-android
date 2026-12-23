@@ -4,7 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.SpendPreflight
+import app.aroundtheblock.wallet.core.send.CancelPreflight
 import app.aroundtheblock.wallet.core.send.CancelSend
 import app.aroundtheblock.wallet.core.send.CancelSendFlow
 import app.aroundtheblock.wallet.ui.settings.ReconcileScreenEntryPoint
@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 object UnconfirmedSendsWatch {
 
     const val PERIOD_MS = 5_000L
+    private const val PREFLIGHT_EVERY = 12L
 
     @Volatile private var instance: UnconfirmedSends? = null
     @Volatile private var runner: SendActions? = null
@@ -63,7 +64,8 @@ object UnconfirmedSendsWatch {
                     peerHeight = NativeBridge.getEstimatedBlockHeight(),
                 )
             },
-            cancelOffer = { CancelSend.offer(it) },
+            // Asked with the cancel preflight's last answer, as the call itself will be (review H1).
+            cancelOffer = { CancelSend.offer(it, SendMarks(app, wallet).read()) },
         )
     }
 
@@ -77,9 +79,11 @@ object UnconfirmedSendsWatch {
         return CancelSendFlow(
             scope = scope,
             // The pre-spend pass holds every asset output out first (SpendPreflight): the core needs to be told it ran.
-            prepare = { txid -> CancelSend.prepare(ctx, wallet, txid, SpendPreflight.completed()) },
+            // The cancel preflight, not SpendPreflight.completed(): that one asks the send gate, which waits on the very
+            // send being cancelled, and would never run the pass (review H1).
+            prepare = { txid -> CancelSend.prepare(ctx, wallet, txid, CancelPreflight.run()) },
             run = { plan ->
-                val outcome = CancelSend.run(ctx, wallet, plan, SpendPreflight.completed())
+                val outcome = CancelSend.run(ctx, wallet, plan, CancelPreflight.run())
                 clearAssetRows(ctx, outcome)
                 look(ctx)
                 outcome
@@ -155,10 +159,13 @@ object UnconfirmedSendsWatch {
     /** Runs until cancelled: the activity is started, so the app is open. */
     suspend fun whileOpen(context: Context) {
         val sends = of(context)
+        var ticks = PREFLIGHT_EVERY - 1L
         try {
             while (true) {
                 scope.launch { look(context) }
                 sends.tick(SystemClock.elapsedRealtime(), appOpen = true)
+                // The offer asks the cancel preflight's last answer: keep it current while a send needs a word.
+                if (++ticks % PREFLIGHT_EVERY == 0L && sends.shown.value.isNotEmpty()) scope.launch { runCatching { CancelPreflight.run() } }
                 delay(PERIOD_MS)
             }
         } finally {

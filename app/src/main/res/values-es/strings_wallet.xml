@@ -1062,7 +1062,6 @@
     <string name="send_cancel_what">Se cancela: %1$s.</string>
     <string name="send_cancel_body">Cancelar solo funciona si la red aún no ha aceptado este envío. Si ya lo aceptó, el envío se confirmará y la cancelación no hará nada.</string>
     <string name="send_cancel_cost">Si la cancelación funciona, cuesta una comisión de red de %1$s DGB, y %2$s DGB vuelven a tu billetera.</string>
-    <string name="send_cancel_later">Esto también cancela %1$d envíos posteriores basados en este. Esas personas no recibirán el pago:</string>
     <string name="send_cancel_cannot_check">Tu billetera no ha podido comprobar este envío. Puede que ya esté confirmado. En ese caso la cancelación no hace nada, y el pago volverá a aparecer cuando tu billetera se ponga al día.</string>
     <string name="send_cancel_warn">No pagues a esta persona de otra forma hasta que tu billetera indique cuál de los dos se confirmó.</string>
     <string name="send_cancel_sent">La cancelación se envió. El pago aún no está detenido: se confirmará la cancelación o el pago. No vuelvas a pagar a esta persona hasta que tu billetera indique cuál.</string>
@@ -1085,14 +1084,22 @@
     <string name="send_cancel_why_moment">Tu billetera no puede hacer la cancelación ahora mismo. Inténtalo de nuevo en un momento.</string>
     <string name="send_cancel_row">Esto cancela tu envío de %1$s a %2$s. Se confirmará uno de los dos. No vuelvas a pagar a esta persona hasta que tu billetera indique cuál.</string>
     <string name="send_cancel_row_unnamed">Esto cancela un envío anterior. Se confirmará uno de los dos. No vuelvas a pagar a esa persona hasta que tu billetera indique cuál.</string>
-    <string name="send_cancel_row_original">Se envió una cancelación para este envío. Se confirmará uno de los dos.</string>
+    <string name="send_cancel_row_original">Pediste cancelar este envío, y esa cancelación puede haber llegado a la red. Este envío o la cancelación aún pueden confirmarse. Tu billetera no volverá a enviar este por sí sola.</string>
     <string name="send_cancel_row_refused">La red rechaza esta cancelación. El pago que cancela puede estar ya en un bloque. %1$s en Ajustes puede buscarlo.</string>
     <string name="send_cancel_row_late">Si el pago que cancelaste ya estaba confirmado, esta cancelación no puede confirmarse. %1$s en Ajustes puede buscarlo.</string>
     <string name="send_notice_lost">Un envío que intentaste cancelar se pagó al final: %1$s a %2$s. La cancelación no lo detuvo. No lo pagues de nuevo.</string>
     <string name="send_notice_lost_unnamed">Un envío que intentaste cancelar se pagó al final. La cancelación no lo detuvo. Revisa tu actividad antes de volver a pagar.</string>
-    <string name="send_notice_later">Tu envío de %1$s a %2$s se canceló junto con un envío anterior. Aún podría completarse hasta que tu billetera indique que el anterior se canceló.</string>
-    <string name="send_notice_later_unnamed">Uno de tus envíos se canceló junto con un envío anterior. Aún podría completarse hasta que tu billetera indique que el anterior se canceló.</string>
+    <string name="send_notice_later">Tu envío de %1$s a %2$s se basa en un envío que pediste cancelar. Si esa cancelación se completa, este tampoco se completará. Hasta que tu billetera indique cuál, aún podría pagarse.</string>
+    <string name="send_notice_later_unnamed">Uno de tus envíos se basa en un envío que pediste cancelar. Si esa cancelación se completa, este tampoco se completará. Hasta que tu billetera indique cuál, aún podría pagarse.</string>
     <string name="send_notice_cancelled">Tu envío de %1$s a %2$s se canceló. Ya no puede completarse, y esta persona no recibió ese pago.</string>
     <string name="send_notice_cancelled_unnamed">Uno de tus envíos se canceló. Ya no puede completarse.</string>
     <string name="reconcile_stuck_can_cancel">La red no conoce estos envíos. Cancélalos en lugar de eliminarlos: eliminar un envío no lo detiene, y una cancelación confirmada sí.</string>
+    <string name="send_cancel_interrupted">Tu cancelación de este envío no se completó. No se envió nada nuevo, y tu billetera no volverá a enviar este pago por sí sola. Elige Intentar de nuevo para enviarlo, o Cancelar este envío para cancelarlo otra vez.</string>
+    <string name="send_notice_interrupted">Tu cancelación de un envío de %1$s a %2$s no se completó. No se envió nada nuevo. Ábrelo en tu actividad para elegir Intentar de nuevo o Cancelar este envío.</string>
+    <string name="send_notice_interrupted_unnamed">Tu cancelación de uno de tus envíos no se completó. No se envió nada nuevo. Ábrelo en tu actividad para elegir Intentar de nuevo o Cancelar este envío.</string>
+    <plurals name="send_cancel_later">
+        <item quantity="one">Esto también cancela %1$d envío posterior basado en este. Esa persona no recibirá el pago:</item>
+        <item quantity="many">Esto también cancela %1$d envíos posteriores basados en este. Esas personas no recibirán el pago:</item>
+        <item quantity="other">Esto también cancela %1$d envíos posteriores basados en este. Esas personas no recibirán el pago:</item>
+    </plurals>
 </resources>
