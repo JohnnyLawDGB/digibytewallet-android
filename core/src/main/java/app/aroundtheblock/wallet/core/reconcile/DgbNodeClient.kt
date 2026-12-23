@@ -320,7 +320,7 @@ class DgbNodeClient internal constructor(
                 val payload = JSONObject().apply { put("addresses", JSONArray(chunk)) }
                 val root = httpPostJson("${endpoint()}/rpc/address-history", payload, HISTORY_BODY_BYTES)
                     ?: return@withContext null
-                out += parseAddressHistory(root)
+                out += parseAddressHistory(root) ?: return@withContext null
             }
             out
         }
@@ -635,9 +635,18 @@ internal fun parseTxNetworkStatus(code: Int, body: String?): TxNetworkStatus {
 /** One confirmed tx touching an address, from the node's address-history. */
 data class AddressTx(val txid: String, val height: Long)
 
-/** Pure: extract (txid, height) from a `/rpc/address-history/:address` body. */
-internal fun parseAddressHistory(root: JSONObject): List<AddressTx> {
-    val txs = root.optJSONArray("transactions") ?: return emptyList()
+/**
+ * Pure: extract (txid, height) from a `/rpc/address-history` body (one address or a batch).
+ *
+ * Null when the body is not a history (DS-FAIL-NOT-EMPTY): no `transactions` array, an `error`
+ * beside it, or the single-address route's `tooLarge` answer, whose empty array lists nothing it
+ * read. The server sends the array on every answer it means, `[]` for an unused address, so
+ * reading a missing one as "no transactions" turned an error page into a history that covers the
+ * owned set, and the pass then cleared an abandoned compact-filter band over unread history.
+ */
+internal fun parseAddressHistory(root: JSONObject): List<AddressTx>? {
+    if (root.has("error") || root.optBoolean("tooLarge", false)) return null
+    val txs = root.optJSONArray("transactions") ?: return null
     val out = ArrayList<AddressTx>(txs.length())
     for (i in 0 until txs.length()) {
         val t = txs.optJSONObject(i) ?: continue
