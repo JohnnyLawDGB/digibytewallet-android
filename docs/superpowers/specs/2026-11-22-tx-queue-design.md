@@ -167,8 +167,9 @@
 > - **The sync watchdogs stand down while a rescan the user started runs** (`UserRescan`). A rescan leaves the scan
 >   frontier where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and
 >   threw the rescan away. They resume when the headers are back or at the tip, on another peer manager, or after 5
->   minutes without a new header; and they come back, the rescan running on, while it climbs fewer than 6,000 headers in
->   5 minutes; a rescan that has run past the time that rate allows has ended. While a rescan the user started runs at
+>   minutes without a new header; and they come back, the rescan running on, in a window of 5 minutes with fewer than
+>   18,000 new headers (60 a second). Four such windows in a row, or six in all, end the rescan; one that keeps the rate
+>   ends when that rate would have finished it, and two windows more. While a rescan the user started runs at
 >   all, no destructive recovery runs (`destructiveRecoveryAllowed`): no deletion of the filter headers, no re-anchor,
 >   no heal and no rebuild of the manager. "Check again" says what the core answered (a second native, `recheckServerHeight`).
 > - **A chain whose parents the core cannot list is not published at all.** The core's header lets a platform publish the

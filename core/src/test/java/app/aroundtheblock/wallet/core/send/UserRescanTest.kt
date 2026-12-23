@@ -37,28 +37,29 @@ class UserRescanTest {
     }
 
     /** A peer that sends one header every four minutes never trips the five-minute stop. */
-    @Test fun `a peer that drips headers gets the watchdogs back within one window, and the rescan goes on`() {
+    @Test fun `a peer that drips headers gets the watchdogs back within one window, and the rescan ends in four`() {
         r.started(2_000_000L, 1L, now)
         var mark = 1_000_000L
         assertTrue(look(mark))
-        val standing = (1..30).map { mark += 1; look(mark, ms = 4 * 60_000L) }
-        assertEquals("the first window, and then never again", listOf(true), standing.takeWhile { it })
-        assertEquals("the rescan itself is not thrown away", 2_000_000L, r.from())
-        repeat(5) { mark += 80 * 60; look(mark) }
-        assertTrue("a good peer again: they stand down again", look(mark + 80 * 60))
+        val standing = (1..12).map { mark += 1; look(mark, ms = 4 * 60_000L) to r.from() }
+        assertEquals("the first window, and then never again", listOf(true), standing.map { it.first }.takeWhile { it })
+        assertEquals("not thrown away at once", 2_000_000L, standing[3].second)
+        val ended = standing.indexOfFirst { it.second == null }
+        assertTrue("four slow windows in a row end it: $ended", ended in 6..9)
     }
 
-    /** Fast in one window, a drip in the next: every other window stands the watchdogs down, but not for longer than the cap. */
-    @Test fun `a climb that is fast and slow in turn ends at the cap`() {
-        val headers = 60_000L
-        r.started(1_000_000L + headers, 1L, now)
+    @Test fun `slow windows are counted in all, not only in a row`() {
+        r.started(10_000_000L, 1L, now)
         var mark = 1_000_000L
         assertTrue(look(mark))
-        val capMinutes = (UserRescan.capMs(headers) / 60_000L).toInt()
-        val answers = (1..capMinutes + 10).map { m -> mark += if ((m - 1) / 5 % 2 == 0) 1_300L else 20L; look(mark) }
-        assertTrue("stood down in the fast windows", answers.take(capMinutes - 1).any { it })
-        assertTrue("never after the cap", answers.drop(capMinutes).none { it })
-        assertNull("and at the cap the rescan has ended, so the watchdogs' every recovery is back", r.from())
+        var minutes = 0
+        while (r.from() != null && minutes < 600) { minutes++; mark += if ((minutes - 1) / 5 % 2 == 0) 3_700L else 20L; look(mark) }
+        assertTrue("six slow windows, one in two: an hour, not the cap's ${UserRescan.capMs(9_000_000L) / 3_600_000L} hours: $minutes", minutes in 55..65)
+    }
+
+    @Test fun `the cap is the time the healthy rate needs, and two windows`() {
+        assertEquals(UserRescan.WINDOW_MS * (2_000_000L / UserRescan.HEALTHY_PER_WINDOW + 2), UserRescan.capMs(2_000_000L))
+        assertEquals(2 * UserRescan.WINDOW_MS, UserRescan.capMs(-5L))
     }
 
     @Test fun `the last headers of a rescan are not too few to count`() {

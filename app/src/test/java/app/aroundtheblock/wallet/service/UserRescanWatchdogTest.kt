@@ -39,7 +39,7 @@ class UserRescanWatchdogTest {
             state = state.step(tipNow = mark, scanNow = scan, nowMs = now)
             val window = isConvoyWindowFull(mark, scan)
             when {
-                shouldForceReconnectOnStall(8, state.scanStalledMs(now), state.blockTipStalledMs(now), window, state.tier1Fired, 0) &&
+                (!standDown || destructiveRecoveryAllowed(rescan.from())) && shouldForceReconnectOnStall(8, state.scanStalledMs(now), state.blockTipStalledMs(now), window, state.tier1Fired, 0) &&
                     now - lastTier2 >= 60 * minute -> { fired += "recreate@$i"; lastTier2 = now; state = state.copy(tier1Fired = false) }
                 shouldRerequestHeadersOnStall(8, state.scanStalledMs(now), state.blockTipStalledMs(now), window) && !state.tier1Fired ->
                     { fired += "rerequest@$i"; state = state.copy(tier1Fired = true) }
@@ -54,6 +54,18 @@ class UserRescanWatchdogTest {
         assertEquals(emptyList<String>(), tipStall(standDown = true, minutes = 60))
         val without = tipStall(standDown = false, minutes = 60)
         assertTrue("the replay sees what the watchdog did before: $without", without.any { it.startsWith("recreate") } && without.any { it.startsWith("pin") })
+    }
+
+    /**
+     * A hostile peer that sends headers just above the old floor, 21 a second, through a 2,000,000-header rescan (a
+     * year-old wallet; at that rate it would take 26 hours). Every window is slow, so the light recoveries run from the
+     * first, and four slow windows end the rescan: the manager is rebuilt on the watchdog's own schedule after that.
+     */
+    @Test fun `a peer that keeps a rescan just above the floor cannot hold the rebuild off for long`() {
+        val fired = tipStall(standDown = true, minutes = 360, perSecond = 21L)
+        val recreate = fired.firstOrNull { it.startsWith("recreate") }?.substringAfter('@')?.toInt()
+        assertTrue("rebuilt within 90 minutes: $fired", recreate != null && recreate <= 90)
+        assertTrue("light recoveries ran before it: $fired", fired.first().startsWith("pin") || fired.first().startsWith("rerequest"))
     }
 
     @Test fun `it resumes, with fresh clocks, when the rescan is over`() {
@@ -99,10 +111,13 @@ class UserRescanWatchdogTest {
         val rescan = UserRescan(); rescan.started(top, 1L, 0L)
         var now = 0L; var mark = 22_000_000L; var cfNetProgress = 0L; var scanProgress = 0L
         val fired = mutableListOf<Int>()
+        dripEnded = 0
         for (poll in 1..480) {                                   // two hours of 15-second polls
             now += 15_000L
             if (poll <= 240 && poll % 16 == 0) mark += 1         // one header every four minutes, for an hour
-            if (rescan.look(now, mark, 1L, false)) { cfNetProgress = now; scanProgress = now; continue }
+            val standing = rescan.look(now, mark, 1L, false)
+            if (dripEnded == 0 && rescan.from() == null) dripEnded = poll
+            if (standing) { cfNetProgress = now; scanProgress = now; continue }
             val destructiveOk = !gate || destructiveRecoveryAllowed(rescan.from())
             if (destructiveOk && shouldRecoverFrozenCf(true, now - cfNetProgress, 22_000_000, false, now - scanProgress, 0)) {
                 fired += poll; cfNetProgress = now; scanProgress = now
@@ -113,16 +128,19 @@ class UserRescanWatchdogTest {
         return fired
     }
 
+    private var dripEnded = 0
+
     @Test fun `a dripping peer cannot steer the watchdogs into throwing the rescan away`() {
         val fired = bip158WithDrip(gate = true)
-        // the drip stops at poll 240 (60 min); the rescan ends at its stop five minutes after the last header, poll 260.
-        assertTrue("nothing destructive while the rescan ran: $fired", fired.none { kotlin.math.abs(it) <= 260 })
-        val firstAfter = fired.filter { it > 0 }.minOrNull()
-        // The stand-down ended in the first window (poll 20), so the watchdog's clocks have run since: by the time the
-        // rescan is over its 2-minute threshold is long past, and the deletion comes on the very next poll.
-        assertEquals("the deletion comes on the first poll after the rescan is over", 261, firstAfter)
+        val end = dripEnded
+        // A drip makes every window slow: four of them end the rescan, about 20 minutes (80 polls) in.
+        assertTrue("the rescan ended after four slow windows: poll $end", end in 75..90)
+        assertTrue("nothing destructive while the rescan ran: $fired", fired.none { kotlin.math.abs(it) < end })
+        // The stand-down ended in the first window, so the watchdog's clocks have run since: by the time the rescan is
+        // over its 2-minute threshold is long past, and the deletion comes on that very poll.
+        assertEquals("the deletion comes as the rescan is over", end, fired.filter { it > 0 }.minOrNull())
         val ungated = bip158WithDrip(gate = false)
-        assertTrue("without the gate the drip lets it delete and rebuild during the rescan: $ungated", ungated.any { kotlin.math.abs(it) <= 260 })
+        assertTrue("without the gate the drip lets it delete and rebuild during the rescan: $ungated", ungated.any { kotlin.math.abs(it) < dripEnded })
     }
 
     private val sync = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/service/SyncService.kt").readText())
