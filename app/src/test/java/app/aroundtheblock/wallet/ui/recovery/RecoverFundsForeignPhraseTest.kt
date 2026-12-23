@@ -359,6 +359,55 @@ class RecoverFundsForeignPhraseTest {
         assertNothingLeft(vm, "a scan with nothing to move")
     }
 
+    // ── DS-FAIL-NOT-EMPTY: an unanswered DigiDollar lookup is not "nothing" ────
+
+    /**
+     * The ViewModel's own verdict, not the screen's: a passphrase scan whose paths all answered
+     * empty while the DigiDollar lookup could not be made (503, timeout, failed pin) is INCOMPLETE,
+     * never NONE_ANYWHERE (whose "a typo opens an empty wallet" hint would follow), and the
+     * findings carry DigiDollar as unchecked.
+     */
+    @Test
+    fun `an unreachable DigiDollar lookup makes the passphrase verdict incomplete`() {
+        scanFinds(RecoveryScanService.State.Done(emptyList(), digiDollar = DigiDollarScan.Result(
+            cents = 0L, holdings = emptyList(), reachable = false, unlocatableCents = 0L,
+        )))
+        val vm = viewModel()
+
+        scanPhrase(vm)
+        val shown = awaitFindings(vm)
+        assertEquals(false, shown.digiDollar?.reachable)
+        assertEquals(app.aroundtheblock.wallet.core.recovery.PassphraseScanVerdict.Outcome.INCOMPLETE, vm.passphraseVerdict.value)
+        assertEquals(EmptyFindings.DIGIDOLLAR_UNCHECKED,
+            EmptyFindings.of(shown.partialFailurePaths, shown.cappedPaths, vm.passphraseVerdict.value, shown.digiDollar))
+    }
+
+    /** A DigiDollar lookup that threw leaves the scan with no result: shown as unchecked, and the
+     *  verdict is incomplete too. */
+    @Test
+    fun `a DigiDollar lookup that was not made is shown unchecked`() {
+        scanFinds(RecoveryScanService.State.Done(emptyList(), digiDollar = null))
+        val vm = viewModel()
+
+        scanPhrase(vm)
+        val shown = awaitFindings(vm)
+        assertEquals(false, shown.digiDollar?.reachable)
+        assertEquals(app.aroundtheblock.wallet.core.recovery.PassphraseScanVerdict.Outcome.INCOMPLETE, vm.passphraseVerdict.value)
+    }
+
+    /** Every question answered and nothing found: the honest empty verdict still stands. */
+    @Test
+    fun `an answered empty scan is none anywhere`() {
+        scanFinds(RecoveryScanService.State.Done(emptyList(), digiDollar = DigiDollarScan.Result(
+            cents = 0L, holdings = emptyList(), reachable = true, unlocatableCents = 0L,
+        )))
+        val vm = viewModel()
+
+        scanPhrase(vm)
+        awaitFindings(vm)
+        assertEquals(app.aroundtheblock.wallet.core.recovery.PassphraseScanVerdict.Outcome.NONE_ANYWHERE, vm.passphraseVerdict.value)
+    }
+
     @Test
     fun `a scan that fails leaves nothing of the phrase`() {
         scanFinds(RecoveryScanService.State.Failed("scan failed"))

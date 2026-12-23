@@ -385,6 +385,7 @@
     <string name="al_index_catching_up">DigiAsset dizini güncel duruma yetişiyor. Burada gösterilen varlıklar bilinen son durumdur; yeni alınanlar işlem bitince görünür.</string>
     <string name="al_index_unreachable">DigiAsset dizinine ulaşılamadı. Burada gösterilen varlıklar bilinen son durumdur; yeni alınanlar dizin yanıt verince görünür.</string>
     <string name="al_none_unchecked">DigiAsset\'ler kontrol edilemedi</string>
+    <string name="al_none_catching_up">Henüz DigiAsset gösterilmiyor</string>
 
     <string name="rf_title">Başka bir cüzdandan bakiye kurtar</string>
     <string name="rf_checking_paths">Eski türetme yolları kontrol ediliyor…</string>

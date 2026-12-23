@@ -107,7 +107,7 @@ fun AssetListScreen(
                     Text(
                         // With the index not answering, an empty list is not "none found": the
                         // wallet could not check its newest receipts (the note above says why).
-                        text = stringResource(if (indexNote != null) R.string.al_none_unchecked else R.string.al_none),
+                        text = stringResource(assetEmptyTitle(indexStatus)),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
@@ -321,4 +321,13 @@ internal fun assetIndexNote(status: app.aroundtheblock.wallet.core.asset.AssetIn
     is app.aroundtheblock.wallet.core.asset.AssetIndexStatus.CatchingUp -> R.string.al_index_catching_up
     app.aroundtheblock.wallet.core.asset.AssetIndexStatus.Unreachable -> R.string.al_index_unreachable
     app.aroundtheblock.wallet.core.asset.AssetIndexStatus.Current -> null
+}
+
+/** The empty list's title for [status]: "none found" only when nothing says the index has not
+ *  answered. Catching up has answered ("syncing"), so it is "not shown yet", not "could not be
+ *  checked"; unreachable is "could not be checked". */
+internal fun assetEmptyTitle(status: app.aroundtheblock.wallet.core.asset.AssetIndexStatus): Int = when (status) {
+    is app.aroundtheblock.wallet.core.asset.AssetIndexStatus.CatchingUp -> R.string.al_none_catching_up
+    app.aroundtheblock.wallet.core.asset.AssetIndexStatus.Unreachable -> R.string.al_none_unchecked
+    app.aroundtheblock.wallet.core.asset.AssetIndexStatus.Current -> R.string.al_none
 }

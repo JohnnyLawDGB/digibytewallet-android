@@ -466,6 +466,7 @@
     <string name="al_index_catching_up">The DigiAsset index is catching up. The assets shown here are the last known; newly received ones appear once it is done.</string>
     <string name="al_index_unreachable">The DigiAsset index could not be reached. The assets shown here are the last known; newly received ones appear once it answers.</string>
     <string name="al_none_unchecked">DigiAssets could not be checked</string>
+    <string name="al_none_catching_up">No DigiAssets shown yet</string>
 
     <!-- ── Legacy recovery / sweep ──────────────────────────────────────────────────
          This flow moves someone\'s coins out of a wallet they may be abandoning. Several of these

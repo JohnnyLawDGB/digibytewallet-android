@@ -393,6 +393,7 @@
     <string name="al_index_catching_up">Der DigiAsset-Index holt gerade auf. Die hier gezeigten Assets sind der letzte bekannte Stand; neu empfangene erscheinen, sobald er fertig ist.</string>
     <string name="al_index_unreachable">Der DigiAsset-Index ist nicht erreichbar. Die hier gezeigten Assets sind der letzte bekannte Stand; neu empfangene erscheinen, sobald er antwortet.</string>
     <string name="al_none_unchecked">DigiAssets konnten nicht geprüft werden</string>
+    <string name="al_none_catching_up">Noch keine DigiAssets angezeigt</string>
 
     <string name="rf_title">Guthaben aus einer anderen Wallet wiederherstellen</string>
     <string name="rf_checking_paths">Ältere Ableitungspfade werden geprüft…</string>

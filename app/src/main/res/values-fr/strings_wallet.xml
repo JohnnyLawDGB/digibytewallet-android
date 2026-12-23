@@ -378,6 +378,7 @@
     <string name="al_index_catching_up">L\'index DigiAsset est en cours de rattrapage. Les actifs affichés ici sont les derniers connus ; ceux reçus récemment apparaîtront une fois qu\'il aura terminé.</string>
     <string name="al_index_unreachable">L\'index DigiAsset est injoignable. Les actifs affichés ici sont les derniers connus ; ceux reçus récemment apparaîtront dès qu\'il répondra.</string>
     <string name="al_none_unchecked">Impossible de vérifier les DigiAssets</string>
+    <string name="al_none_catching_up">Aucun DigiAsset affiché pour l\'instant</string>
     <string name="rf_title">Récupérer les fonds d\'un autre portefeuille</string>
     <string name="rf_checking_paths">Vérification des anciens chemins de dérivation…</string>
     <string name="rf_scanning_phrase">Analyse de la phrase saisie…</string>

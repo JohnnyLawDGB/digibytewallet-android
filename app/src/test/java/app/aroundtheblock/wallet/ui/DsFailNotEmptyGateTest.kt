@@ -37,12 +37,9 @@ class DsFailNotEmptyGateTest {
             "partialFailurePaths.isNotEmpty() || cappedPaths.isNotEmpty()" in c)
     }
 
-    @Test fun an_entered_phrase_carries_its_digidollar_answer_as_shown() {
-        val c = code("$ui/recovery/RecoverFundsViewModel.kt")
-        assertTrue("a foreign scan's DigiDollar must go through foreignDigiDollarShown",
-            "digiDollar = foreignDigiDollarShown(s.digiDollar)" in c)
-        assertTrue("the passphrase verdict must count DigiDollar", "scanIncomplete(" in c)
-    }
+    // The ViewModel's verdict is tested by behaviour, not by its text:
+    // RecoverFundsForeignPhraseTest, "an unreachable DigiDollar lookup makes the passphrase verdict
+    // incomplete" and "a DigiDollar lookup that was not made is shown unchecked".
 
     @Test fun the_restore_scan_headline_reads_the_one_rule() {
         val c = code("$ui/onboarding/RecoveryScanScreen.kt")
@@ -55,6 +52,7 @@ class DsFailNotEmptyGateTest {
     @Test fun the_asset_list_shows_an_unreachable_index_and_pending_documents() {
         val c = code("$ui/asset/AssetListScreen.kt")
         assertTrue("the index note must come from assetIndexNote", "assetIndexNote(" in c)
+        assertTrue("the empty title must come from assetEmptyTitle", "stringResource(assetEmptyTitle(indexStatus))" in c)
         assertTrue("AssetIndexStatus.Unreachable" in c)
         assertEquals("every label call passes documentPending", 2, Regex("""documentPending\s*=(?!=)""").findAll(c).count())
     }

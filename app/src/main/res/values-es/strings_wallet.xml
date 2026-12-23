@@ -390,6 +390,7 @@
     <string name="al_index_catching_up">El índice de DigiAssets se está poniendo al día. Los activos que se muestran aquí son los últimos conocidos; los recibidos recientemente aparecerán cuando termine.</string>
     <string name="al_index_unreachable">No se pudo acceder al índice de DigiAssets. Los activos que se muestran aquí son los últimos conocidos; los recibidos recientemente aparecerán cuando responda.</string>
     <string name="al_none_unchecked">No se pudieron comprobar los DigiAssets</string>
+    <string name="al_none_catching_up">Aún no se muestran DigiAssets</string>
 
     <string name="rf_title">Recuperar fondos de otra billetera</string>
     <string name="rf_checking_paths">Comprobando rutas de derivación antiguas…</string>

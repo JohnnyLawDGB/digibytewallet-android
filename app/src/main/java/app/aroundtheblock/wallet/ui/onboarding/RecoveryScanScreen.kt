@@ -253,7 +253,9 @@ private fun DoneBody(
                         ScanHeadline.UNREACHABLE ->
                             stringResource(R.string.restore_unreachable_body)
                         ScanHeadline.INCOMPLETE ->
-                            stringResource(R.string.rf_partial_body, state.unreachableProfileLabels.joinToString(", "))
+                            if (state.unreachableProfileLabels.isNotEmpty())
+                                stringResource(R.string.rf_partial_body, state.unreachableProfileLabels.joinToString(", "))
+                            else stringResource(R.string.rf_capped_body, state.cappedProfileLabels.joinToString(", "))
                         ScanHeadline.NONE ->
                             stringResource(R.string.restore_none_body)
                     },
@@ -270,7 +272,9 @@ private fun DoneBody(
                 }
                 // A path whose window hit the scan's cap while still in use is not a finished
                 // answer (4.1.3 G1).
-                if (state.cappedProfileLabels.isNotEmpty()) {
+                // Said once: when the cap is the only gap, the body above already says it.
+                if (state.cappedProfileLabels.isNotEmpty() &&
+                    (headline != ScanHeadline.INCOMPLETE || state.unreachableProfileLabels.isNotEmpty())) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         stringResource(R.string.rf_capped_body, state.cappedProfileLabels.joinToString(", ")),
@@ -390,6 +394,8 @@ internal enum class ScanHeadline { FOUND, UNREACHABLE, INCOMPLETE, NONE;
             state.totalBalanceSat > 0 -> FOUND
             state.allBackendUnreachable -> UNREACHABLE
             state.anyBackendUnreachable -> INCOMPLETE
+            // Cut short at the cap on a path still in use (4.1.3 G1): not a finished answer either.
+            state.cappedProfileLabels.isNotEmpty() -> INCOMPLETE
             else -> NONE
         }
     }

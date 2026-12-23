@@ -382,6 +382,7 @@
     <string name="al_index_catching_up">DigiAsset インデックスが追いついている途中です。ここに表示されているアセットは最後に確認できた内容です。新しく受け取ったアセットは完了後に表示されます。</string>
     <string name="al_index_unreachable">DigiAsset インデックスに接続できませんでした。ここに表示されているアセットは最後に確認できた内容です。新しく受け取ったアセットは、応答があり次第表示されます。</string>
     <string name="al_none_unchecked">DigiAsset を確認できませんでした</string>
+    <string name="al_none_catching_up">まだ DigiAsset は表示されていません</string>
 
     <string name="rf_title">別のウォレットから資金を復元</string>
     <string name="rf_checking_paths">古い導出パスを確認しています…</string>

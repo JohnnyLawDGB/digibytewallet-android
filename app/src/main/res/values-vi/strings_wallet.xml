@@ -382,6 +382,7 @@
     <string name="al_index_catching_up">Chỉ mục DigiAsset đang cập nhật cho kịp. Các tài sản hiển thị ở đây là dữ liệu đã biết gần nhất; tài sản mới nhận sẽ xuất hiện khi hoàn tất.</string>
     <string name="al_index_unreachable">Không thể kết nối tới chỉ mục DigiAsset. Các tài sản hiển thị ở đây là dữ liệu đã biết gần nhất; tài sản mới nhận sẽ xuất hiện khi chỉ mục phản hồi.</string>
     <string name="al_none_unchecked">Không thể kiểm tra DigiAsset</string>
+    <string name="al_none_catching_up">Chưa có DigiAsset nào được hiển thị</string>
 
     <string name="rf_title">Khôi phục tiền từ ví khác</string>
     <string name="rf_checking_paths">Đang kiểm tra các đường dẫn dẫn xuất cũ…</string>

@@ -41,6 +41,14 @@ class ScanHeadlineTest {
         assertFalse(profileUnchecked(result(profiles[1], reachable = false).copy(addresses = emptyList())))
     }
 
+    /** A path cut short at the scan's cap while still in use is not a finished answer: not "No
+     *  funds detected" (review of #355). Found money stays found. */
+    @Test fun a_capped_scan_with_nothing_found_is_incomplete() {
+        val capped = result(profiles[0], true).copy(capped = true)
+        assertEquals(ScanHeadline.INCOMPLETE, ScanHeadline.of(done(capped, result(profiles[1], true))))
+        assertEquals(ScanHeadline.FOUND, ScanHeadline.of(done(capped, result(profiles[1], true, sat = 5))))
+    }
+
     @Test fun the_other_headlines_are_unchanged() {
         assertEquals(ScanHeadline.UNREACHABLE, ScanHeadline.of(done(result(profiles[0], false), result(profiles[1], false))))
         assertEquals(ScanHeadline.NONE, ScanHeadline.of(done(result(profiles[0], true), result(profiles[1], true))))
