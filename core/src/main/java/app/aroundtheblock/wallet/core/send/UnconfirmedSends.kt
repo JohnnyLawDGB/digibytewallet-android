@@ -223,7 +223,8 @@ object ReportedConfirmations {
         false
     }
 
-    enum class Check { ASKED, NOT_REACHED, NOT_ON_CHAIN, UNPROVABLE, NO_PEER, NO_ANSWER }
+    /** [CONFIRMED]: the wallet has the send in a block now, and nothing is to be said of the server. */
+    enum class Check { ASKED, NOT_REACHED, NOT_ON_CHAIN, UNPROVABLE, NO_PEER, NO_ANSWER, CONFIRMED }
 
     /** [app.aroundtheblock.wallet.core.bridge.NativeBridge.recheckServerHeight]'s answers (bridge `send_answers.h`). */
     const val NOT_ASKED = -1
@@ -238,13 +239,24 @@ object ReportedConfirmations {
      * server is asked. A block above the wallet's own tip ([verifiedMark]) is not asked for: the scan looks at it when
      * it gets there.
      */
-    fun checkAgain(txid: String, reportedHeight: (String) -> Long?, peers: () -> Int, verifiedMark: () -> Long, recheck: (String, Long) -> Int): Check {
+    fun checkAgain(
+        txid: String,
+        reportedHeight: (String) -> Long?,
+        peers: () -> Int,
+        verifiedMark: () -> Long,
+        recheck: (String, Long) -> Int,
+        held: (String) -> Long = { HeldTx.UNKNOWN },
+    ): Check {
         val height = reportedHeight(txid) ?: return Check.NO_ANSWER
         if (peers() <= 0) return Check.NO_PEER
         if (height > verifiedMark()) return Check.NOT_REACHED
         return when (recheck(txid, height)) {
             RECHECKING, TAKEN -> Check.ASKED
-            REFUSED -> Check.NOT_ON_CHAIN
+            // The core refuses a send that is no longer pending as well: one that confirmed since the tap, or left.
+            REFUSED -> when (val now = runCatching { held(txid) }.getOrDefault(HeldTx.UNKNOWN)) {
+                0L -> Check.NOT_ON_CHAIN
+                else -> if (now > 0L) Check.CONFIRMED else Check.NO_ANSWER
+            }
             UNPROVABLE -> Check.UNPROVABLE
             else -> Check.NO_ANSWER
         }

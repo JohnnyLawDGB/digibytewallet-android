@@ -63,24 +63,27 @@ class UserRescan {
     /**
      * What the wallet says now. True while the watchdogs stand down: the rescan runs, and climbs at least
      * [MIN_PER_WINDOW] headers in each [WINDOW_MS], within [capMs] of its start. A rescan slower than that still runs (the
-     * screens show it, nothing is discarded), but the watchdogs are back: a peer that feeds a header now and then would
-     * otherwise hold them off for good, and their recoveries (a header re-request, a pinned filter peer) are what moves
-     * the download to a better peer.
+     * screens show it, nothing is discarded), but the watchdogs' light recoveries are back: a peer that feeds a header now
+     * and then would otherwise hold them off for good, and a header re-request or a pinned filter peer is what moves the
+     * download to a better peer. Their destructive recoveries stay off while the rescan runs (`destructiveRecoveryAllowed`).
+     * It runs at most [capMs]: past that it has ended, slow or not, and they are back too.
      */
     @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean): Boolean {
         val top = from ?: return false
         val stopped = nowMs - climbedMs !in 0..STALL_MS && mark <= this.mark
         if (mark > this.mark && nowMs >= climbedMs) { this.mark = mark; climbedMs = nowMs }
-        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || nowMs < climbedMs) {
+        val bottom0 = floor ?: mark
+        val capped = nowMs - startedMs > capMs(top - bottom0)
+        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || capped || nowMs < climbedMs) {
             from = null
             return false
         }
-        val bottom = floor ?: mark.also { floor = it; windowMs = nowMs; windowMark = it }
+        if (floor == null) { floor = mark; windowMs = nowMs; windowMark = mark }
         if (nowMs - windowMs >= WINDOW_MS) {
             slow = mark - windowMark < minOf(MIN_PER_WINDOW, (top - windowMark) / 2)   // near the end, half of what is left
             windowMs = nowMs; windowMark = mark
         }
-        return !slow && nowMs - startedMs <= capMs(top - bottom)
+        return !slow
     }
 
     /** The rescan's start height, while it runs; null when there is none. */
@@ -101,8 +104,8 @@ class UserRescan {
          *  run), and far above a peer that drips. */
         const val MIN_PER_WINDOW = 6_000L
 
-        /** The longest the watchdogs wait for a rescan of [headers]: at [MIN_PER_WINDOW] it is done by then, and two
-         *  windows more. A climb that keeps just above the rate in some windows and below it in others ends here. */
+        /** The longest a rescan of [headers] runs: at [MIN_PER_WINDOW] it is done by then, and two windows more. A climb
+         *  that keeps just above the rate in some windows and below it in others ends here. */
         fun capMs(headers: Long): Long = WINDOW_MS * (headers.coerceAtLeast(0L) / MIN_PER_WINDOW + 2L)
 
         val PROCESS = UserRescan()

@@ -81,7 +81,7 @@ internal fun resultText(result: SendActions.Result): Int? = when (result) {
         ReportedConfirmations.Check.NOT_ON_CHAIN -> R.string.send_check_not_on_chain
         ReportedConfirmations.Check.UNPROVABLE -> R.string.send_check_unprovable
         ReportedConfirmations.Check.NO_PEER -> R.string.send_check_no_peer
-        ReportedConfirmations.Check.NO_ANSWER -> null
+        ReportedConfirmations.Check.NO_ANSWER, ReportedConfirmations.Check.CONFIRMED -> null
     }
     SendActions.Result.Failed -> R.string.send_action_failed
     SendActions.Result.TimedOut -> R.string.send_action_no_answer

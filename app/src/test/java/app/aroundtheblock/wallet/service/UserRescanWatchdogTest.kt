@@ -89,6 +89,42 @@ class UserRescanWatchdogTest {
         assertTrue("the replay sees the deletion it stands down from", run(standDown = false) > 0)
     }
 
+    /**
+     * A peer that drips headers, below the rate the stand-down needs: the stand-down ends after its first window, but the
+     * rescan runs on, and the BIP158 watchdog neither deletes the filter headers nor rebuilds the manager while it does.
+     * When the drip stops the rescan ends five minutes later, and the deletion comes on the watchdog's own schedule, whose
+     * clocks have run since the stand-down ended.
+     */
+    private fun bip158WithDrip(gate: Boolean): List<Int> {
+        val rescan = UserRescan(); rescan.started(top, 1L, 0L)
+        var now = 0L; var mark = 22_000_000L; var cfNetProgress = 0L; var scanProgress = 0L
+        val fired = mutableListOf<Int>()
+        for (poll in 1..480) {                                   // two hours of 15-second polls
+            now += 15_000L
+            if (poll <= 240 && poll % 16 == 0) mark += 1         // one header every four minutes, for an hour
+            if (rescan.look(now, mark, 1L, false)) { cfNetProgress = now; scanProgress = now; continue }
+            val destructiveOk = !gate || destructiveRecoveryAllowed(rescan.from())
+            if (destructiveOk && shouldRecoverFrozenCf(true, now - cfNetProgress, 22_000_000, false, now - scanProgress, 0)) {
+                fired += poll; cfNetProgress = now; scanProgress = now
+            }
+            val tipStallDestructive = !gate || destructiveRecoveryAllowed(rescan.from())
+            if (tipStallDestructive && shouldForceReconnectOnStall(8, now - scanProgress, now - scanProgress, false, true, 0)) fired += -poll
+        }
+        return fired
+    }
+
+    @Test fun `a dripping peer cannot steer the watchdogs into throwing the rescan away`() {
+        val fired = bip158WithDrip(gate = true)
+        // the drip stops at poll 240 (60 min); the rescan ends at its stop five minutes after the last header, poll 260.
+        assertTrue("nothing destructive while the rescan ran: $fired", fired.none { kotlin.math.abs(it) <= 260 })
+        val firstAfter = fired.filter { it > 0 }.minOrNull()
+        // The stand-down ended in the first window (poll 20), so the watchdog's clocks have run since: by the time the
+        // rescan is over its 2-minute threshold is long past, and the deletion comes on the very next poll.
+        assertEquals("the deletion comes on the first poll after the rescan is over", 261, firstAfter)
+        val ungated = bip158WithDrip(gate = false)
+        assertTrue("without the gate the drip lets it delete and rebuild during the rescan: $ungated", ungated.any { kotlin.math.abs(it) <= 260 })
+    }
+
     private val sync = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/service/SyncService.kt").readText())
     private fun body(start: String): String = sync.code.substring(sync.code.indexOf(start)).let { it.substring(0, it.indexOf("\n    }\n")) }
 
@@ -101,6 +137,16 @@ class UserRescanWatchdogTest {
         }
         assertTrue("a peer it pinned is let go", body("private fun startTipStallWatchdog()").let { it.substring(it.indexOf("if (userRescanRunning()) {")) }
             .substringBefore("state = initialTipStallState").contains("runCatching { NativeBridge.clearPinnedPeer() }"))
+        // The BIP158 loop's own clocks start again on a stand-down (this file's replay keeps a copy of that line).
+        assertTrue(body("private fun startBip158Watchdog(").contains(
+            "cfNetProgressMs = standDownMs; scanProgressMs = standDownMs; lastBlockProgressMs = standDownMs\n                    continue"))
+        val tip = body("private fun startTipStallWatchdog()")
+        assertTrue("the tip-stall recreate waits for the rescan", tip.contains("if (destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from()) && shouldForceReconnectOnStall("))
+        val bip = body("private fun startBip158Watchdog(")
+        assertTrue(bip.contains("val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())"))
+        for (call in listOf("if (destructiveOk && shouldRecoverFrozenCf(", "if (destructiveOk && shouldHealCorruptFilterChain(", "when (if (!destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else decidePostTimeoutAction("))
+            assertTrue(call, bip.contains(call))
+        assertEquals("every destructive branch is gated", 1, Regex("""shouldRecoverFrozenCf\(""").findAll(bip).count())
         val recreate = body("private suspend fun recreatePeerManagerResumingNearTip(")
         assertTrue(recreate.contains("UserRescan.PROCESS.end()"))
         assertTrue(body("private fun userRescanRunning()").contains("manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull()"))

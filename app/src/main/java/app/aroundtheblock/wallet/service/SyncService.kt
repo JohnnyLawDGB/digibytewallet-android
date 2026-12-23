@@ -1634,7 +1634,7 @@ class SyncService : Service() {
                 val blockTipStalledMs = state.blockTipStalledMs(nowMs)
                 val windowFull = isConvoyWindowFull(tip, scan, convoyWindow)
 
-                if (shouldForceReconnectOnStall(
+                if (destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from()) && shouldForceReconnectOnStall(
                         peerCount = peers,
                         scanStalledMs = scanStalledMs,
                         blockTipStalledMs = blockTipStalledMs,
@@ -1869,6 +1869,8 @@ class SyncService : Service() {
                     cfNetProgressMs = standDownMs; scanProgressMs = standDownMs; lastBlockProgressMs = standDownMs
                     continue
                 }
+                // A rescan that is too slow to stand the watchdogs down still runs: nothing that throws it away does.
+                val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())
                 val cfTipNow = try { NativeBridge.getCFChainTipHeight() } catch (_: Throwable) { 0 }
                 val blockTip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
                 val gap = blockTip - cfTipNow.toLong()
@@ -1932,7 +1934,7 @@ class SyncService : Service() {
                 val scanStalledMs = nowMs - scanProgressMs
                 val pendingCycles = try { NativeBridge.getConvoyAbandonmentPending() } catch (_: Throwable) { 0 }
 
-                if (shouldRecoverFrozenCf(
+                if (destructiveOk && shouldRecoverFrozenCf(
                         blockClimbing, nowMs - cfNetProgressMs, cfNetMax, cfFrozenRecoveredThisSession,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
                         suppressionMaxMs = suppressionMaxMs)) {
@@ -2003,7 +2005,7 @@ class SyncService : Service() {
                 // this wipes ALL persisted filter state and re-fetches a CLEAN chain
                 // from a freshly-pinned canon peer, rotating the peer each attempt.
                 val peersNow = try { NativeBridge.getPeerCount() } catch (_: Throwable) { 0 }
-                if (shouldHealCorruptFilterChain(
+                if (destructiveOk && shouldHealCorruptFilterChain(
                         blocksCaughtUp = blocksCaughtUp,
                         peerCount = peersNow,
                         cfFrozenMs = nowMs - cfNetProgressMs,
@@ -2069,7 +2071,7 @@ class SyncService : Service() {
                 // filters at the floor. The skipped gap was already bloom-scanned —
                 // gated on hasReachedSynced, which is that guarantee.
                 if (elapsedMs >= BIP158_FALLBACK_TIMEOUT_MS) {
-                    when (decidePostTimeoutAction(
+                    when (if (!destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else decidePostTimeoutAction(
                         hasReachedSynced, reanchoredThisSession, nowMs - reanchorAtMs,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
                         suppressionMaxMs = suppressionMaxMs,

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.send.HeaderClimb
+import app.aroundtheblock.wallet.core.send.HeldTx
 import app.aroundtheblock.wallet.core.send.ReportedConfirmations
 import app.aroundtheblock.wallet.core.send.UserRescan
 import app.aroundtheblock.wallet.core.send.Rescan
@@ -94,6 +95,7 @@ object UnconfirmedSendsWatch {
                     peers = { NativeBridge.getHandshakedPeerCount() },
                     verifiedMark = { NativeBridge.getSendGateVerifiedMark() },
                     recheck = { id, height -> NativeBridge.recheckServerHeight(id, height) },
+                    held = { HeldTx.read(it) },
                 )
             },
         )

@@ -58,7 +58,7 @@ class UserRescanTest {
         val answers = (1..capMinutes + 10).map { m -> mark += if ((m - 1) / 5 % 2 == 0) 1_300L else 20L; look(mark) }
         assertTrue("stood down in the fast windows", answers.take(capMinutes - 1).any { it })
         assertTrue("never after the cap", answers.drop(capMinutes).none { it })
-        assertEquals("and the rescan still runs", 1_000_000L + headers, r.from())
+        assertNull("and at the cap the rescan has ended, so the watchdogs' every recovery is back", r.from())
     }
 
     @Test fun `the last headers of a rescan are not too few to count`() {
