@@ -81,5 +81,11 @@ subprojects {
                 exclude("**/build/**", "**/.cxx/**", "**/.gradle/**")
             },
         ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sourceGateFiles")
+        // The Room schemas three :core upgrade tests read (core/schemas, written by :core's KSP, which every
+        // :core test task already runs after): :core only, so no other module's tests consume another's output.
+        if (project.path == ":core") {
+            inputs.dir(rootProject.file("core/schemas"))
+                .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("roomSchemas")
+        }
     }
 }
