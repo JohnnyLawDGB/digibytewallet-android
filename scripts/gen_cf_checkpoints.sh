@@ -10,7 +10,8 @@
 # each hex is byte-reversed here (verified against BIP157 dSHA256(filterHash||prev)).
 #
 # Usage: scripts/gen_cf_checkpoints.sh [ssh_target] [ssh_key] [spacing]
-#   defaults: root@digiscope.me  ~/.ssh/DigitalOcean  50000
+#   defaults: local  ~/.ssh/DigitalOcean  50000
+#   ssh_target "local" runs the node commands on this machine instead of over ssh (ssh_key is then ignored).
 #
 # REORG SAFETY MARGIN (CF_TIP_MARGIN, default 10000 blocks ~= 42h): the newest
 # checkpoint must sit at least this far below the node's tip. Since
@@ -29,7 +30,7 @@
 # Requires: ssh access to the node, python3 locally and on the node.
 set -euo pipefail
 
-SSH_TARGET="${1:-root@digiscope.me}"
+SSH_TARGET="${1:-local}"
 SSH_KEY="${2:-$HOME/.ssh/DigitalOcean}"
 # The checkpoint source is pinned: a host with any other key is refused (scripts/known_hosts.digiscope).
 KNOWN_HOSTS="${KNOWN_HOSTS:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/known_hosts.digiscope}"
@@ -46,7 +47,12 @@ BLOCK_HDR="$(cd "$(dirname "$0")/.." && pwd)/native/src/main/jni/digibytewallet-
 # whenever it has more than a handful of elements — so the header can only be
 # identified by name, never by position or by shape.
 echo "Pulling filter-headers from $SSH_TARGET (spacing $SPACING)..." >&2
-RAW="$(ssh -i "$SSH_KEY" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" -o GlobalKnownHostsFile=/dev/null "$SSH_TARGET" bash -s <<EOF
+if [ "$SSH_TARGET" = "local" ]; then
+  NODE_SH=(bash -s)
+else
+  NODE_SH=(ssh -i "$SSH_KEY" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" -o GlobalKnownHostsFile=/dev/null "$SSH_TARGET" bash -s)
+fi
+RAW="$("${NODE_SH[@]}" <<EOF
 CLI=/usr/local/bin/digibyte-cli
 TIP=\$(\$CLI getblockcount)
 LAST=\$(( TIP - TIP % $SPACING ))
