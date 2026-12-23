@@ -444,4 +444,25 @@ class CancelSendTest {
         assertTrue(wired.contains("release = marks::releaseInterrupted,"))
         assertTrue(src.contains("if (!saver.withSaveLock { runCatching { release(txid) }.getOrDefault(false) }) return Result.NOT_NOW"))
     }
+
+    /**
+     * PR 7's builder: once a server's 60 blocks are used up, Cancel can be offered on a send that is in a block. When the
+     * wallet knows the block, the core refuses (BR_CANCEL_CONFIRMED) and nothing changes; when it does not, the cancel
+     * is made, can never confirm, and the payment is named as paid ("a cancel of a payment that had already confirmed").
+     */
+    @Test fun `a tap on Cancel for a send the wallet holds in a block is refused and changes nothing`() {
+        assertTrue(ReportedConfirmations.keep(marks, x, 900L, 0L, 4, 1_000L))
+        // The 60 blocks are used up: the answer no longer hides the button.
+        val used = marks.read().reported.single().copy(hidden = ReportedConfirmations.MAX_HIDDEN_BLOCKS)
+        assertTrue(marks.putReported(used)); assertNull(marks.read().reportedHeight(x))
+        wallet.held[x] = 900L
+        native.planAnswer = Why.CONFIRMED.code; native.answer = Why.CONFIRMED.code
+        assertEquals(CancelSend.Prepared.Refused(Why.CONFIRMED), CancelSend.prepare(x, true, marks.read(), wallet, { null }, native))
+        // And at the call, should the block arrive between the dialog and the PIN.
+        assertEquals(CancelSend.Outcome.Refused(Why.CONFIRMED), run())
+        assertNull("the mark this run wrote is gone", entry())
+        assertTrue(published.isEmpty()); assertTrue(events.none { it.startsWith("save") })
+        assertTrue("nothing says cancelled", marks.read().of(Kind.CANCELLED).isEmpty())
+        assertFalse("no interruption note either: the user saw the refusal", marks.read().cancels.any { it.interrupted })
+    }
 }
