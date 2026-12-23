@@ -48,6 +48,8 @@ class SendActions(
     /** False when it was not started: one is under way on this send, its pause runs, or a rescan is being started. */
     fun run(txid: String, action: Action): Boolean {
         val begun = Status(action)
+        // This run's own timeout status: a late answer may replace only its own run's, never another's (#356, Codex).
+        val timedOut = Status(action, Result.TimedOut)
         synchronized(this) {
             val now = _status.value
             if (now[txid]?.mayRun == false) return false
@@ -57,7 +59,7 @@ class SendActions(
         // A native call that hangs must not leave the buttons dead.
         scope.launch {
             delay(HUNG_MS)
-            set { if (it[txid] === begun) it + (txid to Status(action, Result.TimedOut)) else it }
+            set { if (it[txid] === begun) it + (txid to timedOut) else it }
         }
         scope.launch {
             val result = kotlinx.coroutines.withContext(work) {
@@ -70,8 +72,9 @@ class SendActions(
                 }.getOrDefault(Result.Failed)
             }
             val done = Status(action, result)
-            // A late answer still says what happened, unless the send has moved on to another action.
-            set { if (it[txid].let { s -> s === begun || s?.result == Result.TimedOut }) it + (txid to done) else it }
+            // A late answer still says what happened, unless the send has moved on to another action: only this run's
+            // own status, under way or timed out, is replaced. Another run's timeout is that run's to replace.
+            set { if (it[txid].let { s -> s === begun || s === timedOut }) it + (txid to done) else it }
             delay(SHOW_MS)
             set { if (it[txid] === done) it - txid else it }
         }
