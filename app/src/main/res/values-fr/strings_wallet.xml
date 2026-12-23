@@ -1010,6 +1010,8 @@
     <string name="send_notice_removed_self">Un transfert que vous avez fait vers ce portefeuille en a été retiré. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
     <string name="send_notice_missing_self">Un transfert que vous avez fait vers ce portefeuille ne figure pas dans son historique. Il peut encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
     <string name="send_notice_clear">Effacer cet avis</string>
+    <string name="reconcile_stuck_not_removed">Votre portefeuille a trouvé des envois bloqués qu’il n’a pas pu retirer. Réessayez plus tard.</string>
+    <string name="reconcile_stuck_unreadable">Votre portefeuille n’a pas pu lire sa liste d’envois. Rien n’a été modifié. Réessayez plus tard.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Cet envoi n\'est pas encore confirmé. Il n\'a peut-être pas atteint le réseau.</string>
     <string name="send_state_cannot_check">Votre portefeuille n\'a pas pu vérifier cet envoi depuis 20 minutes. Il est peut-être confirmé. Votre portefeuille ne peut pas encore le dire.</string>

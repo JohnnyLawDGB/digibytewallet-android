@@ -1008,6 +1008,8 @@
     <string name="send_notice_removed_self">Transfer yang Anda lakukan ke dompet ini telah dihapus darinya. Menghapusnya tidak menghentikannya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
     <string name="send_notice_missing_self">Transfer yang Anda lakukan ke dompet ini tidak ada di riwayatnya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
     <string name="send_notice_clear">Hapus pemberitahuan ini</string>
+    <string name="reconcile_stuck_not_removed">Dompet Anda menemukan kiriman macet yang tidak dapat dihapus. Coba lagi nanti.</string>
+    <string name="reconcile_stuck_unreadable">Dompet Anda tidak dapat membaca daftar kirimannya. Tidak ada yang diubah. Coba lagi nanti.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Kiriman ini belum terkonfirmasi. Mungkin belum sampai ke jaringan.</string>
     <string name="send_state_cannot_check">Dompet Anda tidak dapat memeriksa kiriman ini selama 20 menit. Mungkin sudah terkonfirmasi. Dompet Anda belum bisa memastikannya.</string>

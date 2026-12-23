@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core
 
 import android.content.Context
+import android.content.SharedPreferences
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
@@ -25,7 +26,26 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
     private fun anothers(): Boolean {
         val named = owner() ?: return false
         val mine = identity() ?: return false
-        return named != mine
+        return named != mine && !judged(named, mine)
+    }
+
+    /** This unlock decided that records named [owner] are the wallet's whose identity is [mine] ([judgedMine]). */
+    private fun judged(owner: String, mine: String): Boolean = synchronized(verdicts) { verdicts[prefs] } == Verdict(owner, mine)
+
+    /** A name that only an unlock can read (a v1, or a seed record's), and none has: whose these are is not known. */
+    private fun undecided(): Boolean {
+        val named = owner() ?: return false
+        if (!named.startsWith(OWNER_V1) && !named.startsWith(OWNER_RECORD)) return false
+        return identity()?.let { judged(named, it) } != true
+    }
+
+    /**
+     * An unlock decided that these are the wallet's whose identity is [identity]. They name it from now on; when
+     * that does not land, this process remembers the verdict, so they are read, and the next write names it.
+     */
+    fun judgedMine(identity: String) {
+        if (nameOwner(identity)) return
+        owner()?.let { named -> synchronized(verdicts) { verdicts[prefs] = Verdict(named, identity) } }
     }
 
     private fun identity(): String? =
@@ -54,11 +74,13 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
 
     /**
      * One edit, under the wallet's save lock, and none once a wipe has begun: a step under way must not write a
-     * wiped store back ([WipeGuard]). False when nothing was written or the commit did not land.
+     * wiped store back ([WipeGuard]). Nor while whose the file is has not been decided ([undecided]): it may be this
+     * wallet's only evidence, or another's. A send whose intent is refused here is taken back and never published.
+     * False when nothing was written or the commit did not land.
      */
     private fun write(durable: Boolean = true, edit: (android.content.SharedPreferences.Editor) -> Unit): Boolean =
         WalletTxPersister.withSaveLock(scope) {
-            if (WipeGuard.wiping) false
+            if (WipeGuard.wiping || undecided()) false
             else {
                 val e = prefs.edit()
                 if (anothers()) e.clear()
@@ -260,7 +282,9 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
             WipeGuard.wiping -> false
             else -> {
                 val before = owner()
+                val verdict = synchronized(verdicts) { verdicts[prefs] }?.takeIf { it.owner == before }
                 prefs.edit().putString(OWNER, identity).commit().also { landed ->
+                    if (landed && verdict != null) synchronized(verdicts) { verdicts[prefs] = verdict.copy(owner = identity) }
                     // This process must not read an owner the file does not name.
                     if (!landed) prefs.edit().apply { if (before == null) remove(OWNER) else putString(OWNER, before) }.commit()
                 }
@@ -295,6 +319,10 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
         private const val ASSET = ".asset"
         private const val WAS_MISSING = ".was"
         private const val OWNER = "owner"
+
+        /** What an unlock of this process decided, for the file as it is named now. */
+        private data class Verdict(val owner: String, val identity: String)
+        private val verdicts = java.util.WeakHashMap<SharedPreferences, Verdict>()
         const val OWNER_V1 = "v1:"
         const val OWNER_RECORD = "?"
         private val KEYS = listOf(

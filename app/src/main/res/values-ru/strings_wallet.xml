@@ -1041,6 +1041,8 @@
     <string name="send_notice_removed_self">Ваш перевод в этот кошелёк удалён из него. Удаление его не остановило. Он ещё может подтвердиться. Проверьте историю операций, прежде чем повторять его.</string>
     <string name="send_notice_missing_self">Вашего перевода в этот кошелёк нет в его истории. Он ещё может подтвердиться. Проверьте историю операций, прежде чем повторять его.</string>
     <string name="send_notice_clear">Убрать это уведомление</string>
+    <string name="reconcile_stuck_not_removed">Кошелёк нашёл зависшие отправки, но не смог их удалить. Повторите попытку позже.</string>
+    <string name="reconcile_stuck_unreadable">Кошелёк не смог прочитать список отправок. Ничего не изменено. Повторите попытку позже.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Этот платёж ещё не подтверждён. Возможно, он не дошёл до сети.</string>
     <string name="send_state_cannot_check">Кошелёк не может проверить этот платёж уже 20 минут. Возможно, он подтверждён. Кошелёк пока не может этого определить.</string>

@@ -1032,6 +1032,8 @@
     <string name="send_notice_removed_self">Una transferencia que hiciste a esta billetera se quitó de ella. Quitarla no la detuvo. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
     <string name="send_notice_missing_self">Una transferencia que hiciste a esta billetera no está en su historial. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
     <string name="send_notice_clear">Quitar este aviso</string>
+    <string name="reconcile_stuck_not_removed">Tu billetera encontró envíos atascados que no pudo quitar. Inténtalo más tarde.</string>
+    <string name="reconcile_stuck_unreadable">Tu billetera no pudo leer su lista de envíos. No se cambió nada. Inténtalo más tarde.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Este envío aún no se ha confirmado. Es posible que no haya llegado a la red.</string>
     <string name="send_state_cannot_check">Tu billetera no ha podido comprobar este envío durante 20 minutos. Puede que se haya confirmado. Tu billetera aún no puede saberlo.</string>

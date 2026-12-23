@@ -1030,6 +1030,8 @@
     <string name="send_notice_removed_self">Uma transferência que você fez para esta carteira foi removida dela. Removê-la não a interrompeu. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
     <string name="send_notice_missing_self">Uma transferência que você fez para esta carteira não está no histórico dela. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
     <string name="send_notice_clear">Limpar este aviso</string>
+    <string name="reconcile_stuck_not_removed">Sua carteira encontrou envios travados que não conseguiu remover. Tente de novo mais tarde.</string>
+    <string name="reconcile_stuck_unreadable">Sua carteira não conseguiu ler a lista de envios. Nada foi alterado. Tente de novo mais tarde.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Este envio ainda não foi confirmado. Talvez não tenha chegado à rede.</string>
     <string name="send_state_cannot_check">Sua carteira não conseguiu verificar este envio por 20 minutos. Ele pode ter sido confirmado. Sua carteira ainda não sabe dizer.</string>

@@ -1019,6 +1019,8 @@
     <string name="send_notice_removed_self">Bu cüzdana yaptığınız bir aktarım cüzdandan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
     <string name="send_notice_missing_self">Bu cüzdana yaptığınız bir aktarım geçmişinde yok. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
     <string name="send_notice_clear">Bu bildirimi temizle</string>
+    <string name="reconcile_stuck_not_removed">Cüzdanınız kaldıramadığı takılı gönderimler buldu. Daha sonra yeniden deneyin.</string>
+    <string name="reconcile_stuck_unreadable">Cüzdanınız gönderim listesini okuyamadı. Hiçbir şey değiştirilmedi. Daha sonra yeniden deneyin.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Bu gönderim henüz onaylanmadı. Ağa ulaşmamış olabilir.</string>
     <string name="send_state_cannot_check">Cüzdanınız 20 dakikadır bu gönderimi kontrol edemiyor. Onaylanmış olabilir. Cüzdanınız bunu henüz bilemiyor.</string>
