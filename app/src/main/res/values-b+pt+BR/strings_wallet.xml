@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Não foi possível preparar este envio de DigiDollar. Verifique se você tem DGB suficiente para pagar a taxa de rede.</string>
     <string name="send_verify_warning">Confira com atenção o endereço completo acima.\nAs transações são irreversíveis.</string>
+    <string name="send_retired_title">Este é um endereço de depósito antigo da DigiScope</string>
+    <string name="send_retired_body">A DigiScope deixou de usar este endereço quando seu servidor foi substituído. As chaves dele podem estar agora com outra pessoa, então um pagamento para ele pode nunca chegar à DigiScope e não pode ser desfeito. Antes de enviar, obtenha o endereço atual da DigiScope em digiscope.me.</string>
+    <string name="send_retired_confirm">Entendo e ainda quero enviar para este endereço</string>
     <string name="send_send">Enviar</string>
     <string name="send_success">Sucesso</string>
     <string name="send_sent_title">Transação enviada!</string>
@@ -598,6 +601,9 @@
     <string name="did_address_locked">Desbloqueie a carteira para ver o endereço</string>
     <string name="did_coinomi_signin_on">O login compatível com Coinomi está ativado nesta carteira</string>
     <string name="did_address_changed">O endereço de login mudou depois de ser exibido, então nada foi enviado. Confira o endereço e aprove novamente.</string>
+    <string name="signin_unavailable_title">Temporariamente indisponível</string>
+    <string name="signin_unavailable">O login em %1$s está temporariamente indisponível. Não há nada de errado com sua carteira nem com as chaves dela. Tente novamente mais tarde.</string>
+    <string name="hub_signin_failed">O login não foi concluído. Verifique sua conexão e tente de novo.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Carteira Hierárquica Determinística criada a partir de uma frase semente. Pode gerar muitos endereços a partir de um único backup: como ter números de conta ilimitados a partir de uma chave mestra.</string>
     <string name="ab_path_desc">O caminho de derivação usado para gerar seus endereços. 84 = padrão BIP84, 20 = tipo de moeda DigiByte (SLIP44), 0 = primeira conta. Isso garante que qualquer carteira compatível com BIP84 possa restaurar seus endereços a partir da mesma frase semente. Compatível com a ferramenta BIP39 do Ian Coleman.</string>

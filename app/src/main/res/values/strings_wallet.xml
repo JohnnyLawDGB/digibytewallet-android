@@ -305,6 +305,9 @@
     <!-- WARNING: the last thing shown before an irreversible transfer. "Irreversible" must stay
          blunt - no softening to "cannot usually be undone". -->
     <string name="send_verify_warning">Verify the full address above carefully.\nTransactions are irreversible.</string>
+    <string name="send_retired_title">This is one of DigiScope\'s old deposit addresses</string>
+    <string name="send_retired_body">DigiScope stopped using this address when its server was replaced. Its keys may now be held by someone else, so a payment to it may never reach DigiScope and cannot be undone. Get DigiScope\'s current address from digiscope.me before you send.</string>
+    <string name="send_retired_confirm">I understand, and I still want to send to this address</string>
     <string name="send_send">Send</string>
     <string name="send_success">Success</string>
     <string name="send_sent_title">Transaction Sent!</string>
@@ -707,6 +710,10 @@
     <string name="did_address_locked">Unlock the wallet to see the address</string>
     <string name="did_coinomi_signin_on">Coinomi-compatible sign-in is on for this wallet</string>
     <string name="did_address_changed">The sign-in address changed since it was shown, so nothing was sent. Check the address and approve again.</string>
+    <!-- A site (or the DigiScope Hub) answered a sign-in with HTTP 503. %1$s is its name. -->
+    <string name="signin_unavailable_title">Temporarily unavailable</string>
+    <string name="signin_unavailable">%1$s sign-in is temporarily unavailable. Nothing is wrong with your wallet or its keys. Try again later.</string>
+    <string name="hub_signin_failed">Sign-in did not go through. Check your connection and try again.</string>
 
     <!-- ── About (continued) ────────────────────────────────────────────────────────
          These explain how the wallet works to someone deciding whether to trust it. They are

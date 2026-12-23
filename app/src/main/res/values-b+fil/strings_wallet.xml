@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Hindi maihanda ang pagpapadalang ito ng DigiDollar. Tiyaking may sapat kang DGB para bayaran ang bayad sa network.</string>
     <string name="send_verify_warning">Suriing mabuti ang buong address sa itaas.\nHindi na maibabalik ang mga transaksyon.</string>
+    <string name="send_retired_title">Ito ay lumang deposit address ng DigiScope</string>
+    <string name="send_retired_body">Hindi na ginagamit ng DigiScope ang address na ito mula nang palitan ang server nito. Maaaring hawak na ng iba ang mga key nito, kaya ang bayad dito ay maaaring hindi kailanman makarating sa DigiScope at hindi na maibabalik. Bago magpadala, kunin ang kasalukuyang address ng DigiScope sa digiscope.me.</string>
+    <string name="send_retired_confirm">Naiintindihan ko, at gusto ko pa ring magpadala sa address na ito</string>
     <string name="send_send">Ipadala</string>
     <string name="send_success">Tagumpay</string>
     <string name="send_sent_title">Naipadala ang Transaksyon!</string>
@@ -595,6 +598,9 @@
     <string name="did_address_locked">I-unlock ang wallet para makita ang address</string>
     <string name="did_coinomi_signin_on">Naka-on ang Coinomi-compatible na sign-in para sa wallet na ito</string>
     <string name="did_address_changed">Nagbago ang address sa pag-sign in mula nang ipakita ito, kaya walang ipinadala. Suriin ang address at aprubahan muli.</string>
+    <string name="signin_unavailable_title">Pansamantalang hindi available</string>
+    <string name="signin_unavailable">Pansamantalang hindi available ang pag-sign in sa %1$s. Walang problema sa iyong wallet o sa mga key nito. Subukan muli mamaya.</string>
+    <string name="hub_signin_failed">Hindi natuloy ang pag-sign in. Suriin ang iyong koneksyon at subukan muli.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Hierarchical Deterministic wallet na ginawa mula sa seed phrase. Kayang bumuo ng maraming address mula sa isang backup: parang walang limitasyong account number mula sa isang master key.</string>
     <string name="ab_path_desc">Ang derivation path na ginamit para bumuo ng mga address mo. 84 = BIP84 standard, 20 = uri ng DigiByte coin (SLIP44), 0 = unang account. Tinitiyak nito na maibabalik ng kahit anong BIP84-compatible na wallet ang mga address mo mula sa parehong seed phrase. Tugma sa BIP39 tool ni Ian Coleman.</string>

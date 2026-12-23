@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">この DigiDollar の送金を準備できませんでした。ネットワーク手数料を支払うのに十分な DGB があるか確認してください。</string>
     <string name="send_verify_warning">上記の完全なアドレスをよく確認してください。\n取引は取り消せません。</string>
+    <string name="send_retired_title">これは DigiScope の古い入金アドレスです</string>
+    <string name="send_retired_body">DigiScope はサーバーの入れ替えに伴い、このアドレスの使用をやめました。このアドレスの鍵は現在、別の誰かが持っている可能性があり、ここへの支払いは DigiScope に届かないことがあり、取り消すこともできません。送金する前に、digiscope.me で DigiScope の現在のアドレスを確認してください。</string>
+    <string name="send_retired_confirm">理解したうえで、このアドレスに送金します</string>
     <string name="send_send">送金</string>
     <string name="send_success">成功</string>
     <string name="send_sent_title">取引を送信しました</string>
@@ -592,6 +595,9 @@
     <string name="did_address_locked">アドレスを表示するにはウォレットのロックを解除してください</string>
     <string name="did_coinomi_signin_on">このウォレットでは Coinomi 互換サインインがオンです</string>
     <string name="did_address_changed">表示後にサインイン用アドレスが変わったため、何も送信していません。アドレスを確認して、もう一度承認してください。</string>
+    <string name="signin_unavailable_title">一時的に利用できません</string>
+    <string name="signin_unavailable">%1$s のサインインは一時的に利用できません。ウォレットとその鍵に問題はありません。しばらくしてからもう一度お試しください。</string>
+    <string name="hub_signin_failed">サインインできませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">リカバリーフレーズから作られる階層的決定性ウォレットです。ひとつのバックアップから多数のアドレスを生成できます：1 本のマスターキーから無制限の口座番号を得るようなものです。</string>
     <string name="ab_path_desc">アドレスの生成に使われる導出パスです。84 = BIP84 標準、20 = DigiByte のコインタイプ（SLIP44）、0 = 最初のアカウント。これにより BIP84 対応のどのウォレットでも、同じリカバリーフレーズからアドレスを復元できます。Ian Coleman 氏の BIP39 ツールとも互換です。</string>
