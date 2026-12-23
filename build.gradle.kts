@@ -61,3 +61,25 @@ subprojects {
         }
     }
 }
+
+// SOURCE-GATE-CACHE (2026-12-23): many unit tests are source gates that read files outside their
+// own module (the native bridge and core C sources, the KAT fixtures, other modules' sources,
+// docs/network-destinations.md, settings.gradle.kts). Gradle did not count those files as test
+// inputs, so with org.gradle.caching=true (and CI saving ~/.gradle/caches under a key built from
+// the Gradle files only) a change to, say, jni_peer.c alone left every test task UP-TO-DATE or
+// FROM-CACHE: a gate passed without reading the change (found in the #357 reviews: two mutations
+// of jni_peer.c stayed green until --rerun). Every Test task now takes them as inputs.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        inputs.files(
+            rootProject.fileTree(rootDir) {
+                include(
+                    "native/src/**", "native/CMakeLists.txt",
+                    "core/src/**", "app/src/**", "game/src/**",
+                    "docs/network-destinations.md", "settings.gradle.kts",
+                )
+                exclude("**/build/**", "**/.cxx/**", "**/.gradle/**")
+            },
+        ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sourceGateFiles")
+    }
+}
