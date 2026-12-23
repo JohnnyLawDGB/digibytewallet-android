@@ -79,6 +79,122 @@ class NetworkSourceGateTest {
         )
     }
 
+    /** The two files that make the app's pinners, and the one that makes its hostname verifier. */
+    private val network = "core/src/main/java/app/aroundtheblock/wallet/core/network"
+    private val pinnerMakers = setOf("$network/DigiScopePins.kt", "$network/DigistampPins.kt")
+    private val keyCheck = "$network/CompromisedKeys.kt"
+
+    /** The one way a client sets a pinner (one of the app's own, as it stands), and the one read of a client's. */
+    private val ownPinner = Regex("""\bcertificatePinner\(\s*(?:app\.aroundtheblock\.wallet\.core\.network\.)?(?:DigiScopePins|DigistampPins)\.certificatePinner\(\)\s*\)""")
+    private val pinnerRead = Regex("""\.certificatePinner\.findMatchingPins\(""")
+    private val ownVerifier = Regex("""\.hostnameVerifier\(\s*CompromisedKeys\.hostnameVerifier\s*\)""")
+
+    /**
+     * What in [code] changes how a server is checked. It looks for the NAMES, not for a call written one
+     * way, because Kotlin reaches a builder's setter in many: `.hostnameVerifier(v)`, `hostnameVerifier { }`,
+     * inside `apply { }`, as `::hostnameVerifier`. What is allowed is taken out first, and any name left is
+     * reported.
+     */
+    private fun tlsChanges(path: String, code: String): List<String> {
+        var rest = code.lines().filterNot { it.startsWith("import ") }.joinToString("\n")
+        if (path == sharedClient) rest = ownVerifier.replaceFirst(rest, "")
+        if (path !in pinnerMakers) rest = pinnerRead.replace(ownPinner.replace(rest, ""), "")
+        val names = buildList {
+            if (path != keyCheck) add("[hH]ostnameVerifier")
+            if (path !in pinnerMakers) add("certificatePinner")
+            if (path !in pinnerMakers && path != keyCheck) add("CertificatePinner")
+            add("""CertificatePinner\s*\.\s*DEFAULT""")
+            add("[sS][sS][lL]SocketFactory|SSLContext|X509(?:Extended)?TrustManager|TrustManagerFactory")
+        }
+        val name = Regex(names.joinToString("|") { """\b(?:$it)\b""" })
+        return rest.lines().filter { name.containsMatchIn(it) }.map { "$path: ${it.trim()}" }
+    }
+
+    /**
+     * The compromised-key check is the shared client's hostname verifier, so every derived client keeps
+     * it unless it sets one of its own, and the pins hold only while no client sets another pinner. None
+     * may; nor may one change which certificates are trusted.
+     */
+    @Test fun `the compromised-key check is set on the shared client and no client changes how a server is checked`() {
+        assertEquals("the shared client does not set CompromisedKeys.hostnameVerifier, once",
+            1, ownVerifier.findAll(codeOnly(sharedClient)).count())
+        val changes = sources.keys.sorted().flatMap { tlsChanges(it, codeOnly(it)) }
+        assertTrue("a client changes the shared TLS checks:\n" + changes.joinToString("\n"), changes.isEmpty())
+    }
+
+    /**
+     * The gates here look for names, so a name must mean what it says: nothing of OkHttp, of Java's TLS or
+     * of the pin lists is imported under another name or given one, and nothing else is imported under theirs.
+     */
+    private val renamed = Regex(
+        """^\s*import\s+(?:okhttp3|javax\.net\.ssl|java\.security\.cert|app\.aroundtheblock\.wallet\.core\.network)\..*\sas\s""" +
+            """|^\s*import\s.*\sas\s+`?(?:OkHttpClient|CertificatePinner|HostnameVerifier|DigiScopePins|DigistampPins|CompromisedKeys)\b""" +
+            """|\btypealias\b.*=.*\b(?:okhttp3|OkHttpClient|CertificatePinner|DigiScopePins|DigistampPins|CompromisedKeys|ssl)\b""",
+    )
+
+    @Test fun `no network type is used under another name`() {
+        val found = offenders(renamed, ::codeOnly)
+        assertTrue("a type the gates look for by name goes by another:\n" + found.joinToString("\n"), found.isEmpty())
+        val seen = listOf(
+            "import okhttp3.CertificatePinner as P", "import okhttp3.OkHttpClient as C", "import javax.net.ssl.HostnameVerifier as V",
+            "import app.aroundtheblock.wallet.core.network.DigiScopePins as Pins", "import other.Pins as DigiScopePins",
+            "typealias Client = okhttp3.OkHttpClient", "private typealias P = CertificatePinner",
+        )
+        assertEquals("a rename the gate does not see", emptyList<String>(), seen.filter { !renamed.containsMatchIn(it) })
+        val fine = listOf("import okhttp3.OkHttpClient", "import io.matthewnelson.kmp.tor.runtime.TorState as KmpTorState", "val x = y as OkHttpClient")
+        assertEquals("not a rename, but reported", emptyList<String>(), fine.filter { renamed.containsMatchIn(it) })
+    }
+
+    /**
+     * These gates read Kotlin, in the folders of [roots]. Shipped code anywhere else would go unread: a Java
+     * file, or a source set added later (a debug or testnet folder), fails here until the gates read it.
+     */
+    @Test fun `every shipped source file is one the gates read`() {
+        val modules = listOf("app", "core", "game", "native").map { File(repo, "$it/src") }
+        for (m in modules) assertTrue("$m is missing", m.isDirectory)
+        val testSet = Regex("""^(?:test|androidTest)(?:$|[A-Z])|^testFixtures""")
+        val unread = modules.flatMap { m ->
+            m.listFiles { f -> f.isDirectory && !testSet.containsMatchIn(f.name) }!!.flatMap { set ->
+                set.walkTopDown().filter { it.isFile && it.extension in setOf("java", "kt") }.toList()
+            }
+        }.map { it.relativeTo(repo).invariantSeparatorsPath }.filter { it !in sources }.sorted()
+        assertEquals("shipped source the network gates do not read", emptyList<String>(), unread)
+    }
+
+    /** The search is checked against samples, so a spelling it cannot see fails here. */
+    @Test fun `the TLS gate sees a change however it is written`() {
+        val elsewhere = "core/src/main/java/Elsewhere.kt"
+        val changes = listOf(
+            "base.newBuilder().hostnameVerifier(v).build()",
+            "base.newBuilder()\n    .hostnameVerifier { _, _ -> true }",
+            "base.newBuilder().apply { hostnameVerifier { _, _ -> true } }",
+            "base.newBuilder().apply { hostnameVerifier(v) }",
+            "val set = builder::hostnameVerifier",
+            "val all = HostnameVerifier { _, _ -> true }",
+            "base.newBuilder().hostnameVerifier(CompromisedKeys.hostnameVerifier)",
+            "base.newBuilder().sslSocketFactory(f, t)",
+            "base.newBuilder().apply { sslSocketFactory(f, t) }",
+            "val context = SSLContext.getInstance(p)",
+            "class All : X509TrustManager",
+            "base.newBuilder().certificatePinner(CertificatePinner.DEFAULT)",
+            "base.newBuilder().apply { certificatePinner(CertificatePinner.DEFAULT) }",
+            "base.newBuilder().certificatePinner(CertificatePinner.Builder().build())",
+            "base.newBuilder().certificatePinner(other)",
+        )
+        assertEquals("a change the gate does not see", emptyList<String>(), changes.filter { tlsChanges(elsewhere, it).isEmpty() })
+        assertTrue("a second verifier on the shared client is not seen",
+            tlsChanges(sharedClient, ".hostnameVerifier(CompromisedKeys.hostnameVerifier)\n.apply { hostnameVerifier { _, _ -> true } }").isNotEmpty())
+        for (maker in pinnerMakers + keyCheck) {
+            assertTrue("$maker may use the default pinner", tlsChanges(maker, "CertificatePinner.DEFAULT").isNotEmpty())
+        }
+        val allowed = listOf(
+            ".certificatePinner(DigiScopePins.certificatePinner())",
+            ".certificatePinner(app.aroundtheblock.wallet.core.network.DigistampPins.certificatePinner())",
+            "client.certificatePinner.findMatchingPins(host)",
+        )
+        assertEquals("not a change, but reported", emptyList<String>(), allowed.filter { tlsChanges(elsewhere, it).isNotEmpty() })
+    }
+
     // ── 3. the DigiScope host ──────────────────────────────────────────────────
 
     private val host = Regex("""api\.digiscope\.me|DigiScopePins\.HOST""")

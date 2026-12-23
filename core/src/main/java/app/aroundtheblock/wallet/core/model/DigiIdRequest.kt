@@ -87,6 +87,13 @@ sealed class DigiIdResult {
              * language and shows the address again.
              */
             const val ADDRESS_CHANGED = 3
+
+            /**
+             * The site answered the login with HTTP 503: its sign-in is off for now. That is what the
+             * status means at any site, so the screen says so for every one of them, in the user's
+             * language, and not that the login was rejected.
+             */
+            const val SERVICE_UNAVAILABLE = 503
         }
     }
 }

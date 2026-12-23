@@ -239,6 +239,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">No se pudo preparar este envío de DigiDollar. Comprueba que tienes suficiente DGB para pagar la comisión de red.</string>
     <string name="send_verify_warning">Verifica cuidadosamente la dirección completa de arriba.\nLas transacciones son irreversibles.</string>
+    <string name="send_retired_title">Esta es una antigua dirección de depósito de DigiScope</string>
+    <string name="send_retired_body">DigiScope dejó de usar esta dirección cuando sustituyó su servidor. Sus claves podrían estar ahora en manos de otra persona, así que un pago a ella podría no llegar nunca a DigiScope y no se puede deshacer. Antes de enviar, obtén la dirección actual de DigiScope en digiscope.me.</string>
+    <string name="send_retired_confirm">Lo entiendo y aun así quiero enviar a esta dirección</string>
     <string name="send_send">Enviar</string>
     <string name="send_success">Éxito</string>
     <string name="send_sent_title">¡Transacción enviada!</string>
@@ -600,6 +603,9 @@
     <string name="did_address_locked">Desbloquea la billetera para ver la dirección</string>
     <string name="did_coinomi_signin_on">El inicio de sesión compatible con Coinomi está activado en esta billetera</string>
     <string name="did_address_changed">La dirección de inicio de sesión cambió después de mostrarse, así que no se envió nada. Revisa la dirección y aprueba de nuevo.</string>
+    <string name="signin_unavailable_title">No disponible temporalmente</string>
+    <string name="signin_unavailable">El inicio de sesión en %1$s no está disponible temporalmente. No hay ningún problema con tu billetera ni con sus claves. Inténtalo más tarde.</string>
+    <string name="hub_signin_failed">No se pudo iniciar sesión. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Billetera jerárquica determinista creada a partir de una frase semilla. Puede generar muchas direcciones desde una sola copia de seguridad: como tener números de cuenta ilimitados a partir de una clave maestra.</string>
     <string name="ab_path_desc">La ruta de derivación usada para generar tus direcciones. 84 = estándar BIP84, 20 = tipo de moneda DigiByte (SLIP44), 0 = primera cuenta. Esto garantiza que cualquier billetera compatible con BIP84 pueda restaurar tus direcciones desde la misma frase semilla. Compatible con la herramienta BIP39 de Ian Coleman.</string>

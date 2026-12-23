@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeProfile
+import app.aroundtheblock.wallet.core.digiscope.HubLogin
+import app.aroundtheblock.wallet.core.digiscope.ProfileLoad
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +22,15 @@ sealed class ProfileState {
 
     /** Quick login signed nothing: the wallet is locked, or its Digi-ID setting cannot be read. */
     data object SignRefused : ProfileState()
+
+    /**
+     * The server answered 503: sign-in is off there for now. [signedIn] when this phone still holds a
+     * session, which a 503 never ends: there is then nothing to sign in to again.
+     */
+    data class Unavailable(val signedIn: Boolean) : ProfileState()
+
+    /** Quick login did not go through for any other reason. */
+    data object LoginFailed : ProfileState()
 }
 
 @HiltViewModel
@@ -61,14 +72,12 @@ class ProfileViewModel @Inject constructor(
     fun quickLogin() {
         _profileState.value = ProfileState.Loading
         viewModelScope.launch {
-            val success = digiScopeClient.quickLogin()
-            if (success) {
-                loadProfile()
-            } else if (digiScopeIdentity.address() == null) {
+            when (digiScopeClient.signIn()) {
+                HubLogin.SIGNED_IN -> loadProfile()
+                HubLogin.UNAVAILABLE -> _profileState.value = ProfileState.Unavailable(signedIn = digiScopeClient.isLoggedIn())
                 // Nothing could be signed (locked, or the Digi-ID setting unreadable): say that, not "connection".
-                _profileState.value = ProfileState.SignRefused
-            } else {
-                _profileState.value = ProfileState.Error("Login failed. Check your connection.")
+                HubLogin.FAILED -> _profileState.value =
+                    if (digiScopeIdentity.address() == null) ProfileState.SignRefused else ProfileState.LoginFailed
             }
         }
     }
@@ -83,18 +92,18 @@ class ProfileViewModel @Inject constructor(
 
         _profileState.value = ProfileState.Loading
         viewModelScope.launch {
-            val profile = digiScopeClient.getProfile()
-            _profileState.value = when {
-                profile == null -> {
-                    // If token was cleared by 401, show login screen instead of error
+            _profileState.value = when (val answer = digiScopeClient.loadProfile()) {
+                is ProfileLoad.Loaded ->
+                    if (answer.profile.handle == null) ProfileState.NoHandle(
+                        address = answer.profile.address,
+                        tipBalance = answer.profile.tipBalance
+                    )
+                    else ProfileState.HasProfile(answer.profile)
+                ProfileLoad.Unavailable -> ProfileState.Unavailable(signedIn = true)
+                // If token was cleared by 401, show login screen instead of error
+                ProfileLoad.Failed ->
                     if (!digiScopeClient.isLoggedIn()) ProfileState.NotLoggedIn
                     else ProfileState.Error("Failed to load profile. Check your connection.")
-                }
-                profile.handle == null -> ProfileState.NoHandle(
-                    address = profile.address,
-                    tipBalance = profile.tipBalance
-                )
-                else -> ProfileState.HasProfile(profile)
             }
         }
     }

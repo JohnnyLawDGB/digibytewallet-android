@@ -231,6 +231,9 @@
     <string name="send_amount_dd">%1$s $ DigiDollar</string>
     <string name="send_dd_not_built">Cet envoi de DigiDollar n\'a pas pu être préparé. Vérifiez que vous détenez assez de DGB pour payer les frais de réseau.</string>
     <string name="send_verify_warning">Vérifiez attentivement l\'adresse complète ci-dessus.\nLes transactions sont irréversibles.</string>
+    <string name="send_retired_title">C\'est une ancienne adresse de dépôt de DigiScope</string>
+    <string name="send_retired_body">DigiScope n\'utilise plus cette adresse depuis le remplacement de son serveur. Ses clés sont peut-être désormais entre les mains de quelqu\'un d\'autre : un paiement vers elle pourrait ne jamais arriver chez DigiScope et ne peut pas être annulé. Avant d\'envoyer, obtenez l\'adresse actuelle de DigiScope sur digiscope.me.</string>
+    <string name="send_retired_confirm">Je comprends et je veux quand même envoyer à cette adresse</string>
     <string name="send_send">Envoyer</string>
     <string name="send_success">Réussi</string>
     <string name="send_sent_title">Transaction envoyée !</string>
@@ -584,6 +587,9 @@
     <string name="did_address_locked">Déverrouillez le portefeuille pour voir l\'adresse</string>
     <string name="did_coinomi_signin_on">La connexion compatible Coinomi est activée pour ce portefeuille</string>
     <string name="did_address_changed">L\'adresse de connexion a changé depuis son affichage, donc rien n\'a été envoyé. Vérifiez l\'adresse et approuvez de nouveau.</string>
+    <string name="signin_unavailable_title">Temporairement indisponible</string>
+    <string name="signin_unavailable">La connexion à %1$s est temporairement indisponible. Votre portefeuille et ses clés ne sont pas en cause. Réessayez plus tard.</string>
+    <string name="hub_signin_failed">La connexion n\'a pas abouti. Vérifiez votre connexion Internet et réessayez.</string>
     <string name="ab_type_value">Portefeuille HD (BIP84)</string>
     <string name="ab_type_desc">Portefeuille déterministe hiérarchique créé à partir d\'une phrase de récupération. Il peut générer de nombreuses adresses à partir d\'une seule sauvegarde : comme disposer d\'un nombre illimité de numéros de compte à partir d\'une clé maîtresse unique.</string>
     <string name="ab_path_desc">Le chemin de dérivation utilisé pour générer vos adresses. 84 = norme BIP84, 20 = type de pièce DigiByte (SLIP44), 0 = premier compte. Cela garantit que tout portefeuille compatible BIP84 peut restaurer vos adresses à partir de la même phrase de récupération. Compatible avec l\'outil BIP39 d\'Ian Coleman.</string>

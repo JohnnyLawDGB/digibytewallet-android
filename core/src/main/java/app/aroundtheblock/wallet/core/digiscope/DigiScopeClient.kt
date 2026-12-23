@@ -23,6 +23,26 @@ data class DigiScopeProfile(
     val tipBalance: Long
 )
 
+/** How a Hub sign-in ended. */
+enum class HubLogin {
+    SIGNED_IN,
+
+    /** The server answered 503: sign-in is switched off there for now. Nothing is wrong on the phone. */
+    UNAVAILABLE,
+
+    /** Anything else: no connection, a refused challenge, nothing signed, a login the server refused. */
+    FAILED,
+}
+
+/** The answer to a profile request. */
+sealed class ProfileLoad {
+    data class Loaded(val profile: DigiScopeProfile) : ProfileLoad()
+
+    /** The server answered 503. The session is kept: only a 401 ends it. */
+    data object Unavailable : ProfileLoad()
+    data object Failed : ProfileLoad()
+}
+
 /** The runId of a DigiRunner run as the server issues it: 32 lower-case hex characters. */
 internal object DigiRunnerRunId {
     private val FORM = Regex("^[0-9a-f]{32}$")
@@ -54,6 +74,9 @@ class DigiScopeClient internal constructor(
 
     companion object {
         const val BASE_URL = "https://api.digiscope.me/api"
+
+        /** HTTP 503: the server has this switched off for now. It says nothing about the wallet or its session. */
+        private const val SERVICE_UNAVAILABLE = 503
 
         /**
          * The most a single Hub answer may be: 64 KiB — a login challenge or token, a profile, a
@@ -192,7 +215,10 @@ class DigiScopeClient internal constructor(
      * signature DigiScope's is the check of the challenge before anything is signed (ID-001,
      * [QuickLoginChallengePolicy]); the text checked is the text signed and the text submitted.
      */
-    suspend fun quickLogin(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun quickLogin(): Boolean = signIn() == HubLogin.SIGNED_IN
+
+    /** [quickLogin], saying how it ended: a 503 from either step is [HubLogin.UNAVAILABLE], not a failed login. */
+    suspend fun signIn(): HubLogin = withContext(Dispatchers.IO) {
         try {
             // Before anything is signed: a sign-out from here on ends this login too.
             val epoch = sessionEpoch.get()
@@ -205,9 +231,9 @@ class DigiScopeClient internal constructor(
             val offered = digiIdClient.newCall(challengeReq).execute().use { challengeResp ->
                 if (!challengeResp.isSuccessful) {
                     android.util.Log.e("DigiScope", "quickLogin: challenge failed HTTP ${challengeResp.code}")
-                    return@withContext false
+                    return@withContext if (challengeResp.code == SERVICE_UNAVAILABLE) HubLogin.UNAVAILABLE else HubLogin.FAILED
                 }
-                val challengeJson = JSONObject(BoundedBody.text(challengeResp.body, SMALL_BODY_BYTES) ?: return@withContext false)
+                val challengeJson = JSONObject(BoundedBody.text(challengeResp.body, SMALL_BODY_BYTES) ?: return@withContext HubLogin.FAILED)
                 challengeJson.optString("uri", null)
             }
 
@@ -215,7 +241,7 @@ class DigiScopeClient internal constructor(
             val uri = QuickLoginChallengePolicy.accept(offered)
             if (uri == null) {
                 android.util.Log.e("DigiScope", "quickLogin: the challenge is not a DigiScope login; nothing signed")
-                return@withContext false
+                return@withContext HubLogin.FAILED
             }
             android.util.Log.i("DigiScope", "quickLogin: got challenge, signing")
 
@@ -223,22 +249,22 @@ class DigiScopeClient internal constructor(
             val signResult = signAsDigiScope(uri)
             if (signResult == null) {
                 android.util.Log.e("DigiScope", "quickLogin: nothing signed — wallet locked, or its Digi-ID setting unreadable")
-                return@withContext false
+                return@withContext HubLogin.FAILED
             }
             val parts = signResult.split("|", limit = 2)
-            if (parts.size != 2) return@withContext false
+            if (parts.size != 2) return@withContext HubLogin.FAILED
             val address = parts[0]
             val signature = parts[1]
             android.util.Log.i("DigiScope", "quickLogin: signed, submitting callback")
 
             // 4. Submit to callback
-            val token = loginAt(address, signature, uri, epoch)
-            android.util.Log.i("DigiScope", "quickLogin: token=${if (token != null) "received" else "null"}")
-            token != null
+            val ended = loginAt(address, signature, uri, epoch).ended
+            android.util.Log.i("DigiScope", "quickLogin: $ended")
+            ended
         } catch (e: Exception) {
             // ASSET-LOG-CRLF: not the throwable -- the challenge parse would quote the server body in its trace.
             android.util.Log.e("DigiScope", "quickLogin: exception: ${e::class.java.simpleName}: ${LogSafe.text(e.message)}")
-            false
+            HubLogin.FAILED
         }
     }
 
@@ -247,10 +273,13 @@ class DigiScopeClient internal constructor(
      * Returns JWT token on success.
      */
     suspend fun login(address: String, signature: String, uri: String): String? =
-        loginAt(address, signature, uri, sessionEpoch.get())
+        loginAt(address, signature, uri, sessionEpoch.get()).token
+
+    /** A signed login's result: the session token it stored, or why there is none. */
+    private class LoginAnswer(val ended: HubLogin, val token: String? = null)
 
     /** [login] for a session counted at [epoch]: its token is stored only while no sign-out came after. */
-    private suspend fun loginAt(address: String, signature: String, uri: String, epoch: Int): String? = withContext(Dispatchers.IO) {
+    private suspend fun loginAt(address: String, signature: String, uri: String, epoch: Int): LoginAnswer = withContext(Dispatchers.IO) {
         try {
             val json = JSONObject().apply {
                 put("address", address)
@@ -267,7 +296,8 @@ class DigiScopeClient internal constructor(
                 val responseBody = BoundedBody.text(response.body, SMALL_BODY_BYTES)
                 // The callback body IS the session JWT — never log it, only the shape of the reply.
                 android.util.Log.i("DigiScope", "login callback: HTTP ${response.code} bodyLength=${responseBody?.length ?: -1}")
-                if (!response.isSuccessful || responseBody == null) return@withContext null
+                if (response.code == SERVICE_UNAVAILABLE) return@withContext LoginAnswer(HubLogin.UNAVAILABLE)
+                if (!response.isSuccessful || responseBody == null) return@withContext LoginAnswer(HubLogin.FAILED)
 
                 val responseJson = JSONObject(responseBody)
                 // Backend returns sessionToken (not token)
@@ -279,11 +309,11 @@ class DigiScopeClient internal constructor(
                 // here, and it is ended on the server as a sign-out ends one.
                 android.util.Log.w("DigiScope", "login callback: a sign-out came first; the session is not kept")
                 revokeSession(token)
-                return@withContext null
+                return@withContext LoginAnswer(HubLogin.FAILED)
             }
-            token
+            if (token != null) LoginAnswer(HubLogin.SIGNED_IN, token) else LoginAnswer(HubLogin.FAILED)
         } catch (e: Exception) {
-            null
+            LoginAnswer(HubLogin.FAILED)
         }
     }
 
@@ -330,26 +360,30 @@ class DigiScopeClient internal constructor(
     /**
      * Get the user's DigiScope profile.
      */
-    suspend fun getProfile(): DigiScopeProfile? = withContext(Dispatchers.IO) {
-        val token = jwtToken ?: return@withContext null
+    suspend fun getProfile(): DigiScopeProfile? = (loadProfile() as? ProfileLoad.Loaded)?.profile
+
+    /** [getProfile], telling a 503 (the server has it switched off) from every other failure. */
+    suspend fun loadProfile(): ProfileLoad = withContext(Dispatchers.IO) {
+        val token = jwtToken ?: return@withContext ProfileLoad.Failed
         try {
             val request = Request.Builder()
                 .url("$BASE_URL/hub/profile")
                 .header("Authorization", "Bearer $token")
                 .build()
             client.newCall(request).execute().use { response ->
-                if (!handleAuthResponse(response)) return@withContext null
+                if (response.code == SERVICE_UNAVAILABLE) return@withContext ProfileLoad.Unavailable
+                if (!handleAuthResponse(response)) return@withContext ProfileLoad.Failed
 
-                val json = JSONObject(BoundedBody.text(response.body, SMALL_BODY_BYTES) ?: return@withContext null)
+                val json = JSONObject(BoundedBody.text(response.body, SMALL_BODY_BYTES) ?: return@withContext ProfileLoad.Failed)
                 val profile = json.optJSONObject("profile") ?: json
-                DigiScopeProfile(
+                ProfileLoad.Loaded(DigiScopeProfile(
                     handle = profile.optString("handle", null),
                     address = profile.optString("address", ""),
                     tipBalance = profile.optLong("tip_balance", profile.optLong("tipBalance", 0))
-                )
+                ))
             }
         } catch (e: Exception) {
-            null
+            ProfileLoad.Failed
         }
     }
 
