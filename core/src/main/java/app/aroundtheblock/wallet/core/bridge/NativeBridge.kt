@@ -347,11 +347,19 @@ object NativeBridge {
      *  CF-capable (the wallet is CF-only). iOS adds seeder peers with the same functions. */
     external fun injectPeerByIp(ip: String, port: Int, servicesHex: Long)
 
-    /** Pin the peer manager to a single own-node. When [exclusive] is true, the
-     *  next startSync() suppresses the digiscope.me / testnet26 priority-peer
-     *  prepend so the wallet dials ONLY this peer. Does NOT itself add the peer
-     *  to the live pool — callers must ALSO call injectPeerByIp for that. */
+    /** Pin a peer the wallet chose (the tip-stall and BIP158 watchdogs' pick from the seeder's
+     *  pool). Released before every rescan (`rescan_pin_policy.h`): since core #118 a rescan keeps
+     *  a pinned download peer, which is right only for the user's own node. The user's own node is
+     *  pinned with [setOwnNodePinnedPeer]. When [exclusive] is true, the next startSync() suppresses
+     *  the priority-peer prepend so the wallet dials ONLY this peer (an exclusive pin is never
+     *  released by a rescan). Does NOT itself add the peer to the live pool — callers must ALSO call
+     *  injectPeerByIp for that. */
     external fun setPinnedPeer(ip: String, port: Int, exclusive: Boolean)
+
+    /** Pin the user's own node, as [setPinnedPeer] does, and mark the pin as the own node's, so a
+     *  rescan keeps it as the download peer instead of releasing it (RESCAN-KEEPS-PINNED-PEER).
+     *  Called only by SyncService.injectCustomNode. */
+    external fun setOwnNodePinnedPeer(ip: String, port: Int, exclusive: Boolean)
 
     /** Clear the pinned own-node and exclusive-dialing flag — resumes normal
      *  priority-peer + seeder-sourced pool behavior on the next startSync(). */

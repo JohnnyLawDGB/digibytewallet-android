@@ -3546,7 +3546,7 @@ class SyncService : Service() {
         // defeating the escape mid-session.
         val effectiveExclusive = CustomNodePrefs.isExclusive(this@SyncService) && !ownNodeAdditiveSessionOverride
         NativeBridge.injectPeerByIp(ip, node.port, 0x41L)
-        NativeBridge.setPinnedPeer(ip, node.port, effectiveExclusive)
+        NativeBridge.setOwnNodePinnedPeer(ip, node.port, effectiveExclusive)
         ownNodePinned = true; ownNodePinnedAddr = ip to node.port
         android.util.Log.i(
             "SyncService",
