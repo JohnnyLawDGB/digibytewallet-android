@@ -44,6 +44,23 @@
  *                        and stemmedOut 1 from the stem. Not being held as valid is no reason to refuse it.
  *   republish_history_off a send the wallet holds as valid goes out again by both entries with the history flag
  *                        off (it is counted already: a republish, not a new send).
+ *   stranded_group       NativeBridge_strandedSendGroup (PR 7): a chain A <- B <- C asked for by C answers A, B, C in
+ *                        that order, whatever their txids, with the one wait on C; what this pass published already
+ *                        is not named again, and a send behind another's group answers ALREADY_THERE; a confirmed
+ *                        ancestor is left out; a confirmed, an unknown and an invalid send answer EMPTY.
+ *   stranded_long        a chain of 30: the 25 oldest, the send not among them. A chain of 110, which the core's walk
+ *                        gives up on: UNLISTED, and nothing to publish (never the send alone). With 30 sends
+ *                        published already in the pass, a group of 25 still fits.
+ *   rescan_tip           NativeBridge_rescan on a connected manager: the verified mark and getLastBlockHeight both read
+ *                        the block it went back to, at once and after a keepalive, until the manager has news; not
+ *                        connected, neither moves. Headers that come back to exactly the height it started from
+ *                        read right before the manager refreshes its cache.
+ *   rescan_tip_swap      after a rescan, the tip is read while a wallet swap holds the wallet lock for writing and
+ *                        g_wallet points at a freed wallet (a create or restore half way): no read of it, and the
+ *                        tip the rescan went back to. The peer thread that does this holds no wallet guard.
+ *   recheck_answers      NativeBridge_recheckServerHeight answers with the core's own word: re-checking for a block the
+ *                        wallet holds, refused above its tip or for a txid it does not hold pending, unprovable below
+ *                        the headers it holds, and not asked with no peer manager.
  *   history_flag         NativeBridge_clearSendHistoryComplete turns the flag off (the gate reads
  *                        HISTORY_INCOMPLETE again); NativeBridge_setSendHistoryComplete is refused while the
  *                        bridge's own rescan runs with the flag off, and sets it otherwise.
@@ -107,6 +124,9 @@ static jbyte *h_GetByteArrayElements(JNIEnv *e, jbyteArray a, jboolean *c) { (vo
 static void h_ReleaseByteArrayElements(JNIEnv *e, jbyteArray a, jbyte *p, jint m) { (void)e; (void)a; (void)p; (void)m; }
 static void h_GetByteArrayRegion(JNIEnv *e, jbyteArray a, jsize s, jsize n, jbyte *b) { (void)e; memcpy(b, (jbyte *)((HObj *)a)->data + s, (size_t)n); }
 static void h_SetByteArrayRegion(JNIEnv *e, jbyteArray a, jsize s, jsize n, const jbyte *b) { (void)e; memcpy((jbyte *)((HObj *)a)->data + s, b, (size_t)n); }
+static jobjectArray h_NewObjectArray(JNIEnv *e, jsize n, jclass c, jobject v) { (void)e; (void)c; (void)v; return hnew(n, sizeof(jobject)); }
+static jobject h_GetObjectArrayElement(JNIEnv *e, jobjectArray a, jsize i) { (void)e; return ((jobject *)((HObj *)a)->data)[i]; }
+static void h_SetObjectArrayElement(JNIEnv *e, jobjectArray a, jsize i, jobject o) { (void)e; ((jobject *)((HObj *)a)->data)[i] = o; }
 static void h_SetIntArrayRegion(JNIEnv *e, jintArray a, jsize s, jsize n, const jint *b) { (void)e; memcpy((jint *)((HObj *)a)->data + s, b, (size_t)n * sizeof(jint)); }
 static void h_SetLongArrayRegion(JNIEnv *e, jlongArray a, jsize s, jsize n, const jlong *b) { (void)e; memcpy((jlong *)((HObj *)a)->data + s, b, (size_t)n * sizeof(jlong)); }
 
@@ -117,6 +137,9 @@ static const struct JNINativeInterface g_table = {
     .GetStringUTFChars = h_GetStringUTFChars,
     .ReleaseStringUTFChars = h_ReleaseStringUTFChars,
     .GetArrayLength = h_GetArrayLength,
+    .NewObjectArray = h_NewObjectArray,
+    .GetObjectArrayElement = h_GetObjectArrayElement,
+    .SetObjectArrayElement = h_SetObjectArrayElement,
     .NewByteArray = h_NewByteArray,
     .NewIntArray = h_NewIntArray,
     .NewLongArray = h_NewLongArray,
@@ -666,6 +689,236 @@ static void scenario_republish_history_off(void)
 
 static HObj *gateState(void) { return NativeBridge_sendGateState(ENV, NULL); }
 
+/* strandedSendGroup for `h`, `planned` published already: "result" and each step as tags, e.g. "0 A B C*" (* = wait).
+ * The tags are the caller's names for the hashes; a hash it does not name reads "?". */
+static HObj *groupOf(UInt256 h, const UInt256 planned[], size_t plannedCount)
+{
+    HObj *p = hnew((jsize)plannedCount, sizeof(jobject));
+
+    for (size_t i = 0; i < plannedCount; i++) ((jobject *)p->data)[i] = txidOf(planned[i]);
+    return NativeBridge_strandedSendGroup(ENV, NULL, txidOf(h), p);
+}
+static const char *group(UInt256 h, const UInt256 planned[], size_t plannedCount, const UInt256 named[], const char *names)
+{
+    static char out[512];
+    HObj *a = groupOf(h, planned, plannedCount);
+    size_t at = 0;
+
+    if (! a) return "null";
+    at += (size_t)snprintf(out + at, sizeof(out) - at, "%s", (const char *)((HObj *)((jobject *)a->data)[0])->data);
+    for (jsize i = 1; i < a->len; i++) {
+        const char *step = ((HObj *)((jobject *)a->data)[i])->data;
+        char tag = '?';
+
+        for (size_t k = 0; names[k]; k++) if (strncmp(step, ((HObj *)txidOf(named[k]))->data, 64) == 0) tag = names[k];
+        at += (size_t)snprintf(out + at, sizeof(out) - at, " %c%s", tag, strcmp(step + 64, "|1") == 0 ? "*" : "");
+    }
+    return out;
+}
+static void expect(const char *got, const char *want, const char *what)
+{
+    check(strcmp(got, want) == 0, what);
+    if (strcmp(got, want) != 0) printf("      got \"%s\", wanted \"%s\"\n", got, want);
+}
+
+static void scenario_stranded_group(void)
+{
+    BRTransaction *coin, *t[3], *conflict, *loser, *coin2;
+    UInt256 h[3], unknown = UINT256_ZERO, junk = UINT256_ZERO;
+
+    boot(1);
+    unknown.u8[3] = 0x42;
+    coin = addCoin(350, 0x21);
+    for (int i = 0; i < 3; i++) {
+        t[i] = mkSpend(i ? t[i - 1] : coin, g_addr[380 + i].s, 1000000, g_signer, g_kseed);
+        h[i] = t[i]->txHash;
+        check(reg(BRTransactionCopy(t[i]), BR_WALLET_REGISTER_TRUSTED) == BR_WALLET_REGISTER_KEPT, "setup: the wallet holds a send of the chain");
+    }
+
+    expect(group(h[2], NULL, 0, h, "ABC"), "0 A B C*", "the last send of a chain: its parents first, then it, one wait");
+    expect(group(h[1], NULL, 0, h, "ABC"), "0 A B*", "a send in the middle: not the one built on it");
+    expect(group(h[0], NULL, 0, h, "ABC"), "0 A*", "the first: itself");
+    expect(group(h[2], h, 1, h, "ABC"), "0 B C*", "the first went out already in this pass: not again");
+    expect(group(h[0], h, 3, h, "ABC"), "1", "a send that went out behind another's group: ALREADY_THERE, nothing to publish");
+    expect(group(unknown, NULL, 0, h, "ABC"), "3", "a txid the wallet does not hold: EMPTY");
+    check(NativeBridge_strandedSendGroup(ENV, NULL, h_NewStringUTF(ENV, "abcd"), hnew(0, sizeof(jobject))) == NULL, "a txid that is not one: null");
+    { BRWallet *w = g_wallet; g_wallet = NULL;
+      check(strcmp(group(h[2], NULL, 0, h, "ABC"), "null") == 0, "no wallet loaded: null");
+      g_wallet = w; }
+    check(strcmp(group(h[2], &junk, 1, h, "ABC"), "null") == 0, "an unreadable entry in what was published: null, not a plan");
+
+    BRWalletUpdateTransactions(g_wallet, &h[0], 1, g_tip - 3, (uint32_t)time(NULL));
+    check(heldHeight(h[0]) == (long)(g_tip - 3), "setup: the first confirms");
+    expect(group(h[2], NULL, 0, h, "ABC"), "0 B C*", "a confirmed ancestor is not published again");
+    expect(group(h[0], NULL, 0, h, "ABC"), "3", "nor is a confirmed send");
+
+    coin2 = addCoin(351, 0x22);
+    loser = mkSpend(coin2, g_addr[390].s, 1000000, g_signer, g_kseed);
+    check(reg(BRTransactionCopy(loser), BR_WALLET_REGISTER_TRUSTED) == BR_WALLET_REGISTER_KEPT, "setup: another send");
+    conflict = mkSpend(coin2, g_addr[391].s, 2000000, g_signer, g_kseed);
+    conflict->blockHeight = g_tip - 5;
+    check(reg(BRTransactionCopy(conflict), BR_WALLET_REGISTER_CHECKED) == BR_WALLET_REGISTER_KEPT, "setup: a conflicting spend of its coin is confirmed");
+    expect(group(loser->txHash, NULL, 0, h, "ABC"), "3", "a send held as invalid: EMPTY");
+
+    shutdown_all();
+    for (int i = 0; i < 3; i++) BRTransactionFree(t[i]);
+    BRTransactionFree(coin); BRTransactionFree(coin2); BRTransactionFree(loser); BRTransactionFree(conflict);
+}
+
+#define LONG_CHAIN 110
+
+static void scenario_stranded_long(void)
+{
+    BRTransaction *t[LONG_CHAIN], *coin;
+    UInt256 last, planned[30];
+    HObj *a;
+    int inOrder = 1;
+
+    boot(1);
+    coin = addCoin(350, 0x21);
+    for (int i = 0; i < LONG_CHAIN; i++) {
+        t[i] = mkSpend(i ? t[i - 1] : coin, g_addr[i % 300].s, 100000, g_signer, g_kseed);
+        if (reg(BRTransactionCopy(t[i]), BR_WALLET_REGISTER_TRUSTED) != BR_WALLET_REGISTER_KEPT) check(0, "setup: the chain is held");
+    }
+
+    a = NativeBridge_strandedSendGroup(ENV, NULL, txidOf(t[29]->txHash), hnew(0, sizeof(jobject)));
+    check(a && a->len == 1 + (jsize)BR_STRANDED_GROUP_MAX, "a chain of 30: as many as a group may have");
+    for (jsize i = 1; a && i < a->len; i++) {
+        if (strncmp(((HObj *)((jobject *)a->data)[i])->data, ((HObj *)txidOf(t[i - 1]->txHash))->data, 64) != 0) inOrder = 0;
+    }
+    check(a && inOrder, "...its oldest, in order; the send asked for is not among them");
+
+    last = t[LONG_CHAIN - 1]->txHash;
+    expect(group(last, NULL, 0, &last, "Z"), "4", "a chain the core's walk gives up on: UNLISTED, not the send alone");
+
+    for (int i = 0; i < 30; i++) planned[i] = t[60 + i]->txHash;   /* more than a group: the plan must hold both */
+    a = groupOf(t[29]->txHash, planned, 30);
+    check(a && a->len == 1 + (jsize)BR_STRANDED_GROUP_MAX, "30 published already: the group of 25 still fits");
+
+    shutdown_all();
+    for (int i = 0; i < LONG_CHAIN; i++) BRTransactionFree(t[i]);
+    BRTransactionFree(coin);
+}
+
+static void scenario_rescan_tip(void)
+{
+    BRMerkleBlock *b;
+    uint32_t floor;
+
+    boot(1);
+    floor = g_tip;
+    MGR_LOCK(g_peerManager);
+    g_peerManager->maxConnectCount = 0;                            /* the fixture dials nobody */
+    b = BRMerkleBlockNew();
+    b->height = floor + 50;
+    b->blockHash.u8[0] = 0x77;
+    b->prevBlock = g_peerManager->lastBlock->blockHash;
+    b->timestamp = (uint32_t)time(NULL) - 60;
+    BRSetAdd(g_peerManager->blocks, b);
+    g_peerManager->lastBlock = b;
+    _BRPeerManagerRefreshCachedStatus(g_peerManager);
+    MGR_UNLOCK(g_peerManager);
+    BRWalletSetBlockHeight(g_wallet, floor + 50);
+    NativeBridge_keepAlivePeers(ENV, NULL);
+#define MARK ((uint32_t)NativeBridge_getSendGateVerifiedMark(ENV, NULL))
+#define TIP  ((uint32_t)NativeBridge_getLastBlockHeight(ENV, NULL))
+    check(MARK == floor + 50 && TIP == floor + 50, "setup: 50 blocks above the start, by the mark and by the tip");
+
+    g_peerManager->isConnected = 0;
+    NativeBridge_rescan(ENV, NULL);
+    check(MARK == floor + 50 && TIP == floor + 50, "not connected: the rescan does nothing, and neither says it did");
+
+    g_peerManager->isConnected = 1;
+    NativeBridge_rescan(ENV, NULL);
+    check(MARK == floor, "connected: the mark is at the block the rescan went back to when the call returns");
+    check(TIP == floor, "...and so is getLastBlockHeight");
+    _refreshBridgeStatusMirror();
+    check(TIP == floor, "...also after the next refresh, while the manager still has no news");
+
+    BRWalletSetBlockHeight(g_wallet, floor + 20);                   /* headers taken; the cache not refreshed yet */
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 20, "headers coming back are read from the wallet's mark while the cache says nothing new");
+    BRWalletSetBlockHeight(g_wallet, floor + 50);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 50, "...also back at exactly the height the rescan started from");
+
+    MGR_LOCK(g_peerManager);
+    g_peerManager->lastBlock = b;                                  /* the headers came back */
+    _BRPeerManagerRefreshCachedStatus(g_peerManager);
+    atomic_store(&g_peerManager->cachedLastHeight, floor + 20);    /* half way first */
+    MGR_UNLOCK(g_peerManager);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 20, "the manager's news is read as it is");
+    atomic_store(&g_peerManager->cachedLastHeight, floor + 50);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 50, "...also when it reaches the height the rescan started from");
+    { BRWallet *w = g_wallet; g_wallet = NULL;                    /* news, and then no mark to read */
+      atomic_store(&g_peerManager->cachedLastHeight, floor + 50);
+      _refreshBridgeStatusMirror();
+      check(TIP == floor + 50, "once the cache has had news it is read as it is, even at the old height");
+      g_wallet = w; }
+    shutdown_all();
+}
+
+static void scenario_rescan_tip_swap(void)
+{
+    BRMerkleBlock *b;
+    BRWallet *w, *gone;
+    uint32_t floor;
+
+    boot(1);
+    floor = g_tip;
+    MGR_LOCK(g_peerManager);
+    g_peerManager->maxConnectCount = 0;
+    b = BRMerkleBlockNew();
+    b->height = floor + 50; b->blockHash.u8[0] = 0x78;
+    b->prevBlock = g_peerManager->lastBlock->blockHash; b->timestamp = (uint32_t)time(NULL) - 60;
+    BRSetAdd(g_peerManager->blocks, b);
+    g_peerManager->lastBlock = b;
+    _BRPeerManagerRefreshCachedStatus(g_peerManager);
+    MGR_UNLOCK(g_peerManager);
+    BRWalletSetBlockHeight(g_wallet, floor + 50);
+    g_peerManager->isConnected = 1;
+    NativeBridge_rescan(ENV, NULL);
+    BRWalletSetBlockHeight(g_wallet, floor + 30);   /* headers coming back */
+
+    gone = BRWalletNew(NULL, 0, g_keys.bip84);       /* the wallet a swap is freeing */
+    BRWalletFree(gone);
+    w = g_wallet;
+    pthread_rwlock_wrlock(&g_walletRwLock);
+    g_wallet = gone;
+    _refreshBridgeStatusMirror();                    /* as a peer thread's callback does */
+    check(TIP == floor, "during the swap: the tip the rescan went back to, and the freed wallet not read");
+    g_wallet = w;
+    pthread_rwlock_unlock(&g_walletRwLock);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 30, "after it: the wallet's mark again");
+    shutdown_all();
+}
+
+static void scenario_recheck_answers(void)
+{
+    BRTransaction *coin, *send;
+    BRPeerManager *m;
+
+    boot(1);
+    coin = addCoin(350, 0x21);
+    send = mkSpend(coin, g_addr[380].s, 1000000, g_signer, g_kseed);
+    check(registerSend(send) == REGISTER_SEND_TAKEN, "setup: a send the wallet holds, pending");
+#define RECHECK(h, height) ((int)NativeBridge_recheckServerHeight(ENV, NULL, txidOf(h), (jlong)(height)))
+    check(RECHECK(send->txHash, g_tip) == SERVER_HEIGHT_RECHECKING, "a block the wallet holds: it is asked for again");
+    check(RECHECK(send->txHash, g_tip + 10) == SERVER_HEIGHT_REFUSED, "above the wallet's tip: refused");
+    check(RECHECK(coin->txHash, g_tip) == SERVER_HEIGHT_REFUSED, "a transaction that is not pending: refused");
+    check(RECHECK(send->txHash, g_tip - 5000) == SERVER_HEIGHT_UNPROVABLE, "below every header held: unprovable");
+    check(RECHECK(send->txHash, 0) == SERVER_HEIGHT_REFUSED, "no height: refused");
+    check((int)NativeBridge_recheckServerHeight(ENV, NULL, h_NewStringUTF(ENV, "ab"), 5) == SERVER_HEIGHT_NOT_ASKED, "not a txid: not asked");
+    m = g_peerManager; g_peerManager = NULL;
+    check(RECHECK(send->txHash, g_tip) == SERVER_HEIGHT_NOT_ASKED, "no peer manager: not asked");
+    g_peerManager = m;
+    shutdown_all();
+    BRTransactionFree(coin); BRTransactionFree(send);
+}
+
 static void scenario_history_flag(void)
 {
     boot(0);
@@ -700,6 +953,11 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "publish_sent", scenario_publish_sent },
     { "publish_foreign_sweep", scenario_publish_foreign_sweep },
     { "republish_history_off", scenario_republish_history_off },
+    { "stranded_group", scenario_stranded_group },
+    { "stranded_long", scenario_stranded_long },
+    { "rescan_tip", scenario_rescan_tip },
+    { "rescan_tip_swap", scenario_rescan_tip_swap },
+    { "recheck_answers", scenario_recheck_answers },
     { "history_flag", scenario_history_flag },
 };
 

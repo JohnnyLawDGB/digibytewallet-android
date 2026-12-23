@@ -72,12 +72,18 @@ class RescanPinReleaseGateTest {
     private fun squash(s: String) = s.replace(Regex("""\s+"""), "")
 
     @Test fun `every rescan comes straight after the release of a watchdog's pin`() {
-        val rescans = Regex("""\bBRPeerManagerRescan\s*\(""").findAll(peer).toList()
+        // Since TX-QUEUE PR 7 (#356) the bridge rescans through _rescanAndNoteTip, the one place that calls the core.
+        val core = Regex("""\bBRPeerManagerRescan\s*\(""").findAll(peer).toList()
+        assertEquals("BRPeerManagerRescan is called only from _rescanAndNoteTip", 1, core.size)
+        assertTrue("_rescanAndNoteTip calls BRPeerManagerRescan",
+            Regex("""\bBRPeerManagerRescan\s*\(""").containsMatchIn(body("_rescanAndNoteTip")))
+        val def = Regex("""\b_rescanAndNoteTip\s*\([^;{]*\)\s*\{""").find(peer) ?: error("no definition of _rescanAndNoteTip")
+        val rescans = Regex("""\b_rescanAndNoteTip\s*\(""").findAll(peer).filter { it.range.first != def.range.first }.toList()
         assertTrue("expected at least two rescans (NativeBridge_rescan and the first-sync rescan), found ${rescans.size}",
             rescans.size >= 2)
         for (r in rescans) {
             val before = squash(peer.substring(0, r.range.first))
-            assertTrue("a BRPeerManagerRescan at offset ${r.range.first} does not come straight after " +
+            assertTrue("a rescan (_rescanAndNoteTip) at offset ${r.range.first} does not come straight after " +
                 "_clearWatchdogPinBeforeRescan();", before.endsWith("_clearWatchdogPinBeforeRescan();"))
         }
     }

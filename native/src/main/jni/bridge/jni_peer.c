@@ -76,12 +76,48 @@ static int64_t _nowMonotonicMs(void) {
  * freed. The timestamp is stamped unconditionally (even at m==NULL) so the idle
  * heartbeat keepAlivePeers keeps the "fresh" signal alive whether or not a
  * manager currently exists. */
+/* The manager's tip as its lock-free cache has it, corrected after a rescan. BRPeerManagerRescan moves the tip
+ * back but leaves the cache at the old one until a peer next connects or relays a block; with no peer that is never.
+ * Read as it is, the wallet looked synced to every reader of getLastBlockHeight (SyncTip, the sync screen, the
+ * watchdogs) while its tip was far below. g_tipStale: the cached value a rescan left behind, 0 for none. While the
+ * cache still reads that, the answer is the wallet's verified mark, which the rescan lowered and every header the
+ * manager takes raises (no higher than g_tipStale), so the headers' return to exactly that height reads right too;
+ * g_tipReal stands in with no wallet. Any other cached value is news, and ends it. */
+static _Atomic uint32_t g_tipStale, g_tipReal;
+
+static uint32_t _managerTip(BRPeerManager *m) {
+    uint32_t h = BRPeerManagerLastBlockHeight(m), stale = atomic_load_explicit(&g_tipStale, memory_order_acquire);
+    if (stale && h == stale) {
+        /* A peer thread holds no wallet guard: the wallet is read only under a read lock tried without waiting,
+         * which a create or restore holds for writing while it frees and swaps g_wallet. Not had: the tip the rescan
+         * went back to, until the next refresh. */
+        uint32_t mark = atomic_load_explicit(&g_tipReal, memory_order_relaxed);
+        if (WALLET_TRY_READ()) {
+            if (g_wallet) mark = BRWalletVerifiedMark(g_wallet);
+            pthread_rwlock_unlock(&g_walletRwLock);
+        }
+        return mark < stale ? mark : stale;
+    }
+    if (stale) atomic_store_explicit(&g_tipStale, 0, memory_order_relaxed);
+    return h;
+}
+
+/* BRPeerManagerRescan, and the tip it moved to. Takes the manager lock (as the rescan does): never under it. */
+static void _rescanAndNoteTip(BRPeerManager *m) {
+    BRPeerManagerRescan(m);
+    uint32_t real = BRPeerManagerLastBlockInfo(m, NULL), cached = BRPeerManagerLastBlockHeight(m);
+    if (real < cached) {
+        atomic_store_explicit(&g_tipReal, real, memory_order_relaxed);
+        atomic_store_explicit(&g_tipStale, cached, memory_order_release);
+    }
+}
+
 static void _refreshBridgeStatusMirror(void) {
     BRPeerManager *m = g_peerManager;
     if (m) {
         atomic_store_explicit(&g_mirrorPeerCount,       (int)BRPeerManagerPeerCount(m),           memory_order_relaxed);
         atomic_store_explicit(&g_mirrorHandshakedPeerCount, (int)BRPeerManagerHandshakedPeerCount(m), memory_order_relaxed);
-        atomic_store_explicit(&g_mirrorLastHeight,      BRPeerManagerLastBlockHeight(m),          memory_order_relaxed);
+        atomic_store_explicit(&g_mirrorLastHeight,      _managerTip(m),          memory_order_relaxed);
         atomic_store_explicit(&g_mirrorEstimatedHeight, BRPeerManagerEstimatedBlockHeight(m),     memory_order_relaxed);
         atomic_store_explicit(&g_mirrorCFTip,           BRPeerManagerCFChainTipHeight(m),         memory_order_relaxed);
         atomic_store_explicit(&g_mirrorSyncMode,        (int)BRPeerManagerGetSyncMode(m),         memory_order_relaxed);
@@ -290,7 +326,7 @@ static void bridge_syncStarted(void *info) {
     if (!cb_acquire(env, &cb)) return;
     if (!cb.onSyncProgress) { cb_release(env, &cb); return; }
 
-    jlong height = g_peerManager ? (jlong)BRPeerManagerLastBlockHeight(g_peerManager) : 0;
+    jlong height = g_peerManager ? (jlong)_managerTip(g_peerManager) : 0;
 
     if (g_isRescanning) {
         /* Signal Kotlin that a rescan is in progress — use progress=-1 as marker */
@@ -346,7 +382,7 @@ static void bridge_syncStopped(void *info, int error) {
              * Don't use SetFixedPeer — it disconnects everything and clears
              * the peer array, causing reconnection failures. */
             _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
-            BRPeerManagerRescan(g_peerManager);
+            _rescanAndNoteTip(g_peerManager);
             /* Don't fire onSyncComplete yet — wait for rescan to finish */
         } else {
             g_isRescanning = 0;
@@ -379,7 +415,7 @@ static void bridge_txStatusUpdate(void *info) {
     if (cb.onSyncProgress && g_peerManager && !g_isRescanning) {
         double progress = BRPeerManagerSyncProgress(g_peerManager, 0);
         if (progress < 1.0) {
-            jlong height = (jlong)BRPeerManagerLastBlockHeight(g_peerManager);
+            jlong height = (jlong)_managerTip(g_peerManager);
             (*env)->CallVoidMethod(env, CB_OBJ(cb), cb.onSyncProgress,
                                    (jfloat)progress, height);
         }
@@ -1058,6 +1094,7 @@ NativeBridge_startSync(JNIEnv *env, jobject thiz) {
             LOGE("startSync: peer manager creation failed (testnet=%d)", BRNetworkIsTestnet());
             return;
         }
+        atomic_store_explicit(&g_tipStale, 0, memory_order_relaxed);   /* of the manager that is gone */
         s_peerManagerGeneration++;   /* a new manager, with no relay or rejection records yet */
 
         /* OWNERSHIP TRANSFER. BRPeerManagerNewEx adopts the BRMerkleBlock pointers — it inserts
@@ -1162,7 +1199,7 @@ NativeBridge_rescan(JNIEnv *env, jobject thiz) {
     if (g_peerManager) {
         LOGI("rescan: triggering BRPeerManagerRescan");
         _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
-        BRPeerManagerRescan(g_peerManager);
+        _rescanAndNoteTip(g_peerManager);
     } else {
         LOGW("rescan: peer manager not initialized");
     }

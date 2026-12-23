@@ -21,12 +21,13 @@
 > | PR of section 8.3 | State on 2026-12-02 |
 > |---|---|
 > | 1, core: the gate | merged: core #105 (2026-11-29); pinned with `send_gate_kat` by android #316. **Inert**: no platform code states a wallet's history, so no wallet enforces it. |
-> | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) has no caller in the bridge yet; the bridge already uses the header's refusal hold (`jni_stranded_refusal.c`). |
+> | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) is called by the bridge since PR 7 (`strandedSendGroup`); the bridge already used the header's refusal hold (`jni_stranded_refusal.c`). |
 > | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Inert, no bridge. **Not in the wallet's pin** (`98040bc7c`). Its KAT, `cancel_send_kat`, is on android branch `feat/cancel-send-kats`, not merged. That branch pins core `c8befcbe1`, behind `develop`'s pin, so it needs a rebase and a pin move before its PR can open. |
 > | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | not built. The completion roadmap calls it TX-CORE-4. It merges in the core only when PR 4 is ready, so no earlier pin closes the gate on an unwired app. |
 > | 4, app | merged: android #343 (2026-12-20). |
 > | 5, app | built and independently reviewed, owner-gated (2026-12-20). See "As built, PR 5" below. |
-> | 6 to 10, app | not started. |
+> | 7, app | built on PR 5, not yet reviewed (2026-12-20). See "As built, PR 7" below. |
+> | 6, 8, 9, 10, app | not started. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -82,11 +83,11 @@
 >   intent until its publish returns; a process that dies before that leaves nothing to name. A send from another
 >   device has no payee the app knows. A transfer into this wallet has its own words: there is no one to ask.
 > - **Sends the wallet does not hold are a card above the activity list,** not rows in it. *Decided by the
->   owner, 2026-12-20:* the card stays until the wallet holds the send again or the user clears that card;
+>   owner, 2026-12-20:* the card stays until the payment is found, can no longer confirm, or the user clears it;
 >   "I understand" before a send lets that send go on and nothing else, so the notice returns before every send until then.
 > - **A missing send that is held again without a height is not published again by the sweep.** The removal rules
->   still look at it. *Decided by the owner, 2026-12-20:* publishing it is the user's "Try again" (PR 7). Until
->   it confirms no new send can start, and until PR 7 there is no button for it.
+>   still look at it. *Decided by the owner, 2026-12-20:* it is not resent by itself; the user resends it with "Try again" (PR 7).
+>   Until it confirms no new send can start.
 > - **A removal names everything it takes, or does not happen.** The wallet drops every send built on the removed
 >   one. When the list, or the inputs of an unconfirmed transaction in it, cannot be read, nothing is marked or
 >   removed. The list is the newest 100 transactions, unconfirmed ones first: a full list with no confirmed one in
@@ -133,6 +134,60 @@
 >   missing on one network does not stop the other from publishing it.
 > - **An in-flight record's send is in the sweep whether settled or not** (PR 4's second final review, item 1).
 > - The "cancel lost" notice comes with Cancel (PR 8), the two that need a request with PR 6.
+>
+> **As built, PR 7 (2026-12-20). Where this text and the code differ, the code and this note are right:**
+>
+> - **Parents first is wired here, not in PR 4** (8.3). One new read-only native, `strandedSendGroup`, answers with the
+>   core's own plan for one send (`BRWalletUnconfirmedAncestry`, `BRStrandedPlanAddGroup`). The sweep and "Try again"
+>   publish that group in one hold of the save lock. Every member must be one that may go out, or none goes; the
+>   sweep's attempt is counted only when the group goes out.
+> - **A missing send that is held again is not resent by itself** (owner, 2026-12-20), so the sweep does not carry it
+>   as the parent of another send either. "Try again" does. It is offered in the states below, so after 20 blocks at the tip, with or without a record.
+> - **"Try again" asks for no PIN.** This text names none, and all it can do is publish the bytes the wallet holds. It
+>   goes to every connected peer, as the sweep's publish does, also with Dandelion on.
+> - **A block counts when it is scanned,** not when its header arrives: the lower of the header tip and the scan's
+>   frontier. A pause of more than a minute between two looks, or more than 10 blocks between them, is catching
+>   up, and the 20 start again.
+> - **"Cannot check yet" goes before the other two** when they hold as well: a wallet that sees no blocks does not say a
+>   send is late, and can check no server's answer. With an answer it offers Rescan and no "Try again".
+> - **An endpoint's answers hide "Try again" of one send for at most 60 blocks, in all** (6.2; proposed to the owner):
+>   blocks verified at the tip, counted per send over every height and every restart; in a stalled wallet, time with
+>   the app open in their place. That is about 15 minutes. Then no answer counts for that send again. It replaces "dropped
+>   once the scan has passed the height": the core asks peers for that block again at each confirmation check, so an
+>   answer dropped at once would hide nothing in a wallet at the tip. An answer is kept only when peers report a height
+>   to hold it against, is held against it again at every look, and is kept for sends only. PR 8 reads the same.
+> - **"Reported confirmed" offers "Check again", not Rescan:** the kept height goes to the core once more, which asks
+>   the peers for that block (`BRPeerManagerApplyServerHeight`). No server is asked.
+> - **Rescan is the core's `BRPeerManagerRescan`, offered for "Cannot check yet" only,** and not while a rescan runs or
+>   the headers climb: the row then shows how many are left. A tip that stands still below the peers is not
+>   climbing; that is the dead branch a rescan cures. No screen started it before. It "started" when the wallet's
+>   verified mark went down. Its dialog (6.6) comes before every rescan, with the number of headers.
+> - **A rescan left the manager's cached tip where it was** until a peer connected or relayed a block, so the wallet read
+>   as synced. The bridge corrects it. The core should refresh its cache in `BRPeerManagerRescan`; iOS has the same gap.
+> - **The sync watchdogs and a rescan the user started** (`UserRescan`; owner, 2026-12-23). A rescan leaves the scan
+>   frontier where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and
+>   threw the rescan away. The rules that stand: while it runs (`UserRescan.PROCESS.from()` is not null) no DESTRUCTIVE
+>   recovery runs (`destructiveRecoveryAllowed`, on all four: the BIP158 frozen-filter deletion, the heal, the
+>   re-anchor, the tip-stall tier-2 rebuild); the frozen-filter recovery also needs the headers above the filter headers
+>   (`blockTip > cfTip`), which during a rescan they are not. The LIGHT recoveries are not stood down: the tip-stall fast
+>   tier's header re-request and its pin (behind `ownNodeWatchdogMayPin`) and the BIP158 watchdog's other steps run as
+>   they did before PR 7. It ends when the headers are back where they stood or at the tip, on another peer manager or a
+>   rebuild, after 5 minutes without a new header, or at `MAX_RESCAN_MS`, 24 hours (provisional: no device rate has
+>   been measured); and however it ends, both loops set their clocks back once, so nothing destructive fires on the poll
+>   that ends it. A rebuild starts near the tip the wallet had before Rescan (the saved blocks are never written lower),
+>   so the rescan is then gone. "Check again" says what the core answered (a second native, `recheckServerHeight`).
+>   The known cost: a peer that drips headers can hold the destructive recoveries off for up to 24 hours (the light ones
+>   still run); an honest phone on a very long rescan reaches the limit too, and the rebuild that may follow discards
+>   the rescan's work.
+> - **Moving a slow rescan to another download peer was tried and dropped** (owner, 2026-12-23; core #117 closed
+>   unmerged). Seven review rounds each found a new hole in the swap and its rate rules: each swap took the peer out of
+>   the session's pool, so swaps drained the canon peers; it dropped a pinned own node; the watchdog's own pin blocked
+>   it; the check and the act could hit different peers; and peers could buy the "device rate" acceptance. No rate is
+>   judged now, nothing is counted per peer, and the bridge has no download-peer natives.
+> - **A chain whose parents the core cannot list is not published at all.** The core's header lets a platform publish the
+>   send alone; here its parents could not be checked or sent first.
+> - **"Try again" pauses for a minute after a send went out,** the same for every screen.
+> - **"Your wallet is catching up" is on one row,** that of the send the gate names. A deep rescan leaves many at 0.
 >
 > The owner decided, all on 2026-11-22, in his words:
 >
@@ -1357,6 +1412,12 @@ Cancel hidden.
   when both clocks have started again and the next check may be minutes away.
 - Not kept: an answer for a transaction the wallet does not hold; and an answer naming a
   height more than 20 blocks above the height the wallet's peers report, when there are peers.
+> **Corrected 2026-12-20 (PR 7).** Where the list below says Rescan, or when an answer is dropped, "As built, PR 7" at
+> the top is right. A rescan proves nothing about a send. It moves the header tip back to the checkpoint a week before
+> the wallet was made (about 2,000,000 headers for a year-old wallet) and fetches the headers again. It leaves the
+> record of scanned blocks alone, so a block whose filter was lost is not looked at again; and until the headers are back
+> the core refuses every height a server names, so the one check that could prove the send cannot run either.
+
 - A send with a kept answer is in this state, whatever the two clocks say.
 - Text: "The network reports this send as confirmed. Your wallet has not verified that yet."
 - Actions: **Rescan** only. **No Cancel and no Try again.** Cancelling a send that is in a
@@ -1779,6 +1840,11 @@ as invalid, the gate follows X, and the "cancel lost" notice is shown. No money 
 
 D2 allows no override. So each case needs a stated way out. None of them adds a server query,
 and none of them opens the gate without proof.
+
+> **Corrected 2026-12-20 (PR 7).** "Rescan. The wallet proves the height itself" is not what a rescan does (see the note
+> in 6.2). It is the way out of a tip that has stalled on a dead branch, and of nothing else in this table. A send that
+> confirmed without this wallet seeing it is found by the core's re-check of its block: the confirmation check asks for
+> it every 5 minutes, and the user with "Check again".
 
 | Case | What the user sees | The way out |
 |---|---|---|

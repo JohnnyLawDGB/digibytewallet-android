@@ -263,6 +263,19 @@ object NativeBridge {
      */
     external fun heldTransactionHeight(txid: String): Long
 
+    /**
+     * TX-QUEUE PR 7 (design 6.1): what a republish of [txid] publishes, as the core plans it: its unconfirmed wallet
+     * ancestors, parents first, then the send. [planned]: what this pass published already. `[result, "txid|wait", ...]`,
+     * read by [app.aroundtheblock.wallet.core.send.StrandedGroup] only; null when it could not be asked. Read-only.
+     */
+    external fun strandedSendGroup(txid: String, planned: Array<String>): Array<String>?
+
+    /**
+     * TX-QUEUE PR 7 (design 6.2): the height a server gave [txid], handed to the core once more; the core's answer
+     * ([app.aroundtheblock.wallet.core.send.ReportedConfirmations.RECHECKING] and the others). It never takes the height.
+     */
+    external fun recheckServerHeight(txid: String, blockHeight: Long): Int
+
     // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry
     // (conflict C2, option (a)); no caller until PR 8. ===
 

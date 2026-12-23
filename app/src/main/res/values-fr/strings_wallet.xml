@@ -1022,4 +1022,28 @@
     <string name="send_notice_clear">Effacer cet avis</string>
     <string name="reconcile_stuck_not_removed">Votre portefeuille a trouvé des envois bloqués qu’il n’a pas pu retirer. Réessayez plus tard.</string>
     <string name="reconcile_stuck_unreadable">Votre portefeuille n’a pas pu lire sa liste d’envois. Rien n’a été modifié. Réessayez plus tard.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Cet envoi n\'est pas encore confirmé. Il n\'a peut-être pas atteint le réseau.</string>
+    <string name="send_state_cannot_check">Votre portefeuille n\'a pas pu vérifier cet envoi depuis 20 minutes. Il est peut-être confirmé. Votre portefeuille ne peut pas encore le dire.</string>
+    <string name="send_state_reported">Un serveur signale cet envoi comme confirmé. Votre portefeuille ne l\'a pas encore vérifié.</string>
+    <string name="send_rescan">Réanalyser</string>
+    <string name="send_rescan_warning">Une réanalyse récupère à nouveau les en-têtes de blocs, depuis une date antérieure à la création de ce portefeuille. Cela peut prendre beaucoup de temps. Vous ne pourrez envoyer aucun paiement avant la fin.</string>
+    <string name="send_rescan_wait">Attendre</string>
+    <string name="send_rescan_now">Réanalyser maintenant</string>
+    <string name="send_again_done">Votre portefeuille a proposé à nouveau cet envoi à tous les pairs auxquels il est connecté. La confirmation peut encore prendre quelques minutes.</string>
+    <string name="send_again_earlier">Cet envoi dépend d\'envois antérieurs qui ne sont pas confirmés. Votre portefeuille a proposé à nouveau les plus anciens au réseau. Réessayez celui-ci une fois ceux-là confirmés.</string>
+    <string name="send_again_no_peer">Votre portefeuille n\'est pas connecté au réseau pour le moment. Rien n\'a été renvoyé. Réessayez quand il sera connecté.</string>
+    <string name="send_again_not_now">Cet envoi n\'a pas pu être renvoyé pour le moment. Vérifiez votre activité.</string>
+    <string name="send_rescan_started">La réanalyse a commencé. Votre portefeuille récupère à nouveau les blocs.</string>
+    <string name="send_rescan_not_started">La réanalyse n\'a pas commencé. Votre portefeuille n\'est peut-être pas connecté au réseau. Réessayez dans une minute.</string>
+    <string name="send_headers_left">En-têtes de blocs à récupérer : environ %1$s.</string>
+    <string name="send_again_parent">Cet envoi dépend d\'un envoi antérieur que votre portefeuille ne peut pas renvoyer pour le moment. Celui-ci n\'a donc pas été renvoyé non plus.</string>
+    <string name="send_check_again">Vérifier à nouveau</string>
+    <string name="send_check_asked">Votre portefeuille va redemander ce bloc à ses pairs. Cela peut prendre quelques minutes.</string>
+    <string name="send_check_not_reached">Votre portefeuille n\'a pas encore atteint ce bloc. Il le vérifiera quand il y sera.</string>
+    <string name="send_check_no_peer">Votre portefeuille n\'est pas connecté au réseau pour le moment. Réessayez quand il sera connecté.</string>
+    <string name="send_action_failed">Cela n\'a pas fonctionné. Réessayez dans une minute.</string>
+    <string name="send_check_not_on_chain">Votre portefeuille ne peut pas vérifier ce bloc : il ne fait pas partie de la chaîne que suit votre portefeuille. Le serveur se trompe peut-être.</string>
+    <string name="send_check_unprovable">Votre portefeuille n\'a pas de copie de cette partie de la chaîne et ne peut donc pas vérifier ce bloc.</string>
+    <string name="send_action_no_answer">Votre portefeuille n\'a pas répondu à temps. Réessayez dans une minute.</string>
 </resources>

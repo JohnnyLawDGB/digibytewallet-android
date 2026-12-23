@@ -1031,4 +1031,28 @@
     <string name="send_notice_clear">यह सूचना हटाएँ</string>
     <string name="reconcile_stuck_not_removed">आपके वॉलेट को अटके हुए लेनदेन मिले जिन्हें वह हटा नहीं सका। बाद में फिर से कोशिश करें।</string>
     <string name="reconcile_stuck_unreadable">आपका वॉलेट अपने भेजे गए लेनदेन की सूची नहीं पढ़ सका। कुछ भी नहीं बदला गया। बाद में फिर से कोशिश करें।</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">इस भुगतान की पुष्टि अभी नहीं हुई है। हो सकता है यह नेटवर्क तक न पहुँचा हो।</string>
+    <string name="send_state_cannot_check">आपका वॉलेट 20 मिनट से इस भुगतान की जाँच नहीं कर पाया है। हो सकता है इसकी पुष्टि हो गई हो। आपका वॉलेट अभी बता नहीं सकता।</string>
+    <string name="send_state_reported">एक सर्वर के अनुसार इस भुगतान की पुष्टि हो गई है। आपके वॉलेट ने अभी इसे सत्यापित नहीं किया है।</string>
+    <string name="send_rescan">फिर से स्कैन करें</string>
+    <string name="send_rescan_warning">फिर से स्कैन करने पर ब्लॉक हेडर इस वॉलेट के बनने से पहले के समय से फिर लाए जाते हैं। इसमें बहुत समय लग सकता है। इसके पूरा होने तक आप कोई भुगतान नहीं भेज सकते।</string>
+    <string name="send_rescan_wait">प्रतीक्षा करें</string>
+    <string name="send_rescan_now">अभी फिर से स्कैन करें</string>
+    <string name="send_again_done">आपके वॉलेट ने यह भुगतान उन सभी पीयर को फिर से दिया है जिनसे वह जुड़ा है। पुष्टि होने में अब भी कुछ मिनट लग सकते हैं।</string>
+    <string name="send_again_earlier">यह भुगतान पहले के ऐसे भुगतानों पर निर्भर है जिनकी पुष्टि नहीं हुई है। आपके वॉलेट ने उनमें से सबसे पुराने नेटवर्क को फिर से दिए हैं। उनकी पुष्टि होने के बाद इसे फिर से आज़माएँ।</string>
+    <string name="send_again_no_peer">आपका वॉलेट अभी नेटवर्क से जुड़ा नहीं है। कुछ भी फिर से नहीं भेजा गया। जुड़ने पर पुनः प्रयास करें।</string>
+    <string name="send_again_not_now">यह भुगतान अभी फिर से नहीं भेजा जा सका। अपनी गतिविधि देखें।</string>
+    <string name="send_rescan_started">फिर से स्कैन शुरू हो गया है। आपका वॉलेट ब्लॉक फिर से ला रहा है।</string>
+    <string name="send_rescan_not_started">फिर से स्कैन शुरू नहीं हुआ। हो सकता है आपका वॉलेट नेटवर्क से जुड़ा न हो। एक मिनट बाद पुनः प्रयास करें।</string>
+    <string name="send_headers_left">लाए जाने वाले ब्लॉक हेडर: लगभग %1$s।</string>
+    <string name="send_again_parent">यह भुगतान पहले के एक ऐसे भुगतान पर निर्भर है जिसे आपका वॉलेट अभी फिर से नहीं भेज सकता, इसलिए यह भी फिर से नहीं भेजा गया।</string>
+    <string name="send_check_again">फिर से जाँचें</string>
+    <string name="send_check_asked">आपका वॉलेट अपने पीयर से वह ब्लॉक फिर से माँगेगा। इसमें कुछ मिनट लग सकते हैं।</string>
+    <string name="send_check_not_reached">आपका वॉलेट अभी उस ब्लॉक तक नहीं पहुँचा है। वहाँ पहुँचने पर वह उसकी जाँच करेगा।</string>
+    <string name="send_check_no_peer">आपका वॉलेट अभी नेटवर्क से जुड़ा नहीं है। जुड़ने पर पुनः प्रयास करें।</string>
+    <string name="send_action_failed">यह काम नहीं किया। एक मिनट बाद पुनः प्रयास करें।</string>
+    <string name="send_check_not_on_chain">आपका वॉलेट उस ब्लॉक की जाँच नहीं कर सकता: वह उस चेन पर नहीं है जिसे आपका वॉलेट मानता है। हो सकता है सर्वर गलत हो।</string>
+    <string name="send_check_unprovable">आपके वॉलेट के पास चेन के उस हिस्से की कोई प्रति नहीं है, इसलिए वह उस ब्लॉक की जाँच नहीं कर सकता।</string>
+    <string name="send_action_no_answer">आपके वॉलेट ने समय पर उत्तर नहीं दिया। एक मिनट बाद पुनः प्रयास करें।</string>
 </resources>

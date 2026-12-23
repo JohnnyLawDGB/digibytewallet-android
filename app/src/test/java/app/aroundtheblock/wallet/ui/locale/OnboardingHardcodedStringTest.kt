@@ -112,6 +112,8 @@ class OnboardingHardcodedStringTest {
         "ui/components/AccountScanWait.kt",
         // TX-QUEUE PR 5: what a user must read before a send (the payee may already have been paid).
         "ui/components/SendNotices.kt",
+        // TX-QUEUE PR 7: what is said of a send that has not confirmed, and its actions.
+        "ui/components/UnconfirmedSend.kt",
         // AppNavigation is deliberately NOT here. It is a router: ~100 of its literals are route
         // names and argument keys, so an every-literal scan would need an allow-list longer than
         // the file and would stop meaning anything. Its user-visible text is three toast/label

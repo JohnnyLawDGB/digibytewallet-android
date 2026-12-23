@@ -44,6 +44,14 @@ class ChainReconciliationService(
      *  pure-JVM constructions keep compiling; without it the reconcile still works,
      *  it just can't clear the surfacing. */
     private val appContext: android.content.Context? = null,
+    /** TX-QUEUE PR 7 (design 6.2): keeps the height the node gave an unconfirmed send of the wallet, whatever the core
+     *  then says of it ([app.aroundtheblock.wallet.core.send.ReportedConfirmations]). */
+    private val keepReported: (txid: String, height: Long) -> Unit = { txid, height ->
+        appContext?.let { ctx ->
+            val marks = app.aroundtheblock.wallet.core.send.SendMarks(ctx, app.aroundtheblock.wallet.core.wallets.ActiveWallet.scope(ctx))
+            app.aroundtheblock.wallet.core.send.ReportedConfirmations.keep(marks, txid, height)
+        }
+    },
 ) {
 
     /**
@@ -357,14 +365,12 @@ class ChainReconciliationService(
      * stuck-"Pending" tx the address/UTXO reconcile can't surface (e.g. a 0-value
      * DigiDollar token output). Returns the number of txs promoted.
      */
-    suspend fun confirmPendingTransactions(): Int {
-        var promoted = 0
-        for (txid in pendingTxids()) {
-            val conf = nodeClient.txConfirmation(txid) ?: continue
-            if (NativeBridge.confirmTransaction(txid, conf.height, conf.time)) promoted++
-        }
-        return promoted
-    }
+    suspend fun confirmPendingTransactions(): Int = confirmEach(
+        pending = pendingOf(NativeBridge.getTransactionDetails()),
+        ask = { nodeClient.txConfirmation(it) },
+        keepReported = keepReported,
+        confirm = { txid, conf -> NativeBridge.confirmTransaction(txid, conf.height, conf.time) },
+    )
 
     /**
      * Address-HISTORY reconcile (the backstop): enumerate the full owned
@@ -458,17 +464,6 @@ class ChainReconciliationService(
                 "abandoned CF band recovered by node reconcile — banner cleared, Synced unblocked")
         }
     }
-
-    /** Txids of wallet transactions still unconfirmed — blockHeight is the
-     *  TX_UNCONFIRMED sentinel (Int.MAX_VALUE), field 3 of a
-     *  `txHash|amount|fee|blockHeight|timestamp|sent|received` line. */
-    private fun pendingTxids(): List<String> =
-        NativeBridge.getTransactionDetails().trim().lines().mapNotNull { line ->
-            val parts = line.split("|")
-            if (parts.getOrNull(3)?.toLongOrNull() == Int.MAX_VALUE.toLong())
-                parts.getOrNull(0)?.takeIf { it.isNotBlank() }
-            else null
-        }
 
     private fun hexToBytes(hex: String): ByteArray {
         val clean = hex.trim().removePrefix("0x")
@@ -662,4 +657,35 @@ internal fun planHistoryImport(
         if (existing == null || tx.height > existing.height) byTxid[tx.txid] = tx
     }
     return byTxid.values.toList()
+}
+
+/** An unconfirmed transaction of the wallet. [isSend]: it spends a coin of the wallet. */
+internal data class PendingTx(val txid: String, val isSend: Boolean)
+
+/** The wallet's transactions still unconfirmed: blockHeight is the TX_UNCONFIRMED sentinel (Int.MAX_VALUE), field 3
+ *  of a `txHash|amount|fee|blockHeight|timestamp|sent|received` line. */
+internal fun pendingOf(details: String): List<PendingTx> = details.trim().lines().mapNotNull { line ->
+    val parts = line.split("|")
+    if (parts.getOrNull(3)?.toLongOrNull() != Int.MAX_VALUE.toLong()) return@mapNotNull null
+    parts[0].takeIf { it.isNotBlank() }?.let { PendingTx(it, isSend = (parts.getOrNull(5)?.toLongOrNull() ?: 0L) > 0L) }
+}
+
+/**
+ * Asks the node for each of [pending] and hands a height to the core ([confirm]). A send's height is kept first
+ * ([keepReported], TX-QUEUE design 6.2): the core refuses it for exactly the wallet whose tip has stopped, the one that
+ * most needs to know. Returns how many the core confirmed.
+ */
+internal suspend fun confirmEach(
+    pending: List<PendingTx>,
+    ask: suspend (String) -> TxConfirmation?,
+    keepReported: (String, Long) -> Unit,
+    confirm: (String, TxConfirmation) -> Boolean,
+): Int {
+    var promoted = 0
+    for (tx in pending) {
+        val conf = ask(tx.txid) ?: continue
+        if (tx.isSend) runCatching { keepReported(tx.txid, conf.height) }
+        if (confirm(tx.txid, conf)) promoted++
+    }
+    return promoted
 }

@@ -50,10 +50,26 @@ class BridgeAnswerParityTest {
         assertNotEquals("1 is \"stemmed\"", 1, StemResult.GATE_REFUSED_FLAG)
     }
 
+    @Test fun `strandedSendGroup's answers are the same numbers in C and in Kotlin`() {
+        assertEquals(c("STRANDED_GROUP_ADDED"), StrandedGroup.ADDED.toLong())
+        assertEquals(c("STRANDED_GROUP_ALREADY_THERE"), StrandedGroup.ALREADY_THERE.toLong())
+        assertEquals(c("STRANDED_GROUP_DID_NOT_FIT"), StrandedGroup.DID_NOT_FIT.toLong())
+        assertEquals(c("STRANDED_GROUP_EMPTY"), StrandedGroup.EMPTY.toLong())
+        assertEquals(c("STRANDED_GROUP_UNLISTED"), StrandedGroup.UNLISTED.toLong())
+        assertEquals(c("SERVER_HEIGHT_NOT_ASKED"), ReportedConfirmations.NOT_ASKED.toLong())
+        assertEquals(c("SERVER_HEIGHT_REFUSED"), ReportedConfirmations.REFUSED.toLong())
+        assertEquals(c("SERVER_HEIGHT_RECHECKING"), ReportedConfirmations.RECHECKING.toLong())
+        assertEquals(c("SERVER_HEIGHT_TAKEN"), ReportedConfirmations.TAKEN.toLong())
+        assertEquals(c("SERVER_HEIGHT_UNPROVABLE"), ReportedConfirmations.UNPROVABLE.toLong())
+    }
+
     @Test fun `the header defines nothing this test does not tie`() {
         val tied = setOf(
             "REGISTER_SEND_TAKEN", "REGISTER_SEND_GATE_REFUSED", "REGISTER_SEND_NOT_OWN", "REGISTER_SEND_HELD_ALREADY",
             "REGISTER_SEND_NOT_DONE", "HELD_HEIGHT_NOT_HELD", "HELD_HEIGHT_INVALID", "HELD_HEIGHT_UNKNOWN", "STEM_GATE_REFUSED",
+            "STRANDED_GROUP_ADDED", "STRANDED_GROUP_ALREADY_THERE", "STRANDED_GROUP_DID_NOT_FIT", "STRANDED_GROUP_EMPTY",
+            "STRANDED_GROUP_UNLISTED",
+            "SERVER_HEIGHT_NOT_ASKED", "SERVER_HEIGHT_REFUSED", "SERVER_HEIGHT_RECHECKING", "SERVER_HEIGHT_TAKEN", "SERVER_HEIGHT_UNPROVABLE",
         )
         assertEquals("a new answer in send_answers.h needs its Kotlin twin tied here", tied, defines.keys)
         val raw = Regex("""(?m)^#define\s+([A-Z_]+)\b""").findAll(header.readText()).map { it.groupValues[1] }.toSet() - "SEND_ANSWERS_H"
