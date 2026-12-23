@@ -544,5 +544,6 @@ class AssetMetadataService(
         imageUrl = imageUrl,
         metadataCid = metadataCid,
         media = AssetMediaEntries.decode(mediaJson),
+        documentRead = mediaJson != null,
     ) }
 }

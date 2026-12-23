@@ -351,7 +351,10 @@ class RecoverFundsForeignPhraseTest {
 
         scanPhrase(vm)
         val shown = awaitFindings(vm)
-        assertTrue("the test's premise: no sweep is offered", shown.findings.isEmpty() && shown.digiDollar == null)
+        // The scan carried no DigiDollar result, which is shown as "could not be checked"
+        // (DS-FAIL-NOT-EMPTY): still nothing to move, so no sweep is offered.
+        assertTrue("the test's premise: no sweep is offered",
+            !app.aroundtheblock.wallet.core.recovery.RecoverableValue.exists(shown.findings.size, shown.digiDollar))
 
         assertNothingLeft(vm, "a scan with nothing to move")
     }

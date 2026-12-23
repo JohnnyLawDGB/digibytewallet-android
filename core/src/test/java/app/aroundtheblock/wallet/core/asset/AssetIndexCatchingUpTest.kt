@@ -162,7 +162,7 @@ class AssetIndexCatchingUpTest {
         ask(mgr, 0)
         assertEquals(AssetIndexStatus.CatchingUp(23_871), mgr.assetIndexStatus.value)
 
-        // No answer at all (offline) says nothing about the index: the state stands.
+        // No answer at all (offline) does not replace the index's own "catching up".
         answers.remove(key(waiting, 0))
         ask(mgr, minute)
         assertEquals(AssetIndexStatus.CatchingUp(23_871), mgr.assetIndexStatus.value)
@@ -192,11 +192,13 @@ class AssetIndexCatchingUpTest {
         assertEquals(cur, next(up, StackLookup.NotYet(true, 1, confirmations = 1)))
         assertEquals(cur, next(up, StackLookup.NotYet(false, confirmations = 0)))
         assertEquals(cur, next(up, StackLookup.NotYet(false, blocksBehind = 5_000, confirmations = 0)))
-        // An answer about an output ends it; no answer and a refused request change nothing.
+        // An answer about an output ends it; a refused request changes nothing. No answer keeps
+        // "catching up" and is otherwise Unreachable (DS-FAIL-NOT-EMPTY, AssetIndexUnreachableTest).
         assertEquals(cur, next(up, StackLookup.Found(emptyList())))
         assertEquals(cur, next(up, StackLookup.NotUnspent))
+        assertEquals(up, next(up, StackLookup.Unavailable))
+        assertEquals(AssetIndexStatus.Unreachable, next(cur, StackLookup.Unavailable))
         for (from in listOf(up, cur)) {
-            assertEquals(from, next(from, StackLookup.Unavailable))
             assertEquals(from, next(from, StackLookup.Refused))
         }
     }

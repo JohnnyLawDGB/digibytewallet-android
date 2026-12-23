@@ -380,6 +380,8 @@
     <string name="al_count">%1$d 件のアセットが見つかりました</string>
     <string name="al_artifacts"> · アーティファクト %1$d 件</string>
     <string name="al_index_catching_up">DigiAsset インデックスが追いついている途中です。ここに表示されているアセットは最後に確認できた内容です。新しく受け取ったアセットは完了後に表示されます。</string>
+    <string name="al_index_unreachable">DigiAsset インデックスに接続できませんでした。ここに表示されているアセットは最後に確認できた内容です。新しく受け取ったアセットは、応答があり次第表示されます。</string>
+    <string name="al_none_unchecked">DigiAsset を確認できませんでした</string>
 
     <string name="rf_title">別のウォレットから資金を復元</string>
     <string name="rf_checking_paths">古い導出パスを確認しています…</string>
@@ -754,6 +756,7 @@
     </plurals>
     <string name="restore_unreachable_body">チェックを実行できませんでした。続行後も、このウォレット独自の形式は同期で見つかります。再試行するか、他のアプリの形式については後で「設定 → 別のウォレットから資金を復元」を使用してください。</string>
     <string name="restore_none_body">チェックした形式に未使用の残高はありません。続行後も、このウォレット自身の取引は同期で見つかります。</string>
+    <string name="restore_profile_unchecked">確認できませんでした</string>
     <string name="restore_nonnative_note">%1$s DGB が別のアプリのアドレス形式上にあります。復元後、このウォレットへ移すために「別のウォレットから資金を復元」に移動します。そこで確認するまで何も移動されません。</string>
     <string name="restore_pass_nothing_found">入力したパスフレーズでは何も見つかりませんでした。パスフレーズにはチェックサムがないため、間違っていてもエラーは出ず、別の空のウォレットが開きます。入力ミスがないか確認してください。ウォレット作成時にパスフレーズを設定していない場合は、戻ってパスフレーズ欄を閉じてください。</string>
     <plurals name="restore_addresses_scanned">

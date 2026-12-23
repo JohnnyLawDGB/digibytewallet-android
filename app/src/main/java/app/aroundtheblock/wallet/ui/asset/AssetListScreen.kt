@@ -75,11 +75,13 @@ fun AssetListScreen(
             }
         }
 
-        // A state line, not an error: the index said it is behind, so what is listed below is the
-        // last known and stays; an output it has not reached appears when it has.
-        if (indexStatus is app.aroundtheblock.wallet.core.asset.AssetIndexStatus.CatchingUp) {
+        // A state line, not an error: the index said it is behind, or could not be reached, so
+        // what is listed below is the last known and stays; an output it has not reached appears
+        // when it has. Unreachable (DS-FAIL-NOT-EMPTY) is "could not check", never "none".
+        val indexNote = assetIndexNote(indexStatus)
+        if (indexNote != null) {
             Text(
-                text = stringResource(R.string.al_index_catching_up),
+                text = stringResource(indexNote),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)
@@ -103,7 +105,9 @@ fun AssetListScreen(
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                     Text(
-                        text = stringResource(R.string.al_none),
+                        // With the index not answering, an empty list is not "none found": the
+                        // wallet could not check its newest receipts (the note above says why).
+                        text = stringResource(if (indexNote != null) R.string.al_none_unchecked else R.string.al_none),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
@@ -155,6 +159,7 @@ fun AssetListScreen(
                             assetId = it.assetId,
                             hasMetadataRow = it.metadata != null,
                             name = it.metadata?.name,
+                            documentPending = it.metadata?.documentPending == true,
                         ).kind == app.aroundtheblock.wallet.core.asset.AssetDisplayLabel.Kind.ARTIFACT
                     }
                     if (artifacts > 0) {
@@ -203,6 +208,7 @@ private fun AssetCard(
         hasMetadataRow = asset.metadata != null,
         name = asset.metadata?.name,
         symbol = asset.metadata?.symbol,
+        documentPending = asset.metadata?.documentPending == true,
     )
     val displayName = label.title
     val subtitle = label.subtitle
@@ -304,4 +310,15 @@ internal fun formatAssetQuantity(quantity: Long, decimals: Int): String {
     } else {
         String.format("%.${decimals}f", value).trimEnd('0').trimEnd('.')
     }
+}
+
+/**
+ * The note the list shows beside its holdings for [status], or null for none. Catching up and
+ * unreachable are both "the index has not told us yet": the holdings shown stay, and an empty
+ * list is not "No DigiAssets found" (DS-FAIL-NOT-EMPTY).
+ */
+internal fun assetIndexNote(status: app.aroundtheblock.wallet.core.asset.AssetIndexStatus): Int? = when (status) {
+    is app.aroundtheblock.wallet.core.asset.AssetIndexStatus.CatchingUp -> R.string.al_index_catching_up
+    app.aroundtheblock.wallet.core.asset.AssetIndexStatus.Unreachable -> R.string.al_index_unreachable
+    app.aroundtheblock.wallet.core.asset.AssetIndexStatus.Current -> null
 }

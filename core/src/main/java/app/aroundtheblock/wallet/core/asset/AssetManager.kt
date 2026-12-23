@@ -933,6 +933,7 @@ class AssetManager(
                             imageUrl = it.imageUrl,
                             metadataCid = it.metadataCid,
                             media = app.aroundtheblock.wallet.core.ipfs.AssetMediaEntries.decode(it.mediaJson),
+                            documentRead = it.mediaJson != null,
                         )
                     },
                     utxoCount = utxoCount,

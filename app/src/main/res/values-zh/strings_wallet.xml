@@ -380,6 +380,8 @@
     <string name="al_count">找到 %1$d 个资产</string>
     <string name="al_artifacts"> · %1$d 个工件</string>
     <string name="al_index_catching_up">DigiAsset 索引正在追赶进度。此处显示的是最后已知的资产；新收到的资产会在索引完成后显示。</string>
+    <string name="al_index_unreachable">无法连接 DigiAsset 索引。此处显示的是最后已知的资产；新收到的资产会在索引响应后显示。</string>
+    <string name="al_none_unchecked">无法检查 DigiAsset</string>
 
     <string name="rf_title">从其他钱包恢复资金</string>
     <string name="rf_checking_paths">正在检查较旧的派生路径…</string>
@@ -754,6 +756,7 @@
     </plurals>
     <string name="restore_unreachable_body">检查未能运行。继续后，同步仍会找到本钱包自身的格式；请重试，或稍后使用“设置 → 从其他钱包恢复资金”查找其他应用的格式。</string>
     <string name="restore_none_body">所检查的格式上没有未花费的资金。继续后，同步仍会找到本钱包自身的交易。</string>
+    <string name="restore_profile_unchecked">无法检查</string>
     <string name="restore_nonnative_note">%1$s DGB 位于其他应用的地址格式上。恢复完成后，您将被带到“从其他钱包恢复资金”以将其转入本钱包：在您于该处确认之前，不会转移任何资金。</string>
     <string name="restore_pass_nothing_found">使用您输入的密码短语未找到任何资金。密码短语没有校验码：输错会在没有任何错误提示的情况下打开另一个空钱包。请检查是否有拼写错误；如果您创建钱包时没有设置密码短语，请返回并关闭密码短语栏。</string>
     <plurals name="restore_addresses_scanned">

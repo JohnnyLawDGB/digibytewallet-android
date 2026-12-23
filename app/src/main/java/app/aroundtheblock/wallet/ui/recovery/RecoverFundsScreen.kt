@@ -392,11 +392,13 @@ private fun FindingsBody(
                     // no funds. Showing a green tick and "no funds found" there is a confident
                     // answer to a question the wallet did not finish asking — and a user who
                     // reads it stops looking. Distinct outcome, distinct wording, distinct icon.
-                    val incomplete = partialFailurePaths.isNotEmpty() || cappedPaths.isNotEmpty()
-                    // A passphrase was supplied and a complete scan found nothing. A passphrase has no
-                    // checksum, so a typo opens a different, empty wallet without any error; say so
-                    // rather than a bare "no funds".
-                    val typo = verdict == app.aroundtheblock.wallet.core.recovery.PassphraseScanVerdict.Outcome.NONE_ANYWHERE
+                    // One rule, EmptyFindings: a DigiDollar lookup that could not be made counts as
+                    // unchecked too (DS-FAIL-NOT-EMPTY). A passphrase was supplied and a complete scan
+                    // found nothing: a passphrase has no checksum, so a typo opens a different, empty
+                    // wallet without any error; say so rather than a bare "no funds".
+                    val empty = EmptyFindings.of(partialFailurePaths, cappedPaths, verdict, digiDollar)
+                    val incomplete = empty.incomplete
+                    val typo = empty == EmptyFindings.PASSPHRASE_TYPO
                     Icon(
                         imageVector = if (incomplete || typo) Icons.Default.ErrorOutline
                                       else Icons.Default.CheckCircle,
@@ -417,14 +419,15 @@ private fun FindingsBody(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = when {
-                            typo -> stringResource(R.string.pass_restore_typo)
-                            partialFailurePaths.isNotEmpty() -> stringResource(
+                        text = when (empty) {
+                            EmptyFindings.PASSPHRASE_TYPO -> stringResource(R.string.pass_restore_typo)
+                            EmptyFindings.PATHS_UNCHECKED -> stringResource(
                                 R.string.rf_partial_body,
                                 partialFailurePaths.joinToString(", "),
                             )
-                            incomplete -> stringResource(R.string.rf_capped_body, cappedPaths.joinToString(", "))
-                            else -> stringResource(R.string.rf_no_coins)
+                            EmptyFindings.PATHS_CAPPED -> stringResource(R.string.rf_capped_body, cappedPaths.joinToString(", "))
+                            EmptyFindings.DIGIDOLLAR_UNCHECKED -> stringResource(R.string.rf_dd_unreachable)
+                            EmptyFindings.NONE_FOUND -> stringResource(R.string.rf_no_coins)
                         },
                         color = MUTED,
                         style = MaterialTheme.typography.bodySmall,
