@@ -1008,4 +1008,6 @@
     <string name="send_notice_removed_self">このウォレットへの移動の 1 つがウォレットから削除されました。削除しても移動は止まっていません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
     <string name="send_notice_missing_self">このウォレットへの移動の 1 つが履歴にありません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
     <string name="send_notice_clear">この通知を消去</string>
+    <string name="reconcile_stuck_not_removed">止まっている送金が見つかりましたが、削除できませんでした。後でもう一度お試しください。</string>
+    <string name="reconcile_stuck_unreadable">ウォレットが送金の一覧を読み取れませんでした。何も変更されていません。後でもう一度お試しください。</string>
 </resources>

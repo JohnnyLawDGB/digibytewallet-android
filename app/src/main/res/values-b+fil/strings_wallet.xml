@@ -1019,4 +1019,6 @@
     <string name="send_notice_removed_self">Inalis sa wallet na ito ang isang paglipat na ginawa mo papunta rito. Hindi ito napahinto ng pag-alis. Maaari pa rin itong makumpirma. Tingnan ang iyong aktibidad bago ito ulitin.</string>
     <string name="send_notice_missing_self">Wala sa kasaysayan ng wallet na ito ang isang paglipat na ginawa mo papunta rito. Maaari pa itong makumpirma. Tingnan ang iyong aktibidad bago ito ulitin.</string>
     <string name="send_notice_clear">Alisin ang abisong ito</string>
+    <string name="reconcile_stuck_not_removed">May nakitang naipit na padala ang iyong wallet na hindi nito naalis. Subukan ulit mamaya.</string>
+    <string name="reconcile_stuck_unreadable">Hindi nabasa ng iyong wallet ang listahan ng mga padala nito. Walang nabago. Subukan ulit mamaya.</string>
 </resources>

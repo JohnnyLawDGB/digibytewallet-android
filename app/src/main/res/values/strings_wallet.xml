@@ -1166,4 +1166,6 @@
     <string name="send_notice_removed_self">A transfer you made into this wallet was removed from it. Removing it did not stop it. It could still confirm. Check your activity before you repeat it.</string>
     <string name="send_notice_missing_self">A transfer you made into this wallet is not in its history. It may still confirm. Check your activity before you repeat it.</string>
     <string name="send_notice_clear">Clear this notice</string>
+    <string name="reconcile_stuck_not_removed">Your wallet found stuck sends that it could not remove. Try again later.</string>
+    <string name="reconcile_stuck_unreadable">Your wallet could not read its list of sends. Nothing was changed. Try again later.</string>
 </resources>

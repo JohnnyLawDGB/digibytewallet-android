@@ -1032,4 +1032,6 @@
     <string name="send_notice_removed_self">Una transferencia que hiciste a esta billetera se quitó de ella. Quitarla no la detuvo. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
     <string name="send_notice_missing_self">Una transferencia que hiciste a esta billetera no está en su historial. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
     <string name="send_notice_clear">Quitar este aviso</string>
+    <string name="reconcile_stuck_not_removed">Tu billetera encontró envíos atascados que no pudo quitar. Inténtalo más tarde.</string>
+    <string name="reconcile_stuck_unreadable">Tu billetera no pudo leer su lista de envíos. No se cambió nada. Inténtalo más tarde.</string>
 </resources>

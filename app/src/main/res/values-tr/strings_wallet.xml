@@ -1019,4 +1019,6 @@
     <string name="send_notice_removed_self">Bu cüzdana yaptığınız bir aktarım cüzdandan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
     <string name="send_notice_missing_self">Bu cüzdana yaptığınız bir aktarım geçmişinde yok. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
     <string name="send_notice_clear">Bu bildirimi temizle</string>
+    <string name="reconcile_stuck_not_removed">Cüzdanınız kaldıramadığı takılı gönderimler buldu. Daha sonra yeniden deneyin.</string>
+    <string name="reconcile_stuck_unreadable">Cüzdanınız gönderim listesini okuyamadı. Hiçbir şey değiştirilmedi. Daha sonra yeniden deneyin.</string>
 </resources>

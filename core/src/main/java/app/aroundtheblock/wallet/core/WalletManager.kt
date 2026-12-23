@@ -76,6 +76,10 @@ data class StuckSendResult(
      *  released their coins (4.1.3, review R8). Every unconfirmed DigiDollar send is held pending, so one
      *  that never relayed kept its coins for good. */
     val staleCleared: Int = 0,
+    /** Of [kept], the stuck sends this pass meant to remove and did not, or not for good. Never "nothing to clear". */
+    val notRemoved: Int = 0,
+    /** The wallet could not give its list of sends: this pass looked at nothing. */
+    val unreadable: Boolean = false,
 )
 
 /**
@@ -435,7 +439,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 val sameByV1 = passphrase?.takeIf { it.isNotEmpty() } == null &&
                     OutgoingTxStore(context, scope).owner() == OutgoingTxStore.OWNER_V1 + SeedFingerprint.v1(mnemonicBytes)
                 val keepSendEvidence = identityNow == null || identityNow in ownersBefore || sameByV1
-                if (sameByV1 && identityNow != null) OutgoingTxStore(context, scope).nameOwner(identityNow)
+                if (sameByV1 && identityNow != null) OutgoingTxStore(context, scope).judgedMine(identityNow)
                 clearSyncData(keepAccountsFloor = watchedAccounts.isNotEmpty(), keepSendEvidence = keepSendEvidence)
                 if (!keepSendEvidence) markRestored() else if (identityNow != null) dropForeignSendEvidence(identityNow, keepRecords = sameByV1)
                 // Nothing is stored for this network now, and its first scan starts at the chosen date
@@ -647,6 +651,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
     fun restoreFromDisk(beforeNative: () -> Unit = {}): Boolean {
         // Before anything below can seal the seed anew: which record this is, for records of sends named by it.
         val recordName = seedRecordName()
+        val unlock = WipeGuard.unlockBegins()
         val seedBytes = loadSeed() ?: return false
         // The stored passphrase MUST come along. This is the unlock path — it runs on every
         // restart, on resume, and from BootGuard. Rebuilding a passphrase wallet without it
@@ -850,9 +855,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val restoreTime = creationTimeForRestore(creationTime, HistoryRebuildOnUpgrade.floorTime(context, scope = scope))
             val success = buildingWallet { restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched)) }
             if (success) {
-                _walletState.value = WalletState.Unlocked
-                // A wallet that opened from the disk was not erased, whatever a wipe that failed half way left set.
-                WipeGuard.newWallet()
+                // A wallet still on the disk was not erased, whatever a wipe that failed half way left set. One that
+                // a wipe has taken since this unlock read it is not opened: nothing of it stays in memory.
+                if (!WipeGuard.opened(unlock, onDisk = ::hasSavedWallet) { _walletState.value = WalletState.Unlocked }) {
+                    android.util.Log.w("WalletManager", "a wipe began during the unlock; not opened")
+                    runCatching { quiesceNative() }
+                    return false
+                }
                 resolveUnfinishedRemovals()
                 // A passphrase stored with a NUL opened the wallet of the part before it; record that (R13).
                 if ((stored as? StoredPassphrase.Present)?.legacyNul == true) runCatching { migrateLegacyNulPassphrase() }
@@ -1035,7 +1044,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // it) still lives in BRWallet and shows in the activity list, so it MUST be
         // clearable. Row format (jni_wallet.c getTransactionDetails):
         //   txHash|amount|fee|blockHeight|timestamp|sent|received  (TX_UNCONFIRMED = INT32_MAX)
-        val rows = runCatching { walletSends.details()?.trim()?.lines() }.getOrNull().orEmpty()
+        val rows = runCatching { walletSends.details()?.trim()?.lines() }.getOrNull()
+            ?: return StuckSendResult(dropped = 0, kept = 0, assetRowsCleared = 0, unreadable = true)
 
         // Every txid the wallet currently knows, in any confirmation state. Built ONCE for
         // the pass so an orphan check is a set lookup rather than a JNI call per input.
@@ -1047,6 +1057,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         val stop = WipeGuard.stopSince()
         var dropped = 0
         var kept = 0
+        var notRemoved = 0
         val notSaved = ArrayList<Set<String>>()
         var assetRowsCleared = 0
         var orphansCleared = 0
@@ -1125,7 +1136,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 val removed = app.aroundtheblock.wallet.core.send.SendRemoval.remove(context, scope, txid, walletSends, stop, sendSaver())
                 // Not saved: after a restart it may be back, so it is not reported as cleared and its records stay.
                 if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.NotSaved) notSaved += removed.txids
-                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Kept) kept++
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Kept) { kept++; notRemoved++ }
                 if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Done) {
                     removed.txids.forEach(store::remove)
                     dropped++
@@ -1154,6 +1165,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             dropped += notSaved.size
         } else {
             kept += notSaved.size
+            notRemoved += notSaved.size
         }
         return StuckSendResult(
             dropped = dropped,
@@ -1161,6 +1173,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             assetRowsCleared = assetRowsCleared,
             orphansCleared = orphansCleared,
             staleCleared = staleCleared,
+            notRemoved = notRemoved,
         )
     }
 
@@ -1937,6 +1950,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun writeSeedRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, creationTimeSecs: Long, origin: String): Boolean {
         val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
         // Its one caller rewrites the record of the SAME wallet: every key the record does not own stays.
+        namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
         return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin, PropertiesWrite.Keep)
     }
 
@@ -2084,6 +2098,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 .putString("encrypted_seed_v2", bytesToHex(enc.ciphertext))
                 .putString("encrypted_seed_iv_v2", bytesToHex(enc.iv))
             if (passCt != null) edit.putString("encrypted_pass_v2", passCt).putString("encrypted_pass_iv_v2", passIv)
+            namingAcrossReseal(bytesToHex(enc.ciphertext))
             // commit(): the v2 blob must be ON DISK before anything legacy is removed.
             if (!edit.commit()) return
             prefs.edit()
@@ -2547,9 +2562,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
      *
      *  - Named by a v2 fingerprint: when it is this one.
      *  - Named by a v1: the wallet had no passphrase then. The same mnemonic is the same wallet when no passphrase
-     *    opens it now, or when the seed record was not replaced (it still has no v2).
+     *    opens it now, and another one when one does.
      *  - Named by the seed record it had ([recordName]: the one here now): when that record is still the one. A
-     *    restore that died after the naming replaced nothing.
+     *    restore that died after the naming replaced nothing. A record sealed anew is named by both ([namingAcrossReseal]).
      *  - Not named: from before PR 5. The marks' owner goes first, then the seed record's fingerprints. With
      *    neither, the seed record is still the one that was here when they were written, since a later one is never
      *    stored before they are named: they are.
@@ -2560,8 +2575,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
         val stored = storedFingerprints()
         return when {
             owner == derived -> true
-            owner == OutgoingTxStore.OWNER_V1 + v1 -> !hasPassphrase || stored.v2 == null
-            owner != null -> owner == recordName
+            owner == OutgoingTxStore.OWNER_V1 + v1 -> !hasPassphrase
+            owner != null -> recordName in owner
             derived in marks -> true
             marks.isNotEmpty() -> false
             stored.v2 != null -> stored.v2 == derived
@@ -2570,10 +2585,26 @@ class WalletManager @Suppress("LongParameterList") constructor(
         }
     }
 
-    /** Names the seed record here now by what is sealed in it (its ciphertext, not its seed). */
-    private fun seedRecordName(): String = OutgoingTxStore.OWNER_RECORD + SeedFingerprint.v1(
-        (V2_ENVELOPE_FIELDS + LEGACY_ENVELOPE_FIELDS).joinToString("|") { prefs.getString(it, null).orEmpty() }.toByteArray(),
-    )
+    /** Names the seed record here now by its sealed seed (the ciphertext, which no other record repeats). */
+    private fun seedRecordName(): String =
+        recordNameOf(prefs.getString("encrypted_seed_v2", null) ?: prefs.getString("encrypted_seed", null).orEmpty())
+
+    private fun recordNameOf(sealedSeedHex: String): String = OutgoingTxStore.OWNER_RECORD + SeedFingerprint.v1(sealedSeedHex.toByteArray())
+
+    /**
+     * The same wallet's seed is about to be sealed anew as [sealedSeedHex], which changes its record's name. Records
+     * of sends named by the record name both first, so they are this wallet's whichever of the two a death leaves.
+     * One that does not land does not stop the sealing: an unlock reads the name before it seals ([restoreFromDisk]).
+     */
+    private fun namingAcrossReseal(sealedSeedHex: String) {
+        runCatching {
+            val records = OutgoingTxStore(context, scope)
+            val now = seedRecordName()
+            if (records.owner()?.let { it.startsWith(OutgoingTxStore.OWNER_RECORD) && now in it } == true) {
+                records.nameOwner(now + recordNameOf(sealedSeedHex))
+            }
+        }
+    }
 
     /**
      * At every unlock, before anything reads them: the send evidence on disk is the loaded wallet's, or goes. A
@@ -2585,7 +2616,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun settleSendEvidence(identity: String, recordsAreMine: Boolean) {
         runCatching {
             val records = OutgoingTxStore(context, scope)
-            if (recordsAreMine) records.nameOwner(identity)
+            if (recordsAreMine) records.judgedMine(identity)
             val told = identity in marksOwners()
             val foreignLeft = { !recordsAreMine && !records.ownedBy(identity) }
             if (dropForeignSendEvidence(identity, keepRecords = recordsAreMine) || (foreignLeft() && !told)) markRestored()

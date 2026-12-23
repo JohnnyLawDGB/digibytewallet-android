@@ -738,4 +738,68 @@ class SendMarksTest {
         SendNotices.prune(ctx, scope, native(200L, mapOf(a to 100L)), FakeWalletSends(held = mutableMapOf(a to 100L)))
         assertTrue(marks().read().marks.isEmpty())
     }
+
+    // ── what goes with a removal ──
+
+    @Test fun `a removal whose dependents cannot be told does nothing at all`() {
+        identity("me")
+        fun w(build: FakeWalletSends.() -> Unit) = FakeWalletSends().apply { row(a); spends[a] = listOf(coin); build() }
+        val full = (1..99).map { "%064x".format(it) }
+        for ((why, wallet) in mapOf(
+            "no list" to w { list = null },
+            "a list that does not read" to w { list += "\n$b|1|2" },
+            "a dependent's inputs unread" to w { row(b) },
+            "a receive's too: it may spend this send" to w { row(b, sent = 0L) },
+            "a list that does not have the send" to FakeWalletSends(),
+            "a full list with nothing confirmed: it may be cut off" to w { for (t in full) { row(t); spends[t] = listOf("${tx('7')}|0") } },
+        )) {
+            dropped.clear(); saver.saves = 0
+            assertEquals(why, SendRemoval.Outcome.Kept, remove(wallet))
+            assertTrue(why, wallet.removed.isEmpty() && dropped.isEmpty() && saver.saves == 0 && marks().read().marks.isEmpty())
+        }
+        assertNull("the question itself, with no list", SendRemoval.goesWith(a, null) { listOf(coin) })
+        // A confirmed row in a full list: every unconfirmed one is there. Its own inputs are not needed.
+        assertEquals(done(a), remove(w { for (t in full.drop(1)) { row(t); spends[t] = listOf("${tx('7')}|0") }; row(full[0], height = 5L) }))
+        marks().clear()
+        assertEquals("99 rows are all there is", done(a), remove(w { for (t in full.drop(1)) { row(t); spends[t] = listOf("${tx('7')}|0") } }))
+    }
+
+    // ── records whose owner has not been decided ──
+
+    @Test fun `nothing is written over records no unlock has judged, and a send then is taken back unpublished`() {
+        identity("me")
+        val store = OutgoingTxStore(ctx, scope)
+        for (name in listOf("v1:abc", "?abc")) {
+            prefs("dgb_outgoing_tx").apply { edit().clear().commit(); seed("$b.sent", 5L); seed("$b.to", "dgb1qwhose"); seed("owner", name) }
+            val before = prefs("dgb_outgoing_tx").all
+            assertNull(store.lookup(b)); assertFalse(store.noteIntent(a)); assertFalse(store.markMissing(a))
+            store.record(a, 1L, 1L, "dgb1qa"); store.remove(b)
+            assertEquals(before, prefs("dgb_outgoing_tx").all)
+            val held = mutableSetOf<String>(); var published = false
+            val native = object : SendOrder.Native {
+                override fun txidOf(signedTx: ByteArray) = a
+                override fun registerSend(signedTx: ByteArray): Int { held += a; return SendOrder.HELD }
+                override fun removeTransaction(txid: String) = held.remove(txid)
+                override fun mayHold(txid: String) = txid in held
+                override fun holdsValid(txid: String) = txid in held
+            }
+            val persister = WalletTxPersister(ctx, object : WalletTxPersister.Source {
+                override fun transactionCount() = 1L
+                override fun serialized() = byteArrayOf(1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7)
+                override fun holds(txid: String) = txid in held
+            }, scope = scope)
+            val out = SendOrder.send(ByteArray(1), native, SendOrder.Saver.Of(persister), persister.rolledBackSends(), {}, { published = true; a })
+            assertEquals(SendOrder.Outcome.TakenBack(a, durable = true), out)
+            assertFalse(published); assertTrue(held.isEmpty()); assertTrue(persister.rolledBackSends().all().isEmpty())
+            // Judged, with the new name refused: read now, and named by the next write.
+            prefs("dgb_outgoing_tx").refuseNextWrites = 1
+            store.judgedMine("me")
+            assertEquals(name, store.owner())
+            assertEquals("dgb1qwhose", store.lookup(b)!!.toAddress); assertEquals(setOf(b), store.pendingTxids())
+            assertTrue(store.noteIntent(a))
+            assertEquals("me", store.owner()); assertEquals("dgb1qwhose", store.lookup(b)!!.toAddress)
+            // The verdict was for that wallet and that name alone.
+            identity("other"); assertNull(store.lookup(b)); identity("me")
+        }
+    }
 }

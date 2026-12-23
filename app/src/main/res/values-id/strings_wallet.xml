@@ -1008,4 +1008,6 @@
     <string name="send_notice_removed_self">Transfer yang Anda lakukan ke dompet ini telah dihapus darinya. Menghapusnya tidak menghentikannya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
     <string name="send_notice_missing_self">Transfer yang Anda lakukan ke dompet ini tidak ada di riwayatnya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
     <string name="send_notice_clear">Hapus pemberitahuan ini</string>
+    <string name="reconcile_stuck_not_removed">Dompet Anda menemukan kiriman macet yang tidak dapat dihapus. Coba lagi nanti.</string>
+    <string name="reconcile_stuck_unreadable">Dompet Anda tidak dapat membaca daftar kirimannya. Tidak ada yang diubah. Coba lagi nanti.</string>
 </resources>
