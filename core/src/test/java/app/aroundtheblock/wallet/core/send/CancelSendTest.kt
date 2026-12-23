@@ -438,6 +438,22 @@ class CancelSendTest {
         assertTrue(marks.releaseInterrupted(x)); assertTrue(marks.read().blocksRepublish(x))
     }
 
+    /**
+     * Third review, T3: the record is read as naming its cancel only while the mark is not saved. A saved mark that names
+     * one cancel is never overwritten by an in-flight record of another, even one that names this send as replaced.
+     */
+    @Test fun `an in-flight record of another cancel never overwrites a saved mark`() {
+        val z = tx('d')
+        val saved = SendMarks.Cancel(send, cancelTxid = c, saved = true)
+        marks.putCancel(x, saved)
+        wallet.held[x] = HeldTx.NOT_HELD; wallet.row(c, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = 0L; wallet.spends[c] = listOf(coin)
+        wallet.held[z] = HeldTx.NOT_HELD
+        assertEquals("the saved mark's cancel is held: the sweep looks after it", State.WAITING, state(entry()!!, inFlight = z, replaced = setOf(x)))
+        tend(atLoad = true, inFlight = CancelSend.InFlightRef(z, setOf(x)))
+        assertEquals("the mark still names its own cancel, saved", saved, entry())
+        assertTrue("nothing rolled forward to the record's cancel", published.none { it == z } && events.none { it.startsWith("save") })
+    }
+
     @Test fun `the wired Try again releases an interrupted cancel through the marks`() {
         val src = File("src/main/java/app/aroundtheblock/wallet/core/send/TryAgain.kt").readText()
         val wired = src.substringAfter("fun run(context: Context, scope: WalletScope, txid: String): Result {")
