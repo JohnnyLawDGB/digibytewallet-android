@@ -52,6 +52,13 @@ class RetiredAddressConfirmGateTest {
         }
     }
 
+    /** The warning adds height: each dialog scrolls, so the box and Send stay reachable on a small screen or a large font. */
+    @Test fun `every send confirmation scrolls`() {
+        for ((file, fn, _) in dialogs) {
+            assertTrue("$fn does not scroll", body(file, fn).contains("modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),"))
+        }
+    }
+
     /** Recover funds can sweep to an address the user types: it carries the same warning and tick. */
     @Test fun `a sweep to a typed address is gated the same way`() {
         val code = File(main, "ui/recovery/RecoverFundsScreen.kt").readText()

@@ -589,7 +589,8 @@ private fun AssetSendConfirmDialog(
             )
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                // Scrolls, so the warning for a retired address can never push the box or Send out of reach.
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
