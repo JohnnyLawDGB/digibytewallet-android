@@ -63,7 +63,11 @@ class ReconcileP2shContractTest {
         val body = Buffer().also { req.body!!.writeTo(it) }.readUtf8()
         val arr = JSONObject(body).getJSONArray("addresses")
         seen += req.url.encodedPath to List(arr.length()) { arr.getString(it) }
-        val answer = if (req.url.encodedPath.endsWith("/wallet/reconcile")) RECORDED_RECONCILE else RECORDED_HISTORY
+        // The history answer was recorded for one address; the server counts the addresses it looked
+        // at (`addressCount`), and the client reads a count short of what it sent as no answer
+        // (DS-FAIL-NOT-EMPTY). So the replay carries the count of this request, as the server would.
+        val answer = if (req.url.encodedPath.endsWith("/wallet/reconcile")) RECORDED_RECONCILE
+            else RECORDED_HISTORY.replace("\"addressCount\":1", "\"addressCount\":${arr.length()}")
         Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
             .body(answer.toResponseBody("application/json".toMediaType())).build()
     }).build()

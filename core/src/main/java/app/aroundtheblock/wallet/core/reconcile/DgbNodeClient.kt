@@ -320,6 +320,9 @@ class DgbNodeClient internal constructor(
                 val payload = JSONObject().apply { put("addresses", JSONArray(chunk)) }
                 val root = httpPostJson("${endpoint()}/rpc/address-history", payload, HISTORY_BODY_BYTES)
                     ?: return@withContext null
+                // The server names how many addresses it looked at; fewer than were sent means some
+                // were never asked about (it drops any it does not take), so the chunk is no answer.
+                if (!historyBatchCoversChunk(root, chunk)) return@withContext null
                 out += parseAddressHistory(root) ?: return@withContext null
             }
             out
@@ -645,7 +648,7 @@ data class AddressTx(val txid: String, val height: Long)
  * owned set, and the pass then cleared an abandoned compact-filter band over unread history.
  */
 internal fun parseAddressHistory(root: JSONObject): List<AddressTx>? {
-    if (root.has("error") || root.optBoolean("tooLarge", false)) return null
+    if (!root.isNull("error") || root.optBoolean("tooLarge", false)) return null
     val txs = root.optJSONArray("transactions") ?: return null
     val out = ArrayList<AddressTx>(txs.length())
     for (i in 0 until txs.length()) {
@@ -655,6 +658,29 @@ internal fun parseAddressHistory(root: JSONObject): List<AddressTx>? {
         out += AddressTx(txid, t.optLong("height", 0L))
     }
     return out
+}
+
+/**
+ * Pure: whether a batch `/rpc/address-history` answer looked at every address of [chunk]. The
+ * server's `addressCount` is the number of distinct addresses it asked Electrum about (it drops the
+ * ones its validator refuses), so a count below what was sent is a short answer: no answer. An
+ * answer without the field (an older server, an own node) is taken as it is; one with a value that
+ * is not a whole number is no answer.
+ *
+ * What this cannot see: the server swallows each address's Electrum failure and still counts the
+ * address (controllers/rpc.js, getAddressHistoryBatch), so with Electrum down it answers
+ * `{"transactions":[], "addressCount": n}` that reads as a complete, empty history. Only the
+ * server can tell that apart (a failed count, or an error status); recorded as a backend follow-up.
+ */
+internal fun historyBatchCoversChunk(root: JSONObject, chunk: List<String>): Boolean {
+    if (root.isNull("addressCount")) return true
+    val raw = root.opt("addressCount")
+    val counted = when (raw) {
+        is Int -> raw.toLong()
+        is Long -> raw
+        else -> return false
+    }
+    return counted == chunk.toSet().size.toLong()
 }
 
 /** Pure: pack a `/explorer/tx/:txid` body (hex + block time) with the height
