@@ -31,7 +31,7 @@ class UserRescanWatchdogTest {
     private class Run(val fired: List<String>, val endedAt: Int?, val rotations: Int)
 
     /** The tip-stall loop, one poll a minute, scan frozen at [scan], from a stall of 20 minutes when Rescan is tapped. */
-    private fun tipStall(minutes: Int, rate: Rate, gate: Boolean = true, peerAt: (Int) -> String = { "p" }): Run {
+    private fun tipStall(minutes: Int, rate: Rate, gate: Boolean = true, peerAt: ((Int) -> String)? = null): Run {
         val rescan = UserRescan()
         var now = 20 * minute
         var mark = floor
@@ -42,7 +42,8 @@ class UserRescanWatchdogTest {
         val fired = mutableListOf<String>()
         for (i in 0 until minutes) {
             now += minute; mark = minOf(top, mark + rate.at(i))
-            val st = rescan.look(now, mark, 1L, atTip = false, downloadPeer = peerAt(i))
+            // A swap moves the download to the next peer, unless the test says who it is.
+            val st = rescan.look(now, mark, 1L, atTip = false, downloadPeer = peerAt?.invoke(i) ?: "p$rotations")
             if (endedAt == null && rescan.from() == null) endedAt = i
             if (gate && st == State.RUNNING) { state = initialTipStallState(mark, scan, now); continue }
             if (gate && rescan.ends() != seen) { seen = rescan.ends(); state = initialTipStallState(mark, scan, now) }
@@ -96,12 +97,16 @@ class UserRescanWatchdogTest {
     }
 
     /** No device rate has been measured. A weak phone with honest peers is slow throughout, and never slow by its own measure. */
-    @Test fun `an honest weak phone keeps its rescan at 40, 15 or 6 headers a second`() {
-        for (perSecond in listOf(40L, 15L, 6L)) {
-            val r = tipStall(90, { perSecond * 60 })
-            assertNull("$perSecond/s: not ended", r.endedAt)
-            assertEquals("$perSecond/s: nothing fired", emptyList<String>(), r.fired)
-            assertEquals("$perSecond/s: no peer blamed", 0, r.rotations)
+    @Test fun `an honest weak phone keeps its rescan`() {
+        val r = tipStall(90, { 40L * 60 })
+        assertNull(r.endedAt); assertEquals(emptyList<String>(), r.fired); assertEquals(0, r.rotations)
+        // In the low band: two moves, then the third peer's rate is the phone's own, and the stand-down is whole again.
+        for (perSecond in listOf(15L, 6L, 5L)) {
+            val low = tipStall(180, { perSecond * 60 })
+            assertNull("$perSecond/s: not ended", low.endedAt)
+            assertEquals("$perSecond/s: two peers moved off", 2, low.rotations)
+            assertTrue("$perSecond/s: no rebuild: ${low.fired}", low.fired.none { it.startsWith("recreate") })
+            assertTrue("$perSecond/s: light recoveries ran in the band: ${low.fired}", low.fired.isNotEmpty())
         }
     }
 
@@ -169,6 +174,7 @@ class UserRescanWatchdogTest {
         val rotate = at(tip, "if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation()) {")
         val step = at(tip, "state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)")
         assertTrue(running < ends && ends < rotate && rotate < step && reset < tip.substring(ends).indexOf("}"))
+        assertTrue("the move off a slow peer is the core's swap", tip.substring(rotate, step).contains("runCatching { NativeBridge.swapDownloadPeer() }"))
         assertTrue(tip.contains("if (destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from()) && shouldForceReconnectOnStall("))
         assertTrue("a pinned peer is let go on a stand-down", tip.substring(running, ends).contains("runCatching { NativeBridge.clearPinnedPeer() }"))
 

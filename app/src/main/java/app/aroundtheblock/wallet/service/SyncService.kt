@@ -1622,17 +1622,11 @@ class SyncService : Service() {
                     rescanEndsSeen = rescanEndsNow
                     state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
                 }
-                // A slow rescan's download peer: re-request the headers and pin a validated filter peer (the fast tier's
-                // light recovery). Nothing is rebuilt or deleted for it.
+                // A slow rescan's download peer: the core drops it (BRPeerManagerSwapDownloadPeer) and another one takes the
+                // download; the tip stays where it is. Nothing is rebuilt or deleted for it.
                 if (app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.takeRotation()) {
-                    runCatching { NativeBridge.rerequestHeadersFromTip() }
-                    val rotation = pinRotation++
-                    val fp = if (NativeBridge.ownNodeWatchdogMayPin(ownNodePinned)) nextValidatedFilterPeer(rotation) else null
-                    if (fp != null) {
-                        android.util.Log.i("SyncService", "rescan slow on its download peer: pinning canon filter peer ${fp.first}:${fp.second}")
-                        runCatching { NativeBridge.setPinnedPeer(fp.first, fp.second, false) }
-                        pinnedThisStall = true
-                    }
+                    val swapped = runCatching { NativeBridge.swapDownloadPeer() }.getOrDefault(false)
+                    android.util.Log.i("SyncService", "rescan slow on its download peer: swapped=$swapped")
                 }
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)
                 if (state.progressed) {

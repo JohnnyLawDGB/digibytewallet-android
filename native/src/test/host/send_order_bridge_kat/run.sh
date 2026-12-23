@@ -35,7 +35,7 @@ done
 SCENARIOS=(register_answers register_not_taken register_reservation stale_refusal
            stale_refusal_flood stale_refusal_stem delivered_verdict held_height
            publish_gate_refused publish_core_refused publish_sent publish_foreign_sweep republish_history_off
-           stranded_group stranded_long rescan_tip rescan_tip_swap recheck_answers history_flag)
+           stranded_group stranded_long rescan_tip rescan_tip_swap swap_download_peer recheck_answers history_flag)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -186,6 +186,8 @@ arm rescan-tip-no-mark      "rescan_tip rescan_tip_swap" jni_peer.c \
     's/if \(g_wallet\) mark = BRWalletVerifiedMark\(g_wallet\);/(void)0;/'
 arm rescan-tip-unguarded    "!rescan_tip_swap" jni_peer.c \
     's/if \(WALLET_TRY_READ\(\)\) \{\n(.*?)pthread_rwlock_unlock\(&g_walletRwLock\);/if (1) {\n$1/s'
+arm swap-does-nothing     "swap_download_peer" jni_peer.c \
+    's/jboolean dropped = \(g_peerManager && BRPeerManagerSwapDownloadPeer\(g_peerManager\)\) \? JNI_TRUE : JNI_FALSE;/jboolean dropped = JNI_FALSE;/'
 arm recheck-always-asked   "recheck_answers" jni_transaction.c \
     's/return \(jint\)_applyServerHeight\(h, blockHeight, 0, "recheckServerHeight"\);/(void)_applyServerHeight(h, blockHeight, 0, "recheckServerHeight"); return SERVER_HEIGHT_RECHECKING;/'
 wait_builds

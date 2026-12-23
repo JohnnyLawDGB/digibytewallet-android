@@ -58,6 +58,8 @@
  *   rescan_tip_swap      after a rescan, the tip is read while a wallet swap holds the wallet lock for writing and
  *                        g_wallet points at a freed wallet (a create or restore half way): no read of it, and the
  *                        tip the rescan went back to. The peer thread that does this holds no wallet guard.
+ *   swap_download_peer   NativeBridge_swapDownloadPeer drops the download peer (the core's BRPeerManagerSwapDownloadPeer)
+ *                        and moves no tip; with no download peer, or no manager, it answers false.
  *   recheck_answers      NativeBridge_recheckServerHeight answers with the core's own word: re-checking for a block the
  *                        wallet holds, refused above its tip or for a txid it does not hold pending, unprovable below
  *                        the headers it holds, and not asked with no peer manager.
@@ -896,6 +898,29 @@ static void scenario_rescan_tip_swap(void)
     shutdown_all();
 }
 
+static void scenario_swap_download_peer(void)
+{
+    BRPeer *dl;
+    BRPeerManager *m;
+    uint32_t tip;
+
+    boot(1);
+    g_peerManager->maxConnectCount = 0;               /* the fixture dials nobody */
+    tip = g_peerManager->lastBlock->height;
+    check(NativeBridge_swapDownloadPeer(ENV, NULL) == JNI_FALSE, "no download peer: false");
+    dl = addPeer(1);
+    g_peerManager->downloadPeer = dl;
+    check(NativeBridge_swapDownloadPeer(ENV, NULL) == JNI_TRUE, "a download peer: dropped");
+    check(BRPeerCloseCauseOf(dl) == BR_CLOSE_LOCAL_EXPLICIT && BRPeerDisconnectTagOf(dl) == BR_DISC_TAG_DOWNLOAD_SWAP,
+          "...by the wallet, as a download swap");
+    check(g_peerManager->lastBlock->height == tip, "the tip did not move");
+    m = g_peerManager; g_peerManager = NULL;
+    check(NativeBridge_swapDownloadPeer(ENV, NULL) == JNI_FALSE, "no manager: false");
+    g_peerManager = m;
+    g_peerManager->downloadPeer = NULL;
+    shutdown_all();
+}
+
 static void scenario_recheck_answers(void)
 {
     BRTransaction *coin, *send;
@@ -957,6 +982,7 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "stranded_long", scenario_stranded_long },
     { "rescan_tip", scenario_rescan_tip },
     { "rescan_tip_swap", scenario_rescan_tip_swap },
+    { "swap_download_peer", scenario_swap_download_peer },
     { "recheck_answers", scenario_recheck_answers },
     { "history_flag", scenario_history_flag },
 };

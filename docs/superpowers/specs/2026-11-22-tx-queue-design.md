@@ -167,10 +167,12 @@
 > - **The sync watchdogs and a rescan the user started** (`UserRescan`, three states). A rescan leaves the scan frontier
 >   where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and threw the
 >   rescan away. RUNNING: they stand down with their clocks at zero. SLOW (a 5-minute window under a quarter of the
->   rescan's own best window, and never under 1,500 headers): the rescan runs on and only their light recoveries run; two
->   slow windows on one download peer ask for a move off it (a header re-request and a pinned filter peer). It ends when
+>   rescan's own best window, and never under 1,500 headers; or in the low band, under 6,000): the rescan runs on and
+>   only their light recoveries run; two such windows on one download peer move the download off it (core
+>   `BRPeerManagerSwapDownloadPeer`, which leaves the tip where it is). The low band never ends the rescan, and after 3
+>   peers at the same low rate the rate is taken as the device's own. It ends when
 >   the headers are back or at the tip, on another peer manager, after 5 minutes without a new header, when slow windows
->   came from 3 download peers, after 8 slow windows, or at its cap; and when it ends both loops set their clocks back
+>   came from 3 download peers, after 8 slow windows, or at 24 hours (provisional, no device rate measured); and when it ends both loops set their clocks back
 >   once, so nothing destructive fires on the poll that ends it. While it runs no destructive recovery runs
 >   (`destructiveRecoveryAllowed`), and the frozen-filter recovery also needs the headers above the filter headers,
 >   which during a rescan they are not. No device rate has been measured; the numbers are relative for that reason. A

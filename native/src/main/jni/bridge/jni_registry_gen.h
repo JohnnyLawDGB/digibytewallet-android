@@ -200,6 +200,7 @@ jlong JNICALL NativeBridge_strandedRefusalHoldMs(JNIEnv *env, jobject thiz);  /*
 jintArray JNICALL NativeBridge_strandedRefusalHoldRun(JNIEnv *env, jobject thiz, jlong holdMs, jlongArray nowMs, jlongArray managerBefore, jlongArray managerAfter, jintArray flags);  /* jni_stranded_refusal.c */
 jobjectArray JNICALL NativeBridge_strandedSendGroup(JNIEnv *env, jobject thiz, jstring jtxid, jobjectArray planned);  /* jni_transaction.c */
 jboolean JNICALL NativeBridge_strandedSendIsPlainDgb(JNIEnv *env, jobject thiz, jboolean held, jboolean containsAsset, jint digiDollarType);  /* jni_stranded_refusal.c */
+jboolean JNICALL NativeBridge_swapDownloadPeer(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 jlong JNICALL NativeBridge_takeUnprovableServerHeight(JNIEnv *env, jobject thiz);  /* jni_transaction.c */
 jint JNICALL NativeBridge_walletAccounts(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
 jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, jstring address);  /* jni_wallet.c */
@@ -398,10 +399,11 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "strandedRefusalHoldRun", "(J[J[J[J[I)[I", (void *) NativeBridge_strandedRefusalHoldRun }, \
     { "strandedSendGroup", "(Ljava/lang/String;[Ljava/lang/String;)[Ljava/lang/String;", (void *) NativeBridge_strandedSendGroup }, \
     { "strandedSendIsPlainDgb", "(ZZI)Z", (void *) NativeBridge_strandedSendIsPlainDgb }, \
+    { "swapDownloadPeer", "()Z", (void *) NativeBridge_swapDownloadPeer }, \
     { "takeUnprovableServerHeight", "()J", (void *) NativeBridge_takeUnprovableServerHeight }, \
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 196
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 197
 
 #endif

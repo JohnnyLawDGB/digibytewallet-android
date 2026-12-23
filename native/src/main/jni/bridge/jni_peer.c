@@ -2219,3 +2219,15 @@ NativeBridge_getDownloadPeerName(JNIEnv *env, jobject thiz)
     snprintf(name, sizeof(name), "%s", BRPeerManagerDownloadPeerName(g_peerManager));
     return (*env)->NewStringUTF(env, name);
 }
+
+/* TX-QUEUE PR 7: a slow rescan moves its download to another peer (BRPeerManagerSwapDownloadPeer). The tip, the wallet's
+ * height and its scan stay where they are. JNI_TRUE when a download peer was dropped. */
+jboolean JNICALL
+NativeBridge_swapDownloadPeer(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    PEER_GUARD();
+    jboolean dropped = (g_peerManager && BRPeerManagerSwapDownloadPeer(g_peerManager)) ? JNI_TRUE : JNI_FALSE;
+    _refreshBridgeStatusMirror();
+    return dropped;
+}

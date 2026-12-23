@@ -44,9 +44,9 @@ class UserRescanTest {
         assertEquals(State.NONE, look(10L, ms = 1L)); assertNull(r.from())
     }
 
-    /** No rate is measured: slow is a quarter of the rescan's own best, and never above the floor's 5 a second for an honest steady one. */
-    @Test fun `a steady rescan is never slow, at any rate above the floor`() {
-        for (perMinute in listOf(80L * 60, 40L * 60, 6L * 60)) {
+    /** No rate is measured: slow is a quarter of the rescan's own best; an honest steady rescan above the low band is never slow. */
+    @Test fun `a steady rescan above the low band is never slow`() {
+        for (perMinute in listOf(80L * 60, 40L * 60, 21L * 60)) {
             r.started(100_000_000L, 1L, now)
             var mark = 1_000_000L
             val states = (1..120).map { mark += perMinute; look(mark) }
@@ -77,13 +77,38 @@ class UserRescanTest {
         assertTrue("eight windows on one peer: minute $minute", minute in 38..45)
     }
 
-    @Test fun `the cap ends a rescan that would outrun the floor's time`() {
-        assertEquals(UserRescan.WINDOW_MS * (2_000_000L / UserRescan.FLOOR_PER_WINDOW + 2), UserRescan.capMs(2_000_000L))
-        r.started(1_003_000L, 1L, now)
+    /** The fifth review's case: one steady peer at 5 a second, the only one there is. */
+    @Test fun `a steady peer at 5 a second is moved off within two windows, and the rescan ends at the absolute cap`() {
+        r.started(10_000_000L, 1L, now)
         var mark = 1_000_000L
         assertEquals(State.RUNNING, look(mark))
-        repeat(25) { mark += 20; look(mark, ms = 60_000L) }
-        assertEquals("a window of slow headers and the cap of 3,000 headers (3 windows) has passed", null, r.from())
+        val first = (1..10).map { mark += 300; look(mark) }
+        assertEquals("the low band: the light recoveries run", State.SLOW, first.last())
+        assertTrue("a move off the peer within two windows", r.takeRotation())
+        var minutes = 11L
+        while (minutes < 24 * 60 - 2) { minutes++; mark += 300; look(mark) }
+        assertEquals("the band alone does not end it", 10_000_000L, r.from())
+        repeat(3) { mark += 300; look(mark) }
+        assertNull("at 24 hours it has ended", r.from())
+        assertEquals(24 * 60 * 60 * 1000L, UserRescan.MAX_RESCAN_MS)
+    }
+
+    @Test fun `the same low rate on three peers is the device's own`() {
+        r.started(100_000_000L, 1L, now)
+        var mark = 1_000_000L
+        var rotations = 0; var peer = 0; var last = State.NONE
+        repeat(60) { mark += 900; last = look(mark, peer = "p$peer"); if (r.takeRotation()) { rotations++; peer++ } }
+        assertEquals("moved off two peers, then the third is accepted", 2, rotations)
+        assertEquals("and the stand-down is whole again", State.RUNNING, last)
+        assertEquals(100_000_000L, r.from())
+    }
+
+    @Test fun `a drop to 40 percent of the best window is not slow`() {
+        r.started(100_000_000L, 1L, now)
+        var mark = 1_000_000L
+        repeat(10) { mark += 4_800; look(mark) }
+        val after = (1..12).map { mark += 1_920; look(mark) }   // 9,600 a window: over a quarter, under a half
+        assertTrue(after.toString(), after.all { it == State.RUNNING })
     }
 
     @Test fun `the last headers of a rescan are not too few to count`() {
