@@ -159,6 +159,9 @@ class DigiIdManager(
                     }
                 }
                 DigiIdResult.Success(request.domain)
+            } else if (response.code == DigiIdResult.Error.SERVICE_UNAVAILABLE) {
+                // Not a rejection, at any site: the server has sign-in off for now. The screen words it.
+                DigiIdResult.Error(response.code, "Sign-in is temporarily unavailable")
             } else {
                 DigiIdResult.Error(response.code, "Authentication rejected by server (${response.code})")
             }

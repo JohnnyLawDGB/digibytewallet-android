@@ -587,6 +587,9 @@
     <string name="did_address_locked">Déverrouillez le portefeuille pour voir l\'adresse</string>
     <string name="did_coinomi_signin_on">La connexion compatible Coinomi est activée pour ce portefeuille</string>
     <string name="did_address_changed">L\'adresse de connexion a changé depuis son affichage, donc rien n\'a été envoyé. Vérifiez l\'adresse et approuvez de nouveau.</string>
+    <string name="signin_unavailable_title">Temporairement indisponible</string>
+    <string name="signin_unavailable">La connexion à %1$s est temporairement indisponible. Votre portefeuille et ses clés ne sont pas en cause. Réessayez plus tard.</string>
+    <string name="hub_signin_failed">La connexion n\'a pas abouti. Vérifiez votre connexion Internet et réessayez.</string>
     <string name="ab_type_value">Portefeuille HD (BIP84)</string>
     <string name="ab_type_desc">Portefeuille déterministe hiérarchique créé à partir d\'une phrase de récupération. Il peut générer de nombreuses adresses à partir d\'une seule sauvegarde : comme disposer d\'un nombre illimité de numéros de compte à partir d\'une clé maîtresse unique.</string>
     <string name="ab_path_desc">Le chemin de dérivation utilisé pour générer vos adresses. 84 = norme BIP84, 20 = type de pièce DigiByte (SLIP44), 0 = premier compte. Cela garantit que tout portefeuille compatible BIP84 peut restaurer vos adresses à partir de la même phrase de récupération. Compatible avec l\'outil BIP39 d\'Ian Coleman.</string>

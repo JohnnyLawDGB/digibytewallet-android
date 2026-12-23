@@ -62,30 +62,39 @@ fun HubAccountStrip(viewModel: ProfileViewModel) {
     var showHandleSheet by remember { mutableStateOf(false) }
     val walletName = app.aroundtheblock.wallet.ui.wallets.rememberActiveWalletName()
 
+    val signIn: () -> Unit = {
+        scope.launch {
+            // Denied: nothing happens — the sign-in card stays as it was.
+            if (spendAuth.authorize(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) {
+                viewModel.quickLogin()
+            }
+        }
+    }
+
     when (val state = profileState) {
         is ProfileState.NotLoggedIn -> AccountPromptCard(
             text = stringResource(R.string.hub_signin_prompt),
             action = stringResource(R.string.hub_signin_button),
-            onAction = {
-                scope.launch {
-                    // Denied: nothing happens — the sign-in card stays as it was.
-                    if (spendAuth.authorize(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) {
-                        viewModel.quickLogin()
-                    }
-                }
-            }
+            onAction = signIn
         )
 
         is ProfileState.SignRefused -> AccountPromptCard(
             text = stringResource(R.string.hub_sign_refused),
             action = stringResource(R.string.hub_signin_button),
-            onAction = {
-                scope.launch {
-                    if (spendAuth.authorize(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) {
-                        viewModel.quickLogin()
-                    }
-                }
-            }
+            onAction = signIn
+        )
+
+        is ProfileState.LoginFailed -> AccountPromptCard(
+            text = stringResource(R.string.hub_signin_failed),
+            action = stringResource(R.string.hub_signin_button),
+            onAction = signIn
+        )
+
+        // Still signed in: there is nothing to sign in to again, so the card has no button.
+        is ProfileState.Unavailable -> AccountPromptCard(
+            text = stringResource(R.string.signin_unavailable, "DigiScope"),
+            action = if (state.signedIn) null else stringResource(R.string.hub_signin_button),
+            onAction = signIn
         )
 
         is ProfileState.NoHandle -> {
@@ -131,7 +140,7 @@ fun HubAccountStrip(viewModel: ProfileViewModel) {
 }
 
 @Composable
-private fun AccountPromptCard(text: String, action: String, onAction: () -> Unit) {
+private fun AccountPromptCard(text: String, action: String?, onAction: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -150,12 +159,14 @@ private fun AccountPromptCard(text: String, action: String, onAction: () -> Unit
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.width(12.dp))
-            Button(
-                onClick = onAction,
-                colors = ButtonDefaults.buttonColors(containerColor = DigiByteBlue)
-            ) {
-                Text(action, color = Color.White)
+            if (action != null) {
+                Spacer(Modifier.width(12.dp))
+                Button(
+                    onClick = onAction,
+                    colors = ButtonDefaults.buttonColors(containerColor = DigiByteBlue)
+                ) {
+                    Text(action, color = Color.White)
+                }
             }
         }
     }

@@ -143,6 +143,7 @@ fun DigiIdConfirmScreen(
                     is DigiIdResult.Success -> {
                         ResultContent(
                             success = true,
+                            title = R.string.did_success,
                             domain = currentResult.domain,
                             message = stringResource(R.string.did_logged_in, currentResult.domain),
                             onDone = {
@@ -154,10 +155,13 @@ fun DigiIdConfirmScreen(
                     is DigiIdResult.Error -> {
                         ResultContent(
                             success = false,
+                            title = if (currentResult.code == DigiIdResult.Error.SERVICE_UNAVAILABLE) R.string.signin_unavailable_title
+                                else R.string.did_failed,
                             domain = request.domain,
                             message = when (currentResult.code) {
                                 DigiIdResult.Error.IDENTITY_UNREADABLE -> stringResource(R.string.did_identity_unreadable)
                                 DigiIdResult.Error.ADDRESS_CHANGED -> stringResource(R.string.did_address_changed)
+                                DigiIdResult.Error.SERVICE_UNAVAILABLE -> stringResource(R.string.signin_unavailable, request.domain)
                                 else -> currentResult.message
                             },
                             onDone = {
@@ -377,6 +381,7 @@ private fun ConfirmContent(
 @Composable
 private fun ResultContent(
     success: Boolean,
+    @androidx.annotation.StringRes title: Int,
     domain: String,
     message: String,
     onDone: () -> Unit
@@ -398,7 +403,7 @@ private fun ResultContent(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = stringResource(if (success) R.string.did_success else R.string.did_failed),
+            text = stringResource(title),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = if (success) DigiByteGreen else DigiByteRed,
             textAlign = TextAlign.Center

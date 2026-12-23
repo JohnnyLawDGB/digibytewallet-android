@@ -710,6 +710,10 @@
     <string name="did_address_locked">Unlock the wallet to see the address</string>
     <string name="did_coinomi_signin_on">Coinomi-compatible sign-in is on for this wallet</string>
     <string name="did_address_changed">The sign-in address changed since it was shown, so nothing was sent. Check the address and approve again.</string>
+    <!-- A site (or the DigiScope Hub) answered a sign-in with HTTP 503. %1$s is its name. -->
+    <string name="signin_unavailable_title">Temporarily unavailable</string>
+    <string name="signin_unavailable">%1$s sign-in is temporarily unavailable. Nothing is wrong with your wallet or its keys. Try again later.</string>
+    <string name="hub_signin_failed">Sign-in did not go through. Check your connection and try again.</string>
 
     <!-- ── About (continued) ────────────────────────────────────────────────────────
          These explain how the wallet works to someone deciding whether to trust it. They are
