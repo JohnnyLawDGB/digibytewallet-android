@@ -147,6 +147,7 @@ class WalletTxPersisterTest {
             override fun removeTransaction(txid: String) = held.remove(txid)
             override fun mayHold(txid: String) = txid in held
             override fun holdsValid(txid: String) = txid in held
+            override fun strandedGroup(txid: String, planned: Collection<String>) = null
         }
         // A set with records whose serializer fails: FAILED, then FAILED again on the save-again.
         val p = WalletTxPersister(c, Fake(1, null), scope = scope)

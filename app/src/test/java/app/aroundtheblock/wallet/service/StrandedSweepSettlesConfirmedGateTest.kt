@@ -48,7 +48,8 @@ class StrandedSweepSettlesConfirmedGateTest {
         assertEquals(listOf("txid", "now"), notes.single().arguments)
         val publishes = sync.calls("SendOrder.republishStranded", sweep)
         assertEquals(1, publishes.size)
-        assertTrue("the attempt is counted before the publish", notes.single().range.first < publishes.single().range.first)
+        // PR 7: the group's turn is counted by the order itself, just before the first publish (SendOrderTest).
+        assertTrue(publishes.single().arguments.contains("onTaken = { store.noteSweepAttempt(txid, now) }"))
         assertTrue("a send is settled before anything is published", settles.single().range.first < publishes.single().range.first)
     }
 
@@ -154,8 +155,19 @@ class StrandedSweepSettlesConfirmedGateTest {
         val running = sync.calls("SendOrder.inProgress", sweep).last()
         val note = sync.calls("store.noteSweepAttempt", sweep).single()
         assertTrue("a running order's send is counted as an attempt", running.range.first < note.range.first)
-        assertTrue(note.range.first < republish.range.first)
-        assertTrue("anything but PUBLISHED is not waited on as a publish",
-            Regex("""if\s*\(\s*republished\s*!=\s*[\w.]*Republish\.PUBLISHED\s*\)""").containsMatchIn(body))
+        assertTrue(note.range.first in republish.range)
+    }
+
+    /** PR 7 (design 6.1): one plan for the whole sweep, and one wait for each group that put something on the wire. */
+    @Test fun `the sweep publishes parents first, nothing twice, and waits once for a group`() {
+        val body = sync.code.substring(sweep)
+        val args = sync.calls("SendOrder.republishStranded", sweep).single().arguments
+        assertTrue(args.contains("planned = published"))
+        assertTrue(args.contains("onPublished = { published += it }"))
+        assertTrue("a missing send that came back would be resent by itself", args.contains("mayCarry = { it !in store.missingTxids() }"))
+        assertTrue("the plan is the sweep's, not one send's", body.indexOf("val published = mutableListOf<String>()") in 0 until body.indexOf("for (decision in decisions)"))
+        assertEquals(1, sync.calls("delay", sweep).size)
+        val none = body.indexOf("if (published.size == before) continue")
+        assertTrue(none in body.indexOf("SendOrder.republishStranded") until body.indexOf("delay(15_000L)"))
     }
 }

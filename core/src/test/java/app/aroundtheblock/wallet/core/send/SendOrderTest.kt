@@ -44,6 +44,18 @@ class SendOrderTest {
         override fun mayHold(txid: String): Boolean = txid in held
         override fun holdsValid(txid: String): Boolean = txid in held && txid !in invalid
         fun holds(txid: String): Boolean = txid in held
+
+        /** The core's answer: `txid` -> its unconfirmed ancestors, parents first. */
+        val ancestors = mutableMapOf<String, List<String>>()
+        var tooLong = false
+        var unlisted = false
+        override fun strandedGroup(txid: String, planned: Collection<String>): StrandedGroup {
+            if (unlisted) return StrandedGroup(StrandedGroup.UNLISTED, emptyList())
+            val chain = ancestors[txid].orEmpty() + if (tooLong) emptyList() else listOf(txid)
+            val fresh = chain - planned.toSet()
+            if (fresh.isEmpty()) return StrandedGroup(StrandedGroup.ALREADY_THERE, emptyList())
+            return StrandedGroup(StrandedGroup.ADDED, fresh.map { StrandedGroup.Step(it, it == fresh.last()) })
+        }
     }
 
     private inner class FakeSaver(var answers: MutableList<Result> = mutableListOf(Result.WRITTEN)) : SendOrder.Saver {
@@ -409,7 +421,7 @@ class SendOrderTest {
     private fun sweep(txid: String, s: SendOrder.Saver = saver) = SendOrder.republishStranded(
         txid, s, marks, native,
         fetch = { if (native.holds(it)) it.toByteArray() else null },
-        publish = { sweepEvents += "sweep publish ${String(it)}"; events += "sweep publish ${String(it)}" },
+        publish = { sweepEvents += "sweep publish ${String(it)}"; events += "sweep publish ${String(it)}"; true },
     )
 
     @Test fun `a sweep during a save that fails publishes nothing, then or after the take-back`() {
@@ -478,7 +490,7 @@ class SendOrderTest {
         })
         native.held += "tx8"
         assertEquals(SendOrder.Republish.MARKED, SendOrder.republishStranded("tx8", saver, unreadable, native,
-            fetch = { it.toByteArray() }, publish = { sweepEvents += "sweep publish" }))
+            fetch = { it.toByteArray() }, publish = { sweepEvents += "sweep publish"; true }))
         assertEquals(emptyList<String>(), sweepEvents)
     }
 
@@ -486,9 +498,135 @@ class SendOrderTest {
         native.held += "tx5"
         var depth = -1
         assertEquals(SendOrder.Republish.PUBLISHED, SendOrder.republishStranded("tx5", saver, marks, native,
-            fetch = { it.toByteArray() }, publish = { depth = saver.depth; sweepEvents += "sweep publish" }))
+            fetch = { it.toByteArray() }, publish = { depth = saver.depth; sweepEvents += "sweep publish"; true }))
         assertEquals(1, depth)
         assertEquals(SendOrder.Republish.NOT_HELD, sweep("tx6"))
+    }
+
+    // ── PR 7 (design 6.1): parents first ──
+
+    /** What went out, in order, and what the caller was told of it. */
+    private fun group(
+        txid: String,
+        planned: List<String> = emptyList(),
+        mayCarry: (String) -> Boolean = { true },
+        refuse: String? = null,
+        fetch: (String) -> ByteArray? = { it.toByteArray() },
+    ): Triple<SendOrder.Republish, List<String>, List<String>> {
+        val out = mutableListOf<String>(); val told = mutableListOf<String>()
+        val r = SendOrder.republishStranded(
+            txid, saver, marks, native, planned, mayCarry,
+            onTaken = { told += "taken lock=${saver.depth}" }, onPublished = { told += it },
+            fetch = fetch, publish = { (String(it) != refuse).also { ok -> if (ok) out += String(it) } },
+        )
+        return Triple(r, out, told)
+    }
+
+    private fun train() { native.held += listOf("a", "b", "c"); native.ancestors["c"] = listOf("a", "b"); native.ancestors["b"] = listOf("a") }
+
+    @Test fun `a republished send goes out behind its unconfirmed ancestors, and its turn is counted first`() {
+        train()
+        assertEquals(Triple(SendOrder.Republish.PUBLISHED, listOf("a", "b", "c"), listOf("taken lock=1", "a", "b", "c")), group("c"))
+    }
+
+    @Test fun `what went out in this pass is not published again, and its turn is counted`() {
+        train()
+        assertEquals(Triple(SendOrder.Republish.PUBLISHED, listOf("c"), listOf("taken lock=1", "c")), group("c", planned = listOf("a", "b")))
+        assertEquals(Triple(SendOrder.Republish.ALREADY_PUBLISHED, emptyList<String>(), listOf("taken lock=1")), group("a", planned = listOf("a", "b", "c")))
+    }
+
+    @Test fun `one ancestor that may not go out keeps the whole group in, and costs no attempt`() {
+        train()
+        fun nothing(why: SendOrder.Republish) = Triple(why, emptyList<String>(), emptyList<String>())
+        val parent = nothing(SendOrder.Republish.PARENT_HELD_BACK)
+        assertEquals(parent, group("c", mayCarry = { it != "a" }))
+        marks.add("b"); assertEquals(parent, group("c")); assertEquals("its own mark", nothing(SendOrder.Republish.MARKED), group("b")); marks.clear("b")
+        native.invalid += "b"; assertEquals(parent, group("c")); native.invalid.clear()
+        assertEquals(parent, group("c", fetch = { if (it == "b") null else it.toByteArray() }))
+        assertEquals(nothing(SendOrder.Republish.NOT_HELD), group("c", fetch = { if (it == "c") null else it.toByteArray() }))
+        var during: SendOrder.Republish? = null
+        SendOrder.send("b".toByteArray(), native, saver, marks, record = { during = group("c").first }, publish = { String(it) })
+        assertEquals(SendOrder.Republish.PARENT_HELD_BACK, during)
+    }
+
+    /** Stemmed seconds ago by this process: a flood of it, or of a send built on it, undoes the stem. */
+    @Test fun `a send under its embargo is not flooded, nor is one built on it`() {
+        native.held += listOf("p", "q"); native.ancestors["q"] = listOf("p")
+        val bridge = app.aroundtheblock.wallet.core.dandelion.Broadcaster.bridge
+        app.aroundtheblock.wallet.core.dandelion.Broadcaster.bridge = object : app.aroundtheblock.wallet.core.dandelion.BroadcastBridge {
+            override fun hasDandelionPeer() = true
+            override fun publishTransactionStem(signedTx: ByteArray) = app.aroundtheblock.wallet.core.dandelion.StemResult(String(signedTx), stemmed = true)
+            override fun publishTransaction(signedTx: ByteArray): String? = null
+            override fun getRelayCount(txid: String) = 1
+            override fun fluffTransaction(txid: String) {}
+        }
+        app.aroundtheblock.wallet.core.dandelion.Broadcaster.dandelionEnabled = true
+        try {
+            assertEquals("p", app.aroundtheblock.wallet.core.dandelion.Broadcaster.broadcast("p".toByteArray()))
+            assertEquals(Triple(SendOrder.Republish.IN_PROGRESS, emptyList<String>(), emptyList<String>()), group("p"))
+            assertEquals(Triple(SendOrder.Republish.PARENT_HELD_BACK, emptyList<String>(), emptyList<String>()), group("q"))
+        } finally {
+            app.aroundtheblock.wallet.core.dandelion.Broadcaster.dandelionEnabled = false
+            app.aroundtheblock.wallet.core.dandelion.Broadcaster.bridge = bridge
+        }
+    }
+
+    @Test fun `a send whose parents cannot be listed is not published alone`() {
+        native.held += "c"; native.unlisted = true
+        assertEquals(Triple(SendOrder.Republish.PARENT_HELD_BACK, emptyList<String>(), emptyList<String>()), group("c"))
+        assertEquals(TryAgain.Result.PARENT_HELD_BACK to emptyList<String>(), tryAgain("c"))
+    }
+
+    @Test fun `a member the bridge refuses ends the group there`() {
+        train()
+        assertEquals(Triple(SendOrder.Republish.PARENT_HELD_BACK, listOf("a"), listOf("taken lock=1", "a")), group("c", refuse = "b"))
+        assertEquals(SendOrder.Republish.REFUSED, group("c", refuse = "c").first)
+    }
+
+    @Test fun `a chain longer than a node takes sends its oldest part only, and says so`() {
+        train(); native.tooLong = true
+        assertEquals(Triple(SendOrder.Republish.ANCESTORS_ONLY, listOf("a", "b"), listOf("taken lock=1", "a", "b")), group("c"))
+    }
+
+    @Test fun `nothing of a wallet being wiped is published`() {
+        train()
+        app.aroundtheblock.wallet.core.WipeGuard.begin()
+        try { assertEquals(SendOrder.Republish.NOT_HELD, group("c").first) } finally { app.aroundtheblock.wallet.core.WipeGuard.resetForTest() }
+    }
+
+    @Test fun `the bridge's answer is read whole or not at all`() {
+        val a = "a".repeat(64); val b = "b".repeat(64)
+        assertEquals(StrandedGroup(0, listOf(StrandedGroup.Step(a, false), StrandedGroup.Step(b, true))), StrandedGroup.parse(arrayOf("0", "$a|0", "$b|1")))
+        assertEquals(StrandedGroup(1, emptyList()), StrandedGroup.parse(arrayOf("1")))
+        for (bad in listOf(null, arrayOf(), arrayOf("9"), arrayOf("x", "$a|1"), arrayOf("0"), arrayOf("3", "$a|1"), arrayOf("0", "$a|2"),
+            arrayOf("0", a), arrayOf("0", "$a|0", "zz|1"), arrayOf("0", "${a.uppercase()}|1"))) {
+            assertEquals(bad?.toList().toString(), null, StrandedGroup.parse(bad))
+        }
+    }
+
+    // ── PR 7 (design 6.2): "Try again" ──
+
+    private fun tryAgain(txid: String, peers: Int = 3, reported: Set<String> = emptySet()): Pair<TryAgain.Result, List<String>> {
+        val out = mutableListOf<String>()
+        return TryAgain.run(txid, saver, marks, { it in reported }, { peers }, native, { it.toByteArray() }, { out += String(it); true }) to out
+    }
+
+    @Test fun `try again sends the wallet's own bytes, parents first, and registers, saves and removes nothing`() {
+        train()
+        assertEquals(TryAgain.Result.SENT to listOf("a", "b", "c"), tryAgain("c"))
+        assertEquals("the order was touched", emptyList<String>(), events)
+        assertEquals(setOf("a", "b", "c"), native.held)
+        native.tooLong = true
+        assertEquals(TryAgain.Result.EARLIER_ONLY to listOf("a", "b"), tryAgain("c"))
+    }
+
+    @Test fun `try again publishes nothing it may not`() {
+        train(); val none = emptyList<String>()
+        assertEquals("no peer", TryAgain.Result.NO_PEER to none, tryAgain("c", peers = 0))
+        assertEquals("reported confirmed", TryAgain.Result.NOT_NOW to none, tryAgain("c", reported = setOf("c")))
+        assertEquals("not held", TryAgain.Result.NOT_NOW to none, tryAgain("x"))
+        marks.add("c"); assertEquals("rolled back", TryAgain.Result.NOT_NOW to none, tryAgain("c")); marks.clear("c")
+        native.invalid += "c"; assertEquals("invalid", TryAgain.Result.NOT_NOW to none, tryAgain("c"))
     }
 
     private fun SendOrder.Outcome.asTx() = asTxResult()

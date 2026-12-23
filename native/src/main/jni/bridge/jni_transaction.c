@@ -21,6 +21,7 @@
 #include "digidollar_event.h"  /* what a DigiDollar transaction did, for its activity row (digidollar_realtx_kat) */
 #include "wallet_holds_own.h"  /* held as one of the wallet's own, not as a kept non-wallet record (in_flight_record_kat) */
 #include "send_answers.h"     /* the numbers the send natives answer Kotlin with (BridgeAnswerParityTest) */
+#include "BRStrandedSend.h"   /* the sweep's plan: a send goes out behind its unconfirmed ancestors (stranded_send_kat) */
 
 /* ---------- publish result callback ----------
  *
@@ -1591,4 +1592,100 @@ NativeBridge_cancelSendLater(JNIEnv *env, jobject thiz, jstring jtxid, jboolean 
     }
     free(later);
     return arr;
+}
+
+/* ---------- TX-QUEUE (PR 7, design 6.1): what a republish of one send publishes, parents first ----------
+ * The core's plan for the group of txid (BRWalletUnconfirmedAncestry, BRStrandedPlanAddGroup): its unconfirmed wallet
+ * ancestors, each after its own parents, then the send. `planned`: the txids (display order) this pass has published
+ * already; none of them is named again. Read-only: the caller decides for every member whether it may go out, and
+ * publishes each from the wallet's own copy.
+ *
+ * Answer: [result, step, step, ...]. result is one of STRANDED_GROUP_* as a decimal; a step is "txid|w", w 1 on the
+ * step after which the group's one wait is taken. The send is not among the steps when its chain is longer than
+ * BR_STRANDED_GROUP_MAX: they are then the chain's oldest members. NULL on a bad argument, with no wallet, or when
+ * memory ran out. */
+_Static_assert(STRANDED_GROUP_ADDED == BRStrandedGroupAdded && STRANDED_GROUP_ALREADY_THERE == BRStrandedGroupAlreadyThere &&
+               STRANDED_GROUP_DID_NOT_FIT == BRStrandedGroupDidNotFit && STRANDED_GROUP_EMPTY == BRStrandedGroupEmpty,
+               "send_answers.h and BRStrandedSend.h name the group's answers differently");
+
+#define STRANDED_PLANNED_MAX 4096   /* more than any pass publishes; a bound on what is read from Kotlin */
+
+static UInt256 _txidArg(JNIEnv *env, jstring jtxid)   /* zero: not a txid */
+{
+    const char *txid = jtxid ? (*env)->GetStringUTFChars(env, jtxid, NULL) : NULL;
+    UInt256 h = UINT256_ZERO;
+
+    if (!txid) return h;
+    if (strlen(txid) == 64) h = _u256FromTxidHex(txid);
+    (*env)->ReleaseStringUTFChars(env, jtxid, txid);
+    return h;
+}
+
+jobjectArray JNICALL
+NativeBridge_strandedSendGroup(JNIEnv *env, jobject thiz, jstring jtxid, jobjectArray planned)
+{
+    (void)thiz;
+    WALLET_READ_GUARD();
+    UInt256 h = _txidArg(env, jtxid), chain[BR_STRANDED_GROUP_MAX];
+    jsize before = planned ? (*env)->GetArrayLength(env, planned) : -1;
+    if (!g_wallet || UInt256IsZero(h) || before < 0 || before > STRANDED_PLANNED_MAX) return NULL;
+
+    size_t cap = (size_t)before + BR_STRANDED_GROUP_MAX, planCount = 0;
+    BRStrandedPublishStep *plan = calloc(cap, sizeof(*plan));
+    if (!plan) return NULL;
+    for (jsize i = 0; i < before; i++) {
+        jstring js = (jstring)(*env)->GetObjectArrayElement(env, planned, i);
+        plan[planCount].txHash = _txidArg(env, js);
+        if (js) (*env)->DeleteLocalRef(env, js);
+        if (UInt256IsZero(plan[planCount].txHash)) { free(plan); return NULL; }
+        planCount++;
+    }
+
+    size_t chainCount = BRWalletUnconfirmedAncestry(g_wallet, h, chain, BR_STRANDED_GROUP_MAX, NULL);
+    int unlisted = 0;
+    if (chainCount == 0) {   /* the walk ran out of its bounds, or there is no such send: BRWallet.h tells them apart so */
+        BRTransaction *t = BRWalletCopyTransactionForHash(g_wallet, h);
+        unlisted = t && t->blockHeight == TX_UNCONFIRMED && BRWalletSendGateForTx(g_wallet, t).heldValid;
+        if (t) BRTransactionFree(t);
+    }
+
+    size_t first = planCount;
+    /* Parents nobody could list cannot be checked or sent first, so nothing goes out: not the send alone, which the
+     * core's header allows a platform to do. */
+    int r = unlisted ? STRANDED_GROUP_UNLISTED : (int)BRStrandedPlanAddGroup(plan, &planCount, cap, chain, chainCount);
+
+    jclass strClass = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray arr = strClass ? (*env)->NewObjectArray(env, (jsize)(1 + planCount - first), strClass, NULL) : NULL;
+    for (size_t i = first; arr && i <= planCount; i++) {   /* i == first: the result; then step i - 1 */
+        char line[80];
+        if (i == first) snprintf(line, sizeof(line), "%d", r);
+        else {
+            for (int b = 0; b < 32; b++) sprintf(line + b * 2, "%02x", plan[i - 1].txHash.u8[31 - b]);
+            snprintf(line + 64, sizeof(line) - 64, "|%d", plan[i - 1].waitAfter ? 1 : 0);
+        }
+        jstring js = (*env)->NewStringUTF(env, line);
+        if (!js) { arr = NULL; break; }
+        (*env)->SetObjectArrayElement(env, arr, (jsize)(i - first), js);
+        (*env)->DeleteLocalRef(env, js);
+    }
+    free(plan);
+    return arr;
+}
+
+/* ---------- TX-QUEUE PR 7 (design 6.2): the user's "Check again" ----------
+ * A height a server gave a send of the wallet, handed to the core once more (BRPeerManagerApplyServerHeight), with the
+ * core's answer: SERVER_HEIGHT_* of send_answers.h. The core never takes the height; at most it asks peers for that
+ * block. Unlike confirmTransaction, which answers only "promoted", the screen can then say what happened. */
+_Static_assert(SERVER_HEIGHT_REFUSED == BR_SERVER_HEIGHT_REFUSED && SERVER_HEIGHT_RECHECKING == BR_SERVER_HEIGHT_RECHECKING &&
+               SERVER_HEIGHT_TAKEN == BR_SERVER_HEIGHT_TAKEN && SERVER_HEIGHT_UNPROVABLE == BR_SERVER_HEIGHT_UNPROVABLE,
+               "send_answers.h and BRPeerManager.h name the server-height answers differently");
+
+jint JNICALL
+NativeBridge_recheckServerHeight(JNIEnv *env, jobject thiz, jstring jtxid, jlong blockHeight)
+{
+    (void)thiz;
+    PEER_GUARD();   /* reads g_wallet and g_peerManager, which a restore or startSync can free */
+    UInt256 h = _txidArg(env, jtxid);
+    if (!g_wallet || !g_peerManager || UInt256IsZero(h)) return SERVER_HEIGHT_NOT_ASKED;
+    return (jint)_applyServerHeight(h, blockHeight, 0, "recheckServerHeight");
 }

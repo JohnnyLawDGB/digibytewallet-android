@@ -1357,6 +1357,8 @@ class SyncService : Service() {
                 // state: `hasReachedSynced` starts from the saved has_synced, so a wallet that synced before it
                 // grew past the checkpoint limit would otherwise never have its record placed or deleted.
                 tendInFlightSend()
+                // TX-QUEUE PR 7 (design 6.2): blocks at the tip are counted with the app in the background too.
+                if (!stoodDownForWipe) UnconfirmedSendsWatch.look(this@SyncService)
                 // TX-QUEUE D5/D7: a wallet synced at load (has_synced on) whose history flag is off still needs
                 // the tip check below: place 3 is the only place a wallet above the checkpoint limit gets the
                 // flag, and place 2 is asked again when the one completion came before SyncTip.atTip() held
@@ -1593,6 +1595,7 @@ class SyncService : Service() {
             var lastFastMs = 0L          // fast-tier (orphan / can't-hold-filter-peer) throttle
             var pinRotation = 0          // rotate through the validated filter pool when pinning
             var pinnedThisStall = false  // did we pin a canon filter peer for this stall?
+            var rescanEndsSeen = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
             while (true) {
                 kotlinx.coroutines.delay(TIP_STALL_WATCHDOG_POLL_MS)
                 val tip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
@@ -1601,6 +1604,14 @@ class SyncService : Service() {
                 val pendingCycles = try { NativeBridge.getConvoyAbandonmentPending() } catch (_: Throwable) { 0 }
                 val nowMs = System.currentTimeMillis()
 
+                // TX-QUEUE PR 7: a rescan the user started. While it runs only the destructive tier below (the rebuild) waits;
+                // the light ones run as they always have. When it ends, however it ends, the clocks start from now, once.
+                lookAtUserRescan()
+                val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
+                if (rescanEndsNow != rescanEndsSeen) {
+                    rescanEndsSeen = rescanEndsNow
+                    state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
+                }
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)
                 if (state.progressed) {
                     // Recovered (or legitimately re-initialised at a new floor) — release
@@ -1620,7 +1631,7 @@ class SyncService : Service() {
                 val blockTipStalledMs = state.blockTipStalledMs(nowMs)
                 val windowFull = isConvoyWindowFull(tip, scan, convoyWindow)
 
-                if (shouldForceReconnectOnStall(
+                if (destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from()) && shouldForceReconnectOnStall(
                         peerCount = peers,
                         scanStalledMs = scanStalledMs,
                         blockTipStalledMs = blockTipStalledMs,
@@ -1847,8 +1858,20 @@ class SyncService : Service() {
             // would then read the whole clean re-climb as one unbounded freeze.
             var scanNetMax = try { NativeBridge.getLowestNeededHeight() } catch (_: Throwable) { 0L }
             var scanProgressMs = startedAt
+            var rescanEndsSeen = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
             while (true) {
                 kotlinx.coroutines.delay(BIP158_WATCHDOG_POLL_MS)
+                // TX-QUEUE PR 7: as in the tip-stall watchdog, a rescan the user started holds off only the destructive steps
+                // (the frozen-filter deletion, the heal, the re-anchor). When it ends, however it ends, the clocks start
+                // from now, once, so nothing destructive fires on the poll that ends it with clocks that ran during it.
+                lookAtUserRescan()
+                val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
+                if (rescanEndsNow != rescanEndsSeen) {
+                    rescanEndsSeen = rescanEndsNow
+                    val endedMs = System.currentTimeMillis()
+                    cfNetProgressMs = endedMs; scanProgressMs = endedMs; lastBlockProgressMs = endedMs
+                }
+                val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())
                 val cfTipNow = try { NativeBridge.getCFChainTipHeight() } catch (_: Throwable) { 0 }
                 val blockTip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
                 val gap = blockTip - cfTipNow.toLong()
@@ -1912,9 +1935,10 @@ class SyncService : Service() {
                 val scanStalledMs = nowMs - scanProgressMs
                 val pendingCycles = try { NativeBridge.getConvoyAbandonmentPending() } catch (_: Throwable) { 0 }
 
-                if (shouldRecoverFrozenCf(
+                if (destructiveOk && shouldRecoverFrozenCf(
                         blockClimbing, nowMs - cfNetProgressMs, cfNetMax, cfFrozenRecoveredThisSession,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
+                        blockTip = blockTip, cfTip = cfTipNow.toLong(),
                         suppressionMaxMs = suppressionMaxMs)) {
                     cfFrozenRecoveredThisSession = true
                     android.util.Log.w("SyncService",
@@ -1983,7 +2007,7 @@ class SyncService : Service() {
                 // this wipes ALL persisted filter state and re-fetches a CLEAN chain
                 // from a freshly-pinned canon peer, rotating the peer each attempt.
                 val peersNow = try { NativeBridge.getPeerCount() } catch (_: Throwable) { 0 }
-                if (shouldHealCorruptFilterChain(
+                if (destructiveOk && shouldHealCorruptFilterChain(
                         blocksCaughtUp = blocksCaughtUp,
                         peerCount = peersNow,
                         cfFrozenMs = nowMs - cfNetProgressMs,
@@ -2053,7 +2077,7 @@ class SyncService : Service() {
                         hasReachedSynced, reanchoredThisSession, nowMs - reanchorAtMs,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
                         suppressionMaxMs = suppressionMaxMs,
-                    )) {
+                    ).let { if (it == PostTimeoutAction.REANCHOR && !destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else it }) {
                         PostTimeoutAction.REANCHOR -> {
                             val reanchored = try {
                                 NativeBridge.reanchorCompactFilterChainAtFloor()
@@ -2743,7 +2767,24 @@ class SyncService : Service() {
         }
     }
 
+    /**
+     * TX-QUEUE PR 7: tells a rescan the user started ([app.aroundtheblock.wallet.core.send.UserRescan]) what the wallet says
+     * now, which ends it when it is over. A read that fails ends it.
+     */
+    private fun lookAtUserRescan() {
+        runCatching {
+            app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.look(
+                nowMs = android.os.SystemClock.elapsedRealtime(),
+                mark = NativeBridge.getSendGateVerifiedMark(),
+                manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
+                atTip = atSendTip(),
+            )
+        }.onFailure { app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end() }
+    }
+
     private suspend fun recreatePeerManagerResumingNearTip(reason: String) {
+        // The manager is rebuilt near the saved tip: a rescan the user started does not go on after it.
+        app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end()
         val result = app.aroundtheblock.wallet.core.sync.RecreateSequence.run(
             flushPersistedState = { flushLiveStateBeforeRecreate() },
             reloadBlocksNearTip = { reloadSavedBlocksNearTip() },
@@ -3781,6 +3822,10 @@ class SyncService : Service() {
      * on later ticks. A re-announced confirmed tx is not harmless: every peer sees this wallet
      * announce an old send of its own, on a timer, for as long as it runs.
      *
+     * Parents first (TX-QUEUE PR 7, design 6.1): a send goes out behind its unconfirmed ancestors, whatever their
+     * own schedule says and recorded or not, with one wait for the group; nothing goes out twice in one sweep. The
+     * order is the core's ([app.aroundtheblock.wallet.core.send.SendOrder.republishStranded]).
+     *
      * One publish per sweep, with verification. Both callers wait for a handshaken
      * peer ([StrandedSendSweepGate]), but a handshaken peer is not proof of relay
      * (especially over Tor), so after the publish we wait and check
@@ -3815,6 +3860,7 @@ class SyncService : Service() {
             sends, { NativeBridge.heldTransactionHeight(it) }, store::sweepAttempts, now, canTellMissing, store.missingTxids(), waitsAbsent,
         )
         var dropped = false
+        val published = mutableListOf<String>()   // by this sweep, a send or an ancestor of one
         for (decision in decisions) {
             val txid = decision.txid
             if (decision.settles) {
@@ -3940,28 +3986,33 @@ class SyncService : Service() {
             if (!shouldSweepRepublish(Broadcaster.isEmbargoPending(txid))) continue
             // A send whose order is still running in this process is that order's to publish (review 4 of PR 4).
             if (app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid)) continue
-            // Counted before the fetch: a send the wallet does not hold is given up after the
-            // same number of tries, instead of being looked for on every tick.
-            store.noteSweepAttempt(txid, now)
             // One publish per sweep. The retry is the next sweep, and the store's attempt count
             // bounds it: a send that stays unconfirmed is published on three consecutive sweeps
             // and then once an hour, never three times fifteen seconds apart while an earlier
-            // publish still awaits its verdict.
-            val attempt = store.sweepAttempts(txid).count
+            // publish still awaits its verdict. Counted just before the publish, and only when the
+            // send's group goes out (or went out behind another send of this sweep).
             // TX-QUEUE (review 4 of PR 4): read, decided and published under the save lock, with the marks read
             // inside it, and never while the send's order is running: a sweep during an order's save used to publish
             // the send the order then took back.
             val persister = WalletTxPersister(this@SyncService, scope = walletScope)
+            val before = published.size
             val republished = runCatching {
                 app.aroundtheblock.wallet.core.send.SendOrder.republishStranded(
                     txid, app.aroundtheblock.wallet.core.send.SendOrder.Saver.Of(persister), persister.rolledBackSends(),
+                    planned = published,
+                    // A missing send that came back goes out only by the user's "Try again", behind another send too.
+                    mayCarry = { it !in store.missingTxids() },
+                    onTaken = { store.noteSweepAttempt(txid, now) },
+                    onPublished = { published += it },
                 )
             }.getOrNull()
+            val attempt = store.sweepAttempts(txid).count
             if (republished != app.aroundtheblock.wallet.core.send.SendOrder.Republish.PUBLISHED) {
                 android.util.Log.w("SyncService",
                     "Dandelion recovery: ${LogTag.tx(txid)} not re-published ($republished)")
-                continue
             }
+            // One wait for the group; none when it handed nothing over.
+            if (published.size == before) continue
             delay(15_000L)
             val relays = runCatching { NativeBridge.getRelayCount(txid) }.getOrDefault(0)
             if (relays > 0) {
@@ -4140,14 +4191,7 @@ class SyncService : Service() {
      * ([app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow]: a read that throws answers "not at the tip", and a
      * height that reads 0 is not the tip).
      */
-    private fun atSendTip(): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow(
-        headerHeight = { NativeBridge.getLastBlockHeight() },
-        newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
-        peerHeight = { NativeBridge.getEstimatedBlockHeight() },
-        scanFrontier = { NativeBridge.getLowestNeededHeight() },
-        bridgeRescanning = { NativeBridge.isBridgeRescanning() },
-        unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(this, walletScope) != null },
-    )
+    private fun atSendTip(): Boolean = atSendTip(this, walletScope)
 
     /** The last answer of the checkpoint gate's writer ([persistWalletTransactionsCheckpoint]); D7 reads it. */
     @Volatile private var lastCheckpointResult: WalletTxPersister.Result? = null
@@ -4463,6 +4507,16 @@ class SyncService : Service() {
     }
 
     companion object {
+        /** [atSendTip]'s one wiring, for a reader outside the service too ([UnconfirmedSendsWatch]). */
+        internal fun atSendTip(context: android.content.Context, scope: WalletScope): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow(
+            headerHeight = { NativeBridge.getLastBlockHeight() },
+            newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
+            peerHeight = { NativeBridge.getEstimatedBlockHeight() },
+            scanFrontier = { NativeBridge.getLowestNeededHeight() },
+            bridgeRescanning = { NativeBridge.isBridgeRescanning() },
+            unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(context, scope) != null },
+        )
+
         const val CHANNEL_ID       = "dgb_sync_channel"
         const val NOTIFICATION_ID  = 1
 

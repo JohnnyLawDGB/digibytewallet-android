@@ -1020,4 +1020,28 @@
     <string name="send_notice_clear">Hapus pemberitahuan ini</string>
     <string name="reconcile_stuck_not_removed">Dompet Anda menemukan kiriman macet yang tidak dapat dihapus. Coba lagi nanti.</string>
     <string name="reconcile_stuck_unreadable">Dompet Anda tidak dapat membaca daftar kirimannya. Tidak ada yang diubah. Coba lagi nanti.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Kiriman ini belum terkonfirmasi. Mungkin belum sampai ke jaringan.</string>
+    <string name="send_state_cannot_check">Dompet Anda tidak dapat memeriksa kiriman ini selama 20 menit. Mungkin sudah terkonfirmasi. Dompet Anda belum bisa memastikannya.</string>
+    <string name="send_state_reported">Sebuah server melaporkan kiriman ini sudah terkonfirmasi. Dompet Anda belum memverifikasinya.</string>
+    <string name="send_rescan">Pindai ulang</string>
+    <string name="send_rescan_warning">Pemindaian ulang mengambil lagi header blok, mulai dari sebelum dompet ini dibuat. Ini bisa memakan waktu lama. Anda tidak dapat mengirim pembayaran apa pun sampai selesai.</string>
+    <string name="send_rescan_wait">Tunggu</string>
+    <string name="send_rescan_now">Pindai ulang sekarang</string>
+    <string name="send_again_done">Dompet Anda telah menawarkan kiriman ini lagi ke semua peer yang terhubung. Konfirmasinya masih bisa memerlukan beberapa menit.</string>
+    <string name="send_again_earlier">Kiriman ini bergantung pada kiriman sebelumnya yang belum terkonfirmasi. Dompet Anda telah menawarkan yang tertua ke jaringan lagi. Coba lagi kiriman ini setelah semuanya terkonfirmasi.</string>
+    <string name="send_again_no_peer">Dompet Anda sedang tidak terhubung ke jaringan. Tidak ada yang dikirim ulang. Coba lagi setelah terhubung.</string>
+    <string name="send_again_not_now">Kiriman ini tidak dapat dikirim ulang saat ini. Periksa aktivitas Anda.</string>
+    <string name="send_rescan_started">Pemindaian ulang telah dimulai. Dompet Anda sedang mengambil blok lagi.</string>
+    <string name="send_rescan_not_started">Pemindaian ulang tidak dimulai. Dompet Anda mungkin tidak terhubung ke jaringan. Coba lagi sebentar lagi.</string>
+    <string name="send_headers_left">Header blok yang harus diambil: sekitar %1$s.</string>
+    <string name="send_again_parent">Kiriman ini bergantung pada kiriman sebelumnya yang saat ini tidak dapat dikirim ulang oleh dompet Anda, jadi kiriman ini juga tidak dikirim ulang.</string>
+    <string name="send_check_again">Periksa lagi</string>
+    <string name="send_check_asked">Dompet Anda akan meminta blok itu lagi kepada peer-nya. Ini bisa memerlukan beberapa menit.</string>
+    <string name="send_check_not_reached">Dompet Anda belum mencapai blok itu. Dompet akan memeriksanya setelah sampai di sana.</string>
+    <string name="send_check_no_peer">Dompet Anda sedang tidak terhubung ke jaringan. Coba lagi setelah terhubung.</string>
+    <string name="send_action_failed">Itu tidak berhasil. Coba lagi dalam satu menit.</string>
+    <string name="send_check_not_on_chain">Dompet Anda tidak dapat memeriksa blok itu: blok itu tidak ada di chain yang diikuti dompet Anda. Server mungkin keliru.</string>
+    <string name="send_check_unprovable">Dompet Anda tidak memiliki salinan bagian chain itu, jadi tidak dapat memeriksa blok itu.</string>
+    <string name="send_action_no_answer">Dompet Anda tidak menjawab tepat waktu. Coba lagi dalam satu menit.</string>
 </resources>

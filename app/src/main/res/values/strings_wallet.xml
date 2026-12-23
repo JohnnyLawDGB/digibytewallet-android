@@ -1179,4 +1179,28 @@
     <string name="send_notice_clear">Clear this notice</string>
     <string name="reconcile_stuck_not_removed">Your wallet found stuck sends that it could not remove. Try again later.</string>
     <string name="reconcile_stuck_unreadable">Your wallet could not read its list of sends. Nothing was changed. Try again later.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">This send has not confirmed yet. It may not have reached the network.</string>
+    <string name="send_state_cannot_check">Your wallet has not been able to check this send for 20 minutes. It may have confirmed. Your wallet cannot tell yet.</string>
+    <string name="send_state_reported">A server reports this send as confirmed. Your wallet has not verified that yet.</string>
+    <string name="send_rescan">Rescan</string>
+    <string name="send_rescan_warning">A rescan fetches block headers again, from before this wallet was made. That can take a long time. You cannot send any payment until it has finished.</string>
+    <string name="send_rescan_wait">Wait</string>
+    <string name="send_rescan_now">Rescan now</string>
+    <string name="send_again_done">Your wallet has offered this send again, to every peer it is connected to. It can still take a few minutes to confirm.</string>
+    <string name="send_again_earlier">This send builds on earlier sends that have not confirmed. Your wallet has offered the oldest of those to the network again. Try this one again once they have confirmed.</string>
+    <string name="send_again_no_peer">Your wallet is not connected to the network right now. Nothing was sent again. Try again when it is connected.</string>
+    <string name="send_again_not_now">This send could not be sent again right now. Check your activity.</string>
+    <string name="send_rescan_started">The rescan has started. Your wallet is fetching blocks again.</string>
+    <string name="send_rescan_not_started">The rescan did not start. Your wallet may not be connected to the network. Try again in a minute.</string>
+    <string name="send_headers_left">Block headers to fetch: about %1$s.</string>
+    <string name="send_again_parent">This send is built on an earlier send that your wallet cannot send again right now, so this one was not sent again either.</string>
+    <string name="send_check_again">Check again</string>
+    <string name="send_check_asked">Your wallet will ask its peers for that block again. This can take a few minutes.</string>
+    <string name="send_check_not_reached">Your wallet has not reached that block yet. It will check it when it gets there.</string>
+    <string name="send_check_no_peer">Your wallet is not connected to the network right now. Try again when it is connected.</string>
+    <string name="send_action_failed">That did not work. Try again in a minute.</string>
+    <string name="send_check_not_on_chain">Your wallet cannot check that block: it is not on the chain your wallet follows. The server may be wrong.</string>
+    <string name="send_check_unprovable">Your wallet holds no copy of that part of the chain, so it cannot check that block.</string>
+    <string name="send_action_no_answer">Your wallet did not answer in time. Try again in a minute.</string>
 </resources>
