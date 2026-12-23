@@ -231,6 +231,9 @@
     <string name="send_amount_dd">%1$s $ DigiDollar</string>
     <string name="send_dd_not_built">Cet envoi de DigiDollar n\'a pas pu être préparé. Vérifiez que vous détenez assez de DGB pour payer les frais de réseau.</string>
     <string name="send_verify_warning">Vérifiez attentivement l\'adresse complète ci-dessus.\nLes transactions sont irréversibles.</string>
+    <string name="send_retired_title">C\'est une ancienne adresse de dépôt de DigiScope</string>
+    <string name="send_retired_body">DigiScope n\'utilise plus cette adresse depuis le remplacement de son serveur. Ses clés sont peut-être désormais entre les mains de quelqu\'un d\'autre : un paiement vers elle pourrait ne jamais arriver chez DigiScope et ne peut pas être annulé. Avant d\'envoyer, obtenez l\'adresse actuelle de DigiScope sur digiscope.me.</string>
+    <string name="send_retired_confirm">Je comprends et je veux quand même envoyer à cette adresse</string>
     <string name="send_send">Envoyer</string>
     <string name="send_success">Réussi</string>
     <string name="send_sent_title">Transaction envoyée !</string>

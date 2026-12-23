@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.ui.components.SecureWindow
+import app.aroundtheblock.wallet.ui.components.RetiredAddressConfirm
+import app.aroundtheblock.wallet.ui.components.retiredSendAllowed
 
 private val BG = Color(0xFF0A1628)
 private val CARD = Color(0xFF1A2742)
@@ -671,8 +673,18 @@ private fun FindingsBody(
 
             // Sweep button
             item {
+                // A sweep to an address typed here: the same warning and explicit confirm as a send's.
+                val external = allowExternal && externalExpanded
+                var retiredConfirmed by remember(trimmedAddr) { mutableStateOf(false) }
+                if (external) {
+                    RetiredAddressConfirm(
+                        address = trimmedAddr,
+                        confirmed = retiredConfirmed,
+                        onConfirmedChange = { retiredConfirmed = it },
+                    )
+                }
                 val canSweep = !allowExternal || !externalExpanded ||
-                        (trimmedAddr.isNotEmpty() && addressValid == true)
+                        (trimmedAddr.isNotEmpty() && addressValid == true && retiredSendAllowed(trimmedAddr, retiredConfirmed))
                 Button(
                     onClick = {
                         if (allowExternal && externalExpanded && trimmedAddr.isNotEmpty()) {
