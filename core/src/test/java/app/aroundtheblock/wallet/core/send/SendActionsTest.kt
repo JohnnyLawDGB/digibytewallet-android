@@ -25,6 +25,7 @@ class SendActionsTest {
         tryAgain = { log += "try $it"; tried },
         rescan = { log += "rescan"; rescanStart() },
         checkAgain = { log += "check $it"; check },
+        work = StandardTestDispatcher(time),
     )
     private fun result(txid: String = "a") = actions.status.value[txid]?.result
     private fun tap(action: Action, txid: String = "a") = actions.run(txid, action).also { time.runCurrent() }
@@ -62,6 +63,25 @@ class SendActionsTest {
         time.advanceTimeBy(31_000L); time.runCurrent()
         assertEquals("the first one's end took the second's words", SendActions.Result.Tried(TryAgain.Result.NOT_NOW), result())
         time.advanceTimeBy(30_000L); time.runCurrent(); assertNull(result())
+    }
+
+    @Test fun `a block that was asked for is not asked for again within the minute`() {
+        assertTrue(tap(Action.CHECK_AGAIN)); assertFalse(tap(Action.CHECK_AGAIN))
+        check = ReportedConfirmations.Check.NOT_ON_CHAIN; time.advanceTimeBy(60_001L); time.runCurrent()
+        assertTrue(tap(Action.CHECK_AGAIN)); assertTrue("an answer that asked for nothing does not pause", tap(Action.CHECK_AGAIN))
+    }
+
+    @Test fun `a call that does not return frees the buttons after 30 seconds, and its late answer is still shown`() {
+        val work = TestCoroutineScheduler()
+        val slow = SendActions(CoroutineScope(StandardTestDispatcher(time)), { TryAgain.Result.SENT }, { Rescan.Start.STARTED }, { check },
+            work = StandardTestDispatcher(work))
+        assertTrue(slow.run("a", Action.TRY_AGAIN)); time.runCurrent()
+        assertFalse(slow.status.value.getValue("a").mayRun)
+        time.advanceTimeBy(29_000L); time.runCurrent(); assertFalse(slow.status.value.getValue("a").mayRun)
+        time.advanceTimeBy(1_001L); time.runCurrent()
+        assertEquals(SendActions.Result.TimedOut, slow.status.value.getValue("a").result)
+        work.runCurrent(); time.runCurrent()
+        assertEquals("the answer came after all", SendActions.Result.Tried(TryAgain.Result.SENT), slow.status.value.getValue("a").result)
     }
 
     @Test fun `one rescan is started at a time, from any send`() {

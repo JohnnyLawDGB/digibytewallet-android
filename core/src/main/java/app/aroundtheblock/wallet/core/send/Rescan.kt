@@ -33,39 +33,92 @@ object Rescan {
 }
 
 /**
- * Whether the wallet is fetching headers it lacks, and how many are left. In memory: a restart starts near the saved tip,
- * so a rescan does not outlive its process. A tip that stands below the peers and does not climb is NOT catching up:
- * it is what a rescan is for.
+ * A rescan the user started, for as long as it runs. One for the process ([PROCESS]): the screens read it, and so do
+ * the sync watchdogs, which stand down meanwhile. A rescan leaves the scan's frontier where it was, so to them it looks
+ * frozen while the headers climb, and their recoveries (a recreate near the saved tip, a header re-request, a pinned
+ * peer, deleting the filter headers) would throw the rescan away, again and again.
+ *
+ * It ends when the headers are back where they stood or the wallet is at the tip; when the peer manager is not the one
+ * it ran on (any recreate builds a new one, near the saved tip, and the rescan is gone with the old one); when the
+ * manager cannot be named; and when the headers have not climbed for [STALL_MS]: then it has stopped, and the watchdogs
+ * are what can get it going again. Every time is one monotonic clock that runs while the phone sleeps.
  */
-class HeaderClimb {
+class UserRescan {
+    private var from: Long? = null
+    private var manager: Long? = null
     private var mark = 0L
-    private var peerHeight = 0L
-    private var climbedMs: Long? = null
-    private var rescanFrom: Long? = null
+    private var climbedMs = 0L
 
-    /** [mark]: the wallet's verified mark. [peerHeight]: what the peers report, 0 for nothing. */
-    @Synchronized fun look(nowMs: Long, mark: Long, peerHeight: Long, atTip: Boolean) {
-        if (this.mark in 1 until mark) climbedMs = nowMs
-        this.mark = mark
-        this.peerHeight = peerHeight
-        if (atTip || mark >= (rescanFrom ?: 0L)) rescanFrom = null
+    @Synchronized fun started(from: Long, manager: Long?, nowMs: Long) {
+        this.from = from; this.manager = manager; mark = 0L; climbedMs = nowMs
     }
 
-    @Synchronized fun rescanStarted(from: Long) { rescanFrom = from }
+    @Synchronized fun end() { from = null }
 
-    /** A rescan the user started has not brought [mark] back to where it stood. */
-    @Synchronized fun rescanning(mark: Long = this.mark): Boolean = rescanFrom.let { it != null && mark < it }
+    /** What the wallet says now; true while the rescan runs. */
+    @Synchronized fun look(nowMs: Long, mark: Long, manager: Long?, atTip: Boolean): Boolean {
+        val top = from ?: return false
+        val stopped = nowMs - climbedMs !in 0..STALL_MS && mark <= this.mark
+        if (mark > this.mark && nowMs >= climbedMs) { this.mark = mark; climbedMs = nowMs }
+        if (manager == null || manager != this.manager || atTip || mark >= top || stopped || nowMs < climbedMs) from = null
+        return from != null
+    }
+
+    @Synchronized fun from(): Long? = from
+
+    companion object {
+        /**
+         * Five minutes without a new header. A rescan fetches headers as fast as its peer sends them (hundreds a
+         * second), and a peer that sends none for long is dropped by the core well within this; the tip-stall
+         * watchdog's own fast tier waits three. Longer than that and the rescan has stopped.
+         */
+        const val STALL_MS = 5 * 60 * 1000L
+
+        val PROCESS = UserRescan()
+    }
+}
+
+/**
+ * Whether the wallet is fetching headers it lacks, and how many are left. A tip that stands below the peers while
+ * neither its headers nor its scan move is NOT catching up: it is what a rescan is for. The paced convoy holds the
+ * headers on purpose while the scan works, and that is progress.
+ */
+class HeaderClimb(private val rescan: UserRescan = UserRescan()) {
+    private var mark = 0L
+    private var verified = 0L
+    private var peerHeight = 0L
+    private var climbedMs: Long? = null
+
+    /** [mark]: the wallet's verified mark. [verified]: the highest block held and scanned. [peerHeight]: what the
+     *  peers report, 0 for nothing. [manager]: the peer manager now, null when it cannot be named. */
+    @Synchronized fun look(nowMs: Long, mark: Long, verified: Long, peerHeight: Long, atTip: Boolean, manager: Long?) {
+        if ((this.mark in 1 until mark) || (this.verified in 1 until verified)) climbedMs = nowMs
+        this.mark = mark
+        this.verified = verified
+        this.peerHeight = peerHeight
+        rescan.look(nowMs, mark, manager, atTip)
+    }
+
+    fun rescanStarted(from: Long, manager: Long?, nowMs: Long) = rescan.started(from, manager, nowMs)
+
+    /** A rescan the user started is running. */
+    fun rescanning(): Boolean = rescan.from() != null
 
     /** The headers still to fetch; null when the wallet is not fetching any. */
     @Synchronized fun left(nowMs: Long): Long? {
+        val from = rescan.from()
         val climbing = peerHeight - mark > SLACK && climbedMs.let { it != null && nowMs - it in 0..CLIMB_MS }
-        if (!rescanning() && !climbing) return null
-        return (maxOf(rescanFrom ?: 0L, peerHeight) - mark).coerceAtLeast(1L)
+        if (from == null && !climbing) return null
+        return (maxOf(from ?: 0L, peerHeight) - mark).coerceAtLeast(1L)
     }
 
     companion object {
         const val SLACK = app.aroundtheblock.wallet.core.sync.SyncTip.PEER_SLACK
-        /** No new header for this long: the tip is stuck, not climbing. */
+        /** Neither a new header nor a new scanned block for this long: the tip is stuck, not climbing. */
         const val CLIMB_MS = 2 * 60 * 1000L
+
+        /** The headers a rescan fetches: from [startCheckpoint], where it goes back to, up to [peerHeight]. 0: not known. */
+        fun rescanHeaders(startCheckpoint: Long, peerHeight: Long): Long =
+            if (startCheckpoint <= 0L || peerHeight <= startCheckpoint) 0L else peerHeight - startCheckpoint
     }
 }

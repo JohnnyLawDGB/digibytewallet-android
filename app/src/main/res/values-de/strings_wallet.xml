@@ -1050,6 +1050,9 @@
     <string name="send_check_not_reached">Ihre Wallet hat diesen Block noch nicht erreicht. Sie prüft ihn, sobald sie dort ankommt.</string>
     <string name="send_check_no_peer">Ihre Wallet ist gerade nicht mit dem Netzwerk verbunden. Versuchen Sie es erneut, sobald sie verbunden ist.</string>
     <string name="send_action_failed">Das hat nicht funktioniert. Versuchen Sie es in einer Minute erneut.</string>
+    <string name="send_check_not_on_chain">Ihre Wallet kann diesen Block nicht prüfen: Er liegt nicht in der Kette, der Ihre Wallet folgt. Der Server könnte sich irren.</string>
+    <string name="send_check_unprovable">Ihre Wallet hat keine Kopie dieses Teils der Kette und kann diesen Block daher nicht prüfen.</string>
+    <string name="send_action_no_answer">Ihre Wallet hat nicht rechtzeitig geantwortet. Versuchen Sie es in einer Minute erneut.</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">Diese Zahlung stornieren</string>
     <string name="send_cancel_keep">Diese Zahlung behalten</string>

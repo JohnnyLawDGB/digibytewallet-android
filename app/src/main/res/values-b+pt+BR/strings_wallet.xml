@@ -1053,6 +1053,9 @@
     <string name="send_check_not_reached">Sua carteira ainda não chegou a esse bloco. Ela o verificará quando chegar lá.</string>
     <string name="send_check_no_peer">Sua carteira não está conectada à rede no momento. Tente de novo quando ela estiver conectada.</string>
     <string name="send_action_failed">Não funcionou. Tente de novo em um minuto.</string>
+    <string name="send_check_not_on_chain">Sua carteira não consegue verificar esse bloco: ele não está na cadeia que sua carteira segue. O servidor pode estar errado.</string>
+    <string name="send_check_unprovable">Sua carteira não tem cópia dessa parte da cadeia, então não consegue verificar esse bloco.</string>
+    <string name="send_action_no_answer">Sua carteira não respondeu a tempo. Tente de novo em um minuto.</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">Cancelar este envio</string>
     <string name="send_cancel_keep">Manter este envio</string>

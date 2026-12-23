@@ -35,7 +35,8 @@ class UnconfirmedSendsTest {
     private var rolledBack: Set<String>? = emptySet()
     private var mark = 1_000L
     private var peerHeight = 10_000L
-    private val sends by lazy { UnconfirmedSends(wallet, marks, { rolledBack!! }, { gate }, { onTip(); UnconfirmedSends.Tip(atTip, tip, mark, peerHeight) }) }
+    private var manager: Long? = 7L
+    private val sends by lazy { UnconfirmedSends(wallet, marks, { rolledBack!! }, { gate }, { onTip(); UnconfirmedSends.Tip(atTip, tip, mark, peerHeight, manager) }) }
     private var onTip: () -> Unit = {}
     private fun answer(height: Long, txid: String = a) = ReportedConfirmations.keep(marks, txid, height, 0L, 4, 10_000L)
 
@@ -139,6 +140,7 @@ class UnconfirmedSendsTest {
     // ── "Reported confirmed, not verified" ──
 
     @Test fun `a server's answer hides try again, offers the block check, and survives a restart`() {
+        peerHeight = mark + 5   // no headers to fetch: a rescan would be offered if any state offered it here
         hold(a); step(); run(20)
         assertTrue(answer(tip + 5))
         step(); assertEquals(UnconfirmedSendState.REPORTED_CONFIRMED, state())
@@ -228,14 +230,18 @@ class UnconfirmedSendsTest {
     }
 
     @Test fun `check again hands the kept height to the core, and only when the core can use it`() {
-        val asked = mutableListOf<String>()
+        val asked = mutableListOf<String>(); var core = ReportedConfirmations.RECHECKING
         fun check(height: Long?, peers: Int = 3, mark: Long = 100L) =
-            ReportedConfirmations.checkAgain(a, { if (it == a) height else null }, { peers }, { mark }) { t, h -> asked += "$t $h" }
+            ReportedConfirmations.checkAgain(a, { if (it == a) height else null }, { peers }, { mark }) { t, h -> asked += "$t $h"; core }
         assertEquals(ReportedConfirmations.Check.NO_ANSWER, check(null))
         assertEquals(ReportedConfirmations.Check.NO_PEER, check(90L, peers = 0))
         assertEquals(ReportedConfirmations.Check.NOT_REACHED, check(101L))
         assertTrue(asked.isEmpty())
         assertEquals(ReportedConfirmations.Check.ASKED, check(100L)); assertEquals(listOf("$a 100"), asked)
+        core = ReportedConfirmations.REFUSED; assertEquals("the core's own answer", ReportedConfirmations.Check.NOT_ON_CHAIN, check(100L))
+        core = ReportedConfirmations.UNPROVABLE; assertEquals(ReportedConfirmations.Check.UNPROVABLE, check(100L))
+        core = ReportedConfirmations.NOT_ASKED; assertEquals(ReportedConfirmations.Check.NO_ANSWER, check(100L))
+        core = ReportedConfirmations.TAKEN; assertEquals(ReportedConfirmations.Check.ASKED, check(100L))
     }
 
     // ── the rescan ──
@@ -256,12 +262,12 @@ class UnconfirmedSendsTest {
     @Test fun `while a rescan runs it is shown with what is left, and no other is offered`() {
         hold(a); step(); minutes(20); assertEquals(listOf(Action.TRY_AGAIN, Action.RESCAN), actions())
         assertNull(sends.shown.value.getValue(a).headersLeft)
-        atTip = false; mark = 200L; sends.rescanStarted(1_000L, now); step()
+        atTip = false; mark = 200L; sends.rescanStarted(1_000L, manager, now); step()
         assertEquals(9_800L, sends.shown.value.getValue(a).headersLeft); assertEquals(listOf(Action.TRY_AGAIN), actions())
-        assertTrue(sends.fetchingHeaders(now, mark))
-        minutes(30); assertTrue("stuck on the way, and still running", sends.fetchingHeaders(now, mark)); assertEquals(listOf(Action.TRY_AGAIN), actions())
+        assertTrue(sends.fetchingHeaders(now))
+        repeat(20) { mark += 30; step() }; assertTrue("climbing", sends.fetchingHeaders(now)); assertEquals(listOf(Action.TRY_AGAIN), actions())
         mark = 1_000L; step(); minutes(3)
-        assertFalse("back where it stood, and no longer climbing", sends.fetchingHeaders(now, mark))
+        assertFalse("back where it stood, and no longer climbing", sends.fetchingHeaders(now))
         assertEquals(listOf(Action.TRY_AGAIN, Action.RESCAN), actions())
     }
 
@@ -271,6 +277,27 @@ class UnconfirmedSendsTest {
         assertEquals(UnconfirmedSendState.CANNOT_CHECK, state()); assertEquals(listOf(Action.TRY_AGAIN), actions())
         assertEquals(10_000L - mark, sends.shown.value.getValue(a).headersLeft)
         minutes(3); assertEquals(listOf(Action.TRY_AGAIN, Action.RESCAN), actions()); assertNull(sends.shown.value.getValue(a).headersLeft)
+    }
+
+    @Test fun `a rescan ends at the tip, on another manager, or when its headers stop`() {
+        fun begin() { hold(a); peerHeight = 0L; atTip = false; mark = 200L; manager = 7L; sends.rescanStarted(1_000L, manager, now); step(); assertTrue(sends.fetchingHeaders(now)) }
+        begin(); atTip = true; step(); assertFalse("at the tip", sends.fetchingHeaders(now))
+        begin(); manager = 8L; step(); assertFalse("another manager", sends.fetchingHeaders(now))
+        begin(); manager = null; step(); assertFalse("a manager that cannot be named", sends.fetchingHeaders(now))
+        begin(); minutes(5); assertTrue("five minutes still", sends.fetchingHeaders(now)); minutes(1); assertFalse("then it has stopped", sends.fetchingHeaders(now))
+    }
+
+    @Test fun `the paced convoy holding its headers while the scan moves is not stuck`() {
+        hold(a); atTip = false; mark = 5_000L; step()
+        repeat(13) { tip += 10; step() }   // the scan moves, the headers wait for it
+        assertEquals(10_000L - mark, sends.shown.value[a]?.headersLeft ?: (10_000L - mark))
+        assertTrue(sends.fetchingHeaders(now))
+        repeat(13) { step() }; assertFalse("neither moved for two minutes", sends.fetchingHeaders(now))
+    }
+
+    @Test fun `the headers a rescan fetches`() {
+        assertEquals(900L, HeaderClimb.rescanHeaders(100L, 1_000L))
+        assertEquals(0L, HeaderClimb.rescanHeaders(0L, 1_000L)); assertEquals(0L, HeaderClimb.rescanHeaders(100L, 0L))
     }
 
     @Test fun `a second look while one is under way does nothing`() {
@@ -317,9 +344,9 @@ class UnconfirmedSendsTest {
     }
 
     @Test fun `a block counts once it is scanned, not when its header arrives`() {
-        fun tip(frontier: Long, peers: Int = 2) = UnconfirmedSends.Tip.of(true, 100L, frontier, 99L, peers, 120L)
-        assertEquals(UnconfirmedSends.Tip(true, 95L, 99L, 120L), tip(96L))
-        assertEquals(UnconfirmedSends.Tip(true, 100L, 99L, 120L), tip(101L))
+        fun tip(frontier: Long, peers: Int = 2) = UnconfirmedSends.Tip.of(true, 100L, frontier, 99L, peers, 120L, 3L)
+        assertEquals(UnconfirmedSends.Tip(true, 95L, 99L, 120L, 3L), tip(96L))
+        assertEquals(UnconfirmedSends.Tip(true, 100L, 99L, 120L, 3L), tip(101L))
         assertFalse(tip(0L).atTip)
         assertEquals("without a peer its height is nobody's", 0L, tip(101L, peers = 0).peerHeight)
     }

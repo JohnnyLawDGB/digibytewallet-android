@@ -145,6 +145,7 @@ jstring JNICALL NativeBridge_publishTransactionStem(JNIEnv *env, jobject thiz, j
 jlongArray JNICALL NativeBridge_quoteTransaction(JNIEnv *env, jobject thiz, jbyteArray unsignedTx);  /* jni_transaction.c */
 jstring JNICALL NativeBridge_rawTransactionId(JNIEnv *env, jobject thiz, jbyteArray rawTx);  /* jni_asset_send.c */
 jboolean JNICALL NativeBridge_reanchorCompactFilterChainAtFloor(JNIEnv *env, jobject thiz);  /* jni_peer.c */
+jint JNICALL NativeBridge_recheckServerHeight(JNIEnv *env, jobject thiz, jstring jtxid, jlong blockHeight);  /* jni_transaction.c */
 jboolean JNICALL NativeBridge_recoverWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes, jlong creationTimestamp, jbyteArray passphrase, jint accounts);  /* jni_wallet.c */
 jint JNICALL NativeBridge_recoveryDigiDollarGapRoundBound(JNIEnv *env, jobject thiz);  /* jni_recovery_gap.c */
 jint JNICALL NativeBridge_recoveryDigiDollarGapStart(JNIEnv *env, jobject thiz, jint chain);  /* jni_recovery_gap.c */
@@ -341,6 +342,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "quoteTransaction", "([B)[J", (void *) NativeBridge_quoteTransaction }, \
     { "rawTransactionId", "([B)Ljava/lang/String;", (void *) NativeBridge_rawTransactionId }, \
     { "reanchorCompactFilterChainAtFloor", "()Z", (void *) NativeBridge_reanchorCompactFilterChainAtFloor }, \
+    { "recheckServerHeight", "(Ljava/lang/String;J)I", (void *) NativeBridge_recheckServerHeight }, \
     { "recoverWalletFromBytes", "([BJ[BI)Z", (void *) NativeBridge_recoverWalletFromBytes }, \
     { "recoveryDigiDollarGapRoundBound", "()I", (void *) NativeBridge_recoveryDigiDollarGapRoundBound }, \
     { "recoveryDigiDollarGapStart", "(I)I", (void *) NativeBridge_recoveryDigiDollarGapStart }, \
@@ -398,6 +400,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 194
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 195
 
 #endif

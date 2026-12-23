@@ -475,7 +475,8 @@ class CoinomiSignInChangeTest {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         fun revoked() = server.seen.toList().filter { it.url.encodedPath == "/api/auth/logout" }.map { it.authorization }
         while (revoked().size < 2 && System.nanoTime() < end) Thread.sleep(5)
-        assertEquals(listOf("Bearer this-wallets-token", "Bearer the-old-accounts-session"), revoked())
+        // Both sessions are revoked. The two logouts go out on their own threads, so their order is not fixed.
+        assertEquals(listOf("Bearer the-old-accounts-session", "Bearer this-wallets-token"), revoked().sortedBy { it })
 
         // The hold is lifted afterwards: the next login, signed with the new key, is kept.
         assertTrue(runBlocking { hub.quickLogin() })

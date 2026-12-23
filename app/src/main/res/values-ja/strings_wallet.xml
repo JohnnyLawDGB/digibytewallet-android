@@ -1031,6 +1031,9 @@
     <string name="send_check_not_reached">ウォレットはまだそのブロックに到達していません。到達した時点で確認します。</string>
     <string name="send_check_no_peer">ウォレットは現在ネットワークに接続していません。接続してから再試行してください。</string>
     <string name="send_action_failed">うまくいきませんでした。1分ほどしてから再試行してください。</string>
+    <string name="send_check_not_on_chain">ウォレットはそのブロックを確認できません。ウォレットがたどっているチェーン上にないためです。サーバーが誤っている可能性があります。</string>
+    <string name="send_check_unprovable">ウォレットはチェーンのその部分のコピーを持っていないため、そのブロックを確認できません。</string>
+    <string name="send_action_no_answer">ウォレットが時間内に応答しませんでした。1分ほどしてから再試行してください。</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">この送金をキャンセル</string>
     <string name="send_cancel_keep">この送金をそのままにする</string>

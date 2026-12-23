@@ -1042,6 +1042,9 @@
     <string name="send_check_not_reached">आपका वॉलेट अभी उस ब्लॉक तक नहीं पहुँचा है। वहाँ पहुँचने पर वह उसकी जाँच करेगा।</string>
     <string name="send_check_no_peer">आपका वॉलेट अभी नेटवर्क से जुड़ा नहीं है। जुड़ने पर पुनः प्रयास करें।</string>
     <string name="send_action_failed">यह काम नहीं किया। एक मिनट बाद पुनः प्रयास करें।</string>
+    <string name="send_check_not_on_chain">आपका वॉलेट उस ब्लॉक की जाँच नहीं कर सकता: वह उस चेन पर नहीं है जिसे आपका वॉलेट मानता है। हो सकता है सर्वर गलत हो।</string>
+    <string name="send_check_unprovable">आपके वॉलेट के पास चेन के उस हिस्से की कोई प्रति नहीं है, इसलिए वह उस ब्लॉक की जाँच नहीं कर सकता।</string>
+    <string name="send_action_no_answer">आपके वॉलेट ने समय पर उत्तर नहीं दिया। एक मिनट बाद पुनः प्रयास करें।</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">यह भुगतान रद्द करें</string>
     <string name="send_cancel_keep">यह भुगतान रहने दें</string>

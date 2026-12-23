@@ -4,12 +4,14 @@ import android.content.Context
 import android.os.SystemClock
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.send.HeaderClimb
 import app.aroundtheblock.wallet.core.send.CancelPreflight
 import app.aroundtheblock.wallet.core.send.CancelSend
 import app.aroundtheblock.wallet.core.send.CancelSendFlow
 import app.aroundtheblock.wallet.ui.settings.ReconcileScreenEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import app.aroundtheblock.wallet.core.send.ReportedConfirmations
+import app.aroundtheblock.wallet.core.send.UserRescan
 import app.aroundtheblock.wallet.core.send.Rescan
 import app.aroundtheblock.wallet.core.send.SendActions
 import app.aroundtheblock.wallet.core.send.SendGate
@@ -54,6 +56,7 @@ object UnconfirmedSendsWatch {
             marks = SendMarks(app, wallet),
             rolledBack = { RolledBackSends(app, wallet).all() },
             gate = { SendGate.read() },
+            climb = HeaderClimb(UserRescan.PROCESS),
             tip = {
                 UnconfirmedSends.Tip.of(
                     atTip = SyncService.atSendTip(app, wallet),
@@ -62,6 +65,7 @@ object UnconfirmedSendsWatch {
                     mark = NativeBridge.getSendGateVerifiedMark(),
                     peers = NativeBridge.getHandshakedPeerCount(),
                     peerHeight = NativeBridge.getEstimatedBlockHeight(),
+                    manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
                 )
             },
             // Asked with the cancel preflight's last answer, as the call itself will be (review H1).
@@ -111,8 +115,8 @@ object UnconfirmedSendsWatch {
     }
 
     private fun buildActions(app: Context): SendActions {
-        val wallet = ActiveWallet.scope(app)
-        val sends = of(app)
+        val wallet by lazy { ActiveWallet.scope(app) }
+        val sends by lazy { of(app) }
         return SendActions(
             scope = scope,
             tryAgain = { txid -> TryAgain.run(app, wallet, txid) },
@@ -120,10 +124,12 @@ object UnconfirmedSendsWatch {
                 Rescan.start(
                     peers = { NativeBridge.getHandshakedPeerCount() },
                     verifiedMark = { NativeBridge.getSendGateVerifiedMark() },
-                    running = { sends.fetchingHeaders(SystemClock.elapsedRealtime(), NativeBridge.getSendGateVerifiedMark()) },
+                    running = { sends.fetchingHeaders(SystemClock.elapsedRealtime()) },
                     rescan = { NativeBridge.rescan() },
                     reconnect = { requestSyncResumeNearTip(app) },
-                    started = { from -> sends.rescanStarted(from, SystemClock.elapsedRealtime()) },
+                    started = { from ->
+                        sends.rescanStarted(from, runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(), SystemClock.elapsedRealtime())
+                    },
                 )
             },
             checkAgain = { txid ->
@@ -132,17 +138,16 @@ object UnconfirmedSendsWatch {
                     reportedHeight = { SendMarks(app, wallet).read().reportedHeight(it) },
                     peers = { NativeBridge.getHandshakedPeerCount() },
                     verifiedMark = { NativeBridge.getSendGateVerifiedMark() },
-                    // The time only labels a height the core takes, and it never takes a server's.
-                    confirm = { id, height -> NativeBridge.confirmTransaction(id, height, 0L) },
+                    recheck = { id, height -> NativeBridge.recheckServerHeight(id, height) },
                 )
             },
         )
     }
 
-    /** The headers a rescan would fetch again: from the checkpoint it returns to, up to the tip. 0: not known. */
+    /** The headers a rescan would fetch again: from the checkpoint it returns to, up to the tip. 0: not known. Reads
+     *  natives (one under the wallet's lock): never on the main thread. */
     fun rescanHeaders(): Long = runCatching {
-        val from = NativeBridge.getWalletBirthCheckpointHeight()
-        if (from <= 0L) 0L else (NativeBridge.getEstimatedBlockHeight() - from).coerceAtLeast(0L)
+        HeaderClimb.rescanHeaders(NativeBridge.getWalletBirthCheckpointHeight(), NativeBridge.getEstimatedBlockHeight())
     }.getOrDefault(0L)
 
     /** One look, now, on the caller's thread. */

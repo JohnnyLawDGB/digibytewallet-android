@@ -1055,6 +1055,9 @@
     <string name="send_check_not_reached">Tu billetera aún no ha llegado a ese bloque. Lo comprobará cuando llegue.</string>
     <string name="send_check_no_peer">Tu billetera no está conectada a la red en este momento. Reinténtalo cuando esté conectada.</string>
     <string name="send_action_failed">No ha funcionado. Reinténtalo en un minuto.</string>
+    <string name="send_check_not_on_chain">Tu billetera no puede comprobar ese bloque: no está en la cadena que sigue tu billetera. Puede que el servidor se equivoque.</string>
+    <string name="send_check_unprovable">Tu billetera no tiene copia de esa parte de la cadena, así que no puede comprobar ese bloque.</string>
+    <string name="send_action_no_answer">Tu billetera no respondió a tiempo. Reinténtalo en un minuto.</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">Cancelar este envío</string>
     <string name="send_cancel_keep">Mantener este envío</string>

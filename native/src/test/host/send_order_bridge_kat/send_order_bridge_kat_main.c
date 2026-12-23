@@ -53,7 +53,11 @@
  *                        published already in the pass, a group of 25 still fits.
  *   rescan_tip           NativeBridge_rescan on a connected manager: the verified mark and getLastBlockHeight both read
  *                        the block it went back to, at once and after a keepalive, until the manager has news; not
- *                        connected, neither moves.
+ *                        connected, neither moves. Headers that come back to exactly the height it started from
+ *                        read right before the manager refreshes its cache.
+ *   recheck_answers      NativeBridge_recheckServerHeight answers with the core's own word: re-checking for a block the
+ *                        wallet holds, refused above its tip or for a txid it does not hold pending, unprovable below
+ *                        the headers it holds, and not asked with no peer manager.
  *   history_flag         NativeBridge_clearSendHistoryComplete turns the flag off (the gate reads
  *                        HISTORY_INCOMPLETE again); NativeBridge_setSendHistoryComplete is refused while the
  *                        bridge's own rescan runs with the flag off, and sets it otherwise.
@@ -828,6 +832,13 @@ static void scenario_rescan_tip(void)
     _refreshBridgeStatusMirror();
     check(TIP == floor, "...also after the next refresh, while the manager still has no news");
 
+    BRWalletSetBlockHeight(g_wallet, floor + 20);                   /* headers taken; the cache not refreshed yet */
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 20, "headers coming back are read from the wallet's mark while the cache says nothing new");
+    BRWalletSetBlockHeight(g_wallet, floor + 50);
+    _refreshBridgeStatusMirror();
+    check(TIP == floor + 50, "...also back at exactly the height the rescan started from");
+
     MGR_LOCK(g_peerManager);
     g_peerManager->lastBlock = b;                                  /* the headers came back */
     _BRPeerManagerRefreshCachedStatus(g_peerManager);
@@ -838,7 +849,35 @@ static void scenario_rescan_tip(void)
     atomic_store(&g_peerManager->cachedLastHeight, floor + 50);
     _refreshBridgeStatusMirror();
     check(TIP == floor + 50, "...also when it reaches the height the rescan started from");
+    { BRWallet *w = g_wallet; g_wallet = NULL;                    /* news, and then no mark to read */
+      atomic_store(&g_peerManager->cachedLastHeight, floor + 50);
+      _refreshBridgeStatusMirror();
+      check(TIP == floor + 50, "once the cache has had news it is read as it is, even at the old height");
+      g_wallet = w; }
     shutdown_all();
+}
+
+static void scenario_recheck_answers(void)
+{
+    BRTransaction *coin, *send;
+    BRPeerManager *m;
+
+    boot(1);
+    coin = addCoin(350, 0x21);
+    send = mkSpend(coin, g_addr[380].s, 1000000, g_signer, g_kseed);
+    check(registerSend(send) == REGISTER_SEND_TAKEN, "setup: a send the wallet holds, pending");
+#define RECHECK(h, height) ((int)NativeBridge_recheckServerHeight(ENV, NULL, txidOf(h), (jlong)(height)))
+    check(RECHECK(send->txHash, g_tip) == SERVER_HEIGHT_RECHECKING, "a block the wallet holds: it is asked for again");
+    check(RECHECK(send->txHash, g_tip + 10) == SERVER_HEIGHT_REFUSED, "above the wallet's tip: refused");
+    check(RECHECK(coin->txHash, g_tip) == SERVER_HEIGHT_REFUSED, "a transaction that is not pending: refused");
+    check(RECHECK(send->txHash, g_tip - 5000) == SERVER_HEIGHT_UNPROVABLE, "below every header held: unprovable");
+    check(RECHECK(send->txHash, 0) == SERVER_HEIGHT_REFUSED, "no height: refused");
+    check((int)NativeBridge_recheckServerHeight(ENV, NULL, h_NewStringUTF(ENV, "ab"), 5) == SERVER_HEIGHT_NOT_ASKED, "not a txid: not asked");
+    m = g_peerManager; g_peerManager = NULL;
+    check(RECHECK(send->txHash, g_tip) == SERVER_HEIGHT_NOT_ASKED, "no peer manager: not asked");
+    g_peerManager = m;
+    shutdown_all();
+    BRTransactionFree(coin); BRTransactionFree(send);
 }
 
 static void scenario_history_flag(void)
@@ -878,6 +917,7 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "stranded_group", scenario_stranded_group },
     { "stranded_long", scenario_stranded_long },
     { "rescan_tip", scenario_rescan_tip },
+    { "recheck_answers", scenario_recheck_answers },
     { "history_flag", scenario_history_flag },
 };
 

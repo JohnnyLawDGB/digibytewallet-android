@@ -16,6 +16,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -97,11 +100,17 @@ internal fun resultText(result: SendActions.Result): Int? = when (result) {
     is SendActions.Result.Checked -> when (result.result) {
         ReportedConfirmations.Check.ASKED -> R.string.send_check_asked
         ReportedConfirmations.Check.NOT_REACHED -> R.string.send_check_not_reached
+        ReportedConfirmations.Check.NOT_ON_CHAIN -> R.string.send_check_not_on_chain
+        ReportedConfirmations.Check.UNPROVABLE -> R.string.send_check_unprovable
         ReportedConfirmations.Check.NO_PEER -> R.string.send_check_no_peer
         ReportedConfirmations.Check.NO_ANSWER -> null
     }
     SendActions.Result.Failed -> R.string.send_action_failed
+    SendActions.Result.TimedOut -> R.string.send_action_no_answer
 }
+
+/** A button may be pressed: nothing is under way for this send, and no pause runs. */
+internal fun actionEnabled(status: SendActions.Status?): Boolean = status?.mayRun != false
 
 /**
  * Under a send's row and on its details: what the wallet says of a send that has not confirmed, and what can be done
@@ -134,7 +143,7 @@ fun UnconfirmedSendPanel(
             shown.actions.forEach { action ->
                 TextButton(
                     onClick = { if (action == Action.RESCAN) askRescan = true else onAction(action) },
-                    enabled = status?.mayRun != false,
+                    enabled = actionEnabled(status),
                 ) { Text(stringResource(actionText(action))) }
             }
         }
@@ -148,7 +157,7 @@ fun UnconfirmedSendPanel(
 
 @Composable
 private fun RescanDialog(onDismiss: () -> Unit, onRescan: () -> Unit) {
-    val headers = remember { UnconfirmedSendsWatch.rescanHeaders() }
+    val headers by produceState(0L) { value = withContext(Dispatchers.IO) { UnconfirmedSendsWatch.rescanHeaders() } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.send_rescan)) },

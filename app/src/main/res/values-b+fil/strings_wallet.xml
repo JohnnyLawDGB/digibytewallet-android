@@ -1042,6 +1042,9 @@
     <string name="send_check_not_reached">Hindi pa naaabot ng iyong wallet ang block na iyon. Susuriin nito iyon kapag naroon na ito.</string>
     <string name="send_check_no_peer">Hindi nakakonekta ang iyong wallet sa network ngayon. Subukan ulit kapag nakakonekta na ito.</string>
     <string name="send_action_failed">Hindi iyon gumana. Subukan ulit makalipas ang isang minuto.</string>
+    <string name="send_check_not_on_chain">Hindi masuri ng iyong wallet ang block na iyon: wala ito sa chain na sinusundan ng iyong wallet. Maaaring mali ang server.</string>
+    <string name="send_check_unprovable">Walang kopya ang iyong wallet ng bahaging iyon ng chain, kaya hindi nito masuri ang block na iyon.</string>
+    <string name="send_action_no_answer">Hindi sumagot sa oras ang iyong wallet. Subukan ulit makalipas ang isang minuto.</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">Kanselahin ang padalang ito</string>
     <string name="send_cancel_keep">Panatilihin ang padalang ito</string>

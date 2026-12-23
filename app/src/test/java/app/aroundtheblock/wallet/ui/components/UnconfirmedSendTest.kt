@@ -57,9 +57,21 @@ class UnconfirmedSendTest {
         assertEquals(R.string.send_check_asked, resultText(Result.Checked(Check.ASKED)))
         assertEquals(R.string.send_check_not_reached, resultText(Result.Checked(Check.NOT_REACHED)))
         assertEquals(R.string.send_check_no_peer, resultText(Result.Checked(Check.NO_PEER)))
+        assertEquals(R.string.send_check_not_on_chain, resultText(Result.Checked(Check.NOT_ON_CHAIN)))
+        assertEquals(R.string.send_check_unprovable, resultText(Result.Checked(Check.UNPROVABLE)))
+        assertEquals(R.string.send_action_no_answer, resultText(Result.TimedOut))
         assertEquals(R.string.send_action_failed, resultText(Result.Failed))
         assertEquals(listOf(R.string.send_fail_try_again, R.string.send_rescan, R.string.send_check_again),
             listOf(Action.TRY_AGAIN, Action.RESCAN, Action.CHECK_AGAIN).map(::actionText))
+    }
+
+    @Test fun `a button is dead only while its action runs or its pause lasts`() {
+        assertTrue(actionEnabled(null))
+        assertFalse(actionEnabled(app.aroundtheblock.wallet.core.send.SendActions.Status(Action.TRY_AGAIN)))
+        assertFalse(actionEnabled(app.aroundtheblock.wallet.core.send.SendActions.Status(Action.TRY_AGAIN, Result.Tried(TryAgain.Result.SENT))))
+        assertTrue(actionEnabled(app.aroundtheblock.wallet.core.send.SendActions.Status(Action.TRY_AGAIN, Result.TimedOut)))
+        assertTrue(flat("ui/components/UnconfirmedSend.kt").contains("enabled = actionEnabled(status),"))
+        assertTrue("off the main thread", flat("ui/components/UnconfirmedSend.kt").contains("produceState(0L) { value = withContext(Dispatchers.IO) { UnconfirmedSendsWatch.rescanHeaders() } }"))
     }
 
     @Test fun `the row and the details show the same panel`() {
@@ -91,9 +103,12 @@ class UnconfirmedSendTest {
         val watch = flat("service/UnconfirmedSendsWatch.kt")
         assertTrue(watch.contains("tryAgain = { txid -> TryAgain.run(app, wallet, txid) }"))
         assertEquals("the mark decides whether a rescan started, not the cached tip", 1, Regex("""peers = \{ NativeBridge\.getHandshakedPeerCount\(\) \}, verifiedMark = \{ NativeBridge\.getSendGateVerifiedMark\(\) \}, running = \{ sends\.fetchingHeaders\(""").findAll(watch).count())
-        assertTrue(watch.contains("started = { from -> sends.rescanStarted(from, SystemClock.elapsedRealtime()) }"))
+        assertTrue(watch.contains("sends.rescanStarted(from, runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(), SystemClock.elapsedRealtime())"))
         assertTrue(watch.contains("reconnect = { requestSyncResumeNearTip(app) }"))
-        assertTrue(watch.contains("confirm = { id, height -> NativeBridge.confirmTransaction(id, height, 0L) }"))
+        assertTrue(watch.contains("recheck = { id, height -> NativeBridge.recheckServerHeight(id, height) }"))
+        assertTrue("one runner for the process", watch.contains("fun actions(context: Context): SendActions = runner ?: synchronized(this) { runner ?: buildActions(context.applicationContext).also { runner = it } }"))
+        assertTrue(watch.contains("HeaderClimb.rescanHeaders(NativeBridge.getWalletBirthCheckpointHeight(), NativeBridge.getEstimatedBlockHeight())"))
+        assertTrue("the screens and the watchdogs share one rescan", watch.contains("climb = HeaderClimb(UserRescan.PROCESS)"))
     }
 
     /** The clock of "Cannot check yet" is time with the app open: the activity drives it, the service only looks. */

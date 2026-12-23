@@ -1671,3 +1671,21 @@ NativeBridge_strandedSendGroup(JNIEnv *env, jobject thiz, jstring jtxid, jobject
     free(plan);
     return arr;
 }
+
+/* ---------- TX-QUEUE PR 7 (design 6.2): the user's "Check again" ----------
+ * A height a server gave a send of the wallet, handed to the core once more (BRPeerManagerApplyServerHeight), with the
+ * core's answer: SERVER_HEIGHT_* of send_answers.h. The core never takes the height; at most it asks peers for that
+ * block. Unlike confirmTransaction, which answers only "promoted", the screen can then say what happened. */
+_Static_assert(SERVER_HEIGHT_REFUSED == BR_SERVER_HEIGHT_REFUSED && SERVER_HEIGHT_RECHECKING == BR_SERVER_HEIGHT_RECHECKING &&
+               SERVER_HEIGHT_TAKEN == BR_SERVER_HEIGHT_TAKEN && SERVER_HEIGHT_UNPROVABLE == BR_SERVER_HEIGHT_UNPROVABLE,
+               "send_answers.h and BRPeerManager.h name the server-height answers differently");
+
+jint JNICALL
+NativeBridge_recheckServerHeight(JNIEnv *env, jobject thiz, jstring jtxid, jlong blockHeight)
+{
+    (void)thiz;
+    PEER_GUARD();   /* reads g_wallet and g_peerManager, which a restore or startSync can free */
+    UInt256 h = _txidArg(env, jtxid);
+    if (!g_wallet || !g_peerManager || UInt256IsZero(h)) return SERVER_HEIGHT_NOT_ASKED;
+    return (jint)_applyServerHeight(h, blockHeight, 0, "recheckServerHeight");
+}

@@ -1033,6 +1033,9 @@
     <string name="send_check_not_reached">Votre portefeuille n\'a pas encore atteint ce bloc. Il le vérifiera quand il y sera.</string>
     <string name="send_check_no_peer">Votre portefeuille n\'est pas connecté au réseau pour le moment. Réessayez quand il sera connecté.</string>
     <string name="send_action_failed">Cela n\'a pas fonctionné. Réessayez dans une minute.</string>
+    <string name="send_check_not_on_chain">Votre portefeuille ne peut pas vérifier ce bloc : il ne fait pas partie de la chaîne que suit votre portefeuille. Le serveur se trompe peut-être.</string>
+    <string name="send_check_unprovable">Votre portefeuille n\'a pas de copie de cette partie de la chaîne et ne peut donc pas vérifier ce bloc.</string>
+    <string name="send_action_no_answer">Votre portefeuille n\'a pas répondu à temps. Réessayez dans une minute.</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">Annuler cet envoi</string>
     <string name="send_cancel_keep">Garder cet envoi</string>

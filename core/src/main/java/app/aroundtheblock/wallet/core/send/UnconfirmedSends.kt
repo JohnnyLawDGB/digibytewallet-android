@@ -73,11 +73,11 @@ class UnconfirmedSends(
      * [atTip]: [app.aroundtheblock.wallet.core.sync.SyncTip]'s answer. [verified]: the highest block held and scanned.
      * [mark]: the wallet's verified mark, its header tip. [peerHeight]: what the handshaken peers report, 0 with none.
      */
-    data class Tip(val atTip: Boolean, val verified: Long, val mark: Long = 0L, val peerHeight: Long = 0L) {
+    data class Tip(val atTip: Boolean, val verified: Long, val mark: Long = 0L, val peerHeight: Long = 0L, val manager: Long? = null) {
         companion object {
-            /** [scanFrontier]: the lowest height the scan still needs; 0 is unknown. */
-            fun of(atTip: Boolean, headerHeight: Long, scanFrontier: Long, mark: Long, peers: Int, peerHeight: Long) =
-                Tip(atTip && scanFrontier > 0L, minOf(headerHeight, scanFrontier - 1L), mark, if (peers > 0) peerHeight else 0L)
+            /** [scanFrontier]: the lowest height the scan still needs; 0 is unknown. [manager]: the peer manager. */
+            fun of(atTip: Boolean, headerHeight: Long, scanFrontier: Long, mark: Long, peers: Int, peerHeight: Long, manager: Long?) =
+                Tip(atTip && scanFrontier > 0L, minOf(headerHeight, scanFrontier - 1L), mark, if (peers > 0) peerHeight else 0L, manager)
         }
     }
 
@@ -141,7 +141,7 @@ class UnconfirmedSends(
         val now = if (sends.isEmpty()) null else runCatching(tip).getOrNull()
         // A wallet that sees no blocks is charged the time instead, or an answer would hide the button there for good.
         val blocks = clocks.look(nowMs, now?.atTip == true, now?.verified ?: 0L, sends) + clocks.takeStalledBlocks()
-        if (now != null) climb.look(nowMs, now.mark, now.peerHeight, now.atTip)
+        if (now != null) climb.look(nowMs, now.mark, now.verified, now.peerHeight, now.atTip, now.manager)
         review(::held, now?.peerHeight ?: 0L, blocks)
         val view = marks.read()
         val back = runCatching(rolledBack).getOrNull()
@@ -201,14 +201,14 @@ class UnconfirmedSends(
         if (appOpen) show(nowMs)
     }
 
-    /** The user's rescan moved the mark back from [from]. */
-    fun rescanStarted(from: Long, nowMs: Long) {
-        climb.rescanStarted(from)
+    /** The user's rescan moved the mark back from [from], on the peer manager [manager]. */
+    fun rescanStarted(from: Long, manager: Long?, nowMs: Long) {
+        climb.rescanStarted(from, manager, nowMs)
         show(nowMs)
     }
 
-    /** Headers are being fetched, with the wallet's verified mark now at [mark]: no rescan may start. */
-    fun fetchingHeaders(nowMs: Long, mark: Long): Boolean = climb.rescanning(mark) || climb.left(nowMs) != null
+    /** Headers are being fetched: no rescan may start. */
+    fun fetchingHeaders(nowMs: Long): Boolean = climb.rescanning() || climb.left(nowMs) != null
 
     private fun show(nowMs: Long) {
         val s = seen
@@ -314,18 +314,30 @@ object ReportedConfirmations {
         false
     }
 
-    enum class Check { ASKED, NOT_REACHED, NO_PEER, NO_ANSWER }
+    enum class Check { ASKED, NOT_REACHED, NOT_ON_CHAIN, UNPROVABLE, NO_PEER, NO_ANSWER }
+
+    /** [app.aroundtheblock.wallet.core.bridge.NativeBridge.recheckServerHeight]'s answers (bridge `send_answers.h`). */
+    const val NOT_ASKED = -1
+    const val REFUSED = 0
+    const val RECHECKING = 1
+    const val TAKEN = 2
+    const val UNPROVABLE = 3
 
     /**
-     * The user's "Check again": hands the kept height to the core once more ([confirm]), which asks the peers for that
-     * block and proves the send in it, or does not. The same call the confirmation check makes; no server is asked.
-     * The core refuses a block above the wallet's own tip ([verifiedMark]); the scan looks at it when it gets there.
+     * The user's "Check again": hands the kept height to the core once more ([recheck]), which asks the peers for that
+     * block and proves the send in it, or does not, and says which it did. The same rule the confirmation check uses; no
+     * server is asked. A block above the wallet's own tip ([verifiedMark]) is not asked for: the scan looks at it when
+     * it gets there.
      */
-    fun checkAgain(txid: String, reportedHeight: (String) -> Long?, peers: () -> Int, verifiedMark: () -> Long, confirm: (String, Long) -> Unit): Check {
+    fun checkAgain(txid: String, reportedHeight: (String) -> Long?, peers: () -> Int, verifiedMark: () -> Long, recheck: (String, Long) -> Int): Check {
         val height = reportedHeight(txid) ?: return Check.NO_ANSWER
         if (peers() <= 0) return Check.NO_PEER
         if (height > verifiedMark()) return Check.NOT_REACHED
-        confirm(txid, height)
-        return Check.ASKED
+        return when (recheck(txid, height)) {
+            RECHECKING, TAKEN -> Check.ASKED
+            REFUSED -> Check.NOT_ON_CHAIN
+            UNPROVABLE -> Check.UNPROVABLE
+            else -> Check.NO_ANSWER
+        }
     }
 }

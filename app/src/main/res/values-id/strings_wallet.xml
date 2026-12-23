@@ -1031,6 +1031,9 @@
     <string name="send_check_not_reached">Dompet Anda belum mencapai blok itu. Dompet akan memeriksanya setelah sampai di sana.</string>
     <string name="send_check_no_peer">Dompet Anda sedang tidak terhubung ke jaringan. Coba lagi setelah terhubung.</string>
     <string name="send_action_failed">Itu tidak berhasil. Coba lagi dalam satu menit.</string>
+    <string name="send_check_not_on_chain">Dompet Anda tidak dapat memeriksa blok itu: blok itu tidak ada di chain yang diikuti dompet Anda. Server mungkin keliru.</string>
+    <string name="send_check_unprovable">Dompet Anda tidak memiliki salinan bagian chain itu, jadi tidak dapat memeriksa blok itu.</string>
+    <string name="send_action_no_answer">Dompet Anda tidak menjawab tepat waktu. Coba lagi dalam satu menit.</string>
     <!-- TX-QUEUE PR 8: Cancel this send -->
     <string name="send_cancel">Batalkan kiriman ini</string>
     <string name="send_cancel_keep">Pertahankan kiriman ini</string>
