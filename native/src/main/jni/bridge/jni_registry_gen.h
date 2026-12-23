@@ -180,6 +180,7 @@ void JNICALL NativeBridge_setDandelionEnabled(JNIEnv *env, jobject thiz, jboolea
 void JNICALL NativeBridge_setLogTagKey(JNIEnv *env, jobject thiz, jbyteArray key);  /* jni_wallet.c */
 void JNICALL NativeBridge_setMaxPeerConnections(JNIEnv *env, jobject thiz, jint count);  /* jni_peer.c */
 void JNICALL NativeBridge_setNetwork(JNIEnv *env, jobject thiz, jboolean isTestnet);  /* jni_wallet.c */
+void JNICALL NativeBridge_setOwnNodePinnedPeer(JNIEnv *env, jobject thiz, jstring ipStr, jint port, jboolean exclusive);  /* jni_peer.c */
 void JNICALL NativeBridge_setPinnedPeer(JNIEnv *env, jobject thiz, jstring ipStr, jint port, jboolean exclusive);  /* jni_peer.c */
 jboolean JNICALL NativeBridge_setSendHistoryComplete(JNIEnv *env, jobject thiz);  /* jni_peer.c */
 void JNICALL NativeBridge_setSocksProxy(JNIEnv *env, jobject thiz, jstring host, jint port);  /* jni_peer.c */
@@ -377,6 +378,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "setLogTagKey", "([B)V", (void *) NativeBridge_setLogTagKey }, \
     { "setMaxPeerConnections", "(I)V", (void *) NativeBridge_setMaxPeerConnections }, \
     { "setNetwork", "(Z)V", (void *) NativeBridge_setNetwork }, \
+    { "setOwnNodePinnedPeer", "(Ljava/lang/String;IZ)V", (void *) NativeBridge_setOwnNodePinnedPeer }, \
     { "setPinnedPeer", "(Ljava/lang/String;IZ)V", (void *) NativeBridge_setPinnedPeer }, \
     { "setSendHistoryComplete", "()Z", (void *) NativeBridge_setSendHistoryComplete }, \
     { "setSocksProxy", "(Ljava/lang/String;I)V", (void *) NativeBridge_setSocksProxy }, \
@@ -400,6 +402,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 195
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 196
 
 #endif
