@@ -212,6 +212,19 @@
 >   "Scan for missing funds" can look for a payment that had already confirmed.
 > - **A cancel's in-flight record** (D7) is version 2 and names what it replaced; at a load those records are left out of
 >   the checkpoint first. When that cannot be done the record is not placed; the mark still keeps the send unpublished.
+>   Only unconfirmed records are left out: a replaced send the checkpoint holds in a block (the payment, or a send built
+>   on it) means the cancel lost, and the checkpoint is loaded as it is, nothing added, the record deleted
+>   (`Loaded.CANCEL_LOST`, #358 review P1). A cancel's record whose cancel the checkpoint already holds is not added
+>   again (`Loaded.IN_CHECKPOINT`; a short load of the checkpoint without the replaced sends is undone).
+> - **The save retires a replaced send's in-flight record** (#358, Codex P2). A wallet above the limit keeps the send
+>   being cancelled, or one built on it, in the record; when the cancel brings it below the limit, the record would sit
+>   beside a checkpoint that holds the cancel. So before the checkpoint is written that record is rewritten as the
+>   cancel's own, and after a checkpoint that landed it is deleted while it still holds the cancel. A record that cannot
+>   be read saves nothing. **A cancel with no bytes to hand (the call returned none and the wallet could not hand them
+>   back) is not saved while such a record is on disk**: it used to save below the limit; now the mark stays "not saved"
+>   and the roll-forward retries with the bytes fetched again. Safe, and slower only in that rare case. The roll-forward
+>   of a cancel whose own record holds it marks it saved (the record is a save) and still tries the checkpoint, so that
+>   below the limit the record is retired as soon as a checkpoint lands.
 > - **No notices before a cancel's PIN:** a cancel pays this wallet. Its prompt (`SpendAuth.authorizeCancel`) is not
 >   refused by the send gate, which is closed on the very send a cancel replaces; it is refused while the history is not
 >   complete or an account scan is owed, as the core refuses.

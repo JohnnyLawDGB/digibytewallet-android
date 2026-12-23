@@ -453,7 +453,12 @@ object CancelSend {
                 State.ROLL_FORWARD -> if (!atLoad) {
                     val inFile = c.cancelTxid == flight?.txid
                     val raw = if (inFile) null else runCatching { native.fetch(c.cancelTxid) }.getOrNull()
-                    if ((inFile || save(c.cancelTxid, raw, c.later + c.txid, saver, stop)) && marks.putCancel(c.txid, c.copy(saved = true)) &&
+                    // The cancel's own record is a save of it, so the mark may say saved. Below the limit (a death between
+                    // the record's rewrite and the checkpoint, #358 review) the checkpoint is still tried: once it lands
+                    // it holds the cancel and the record is deleted. Above the limit it is refused and the record stays.
+                    val saved = if (inFile) { runCatching { save(c.cancelTxid, null, c.later + c.txid, saver, stop) }; true }
+                        else save(c.cancelTxid, raw, c.later + c.txid, saver, stop)
+                    if (saved && marks.putCancel(c.txid, c.copy(saved = true)) &&
                         runCatching { SendOrder.publishCancel(c.cancelTxid, saver, orderNative, fetch = { native.fetch(it) }, publish = publish) }.getOrDefault(false)
                     ) published += c.cancelTxid
                 }

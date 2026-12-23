@@ -274,12 +274,23 @@ object InFlightSend {
     }
 
     /** What [loadWith] did at a start. */
-    enum class Loaded { NO_RECORD, ROLLED_BACK_DELETED, APPENDED, NOT_PLACED, UNDONE, IN_CHECKPOINT }
+    enum class Loaded { NO_RECORD, ROLLED_BACK_DELETED, APPENDED, NOT_PLACED, UNDONE, IN_CHECKPOINT, CANCEL_LOST }
 
-    /** Whether [checkpoint] has a record of [txid]; false when that cannot be worked out. */
-    private fun holds(checkpoint: ByteArray, txid: String, txidOf: (ByteArray) -> String?): Boolean {
-        val without = withoutRecords(checkpoint, setOf(txid), txidOf) ?: return false
-        return SavedTransactionsCheckpoint.declaredCount(without) != SavedTransactionsCheckpoint.declaredCount(checkpoint)
+    /** The height of each record of [checkpoint], by txid; null when it is not whole or a record cannot be named. */
+    internal fun recordHeights(checkpoint: ByteArray, txidOf: (ByteArray) -> String?): Map<String, Long>? {
+        if (!SavedTransactionsStore.isComplete(checkpoint)) return null
+        val count = SavedTransactionsCheckpoint.declaredCount(checkpoint) ?: return null
+        val out = HashMap<String, Long>()
+        var pos = 4
+        for (i in 0 until count) {
+            if (pos + 12 > checkpoint.size) return null
+            val end = pos + 12L + u32(checkpoint, pos)
+            if (end > checkpoint.size) return null
+            val id = runCatching { txidOf(checkpoint.copyOfRange(pos + 12, end.toInt())) }.getOrNull() ?: return null
+            out[id] = u32(checkpoint, pos + 4)
+            pos = end.toInt()
+        }
+        return out
     }
 
     /**
@@ -293,7 +304,10 @@ object InFlightSend {
      * A cancel's record: the sends it replaced are left out first ([txidOf] names each record of the checkpoint). When
      * that cannot be done the record is not placed; the cancel's mark still keeps the send from being published. A
      * cancel's record whose cancel the checkpoint already holds is not added again ([Loaded.IN_CHECKPOINT]): the save
-     * that wrote that checkpoint deletes the record next, and a death between the two leaves both.
+     * that wrote that checkpoint deletes the record next, and a death between the two leaves both. A replaced send the
+     * checkpoint holds with a height (not [TX_UNCONFIRMED]) means the cancel lost (#358 review P1): the payment, or a
+     * send built on it (which confirms only after it), is in a block. Nothing is left out and nothing is added: the
+     * checkpoint as loaded is the wallet, and the record is deleted ([Loaded.CANCEL_LOST]).
      */
     fun loadWith(
         checkpoint: ByteArray,
@@ -307,12 +321,23 @@ object InFlightSend {
         if (record == null) return Loaded.NO_RECORD
         if (record.txid in rolledBack) { runCatching(deleteRecord); return Loaded.ROLLED_BACK_DELETED }
         if (SavedTransactionsCheckpoint.declaredCount(checkpoint) != loaded.toLong()) return Loaded.NOT_PLACED
+        if (record.replaced.isNotEmpty()) {
+            val heights = recordHeights(checkpoint, txidOf) ?: return Loaded.NOT_PLACED
+            // The cancel lost: a replaced send is in a block. The checkpoint stands as loaded; never drop a confirmed send.
+            if (record.replaced.any { id -> heights[id].let { it != null && it != TX_UNCONFIRMED } }) {
+                runCatching(deleteRecord)
+                return Loaded.CANCEL_LOST
+            }
+        }
+        // Every replaced send the checkpoint holds is unconfirmed here: those are left out.
         val base = if (record.replaced.isEmpty()) checkpoint else withoutRecords(checkpoint, record.replaced, txidOf) ?: return Loaded.NOT_PLACED
         // A cancel's record whose cancel the checkpoint already holds (a death between the save that wrote it and the
         // record's deletion, #358 Codex P2): the checkpoint, without what the cancel replaced, is the wallet.
-        if (record.replaced.isNotEmpty() && holds(base, record.txid, txidOf)) {
-            if (!base.contentEquals(checkpoint)) load(base)
-            return Loaded.IN_CHECKPOINT
+        if (record.replaced.isNotEmpty() && recordHeights(base, txidOf)?.containsKey(record.txid) == true) {
+            if (base.contentEquals(checkpoint)) return Loaded.IN_CHECKPOINT
+            if (load(base).toLong() == SavedTransactionsCheckpoint.declaredCount(base)) return Loaded.IN_CHECKPOINT
+            load(checkpoint)
+            return Loaded.UNDONE
         }
         val withSend = appendLast(base, record) ?: return Loaded.NOT_PLACED
         if (load(withSend).toLong() == SavedTransactionsCheckpoint.declaredCount(withSend)) return Loaded.APPENDED

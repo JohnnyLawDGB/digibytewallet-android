@@ -95,7 +95,11 @@ class CancelSendTest {
         /** #358 Codex P2: with [disk], the in-flight record is the real file and the checkpoint is [Disk.checkpoint]. */
         var disk: Disk? = null
         var inFlightWrites = 0
-        override fun inFlightTxid(): String? = if (disk == null) null else InFlightSend.load(ctx, scope)?.txid
+        var inFlightUnreadable = false
+        override fun inFlightTxid(): String? {
+            if (inFlightUnreadable) throw InFlightSend.UnreadableRecord(null)
+            return if (disk == null) null else InFlightSend.load(ctx, scope)?.txid
+        }
         override fun clearInFlightOf(txid: String): Boolean {
             val d = disk ?: return true
             d.snap("before the delete")
@@ -481,12 +485,24 @@ class CancelSendTest {
     }
 
     /** A checkpoint of unconfirmed records, each the txid's ASCII (the fakes' txidOf). */
-    private fun checkpoint(vararg ids: String): ByteArray {
+    private fun checkpoint(vararg ids: String): ByteArray = checkpointAt(*ids.map { it to InFlightSend.TX_UNCONFIRMED }.toTypedArray())
+
+    /** A checkpoint with real heights: [InFlightSend.TX_UNCONFIRMED] for an unconfirmed record. */
+    private fun checkpointAt(vararg records: Pair<String, Long>): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         fun u32(v: Long) = (0 until 4).forEach { out.write(((v shr (8 * it)) and 0xff).toInt()) }
-        u32(ids.size.toLong())
-        for (id in ids) { u32(id.length.toLong()); u32(0x7fffffffL); u32(0L); out.write(id.toByteArray()) }
+        u32(records.size.toLong())
+        for ((id, h) in records) { u32(id.length.toLong()); u32(h); u32(0L); out.write(id.toByteArray()) }
         return out.toByteArray()
+    }
+
+    /** [InFlightSend.loadWith] over [cp], with the wallet it leaves, what it answered, the loads and the deletion. */
+    private data class Start(val wallet: List<String>, val did: InFlightSend.Loaded, val loads: Int, val deleted: Boolean)
+    private fun start(cp: ByteArray, record: InFlightSend.Record?, short: (ByteArray) -> Boolean = { false }): Start {
+        var wallet = idsOf(cp); var loads = 0; var deleted = false
+        val did = InFlightSend.loadWith(cp, wallet.size, record, emptySet(),
+            { b -> loads++; idsOf(b).also { wallet = it }.size - (if (short(b)) 1 else 0) }, { deleted = true }, { String(it) })
+        return Start(wallet, did, loads, deleted)
     }
 
     private fun idsOf(cp: ByteArray): List<String> {
@@ -564,6 +580,72 @@ class CancelSendTest {
         assertTrue(run() is CancelSend.Outcome.Sent)
         assertEquals(0, saver.inFlightWrites)
         assertEquals(y, InFlightSend.load(ctx, scope)!!.txid)
+    }
+
+    // ── #358 review P1: a replaced send in a block means the cancel lost; the load never drops it ──
+
+    private val rc get() = InFlightSend.Record(c, c.toByteArray(), 7L, setOf(x))
+    private val e = tx('e')
+    private val unconf = InFlightSend.TX_UNCONFIRMED
+
+    @Test fun `the payment confirmed and the checkpoint holds its cancel too - the payment is kept and nothing is added`() {
+        val cp = checkpointAt(e to 50L, x to 100L, c to unconf)
+        assertEquals(Start(listOf(e, x, c), InFlightSend.Loaded.CANCEL_LOST, 0, true), start(cp, rc))
+    }
+
+    @Test fun `the payment confirmed and the checkpoint has no cancel - the payment is kept and the cancel is not appended`() {
+        val cp = checkpointAt(e to 50L, x to 100L)
+        assertEquals(Start(listOf(e, x), InFlightSend.Loaded.CANCEL_LOST, 0, true), start(cp, rc))
+    }
+
+    @Test fun `a later send the cancel replaced in a block means the cancel lost, as the payment does`() {
+        val l = tx('f')
+        val rcl = InFlightSend.Record(c, c.toByteArray(), 7L, setOf(x, l))
+        assertEquals(Start(listOf(e, x, l), InFlightSend.Loaded.CANCEL_LOST, 0, true), start(checkpointAt(e to 50L, x to 100L, l to 101L), rcl))
+        // A checkpoint that has the later send in a block and the payment not yet: the same answer.
+        assertEquals(InFlightSend.Loaded.CANCEL_LOST, start(checkpointAt(e to 50L, x to unconf, l to 101L), rcl).did)
+    }
+
+    @Test fun `the payment unconfirmed - it is left out and the cancel added, as before`() {
+        assertEquals(Start(listOf(e, c), InFlightSend.Loaded.APPENDED, 1, false), start(checkpointAt(e to 50L, x to unconf), rc))
+        assertEquals(Start(listOf(e, c), InFlightSend.Loaded.IN_CHECKPOINT, 1, false), start(checkpointAt(e to 50L, x to unconf, c to unconf), rc))
+        assertEquals(Start(listOf(e, c), InFlightSend.Loaded.IN_CHECKPOINT, 0, false), start(checkpointAt(e to 50L, c to unconf), rc))
+    }
+
+    @Test fun `a short load of the checkpoint without the payment is undone`() {
+        val cp = checkpointAt(e to 50L, x to unconf, c to unconf)
+        val s = start(cp, rc, short = { idsOf(it).size == 2 })
+        assertEquals(Start(listOf(e, x, c), InFlightSend.Loaded.UNDONE, 2, false), s)
+    }
+
+    @Test fun `a plain record whose send the checkpoint holds is handled as any plain record`() {
+        val plain = InFlightSend.Record(c, c.toByteArray(), 7L)
+        val s = start(checkpointAt(e to 50L, c to unconf), plain)
+        assertEquals(InFlightSend.Loaded.APPENDED, s.did)
+        assertEquals(1, s.loads)
+    }
+
+    @Test fun `an in-flight record that cannot be read stops the save and is not written over`() {
+        assertTrue(InFlightSend.write(ctx, InFlightSend.Record(x, x.toByteArray(), 7L), scope))
+        saver.disk = Disk(checkpoint(e), checkpoint(e, c)); saver.inFlightUnreadable = true
+        assertEquals(CancelSend.Outcome.Saving::class, run()::class)
+        assertTrue("no checkpoint was written", events.none { it.startsWith("save") })
+        assertEquals(0, saver.inFlightWrites)
+        assertEquals(x, InFlightSend.load(ctx, scope)!!.txid)
+        assertFalse(entry()!!.saved)
+    }
+
+    @Test fun `a cancel whose own record holds it rolls forward to a checkpoint that retires the record`() {
+        // A death between the record's rewrite and the checkpoint, below the limit: the mark says not saved.
+        marks.putCancel(x, SendMarks.Cancel(send, cancelTxid = c))
+        wallet.held[x] = HeldTx.NOT_HELD; wallet.row(c, sent = 8_000L, received = 7_890L, fee = "110"); wallet.held[c] = 0L; wallet.spends[c] = listOf(coin)
+        assertTrue(InFlightSend.write(ctx, rc, scope))
+        saver.disk = Disk(checkpoint(e), checkpoint(e, c))
+        tend(inFlight = CancelSend.InFlightRef(c, setOf(x)))
+        assertTrue("saved: the record held it", entry()!!.saved)
+        assertTrue("the checkpoint was tried", events.any { it.startsWith("save WRITTEN") })
+        assertNull("and, once it landed, the record went", InFlightSend.load(ctx, scope))
+        assertEquals(0, saver.inFlightWrites)
     }
 
     @Test fun `the wired Try again releases an interrupted cancel through the marks`() {
