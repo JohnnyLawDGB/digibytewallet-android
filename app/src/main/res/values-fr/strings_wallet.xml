@@ -376,6 +376,9 @@
     <string name="al_count">%1$d actifs trouvés</string>
     <string name="al_artifacts"> · %1$d artefacts</string>
     <string name="al_index_catching_up">L\'index DigiAsset est en cours de rattrapage. Les actifs affichés ici sont les derniers connus ; ceux reçus récemment apparaîtront une fois qu\'il aura terminé.</string>
+    <string name="al_index_unreachable">L\'index DigiAsset est injoignable. Les actifs affichés ici sont les derniers connus ; ceux reçus récemment apparaîtront dès qu\'il répondra.</string>
+    <string name="al_none_unchecked">Impossible de vérifier les DigiAssets</string>
+    <string name="al_none_catching_up">Aucun DigiAsset affiché pour l\'instant</string>
     <string name="rf_title">Récupérer les fonds d\'un autre portefeuille</string>
     <string name="rf_checking_paths">Vérification des anciens chemins de dérivation…</string>
     <string name="rf_scanning_phrase">Analyse de la phrase saisie…</string>
@@ -742,6 +745,7 @@
     </plurals>
     <string name="restore_unreachable_body">La vérification n’a pas pu s’exécuter. La synchronisation trouvera tout de même les formats propres à ce portefeuille une fois que vous continuez ; réessayez, ou utilisez plus tard Paramètres → Récupérer les fonds d’un autre portefeuille pour les formats d’autres applications.</string>
     <string name="restore_none_body">Rien de non dépensé sur les formats vérifiés. La synchronisation trouvera tout de même les transactions propres à ce portefeuille une fois que vous continuez.</string>
+    <string name="restore_profile_unchecked">Vérification impossible</string>
     <string name="restore_nonnative_note">%1$s DGB se trouvent sur le format d’adresse d’une autre application. Après la restauration, vous serez dirigé vers Récupérer les fonds d’un autre portefeuille pour les transférer dans ce portefeuille : rien n’est déplacé tant que vous n’avez pas confirmé là-bas.</string>
     <string name="restore_pass_nothing_found">Rien n’a été trouvé avec la phrase secrète saisie. Une phrase secrète n’a pas de somme de contrôle : une phrase erronée ouvre un autre portefeuille, vide, sans aucune erreur. Vérifiez qu’elle ne contient pas de faute de frappe, ou, si vous n’en avez pas défini à la création du portefeuille, revenez en arrière et fermez le champ de la phrase secrète.</string>
     <plurals name="restore_addresses_scanned">

@@ -24,20 +24,42 @@ class AddressHistoryParseTest {
             ]}
             """.trimIndent()
         )
-        val result = parseAddressHistory(json)
+        val result = parseAddressHistory(json)!!
         assertEquals(2, result.size)
         assertEquals("8096148944b5c4d136d62d6521ae7f85283dce1656de991a77b8faf1b2973a63", result[0].txid)
         assertEquals(23877512L, result[0].height)
         assertEquals(23874652L, result[1].height)
     }
 
-    @Test fun missing_transactions_array_yields_empty() {
-        assertEquals(0, parseAddressHistory(JSONObject("""{"address":"x","txCount":0}""")).size)
+    /**
+     * DS-FAIL-NOT-EMPTY: an answer that carries no `transactions` array is not an answer. The
+     * server sends the array on every answer it means (`[]` for an unused address, see
+     * controllers/rpc.js), so a body without it is an error page, a proxy's "temporarily
+     * unavailable" or a truncated reply. This test used to assert an empty history for it, and
+     * an empty history marks the pass as covering the owned set (HistoryImportCoverageTest), which
+     * clears an abandoned compact-filter band over history nobody read.
+     */
+    @Test fun missing_transactions_array_is_no_answer_not_an_empty_history() {
+        assertNull(parseAddressHistory(JSONObject("""{"address":"x","txCount":0}""")))
+        assertNull(parseAddressHistory(JSONObject("""{"error":"temporarily unavailable"}""")))
+        assertNull(parseAddressHistory(JSONObject("""{"transactions":"none"}""")))
+    }
+
+    /** An error beside an array, or the single-address route's "too large to list" answer, is not a
+     *  complete history either: its empty array lists nothing it looked at. */
+    @Test fun an_error_or_a_too_large_answer_is_no_answer() {
+        assertNull(parseAddressHistory(JSONObject("""{"error":"rpc down","transactions":[]}""")))
+        assertNull(parseAddressHistory(JSONObject("""{"tooLarge":true,"txCount":90000,"transactions":[]}""")))
+    }
+
+    /** The live empty answer is still an answer: nothing touched these addresses. */
+    @Test fun an_empty_array_is_an_empty_history() {
+        assertEquals(0, parseAddressHistory(JSONObject("""{"transactions":[],"addressCount":3,"txCount":0}"""))!!.size)
     }
 
     @Test fun blank_txid_entries_skipped() {
         val json = JSONObject("""{"transactions":[{"txid":"","height":1},{"txid":"aa","height":2}]}""")
-        val r = parseAddressHistory(json)
+        val r = parseAddressHistory(json)!!
         assertEquals(1, r.size)
         assertEquals("aa", r[0].txid)
     }

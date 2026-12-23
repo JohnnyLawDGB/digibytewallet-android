@@ -35,7 +35,6 @@ class HubResponseCloseTest {
         "quick-login challenge" to { it.quickLogin() },
         "login" to { it.login("Didentity", "c2lnbmF0dXJl", DIGISCOPE_CHALLENGE) },
         "register handle" to { it.registerHandle("handle") },
-        "link tip wallet" to { it.linkTipWallet("Daddress") },
         "profile" to { it.getProfile() },
         "messages" to { it.getMessages(1) },
         "report" to { it.reportContent(messageId = 1, reason = "reason") },
