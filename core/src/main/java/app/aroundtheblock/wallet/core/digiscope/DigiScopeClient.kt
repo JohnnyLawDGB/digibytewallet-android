@@ -309,25 +309,6 @@ class DigiScopeClient internal constructor(
     }
 
     /**
-     * Link a DGB address as the tip wallet.
-     */
-    suspend fun linkTipWallet(address: String): Boolean = withContext(Dispatchers.IO) {
-        val token = jwtToken ?: return@withContext false
-        try {
-            val json = JSONObject().apply { put("address", address) }
-            val body = json.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder()
-                .url("$BASE_URL/user/tip/link")
-                .header("Authorization", "Bearer $token")
-                .post(body)
-                .build()
-            client.newCall(request).execute().use { it.isSuccessful }
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    /**
      * Get the user's DigiScope profile.
      */
     suspend fun getProfile(): DigiScopeProfile? = withContext(Dispatchers.IO) {
