@@ -33,6 +33,7 @@ class AssetIndexUnreachableTest {
 
     private val Y = "La" + "y".repeat(36)
     private val waiting = "c".repeat(64)
+    private val other = "d".repeat(64)     // a second receipt in the same sweep
     private val placeholder = "unresolved:$waiting"
 
     private val rows = LinkedHashMap<String, UtxoEntity>()
@@ -47,7 +48,9 @@ class AssetIndexUnreachableTest {
     }
 
     private var answer: StackLookup = StackLookup.Unavailable
-    private val indexer = AssetStackSource { _, _ -> answer }
+    /** Per-output answers; an output not named here gets [answer]. */
+    private val answers = HashMap<String, StackLookup>()
+    private val indexer = AssetStackSource { t, v -> answers[key(t, v)] ?: answer }
 
     private fun manager() = AssetManager(
         utxoDao, mockk<TransactionDao>(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
@@ -120,5 +123,60 @@ class AssetIndexUnreachableTest {
         assertEquals(AssetIndexStatus.Unreachable, AssetIndexStatusRule.next(AssetIndexStatus.Unreachable, StackLookup.Refused))
         assertEquals(AssetIndexStatus.CatchingUp(5_000),
             AssetIndexStatusRule.next(AssetIndexStatus.Unreachable, StackLookup.NotYet(true, 5_000)))
+    }
+
+    // ── one sweep over several outputs (#355, Codex P2) ─────────────────────────────────────
+
+    private fun addOther() {
+        rows[key(other, 0)] = rows.getValue(key(waiting, 0)).copy(txid = other, assetId = "unresolved:$other")
+    }
+
+    private suspend fun askOther(mgr: AssetManager, atMs: Long) =
+        mgr.settleFromIndexer(other, 0, "unresolved:$other", maxUnits = null, nowMs = atMs, spentState = { _, _ -> AssetSpentState.HELD })
+
+    /** The status is the pass's, not the last lookup's: an output still waiting after an
+     *  unanswered lookup keeps the pass Unreachable, whatever another output was answered after it. */
+    @Test fun a_mixed_pass_ends_unreachable() = runTest {
+        addOther()
+        val mgr = manager()
+        answers[key(other, 0)] = StackLookup.Found(listOf(StackEntry(Y, 5)))
+        mgr.indexerWaitPass { ask(mgr, 0); askOther(mgr, 0) }   // Unavailable, then Found
+
+        assertEquals(AssetCredit.UNCHECKED, rows.getValue(key(waiting, 0)).assetCredit)
+        assertEquals(AssetCredit.VERIFIED, rows.getValue(key(other, 0)).assetCredit)
+        assertEquals(AssetIndexStatus.Unreachable, mgr.assetIndexStatus.value)
+    }
+
+    /** Throttled (asked inside the recheck interval, so not asked again), the output's earlier
+     *  unanswered lookup is still outstanding. Once it is answered, the pass ends Current. */
+    @Test fun a_throttled_output_keeps_it_unreachable_until_answered() = runTest {
+        addOther()
+        val mgr = manager()
+        answers[key(other, 0)] = StackLookup.Found(listOf(StackEntry(Y, 5)))
+        mgr.indexerWaitPass { ask(mgr, 0); askOther(mgr, 0) }
+
+        // A later pass: the waiting output is throttled; something else answered meanwhile.
+        rows[key("e".repeat(64), 0)] = rows.getValue(key(waiting, 0)).copy(txid = "e".repeat(64))
+        answers[key("e".repeat(64), 0)] = StackLookup.NotUnspent
+        mgr.indexerWaitPass {
+            ask(mgr, 1)
+            mgr.settleFromIndexer("e".repeat(64), 0, placeholder, maxUnits = null, nowMs = 1, spentState = { _, _ -> AssetSpentState.HELD })
+        }
+        assertEquals(AssetIndexStatus.Unreachable, mgr.assetIndexStatus.value)
+
+        // The next pass asks it again and it is answered: Current.
+        rows.remove(key("e".repeat(64), 0))
+        answers[key(waiting, 0)] = StackLookup.Found(listOf(StackEntry(Y, 5)))
+        mgr.indexerWaitPass { ask(mgr, minute) }
+        assertEquals(AssetIndexStatus.Current, mgr.assetIndexStatus.value)
+    }
+
+    /** All answered but one still waiting on "catching up": the index's own, more specific answer. */
+    @Test fun catching_up_still_wins_over_an_unanswered_lookup() = runTest {
+        addOther()
+        val mgr = manager()
+        answers[key(other, 0)] = StackLookup.NotYet(indexSyncing = true, blocksBehind = 5_000)
+        mgr.indexerWaitPass { ask(mgr, 0); askOther(mgr, 0) }
+        assertEquals(AssetIndexStatus.CatchingUp(5_000), mgr.assetIndexStatus.value)
     }
 }

@@ -757,10 +757,22 @@ class AssetManager(
      */
     internal suspend fun <T> indexerWaitPass(pass: suspend () -> T): T {
         waitingOnIndexer.set(0)
+        receiptLedger.startPass()
         val result = pass()
-        if (waitingOnIndexer.get() == 0) _assetIndexStatus.value = AssetIndexStatus.Current
+        if (waitingOnIndexer.get() == 0) {
+            _assetIndexStatus.value = AssetIndexStatus.Current
+            receiptLedger.clear()
+        } else if (receiptLedger.endPassHasOutstanding() && _assetIndexStatus.value !is AssetIndexStatus.CatchingUp) {
+            // The status is the pass's, not its last lookup's (#355, Codex P2): a later output's
+            // answer set it Current while an earlier one is still waiting on a lookup that got no
+            // answer ([IndexerReceiptLedger]). Catching up, the index's own answer, stands.
+            _assetIndexStatus.value = AssetIndexStatus.Unreachable
+        }
         return result
     }
+
+    /** Which waiting receipts' latest lookup got no answer, per [indexerWaitPass]. */
+    private val receiptLedger = IndexerReceiptLedger()
 
     /** Whether the wallet's copy of [txid] has an OP_RETURN output; null when it cannot be read. */
     /** [feeCoinParentMayCredit] for [txid]:[vout] as the wallet holds the transaction. */
@@ -1939,6 +1951,7 @@ class AssetManager(
         // An output native cannot place (not yet seen, or the probe failed) is still asked.
         if (!indexerMayBeAsked(spentState(txHashHex, vout))) return null
         waitingOnIndexer.incrementAndGet()
+        receiptLedger.waiting(key)
         val last = receiptCheckAt[key]
         if (last != null && nowMs - last < RECEIPT_RECHECK_MS) return null
         receiptCheckAt[key] = nowMs
@@ -1950,6 +1963,7 @@ class AssetManager(
         } catch (e: Exception) {
             app.aroundtheblock.wallet.core.asset.send.StackLookup.Unavailable
         }
+        receiptLedger.asked(key, answered = lookup != app.aroundtheblock.wallet.core.asset.send.StackLookup.Unavailable)
         if (lookup == app.aroundtheblock.wallet.core.asset.send.StackLookup.Refused) {
             // Not an outpoint the indexer takes: the same request is not made again.
             receiptRefused.add(key)
