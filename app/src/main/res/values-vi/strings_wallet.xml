@@ -1008,6 +1008,8 @@
     <string name="send_notice_removed_self">Một khoản chuyển bạn thực hiện vào ví này đã bị xóa khỏi ví. Việc xóa không dừng được khoản đó. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
     <string name="send_notice_missing_self">Một khoản chuyển bạn thực hiện vào ví này không có trong lịch sử của ví. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
     <string name="send_notice_clear">Xóa thông báo này</string>
+    <string name="reconcile_stuck_not_removed">Ví của bạn tìm thấy các giao dịch gửi bị kẹt nhưng không xóa được. Hãy thử lại sau.</string>
+    <string name="reconcile_stuck_unreadable">Ví của bạn không đọc được danh sách giao dịch gửi. Không có gì bị thay đổi. Hãy thử lại sau.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Khoản gửi này chưa được xác nhận. Có thể nó chưa đến được mạng lưới.</string>
     <string name="send_state_cannot_check">Ví của bạn không kiểm tra được khoản gửi này trong 20 phút. Có thể nó đã được xác nhận. Ví của bạn chưa thể biết.</string>

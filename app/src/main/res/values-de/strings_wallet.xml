@@ -1027,6 +1027,8 @@
     <string name="send_notice_removed_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, wurde daraus entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
     <string name="send_notice_missing_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, ist nicht in ihrem Verlauf. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
     <string name="send_notice_clear">Hinweis entfernen</string>
+    <string name="reconcile_stuck_not_removed">Ihre Wallet hat hängende Sendungen gefunden, die sie nicht entfernen konnte. Versuchen Sie es später erneut.</string>
+    <string name="reconcile_stuck_unreadable">Ihre Wallet konnte die Liste der Sendungen nicht lesen. Es wurde nichts geändert. Versuchen Sie es später erneut.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">Diese Zahlung ist noch nicht bestätigt. Möglicherweise hat sie das Netzwerk nicht erreicht.</string>
     <string name="send_state_cannot_check">Ihre Wallet konnte diese Zahlung seit 20 Minuten nicht prüfen. Sie könnte bestätigt sein. Ihre Wallet kann es noch nicht sagen.</string>

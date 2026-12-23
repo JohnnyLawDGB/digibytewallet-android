@@ -154,7 +154,11 @@ class SendNoticesTest {
         // The card is cleared by its own button, never by "I understand" before a send.
         assertTrue("SendNotices.clearCard(" in code); assertTrue("clearCard" !in auth)
         assertTrue("R.string.restore_unconfirmed_notice" in File(ui, "onboarding/RecoveryDateScreen.kt").readText())
-        assertTrue("R.string.reconcile_stuck_not_stopped" in File(ui, "settings/ReconcileScreen.kt").readText())
+        val reconcile = File(ui, "settings/ReconcileScreen.kt").readText()
+        assertTrue("R.string.reconcile_stuck_not_stopped" in reconcile)
+        // "No stuck sends" only when the list was read and none was left behind.
+        assertTrue(Regex("if \\(result\\.unreadable\\)\\s+context\\.getString\\(R\\.string\\.reconcile_stuck_unreadable\\)").containsMatchIn(reconcile))
+        assertTrue("if (result.notRemoved > 0) R.string.reconcile_stuck_not_removed else R.string.reconcile_stuck_none" in reconcile)
         assertTrue("SendNoticesCard(" in File(ui, "wallet/WalletScreen.kt").readText())
     }
 }

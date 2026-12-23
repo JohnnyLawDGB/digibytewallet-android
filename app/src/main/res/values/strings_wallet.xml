@@ -1166,6 +1166,8 @@
     <string name="send_notice_removed_self">A transfer you made into this wallet was removed from it. Removing it did not stop it. It could still confirm. Check your activity before you repeat it.</string>
     <string name="send_notice_missing_self">A transfer you made into this wallet is not in its history. It may still confirm. Check your activity before you repeat it.</string>
     <string name="send_notice_clear">Clear this notice</string>
+    <string name="reconcile_stuck_not_removed">Your wallet found stuck sends that it could not remove. Try again later.</string>
+    <string name="reconcile_stuck_unreadable">Your wallet could not read its list of sends. Nothing was changed. Try again later.</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">This send has not confirmed yet. It may not have reached the network.</string>
     <string name="send_state_cannot_check">Your wallet has not been able to check this send for 20 minutes. It may have confirmed. Your wallet cannot tell yet.</string>

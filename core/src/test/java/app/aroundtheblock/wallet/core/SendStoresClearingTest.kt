@@ -68,6 +68,8 @@ class SendStoresClearingTest {
         val wallet = FakeWalletSends()
         var derives = true
         var onRecover: () -> Boolean = { true }
+        var onOpen: () -> Boolean = { true }
+        var authBound = true
         val events = mutableListOf<String>()
         var saved = WalletTxPersister.Result.WRITTEN
         var failFirst = 0
@@ -90,10 +92,10 @@ class SendStoresClearingTest {
         fun clearMarks() { marks(WalletScope.legacy(false)).clear(); marks(WalletScope.legacy(true)).clear() }
         fun wm(stopSync: () -> Unit = {}) = WalletManager(
             context = ctx,
-            keyStoreManager = keyStoreManagerOver(vault),
+            keyStoreManager = keyStoreManagerOver(vault, authBound = authBound),
             utxoManager = mockk(relaxed = true),
             dataEraser = mockk(relaxed = true),
-            quiesceNative = { },
+            quiesceNative = { events += "quiesce" },
             createNative = { _, _ -> onRecover() },
             recoverNative = { _, _, _, _ -> onRecover() },
             seedNative = { m, pass -> if (derives) seedOf(m + (pass ?: ByteArray(0))) else null },
@@ -104,7 +106,7 @@ class SendStoresClearingTest {
             scope = scope,
             checkpointTimeNative = { 1_400_000_000L + it },
             walletSends = wallet,
-            restoreNative = { _, _, _, _ -> true }, stopSyncNative = { }, peerCountNative = { 0 }, loadTxNative = { 0 }, sleep = { },
+            restoreNative = { _, _, _, _ -> onOpen() }, stopSyncNative = { }, peerCountNative = { 0 }, loadTxNative = { 0 }, sleep = { },
             sendSaver = { saver },
         )
         fun restore(phrase: String) = wm().recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.forRestoredUnasked(emptySet()))
@@ -530,5 +532,95 @@ class SendStoresClearingTest {
         WipeGuard.begin(); WipeGuard.end(seedGone = true)
         opened.unlock()
         assertFalse(WipeGuard.wiping)
+    }
+
+    // ── a seed sealed anew ──
+
+    /** A wallet whose seed is under the legacy key, with no fingerprint, and records named by its seed record. */
+    private fun legacySealed() = Phone().apply {
+        authBound = false; restore(mine); clearMarks(); records415(); dropFingerprints(); dieInRestore(other)
+        assertTrue(records().owner()!!.startsWith("?")); assertTrue(prefs("dgb_wallet_seed").contains("encrypted_seed"))
+        authBound = true
+    }
+    private fun Phone.assertResealed() = assertTrue(prefs("dgb_wallet_seed").contains("encrypted_seed_v2") && !prefs("dgb_wallet_seed").contains("encrypted_seed"))
+
+    @Test fun `records named by a seed record stay this wallet's when its seed is sealed anew`() {
+        val p = legacySealed()
+        p.wm().decryptStoredMnemonic()!!.fill(0)   // any reader of the seed seals it anew
+        p.assertResealed()
+        Phone(root = p.root, vault = p.vault).run { unlock(); assertEquals("dgb1qold", records().lookup(tx('b'))!!.toAddress) }
+        // A death between the naming and the sealing: the old record is still the one.
+        val q = legacySealed()
+        q.prefs("dgb_wallet_seed").refuseNextWrites = 1
+        q.wm().decryptStoredMnemonic()!!.fill(0)
+        Phone(root = q.root, vault = q.vault).run { unlock(); assertEquals("dgb1qold", records().lookup(tx('b'))!!.toAddress) }
+    }
+
+    /** The new name is refused and the seed is sealed anew in the same unlock: only the name read first still matches. */
+    @Test fun `an unlock reads the seed record's name before it can seal the seed anew`() {
+        val p = legacySealed()
+        p.prefs("dgb_outgoing_tx").refuseWrites = true
+        p.unlock(); p.assertResealed()
+        assertEquals("dgb1qold", p.records().lookup(tx('b'))!!.toAddress)
+        p.prefs("dgb_outgoing_tx").refuseWrites = false
+        assertTrue(p.records().noteIntent(tx('a')))
+        assertEquals(p.prefs("dgb_wallet_seed").getString("seed_fingerprint_v2", null), p.records().owner())
+        assertEquals("dgb1qold", p.records().lookup(tx('b'))!!.toAddress)
+    }
+
+    @Test fun `the same words with a passphrase see nothing of the old payee, though that restore could not tell`() {
+        val p = old(v1); p.derives = false
+        assertTrue(p.wm().recoverWallet(mine, 1_600_000_000L, "x".toByteArray(), WalletIdentityProperties.forRestoredUnasked(emptySet())))
+        assertFalse("precondition", p.prefs("dgb_wallet_seed").contains("seed_fingerprint_v2"))
+        p.derives = true
+        p.unlock()
+        p.assertNothingOfTheOldWallet()
+        assertEquals(listOf<SendNotice>(SendNotice.Restored), p.notices())
+    }
+
+    // ── a wipe and an unlock ──
+
+    @Test fun `a wipe that began during an unlock leaves the wallet closed and the guard as the wipe set it`() {
+        for (inside in listOf("the open", "the seed's decryption")) for (seedGone in listOf(true, false)) {
+            val p = Phone(); p.restore(mine)
+            val wipe = { WipeGuard.begin(); if (seedGone) p.prefs("dgb_wallet_seed").edit().clear().commit(); WipeGuard.end(seedGone) }
+            if (inside == "the open") p.onOpen = { wipe(); true }
+            else { var once = true; p.vault.failure = { op, _, _ -> if (op == "decrypt" && once) { once = false; wipe() }; null } }
+            val wm = p.wm(); p.events.clear()
+            assertFalse("$inside $seedGone", wm.restoreFromDisk())
+            assertFalse(wm.walletState.value is WalletState.Unlocked)
+            assertEquals(seedGone, WipeGuard.wiping)
+            assertEquals("the native session is cleared", if (inside == "the open" || !seedGone) listOf("quiesce") else emptyList(), p.events)
+            WipeGuard.resetForTest()
+        }
+    }
+
+    @Test fun `an unlock opens nothing while a wipe runs, or when the seed record has gone`() {
+        val p = Phone(); p.restore(mine)
+        WipeGuard.begin(); assertFalse(p.wm().restoreFromDisk()); WipeGuard.end(seedGone = false)
+        p.onOpen = { p.prefs("dgb_wallet_seed").edit().clear().commit(); true }
+        assertFalse(p.wm().restoreFromDisk())
+        val q = Phone(); q.restore(mine); q.unlock()
+    }
+
+    @Test fun `a wipe cannot begin between the check and the open`() {
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var t: Thread? = null
+        assertTrue(WipeGuard.opened(WipeGuard.unlockBegins(), onDisk = {
+            t = Thread { WipeGuard.begin(); order += "begin" }.apply { start() }; Thread.sleep(100); true
+        }) { order += "open" })
+        t!!.join(); assertEquals(listOf("open", "begin"), order)
+    }
+
+    @Test fun `stuck sends that could not be removed, or looked at, are not called none`() {
+        val refused = stuck().apply { wallet.removes = false }
+        assertEquals(2, refused.clearStuck().notRemoved)
+        val unread = stuck().apply { wallet.spends.remove(tx('b')) }
+        // b may be built on a, and cannot be read: a stays. Nothing is built on b, so b goes.
+        unread.clearStuck().let { assertEquals(1, it.dropped); assertEquals(1, it.notRemoved); assertFalse(it.unreadable) }
+        assertEquals(listOf(tx('b')), unread.wallet.removed)
+        assertEquals(2, stuck().apply { saved = WalletTxPersister.Result.FAILED }.clearStuck().notRemoved)
+        assertTrue(stuck().apply { wallet.list = null }.clearStuck().unreadable)
+        stuck().clearStuck().let { assertEquals(0, it.notRemoved); assertFalse(it.unreadable) }
     }
 }

@@ -51,6 +51,15 @@ interface WalletSends {
     data class Row(val txid: String, val fee: Long, val confirmed: Boolean, val sent: Long, val received: Long, val height: Long = 0L)
 
     companion object {
+        /** The most rows the native list has (`TX_DETAILS_MAX_LINES`). */
+        const val LIST_LIMIT = 100
+
+        /**
+         * Whether [rows] has every unconfirmed transaction. The list is the newest [LIST_LIMIT], and an unconfirmed
+         * one is newer than every confirmed one: a full list with no confirmed row in it may have left some out.
+         */
+        fun listsEveryUnconfirmed(rows: List<Row>): Boolean = rows.size < LIST_LIMIT || rows.any { it.confirmed }
+
         /** The native list, or null for one that came back blank from a wallet that has transactions: that is a
          *  failed read, and "no sends" would let the rebuild clear them without a note. */
         fun listOrNull(text: String, count: () -> Int): String? = if (text.isBlank() && count() != 0) null else text
@@ -89,11 +98,16 @@ interface WalletSends {
  */
 object SendRemoval {
 
-    /** [txid] and every unconfirmed transaction of [rows] built on it, at any depth: what the wallet drops with it. */
-    fun goesWith(txid: String, rows: List<WalletSends.Row>, inputs: (String) -> List<String>?): Set<String> {
+    /**
+     * [txid] and every unconfirmed transaction built on it, at any depth: what the wallet drops with it. Null when
+     * that cannot be told: no list ([rows] null), one that may be cut off or does not have [txid], or an unconfirmed
+     * transaction whose inputs cannot be read.
+     */
+    fun goesWith(txid: String, rows: List<WalletSends.Row>?, inputs: (String) -> List<String>?): Set<String>? {
+        if (rows == null || !WalletSends.listsEveryUnconfirmed(rows) || rows.none { it.txid == txid }) return null
         val gone = linkedSetOf(txid)
         val parents = rows.filter { !it.confirmed && it.txid != txid }.associate { r ->
-            r.txid to inputs(r.txid).orEmpty().map { it.substringBefore('|') }
+            r.txid to (inputs(r.txid) ?: return null).map { it.substringBefore('|') }
         }
         do {
             val more = parents.filter { (child, from) -> child !in gone && from.any { it in gone } }.keys
@@ -164,7 +178,8 @@ object SendRemoval {
          *  Not to be reported as removed. Its marks stay, and so must its records. */
         data class NotSaved(val txids: Set<String>) : Outcome
 
-        /** Nothing was removed: the marks did not land, the wallet kept the send, or a wipe has begun. */
+        /** Nothing was removed and nothing is marked: what would go with the send cannot be told, the marks did not
+         *  land, the wallet kept the send, or a wipe has begun. */
         data object Kept : Outcome
     }
 
@@ -185,8 +200,10 @@ object SendRemoval {
         nowMs: Long = System.currentTimeMillis(),
     ): Outcome = saver.withSaveLock {
         val inputs: (String) -> List<String>? = { runCatching { wallet.inputs(it) }.getOrNull() }
-        val rows = WalletSends.rows(runCatching { wallet.details() }.getOrNull()).orEmpty()
+        val rows = WalletSends.rows(runCatching { wallet.details() }.getOrNull())
+        // The wallet drops every send built on this one, marked or not: one that cannot be named is not risked.
         val going = goesWith(txid, rows, inputs)
+        if (rows == null || going == null) return@withSaveLock Outcome.Kept
         val byTxid = rows.associateBy { it.txid }
         val view = marks.read()
         // PR 8 (design 6.4): a cancel that is removed is marked for the send it cancels, with that send's payee and

@@ -1019,6 +1019,8 @@
     <string name="send_notice_removed_self">इस वॉलेट में आपका किया गया एक ट्रांसफ़र इससे हटा दिया गया। हटाने से वह रुका नहीं है। उसकी पुष्टि अब भी हो सकती है। उसे दोहराने से पहले अपनी गतिविधि जाँच लें।</string>
     <string name="send_notice_missing_self">इस वॉलेट में आपका किया गया एक ट्रांसफ़र इसके इतिहास में नहीं है। उसकी पुष्टि अब भी हो सकती है। उसे दोहराने से पहले अपनी गतिविधि जाँच लें।</string>
     <string name="send_notice_clear">यह सूचना हटाएँ</string>
+    <string name="reconcile_stuck_not_removed">आपके वॉलेट को अटके हुए लेनदेन मिले जिन्हें वह हटा नहीं सका। बाद में फिर से कोशिश करें।</string>
+    <string name="reconcile_stuck_unreadable">आपका वॉलेट अपने भेजे गए लेनदेन की सूची नहीं पढ़ सका। कुछ भी नहीं बदला गया। बाद में फिर से कोशिश करें।</string>
     <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
     <string name="send_state_not_confirmed">इस भुगतान की पुष्टि अभी नहीं हुई है। हो सकता है यह नेटवर्क तक न पहुँचा हो।</string>
     <string name="send_state_cannot_check">आपका वॉलेट 20 मिनट से इस भुगतान की जाँच नहीं कर पाया है। हो सकता है इसकी पुष्टि हो गई हो। आपका वॉलेट अभी बता नहीं सकता।</string>
