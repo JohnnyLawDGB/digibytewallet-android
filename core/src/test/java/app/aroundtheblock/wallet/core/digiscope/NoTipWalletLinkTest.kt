@@ -12,11 +12,12 @@ import java.io.File
  */
 class NoTipWalletLinkTest {
 
-    private val coreMain = File("src/main/java/app/aroundtheblock/wallet/core")
+    /** Core's and the app's main sources (Gradle runs core tests from `core/`). */
+    private val roots = listOf(File("src/main/java"), File("../app/src/main/java"))
 
-    @Test fun `no core source names the tip wallet link`() {
-        assertTrue("source tree not found from ${File(".").absolutePath}", coreMain.isDirectory)
-        val hits = coreMain.walkTopDown()
+    @Test fun `no core or app source names the tip wallet link`() {
+        for (root in roots) assertTrue("source tree not found: ${root.absolutePath}", root.isDirectory)
+        val hits = roots.asSequence().flatMap { it.walkTopDown() }
             .filter { it.isFile && it.extension == "kt" }
             .flatMap { f -> f.readLines().mapIndexedNotNull { i, line ->
                 if (line.contains("tip/link") || line.contains("linkTipWallet")) "${f.name}:${i + 1}: $line" else null
