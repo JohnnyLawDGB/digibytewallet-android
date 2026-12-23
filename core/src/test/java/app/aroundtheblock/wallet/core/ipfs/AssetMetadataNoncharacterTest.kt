@@ -426,10 +426,14 @@ class AssetMetadataNoncharacterTest {
     @Test
     fun `the service turns a row into a model only through the sanitizer`() {
         val text = File(root, "core/src/main/java/app/aroundtheblock/wallet/core/ipfs/AssetMetadataService.kt").readText()
+        // Since DS-FAIL-NOT-EMPTY the one row-to-model mapping is toDisplayModel (the asset list
+        // reads rows through it too), and toModel is that mapping.
         assertTrue(
-            "toModel must start from displaySafe()",
-            Regex("""fun AssetMetadataEntity\.toModel\(\)\s*=\s*displaySafe\(\)\.run\s*\{""").containsMatchIn(text),
+            "toDisplayModel must start from displaySafe()",
+            Regex("""fun AssetMetadataEntity\.toDisplayModel\(\)\s*:\s*AssetMetadata\s*=\s*displaySafe\(\)\.run\s*\{""").containsMatchIn(text),
         )
+        assertTrue("toModel must be toDisplayModel",
+            Regex("""fun AssetMetadataEntity\.toModel\(\)\s*=\s*toDisplayModel\(\)""").containsMatchIn(text))
         // One place builds the model in the service, and it is that one.
         assertEquals(1, Regex("""[^A-Za-z]AssetMetadata\(""").findAll(text).count())
     }

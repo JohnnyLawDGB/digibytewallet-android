@@ -383,6 +383,9 @@
     <string name="al_count">%1$d na asset ang nakita</string>
     <string name="al_artifacts"> · %1$d na artifact</string>
     <string name="al_index_catching_up">Humahabol pa ang index ng DigiAsset. Ang mga asset na ipinapakita rito ay ang huling nalalaman; lilitaw ang mga bagong natanggap kapag tapos na ito.</string>
+    <string name="al_index_unreachable">Hindi maabot ang index ng DigiAsset. Ang mga asset na ipinapakita rito ay ang huling nalalaman; lilitaw ang mga bagong natanggap kapag sumagot na ito.</string>
+    <string name="al_none_unchecked">Hindi masuri ang mga DigiAsset</string>
+    <string name="al_none_catching_up">Wala pang ipinapakitang DigiAsset</string>
 
     <string name="rf_title">Bawiin ang pondo mula sa ibang wallet</string>
     <string name="rf_checking_paths">Sinusuri ang mga lumang derivation path…</string>
@@ -758,6 +761,7 @@
     </plurals>
     <string name="restore_unreachable_body">Hindi natuloy ang pagsusuri. Mahahanap pa rin ng sync ang sariling mga format ng wallet na ito pagkatapos mong magpatuloy; subukan ulit, o gamitin mamaya ang Mga Setting → Bawiin ang pondo mula sa ibang wallet para sa mga format ng ibang app.</string>
     <string name="restore_none_body">Walang hindi pa nagagastos sa mga format na sinuri. Mahahanap pa rin ng sync ang sariling mga transaksyon ng wallet na ito pagkatapos mong magpatuloy.</string>
+    <string name="restore_profile_unchecked">Hindi nasuri</string>
     <string name="restore_nonnative_note">Ang %1$s DGB ay nasa address format ng ibang app. Pagkatapos ng restore, dadalhin ka sa Bawiin ang pondo mula sa ibang wallet para mailipat ito sa wallet na ito: walang ililipat hangga\'t hindi mo kinukumpirma roon.</string>
     <string name="restore_pass_nothing_found">Walang nahanap gamit ang passphrase na inilagay mo. Walang checksum ang passphrase: ang mali ay magbubukas ng ibang wallet na walang laman, nang walang anumang error. Tingnan kung may mali sa pag-type, o, kung hindi ka nagtakda nito noong ginawa mo ang wallet, bumalik at isara ang field ng passphrase.</string>
     <plurals name="restore_addresses_scanned">

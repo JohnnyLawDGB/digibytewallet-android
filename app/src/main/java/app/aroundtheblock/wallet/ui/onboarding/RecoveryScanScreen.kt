@@ -222,24 +222,26 @@ private fun DoneBody(
                 .padding(16.dp)
         ) {
             Column {
+                val headline = ScanHeadline.of(state)
                 Text(
-                    when {
-                        state.totalBalanceSat > 0 -> stringResource(R.string.restore_found_title)
-                        state.allBackendUnreachable -> stringResource(R.string.restore_unreachable_title)
-                        else -> stringResource(R.string.restore_none_title)
+                    when (headline) {
+                        ScanHeadline.FOUND -> stringResource(R.string.restore_found_title)
+                        ScanHeadline.UNREACHABLE -> stringResource(R.string.restore_unreachable_title)
+                        ScanHeadline.INCOMPLETE -> stringResource(R.string.rf_couldnt_finish)
+                        ScanHeadline.NONE -> stringResource(R.string.restore_none_title)
                     },
-                    color = when {
-                        state.totalBalanceSat > 0 -> Color(0xFF6BE8A3)
-                        state.allBackendUnreachable -> Color(0xFFFFCC66)
-                        else -> Color.White
+                    color = when (headline) {
+                        ScanHeadline.FOUND -> Color(0xFF6BE8A3)
+                        ScanHeadline.UNREACHABLE, ScanHeadline.INCOMPLETE -> Color(0xFFFFCC66)
+                        ScanHeadline.NONE -> Color.White
                     },
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    when {
-                        state.totalBalanceSat > 0 -> {
+                    when (headline) {
+                        ScanHeadline.FOUND -> {
                             val pathsWithFunds = state.results.count { it.totalSat > 0 }
                             pluralStringResource(
                                 R.plurals.restore_found_body,
@@ -248,9 +250,13 @@ private fun DoneBody(
                                 pathsWithFunds,
                             )
                         }
-                        state.allBackendUnreachable ->
+                        ScanHeadline.UNREACHABLE ->
                             stringResource(R.string.restore_unreachable_body)
-                        else ->
+                        ScanHeadline.INCOMPLETE ->
+                            if (state.unreachableProfileLabels.isNotEmpty())
+                                stringResource(R.string.rf_partial_body, state.unreachableProfileLabels.joinToString(", "))
+                            else stringResource(R.string.rf_capped_body, state.cappedProfileLabels.joinToString(", "))
+                        ScanHeadline.NONE ->
                             stringResource(R.string.restore_none_body)
                     },
                     color = Color(0xFFB0BEC5),
@@ -266,7 +272,9 @@ private fun DoneBody(
                 }
                 // A path whose window hit the scan's cap while still in use is not a finished
                 // answer (4.1.3 G1).
-                if (state.cappedProfileLabels.isNotEmpty()) {
+                // Said once: when the cap is the only gap, the body above already says it.
+                if (state.cappedProfileLabels.isNotEmpty() &&
+                    (headline != ScanHeadline.INCOMPLETE || state.unreachableProfileLabels.isNotEmpty())) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         stringResource(R.string.rf_capped_body, state.cappedProfileLabels.joinToString(", ")),
@@ -301,6 +309,7 @@ private fun ProfileCard(
     fmt: NumberFormat,
 ) {
     val hasFunds = result.totalSat > 0
+    val unchecked = profileUnchecked(result)
     val dgb = result.totalSat / 100_000_000.0
     Box(
         Modifier
@@ -315,7 +324,11 @@ private fun ProfileCard(
             Icon(
                 if (hasFunds) Icons.Default.CheckCircle else Icons.Default.FiberManualRecord,
                 contentDescription = null,
-                tint = if (hasFunds) DigiByteAccent else Color(0xFF546E7A),
+                tint = when {
+                    hasFunds -> DigiByteAccent
+                    unchecked -> Color(0xFFFFCC66)
+                    else -> Color(0xFF546E7A)
+                },
                 modifier = Modifier.size(if (hasFunds) 20.dp else 10.dp)
                     .padding(top = if (hasFunds) 0.dp else 5.dp),
             )
@@ -335,7 +348,9 @@ private fun ProfileCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    pluralStringResource(
+                    // An unasked path scanned nothing: its path only, never "N addresses scanned".
+                    if (unchecked) result.profile.pathString()
+                    else pluralStringResource(
                         R.plurals.restore_addresses_scanned,
                         result.addresses.size,
                         result.profile.pathString(),
@@ -352,7 +367,41 @@ private fun ProfileCard(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                 )
+            } else if (unchecked) {
+                // Not asked: never drawn like a path that answered empty (DS-FAIL-NOT-EMPTY).
+                Text(
+                    stringResource(R.string.restore_profile_unchecked),
+                    color = Color(0xFFFFCC66),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                )
             }
         }
     }
 }
+
+/**
+ * The headline of the restore's scan result. Pure, so its rule is tested.
+ *
+ * DS-FAIL-NOT-EMPTY: a scan with SOME paths unreachable and nothing found on the rest is not
+ * "No funds detected": a path that was not asked holds what it holds. Until this only a total
+ * outage ([RecoveryScanService.State.Done.allBackendUnreachable]) was told apart, so one path
+ * answering 503 while the others came back empty read as a confident none.
+ */
+internal enum class ScanHeadline { FOUND, UNREACHABLE, INCOMPLETE, NONE;
+    companion object {
+        fun of(state: RecoveryScanService.State.Done): ScanHeadline = when {
+            state.totalBalanceSat > 0 -> FOUND
+            state.allBackendUnreachable -> UNREACHABLE
+            state.anyBackendUnreachable -> INCOMPLETE
+            // Cut short at the cap on a path still in use (4.1.3 G1): not a finished answer either.
+            state.cappedProfileLabels.isNotEmpty() -> INCOMPLETE
+            else -> NONE
+        }
+    }
+}
+
+/** A profile the scan derived addresses for and could not ask about: "could not be checked",
+ *  never shown like an empty one. */
+internal fun profileUnchecked(result: RecoveryScanService.ProfileResult): Boolean =
+    result.addresses.isNotEmpty() && !result.reachableBackend

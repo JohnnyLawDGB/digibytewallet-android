@@ -383,6 +383,9 @@
     <string name="al_count">%1$d एसेट मिले</string>
     <string name="al_artifacts"> · %1$d आर्टिफ़ैक्ट</string>
     <string name="al_index_catching_up">DigiAsset इंडेक्स अभी अपडेट हो रहा है। यहाँ दिखाए गए एसेट आख़िरी ज्ञात स्थिति के हैं; हाल में मिले एसेट इसके पूरा होने पर दिखेंगे।</string>
+    <string name="al_index_unreachable">DigiAsset इंडेक्स तक नहीं पहुँचा जा सका। यहाँ दिखाए गए एसेट आख़िरी ज्ञात स्थिति हैं; नए प्राप्त एसेट इसके जवाब देने पर दिखेंगे।</string>
+    <string name="al_none_unchecked">DigiAssets की जाँच नहीं हो सकी</string>
+    <string name="al_none_catching_up">अभी कोई DigiAsset नहीं दिखाया गया</string>
 
     <string name="rf_title">दूसरे वॉलेट से फंड पुनर्प्राप्त करें</string>
     <string name="rf_checking_paths">पुराने डेरिवेशन पाथ जाँचे जा रहे हैं…</string>
@@ -758,6 +761,7 @@
     </plurals>
     <string name="restore_unreachable_body">जाँच नहीं चल सकी। आगे बढ़ने के बाद सिंक फिर भी इस वॉलेट के अपने फ़ॉर्मैट ढूँढ लेगा; फिर से कोशिश करें, या दूसरे ऐप्स के फ़ॉर्मैट के लिए बाद में सेटिंग्स → दूसरे वॉलेट से फंड पुनर्प्राप्त करें का उपयोग करें।</string>
     <string name="restore_none_body">जाँचे गए फ़ॉर्मैट पर कुछ भी अनखर्चा नहीं है। आगे बढ़ने के बाद सिंक फिर भी इस वॉलेट के अपने लेन-देन ढूँढ लेगा।</string>
+    <string name="restore_profile_unchecked">जाँच नहीं हो सकी</string>
     <string name="restore_nonnative_note">%1$s DGB किसी दूसरे ऐप के पता फ़ॉर्मैट पर है। पुनर्स्थापना के बाद आपको इसे इस वॉलेट में लाने के लिए \"दूसरे वॉलेट से फंड पुनर्प्राप्त करें\" पर ले जाया जाएगा: जब तक आप वहाँ पुष्टि नहीं करते, कुछ भी नहीं ले जाया जाता।</string>
     <string name="restore_pass_nothing_found">आपके दर्ज किए गए पासफ़्रेज़ से कुछ नहीं मिला। पासफ़्रेज़ में कोई चेकसम नहीं होता: गलत पासफ़्रेज़ बिना किसी त्रुटि के एक अलग, खाली वॉलेट खोलता है। टाइपिंग की गलती जाँचें: या, अगर आपने वॉलेट बनाते समय पासफ़्रेज़ सेट नहीं किया था, तो वापस जाकर पासफ़्रेज़ फ़ील्ड बंद करें।</string>
     <plurals name="restore_addresses_scanned">

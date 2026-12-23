@@ -464,6 +464,9 @@
     <string name="al_count">%1$d assets found</string>
     <string name="al_artifacts"> · %1$d artifacts</string>
     <string name="al_index_catching_up">The DigiAsset index is catching up. The assets shown here are the last known; newly received ones appear once it is done.</string>
+    <string name="al_index_unreachable">The DigiAsset index could not be reached. The assets shown here are the last known; newly received ones appear once it answers.</string>
+    <string name="al_none_unchecked">DigiAssets could not be checked</string>
+    <string name="al_none_catching_up">No DigiAssets shown yet</string>
 
     <!-- ── Legacy recovery / sweep ──────────────────────────────────────────────────
          This flow moves someone\'s coins out of a wallet they may be abandoning. Several of these
@@ -905,6 +908,7 @@
     </plurals>
     <string name="restore_unreachable_body">The check could not run. Sync will still find this wallet\'s own formats after you continue; retry, or use Settings → Recover funds later for other apps\' formats.</string>
     <string name="restore_none_body">Nothing unspent on the formats checked. Sync will still find this wallet\'s own transactions after you continue.</string>
+    <string name="restore_profile_unchecked">Could not be checked</string>
     <string name="restore_nonnative_note">%1$s DGB is on another app\'s address format. After the restore you will be taken to Recover funds to move it into this wallet: nothing is moved until you confirm there.</string>
     <string name="restore_pass_nothing_found">Nothing was found with the passphrase you entered. A passphrase has no checksum: a wrong one opens a different, empty wallet without any error. Check it for a typo, or, if you did not set one when you created the wallet, go back and close the passphrase field.</string>
     <plurals name="restore_addresses_scanned">

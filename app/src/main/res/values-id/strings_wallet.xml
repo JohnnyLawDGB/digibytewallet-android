@@ -380,6 +380,9 @@
     <string name="al_count">%1$d aset ditemukan</string>
     <string name="al_artifacts"> · %1$d artefak</string>
     <string name="al_index_catching_up">Indeks DigiAsset sedang mengejar ketertinggalan. Aset yang ditampilkan di sini adalah yang terakhir diketahui; aset yang baru diterima akan muncul setelah selesai.</string>
+    <string name="al_index_unreachable">Indeks DigiAsset tidak dapat dijangkau. Aset yang ditampilkan di sini adalah yang terakhir diketahui; aset yang baru diterima akan muncul setelah indeks menjawab.</string>
+    <string name="al_none_unchecked">DigiAsset tidak dapat diperiksa</string>
+    <string name="al_none_catching_up">Belum ada DigiAsset yang ditampilkan</string>
 
     <string name="rf_title">Pulihkan dana dari dompet lain</string>
     <string name="rf_checking_paths">Memeriksa jalur derivasi lama…</string>
@@ -754,6 +757,7 @@
     </plurals>
     <string name="restore_unreachable_body">Pemeriksaan tidak dapat dijalankan. Sinkronisasi tetap akan menemukan format milik dompet ini setelah Anda melanjutkan; coba lagi, atau gunakan Pengaturan → Pulihkan dana dari dompet lain nanti untuk format aplikasi lain.</string>
     <string name="restore_none_body">Tidak ada yang belum terpakai di format yang diperiksa. Sinkronisasi tetap akan menemukan transaksi milik dompet ini setelah Anda melanjutkan.</string>
+    <string name="restore_profile_unchecked">Tidak dapat diperiksa</string>
     <string name="restore_nonnative_note">%1$s DGB berada di format alamat aplikasi lain. Setelah pemulihan, Anda akan dibawa ke Pulihkan dana dari dompet lain untuk memindahkannya ke dompet ini: tidak ada yang dipindahkan sampai Anda mengonfirmasi di sana.</string>
     <string name="restore_pass_nothing_found">Tidak ada yang ditemukan dengan frasa sandi yang Anda masukkan. Frasa sandi tidak punya checksum: frasa sandi yang salah membuka dompet lain yang kosong tanpa pesan kesalahan. Periksa apakah ada salah ketik, atau, jika Anda tidak menetapkannya saat membuat dompet, kembali dan tutup kolom frasa sandi.</string>
     <plurals name="restore_addresses_scanned">

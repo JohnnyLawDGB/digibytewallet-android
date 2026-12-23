@@ -312,17 +312,27 @@ class DgbNodeClient internal constructor(
      * per-address GET loop that fired ~1 request/address and blew past the
      * server's 500/15min limiter (429 storm). Returns null on any failure.
      */
-    suspend fun addressHistoryBatch(addresses: List<String>): List<AddressTx>? =
+    suspend fun addressHistoryBatch(addresses: List<String>): HistoryBatch? =
         withContext(Dispatchers.IO) {
-            if (addresses.isEmpty()) return@withContext emptyList()
+            if (addresses.isEmpty()) return@withContext HistoryBatch(emptyList(), complete = true)
             val out = ArrayList<AddressTx>()
+            var complete = true
             for (chunk in addresses.chunked(MAX_ADDRS_PER_REQUEST)) {
                 val payload = JSONObject().apply { put("addresses", JSONArray(chunk)) }
                 val root = httpPostJson("${endpoint()}/rpc/address-history", payload, HISTORY_BODY_BYTES)
                     ?: return@withContext null
-                out += parseAddressHistory(root)
+                // The server names how many addresses it looked at. A count other than what was
+                // sent is a short answer: its transactions are real and are kept (the backstop still
+                // imports them), but the chunk did not cover every address, so neither does the
+                // pass. A count that is not a whole number is no answer.
+                when (historyBatchCount(root, chunk)) {
+                    HistoryBatchCount.MATCHES -> Unit
+                    HistoryBatchCount.SHORT -> complete = false
+                    HistoryBatchCount.UNREADABLE -> return@withContext null
+                }
+                out += parseAddressHistory(root) ?: return@withContext null
             }
-            out
+            HistoryBatch(out, complete)
         }
 
     /**
@@ -635,9 +645,18 @@ internal fun parseTxNetworkStatus(code: Int, body: String?): TxNetworkStatus {
 /** One confirmed tx touching an address, from the node's address-history. */
 data class AddressTx(val txid: String, val height: Long)
 
-/** Pure: extract (txid, height) from a `/rpc/address-history/:address` body. */
-internal fun parseAddressHistory(root: JSONObject): List<AddressTx> {
-    val txs = root.optJSONArray("transactions") ?: return emptyList()
+/**
+ * Pure: extract (txid, height) from a `/rpc/address-history` body (one address or a batch).
+ *
+ * Null when the body is not a history (DS-FAIL-NOT-EMPTY): no `transactions` array, an `error`
+ * beside it, or the single-address route's `tooLarge` answer, whose empty array lists nothing it
+ * read. The server sends the array on every answer it means, `[]` for an unused address, so
+ * reading a missing one as "no transactions" turned an error page into a history that covers the
+ * owned set, and the pass then cleared an abandoned compact-filter band over unread history.
+ */
+internal fun parseAddressHistory(root: JSONObject): List<AddressTx>? {
+    if (!root.isNull("error") || root.optBoolean("tooLarge", false)) return null
+    val txs = root.optJSONArray("transactions") ?: return null
     val out = ArrayList<AddressTx>(txs.length())
     for (i in 0 until txs.length()) {
         val t = txs.optJSONObject(i) ?: continue
@@ -647,6 +666,45 @@ internal fun parseAddressHistory(root: JSONObject): List<AddressTx> {
     }
     return out
 }
+
+/**
+ * Pure: whether a batch `/rpc/address-history` answer looked at every address of [chunk]. The
+ * server's `addressCount` is the number of distinct addresses it asked Electrum about (it drops the
+ * ones its validator refuses), so a count other than what was sent is SHORT: its transactions are
+ * kept, but it does not cover the chunk. An answer without the field (an older server, an own node)
+ * MATCHES; one with a value that is not a whole number is UNREADABLE, no answer.
+ *
+ * What this cannot see: the server swallows each address's Electrum failure and still counts the
+ * address (controllers/rpc.js, getAddressHistoryBatch), so with Electrum down it answers
+ * `{"transactions":[], "addressCount": n}` that reads as a complete, empty history. Only the
+ * server can tell that apart (a failed count, or an error status); recorded as a backend follow-up.
+ */
+internal enum class HistoryBatchCount { MATCHES, SHORT, UNREADABLE }
+
+internal fun historyBatchCount(root: JSONObject, chunk: List<String>): HistoryBatchCount {
+    if (root.isNull("addressCount")) return HistoryBatchCount.MATCHES
+    val counted = when (val raw = root.opt("addressCount")) {
+        is Int -> raw.toLong()
+        is Long -> raw
+        else -> return HistoryBatchCount.UNREADABLE
+    }
+    return if (counted == chunk.toSet().size.toLong()) HistoryBatchCount.MATCHES else HistoryBatchCount.SHORT
+}
+
+/**
+ * A batch address-history answer: the (txid, height) pairs that came back, and whether every
+ * chunk's answer covered every address sent ([historyBatchCount]). An incomplete batch is still
+ * imported; it only cannot mark the pass as covering the owned set.
+ */
+data class HistoryBatch(val transactions: List<AddressTx>, val complete: Boolean)
+
+/**
+ * Whether a history pass covered the owned set: every planned import landed ([importCovered])
+ * AND the server's answer covered every address sent ([HistoryBatch.complete]). The one
+ * predicate `ChainReconciliationService` assigns `lastHistoryPassCovered` from.
+ */
+internal fun historyPassCovered(importCovered: Boolean, batch: HistoryBatch): Boolean =
+    importCovered && batch.complete
 
 /** Pure: pack a `/explorer/tx/:txid` body (hex + block time) with the height
  *  the caller learned from address-history. Null if hex absent. */

@@ -14,6 +14,14 @@ sealed interface AssetIndexStatus {
 
     /** The index's latest answer was "syncing"; [blocksBehind] is its own figure, when it gave one. */
     data class CatchingUp(val blocksBehind: Long?) : AssetIndexStatus
+
+    /**
+     * The index's latest lookup got no answer at all: unreachable, an error status (DigiScope's
+     * 503 "temporarily unavailable"), a timeout, a failed pin, a body that could not be read
+     * (DS-FAIL-NOT-EMPTY). The wallet could not check, which is not "checked, holds nothing": an
+     * output waiting for the index stays uncredited and is asked again, and the screen says so.
+     */
+    data object Unreachable : AssetIndexStatus
 }
 
 /** How one more indexer answer changes the [AssetIndexStatus]. Pure. */
@@ -36,7 +44,11 @@ object AssetIndexStatusRule {
             }
         // The index answered about an output: it is not (or no longer) behind.
         is StackLookup.Found, StackLookup.NotUnspent -> AssetIndexStatus.Current
-        // No answer about the index at all (offline, a refused request): what was last known stands.
-        StackLookup.Unavailable, StackLookup.Refused -> current
+        // No answer at all: the index could not be checked. "Catching up" is its own, more
+        // specific answer and stands; anything else becomes Unreachable (DS-FAIL-NOT-EMPTY: it used
+        // to stay Current, so the screen showed nothing over a receipt it never looked at).
+        StackLookup.Unavailable -> if (current is AssetIndexStatus.CatchingUp) current else AssetIndexStatus.Unreachable
+        // A refused request says nothing about the index: what was last known stands.
+        StackLookup.Refused -> current
     }
 }
