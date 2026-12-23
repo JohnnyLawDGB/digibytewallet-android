@@ -35,7 +35,7 @@ done
 SCENARIOS=(register_answers register_not_taken register_reservation stale_refusal
            stale_refusal_flood stale_refusal_stem delivered_verdict held_height
            publish_gate_refused publish_core_refused publish_sent publish_foreign_sweep republish_history_off
-           stranded_group stranded_long rescan_tip recheck_answers history_flag)
+           stranded_group stranded_long rescan_tip rescan_tip_swap recheck_answers history_flag)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -178,12 +178,14 @@ arm group-plan-too-small   "!stranded_long" jni_transaction.c \
 arm group-plan-leaked      "~stranded_group ~stranded_long" jni_transaction.c \
     's/    free\(plan\);\n    return arr;/    return arr;/'
 # The tip after a rescan: the manager's cache read as it is, and the correction kept after there is news.
-arm rescan-tip-cached      "rescan_tip" jni_peer.c \
+arm rescan-tip-cached      "rescan_tip rescan_tip_swap" jni_peer.c \
     's/if \(real < cached\) \{/if (0) {/'
 arm rescan-tip-kept        "rescan_tip" jni_peer.c \
     's/if \(stale\) atomic_store_explicit\(&g_tipStale, 0, memory_order_relaxed\);/(void)0;/'
-arm rescan-tip-no-mark      "rescan_tip" jni_peer.c \
-    's/uint32_t mark = g_wallet \? BRWalletVerifiedMark\(g_wallet\) : /uint32_t mark = /'
+arm rescan-tip-no-mark      "rescan_tip rescan_tip_swap" jni_peer.c \
+    's/if \(g_wallet\) mark = BRWalletVerifiedMark\(g_wallet\);/(void)0;/'
+arm rescan-tip-unguarded    "!rescan_tip_swap" jni_peer.c \
+    's/if \(WALLET_TRY_READ\(\)\) \{\n(.*?)pthread_rwlock_unlock\(&g_walletRwLock\);/if (1) {\n$1/s'
 arm recheck-always-asked   "recheck_answers" jni_transaction.c \
     's/return \(jint\)_applyServerHeight\(h, blockHeight, 0, "recheckServerHeight"\);/(void)_applyServerHeight(h, blockHeight, 0, "recheckServerHeight"); return SERVER_HEIGHT_RECHECKING;/'
 wait_builds

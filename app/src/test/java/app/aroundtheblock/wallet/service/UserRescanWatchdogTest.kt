@@ -67,8 +67,10 @@ class UserRescanWatchdogTest {
         rescan.started(top, 1L, 0L)
         var now = 0L
         assertTrue(rescan.look(now, 22_000_100L, 1L, false))
-        repeat(5) { now += minute; assertTrue(rescan.look(now, 22_000_100L, 1L, false)) }
-        now += 1; assertEquals(false, rescan.look(now, 22_000_100L, 1L, false))
+        repeat(4) { now += minute; assertTrue(rescan.look(now, 22_000_100L, 1L, false)) }
+        now += minute; assertEquals("a window with no climb", false, rescan.look(now, 22_000_100L, 1L, false))
+        assertEquals("the rescan itself has not been given up yet", top, rescan.from())
+        now += 1; rescan.look(now, 22_000_100L, 1L, false); assertEquals("five minutes without a header: it has stopped", null, rescan.from())
     }
 
     /** The BIP158 watchdog's destructive branch, which deletes the filter headers, over the same hour. */

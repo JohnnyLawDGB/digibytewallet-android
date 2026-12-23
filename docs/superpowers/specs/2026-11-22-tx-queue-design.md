@@ -167,7 +167,8 @@
 > - **The sync watchdogs stand down while a rescan the user started runs** (`UserRescan`). A rescan leaves the scan
 >   frontier where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and
 >   threw the rescan away. They resume when the headers are back or at the tip, on another peer manager, or after 5
->   minutes without a new header. "Check again" says what the core answered (a second native, `recheckServerHeight`).
+>   minutes without a new header; and they come back, the rescan running on, while it climbs fewer than 6,000 headers in
+>   5 minutes or runs past the time that rate allows. "Check again" says what the core answered (a second native, `recheckServerHeight`).
 > - **A chain whose parents the core cannot list is not published at all.** The core's header lets a platform publish the
 >   send alone; here its parents could not be checked or sent first.
 > - **"Try again" pauses for a minute after a send went out,** the same for every screen.
