@@ -1069,7 +1069,7 @@
     <string name="reconcile_endpoint_reset">Reset to default</string>
     <string name="reconcile_scanning">Scanning…</string>
     <string name="reconcile_stuck_title">Stuck unconfirmed sends</string>
-    <string name="reconcile_stuck_body">If sends never confirm, they may be spending change from an earlier send that never landed on-chain — so they can never be mined. This drops those un-mineable transactions and restores the coins they tied up. Confirmed sends are never touched.</string>
+    <string name="reconcile_stuck_body">If a send does not confirm, it may be spending change from an earlier send that is not in your wallet\'s history. This removes the sends your wallet does not expect to confirm, and gives back the coins they use in this wallet. Confirmed sends are never touched.</string>
     <string name="reconcile_stuck_none">No stuck sends to clear.</string>
     <string name="reconcile_stuck_button">Clear stuck sends</string>
     <string name="reconcile_rebuild_title">Full rebuild from chain</string>
@@ -1157,4 +1157,22 @@
     <string name="lost_pin_active_unreadable">These words are right, but the wallet this app opens on this network could not be read. Nothing was changed.</string>
     <string name="lost_pin_no_phrase">Without a recovery phrase this wallet cannot be opened in this app. Clearing the app\'s storage or uninstalling it erases every wallet in this app from this phone, and only each wallet\'s own recovery phrase can bring its funds back.</string>
     <string name="lost_pin_prompt_subtitle">Confirm your screen lock to open the wallet key</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Before you send</string>
+    <string name="send_notice_understood">I understand</string>
+    <string name="send_notice_removed">A send of %1$s to %2$s was removed from your wallet. Removing it did not stop it. It could still confirm. Check with the person before you pay again.</string>
+    <string name="send_notice_removed_unnamed">An earlier send was removed from your wallet. Removing it did not stop it. It could still confirm. Check with the person you paid before you pay them again.</string>
+    <string name="send_notice_missing">A send of %1$s to %2$s is not in your wallet\'s history. It may still confirm. Check with the person before you pay again.</string>
+    <string name="send_notice_missing_unnamed">An earlier send is not in your wallet\'s history. It may still confirm. Check with the person you paid before you pay them again.</string>
+    <string name="send_notice_looking">Sent %1$s to %2$s. Your wallet is rebuilding its history and has not found this send yet.</string>
+    <string name="send_notice_looking_unnamed">Your wallet is rebuilding its history and has not found one of your earlier sends yet.</string>
+    <string name="send_notice_restored">This wallet was restored from its recovery phrase. It cannot show a payment you sent before that if the payment has not confirmed yet. If you sent one recently, check with the person before you pay again.</string>
+    <string name="send_notice_unreadable">Some notes about earlier sends could not be read. Check your activity before you pay someone again.</string>
+    <string name="restore_unconfirmed_notice">If you sent a payment from this wallet in the last few minutes, let it confirm before you send again. A restored wallet cannot see a payment that has not confirmed.</string>
+    <string name="reconcile_stuck_not_stopped">Removing a send does not stop it. It could still confirm later.</string>
+    <string name="send_notice_removed_self">A transfer you made into this wallet was removed from it. Removing it did not stop it. It could still confirm. Check your activity before you repeat it.</string>
+    <string name="send_notice_missing_self">A transfer you made into this wallet is not in its history. It may still confirm. Check your activity before you repeat it.</string>
+    <string name="send_notice_clear">Clear this notice</string>
+    <string name="reconcile_stuck_not_removed">Your wallet found stuck sends that it could not remove. Try again later.</string>
+    <string name="reconcile_stuck_unreadable">Your wallet could not read its list of sends. Nothing was changed. Try again later.</string>
 </resources>

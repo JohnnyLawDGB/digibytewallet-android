@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.recovery
 
 import app.aroundtheblock.wallet.core.LogTag
 import app.aroundtheblock.wallet.core.OutgoingTxStore
+import app.aroundtheblock.wallet.core.send.HeldTx
 import app.aroundtheblock.wallet.core.WalletTxPersister
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,8 @@ class LegacySweepService internal constructor(
     private val broadcast: (ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome,
     /** Progress lines. Injected because android.util.Log is an unmocked stub on the JVM. */
     private val log: (String) -> Unit,
+    /** The wallet's answer for a txid ([HeldTx]). */
+    private val held: (String) -> Long = HeldTx::read,
 ) {
 
     constructor(
@@ -391,6 +394,9 @@ class LegacySweepService internal constructor(
                 toAddress = destAddress,
                 isSelfTransfer = destIsSelf,
             )
+            // PR 5: a sweep to an address of another wallet that this wallet does not hold is never going to be in
+            // its history: settled now, or the sweep would mark it a missing payment and warn about it.
+            if (!destIsSelf && HeldTx.provenAbsent(held(txid))) outgoingTxStore.markSettled(txid)
             walletTxPersister.persist()
         }
         return SweepOutcome(

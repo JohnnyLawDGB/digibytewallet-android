@@ -11,7 +11,8 @@ class LegacyStoreNameParityTest {
 
     @Test
     fun `every legacy name is the 4-1-4 name`() {
-        val perNetwork = listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge")
+        // dgb_send_marks (TX-QUEUE PR 5) is new: 4.1.4 never wrote it, and it is named the same way.
+        val perNetwork = listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge", "dgb_send_marks")
         assertEquals(perNetwork, WalletStores.WALLET_AND_NETWORK_PREFS)
         perNetwork.forEach {
             assertEquals(it, WalletStores.prefsName(it, main))
@@ -57,7 +58,7 @@ class LegacyStoreNameParityTest {
      * dgb_watched_addrs, dgb_outgoing_tx, dgb_filter_peers, dgb_dandelion_peers, dgb_reconcile,
      * dgb_history_rebuild, dgb_asset_backfill, dgb_asset_heal, dgb_diag, plus the stores it reaches
      * through helpers: dgb_cf_abandonment, dgb_digiscope, dgb_hub_session), minus dgb_log_tag (per
-     * install) and dgb_db_key (shared DB password record), plus dgb_quickstart and dgb_restore_nudge (new) and dgb_price
+     * install) and dgb_db_key (shared DB password record), plus dgb_quickstart, dgb_restore_nudge and dgb_send_marks (new) and dgb_price
      * (shared; the eraser keeps it on purpose).
      */
     @Test
@@ -66,7 +67,7 @@ class LegacyStoreNameParityTest {
             "dgb_wallet_seed", "dgb_sync_data", "dgb_bloom_peers", "dgb_watched_addrs", "dgb_outgoing_tx",
             "dgb_filter_peers", "dgb_dandelion_peers", "dgb_reconcile", "dgb_history_rebuild",
             "dgb_asset_backfill", "dgb_asset_heal", "dgb_diag", "dgb_cf_abandonment", "dgb_digiscope",
-            "dgb_hub_session", "dgb_quickstart", "dgb_restore_nudge", "dgb_price",
+            "dgb_hub_session", "dgb_quickstart", "dgb_restore_nudge", "dgb_price", "dgb_send_marks",
         )
         val all = WalletStores.WALLET_AND_NETWORK_PREFS + WalletStores.WALLET_PREFS + WalletStores.NETWORK_PREFS
         assertEquals(expectedPrefs, all.toSet())

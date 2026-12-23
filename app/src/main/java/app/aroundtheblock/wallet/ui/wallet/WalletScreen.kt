@@ -418,6 +418,11 @@ fun WalletScreen(
             )
         }
 
+        // Sends the list below cannot show, because the wallet does not hold them (TX-QUEUE PR 5).
+        item {
+            app.aroundtheblock.wallet.ui.components.SendNoticesCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+
         // ── Transaction list ──────────────────────────────────────────────
         if (transactions.isEmpty()) {
             item {

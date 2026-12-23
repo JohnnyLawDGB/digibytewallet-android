@@ -56,7 +56,7 @@ class DigiDollarTransferService(
         txid: String, sentSats: Long, feeSats: Long, toAddress: String, isSelfTransfer: Boolean,
     ) -> Unit = { txid, sent, fee, to, self ->
         outgoingTxStore?.record(txid = txid, sentSats = sent, feeSats = fee, toAddress = to,
-            isSelfTransfer = self)
+            isSelfTransfer = self, isDigiDollar = true)
         walletTxPersister?.persist()
     },
 ) {

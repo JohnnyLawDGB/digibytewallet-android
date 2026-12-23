@@ -3399,6 +3399,7 @@ class AssetManager(
             sentSats = app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS,
             feeSats = plan.paidFeeSats,
             toAddress = toAddress,
+            isAsset = true,
         )
         walletTxPersister?.persist()
 

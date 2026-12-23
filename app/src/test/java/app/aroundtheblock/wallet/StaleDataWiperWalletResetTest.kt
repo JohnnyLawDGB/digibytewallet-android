@@ -94,6 +94,25 @@ class StaleDataWiperWalletResetTest {
         assertEquals("EUR", app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.read(h.context, ""))
     }
 
+    /** TX-QUEUE PR 5 (design 7.2): the breaker clears the saved transactions, so the records and marks of sends are
+     *  the only evidence of a payment that may still confirm. Both tiers keep them. */
+    @Test
+    fun `the crash-loop breaker keeps the records and marks of sends`() {
+        for (boots in listOf(BootGuard.THRESHOLD_BLOBS, BootGuard.THRESHOLD_DB)) {
+            val h = Harness()
+            h.syncState()
+            h.prefs.store("dgb_send_marks")["owner"] = "me"
+            h.prefs.store("dgb_outgoing_tx")["ab.sent"] = 5L
+            h.prefs.store("dgb_boot_guard")["pending_boots"] = boots
+
+            BootGuard.beginBoot(h.context)
+
+            h.assertWalletReset("the crash-loop breaker")
+            assertEquals(mapOf<String, Any?>("owner" to "me"), h.prefs.store("dgb_send_marks").toMap())
+            assertEquals(mapOf<String, Any?>("ab.sent" to 5L), h.prefs.store("dgb_outgoing_tx").toMap())
+        }
+    }
+
     @Test
     fun `the crash-loop breaker's escalated cleanup takes what a wallet reset takes`() {
         val h = Harness()

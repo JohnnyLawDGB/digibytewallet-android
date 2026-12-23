@@ -59,6 +59,9 @@ import kotlin.time.Duration.Companion.minutes
  */
 class WipeWritesNothingTest {
 
+    /** The guard outlives a wipe in this JVM. */
+    @org.junit.After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
     @get:Rule val tmp = TemporaryFolder()
 
     @Before fun setUp() {
@@ -269,7 +272,7 @@ class WipeWritesNothingTest {
         val d = Device().apply { populateLegacy() }
         val nets = listOf("", "_testnet")
         val perNetwork = listOf(
-            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge",
+            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge", "dgb_send_marks",
             "dgb_bloom_peers", "dgb_filter_peers", "dgb_dandelion_peers",
         ).flatMap { base -> nets.map { base + it } }
         val single = listOf(
@@ -686,7 +689,7 @@ class WipeWritesNothingTest {
         val d = Device().apply { populateLegacy() }
         val nets = listOf("", "_testnet")
         val emptied = listOf(
-            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge",
+            "dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge", "dgb_send_marks",
             "dgb_bloom_peers", "dgb_filter_peers", "dgb_dandelion_peers",
         ).flatMap { base -> nets.map { base + it } } + listOf(
             "dgb_watched_addrs", "dgb_outgoing_tx", "dgb_asset_backfill", "dgb_asset_heal", "dgb_diag",

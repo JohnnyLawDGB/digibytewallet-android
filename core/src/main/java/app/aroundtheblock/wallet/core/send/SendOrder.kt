@@ -103,6 +103,9 @@ object SendOrder {
         fun <T> withSaveLock(block: () -> T): T
         fun save(): WalletTxPersister.Result
 
+        /** [save], which writes nothing once [stop] says so (a wipe). */
+        fun save(stop: () -> Boolean): WalletTxPersister.Result = if (stop()) WalletTxPersister.Result.ABORTED else save()
+
         /** D7: writes [signedTx] as the in-flight record, durably. True only when the file now holds it. */
         fun saveInFlight(txid: String, signedTx: ByteArray): Boolean
 
@@ -118,12 +121,22 @@ object SendOrder {
         /** A send taken back: its intent goes. */
         fun dropIntent(txid: String): Boolean
 
+        /** PR 5: what is marked about an earlier send of the same bytes is over ([SendMarks.forget]). True when
+         *  nothing of it is left. */
+        fun forgetSendMarks(txid: String): Boolean = true
+
+        /** PR 5: the wallet let [txid] go and said so ([SendMarks.blocksRepublish]): the sweep must not publish it. */
+        fun letGo(txid: String): Boolean = false
+
         class Of(private val persister: WalletTxPersister) : Saver {
             override fun inFlightMayReplace(txid: String): Boolean = persister.inFlightMayReplace(txid)
             override fun noteIntent(txid: String): Boolean = persister.noteSendIntent(txid)
             override fun dropIntent(txid: String): Boolean = persister.dropSendIntent(txid)
+            override fun forgetSendMarks(txid: String): Boolean = persister.sendMarks().forget(txid)
+            override fun letGo(txid: String): Boolean = persister.sendMarks().blocksRepublish(txid)
             override fun <T> withSaveLock(block: () -> T): T = persister.withSaveLock(block)
             override fun save(): WalletTxPersister.Result = persister.persistCheckpoint()
+            override fun save(stop: () -> Boolean): WalletTxPersister.Result = persister.persistCheckpoint(stop)
             override fun saveInFlight(txid: String, signedTx: ByteArray): Boolean = persister.saveInFlight(txid, signedTx)
             override fun clearInFlight(): Boolean = persister.clearInFlight()
         }
@@ -200,14 +213,14 @@ object SendOrder {
                         // WRITTEN only: EMPTY right after a HELD answer means the set was read from another wallet
                         // object (freed or swapped) and nothing was written.
                         WalletTxPersister.Result.WRITTEN ->
-                            if (unmarked(txid, marks)) null else undo { takeBack(txid, native, saver, marks) }
+                            if (unmarked(txid, marks, saver)) null else undo { takeBack(txid, native, saver, marks) }
                         // D7: the checkpoint writes nothing above the limit; the send's own record is its save, when
                         // that record does not hold another send of this wallet still in flight.
                         WalletTxPersister.Result.REFUSED_OVER_LIMIT -> when {
                             !runCatching { saver.inFlightMayReplace(txid) }.getOrDefault(false) ->
                                 undo { refuseOverLimit(txid, native, saver, marks) }
                             runCatching { saver.saveInFlight(txid, signedTx) }.getOrDefault(false) ->
-                                if (unmarked(txid, marks)) null else undo { takeBackInFlight(txid, native, saver, marks) }
+                                if (unmarked(txid, marks, saver)) null else undo { takeBackInFlight(txid, native, saver, marks) }
                             else -> undo { takeBackInFlight(txid, native, saver, marks) }
                         }
                         else -> undo { takeBack(txid, native, saver, marks) }
@@ -289,10 +302,11 @@ object SendOrder {
      * asset move signs the same bytes again, and a plain send often does. A mark left standing would make the next
      * start remove a send that is on the network (above the limit, [InFlightSend.tend] would delete its record in
      * this process). False when the mark cannot be read or deleted: nothing is published (the refusing side), and
-     * the caller takes back a send this order took.
+     * the caller takes back a send this order took. PR 5: the same for a "removed" mark of these bytes, which would
+     * keep the sweep from ever publishing this send again.
      */
-    private fun unmarked(txid: String, marks: RolledBackSends): Boolean =
-        runCatching { txid !in marks.all() || marks.clear(txid) }.getOrDefault(false)
+    private fun unmarked(txid: String, marks: RolledBackSends, saver: Saver): Boolean =
+        runCatching { (txid !in marks.all() || marks.clear(txid)) && saver.forgetSendMarks(txid) }.getOrDefault(false)
 
     /** Called with the save lock held. */
     private fun takeBack(txid: String, native: Native, saver: Saver, marks: RolledBackSends): Outcome {
@@ -330,7 +344,7 @@ object SendOrder {
         PUBLISHED,
         /** A send of this process is still in [send] (being saved, taken back, or not yet handed to its publisher). */
         IN_PROGRESS,
-        /** Marked "rolled back", or the marks cannot be read. */
+        /** Marked "rolled back" or "removed", or the marks cannot be read. */
         MARKED,
         /** The wallet does not hold it as its own and valid (or its bytes cannot be read). */
         NOT_HELD,
@@ -358,7 +372,7 @@ object SendOrder {
             val marked = runCatching { marks.all() }.getOrNull()
             when {
                 inProgress(txid) -> Republish.IN_PROGRESS
-                marked == null || txid in marked -> Republish.MARKED
+                marked == null || txid in marked || runCatching { saver.letGo(txid) }.getOrDefault(true) -> Republish.MARKED
                 !runCatching { native.holdsValid(txid) }.getOrDefault(false) -> Republish.NOT_HELD
                 else -> {
                     val raw = runCatching { fetch(txid) }.getOrNull()

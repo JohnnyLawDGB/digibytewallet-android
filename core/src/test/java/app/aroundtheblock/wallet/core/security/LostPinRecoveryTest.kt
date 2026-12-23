@@ -52,6 +52,9 @@ import java.security.MessageDigest
  */
 class LostPinRecoveryTest {
 
+    /** The guard outlives a wipe in this JVM. */
+    @org.junit.After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
     @get:Rule val tmp = TemporaryFolder()
 
     @Before fun setUp() {

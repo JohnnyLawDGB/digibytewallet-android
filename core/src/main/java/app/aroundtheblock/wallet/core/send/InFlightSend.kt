@@ -319,6 +319,8 @@ object InFlightSend {
      *    on either the record stays (PR 343 final review).
      *  - a record whose send was taken back ([rolledBack], design 5.6: the user was told nothing was sent) is
      *    never placed: it is deleted, as [loadWith] does at a start.
+     * [noteMissing] (PR 5, design 5.6 rule 4): the record of a send the wallet does not take at the tip is marked
+     * "missing" first, so the user is told before the next send; when that does not land the file stays.
      * [delete] is the file's deletion; it answers whether the file is gone. A record whose deletion did not land
      * keeps its placement (asked again at the next poll).
      */
@@ -328,6 +330,7 @@ object InFlightSend {
         atTip: Boolean,
         native: Native,
         rolledBack: Set<String> = emptySet(),
+        noteMissing: (txid: String) -> Boolean = { true },
         delete: () -> Boolean,
     ): Pair<Placement, Tended> {
         if (record == null) return Placement.NONE to Tended.NOTHING
@@ -341,7 +344,7 @@ object InFlightSend {
                 if (placed) return Placement.PLACED to Tended.PLACED
                 val refused = atTip &&
                     HeldTx.provenAbsent(runCatching { native.heldHeight(record.txid) }.getOrDefault(HeldTx.UNKNOWN))
-                if (refused && runCatching(delete).getOrDefault(false)) return Placement.NONE to Tended.DELETED_UNPLACED_AT_TIP
+                if (refused && runCatching { noteMissing(record.txid) }.getOrDefault(false) && runCatching(delete).getOrDefault(false)) return Placement.NONE to Tended.DELETED_UNPLACED_AT_TIP
                 return Placement.PENDING to Tended.STILL_PENDING
             }
             Placement.PLACED -> {
@@ -376,7 +379,7 @@ object InFlightSend {
      * the height the gate counts against, not the header tip. Headers past the mark are not verified, so a record
      * deleted on them would leave a send the gate still waits on with no saved copy. No mark (0): not confirmed.
      */
-    private fun confirmedAtMark(h: Long, mark: Long): Boolean = h > 0L && mark > 0L && mark - h + 1L >= CONFIRMATIONS
+    internal fun confirmedAtMark(h: Long, mark: Long): Boolean = h > 0L && mark > 0L && mark - h + 1L >= CONFIRMATIONS
 
     /** "History complete" may go on for a wallet above the limit only when no record is waiting to be placed. */
     fun mayArmOverLimit(current: Placement): Boolean = current != Placement.PENDING
@@ -400,7 +403,10 @@ object InFlightSend {
                 val rolledBack = if (record == null) emptySet() else
                     runCatching { app.aroundtheblock.wallet.core.RolledBackSends(ctx, scope).all() }.getOrNull()
                         ?: return@withSaveLock Tended.NOTHING
-                val (next, did) = tend(record, placement(scope, record, native), atTip, native, rolledBack) {
+                val noteMissing: (String) -> Boolean = { txid ->
+                    unchangedSince(scope, mark) && app.aroundtheblock.wallet.core.OutgoingTxStore(ctx, scope).markMissing(txid)
+                }
+                val (next, did) = tend(record, placement(scope, record, native), atTip, native, rolledBack, noteMissing) {
                     record != null && unchangedSince(scope, mark) && deleteIf(ctx, record.txid, scope)
                 }
                 setPlacementSince(scope, mark, next)
@@ -418,6 +424,14 @@ object InFlightSend {
                 if (it != Placement.NONE) log("in-flight record at load: $it")
             }
         }
+
+    /**
+     * PR 5: the sends the sweep looks at: the store's ([recorded]), and the in-flight record's own, settled or not.
+     * A record keeps "history complete" off, so its send must not fall out of the sweep: one settled as confirmed,
+     * then put back by a reorg and beaten, was looked at by nobody and the gate stayed closed.
+     */
+    fun sweepLooksAt(recorded: Collection<String>, inFlight: Result<Record?>): Set<String> =
+        recorded.toSet() + listOfNotNull(inFlight.getOrNull()?.txid)
 
     /**
      * The stranded-send sweep's question (design 5.6, review 3 of PR 4): must [txid] wait although the wallet does

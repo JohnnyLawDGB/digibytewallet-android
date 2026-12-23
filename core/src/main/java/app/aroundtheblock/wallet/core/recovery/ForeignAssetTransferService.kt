@@ -86,7 +86,7 @@ class ForeignAssetTransferService(
         txid: String, sentSats: Long, feeSats: Long, toAddress: String, isSelfTransfer: Boolean,
     ) -> Unit = { txid, sent, fee, to, self ->
         outgoingTxStore?.record(
-            txid = txid, sentSats = sent, feeSats = fee, toAddress = to, isSelfTransfer = self,
+            txid = txid, sentSats = sent, feeSats = fee, toAddress = to, isSelfTransfer = self, isAsset = true,
         )
         walletTxPersister?.persist()
     },

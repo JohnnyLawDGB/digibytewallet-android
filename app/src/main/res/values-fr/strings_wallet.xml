@@ -909,7 +909,7 @@
     <string name="reconcile_endpoint_reset">Rétablir la valeur par défaut</string>
     <string name="reconcile_scanning">Analyse en cours…</string>
     <string name="reconcile_stuck_title">Envois non confirmés bloqués</string>
-    <string name="reconcile_stuck_body">Si des envois ne sont jamais confirmés, ils dépensent peut-être la monnaie rendue d’un envoi antérieur qui n’a jamais atteint la chaîne — ils ne pourront donc jamais être minés. Cette action supprime ces transactions impossibles à miner et libère les pièces qu’elles immobilisaient. Les envois confirmés ne sont jamais touchés.</string>
+    <string name="reconcile_stuck_body">Si un envoi n’est pas confirmé, il dépense peut-être la monnaie rendue d’un envoi antérieur absent de l’historique de votre portefeuille. Cette action retire les envois dont votre portefeuille n’attend pas la confirmation et rend, dans ce portefeuille, les pièces qu’ils utilisent. Les envois confirmés ne sont jamais touchés.</string>
     <string name="reconcile_stuck_none">Aucun envoi bloqué à supprimer.</string>
     <string name="reconcile_stuck_button">Supprimer les envois bloqués</string>
     <string name="reconcile_rebuild_title">Reconstruction complète depuis la chaîne</string>
@@ -1000,4 +1000,22 @@
     <string name="lost_pin_active_unreadable">Ces mots sont corrects, mais le portefeuille que cette appli ouvre sur ce réseau n\'a pas pu être lu. Rien n\'a été modifié.</string>
     <string name="lost_pin_no_phrase">Sans phrase de récupération, ce portefeuille ne peut pas être ouvert dans cette appli. Effacer le stockage de l\'appli ou la désinstaller supprime de ce téléphone tous les portefeuilles de cette appli, et seule la phrase de récupération de chaque portefeuille peut récupérer ses fonds.</string>
     <string name="lost_pin_prompt_subtitle">Confirmez le verrouillage de l\'écran pour ouvrir la clé du portefeuille</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Avant d’envoyer</string>
+    <string name="send_notice_understood">J’ai compris</string>
+    <string name="send_notice_removed">Un envoi de %1$s à %2$s a été retiré de votre portefeuille. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez auprès de la personne avant de payer à nouveau.</string>
+    <string name="send_notice_removed_unnamed">Un envoi précédent a été retiré de votre portefeuille. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez auprès de la personne que vous avez payée avant de la payer à nouveau.</string>
+    <string name="send_notice_missing">Un envoi de %1$s à %2$s ne figure pas dans l’historique de votre portefeuille. Il peut encore être confirmé. Vérifiez auprès de la personne avant de payer à nouveau.</string>
+    <string name="send_notice_missing_unnamed">Un envoi précédent ne figure pas dans l’historique de votre portefeuille. Il peut encore être confirmé. Vérifiez auprès de la personne que vous avez payée avant de la payer à nouveau.</string>
+    <string name="send_notice_looking">Envoyé : %1$s à %2$s. Votre portefeuille reconstruit son historique et n’a pas encore trouvé cet envoi.</string>
+    <string name="send_notice_looking_unnamed">Votre portefeuille reconstruit son historique et n’a pas encore trouvé l’un de vos envois précédents.</string>
+    <string name="send_notice_restored">Ce portefeuille a été restauré à partir de sa phrase de récupération. Il ne peut pas afficher un paiement envoyé avant cela s’il n’est pas encore confirmé. Si vous en avez envoyé un récemment, vérifiez auprès de la personne avant de payer à nouveau.</string>
+    <string name="send_notice_unreadable">Certaines notes sur des envois précédents n’ont pas pu être lues. Vérifiez votre activité avant de payer quelqu’un à nouveau.</string>
+    <string name="restore_unconfirmed_notice">Si vous avez envoyé un paiement depuis ce portefeuille ces dernières minutes, attendez sa confirmation avant d’envoyer à nouveau. Un portefeuille restauré ne voit pas un paiement non confirmé.</string>
+    <string name="reconcile_stuck_not_stopped">Retirer un envoi ne l’arrête pas. Il pourrait encore être confirmé plus tard.</string>
+    <string name="send_notice_removed_self">Un transfert que vous avez fait vers ce portefeuille en a été retiré. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
+    <string name="send_notice_missing_self">Un transfert que vous avez fait vers ce portefeuille ne figure pas dans son historique. Il peut encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
+    <string name="send_notice_clear">Effacer cet avis</string>
+    <string name="reconcile_stuck_not_removed">Votre portefeuille a trouvé des envois bloqués qu’il n’a pas pu retirer. Réessayez plus tard.</string>
+    <string name="reconcile_stuck_unreadable">Votre portefeuille n’a pas pu lire sa liste d’envois. Rien n’a été modifié. Réessayez plus tard.</string>
 </resources>

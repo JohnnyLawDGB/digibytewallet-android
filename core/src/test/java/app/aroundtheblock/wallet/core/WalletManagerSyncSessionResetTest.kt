@@ -69,7 +69,7 @@ class WalletManagerSyncSessionResetTest {
         val ctx = fakeContext()
         every { ctx.filesDir } returns tmp.newFolder("files")
         val wm = walletManager(ctx).latched()
-        wm.clearSyncData()
+        wm.clearSyncData(keepSendEvidence = false)
         wm.assertCold("a new wallet")
     }
 

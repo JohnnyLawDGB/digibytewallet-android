@@ -2,9 +2,10 @@ package app.aroundtheblock.wallet.core.wallets
 
 /** The one list of per-wallet stores. Name resolution and the eraser both read it. */
 object WalletStores {
-    /** Prefs files owned by one wallet, per network. */
+    /** Prefs files owned by one wallet, per network. `dgb_send_marks` is TX-QUEUE PR 5's (absent in 4.1.4;
+     *  [app.aroundtheblock.wallet.core.send.SendMarks]). */
     val WALLET_AND_NETWORK_PREFS: List<String> =
-        listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge")
+        listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge", "dgb_send_marks")
 
     /** Prefs files owned by one wallet, not network-suffixed in 4.1.4. */
     val WALLET_PREFS: List<String> = listOf(

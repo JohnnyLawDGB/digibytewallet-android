@@ -930,7 +930,7 @@
     <string name="reconcile_endpoint_reset">Auf Standard zurücksetzen</string>
     <string name="reconcile_scanning">Suche läuft…</string>
     <string name="reconcile_stuck_title">Hängende unbestätigte Sendungen</string>
-    <string name="reconcile_stuck_body">Wenn Sendungen nie bestätigt werden, geben sie möglicherweise Wechselgeld aus einer früheren Sendung aus, die nie in der Blockchain angekommen ist — sie können dann nie in einen Block aufgenommen werden. Dies entfernt diese nicht bestätigbaren Transaktionen und gibt die Coins wieder frei, die sie gebunden haben. Bestätigte Sendungen werden nie angetastet.</string>
+    <string name="reconcile_stuck_body">Wenn eine Sendung nicht bestätigt wird, gibt sie möglicherweise Wechselgeld aus einer früheren Sendung aus, die nicht im Verlauf Ihrer Wallet ist. Dies entfernt die Sendungen, bei denen Ihre Wallet keine Bestätigung erwartet, und gibt die verwendeten Coins in dieser Wallet wieder frei. Bestätigte Sendungen werden nie angetastet.</string>
     <string name="reconcile_stuck_none">Keine hängenden Sendungen zu entfernen.</string>
     <string name="reconcile_stuck_button">Hängende Sendungen entfernen</string>
     <string name="reconcile_rebuild_title">Vollständiger Neuaufbau aus der Blockchain</string>
@@ -1017,4 +1017,22 @@
     <string name="lost_pin_active_unreadable">Diese Wörter sind richtig, aber die Wallet, die diese App in diesem Netzwerk öffnet, konnte nicht gelesen werden. Es wurde nichts geändert.</string>
     <string name="lost_pin_no_phrase">Ohne eine Wiederherstellungsphrase lässt sich diese Wallet in dieser App nicht öffnen. Das Löschen des App-Speichers oder das Deinstallieren entfernt jede Wallet dieser App von diesem Telefon, und nur die eigene Wiederherstellungsphrase jeder Wallet kann ihr Guthaben zurückholen.</string>
     <string name="lost_pin_prompt_subtitle">Bestätige deine Displaysperre, um den Wallet-Schlüssel zu öffnen</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Bevor Sie senden</string>
+    <string name="send_notice_understood">Ich verstehe</string>
+    <string name="send_notice_removed">Eine Zahlung (%1$s an %2$s) wurde aus Ihrer Wallet entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie erneut zahlen.</string>
+    <string name="send_notice_removed_unnamed">Eine frühere Zahlung wurde aus Ihrer Wallet entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie ihn erneut bezahlen.</string>
+    <string name="send_notice_missing">Eine Zahlung (%1$s an %2$s) ist nicht im Verlauf Ihrer Wallet. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie erneut zahlen.</string>
+    <string name="send_notice_missing_unnamed">Eine frühere Zahlung ist nicht im Verlauf Ihrer Wallet. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie ihn erneut bezahlen.</string>
+    <string name="send_notice_looking">Gesendet: %1$s an %2$s. Ihre Wallet baut ihren Verlauf neu auf und hat diese Zahlung noch nicht gefunden.</string>
+    <string name="send_notice_looking_unnamed">Ihre Wallet baut ihren Verlauf neu auf und hat eine Ihrer früheren Zahlungen noch nicht gefunden.</string>
+    <string name="send_notice_restored">Diese Wallet wurde aus ihrer Wiederherstellungsphrase wiederhergestellt. Eine davor gesendete Zahlung kann sie nicht anzeigen, solange diese nicht bestätigt ist. Wenn Sie kürzlich etwas gesendet haben, fragen Sie beim Empfänger nach, bevor Sie erneut zahlen.</string>
+    <string name="send_notice_unreadable">Einige Notizen zu früheren Zahlungen konnten nicht gelesen werden. Prüfen Sie Ihre Aktivität, bevor Sie jemanden erneut bezahlen.</string>
+    <string name="restore_unconfirmed_notice">Wenn Sie in den letzten Minuten eine Zahlung aus dieser Wallet gesendet haben, warten Sie deren Bestätigung ab, bevor Sie erneut senden. Eine wiederhergestellte Wallet kann eine unbestätigte Zahlung nicht sehen.</string>
+    <string name="reconcile_stuck_not_stopped">Das Entfernen einer Zahlung stoppt sie nicht. Sie könnte später noch bestätigt werden.</string>
+    <string name="send_notice_removed_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, wurde daraus entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
+    <string name="send_notice_missing_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, ist nicht in ihrem Verlauf. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
+    <string name="send_notice_clear">Hinweis entfernen</string>
+    <string name="reconcile_stuck_not_removed">Ihre Wallet hat hängende Sendungen gefunden, die sie nicht entfernen konnte. Versuchen Sie es später erneut.</string>
+    <string name="reconcile_stuck_unreadable">Ihre Wallet konnte die Liste der Sendungen nicht lesen. Es wurde nichts geändert. Versuchen Sie es später erneut.</string>
 </resources>

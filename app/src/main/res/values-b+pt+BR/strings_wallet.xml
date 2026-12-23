@@ -929,7 +929,7 @@
     <string name="reconcile_endpoint_reset">Restaurar o padrão</string>
     <string name="reconcile_scanning">Procurando…</string>
     <string name="reconcile_stuck_title">Envios não confirmados travados</string>
-    <string name="reconcile_stuck_body">Se os envios nunca são confirmados, talvez estejam gastando o troco de um envio anterior que nunca chegou à cadeia — por isso nunca poderão ser minerados. Isto descarta essas transações impossíveis de minerar e libera as moedas que elas prendiam. Envios confirmados nunca são tocados.</string>
+    <string name="reconcile_stuck_body">Se um envio não é confirmado, talvez esteja gastando o troco de um envio anterior que não está no histórico da sua carteira. Isto remove os envios que sua carteira não espera que sejam confirmados e devolve, nesta carteira, as moedas que eles usam. Envios confirmados nunca são tocados.</string>
     <string name="reconcile_stuck_none">Nenhum envio travado para limpar.</string>
     <string name="reconcile_stuck_button">Limpar envios travados</string>
     <string name="reconcile_rebuild_title">Reconstrução completa a partir da cadeia</string>
@@ -1020,4 +1020,22 @@
     <string name="lost_pin_active_unreadable">Estas palavras estão certas, mas a carteira que este app abre nesta rede não pôde ser lida. Nada foi alterado.</string>
     <string name="lost_pin_no_phrase">Sem uma frase de recuperação, esta carteira não pode ser aberta neste app. Limpar o armazenamento do app ou desinstalá-lo apaga todas as carteiras deste app neste celular, e só a frase de recuperação de cada carteira pode trazer os fundos dela de volta.</string>
     <string name="lost_pin_prompt_subtitle">Confirme o bloqueio de tela para abrir a chave da carteira</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Antes de enviar</string>
+    <string name="send_notice_understood">Entendi</string>
+    <string name="send_notice_removed">Um envio de %1$s para %2$s foi removido da sua carteira. Removê-lo não o interrompeu. Ele ainda pode ser confirmado. Fale com a pessoa antes de pagar de novo.</string>
+    <string name="send_notice_removed_unnamed">Um envio anterior foi removido da sua carteira. Removê-lo não o interrompeu. Ele ainda pode ser confirmado. Fale com a pessoa que você pagou antes de pagar a ela de novo.</string>
+    <string name="send_notice_missing">Um envio de %1$s para %2$s não está no histórico da sua carteira. Ele ainda pode ser confirmado. Fale com a pessoa antes de pagar de novo.</string>
+    <string name="send_notice_missing_unnamed">Um envio anterior não está no histórico da sua carteira. Ele ainda pode ser confirmado. Fale com a pessoa que você pagou antes de pagar a ela de novo.</string>
+    <string name="send_notice_looking">Enviado: %1$s para %2$s. Sua carteira está reconstruindo o histórico e ainda não encontrou este envio.</string>
+    <string name="send_notice_looking_unnamed">Sua carteira está reconstruindo o histórico e ainda não encontrou um dos seus envios anteriores.</string>
+    <string name="send_notice_restored">Esta carteira foi restaurada com a frase de recuperação. Ela não consegue mostrar um pagamento que você enviou antes disso se ele ainda não foi confirmado. Se você enviou um há pouco tempo, fale com a pessoa antes de pagar de novo.</string>
+    <string name="send_notice_unreadable">Algumas notas sobre envios anteriores não puderam ser lidas. Verifique sua atividade antes de pagar alguém de novo.</string>
+    <string name="restore_unconfirmed_notice">Se você enviou um pagamento desta carteira nos últimos minutos, espere a confirmação antes de enviar de novo. Uma carteira restaurada não vê um pagamento que não foi confirmado.</string>
+    <string name="reconcile_stuck_not_stopped">Remover um envio não o interrompe. Ele ainda pode ser confirmado mais tarde.</string>
+    <string name="send_notice_removed_self">Uma transferência que você fez para esta carteira foi removida dela. Removê-la não a interrompeu. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
+    <string name="send_notice_missing_self">Uma transferência que você fez para esta carteira não está no histórico dela. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
+    <string name="send_notice_clear">Limpar este aviso</string>
+    <string name="reconcile_stuck_not_removed">Sua carteira encontrou envios travados que não conseguiu remover. Tente de novo mais tarde.</string>
+    <string name="reconcile_stuck_unreadable">Sua carteira não conseguiu ler a lista de envios. Nada foi alterado. Tente de novo mais tarde.</string>
 </resources>

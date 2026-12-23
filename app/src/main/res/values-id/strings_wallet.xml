@@ -915,7 +915,7 @@
     <string name="reconcile_endpoint_reset">Kembalikan ke bawaan</string>
     <string name="reconcile_scanning">Memindai…</string>
     <string name="reconcile_stuck_title">Kiriman belum terkonfirmasi yang macet</string>
-    <string name="reconcile_stuck_body">Jika kiriman tidak pernah terkonfirmasi, mungkin kiriman itu membelanjakan kembalian dari kiriman sebelumnya yang tidak pernah masuk ke chain — sehingga tidak akan pernah bisa ditambang. Ini membuang transaksi yang tidak bisa ditambang tersebut dan mengembalikan koin yang ditahannya. Kiriman yang sudah terkonfirmasi tidak pernah disentuh.</string>
+    <string name="reconcile_stuck_body">Jika sebuah kiriman tidak terkonfirmasi, mungkin kiriman itu membelanjakan kembalian dari kiriman sebelumnya yang tidak ada di riwayat dompet Anda. Ini menghapus kiriman yang menurut dompet Anda tidak akan terkonfirmasi, dan mengembalikan koin yang dipakainya di dompet ini. Kiriman yang sudah terkonfirmasi tidak pernah disentuh.</string>
     <string name="reconcile_stuck_none">Tidak ada kiriman macet untuk dibersihkan.</string>
     <string name="reconcile_stuck_button">Bersihkan kiriman macet</string>
     <string name="reconcile_rebuild_title">Bangun ulang penuh dari chain</string>
@@ -998,4 +998,22 @@
     <string name="lost_pin_active_unreadable">Kata-kata ini benar, tetapi dompet yang dibuka aplikasi ini di jaringan ini tidak dapat dibaca. Tidak ada yang diubah.</string>
     <string name="lost_pin_no_phrase">Tanpa frasa pemulihan, dompet ini tidak dapat dibuka di aplikasi ini. Menghapus penyimpanan aplikasi atau mencopot pemasangannya akan menghapus setiap dompet di aplikasi ini dari ponsel ini, dan hanya frasa pemulihan masing-masing dompet yang dapat mengembalikan dananya.</string>
     <string name="lost_pin_prompt_subtitle">Konfirmasi kunci layar untuk membuka kunci dompet</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Sebelum Anda mengirim</string>
+    <string name="send_notice_understood">Saya mengerti</string>
+    <string name="send_notice_removed">Kiriman %1$s ke %2$s telah dihapus dari dompet Anda. Menghapusnya tidak menghentikannya. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orangnya sebelum membayar lagi.</string>
+    <string name="send_notice_removed_unnamed">Sebuah kiriman sebelumnya telah dihapus dari dompet Anda. Menghapusnya tidak menghentikannya. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orang yang Anda bayar sebelum membayarnya lagi.</string>
+    <string name="send_notice_missing">Kiriman %1$s ke %2$s tidak ada di riwayat dompet Anda. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orangnya sebelum membayar lagi.</string>
+    <string name="send_notice_missing_unnamed">Sebuah kiriman sebelumnya tidak ada di riwayat dompet Anda. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orang yang Anda bayar sebelum membayarnya lagi.</string>
+    <string name="send_notice_looking">Terkirim %1$s ke %2$s. Dompet Anda sedang membangun ulang riwayatnya dan belum menemukan kiriman ini.</string>
+    <string name="send_notice_looking_unnamed">Dompet Anda sedang membangun ulang riwayatnya dan belum menemukan salah satu kiriman Anda sebelumnya.</string>
+    <string name="send_notice_restored">Dompet ini dipulihkan dari frasa pemulihannya. Dompet ini tidak dapat menampilkan pembayaran yang Anda kirim sebelum itu jika belum terkonfirmasi. Jika Anda baru saja mengirim, tanyakan kepada orangnya sebelum membayar lagi.</string>
+    <string name="send_notice_unreadable">Beberapa catatan tentang kiriman sebelumnya tidak dapat dibaca. Periksa aktivitas Anda sebelum membayar seseorang lagi.</string>
+    <string name="restore_unconfirmed_notice">Jika Anda mengirim pembayaran dari dompet ini dalam beberapa menit terakhir, tunggu hingga terkonfirmasi sebelum mengirim lagi. Dompet yang dipulihkan tidak dapat melihat pembayaran yang belum terkonfirmasi.</string>
+    <string name="reconcile_stuck_not_stopped">Menghapus kiriman tidak menghentikannya. Kiriman itu masih bisa terkonfirmasi nanti.</string>
+    <string name="send_notice_removed_self">Transfer yang Anda lakukan ke dompet ini telah dihapus darinya. Menghapusnya tidak menghentikannya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
+    <string name="send_notice_missing_self">Transfer yang Anda lakukan ke dompet ini tidak ada di riwayatnya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
+    <string name="send_notice_clear">Hapus pemberitahuan ini</string>
+    <string name="reconcile_stuck_not_removed">Dompet Anda menemukan kiriman macet yang tidak dapat dihapus. Coba lagi nanti.</string>
+    <string name="reconcile_stuck_unreadable">Dompet Anda tidak dapat membaca daftar kirimannya. Tidak ada yang diubah. Coba lagi nanti.</string>
 </resources>

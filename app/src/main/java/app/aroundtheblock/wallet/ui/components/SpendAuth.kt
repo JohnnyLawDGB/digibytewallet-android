@@ -28,7 +28,10 @@ import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.PinVerifyResult
 import app.aroundtheblock.wallet.core.send.SendAdmission
 import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.send.SendNotice
+import app.aroundtheblock.wallet.core.send.SendNotices
 import app.aroundtheblock.wallet.core.sync.AccountScan
+import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.ui.locale.LocaleController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +131,16 @@ class AuthGateViewModel @Inject constructor(
     private fun admission(spendsWalletCoins: Boolean): SendAdmission.Answer =
         SendAdmission.answer(AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins)
 
+    /** What the user must read before this send's prompt ([SendNotices]). */
+    suspend fun sendNotices(): List<SendNotice> = withContext(Dispatchers.IO) {
+        SendNotices.read(appContext, ActiveWallet.scope(appContext))
+    }
+
+    /** The user understood [notices]: this send goes on. A write that does not land only means one is shown again. */
+    suspend fun understoodSendNotices(notices: List<SendNotice>) {
+        withContext(Dispatchers.IO) { SendNotices.understood(appContext, ActiveWallet.scope(appContext), notices) }
+    }
+
     /** Says why a spend did not start: the account scan's own reason, the send gate's, or the send screen's wait wording. */
     fun showSpendWaits(spendsWalletCoins: Boolean = true) {
         val localized = LocaleController.wrap(appContext)
@@ -181,6 +194,8 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
 
     private var pending by mutableStateOf<PinRequest?>(null)
 
+    internal val noticeStep = SendNoticeStep()
+
     /**
      * [authorize] for an action that spends: a DGB, DigiDollar or DigiAsset send, the sweep, a
      * recovery move. The ONE entry every spend-class action passes before its credential prompt, and
@@ -200,6 +215,8 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
             vm.showSpendWaits(spendsWalletCoins)
             return false
         }
+        // TX-QUEUE PR 5 (design 5.7): the payee may already have been paid. Read now, acknowledged before the prompt.
+        if (!noticeStep.pass(vm::sendNotices, vm::understoodSendNotices)) return false
         return authorize(activity, title, subtitle)
     }
 
@@ -253,9 +270,10 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
         }
     }
 
-    /** Hosts the PIN dialog; the screen places this once anywhere in its composition. */
+    /** Hosts the notices and the PIN dialog; the screen places this once anywhere in its composition. */
     @Composable
     fun Dialogs() {
+        noticeStep.pending?.let { SendNoticesDialog(it) }
         val req = pending ?: return
         var input by remember(req) { mutableStateOf("") }
         var error by remember(req) { mutableStateOf<String?>(null) }

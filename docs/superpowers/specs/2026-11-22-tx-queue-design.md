@@ -24,7 +24,9 @@
 > | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) has no caller in the bridge yet; the bridge already uses the header's refusal hold (`jni_stranded_refusal.c`). |
 > | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Inert, no bridge. **Not in the wallet's pin** (`98040bc7c`). Its KAT, `cancel_send_kat`, is on android branch `feat/cancel-send-kats`, not merged. That branch pins core `c8befcbe1`, behind `develop`'s pin, so it needs a rebase and a pin move before its PR can open. |
 > | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | not built. The completion roadmap calls it TX-CORE-4. It merges in the core only when PR 4 is ready, so no earlier pin closes the gate on an unwired app. |
-> | 4 to 10, app | not started. |
+> | 4, app | merged: android #343 (2026-12-20). |
+> | 5, app | built and independently reviewed, owner-gated (2026-12-20). See "As built, PR 5" below. |
+> | 6 to 10, app | not started. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -63,6 +65,74 @@
 > - **Still open for the wiring PR:** heights from an abandoned branch survive a rescan or a
 >   manager rebuilt from a stale saved tip (a wallet-wide question, not only the gate's); the
 >   mark trusts the heights the platform loads.
+>
+> **As built, PR 5 (2026-12-19). Where this text and the code differ, the code and this note are right:**
+>
+> - **The "rolled back" marks stay in `dgb_sync_data`,** where PR 4 put them, not in `dgb_send_marks` (7.1, 7.2).
+>   They go with the checkpoint that may hold the marked send, which is what makes them safe to clear.
+> - **The rebuild's note step exists on Android only** (`SendsInFlightNote`, between STOP_SYNC and ARM_RERUN).
+>   Core PR 2 did not add it to `BRChainRebuild.h`. Nor does `BRStrandedSend.h` have the rules of 6.7: it still
+>   settles a send a full list lacks, and one given up after three tries. Both are core changes iOS needs.
+> - **The notices stand in `SpendAuth.authorizeSpend`,** the one entry every spend passes before its credential
+>   prompt: after the review screen and before the PIN, not before the review (5.7).
+> - **The "missing" notice does not ask whether the wallet is at the tip.** No send starts before the history is
+>   complete, and from then on "not in your history" is true. Marking the record missing does ask (6.7).
+> - **A missing or removed send that cannot be described gets a notice with no payee.** An asset send has a record,
+>   which names its kind (`<txid>.asset`), so its notice says DigiAsset and not the DGB marker. It has only an
+>   intent until its publish returns; a process that dies before that leaves nothing to name. A send from another
+>   device has no payee the app knows. A transfer into this wallet has its own words: there is no one to ask.
+> - **Sends the wallet does not hold are a card above the activity list,** not rows in it. *Decided by the
+>   owner, 2026-12-20:* the card stays until the wallet holds the send again or the user clears that card;
+>   "I understand" before a send lets that send go on and nothing else, so the notice returns before every send until then.
+> - **A missing send that is held again without a height is not published again by the sweep.** The removal rules
+>   still look at it. *Decided by the owner, 2026-12-20:* publishing it is the user's "Try again" (PR 7). Until
+>   it confirms no new send can start, and until PR 7 there is no button for it.
+> - **A removal names everything it takes, or does not happen.** The wallet drops every send built on the removed
+>   one. When the list, or the inputs of an unconfirmed transaction in it, cannot be read, nothing is marked or
+>   removed. The list is the newest 100 transactions, unconfirmed ones first: a full list with no confirmed one in
+>   it may be cut off, and is treated the same. The stuck-send screen says what it could not remove or read.
+> - **An unfinished removal keeps the send.** A removal is mark, remove, save. If the process dies or the save does
+>   not land, the next load holds the send again. It may be on the network, so the safe side is to keep it: its
+>   coins stay spent and the gate waits for it. Its "removed" mark becomes a note, in one commit, at the load and
+>   before any peer or sweep; the sweep publishes it as before, and the user is told if it is ever lost. A removal
+>   whose save did not land is never reported as done, and its records stay.
+> - **Above the checkpoint limit a finished removal is finished again at each load.** The checkpoint is frozen, so
+>   it may hold a send removed since: the loaded copy is old, not news. The mark records that the removal was
+>   finished above the limit, and only those are repeated: one finished under it was saved without the send, so a
+>   send held at a load came back. The send is removed again and nothing new is said. A send held at a height is never removed.
+> - **The records of sends name their wallet, as the marks do** (`owner` in `dgb_outgoing_tx`, the v2 fingerprint,
+>   on every write). A create or a restore names them for the wallet that was here before it stores another seed
+>   record, and stores nothing when that does not land. No reader is given records known to be another wallet's:
+>   not the notices, the card, the sweep or the activity list. So a death between the new record and the clear, or
+>   an erase the file refused, shows nothing of the old wallet.
+> - **Whose the evidence is, is asked at every unlock,** before anything reads it, whatever the seed record's
+>   fingerprints say. Records from before PR 5 name no one: the marks' owner decides, then the stored
+>   fingerprints, and "no fingerprint stored" is not "another wallet". A wallet with only a v1 fingerprint is named by
+>   it, and one with neither by the seed record it had, so a restore that died after the naming costs it nothing.
+>   Sealing that seed anew names both records first. A v1 name is the same wallet only when no passphrase opens it.
+>   When an unlock judged the records to be this wallet's and the new name did not land, the process remembers it and
+>   the next write names them. Until an unlock has judged such a name nothing is written over them, and a send is
+>   taken back unpublished. Another wallet's evidence goes, and the
+>   "restored" mark is left on every network the record serves.
+> - **A mark that has become false goes.** A mark holds the coins its send spends. Once a different transaction
+>   that spends one of them has 3 confirmations by the gate's verified mark, the send can never confirm, nor can
+>   one built on it; the marks go and the records are settled. The wallet looks for that spend in its newest 100
+>   transactions. One it cannot establish keeps the mark. The mark of a
+>   removal finished above the checkpoint limit stays and is only no longer said: it keeps the send out at each load.
+> - **Nothing about sends is written once a wipe has begun** (`WipeGuard`): the wipe says so first and waits, at
+>   most 3 s, for the holder of a save lock. Every writer of the checkpoint, the in-flight record, the marks and
+>   the records asks under that lock. It stands after a wipe that erased the seed. One process runs on after such a
+>   wipe, the launch that finishes an erasure left owed; the next wallet made in it releases the guard, as does
+>   a wallet that opens from the disk, in one step that no wipe can begin or end inside. A wipe that began since the
+>   unlock started leaves the wallet closed and its native session cleared.
+> - **A removal marks every send of the wallet that goes with it,** and a new send of the same bytes ends what was
+>   marked about the earlier one, as review 6 of PR 4 found for "rolled back".
+> - **A record of a send names its network** (`<txid>.testnet`): the legacy wallet keeps one file for both, and one
+>   network's sends must not be called missing on the other, nor cleared by its rebuild. A record from 4.1.5 whose
+>   payee does not tell the network is looked for on both, named on neither, and cleared by neither rebuild;
+>   missing on one network does not stop the other from publishing it.
+> - **An in-flight record's send is in the sweep whether settled or not** (PR 4's second final review, item 1).
+> - The "cancel lost" notice comes with Cancel (PR 8), the two that need a request with PR 6.
 >
 > The owner decided, all on 2026-11-22, in his words:
 >
