@@ -108,6 +108,33 @@ class SendActionsTest {
         } finally { first.countDown(); pool.shutdownNow() }
     }
 
+    /** #356 (Codex): two taps that both time out; the first one's answer is not the second's, and the second's stands. */
+    @Test fun `a late answer does not take the place of a later tap that timed out too`() {
+        val pool = java.util.concurrent.Executors.newCachedThreadPool()
+        val first = java.util.concurrent.CountDownLatch(1)
+        val second = java.util.concurrent.CountDownLatch(1)
+        val late = SendActions(CoroutineScope(StandardTestDispatcher(time)),
+            tryAgain = { first.await(); TryAgain.Result.SENT }, rescan = { Rescan.Start.STARTED },
+            checkAgain = { second.await(); ReportedConfirmations.Check.NOT_REACHED },
+            work = pool.asCoroutineDispatcher())
+        fun now() = late.status.value["a"]
+        fun settle(rounds: Int = 500, until: () -> Boolean) { repeat(rounds) { time.runCurrent(); if (until()) return; Thread.sleep(10) } }
+        try {
+            assertTrue(late.run("a", Action.TRY_AGAIN)); time.runCurrent()
+            time.advanceTimeBy(30_001L); time.runCurrent()
+            assertTrue(late.run("a", Action.CHECK_AGAIN)); time.runCurrent()
+            time.advanceTimeBy(30_001L); time.runCurrent()
+            assertEquals(Action.CHECK_AGAIN, now()?.action); assertEquals(SendActions.Result.TimedOut, now()?.result)
+            first.countDown()
+            settle(rounds = 100) { false }   // a second for the first call's answer to come back
+            assertEquals("the first tap's answer does not replace the second tap's status", Action.CHECK_AGAIN, now()?.action)
+            second.countDown()
+            settle { now()?.result is SendActions.Result.Checked }
+            assertEquals("the second tap's own answer is still shown",
+                SendActions.Result.Checked(ReportedConfirmations.Check.NOT_REACHED), now()?.result)
+        } finally { first.countDown(); second.countDown(); pool.shutdownNow() }
+    }
+
     @Test fun `one rescan is started at a time, from any send`() {
         assertTrue(actions.run("a", Action.RESCAN)); assertFalse(actions.run("b", Action.RESCAN))
         time.runCurrent(); assertEquals(listOf("rescan"), log)
