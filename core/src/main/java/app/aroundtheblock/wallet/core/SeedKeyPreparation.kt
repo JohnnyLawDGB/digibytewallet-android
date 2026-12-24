@@ -8,7 +8,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * KS-BIND. The one copy of what the step that is about to write a NEW wallet record does first —
- * PIN setup for a create, the restore's start for a restore. `OnboardingViewModel` runs it in the
+ * PIN setup, after the PIN, for a create and for a first-run restore. `OnboardingViewModel` runs it in the
  * same coroutine as the write, with the prompt the app's `seedKeyPromptFor` builds; the core tests
  * supply a fake one. Both run THIS function, so a test of it is a test of the shipped decision.
  *

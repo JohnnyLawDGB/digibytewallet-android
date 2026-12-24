@@ -61,7 +61,7 @@ class OnboardingKeepsPinTest {
     }
 
     private fun vm(mode: OnboardingMode = OnboardingMode.FIRST_RUN) =
-        onboardingViewModel(walletManager, pinManager, mockk<RecoveryScanService>(relaxed = true), mode = mode, registry = registry, foregroundVisits = foregroundVisits)
+        onboardingViewModel(walletManager, pinManager, mockk<RecoveryScanService>(relaxed = true), mode = mode, registry = registry, foregroundVisits = foregroundVisits, pinHeld = false)
             .also { it.setRecoveryMnemonic(phrase) }.answeredOwnPhrase()
 
     private fun await(start: ((Boolean) -> Unit) -> Unit): Boolean {
@@ -208,30 +208,6 @@ class OnboardingKeepsPinTest {
         every { pinManager.hasPin() } returns true
         assertTrue(await { vm.createWallet(it) })
         verify(exactly = 1) { walletManager.createWallet(phrase, any()) }
-    }
-
-    /**
-     * A restore writes its record before PIN setup, and PIN setup opens on a new ViewModel (the
-     * restore pops the onboarding entry). With that record and no PIN stored, it shows the keypad
-     * and stores the first PIN; a flow that has stored its own PIN is not then asked for it.
-     */
-    /**
-     * LOST-PIN-PHRASE-FIRST: a record written by anything but this process's own restore (here the
-     * wallet manager is a stand-in, so no restore marked its record) gets no PIN without its phrase.
-     * The restore itself still sets its PIN: `LostPinRecoveryTest` in `core`, over a real recoverWallet.
-     */
-    @Test fun `a record with no PIN that this process did not restore gets no PIN from setup`() = runBlocking {
-        every { registry.anyRecordExists() } returns false
-        every { pinManager.hasPin() } returns false
-        val restore = vm()
-        assertFalse(restore.keepsStoredPin())
-        assertTrue(await { restore.recoverWallet(it) })
-        // A record is on the device now, and still no PIN.
-        every { registry.anyRecordExists() } returns true
-
-        val pinSetup = vm()
-        assertFalse("PIN setup after a restore shows no keypad", pinSetup.keepsStoredPin())
-        assertFalse("PIN setup stored a PIN over a record without its phrase", await { pinSetup.setPin("999999", it) })
     }
 
     /**

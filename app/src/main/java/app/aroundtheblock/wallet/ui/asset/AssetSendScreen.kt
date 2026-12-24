@@ -55,8 +55,12 @@ fun AssetSendScreen(
      */
     requestedUnits: Long? = null,
     onScanQr: () -> Unit = {},
+    /** TX-QUEUE PR 6: "Review" in the waiting send's sheet. */
+    onReviewWaitingSend: () -> Unit = {},
     viewModel: AssetViewModel = hiltViewModel()
 ) {
+    // TX-QUEUE PR 6 (design 5.4 (b), 5.5): while a send is waiting, an asset send is refused before its form.
+    app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val spendAuth = rememberSpendAuth()

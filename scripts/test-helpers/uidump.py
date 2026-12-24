@@ -12,7 +12,10 @@ feed it canned dumps without an emulator.
   uidump.py fields FILE                                               -> "x y" of each EditText
   uidump.py field  FILE N                                             -> "x y" of the on-screen
                                                                          EditText labelled N
-  uidump.py field-count FILE                                          -> how many EditTexts the
+  uidump.py toggle FILE TEXT                                          -> "x y on|off" of the one
+                                                                         switch beside the label
+                                                                         TEXT
+  uidump.py field-count FILE                                       -> how many EditTexts the
                                                                          screen holds, on it or not
   uidump.py seed-words FILE                                           -> the numbered phrase words
   uidump.py redact FILE OUT                                           -> a copy safe to keep on disk
@@ -241,6 +244,28 @@ def main():
                     print(*center(n))
                     return 0
         return 1
+
+    if cmd == "toggle":
+        # The switch that belongs to the label TEXT: the one checkable node to the RIGHT of the
+        # label whose height overlaps the label's line. A switch carries no text of its own, and a
+        # Compose dump is flat (the row's label, the switch and the next rows' radio buttons are
+        # siblings), so the switch is found by where it sits beside its label, never by a fixed
+        # place. Prints "x y on" or "x y off"; none, or two candidates, is "not on this screen".
+        label = next((n for n in nodes if matches(n, args[0], "exact") and center(n)), None)
+        if label is None:
+            return 1
+        lx1, ly1, lx2, ly2 = map(int, BOUNDS.match(label.get("bounds")).groups())
+        found = []
+        for n in nodes:
+            if n.get("checkable") != "true" or not center(n):
+                continue
+            x1, y1, x2, y2 = map(int, BOUNDS.match(n.get("bounds")).groups())
+            if x1 >= lx2 and y1 < ly2 and y2 > ly1:
+                found.append(n)
+        if len(found) != 1:
+            return 1
+        print(*center(found[0]), "on" if found[0].get("checked") == "true" else "off")
+        return 0
 
     if cmd == "field-count":
         print(sum(1 for n in nodes if "EditText" in n.get("class", "")))

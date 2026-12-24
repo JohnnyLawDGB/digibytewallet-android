@@ -47,6 +47,7 @@ class SendActions(
 
     /** False when it was not started: one is under way on this send, its pause runs, or a rescan is being started. */
     fun run(txid: String, action: Action): Boolean {
+        if (action == Action.CANCEL) return false
         val begun = Status(action)
         // This run's own timeout status: a late answer may replace only its own run's, never another's (#356, Codex).
         val timedOut = Status(action, Result.TimedOut)
@@ -68,6 +69,7 @@ class SendActions(
                         Action.TRY_AGAIN -> Result.Tried(tryAgain(txid))
                         Action.RESCAN -> Result.Rescanned(rescan())
                         Action.CHECK_AGAIN -> Result.Checked(checkAgain(txid))
+                        Action.CANCEL -> Result.Failed   // never started here: a cancel has its dialog and PIN (CancelSendFlow)
                     }
                 }.getOrDefault(Result.Failed)
             }

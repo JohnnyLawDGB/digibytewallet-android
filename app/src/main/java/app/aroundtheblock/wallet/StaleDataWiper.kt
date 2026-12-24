@@ -53,6 +53,11 @@ object StaleDataWiper {
         // The display currency is a device setting that used to live in this file: move it out
         // first (owner decision, 2026-11-12). The breaker can run before anything has read it.
         app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.moveFromLegacy(context, suffix)
+        // TX-QUEUE PR 6 (design 7.2): the waiting send is kept, and opens with the "history was rebuilt" notice.
+        // Before the clears; never a reason to stop the breaker.
+        if (!runCatching { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, scope).noteHistoryCleared() }.getOrDefault(false)) {
+            android.util.Log.w("StaleDataWiper", "the waiting send was not told the history was cleared")
+        }
         // The transaction checkpoint (`saved_transactions<net>.bin`, TX-CKPT-CAP) is file-backed; a corrupt one
         // is exactly what this breaker exists to clear. Deleted BEFORE dgb_sync_data is cleared: the "rolled
         // back" marks in that file go with the checkpoint that may hold a marked send (TX-QUEUE 5.6), so they

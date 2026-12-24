@@ -49,6 +49,15 @@ static int _cancelHexToU256(const char *hex, UInt256 *out)
     return 1;
 }
 
+/* An exception the VM raised in a JNI call (an allocation that failed) is cleared here: no further JNI call may be
+ * made with one pending, and the answer the caller reads (resultOut) must still be written. 1 when one was pending. */
+static int _jniFailed(JNIEnv *env)
+{
+    if (!(*env)->ExceptionCheck(env)) return 0;
+    (*env)->ExceptionClear(env);
+    return 1;
+}
+
 jbyteArray JNICALL
 NativeBridge_cancelSend(JNIEnv *env, jobject thiz, jstring jtxid, jlong approvedFee, jlong approvedAmount,
                         jobjectArray approvedLater, jboolean assetDetectionComplete, jintArray resultOut,
@@ -99,23 +108,22 @@ NativeBridge_cancelSend(JNIEnv *env, jobject thiz, jstring jtxid, jlong approved
     };
     result = seed_cancel_send(BRPeerManagerCancelSend, g_peerManager, txHash, (uint64_t)approvedFee,
                               (uint64_t)approvedAmount, later, laterCount, &platform, &cancel, &removed, &removedCount);
-    if (result != BR_CANCEL_OK || !cancel) {
-        if (result == BR_CANCEL_OK) result = BR_CANCEL_NO_MEMORY;
-        goto done;
-    }
+    if (result != BR_CANCEL_OK) goto done;
+    /* From here the answer stays BR_CANCEL_OK whatever follows: the send is replaced. A cancel that cannot be handed
+     * back is "replaced" with no bytes (above), never another answer: the caller would read that as "nothing changed". */
 
-    {
+    if (cancel) {
         size_t len = BRTransactionSerialize(cancel, NULL, 0);
         uint8_t *buf = len ? malloc(len) : NULL;
         if (buf) len = BRTransactionSerialize(cancel, buf, len);
         if (buf && len) {
-            out = (*env)->NewByteArray(env, (jsize)len);
-            if (out) (*env)->SetByteArrayRegion(env, out, 0, (jsize)len, (jbyte *)buf);
+            out = (*env)->NewByteArray(env, (jsize)len); if (_jniFailed(env)) out = NULL;
+            if (out) { (*env)->SetByteArrayRegion(env, out, 0, (jsize)len, (jbyte *)buf); if (_jniFailed(env)) out = NULL; }
         }
         free(buf);
         if (!out) LOGE("cancelSend: the cancel replaced the send but could not be handed back; the sweep republishes it");
     }
-    if (removedOut && (*env)->GetArrayLength(env, removedOut) >= 1 && removedCount > 0) {
+    if (removedOut && removedCount > 0 && (*env)->GetArrayLength(env, removedOut) >= 1) {
         char *joined = malloc(removedCount * 65 + 1);
         if (joined) {
             size_t at = 0;
@@ -125,8 +133,8 @@ NativeBridge_cancelSend(JNIEnv *env, jobject thiz, jstring jtxid, jlong approved
                 at += 64;
             }
             joined[at] = '\0';
-            jstring js = (*env)->NewStringUTF(env, joined);
-            if (js) { (*env)->SetObjectArrayElement(env, removedOut, 0, js); (*env)->DeleteLocalRef(env, js); }
+            jstring js = (*env)->NewStringUTF(env, joined); if (_jniFailed(env)) js = NULL;
+            if (js) { (*env)->SetObjectArrayElement(env, removedOut, 0, js); _jniFailed(env); (*env)->DeleteLocalRef(env, js); }
             free(joined);
         }
     }
@@ -136,6 +144,7 @@ done:
     if (cancel) BRTransactionFree(cancel);
     free(removed);
     free(later);
+    _jniFailed(env);   /* a failed read of the arguments left one pending: the answer is still written */
     (*env)->SetIntArrayRegion(env, resultOut, 0, 1, &result);
     return out;
 }

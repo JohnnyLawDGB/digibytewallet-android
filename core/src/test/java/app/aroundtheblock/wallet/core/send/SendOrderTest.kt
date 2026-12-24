@@ -85,6 +85,11 @@ class SendOrderTest {
             return inFlightClears
         }
 
+        /** PR 6, D4: whether a waiting request lets this send start, and the lock depth it was asked at. */
+        var requestAllows = true
+        var askedD4AtDepth = -1
+        override fun requestAllows(txid: String): Boolean { askedD4AtDepth = depth; return requestAllows }
+
         /** D7: whether the stored record may be replaced (it holds no other send still in flight). */
         var mayReplace = true
         override fun inFlightMayReplace(txid: String): Boolean = mayReplace
@@ -137,6 +142,29 @@ class SendOrderTest {
             listOf("register lock=1", "save WRITTEN lock=1", "record tx1 lock=0", "publish tx1 lock=0"),
             events,
         )
+    }
+
+    /** PR 6, D4 (design 5.6, step 0): the order asks itself, whatever the screen asked. */
+    @Test fun `a send started while a request is held is refused by the order itself - nothing is registered`() {
+        saver.requestAllows = false
+        assertEquals(SendOrder.Outcome.GateRefused, send())
+        assertTrue("nothing registered, saved, recorded or published: $events", events.isEmpty())
+        assertEquals("asked under the save lock the request is stored under", 1, saver.askedD4AtDepth)
+        assertFalse(native.holds("tx1"))
+    }
+
+    @Test fun `the request's own review passes the order's D4 question`() {
+        saver.requestAllows = true
+        assertEquals(SendOrder.Outcome.Sent("tx1", published = true), send())
+    }
+
+    @Test fun `a D4 question that throws refuses`() {
+        val throwing = object : SendOrder.Saver by saver {
+            override fun requestAllows(txid: String): Boolean = throw IllegalStateException()
+        }
+        val out = SendOrder.send("tx1".toByteArray(), native, throwing, marks, record = {}, publish = { String(it) })
+        assertEquals(SendOrder.Outcome.GateRefused, out)
+        assertFalse(native.holds("tx1"))
     }
 
     @Test fun `a send the gate refuses is never saved, recorded or published`() {
