@@ -952,7 +952,7 @@ class WalletViewModel @Inject constructor(
                         // the ledger's START, because contiguity is measured from there and a
                         // ledger re-initialised above the band proves nothing about it.
                         // A band to be checked again (BAND-RECHECK) is settled by the same proof, when its low
-                        // edge is known: with an unknown one only a covering scan or a rebuild settles it.
+                        // edge is known: with an unknown one only "Scan for missing funds" or a rebuild settles it.
                         val band = CfAbandonmentStore.unrecoveredBand(application)
                             ?: CfAbandonmentStore.recheckBand(application)?.takeIf { it.lowKnown }
                         val counts = runCatching { NativeBridge.getCfScanLedgerCounts() }

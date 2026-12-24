@@ -699,9 +699,11 @@ data class HistoryBatch(val transactions: List<AddressTx>, val complete: Boolean
 
 /**
  * Whether a history pass covered the owned set: every planned import landed ([importCovered])
- * AND the server's answer covered every address sent ([HistoryBatch.complete]) AND the answer is one of a server that
- * looked: when the wallet has confirmed transactions ([confirmedTxids]), it names at least one of them. One, not all:
- * the wallet may hold a transaction at an address the server does not index. The one predicate
+ * AND the server's answer covered every address sent ([HistoryBatch.complete]) AND the server
+ * looked at one address at least: when the wallet has confirmed transactions ([confirmedTxids]), the answer names one
+ * of them. One, not all: the wallet may hold a transaction at an address the server does not index. So a server that
+ * counts addresses it could not look up can still hide a part of its answer, or all of it from a wallet with no
+ * confirmed transaction; DigiScope's answers 503 instead. The one predicate
  * `ChainReconciliationService` assigns `lastHistoryPassCovered` from.
  */
 internal fun historyPassCovered(importCovered: Boolean, batch: HistoryBatch, confirmedTxids: Set<String>): Boolean =
