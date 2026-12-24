@@ -201,7 +201,7 @@
 25 relayed_header_lifetime_kat
 312 replay_snapshot_kat
 98 rescan_flag_latch_kat
-8 saveblocks_race_kat
+115 saveblocks_race_kat
 2 saved_blocks_guard_kat
 3 saved_blocks_kat
 7 saved_blocks_reentrant_kat

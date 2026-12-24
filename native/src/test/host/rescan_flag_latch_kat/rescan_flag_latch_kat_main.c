@@ -1,7 +1,7 @@
 /* rescan_flag_latch_kat -- the bridge's "rescanning" flag is on only while a rescan is fetching.
  *
- * INVARIANT: after a rescan, g_isRescanning is on if and only if a sync is in progress that will be reported
- * stopped. While it is on, setSendHistoryComplete is refused (and SyncTip.atTip() is false), so no send starts; left
+ * INVARIANT: g_isRescanning is never left on with no sync in progress to end it, and is on while the bridge's own
+ * rescan fetches. While it is on, setSendHistoryComplete is refused (and SyncTip.atTip() is false), so no send starts; left
  * on with no sync to end, it refused every send of a new wallet until a restart (measured 2026-12-24).
  *
  * After a wallet's first sync the bridge rescans. BRPeerManagerRescan goes back to the birth checkpoint only if the
@@ -23,6 +23,10 @@
 #include "BRPeer.c"
 #undef _dummyThreadCleanup
 #include "BRPeerManager.c"
+/* What another thread does between the bridge's look at the manager and the core's rescan. */
+static void (*g_beforeRescan)(void);
+static void hookedRescan(BRPeerManager *m) { if (g_beforeRescan) g_beforeRescan(); (BRPeerManagerRescan)(m); }
+#define BRPeerManagerRescan(m) hookedRescan(m)
 #include "jni_peer.c"
 
 #include "BRBIP32Sequence.h"
@@ -194,6 +198,18 @@ static void user_not_connected(void)
     checkFlag("the flag goes off when it ends");
 }
 
+static void managerConnects(void) { g_peerManager->isConnected = 1; g_peerManager->downloadPeer = g_peer; }
+
+static void user_connects_meanwhile(void)
+{
+    bridgeRescanInProgress(PRUNED, 0);
+    g_beforeRescan = managerConnects;
+    NativeBridge_rescan(&g_envValue, NULL);
+    if (inProgress()) { printf("FIXTURE: the rescan did not cancel the sync in progress\n"); exit(2); }
+    checkFlag("the flag goes off: the manager had connected, and the rescan took the sync's end away");
+    check(sendsAccepted(), "history complete is accepted");
+}
+
 static void user_alone(void)
 {
     fixture(HELD, 1);
@@ -210,6 +226,7 @@ static const struct { const char *name; void (*run)(void); } SCENARIOS[] = {
     { "user-cancels-the-rescan", user_cancels_the_rescan },
     { "user-fetches", user_fetches },
     { "user-not-connected", user_not_connected },
+    { "user-connects-meanwhile", user_connects_meanwhile },
     { "user-alone", user_alone },
 };
 

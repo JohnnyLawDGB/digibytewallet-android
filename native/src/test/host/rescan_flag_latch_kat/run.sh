@@ -8,11 +8,13 @@
 #   latch-first   the first-sync rescan never clears the flag (the code before the fix)
 #                    RED: first-nothing-to-fetch, first-not-connected
 #   latch-user    the user's rescan never clears the flag (the code before the fix)
-#                    RED: user-cancels-the-rescan
+#                    RED: user-cancels-the-rescan, user-connects-meanwhile
 #   always-clear  a rescan is always said to have started nothing: the gate would open while headers are fetched
 #                    RED: first-fetches, user-fetches
 #   user-blind    the user's rescan clears without asking whether the manager was connected
 #                    RED: user-not-connected
+#   user-one-look the user's rescan asks for the connection only before the rescan
+#                    RED: user-connects-meanwhile
 # Every arm must be GREEN on every other scenario. A red counts only as failed checks (exit 1), never a crash,
 # a sanitizer report, a broken fixture (exit 2) or a timeout.
 #
@@ -34,7 +36,7 @@ shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
 shopt -u nullglob
 
-ARMS="shipped latch-first latch-user always-clear user-blind"
+ARMS="shipped latch-first latch-user always-clear user-blind user-one-look"
 for arm in $ARMS; do mkdir "$BUILD_DIR/$arm"; done
 cp "$BRIDGE_DIR/jni_peer.c" "$BUILD_DIR/shipped/jni_peer.c"
 
@@ -45,9 +47,10 @@ mutate() {   # $1 arm, $2 perl substitution: must apply exactly once
     ' "$BRIDGE_DIR/jni_peer.c" > "$BUILD_DIR/$1/jni_peer.c" || gate_fail "the $1 change does not apply exactly once to jni_peer.c"
 }
 mutate latch-first  's/if \(!_rescanAndNoteTip\(g_peerManager\)\) \{/if (!_rescanAndNoteTip(g_peerManager) && 0) {/g'
-mutate latch-user   's/if \(!_rescanAndNoteTip\(g_peerManager\) && connected\) g_isRescanning = 0;/_rescanAndNoteTip(g_peerManager);/g'
+mutate latch-user   's/if \(!_rescanAndNoteTip\(g_peerManager\) && \(connected \|\| _managerConnected\(g_peerManager\)\)\) g_isRescanning = 0;/_rescanAndNoteTip(g_peerManager);/g'
 mutate always-clear 's/    return started;\n/    return 0;\n/g'
-mutate user-blind   's/if \(!_rescanAndNoteTip\(g_peerManager\) && connected\)/if (!_rescanAndNoteTip(g_peerManager))/g'
+mutate user-blind   's/ && \(connected \|\| _managerConnected\(g_peerManager\)\)\)/)/g'
+mutate user-one-look 's/\(connected \|\| _managerConnected\(g_peerManager\)\)/connected/g'
 
 FLAGS=(-w -include stdint.h -fsanitize=address -fno-omit-frame-pointer -g
     -I "$JNI_STUB" -I "$BRIDGE_DIR" -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include")
@@ -68,13 +71,14 @@ build() {   # $1 arm, $2 bits
         -lm -lpthread -o "$BUILD_DIR/$1/kat$2"
 }
 
-SCENARIOS="first-nothing-to-fetch first-not-connected first-fetches user-cancels-the-rescan user-fetches user-not-connected user-alone"
+SCENARIOS="first-nothing-to-fetch first-not-connected first-fetches user-cancels-the-rescan user-fetches user-not-connected user-connects-meanwhile user-alone"
 reds() {   # the scenarios this arm must fail
     case "$1" in
         latch-first)  echo "first-nothing-to-fetch first-not-connected" ;;
-        latch-user)   echo "user-cancels-the-rescan" ;;
+        latch-user)   echo "user-cancels-the-rescan user-connects-meanwhile" ;;
         always-clear) echo "first-fetches user-fetches" ;;
         user-blind)   echo "user-not-connected" ;;
+        user-one-look) echo "user-connects-meanwhile" ;;
     esac
 }
 

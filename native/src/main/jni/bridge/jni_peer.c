@@ -102,13 +102,16 @@ static uint32_t _managerTip(BRPeerManager *m) {
     return h;
 }
 
+static int _managerConnected(BRPeerManager *m) { return BRPeerManagerConnectStatus(m) == BRPeerStatusConnected; }
+
 /* Counts the core's syncStarted callbacks (bridge_syncStarted). */
 static _Atomic uint32_t g_syncStarts;
 
 /* BRPeerManagerRescan, and the tip it moved to. Takes the manager lock (as the rescan does): never under it.
- * Returns 1 when the rescan started a sync. The core reports a started sync synchronously, inside
- * BRPeerManagerRescan, and only a started sync is ever reported stopped: after a 0 nothing is left to wait for. The
- * usual 0 is a wallet at the tip whose birth checkpoint was pruned: the tip stays where it is, nothing to fetch. */
+ * Returns 1 when the rescan started a sync, which the core reports inside BRPeerManagerRescan. After a 0 no stop of
+ * this rescan is still to come. (A sync can start later, when the closed download peer is replaced, or be another
+ * thread's: until its headers are near the peers' height SyncTip.atTip() is false whatever this flag says.) The usual
+ * 0 is a wallet at the tip whose birth checkpoint was pruned: the tip stays where it is, nothing to fetch. */
 static int _rescanAndNoteTip(BRPeerManager *m) {
     uint32_t startsBefore = atomic_load(&g_syncStarts);
     BRPeerManagerRescan(m);
@@ -1216,10 +1219,11 @@ NativeBridge_rescan(JNIEnv *env, jobject thiz) {
         LOGI("rescan: triggering BRPeerManagerRescan");
         /* This rescan never sets g_isRescanning, but it can cancel the sync the flag waits for: a connected manager
          * forgets the sync in progress, and with nothing to fetch starts no other. (Not connected, the core's rescan
-         * does nothing, and a sync in progress still ends by itself.) */
-        int connected = BRPeerManagerConnectStatus(g_peerManager) == BRPeerStatusConnected;
+         * does nothing, and a sync in progress still ends by itself.) Asked before and after: it may have connected in
+         * between, and a flag left on refuses every send, while one cleared too early leaves SyncTip's other conditions. */
+        int connected = _managerConnected(g_peerManager);
         _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
-        if (!_rescanAndNoteTip(g_peerManager) && connected) g_isRescanning = 0;
+        if (!_rescanAndNoteTip(g_peerManager) && (connected || _managerConnected(g_peerManager))) g_isRescanning = 0;
     } else {
         LOGW("rescan: peer manager not initialized");
     }
