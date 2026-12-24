@@ -230,6 +230,22 @@ if [ -d "$BRIDGE_DIR" ]; then
         gate_fail "NativeBridge_cancelSend must take PEER_GUARD before anything else"
     <<<"$NATIVE" grep -q "seed_snapshot\|g_seed" && gate_fail "NativeBridge_cancelSend reads the seed itself"
     <<<"$NATIVE" grep -qF "g_walletSwapped" || gate_fail "NativeBridge_cancelSend must refuse while the manager stands for another wallet"
+    # TX-QUEUE PR 8 review (L2): once the entry has answered OK the send is replaced, so the answer is never changed
+    # after it (a cancel that cannot be handed back is OK with no bytes, never NO_MEMORY, which reads "nothing changed").
+    AFTER="${NATIVE#*seed_cancel_send(BRPeerManagerCancelSend}"
+    AFTER="${AFTER%%done:*}"
+    [ "$AFTER" != "$NATIVE" ] || gate_fail "the entry's call was not found in NativeBridge_cancelSend. Re-anchor the gate."
+    <<<"$AFTER" grep -qE "result *= *BR_" && gate_fail "NativeBridge_cancelSend changes the entry's answer after it returned"
+    <<<"$AFTER" grep -qF "if (result != BR_CANCEL_OK) goto done;" || gate_fail "NativeBridge_cancelSend must stop only on the entry's refusal"
+    # (L3): no JNI call with an exception pending. Every allocating JNI call is checked at once, and the answer is
+    # written only after any pending exception was cleared.
+    for call in NewByteArray NewStringUTF SetByteArrayRegion SetObjectArrayElement; do
+        n="$(<<<"$NATIVE" grep -o "$call(env," | wc -l)"
+        k="$(<<<"$NATIVE" grep -oE "$call\(env,[^;]*\); *(if \()?_jniFailed\(env\)" | wc -l)"
+        [ "$n" -ge 1 ] && [ "$n" -eq "$k" ] || gate_fail "NativeBridge_cancelSend: each $call must be followed at once by _jniFailed(env) ($k of $n)"
+    done
+    <<<"$NATIVE" grep -qF "_jniFailed(env); /* a failed read of the arguments left one pending: the answer is still written */ (*env)->SetIntArrayRegion(env, resultOut, 0, 1, &result);" ||
+        gate_fail "NativeBridge_cancelSend must clear a pending exception before it writes its answer"
     SEEDFN="$(fnb "$BRIDGE_DIR/jni_wallet.c" '^BRCancelSendResult seed_cancel_send[(]')"
     [ -n "$SEEDFN" ] || gate_fail "seed_cancel_send was not found in jni_wallet.c. Re-anchor the gate."
     <<<"$SEEDFN" grep -qF "uint8_t seed[64]; if (!entry || !seed_snapshot(seed)) return BR_CANCEL_SIGN_FAILED;" ||

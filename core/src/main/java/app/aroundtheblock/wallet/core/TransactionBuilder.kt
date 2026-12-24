@@ -105,13 +105,23 @@ object SpendPreflight {
 
     internal fun installSendGate(gate: () -> Boolean) { sendGate = gate }
 
+    /**
+     * TX-QUEUE PR 8: what a cancel asks instead of [sendGate]. A cancel is offered only while the send gate waits on the
+     * send it replaces, so the send gate would refuse every cancel; the account scan's rule still holds for it.
+     */
+    @Volatile private var cancelGate: (() -> Boolean)? = null
+
+    internal fun installCancelGate(gate: () -> Boolean) { cancelGate = gate }
+
     internal fun clearSendGate() { sendGate = null }
 
-    internal fun clear() { pass = null; sendGate = null }
+    internal fun clear() { pass = null; sendGate = null; cancelGate = null }
 
     /** True unless the installed gate refuses. A gate that throws refuses. */
-    private fun sendGateAllows(): Boolean {
-        val gate = sendGate ?: return true
+    private fun sendGateAllows(): Boolean = allows(sendGate)
+
+    private fun allows(installed: (() -> Boolean)?): Boolean {
+        val gate = installed ?: return true
         return try {
             gate()
         } catch (e: Exception) {
@@ -146,6 +156,22 @@ object SpendPreflight {
         } catch (e: Exception) {
             notFinished(e)
         } catch (e: LinkageError) {   // a native library that is missing or did not initialise
+            notFinished(e)
+        }
+
+    /**
+     * TX-QUEUE PR 8: [completed] for a cancel. The same pass, to completion, so the core may be told asset detection
+     * ran (`BR_CANCEL_ASSETS_NOT_DETECTED` otherwise), behind the account scan's rule alone ([installCancelGate]), never
+     * the send gate: that gate waits on the very send the cancel replaces.
+     */
+    suspend fun completedForCancel(pass: suspend () -> Unit = { run() }): Boolean =
+        try {
+            if (!allows(cancelGate)) false else { pass(); true }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notFinished(e)
+        } catch (e: LinkageError) {
             notFinished(e)
         }
 
@@ -202,6 +228,9 @@ interface SpendNative {
      * prompt was up, and that refusal reaches here as a null signature like any other.
      */
     fun sendGate(): SendGate.State = SendGate.read()
+
+    /** The txid of signed bytes, or null (PR 6: what a waiting request's review writes into it before registering). */
+    fun txidOf(signedTx: ByteArray): String? = NativeBridge.rawTransactionId(signedTx)
 
     /** Touches [NativeBridge] only when a method is called, so constructing a builder loads nothing. */
     object Bridge : SpendNative {
@@ -355,7 +384,20 @@ class TransactionBuilder(
      * The send is [Delivery.RELAYED] only when a peer has taken it; otherwise [Delivery.NOT_YET_RELAYED]
      * — the wallet holds it and keeps publishing it, and it is never reported as sent.
      */
-    suspend fun sendPrepared(prepared: PreparedSend): TxResult {
+    /**
+     * TX-QUEUE PR 6 (design 5.3): the waiting request a review came from. [signed] is step 2 of its order, the signed
+     * txid written into it (`commit()`) before the send is registered, with the payee, amount and fee signed: without
+     * it nothing is sent. [sent] is step 7, the
+     * request deleted once the send is saved and handed to the publisher. [notSent]: the send is not held and will not
+     * be from this try (refused, or taken back with the disk proven free of it): a plain request again.
+     */
+    interface RequestSlot {
+        fun signed(txid: String, payee: String, sats: Long, fee: Long): Boolean
+        fun sent(txid: String)
+        fun notSent(txid: String)
+    }
+
+    suspend fun sendPrepared(prepared: PreparedSend, fromRequest: RequestSlot? = null): TxResult {
         val sent = withContext(Dispatchers.IO) {
             // Detection to completion again: the prompt took time, and the signer checks the coins
             // against the plain-coin set that detection keeps.
@@ -376,6 +418,17 @@ class TransactionBuilder(
                 else TxResult.Error(SpendPreflight.NOT_SENT)
             }
 
+            // TX-QUEUE PR 6 (design 5.3, step 2): a waiting request's own review writes the signed txid into it first.
+            // That txid is also what lets the order's D4 question pass this one send. Not written: nothing is sent.
+            val requestTxid = fromRequest?.let { slot ->
+                val txid = runCatching { native.txidOf(signedTx) }.getOrNull()
+                if (txid == null || !runCatching { slot.signed(txid, prepared.toAddress, prepared.amountSats, prepared.quote.feeSats) }.getOrDefault(false)) {
+                    android.util.Log.w(TAG, "the waiting send's txid was not written; nothing was sent")
+                    return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
+                }
+                txid
+            }
+
             // TX-QUEUE (design 5.6): registered and saved before it is published, so a force-stop or crash at
             // any point leaves no send on the network that the saved wallet does not hold. The record lets the
             // activity list categorize it as "Sent" even if BRWalletAmountSentByTx later returns 0 because the
@@ -388,11 +441,27 @@ class TransactionBuilder(
                     toAddress = prepared.toAddress,
                 )
             }
+            if (fromRequest != null && requestTxid != null) settleRequest(fromRequest, requestTxid, outcome)
             outcome.asTxResult()
         }
         if (sent !is TxResult.Success || sent.delivery == Delivery.NOT_YET_RELAYED) return sent
         // The send is recorded and persisted before the wait, so leaving the screen loses nothing.
         return sent.copy(delivery = awaitDelivery(sent.txid))
+    }
+
+    /**
+     * Step 7 of a request's order, or the request made plain again (design 5.3). A take-back the disk is not proven free
+     * of, and a send the wallet held already, leave the txid: the restart table decides those by what the wallet holds.
+     */
+    private fun settleRequest(slot: RequestSlot, txid: String, outcome: SendOrder.Outcome) {
+        runCatching {
+            when (outcome) {
+                is SendOrder.Outcome.Sent -> slot.sent(txid)
+                SendOrder.Outcome.GateRefused, SendOrder.Outcome.NotSent -> slot.notSent(txid)
+                is SendOrder.Outcome.TakenBack -> if (outcome.durable) slot.notSent(txid)
+                is SendOrder.Outcome.KeptHeld -> Unit
+            }
+        }
     }
 
     /**

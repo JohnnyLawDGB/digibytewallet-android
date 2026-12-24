@@ -47,6 +47,8 @@ import app.aroundtheblock.wallet.R
 @Composable
 fun WalletScreen(
     onNavigateSend: () -> Unit,
+    /** TX-QUEUE PR 6: the waiting send's Review (design 5.4 (c), (d)). */
+    onReviewWaitingSend: () -> Unit = {},
     onNavigateReceive: () -> Unit,
     onNavigateReceiveDigiDollar: () -> Unit = onNavigateReceive,
     onNavigateScan: () -> Unit,
@@ -86,6 +88,8 @@ fun WalletScreen(
     val txDdEvents by viewModel.txDdEvents.collectAsStateWithLifecycle()
     val unconfirmedSends by viewModel.unconfirmedSends.collectAsStateWithLifecycle()
     val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
+    // TX-QUEUE PR 8: "Cancel this send", opened from a row's panel.
+    app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
     val price by viewModel.price.collectAsStateWithLifecycle()
     val pricesShown by viewModel.pricesShown.collectAsStateWithLifecycle()
     val torState by viewModel.torState.collectAsStateWithLifecycle()
@@ -354,6 +358,14 @@ fun WalletScreen(
             }
         }
 
+        // TX-QUEUE PR 6 (design 5.4 (d)): the waiting send is ready for review.
+        item {
+            app.aroundtheblock.wallet.ui.components.WaitingSendReadyBanner(
+                onReview = onReviewWaitingSend,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+
         // ── Verbose sync status card ──────────────────────────────────────
         // Shown while connecting / syncing. Shows current vs target block,
         // ETA based on observed scan rate, count of transactions found so
@@ -418,6 +430,14 @@ fun WalletScreen(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
+        // TX-QUEUE PR 6 (design 5.4 (c)): the waiting send, at the top of the activity list, above the send it waits for.
+        item {
+            app.aroundtheblock.wallet.ui.components.WaitingSendCard(
+                onReview = onReviewWaitingSend,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
 

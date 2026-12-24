@@ -65,6 +65,8 @@ fun TransactionDetailScreen(
     val txTypedAmounts by viewModel.txTypedAmounts.collectAsStateWithLifecycle()
     val unconfirmedSends by viewModel.unconfirmedSends.collectAsStateWithLifecycle()
     val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
+    // TX-QUEUE PR 8: "Cancel this send", opened from a row's panel.
+    app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
 
     Column(
         modifier = Modifier

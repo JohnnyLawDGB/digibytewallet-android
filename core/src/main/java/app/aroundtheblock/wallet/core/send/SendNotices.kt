@@ -12,8 +12,23 @@ import app.aroundtheblock.wallet.core.wallets.WalletScope
  * the home screen, until the wallet holds it again or the user clears its card.
  */
 sealed interface SendNotice {
+    /** Said before a send's PIN prompt, not only on the card. */
+    val beforeSend: Boolean get() = true
+
     /** A send the wallet let go of, and does not hold now. */
     data class Removed(val send: SendMarks.Mark) : SendNotice
+
+    /** PR 8: a send the user asked to cancel confirmed after all: it was paid. */
+    data class Lost(val send: SendMarks.Mark) : SendNotice
+
+    /** PR 8: a send that left the wallet with a cancelled one it was built on; not decided yet. Card only. */
+    data class Later(val send: SendMarks.Mark) : SendNotice { override val beforeSend: Boolean get() = false }
+
+    /** PR 8 (M1): a cancel did not complete; the send is held back until the user chooses. Card only. */
+    data class Interrupted(val send: SendMarks.Mark) : SendNotice { override val beforeSend: Boolean get() = false }
+
+    /** PR 8: a cancel won with 3 confirmations: this send can never go through. Card only. */
+    data class Cancelled(val send: SendMarks.Mark) : SendNotice { override val beforeSend: Boolean get() = false }
 
     /** A send the app made (or a rebuild noted) that the wallet's history does not have. */
     data class Missing(val send: SendMarks.Mark) : SendNotice
@@ -30,17 +45,21 @@ object SendNotices {
     /**
      * The notices owed now. [records]: the app's unsettled and missing sends, described. [held]: the wallet's
      * answer for a txid ([HeldTx]); one it cannot give counts as "not held" here, which only ever says more.
+     * [confirmed]: the wallet holds the txid at a height (PR 8: a cancel that lost).
      */
     fun owed(
         marks: SendMarks.View,
         records: List<SendMarks.Mark>,
         held: (String) -> HeldTx.State,
+        confirmed: (String) -> Boolean = { false },
     ): List<SendNotice> {
         fun absent(txid: String) = runCatching { held(txid) }.getOrDefault(HeldTx.State.UNKNOWN)
             .let { it == HeldTx.State.NOT_HELD || it == HeldTx.State.UNKNOWN }
         val removed = marks.of(SendMarks.Kind.REMOVED)
         val removedIds = removed.mapTo(HashSet()) { it.txid }
-        val missing = (records + marks.of(SendMarks.Kind.NOTE)).groupBy { it.txid }.values
+        // PR 8: a cancel whose send and cancel are both gone from the history (it was cleared since): either may confirm.
+        val gone = marks.cancels.filter { c -> absent(c.txid) && (c.cancelTxid.isEmpty() || absent(c.cancelTxid)) }.map { it.send }
+        val missing = (records.filterNot { marks.inACancel(it.txid) } + marks.of(SendMarks.Kind.NOTE) + gone).groupBy { it.txid }.values
             .map { same -> same.firstOrNull { it.payee.isNotEmpty() } ?: same.first() }
             .filterNot { it.txid in removedIds }
         return buildList {
@@ -48,6 +67,11 @@ object SendNotices {
                 .forEach { add(SendNotice.Removed(it)) }
             missing.filter { !marks.missingAcknowledged(it.txid) && absent(it.txid) }
                 .forEach { add(SendNotice.Missing(it)) }
+            marks.cancels.filter { !marks.lostAcknowledged(it.txid) && runCatching { confirmed(it.txid) }.getOrDefault(false) }
+                .forEach { add(SendNotice.Lost(it.send)) }
+            marks.of(SendMarks.Kind.LATER).filter { absent(it.txid) }.forEach { add(SendNotice.Later(it)) }
+            marks.of(SendMarks.Kind.CANCELLED).filterNot { marks.cancelledAcknowledged(it.txid) }.forEach { add(SendNotice.Cancelled(it)) }
+            marks.cancels.filter { it.interrupted && it.cancelTxid.isEmpty() && !absent(it.txid) }.forEach { add(SendNotice.Interrupted(it.send)) }
             if (marks.restored) add(SendNotice.Restored)
             if (!marks.readable || marks.unreadable.isNotEmpty()) add(SendNotice.Unreadable)
         }
@@ -68,7 +92,7 @@ object SendNotices {
         // The store itself gives none when they are known to be another wallet's. Whose they are cannot be told: no
         // payee is shown, and the user hears that something is there.
         if (records.isNotEmpty() && SendMarks.recordIdentity(context, scope) == null) return listOf(SendNotice.Unreadable)
-        owed(SendMarks(context, scope).read(), records, { txid -> HeldTx.state { held(txid) } })
+        owed(SendMarks(context, scope).read(), records, { txid -> HeldTx.state { held(txid) } }, { txid -> runCatching { held(txid) > 0L }.getOrDefault(false) })
     } catch (e: Exception) {
         listOf(SendNotice.Unreadable)
     }
@@ -93,11 +117,20 @@ object SendNotices {
         SendMarks(context, scope).acknowledge(emptyList(), emptyList(), restored = SendNotice.Restored in notices)
 
     /** The user cleared the card of [notice]: it is not said again, on the card or before a send. */
-    fun clearCard(context: Context, scope: WalletScope, notice: SendNotice): Boolean = SendMarks(context, scope).acknowledge(
-        removed = listOfNotNull((notice as? SendNotice.Removed)?.send?.txid),
-        missing = listOfNotNull((notice as? SendNotice.Missing)?.send?.txid),
-        restored = false,
-    )
+    fun clearCard(context: Context, scope: WalletScope, notice: SendNotice): Boolean {
+        val marks = SendMarks(context, scope)
+        return when (notice) {
+            is SendNotice.Lost -> marks.acknowledgeLost(notice.send.txid)
+            // L4: the mark stays (it keeps the stopped send unpublished); only its card is cleared.
+            is SendNotice.Cancelled -> marks.acknowledgeCancelled(notice.send.txid)
+            is SendNotice.Later, is SendNotice.Interrupted -> false   // not decided yet: it stays until it is
+            else -> marks.acknowledge(
+                removed = listOfNotNull((notice as? SendNotice.Removed)?.send?.txid),
+                missing = listOfNotNull((notice as? SendNotice.Missing)?.send?.txid),
+                restored = false,
+            )
+        }
+    }
 
     /**
      * Drops the marks of sends nothing more is to be said about: those with 3 confirmations by the gate's own mark

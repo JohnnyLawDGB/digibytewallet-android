@@ -62,6 +62,9 @@ open class RecordingSpendNative : SpendNative {
         return if (signerSigns) "signed:${String(unsignedTx)}".toByteArray() else null
     }
 
+    /** PR 6: the txid of signed bytes, as a waiting request's review writes it into the request (step 2). */
+    override fun txidOf(signedTx: ByteArray): String? { events += "txid"; return broadcastTxid }
+
     /** What the send order answers when it registers the send: [app.aroundtheblock.wallet.core.send.SendOrder.HELD]
      *  goes on to publish; anything else stops before the publish (the order itself has its own tests). */
     var orderStops: app.aroundtheblock.wallet.core.send.SendOrder.Outcome? = null

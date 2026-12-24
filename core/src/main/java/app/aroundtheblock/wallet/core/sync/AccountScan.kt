@@ -155,6 +155,8 @@ object AccountScan {
     ) {
         val app = context.applicationContext ?: context
         SpendPreflight.installSendGate { sendAllowed(app, loadedBits = loadedBits) && sendGateOpen() }
+        // TX-QUEUE PR 8: a cancel asks the account scan only; the send gate waits on the send it replaces.
+        SpendPreflight.installCancelGate { sendAllowed(app, loadedBits = loadedBits) }
     }
 
     /**

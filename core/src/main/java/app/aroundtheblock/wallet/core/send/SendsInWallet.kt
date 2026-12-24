@@ -205,9 +205,16 @@ object SendRemoval {
         val going = goesWith(txid, rows, inputs)
         if (rows == null || going == null) return@withSaveLock Outcome.Kept
         val byTxid = rows.associateBy { it.txid }
+        val view = marks.read()
+        // PR 8 (design 6.4): a cancel that is removed is marked for the send it cancels, with that send's payee and
+        // amount, never for itself; and not at all while the wallet holds that send (its record is there to read).
+        fun markOf(id: String): SendMarks.Mark? = view.cancelMadeBy(id)?.let { c ->
+            if (HeldTx.heldAsOwn(runCatching { wallet.heldHeight(c.txid) }.getOrDefault(HeldTx.UNKNOWN))) null
+            else c.send.copy(kind = SendMarks.Kind.REMOVED, timeMs = nowMs)
+        } ?: describe(SendMarks.Kind.REMOVED, id, recordOf(id), byTxid[id], wallet, nowMs)
         val written = if (beatenInABlock(txid, rows, inputs)) emptyList() else
             going.filter { it == txid || (byTxid[it]?.sent ?: 0L) > 0L }
-                .map { describe(SendMarks.Kind.REMOVED, it, recordOf(it), byTxid[it], wallet, nowMs) }
+                .filterNot { view.cancelMadeBy(it) != null && markOf(it) == null }.map { markOf(it)!! }
         val ids = written.map { it.txid }
         if (stop() || !marks.add(written)) return@withSaveLock Outcome.Kept
         if (stop()) return@withSaveLock Outcome.Kept
@@ -294,13 +301,15 @@ object SendsInFlightNote {
         rolledBack: Set<String>,
         removed: Set<String>,
         nowMs: Long,
+        /** PR 8: a cancel's own mark is its evidence, and is kept by the rebuild: no note for its send, cancel or later sends. */
+        inACancel: (String) -> Boolean = { false },
     ): List<SendMarks.Mark>? {
         val rows = WalletSends.rows(runCatching { wallet.details() }.getOrNull()) ?: return null
         val inputs: (String) -> List<String>? = { runCatching { wallet.inputs(it) }.getOrNull() }
         val byTxid = rows.associateBy { it.txid }
         val inFlight = rows.filter { !it.confirmed && it.sent > 0L && !beaten(it.txid, rows, inputs) }.map { it.txid }
         return (inFlight + unsettled.sorted().filterNot { beaten(it, rows, inputs) }).distinct()
-            .filterNot { it in rolledBack || it in removed }
+            .filterNot { it in rolledBack || it in removed || runCatching { inACancel(it) }.getOrDefault(true) }
             .map { SendRemoval.describe(SendMarks.Kind.NOTE, it, recordOf(it), byTxid[it], wallet, nowMs) }
     }
 
@@ -325,6 +334,7 @@ object SendsInFlightNote {
             rolledBack = app.aroundtheblock.wallet.core.RolledBackSends(context, scope).all(),
             removed = view.of(SendMarks.Kind.REMOVED).mapTo(HashSet()) { it.txid },
             nowMs = nowMs,
+            inACancel = view::inACancel,
         )
         notes != null && marks.add(notes)
     } catch (e: Exception) {
