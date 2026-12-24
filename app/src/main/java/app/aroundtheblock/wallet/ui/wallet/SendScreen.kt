@@ -256,7 +256,7 @@ fun SendScreen(
                             }
                         }
                     }
-                    if (spendAuth.authorizeSpend(activity, bioConfirmTitle, bioAuthSubtitle, fromRequest = fromRequest != null)) {
+                    if (spendAuth.authorizeSpend(activity, bioConfirmTitle, bioAuthSubtitle, fromRequest = fromRequest?.id)) {
                         viewModel.send(approved)
                     } else {
                         viewModel.cancelConfirm()

@@ -7,7 +7,6 @@ import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.send.SendMarks
 import app.aroundtheblock.wallet.core.send.WaitingSendStore
 import app.aroundtheblock.wallet.core.send.WaitingSends
-import app.aroundtheblock.wallet.core.send.WalletSends
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 
 /**
@@ -32,7 +31,7 @@ object WaitingSendWatch {
     fun now(context: Context): WaitingSends.Status? = try {
         val app = context.applicationContext
         val scope = ActiveWallet.scope(app)
-        WaitingSends.now(app, scope, SendGate.read(), SyncService.atSendTip(app, scope), fee = ::feeOf)
+        WaitingSends.now(app, scope, SendGate.read(), SyncService.atSendTip(app, scope))
     } catch (e: Exception) {
         null
     } catch (e: LinkageError) {
@@ -62,8 +61,4 @@ object WaitingSendWatch {
         }
     }
 
-    /** The fee the wallet has for [txid], for a record written by the restart table; 0 when it does not know. */
-    private fun feeOf(txid: String): Long =
-        runCatching { WalletSends.rows(WalletSends.Bridge.details())?.firstOrNull { it.txid == txid }?.fee }
-            .getOrNull()?.takeIf { it >= 0L } ?: 0L
 }

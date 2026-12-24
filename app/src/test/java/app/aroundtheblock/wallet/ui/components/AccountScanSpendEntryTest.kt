@@ -74,9 +74,9 @@ class AccountScanSpendEntryTest {
         assertTrue(vm.contains("AccountScan.sendAllowed(appContext)"))
         // TX-QUEUE (PR 4): the wallet's send gate, read from the core, in the same answer.
         assertTrue(vm.contains("SendAdmission.answer(\n            AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins,"))
-        // TX-QUEUE (PR 6, D4): and the waiting request, which lets through only its own review.
-        assertTrue(vm.contains("waiting = runCatching { app.aroundtheblock.wallet.service.WaitingSendWatch.store(appContext).read().request }.getOrNull()"))
-        assertTrue(vm.contains("ownRequest = fromRequest,"))
+        // TX-QUEUE (PR 6, D4): and the waiting request, which lets through only its own review, by identity (F1).
+        assertTrue(vm.contains("val waiting = runCatching { app.aroundtheblock.wallet.service.WaitingSendWatch.store(appContext).read().request }.getOrNull()"))
+        assertTrue(vm.contains("ownRequest = app.aroundtheblock.wallet.core.send.WaitingSends.ownReview(fromRequest, waiting),"))
         assertTrue(vm.contains("is SendAdmission.Answer.Start"))
     }
 

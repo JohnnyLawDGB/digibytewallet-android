@@ -29,8 +29,18 @@ data class WaitingSend(
     val signedTxid: String = "",
     val historyRebuilt: Boolean = false,
     val notFound: Boolean = false,
+    /** What was approved and signed under [signedTxid] (step 2, the same commit): the payee, amount and fee the
+     *  restart table writes the record from. The user may have changed the request's payee or amount at review. */
+    val signedPayee: String = "",
+    val signedSats: Long = 0L,
+    val signedFee: Long = 0L,
 ) {
     enum class Kind { DGB, DIGIDOLLAR, ASSET }
+
+    /** Which request this is: a screen acts only on the one it opened ([WaitingSendStore.setSigned], [WaitingSendStore.remove]). */
+    data class Id(val askedAtMs: Long, val behindTxid: String)
+
+    val id: Id get() = Id(askedAtMs, behindTxid)
 
     val signed: Boolean get() = signedTxid.isNotEmpty()
 
@@ -131,20 +141,27 @@ class WaitingSendStore internal constructor(
             when {
                 !now.readable -> result = Stored.NOT_WRITTEN
                 now.request != null -> result = Stored.ONE_IS_WAITING
-                else -> result = if (writeLocked { it.putString(REQUEST, encode(request.copy(signedTxid = ""))) }) Stored.STORED else Stored.NOT_WRITTEN
+                else -> result = if (writeLocked { it.putString(REQUEST, encode(request.copy(signedTxid = "", signedPayee = "", signedSats = 0L, signedFee = 0L))) }) Stored.STORED else Stored.NOT_WRITTEN
             }
             true
         }
         return result
     }
 
-    /** Step 2 of the order (design 5.3): the request's signed txid, before the send is registered. */
-    fun setSigned(txid: String): Boolean = update { r -> if (!WaitingSend.isTxid(txid) || r.signed) null else r.copy(signedTxid = txid) }
+    /**
+     * Step 2 of the order (design 5.3): the request's signed txid, before the send is registered, with what was approved
+     * ([payee], [sats], [fee]) in the same commit. Only on the request [expected] (the one the screen reviews): another
+     * request stored since is never written over, and the send then does not go.
+     */
+    fun setSigned(expected: WaitingSend.Id, txid: String, payee: String, sats: Long, fee: Long): Boolean = update { r ->
+        if (r.id != expected || !WaitingSend.isTxid(txid) || r.signed || payee.isBlank() || payee.any(Char::isWhitespace) || sats <= 0L || fee < 0L) null
+        else r.copy(signedTxid = txid, signedPayee = payee, signedSats = sats, signedFee = fee)
+    }
 
     /** The send of [txid] is not in the wallet and never will be from this try: a plain request again. [notFound]: say
      *  once that an earlier try could not be found. */
     fun clearSigned(txid: String, notFound: Boolean = false): Boolean =
-        update { r -> if (r.signedTxid != txid) null else r.copy(signedTxid = "", notFound = r.notFound || notFound) }
+        update { r -> if (r.signedTxid != txid) null else r.copy(signedTxid = "", signedPayee = "", signedSats = 0L, signedFee = 0L, notFound = r.notFound || notFound) }
 
     /** Step 7 (design 5.3), and the restart row whose txid the wallet holds: the request is done. */
     fun sent(txid: String): Boolean = locked {
@@ -152,11 +169,12 @@ class WaitingSendStore internal constructor(
         r == null || r.signedTxid != txid || writeLocked { it.remove(REQUEST) }
     }
 
-    /** The user removes it (design 5.4 (g)). A request that carries a signed txid cannot be removed this way. */
-    fun remove(): Boolean = locked {
+    /** The user removes it (design 5.4 (g)): only the request [expected] the screen shows. A request that carries a
+     *  signed txid cannot be removed this way. */
+    fun remove(expected: WaitingSend.Id): Boolean = locked {
         val now = read()
         val r = now.request
-        now.readable && (r == null || (!r.signed && writeLocked { it.remove(REQUEST) }))
+        now.readable && (r == null || (r.id == expected && !r.signed && writeLocked { it.remove(REQUEST) }))
     }
 
     /** The wallet's history is about to be cleared (design 6.6, 7.2): a held request opens with the notice. True when
@@ -249,28 +267,42 @@ class WaitingSendStore internal constructor(
         private fun prefsOf(context: Context, scope: WalletScope): SharedPreferences =
             context.getSharedPreferences(WalletStores.prefsName(BASE, scope), Context.MODE_PRIVATE)
 
-        // "1|kind|sats|askedAt|flags|behind|signed|assetId|payee|note": the note last, so whatever it holds cannot shift a field.
+        // "1|kind|sats|askedAt|flags|behind|signed|signedSats|signedFee|assetId|payee|signedPayee|note": the note last,
+        // so whatever it holds cannot shift a field.
         internal fun encode(r: WaitingSend): String = listOf(
             VERSION, r.kind.name, r.amountSats, r.askedAtMs,
             (if (r.historyRebuilt) REBUILT else "") + (if (r.notFound) NOT_FOUND else ""),
-            r.behindTxid, r.signedTxid, r.assetId, r.payee, r.note,
+            r.behindTxid, r.signedTxid, if (r.signed) r.signedSats else "", if (r.signed) r.signedFee else "",
+            r.assetId, r.payee, if (r.signed) r.signedPayee else "", r.note,
         ).joinToString("|")
 
         /** Null for anything that is not a request this build can stand behind: its own checks (5.3, 7.1). */
         internal fun decode(value: Any?): WaitingSend? {
-            val p = (value as? String)?.split('|', limit = 10)?.takeIf { it.size == 10 && it[0] == VERSION } ?: return null
+            val p = (value as? String)?.split('|', limit = 13)?.takeIf { it.size == 13 && it[0] == VERSION } ?: return null
             val kind = WaitingSend.Kind.entries.firstOrNull { it.name == p[1] } ?: return null
             val sats = p[2].toLongOrNull()?.takeIf { it > 0L } ?: return null
             val asked = p[3].toLongOrNull()?.takeIf { it > 0L } ?: return null
             if (p[4].any { it.toString() != REBUILT && it.toString() != NOT_FOUND }) return null
             val behind = p[5].takeIf(WaitingSend::isTxid) ?: return null
             val signed = p[6].takeIf { it.isEmpty() || WaitingSend.isTxid(it) } ?: return null
-            val payee = p[8].takeIf { it.isNotBlank() && it.none(Char::isWhitespace) } ?: return null
-            if (kind == WaitingSend.Kind.ASSET && p[7].isEmpty()) return null
+            fun address(s: String) = s.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
+            val payee = address(p[10]) ?: return null
+            if (kind == WaitingSend.Kind.ASSET && p[9].isEmpty()) return null
+            // A signed txid comes with what was approved under it, and none without one.
+            val signedSats: Long; val signedFee: Long; val signedPayee: String
+            if (signed.isEmpty()) {
+                if (p[7].isNotEmpty() || p[8].isNotEmpty() || p[11].isNotEmpty()) return null
+                signedSats = 0L; signedFee = 0L; signedPayee = ""
+            } else {
+                signedSats = p[7].toLongOrNull()?.takeIf { it > 0L } ?: return null
+                signedFee = p[8].toLongOrNull()?.takeIf { it >= 0L } ?: return null
+                signedPayee = address(p[11]) ?: return null
+            }
             return WaitingSend(
                 kind = kind, payee = payee, amountSats = sats, askedAtMs = asked, behindTxid = behind,
-                note = p[9], assetId = p[7], signedTxid = signed,
+                note = p[12], assetId = p[9], signedTxid = signed,
                 historyRebuilt = REBUILT in p[4], notFound = NOT_FOUND in p[4],
+                signedPayee = signedPayee, signedSats = signedSats, signedFee = signedFee,
             )
         }
     }

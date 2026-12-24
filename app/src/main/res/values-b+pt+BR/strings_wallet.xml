@@ -1021,7 +1021,7 @@
     <string name="waiting_offer_rescanning">Sua carteira está refazendo a varredura. Seu último envio tem %1$d de 3 confirmações. Você poderá enviar quando a varredura alcançar.</string>
     <string name="waiting_offer_body">Você poderá enviar de novo quando ele tiver 3 confirmações. Isso costuma levar cerca de um minuto, às vezes alguns.</string>
     <string name="waiting_offer_store">Enviar quando o último for confirmado</string>
-    <string name="waiting_stored">Salvo. Nada foi enviado. Avisaremos quando estiver pronto para você aprovar.</string>
+    <string name="waiting_stored">Salvo. Nada foi enviado. A carteira vai mostrá-lo aqui quando estiver pronto para você aprovar.</string>
     <string name="waiting_store_failed">Não foi possível salvar o envio para esperar. Nada foi enviado.</string>
     <string name="waiting_store_one_waiting">Já há um envio esperando. Nada foi salvo nem enviado.</string>
     <string name="waiting_gone">Este envio em espera não está mais aqui. Nada foi enviado.</string>
@@ -1049,13 +1049,17 @@
     <string name="waiting_short_fee">Você não tem mais o suficiente para este envio e sua taxa de rede.</string>
     <string name="waiting_change_amount">Alterar valor</string>
     <string name="waiting_address_invalid">Este endereço não é válido. Remova este envio.</string>
-    <string name="waiting_notice_same_address">Seu envio anterior de %1$s para este endereço foi confirmado em %2$s. Aprovar este paga o mesmo endereço uma segunda vez.</string>
+    <string name="waiting_notice_same_address">Seu envio anterior de %1$s para este endereço foi feito em %2$s. Aprovar este paga o mesmo endereço uma segunda vez.</string>
     <string name="waiting_pay_again">Pagar uma segunda vez</string>
     <string name="waiting_remove_this">Remover este envio</string>
     <string name="waiting_notice_rebuilt">O histórico da sua carteira foi reconstruído enquanto este envio esperava. Procure na sua atividade um pagamento para este endereço antes de aprovar.</string>
     <string name="waiting_unreadable_removed">Um envio em espera não pôde ser lido e foi removido. Nada foi enviado.</string>
     <string name="waiting_switch_note">Há um envio esperando nesta carteira. Ele fica aqui até você voltar.</string>
     <string name="waiting_remove_wallet_line">Esta carteira tem um envio em espera. Ele será removido. Um envio que já está na rede ainda é confirmado.</string>
+    <string name="waiting_blocked_marks">Nenhum envio pode começar: as notas da carteira sobre envios anteriores não podem ser lidas. Restaure esta carteira com a frase de recuperação para corrigir isso. Nada foi enviado.</string>
+    <string name="waiting_blocked_owner">Nenhum envio pode começar: o registro desta carteira não pode ser lido, então seu envio em espera não pode ser verificado. Restaure esta carteira com a frase de recuperação para corrigir isso. Nada foi enviado.</string>
+    <string name="waiting_go_on">Continuar</string>
+    <string name="waiting_notice_unchecked">Não foi possível verificar se já houve um pagamento para este endereço. Confira sua atividade antes de aprovar.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Digite sua frase de recuperação</string>
     <string name="lost_pin_body">Este app não tem PIN, mas há uma carteira guardada neste celular. Para definir um novo PIN, digite a frase de recuperação de uma carteira deste celular. Se essa carteira tiver uma senha adicional (passphrase), digite-a também.</string>

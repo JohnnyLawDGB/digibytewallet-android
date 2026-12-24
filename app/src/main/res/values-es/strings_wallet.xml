@@ -1023,7 +1023,7 @@
     <string name="waiting_offer_rescanning">Tu billetera está volviendo a escanear. Tu último envío tiene %1$d de 3 confirmaciones. Podrás enviar cuando el escaneo se ponga al día.</string>
     <string name="waiting_offer_body">Podrás volver a enviar cuando tenga 3 confirmaciones. Suele tardar alrededor de un minuto, a veces unos pocos.</string>
     <string name="waiting_offer_store">Enviar cuando el último se haya confirmado</string>
-    <string name="waiting_stored">Guardado. No se ha enviado nada. Te avisaremos cuando esté listo para que lo apruebes.</string>
+    <string name="waiting_stored">Guardado. No se ha enviado nada. La billetera lo mostrará aquí cuando esté listo para que lo apruebes.</string>
     <string name="waiting_store_failed">No se pudo guardar el envío para que espere. No se envió nada.</string>
     <string name="waiting_store_one_waiting">Ya hay un envío esperando. No se guardó ni se envió nada.</string>
     <string name="waiting_gone">Este envío en espera ya no está. No se envió nada.</string>
@@ -1051,13 +1051,17 @@
     <string name="waiting_short_fee">Ya no tienes suficiente para este envío y su comisión de red.</string>
     <string name="waiting_change_amount">Cambiar el importe</string>
     <string name="waiting_address_invalid">Esta dirección no es válida. Quita este envío.</string>
-    <string name="waiting_notice_same_address">Tu envío anterior de %1$s a esta dirección se confirmó el %2$s. Aprobar este paga la misma dirección por segunda vez.</string>
+    <string name="waiting_notice_same_address">Tu envío anterior de %1$s a esta dirección se hizo el %2$s. Aprobar este paga la misma dirección por segunda vez.</string>
     <string name="waiting_pay_again">Pagar una segunda vez</string>
     <string name="waiting_remove_this">Quitar este envío</string>
     <string name="waiting_notice_rebuilt">El historial de tu billetera se reconstruyó mientras este envío esperaba. Busca en tu actividad un pago a esta dirección antes de aprobar.</string>
     <string name="waiting_unreadable_removed">No se pudo leer un envío en espera y se quitó. No se envió nada.</string>
     <string name="waiting_switch_note">Hay un envío esperando en esta billetera. Se queda aquí hasta que vuelvas.</string>
     <string name="waiting_remove_wallet_line">Esta billetera tiene un envío en espera. Se quitará. Un envío que ya está en la red se confirmará igualmente.</string>
+    <string name="waiting_blocked_marks">No puede empezar ningún envío: no se pueden leer las notas de la billetera sobre envíos anteriores. Restaura esta billetera con su frase de recuperación para arreglarlo. No se envió nada.</string>
+    <string name="waiting_blocked_owner">No puede empezar ningún envío: no se puede leer el registro de esta billetera, así que no se puede comprobar su envío en espera. Restaura esta billetera con su frase de recuperación para arreglarlo. No se envió nada.</string>
+    <string name="waiting_go_on">Continuar</string>
+    <string name="waiting_notice_unchecked">No se pudo comprobar si ya hubo un pago a esta dirección. Revisa tu actividad antes de aprobar.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Introduce tu frase de recuperación</string>
     <string name="lost_pin_body">Esta app no tiene PIN, pero hay una billetera guardada en este teléfono. Para establecer un PIN nuevo, introduce la frase de recuperación de una billetera de este teléfono. Si esa billetera tiene frase de contraseña (passphrase), introdúcela también.</string>

@@ -60,12 +60,18 @@ class WaitingSendTest {
     @Test fun `load never throws - torn, unknown version, wrong type, random bytes - and says it once`() {
         val rnd = java.util.Random(6)
         // Each is the good request below with one field broken, so each of the request's own checks is pinned.
-        val good = "1|DGB|5|7||$a|||dgb1qx|"
+        // Fields: version|kind|sats|askedAt|flags|behind|signed|signedSats|signedFee|assetId|payee|signedPayee|note
+        val fields = listOf("1", "DGB", "5", "7", "", a, "", "", "", "", "dgb1qx", "", "")
+        fun with(vararg change: Pair<Int, String>) = fields.toMutableList().apply { change.forEach { (i, v) -> this[i] = v } }.joinToString("|")
+        val good = with()
         assertNotNull("the control decodes", WaitingSendStore.decode(good))
+        assertNotNull("a signed control decodes", WaitingSendStore.decode(with(6 to b, 7 to "5", 8 to "1", 11 to "dgb1qy")))
         val bad: List<Any?> = listOf(
-            "1|DGB|5|", "2|DGB|5|7||$a|||dgb1qx|", 42L, true, "1|DOGE|5|7||$a|||dgb1qx|", "1|DGB|0|7||$a|||dgb1qx|",
-            "1|DGB|5|0||$a|||dgb1qx|", "1|DGB|5|7|x|$a|||dgb1qx|", "1|DGB|5|7||abc|||dgb1qx|", "1|DGB|5|7||$a|zz||dgb1qx|",
-            "1|DGB|5|7||$a||||", "1|DGB|5|7||$a|||dgb1 qx|", "1|ASSET|5|7||$a|||dgb1qx|",
+            "1|DGB|5|", with(0 to "2"), 42L, true, with(1 to "DOGE"), with(2 to "0"), with(3 to "0"), with(4 to "x"),
+            with(5 to "abc"), with(6 to "zz"), with(10 to ""), with(10 to "dgb1 qx"), with(1 to "ASSET"),
+            // a signed txid without what was approved under it, or that with no txid
+            with(6 to b), with(6 to b, 7 to "5", 8 to "1"), with(6 to b, 7 to "0", 8 to "1", 11 to "dgb1qy"),
+            with(6 to b, 7 to "5", 8 to "-1", 11 to "dgb1qy"), with(7 to "5"), with(11 to "dgb1qy"),
         ) + List(50) { String(ByteArray(rnd.nextInt(80)).also(rnd::nextBytes), Charsets.ISO_8859_1) }
         for (value in bad) {
             identity("me")
@@ -100,7 +106,7 @@ class WaitingSendTest {
         assertTrue(prefs("dgb_waiting_send").contains("request"))
         assertFalse(store().allows(b))
         assertEquals(WaitingSendStore.Stored.NOT_WRITTEN, store().store(request))
-        assertFalse(store().remove())
+        assertFalse(store().remove(request.id))
         identity("me")
         assertEquals(request, store().read().request)
     }
@@ -110,7 +116,7 @@ class WaitingSendTest {
         assertTrue("none held", store().allows(b))
         store().store(request)
         assertFalse(store().allows(b))
-        assertTrue(store().setSigned(b))
+        assertTrue(store().setSigned(request.id, b, "dgb1qpaid", 4L, 1L))
         assertTrue("its own signed txid passes", store().allows(b))
         assertFalse(store().allows(c))
     }
@@ -118,21 +124,63 @@ class WaitingSendTest {
     @Test fun `the signed txid is written once, cleared only for its own txid, and keeps the request from Remove`() {
         identity("me")
         store().store(request)
-        assertTrue(store().setSigned(b))
-        assertFalse("a second txid is not written over the first", store().setSigned(c))
-        assertFalse("a signed request is not removed by the user", store().remove())
+        assertTrue(store().setSigned(request.id, b, "dgb1qpaid", 4L, 1L))
+        assertFalse("a second txid is not written over the first", store().setSigned(request.id, c, "dgb1qpaid", 4L, 1L))
+        assertFalse("a signed request is not removed by the user", store().remove(request.id))
         assertFalse(store().clearSigned(c))
         assertTrue(store().clearSigned(b, notFound = true))
         assertEquals(request.copy(notFound = true), store().read().request)
         assertTrue(store().acknowledge())
         assertEquals(request, store().read().request)
-        assertTrue(store().remove())
+        assertTrue(store().remove(request.id))
         assertNull(store().read().request)
+    }
+
+    // ── F1: a screen acts only on the request it reviews ──
+
+    @Test fun `R1 removed and R2 stored - R1's approval writes nothing into R2, and R1's screen cannot remove R2`() {
+        identity("me")
+        store().store(request)
+        val r1 = store().read().request!!
+        assertTrue(store().remove(r1.id))
+        val r2 = request.copy(payee = "dgb1qsecond", askedAtMs = request.askedAtMs + 1)
+        store().store(r2)
+        assertFalse("R1's approval is not written into R2", store().setSigned(r1.id, b, r1.payee, r1.amountSats, 1L))
+        assertEquals(r2, store().read().request)
+        assertFalse("the order then lets R1's send through nothing: R2 has no signed txid", store().allows(b))
+        assertFalse("R1's screen cannot remove R2", store().remove(r1.id))
+        assertEquals(r2, store().read().request)
+    }
+
+    @Test fun `the own review is the request held now, by its identity`() {
+        assertTrue(WaitingSends.ownReview(request.id, request))
+        assertFalse(WaitingSends.ownReview(request.id, request.copy(askedAtMs = 2L)))
+        assertFalse(WaitingSends.ownReview(request.id, request.copy(behindTxid = b)))
+        assertFalse(WaitingSends.ownReview(null, request))
+        assertFalse(WaitingSends.ownReview(request.id, null))
+    }
+
+    @Test fun `store strips a signed txid and what was approved under it (R7)`() {
+        identity("me")
+        store().store(request.copy(signedTxid = b, signedPayee = "dgb1qy", signedSats = 3L, signedFee = 1L))
+        assertEquals(request, store().read().request)
+        assertTrue("so nothing passes D4 on it", !store().allows(b))
+    }
+
+    @Test fun `the restart record is what was signed, not the request the user changed at review`() {
+        identity("me")
+        store().store(request)
+        assertTrue(store().setSigned(request.id, b, "dgb1qchanged", 4_000L, 321L))
+        assertNull(WaitingSends.now(ctx, scope, SendGate.State.Open, atTip = true, held = { HeldTx.State.VALID }, checked = { false }))
+        val record = app.aroundtheblock.wallet.core.OutgoingTxStore(ctx, scope).lookup(b)!!
+        assertEquals("dgb1qchanged", record.toAddress)
+        assertEquals(4_000L, record.sentSats)
+        assertEquals(321L, record.feeSats)
     }
 
     @Test fun `step 7 deletes the request only for its own txid`() {
         identity("me")
-        store().store(request); store().setSigned(b)
+        store().store(request); store().setSigned(request.id, b, "dgb1qpaid", 4L, 1L)
         assertTrue(store().sent(c))
         assertNotNull("another txid's send is not this request's", store().read().request)
         assertTrue(store().sent(b))
@@ -159,9 +207,9 @@ class WaitingSendTest {
         identity("me")
         assertEquals(WaitingSendStore.Stored.NOT_WRITTEN, store(openedFor = "another").store(request))
         store().store(request)
-        assertFalse(store(openedFor = "another").setSigned(b))
-        assertFalse(store(openedFor = "another").remove())
-        assertTrue(store(openedFor = "me").remove())
+        assertFalse(store(openedFor = "another").setSigned(request.id, b, "dgb1qpaid", 4L, 1L))
+        assertFalse(store(openedFor = "another").remove(request.id))
+        assertTrue(store(openedFor = "me").remove(request.id))
     }
 
     @Test fun `nothing is written once a wipe has begun`() {
@@ -202,7 +250,7 @@ class WaitingSendTest {
         assertEquals(SendOrder.Outcome.GateRefused, SendOrder.sendSaved(b.toByteArray(), persister, { "x" }, native))
         assertTrue("nothing was registered", registered.isEmpty())
         // The request's own review: its signed txid is written first (step 2), and that one send passes.
-        assertTrue(store().setSigned(b))
+        assertTrue(store().setSigned(request.id, b, "dgb1qpaid", 4L, 1L))
         assertTrue(SendOrder.sendSaved(b.toByteArray(), persister, { "x" }, native) is SendOrder.Outcome.Sent)
         assertEquals(listOf(b), registered)
     }
@@ -258,14 +306,14 @@ class WaitingSendTest {
 
     @Test fun `the whole table over the store`() {
         identity("me")
-        store().store(request); store().setSigned(b)
+        store().store(request); store().setSigned(request.id, b, "dgb1qpaid", 4L, 1L)
         val gate = SendGate.State.Open
         fun now(held: HeldTx.State, checked: Boolean = false) =
             WaitingSends.now(ctx, scope, gate, atTip = true, held = { held }, checked = { checked })
         assertEquals(Phase.CHECKING, now(HeldTx.State.NOT_HELD)?.phase)
         assertEquals(Phase.READY, now(HeldTx.State.NOT_HELD, checked = true)?.phase)
         assertTrue(store().read().request!!.notFound)
-        store().setSigned(c)
+        store().setSigned(request.id, c, "dgb1qpaid", 4L, 1L)
         assertNull("held: the request goes", now(HeldTx.State.VALID))
         assertNotNull("and the record was written", app.aroundtheblock.wallet.core.OutgoingTxStore(ctx, scope).lookup(c))
     }
@@ -320,8 +368,8 @@ class WaitingSendTest {
     private val payeeHex = "001411"
 
     /** The wallet's list (`txid|amount|fee|height|time|sent|received`) and each send's outputs. */
-    private class ListedWallet(private val list: String, private val outs: Map<String, List<String>>) : WalletSends {
-        override fun details(): String = list
+    private class ListedWallet(private val details: String?, private val outs: Map<String, List<String>> = emptyMap()) : WalletSends {
+        override fun details(): String? = details
         override fun inputs(txid: String): List<String>? = null
         override fun outputs(txid: String): List<String>? = outs[txid]
         override fun valid(txid: String) = true
@@ -349,6 +397,33 @@ class WaitingSendTest {
             Triple(tx('d'), 1_700_000_200L, "ffffff"),   // after, another address
         )
         assertEquals(listOf(b), WaitingSends.notices(request, "dgb1qpayee", w) { payeeScript }.map { (it as WaitingSends.Notice.SameAddress).txid })
+    }
+
+    @Test fun `a check that cannot be made says so - no address script, no list, an unreadable row, unreadable outputs`() {
+        val w = walletWith(Triple(a, 1_600_000_000L, payeeHex))
+        val unchecked = WaitingSends.Notice.CouldNotCheck
+        assertEquals(listOf<WaitingSends.Notice>(unchecked), WaitingSends.notices(request, "dgb1qpayee", w) { null })
+        assertEquals(listOf<WaitingSends.Notice>(unchecked), WaitingSends.notices(request, "dgb1qpayee", w) { throw IllegalStateException() })
+        assertEquals(listOf<WaitingSends.Notice>(unchecked), WaitingSends.notices(request, "dgb1qpayee", ListedWallet(details = null)) { payeeScript })
+        assertEquals(listOf<WaitingSends.Notice>(unchecked), WaitingSends.notices(request, "dgb1qpayee", ListedWallet("$a|-1|100|1|1600000000|x|0", emptyMap())) { payeeScript })
+        assertEquals(listOf<WaitingSends.Notice>(unchecked), WaitingSends.notices(request, "dgb1qpayee", ListedWallet("$a|-1|100|1|1600000000|1000|0", emptyMap())) { payeeScript })
+    }
+
+    // ── F3: the shortfall counts the fee ──
+
+    @Test fun `the shortfall includes the network fee`() {
+        val coins = "$a|0|1000000|00\n$b|1|1000000|00"
+        val short = WaitingSends.shortfall(2_000_000L, coins)!!
+        assertTrue("the fee is counted: $short", short > 0L)
+        assertEquals((11L + 2 * 148L + 2 * 34L) * 100_000L / 1000L, short)
+        assertTrue(WaitingSends.shortfall(1_000_000L, coins)!! < 0L)
+        assertNull(WaitingSends.shortfall(1L, null))
+        assertNull(WaitingSends.shortfall(1L, "$a|0|x|00"))
+    }
+
+    @Test fun `a review opens only on a ready request`() {
+        assertTrue(WaitingSends.reviewOpens(Phase.READY))
+        for (p in listOf(Phase.WAITING, Phase.CHECKING, Phase.SENDING)) assertFalse("$p", WaitingSends.reviewOpens(p))
     }
 
     @Test fun `the history rebuilt while it waited - the notice`() {

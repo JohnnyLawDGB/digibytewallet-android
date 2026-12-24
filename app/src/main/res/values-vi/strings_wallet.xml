@@ -999,7 +999,7 @@
     <string name="waiting_offer_rescanning">Ví của bạn đang quét lại. Lần gửi gần nhất của bạn có %1$d trên 3 xác nhận. Bạn có thể gửi khi quá trình quét đã bắt kịp.</string>
     <string name="waiting_offer_body">Bạn có thể gửi lại khi nó có 3 xác nhận. Thường mất khoảng một phút, đôi khi vài phút.</string>
     <string name="waiting_offer_store">Gửi khi lần trước đã được xác nhận</string>
-    <string name="waiting_stored">Đã lưu. Chưa có gì được gửi. Chúng tôi sẽ báo khi nó sẵn sàng để bạn phê duyệt.</string>
+    <string name="waiting_stored">Đã lưu. Chưa có gì được gửi. Ví sẽ hiển thị nó ở đây khi sẵn sàng để bạn phê duyệt.</string>
     <string name="waiting_store_failed">Không thể lưu lần gửi để chờ. Không có gì được gửi.</string>
     <string name="waiting_store_one_waiting">Đã có một lần gửi đang chờ. Không có gì được lưu hay gửi.</string>
     <string name="waiting_gone">Lần gửi đang chờ này không còn nữa. Không có gì được gửi.</string>
@@ -1027,13 +1027,17 @@
     <string name="waiting_short_fee">Bạn không còn đủ cho lần gửi này và phí mạng của nó.</string>
     <string name="waiting_change_amount">Đổi số tiền</string>
     <string name="waiting_address_invalid">Địa chỉ này không hợp lệ. Hãy xóa lần gửi này.</string>
-    <string name="waiting_notice_same_address">Lần gửi trước của bạn %1$s tới địa chỉ này đã được xác nhận vào %2$s. Phê duyệt lần này sẽ trả cho cùng địa chỉ lần thứ hai.</string>
+    <string name="waiting_notice_same_address">Lần gửi trước của bạn %1$s tới địa chỉ này đã được thực hiện vào %2$s. Phê duyệt lần này sẽ trả cho cùng địa chỉ lần thứ hai.</string>
     <string name="waiting_pay_again">Trả lần thứ hai</string>
     <string name="waiting_remove_this">Xóa lần gửi này</string>
     <string name="waiting_notice_rebuilt">Lịch sử ví của bạn đã được dựng lại trong khi lần gửi này đang chờ. Hãy kiểm tra hoạt động của bạn xem có khoản trả tới địa chỉ này không trước khi phê duyệt.</string>
     <string name="waiting_unreadable_removed">Một lần gửi đang chờ không đọc được và đã bị xóa. Không có gì được gửi.</string>
     <string name="waiting_switch_note">Có một lần gửi đang chờ trong ví này. Nó ở đây cho tới khi bạn quay lại.</string>
     <string name="waiting_remove_wallet_line">Ví này có một lần gửi đang chờ. Nó sẽ bị xóa. Lần gửi đã lên mạng vẫn được xác nhận.</string>
+    <string name="waiting_blocked_marks">Không thể bắt đầu lần gửi nào: không đọc được ghi chú của ví về các lần gửi trước. Hãy khôi phục ví này từ cụm từ khôi phục để sửa. Không có gì được gửi.</string>
+    <string name="waiting_blocked_owner">Không thể bắt đầu lần gửi nào: không đọc được hồ sơ của ví này nên không thể kiểm tra lần gửi đang chờ. Hãy khôi phục ví này từ cụm từ khôi phục để sửa. Không có gì được gửi.</string>
+    <string name="waiting_go_on">Tiếp tục</string>
+    <string name="waiting_notice_unchecked">Không thể kiểm tra khoản trả trước đó tới địa chỉ này. Hãy kiểm tra hoạt động của bạn trước khi phê duyệt.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Nhập cụm từ khôi phục của bạn</string>
     <string name="lost_pin_body">Ứng dụng này chưa có mã PIN, nhưng có một ví được lưu trên điện thoại này. Để đặt mã PIN mới, hãy nhập cụm từ khôi phục của một ví trên điện thoại này. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó.</string>

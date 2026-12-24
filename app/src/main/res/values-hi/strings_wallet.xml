@@ -1010,7 +1010,7 @@
     <string name="waiting_offer_rescanning">आपका वॉलेट फिर से स्कैन कर रहा है। आपके पिछले भेजे गए लेनदेन की 3 में से %1$d पुष्टियाँ हैं। स्कैन पूरा होने पर आप भेज सकते हैं।</string>
     <string name="waiting_offer_body">3 पुष्टियाँ होने पर आप फिर से भेज सकते हैं। इसमें आमतौर पर लगभग एक मिनट लगता है, कभी-कभी कुछ मिनट।</string>
     <string name="waiting_offer_store">पिछला पुष्ट होने पर भेजें</string>
-    <string name="waiting_stored">सहेजा गया। कुछ भी नहीं भेजा गया। जब यह आपकी स्वीकृति के लिए तैयार होगा, हम आपको बताएँगे।</string>
+    <string name="waiting_stored">सहेजा गया। कुछ भी नहीं भेजा गया। जब यह आपकी स्वीकृति के लिए तैयार होगा, वॉलेट इसे यहाँ दिखाएगा।</string>
     <string name="waiting_store_failed">भेजना प्रतीक्षा के लिए सहेजा नहीं जा सका। कुछ भी नहीं भेजा गया।</string>
     <string name="waiting_store_one_waiting">एक भेजना पहले से प्रतीक्षा में है। कुछ भी सहेजा या भेजा नहीं गया।</string>
     <string name="waiting_gone">यह प्रतीक्षारत भेजना अब यहाँ नहीं है। कुछ भी नहीं भेजा गया।</string>
@@ -1038,13 +1038,17 @@
     <string name="waiting_short_fee">इस भेजने और इसके नेटवर्क शुल्क के लिए अब आपके पास पर्याप्त राशि नहीं है।</string>
     <string name="waiting_change_amount">राशि बदलें</string>
     <string name="waiting_address_invalid">यह पता मान्य नहीं है। यह भेजना हटाएँ।</string>
-    <string name="waiting_notice_same_address">इस पते पर %1$s का आपका पिछला भेजना %2$s को पुष्ट हुआ। इसे स्वीकृत करने से उसी पते को दूसरी बार भुगतान होगा।</string>
+    <string name="waiting_notice_same_address">इस पते पर %1$s का आपका पिछला भेजना %2$s को किया गया था। इसे स्वीकृत करने से उसी पते को दूसरी बार भुगतान होगा।</string>
     <string name="waiting_pay_again">दूसरी बार भुगतान करें</string>
     <string name="waiting_remove_this">यह भेजना हटाएँ</string>
     <string name="waiting_notice_rebuilt">जब यह भेजना प्रतीक्षा में था, आपके वॉलेट का इतिहास फिर से बनाया गया। स्वीकृत करने से पहले अपनी गतिविधि में इस पते पर भुगतान देखें।</string>
     <string name="waiting_unreadable_removed">एक प्रतीक्षारत भेजना पढ़ा नहीं जा सका और हटा दिया गया। कुछ भी नहीं भेजा गया।</string>
     <string name="waiting_switch_note">इस वॉलेट में एक भेजना प्रतीक्षा में है। आपके लौटने तक यह यहीं रहेगा।</string>
     <string name="waiting_remove_wallet_line">इस वॉलेट में एक प्रतीक्षारत भेजना है। इसे हटा दिया जाएगा। जो भेजना पहले से नेटवर्क पर है, वह फिर भी पुष्ट होगा।</string>
+    <string name="waiting_blocked_marks">कोई भेजना शुरू नहीं हो सकता: पिछले भेजनों के बारे में वॉलेट के नोट पढ़े नहीं जा सकते। इसे ठीक करने के लिए इस वॉलेट को उसके रिकवरी वाक्यांश से पुनर्स्थापित करें। कुछ भी नहीं भेजा गया।</string>
+    <string name="waiting_blocked_owner">कोई भेजना शुरू नहीं हो सकता: इस वॉलेट का रिकॉर्ड पढ़ा नहीं जा सकता, इसलिए इसके प्रतीक्षारत भेजने की जाँच नहीं हो सकती। इसे ठीक करने के लिए इस वॉलेट को उसके रिकवरी वाक्यांश से पुनर्स्थापित करें। कुछ भी नहीं भेजा गया।</string>
+    <string name="waiting_go_on">आगे बढ़ें</string>
+    <string name="waiting_notice_unchecked">इस पते पर पहले के भुगतान की जाँच नहीं हो सकी। स्वीकृत करने से पहले अपनी गतिविधि देखें।</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">अपना रिकवरी फ़्रेज़ दर्ज करें</string>
     <string name="lost_pin_body">इस ऐप में कोई PIN नहीं है, लेकिन इस फ़ोन पर एक वॉलेट रखा है। नया PIN सेट करने के लिए इस फ़ोन के किसी वॉलेट का रिकवरी फ़्रेज़ दर्ज करें। अगर उस वॉलेट का पासफ़्रेज़ है, तो वह भी दर्ज करें।</string>

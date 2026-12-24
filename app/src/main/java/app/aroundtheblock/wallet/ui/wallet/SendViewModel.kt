@@ -95,23 +95,38 @@ class SendViewModel @Inject constructor(
      * review runs at once, built fresh (design 5.4 (e)). Only a request that is ready is reviewed; any other is said why.
      */
     fun open(review: Boolean) {
+        // Once per view model, and only from Idle: the screen's effect runs again on a recreation (a theme or language
+        // change, split screen, back from the scanner), and must neither overwrite what the user changed, nor say "this
+        // waiting send is no longer here, nothing was sent" after it was sent (design 5.4 (e)).
+        if (!opening.claim(idle = _sendState.value is SendState.Idle)) return
         viewModelScope.launch {
             val status = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 openedFor = app.aroundtheblock.wallet.service.WaitingSendWatch.identity(appContext)
                 if (review) app.aroundtheblock.wallet.service.WaitingSendWatch.now(appContext) else null
             }
-            if (!review) return@launch
+            if (!review || _sendState.value !is SendState.Idle) return@launch
             val r = status?.request ?: run { _sendState.value = SendState.Notice(localized().getString(app.aroundtheblock.wallet.R.string.waiting_gone), leave = true); return@launch }
+            // Only a request that is ready is reviewed (design 5.3); any other is said why, and nothing is filled in.
+            if (!app.aroundtheblock.wallet.core.send.WaitingSends.reviewOpens(status.phase)) {
+                val why = when (status.phase) {
+                    app.aroundtheblock.wallet.core.send.WaitingSends.Phase.WAITING -> kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        _fromRequest.value = r
+                        (heldBack(r.payee, r.amountSats) as? SendState.Notice)?.text.also { _fromRequest.value = null }
+                    } ?: localized().getString(app.aroundtheblock.wallet.R.string.send_gate_wait_catching_up)
+                    else -> localized().getString(app.aroundtheblock.wallet.R.string.waiting_row_checking)
+                }
+                _sendState.value = SendState.Notice(why, leave = true)
+                return@launch
+            }
             _fromRequest.value = r
             onAddressChanged(r.payee)
             onAmountDgbChanged(DgbAmount.format(r.amountSats))
-            if (status.phase == app.aroundtheblock.wallet.core.send.WaitingSends.Phase.CHECKING) {
-                _sendState.value = SendState.Notice(localized().getString(app.aroundtheblock.wallet.R.string.waiting_row_checking), leave = true)
-                return@launch
-            }
             requestConfirm()
         }
     }
+
+    /** [open] runs once per view model ([ReviewOpening]). */
+    private val opening = ReviewOpening()
 
     /** May a send start now (design 5.6, step 0, asked again before the prompt)? Never on Main. */
     private fun admissionNow(): app.aroundtheblock.wallet.core.send.SendAdmission.Answer =
@@ -119,7 +134,8 @@ class SendViewModel @Inject constructor(
             app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(appContext),
             app.aroundtheblock.wallet.core.send.SendGate.read(),
             waiting = runCatching { waitingStore().read().request }.getOrNull(),
-            ownRequest = _fromRequest.value != null,
+            // The request this screen reviews, by its identity: never "some request is held".
+            ownRequest = app.aroundtheblock.wallet.core.send.WaitingSends.ownReview(_fromRequest.value?.id, waitingStore().read().request),
         )
 
     /**
@@ -130,7 +146,11 @@ class SendViewModel @Inject constructor(
     private fun heldBack(address: String, sats: Long): SendState? {
         val answer = admissionNow()
         return when (answer) {
-            app.aroundtheblock.wallet.core.send.SendAdmission.Answer.Start -> null
+            // A waiting send's own review also needs the wallet at the tip (design 5.3: "ready" is the gate open AND the tip).
+            app.aroundtheblock.wallet.core.send.SendAdmission.Answer.Start ->
+                if (_fromRequest.value != null && !app.aroundtheblock.wallet.service.SyncService.atSendTip(appContext, app.aroundtheblock.wallet.core.wallets.ActiveWallet.scope(appContext))) {
+                    SendState.Notice(localized().getString(app.aroundtheblock.wallet.R.string.send_gate_wait_catching_up), leave = false)
+                } else null
             is app.aroundtheblock.wallet.core.send.SendAdmission.Answer.Wait -> {
                 val request = if (_fromRequest.value == null) {
                     app.aroundtheblock.wallet.core.send.WaitingSend.dgb(address, sats, answer.txid, System.currentTimeMillis()) {
@@ -198,7 +218,10 @@ class SendViewModel @Inject constructor(
     }
 
     /** "Remove" at review (design 5.4 (f), 5.7): the waiting send goes. True when it did. */
-    suspend fun removeRequest(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) { waitingStore().remove() }.also { removed ->
+    suspend fun removeRequest(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val id = _fromRequest.value?.id
+        id != null && waitingStore().remove(id)
+    }.also { removed ->
         if (removed) {
             _fromRequest.value = null
             _sendState.value = SendState.Idle
@@ -211,10 +234,11 @@ class SendViewModel @Inject constructor(
     }
 
     /** The order's request slot (design 5.3, steps 2 and 7) over this screen's store. */
-    private fun requestSlot(): TransactionBuilder.RequestSlot {
+    private fun requestSlot(id: app.aroundtheblock.wallet.core.send.WaitingSend.Id): TransactionBuilder.RequestSlot {
         val store = waitingStore()
         return object : TransactionBuilder.RequestSlot {
-            override fun signed(txid: String): Boolean = store.setSigned(txid)
+            // Only on the request this screen reviews (F1): one stored since is never written over.
+            override fun signed(txid: String, payee: String, sats: Long, fee: Long): Boolean = store.setSigned(id, txid, payee, sats, fee)
             override fun sent(txid: String) { store.sent(txid) }
             override fun notSent(txid: String) { store.clearSigned(txid) }
         }
@@ -224,8 +248,8 @@ class SendViewModel @Inject constructor(
     private fun cannotPay(message: String, sats: Long): SendState? {
         if (_fromRequest.value == null) return null
         if (app.aroundtheblock.wallet.core.send.SendFailure.of(message).kind != app.aroundtheblock.wallet.core.send.SendFailure.Kind.INSUFFICIENT) return null
-        val balance = runCatching { NativeBridge.getBalance() }.getOrDefault(-1L)
-        val short = if (balance >= 0L) sats - balance else 0L
+        // The fee is part of what is short: what spending every coin the wallet can spend would cost (design 5.4 (f)).
+        val short = app.aroundtheblock.wallet.core.send.WaitingSends.shortfallNow(sats) ?: 0L
         val text = if (short > 0L) localized().getString(app.aroundtheblock.wallet.R.string.waiting_short, DgbAmount.format(short))
         else localized().getString(app.aroundtheblock.wallet.R.string.waiting_short_fee)
         return SendState.CannotPay(text, changeAmount = true)
@@ -556,7 +580,7 @@ class SendViewModel @Inject constructor(
             android.util.Log.i(TAG, "send attempt at ${approved.feePerKb}/kB")
             try {
                 // A waiting send's own review carries its request (design 5.3, steps 2 and 7).
-                val result = transactionBuilder.sendPrepared(prepared, if (_fromRequest.value != null) requestSlot() else null)
+                val result = transactionBuilder.sendPrepared(prepared, _fromRequest.value?.let { requestSlot(it.id) })
                 _sendState.value = when (result) {
                     is TxResult.Success -> if (result.delivery == Delivery.RELAYED) {
                         android.util.Log.i(TAG, "send relayed: ${LogTag.tx(result.txid)}")
@@ -783,5 +807,17 @@ class SendViewModel @Inject constructor(
         /** cents -> "$X,XXX.XX" for display (5000 -> "$50.00"). */
         fun formatDdUsd(cents: Long): String =
             NumberFormat.getCurrencyInstance(Locale.US).format(BigDecimal.valueOf(cents, 2))
+    }
+}
+
+/** TX-QUEUE PR 6 (F2): the Send screen's opening runs once per view model, and only while nothing is under way. */
+internal class ReviewOpening {
+    private var claimed = false
+
+    /** True the first time, when [idle]; false ever after. */
+    @Synchronized fun claim(idle: Boolean): Boolean {
+        if (claimed) return false
+        claimed = true
+        return idle
     }
 }

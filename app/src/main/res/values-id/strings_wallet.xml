@@ -999,7 +999,7 @@
     <string name="waiting_offer_rescanning">Dompet Anda sedang memindai ulang. Kiriman terakhir Anda punya %1$d dari 3 konfirmasi. Anda bisa mengirim setelah pemindaian menyusul.</string>
     <string name="waiting_offer_body">Anda bisa mengirim lagi setelah ada 3 konfirmasi. Biasanya sekitar satu menit, kadang beberapa menit.</string>
     <string name="waiting_offer_store">Kirim setelah yang terakhir terkonfirmasi</string>
-    <string name="waiting_stored">Tersimpan. Tidak ada yang dikirim. Kami akan memberi tahu Anda saat siap untuk Anda setujui.</string>
+    <string name="waiting_stored">Tersimpan. Tidak ada yang dikirim. Dompet akan menampilkannya di sini saat siap untuk Anda setujui.</string>
     <string name="waiting_store_failed">Kiriman tidak bisa disimpan untuk menunggu. Tidak ada yang dikirim.</string>
     <string name="waiting_store_one_waiting">Sudah ada satu kiriman yang menunggu. Tidak ada yang disimpan atau dikirim.</string>
     <string name="waiting_gone">Kiriman yang menunggu ini sudah tidak ada. Tidak ada yang dikirim.</string>
@@ -1027,13 +1027,17 @@
     <string name="waiting_short_fee">Saldo Anda tidak lagi cukup untuk kiriman ini dan biaya jaringannya.</string>
     <string name="waiting_change_amount">Ubah jumlah</string>
     <string name="waiting_address_invalid">Alamat ini tidak valid. Hapus kiriman ini.</string>
-    <string name="waiting_notice_same_address">Kiriman Anda sebelumnya sebesar %1$s ke alamat ini terkonfirmasi pada %2$s. Menyetujui ini membayar alamat yang sama untuk kedua kalinya.</string>
+    <string name="waiting_notice_same_address">Kiriman Anda sebelumnya sebesar %1$s ke alamat ini dibuat pada %2$s. Menyetujui ini membayar alamat yang sama untuk kedua kalinya.</string>
     <string name="waiting_pay_again">Bayar untuk kedua kalinya</string>
     <string name="waiting_remove_this">Hapus kiriman ini</string>
     <string name="waiting_notice_rebuilt">Riwayat dompet Anda dibangun ulang saat kiriman ini menunggu. Periksa aktivitas Anda untuk pembayaran ke alamat ini sebelum menyetujui.</string>
     <string name="waiting_unreadable_removed">Kiriman yang menunggu tidak bisa dibaca dan telah dihapus. Tidak ada yang dikirim.</string>
     <string name="waiting_switch_note">Ada kiriman yang menunggu di dompet ini. Kiriman itu tetap di sini sampai Anda kembali.</string>
     <string name="waiting_remove_wallet_line">Dompet ini punya kiriman yang menunggu. Kiriman itu akan dihapus. Kiriman yang sudah ada di jaringan tetap terkonfirmasi.</string>
+    <string name="waiting_blocked_marks">Tidak ada kiriman yang bisa dimulai: catatan dompet tentang kiriman sebelumnya tidak bisa dibaca. Pulihkan dompet ini dari frasa pemulihannya untuk memperbaikinya. Tidak ada yang dikirim.</string>
+    <string name="waiting_blocked_owner">Tidak ada kiriman yang bisa dimulai: catatan dompet ini tidak bisa dibaca, jadi kiriman yang menunggu tidak bisa diperiksa. Pulihkan dompet ini dari frasa pemulihannya untuk memperbaikinya. Tidak ada yang dikirim.</string>
+    <string name="waiting_go_on">Lanjutkan</string>
+    <string name="waiting_notice_unchecked">Tidak bisa memeriksa apakah sudah ada pembayaran sebelumnya ke alamat ini. Periksa aktivitas Anda sebelum menyetujui.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Masukkan frasa pemulihan Anda</string>
     <string name="lost_pin_body">Aplikasi ini tidak punya PIN, tetapi ada dompet yang tersimpan di ponsel ini. Untuk mengatur PIN baru, masukkan frasa pemulihan salah satu dompet di ponsel ini. Jika dompet itu punya passphrase, masukkan juga.</string>

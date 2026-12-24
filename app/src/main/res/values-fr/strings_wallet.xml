@@ -1001,7 +1001,7 @@
     <string name="waiting_offer_rescanning">Votre portefeuille refait un scan. Votre dernier envoi a %1$d confirmations sur 3. Vous pourrez envoyer quand le scan aura rattrapé.</string>
     <string name="waiting_offer_body">Vous pourrez envoyer à nouveau quand il aura 3 confirmations. Cela prend en général environ une minute, parfois quelques-unes.</string>
     <string name="waiting_offer_store">Envoyer quand le dernier est confirmé</string>
-    <string name="waiting_stored">Enregistré. Rien n\'a été envoyé. Nous vous dirons quand il sera prêt à être approuvé.</string>
+    <string name="waiting_stored">Enregistré. Rien n\'a été envoyé. Le portefeuille l\'affichera ici quand il sera prêt à être approuvé.</string>
     <string name="waiting_store_failed">L\'envoi n\'a pas pu être enregistré en attente. Rien n\'a été envoyé.</string>
     <string name="waiting_store_one_waiting">Un envoi attend déjà. Rien n\'a été enregistré ni envoyé.</string>
     <string name="waiting_gone">Cet envoi en attente n\'est plus là. Rien n\'a été envoyé.</string>
@@ -1029,13 +1029,17 @@
     <string name="waiting_short_fee">Vous n\'avez plus assez pour cet envoi et ses frais de réseau.</string>
     <string name="waiting_change_amount">Modifier le montant</string>
     <string name="waiting_address_invalid">Cette adresse n\'est pas valide. Supprimez cet envoi.</string>
-    <string name="waiting_notice_same_address">Votre envoi précédent de %1$s à cette adresse a été confirmé le %2$s. Approuver celui-ci paie la même adresse une deuxième fois.</string>
+    <string name="waiting_notice_same_address">Votre envoi précédent de %1$s à cette adresse a été fait le %2$s. Approuver celui-ci paie la même adresse une deuxième fois.</string>
     <string name="waiting_pay_again">Payer une deuxième fois</string>
     <string name="waiting_remove_this">Supprimer cet envoi</string>
     <string name="waiting_notice_rebuilt">L\'historique de votre portefeuille a été reconstruit pendant que cet envoi attendait. Cherchez dans votre activité un paiement à cette adresse avant d\'approuver.</string>
     <string name="waiting_unreadable_removed">Un envoi en attente n\'a pas pu être lu et a été supprimé. Rien n\'a été envoyé.</string>
     <string name="waiting_switch_note">Un envoi attend dans ce portefeuille. Il reste ici jusqu\'à votre retour.</string>
     <string name="waiting_remove_wallet_line">Ce portefeuille a un envoi en attente. Il sera supprimé. Un envoi déjà sur le réseau sera tout de même confirmé.</string>
+    <string name="waiting_blocked_marks">Aucun envoi ne peut commencer : les notes du portefeuille sur les envois précédents sont illisibles. Restaurez ce portefeuille à partir de sa phrase de récupération pour corriger cela. Rien n\'a été envoyé.</string>
+    <string name="waiting_blocked_owner">Aucun envoi ne peut commencer : l\'enregistrement de ce portefeuille est illisible, son envoi en attente ne peut donc pas être vérifié. Restaurez ce portefeuille à partir de sa phrase de récupération pour corriger cela. Rien n\'a été envoyé.</string>
+    <string name="waiting_go_on">Continuer</string>
+    <string name="waiting_notice_unchecked">Impossible de vérifier s\'il y a déjà eu un paiement à cette adresse. Vérifiez votre activité avant d\'approuver.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Saisissez votre phrase de récupération</string>
     <string name="lost_pin_body">Cette appli n\'a pas de code PIN, mais un portefeuille est enregistré sur ce téléphone. Pour définir un nouveau code PIN, saisissez la phrase de récupération d\'un portefeuille de ce téléphone. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi.</string>

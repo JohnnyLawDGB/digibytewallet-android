@@ -1158,7 +1158,7 @@
     <string name="waiting_offer_rescanning">Your wallet is rescanning. Your last send has %1$d of 3 confirmations. You can send when the rescan has caught up.</string>
     <string name="waiting_offer_body">You can send again when it has 3 confirmations. That is usually about a minute, sometimes a few.</string>
     <string name="waiting_offer_store">Send when the last one has confirmed</string>
-    <string name="waiting_stored">Saved. Nothing has been sent. We will tell you when it is ready for you to approve.</string>
+    <string name="waiting_stored">Saved. Nothing has been sent. The wallet will show it here when it is ready for you to approve.</string>
     <string name="waiting_store_failed">The send could not be saved to wait. Nothing was sent.</string>
     <string name="waiting_store_one_waiting">One send is already waiting. Nothing was saved and nothing was sent.</string>
     <string name="waiting_gone">This waiting send is no longer here. Nothing was sent.</string>
@@ -1186,13 +1186,17 @@
     <string name="waiting_short_fee">You no longer have enough for this send and its network fee.</string>
     <string name="waiting_change_amount">Change amount</string>
     <string name="waiting_address_invalid">This address is not valid. Remove this send.</string>
-    <string name="waiting_notice_same_address">Your earlier send of %1$s to this address confirmed on %2$s. Approving this pays the same address a second time.</string>
+    <string name="waiting_notice_same_address">Your earlier send of %1$s to this address was made on %2$s. Approving this pays the same address a second time.</string>
     <string name="waiting_pay_again">Pay a second time</string>
     <string name="waiting_remove_this">Remove this send</string>
     <string name="waiting_notice_rebuilt">Your wallet\'s history was rebuilt while this send waited. Check your activity for a payment to this address before you approve.</string>
     <string name="waiting_unreadable_removed">A waiting send could not be read and was removed. Nothing was sent.</string>
     <string name="waiting_switch_note">A send is waiting in this wallet. It stays here until you come back.</string>
     <string name="waiting_remove_wallet_line">This wallet has a send waiting. It will be removed. A send already on the network still confirms.</string>
+    <string name="waiting_blocked_marks">No send can start: the wallet\'s notes about earlier sends cannot be read. Restore this wallet from its recovery phrase to fix this. Nothing was sent.</string>
+    <string name="waiting_blocked_owner">No send can start: this wallet\'s record cannot be read, so its waiting send cannot be checked. Restore this wallet from its recovery phrase to fix this. Nothing was sent.</string>
+    <string name="waiting_go_on">Go on</string>
+    <string name="waiting_notice_unchecked">Could not check for an earlier payment to this address. Check your activity before you approve.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Enter your recovery phrase</string>
     <string name="lost_pin_body">This app has no PIN, but a wallet is stored on this phone. To set a new PIN, enter the recovery phrase of a wallet on this phone. If that wallet has a passphrase, enter it too.</string>

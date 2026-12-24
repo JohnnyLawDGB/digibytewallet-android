@@ -999,7 +999,7 @@
     <string name="waiting_offer_rescanning">您的钱包正在重新扫描。您上一笔发送已有 %1$d/3 次确认。扫描追上后即可发送。</string>
     <string name="waiting_offer_body">它有 3 次确认后您就可以再次发送。通常约一分钟，有时需要几分钟。</string>
     <string name="waiting_offer_store">上一笔确认后发送</string>
-    <string name="waiting_stored">已保存。没有发送任何内容。准备好由您批准时我们会告诉您。</string>
+    <string name="waiting_stored">已保存。没有发送任何内容。准备好由您批准时，钱包会在这里显示。</string>
     <string name="waiting_store_failed">无法将这笔发送保存为等待。没有发送任何内容。</string>
     <string name="waiting_store_one_waiting">已有一笔发送在等待。没有保存也没有发送任何内容。</string>
     <string name="waiting_gone">这笔等待中的发送已不在。没有发送任何内容。</string>
@@ -1027,13 +1027,17 @@
     <string name="waiting_short_fee">您的余额已不足以支付这笔发送及其网络费用。</string>
     <string name="waiting_change_amount">更改金额</string>
     <string name="waiting_address_invalid">此地址无效。请移除这笔发送。</string>
-    <string name="waiting_notice_same_address">您之前发往此地址的 %1$s 已于 %2$s 确认。批准这笔将第二次向同一地址付款。</string>
+    <string name="waiting_notice_same_address">您之前于 %2$s 向此地址发送了 %1$s。批准这笔将第二次向同一地址付款。</string>
     <string name="waiting_pay_again">第二次付款</string>
     <string name="waiting_remove_this">移除这笔发送</string>
     <string name="waiting_notice_rebuilt">在这笔发送等待期间，您钱包的历史记录已重建。批准前请在活动中查看是否已有发往此地址的付款。</string>
     <string name="waiting_unreadable_removed">一笔等待中的发送无法读取，已被移除。没有发送任何内容。</string>
     <string name="waiting_switch_note">此钱包中有一笔等待中的发送。它会保留在这里，直到您回来。</string>
     <string name="waiting_remove_wallet_line">此钱包有一笔等待中的发送。它将被移除。已在网络上的发送仍会确认。</string>
+    <string name="waiting_blocked_marks">无法开始任何发送：无法读取钱包关于先前发送的记录。请用恢复短语恢复此钱包来解决。没有发送任何内容。</string>
+    <string name="waiting_blocked_owner">无法开始任何发送：无法读取此钱包的记录，因此无法检查其等待中的发送。请用恢复短语恢复此钱包来解决。没有发送任何内容。</string>
+    <string name="waiting_go_on">继续</string>
+    <string name="waiting_notice_unchecked">无法检查此前是否已向此地址付款。批准前请查看您的活动。</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">输入您的恢复短语</string>
     <string name="lost_pin_body">此应用没有设置 PIN，但这部手机上存有一个钱包。要设置新的 PIN，请输入这部手机上某个钱包的恢复短语。如果该钱包有密码短语，也请一并输入。</string>

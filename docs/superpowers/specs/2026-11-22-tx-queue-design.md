@@ -911,6 +911,22 @@ feature (History, option C).
 >   whose count a rescan kept (below its floor). The request keeps no custom fee: its review is built at the default.
 > - **(f)**: the shortfall is the amount less the balance; when only the fee does not fit, the line has no count.
 > - **(b)** is a dialog over the Send and asset forms when they open, not a refusal before navigation.
+>
+> **Review of PR 6 (2026-12-24), fixed:**
+>
+> - **A screen acts only on the request it reviews.** Step 2 (`setSigned`) and Remove carry the request's identity
+>   (asked-at time and the txid it waits behind) and refuse another request stored since; the own-review exception of D4
+>   is by that identity (`WaitingSends.ownReview`), never "some request is held".
+> - **Step 2 stores what was signed** (payee, amount, fee) beside the txid, in the same commit; the restart table's record
+>   is built from those, not from the request.
+> - **The request's notices fail closed:** an address, list, row or outputs that cannot be read is the notice "Could not
+>   check for an earlier payment to this address" (Go on / Cancel) before the PIN, and the banner stays down.
+> - **Every dialog a send's decision is taken in is the sensitive one**, PR 5's notices included (`SensitiveChoiceDialog`).
+> - **A review opens once per screen, only from Idle, and only on a ready request;** a request's own review also needs
+>   the wallet at the tip, and says why when it is not.
+> - **The shortfall of (f) includes the fee** (an upper bound: every spendable coin spent at the default rate).
+> - **A waiting send whose owner cannot be read, or "rolled back" marks that cannot be read, block every send;** the
+>   home card says so, and that restoring the wallet from its phrase fixes it.
 
 **What it is.** A stored request. It holds:
 

@@ -999,7 +999,7 @@
     <string name="waiting_offer_rescanning">ウォレットが再スキャン中です。前回の送金は 3 回中 %1$d 回承認されています。スキャンが追いついたら送金できます。</string>
     <string name="waiting_offer_body">3 回承認されると再び送金できます。通常は 1 分ほど、ときどき数分かかります。</string>
     <string name="waiting_offer_store">前回の承認後に送金する</string>
-    <string name="waiting_stored">保存しました。何も送金されていません。承認できるようになったらお知らせします。</string>
+    <string name="waiting_stored">保存しました。何も送金されていません。承認できるようになると、ウォレットがここに表示します。</string>
     <string name="waiting_store_failed">送金を待機として保存できませんでした。何も送金されていません。</string>
     <string name="waiting_store_one_waiting">すでに待機中の送金があります。何も保存されず、何も送金されていません。</string>
     <string name="waiting_gone">この待機中の送金はもうありません。何も送金されていません。</string>
@@ -1027,13 +1027,17 @@
     <string name="waiting_short_fee">この送金とネットワーク手数料に必要な残高がもうありません。</string>
     <string name="waiting_change_amount">金額を変更</string>
     <string name="waiting_address_invalid">このアドレスは無効です。この送金を削除してください。</string>
-    <string name="waiting_notice_same_address">このアドレスへの以前の %1$s の送金は %2$s に承認されました。これを承認すると同じアドレスに 2 回目の支払いをします。</string>
+    <string name="waiting_notice_same_address">このアドレスへの以前の %1$s の送金は %2$s に行われました。これを承認すると同じアドレスに 2 回目の支払いをします。</string>
     <string name="waiting_pay_again">2 回目を支払う</string>
     <string name="waiting_remove_this">この送金を削除</string>
     <string name="waiting_notice_rebuilt">この送金の待機中にウォレットの履歴が再構築されました。承認する前に、このアドレスへの支払いがないかアクティビティを確認してください。</string>
     <string name="waiting_unreadable_removed">待機中の送金を読み取れなかったため削除しました。何も送金されていません。</string>
     <string name="waiting_switch_note">このウォレットには待機中の送金があります。戻るまでここに残ります。</string>
     <string name="waiting_remove_wallet_line">このウォレットには待機中の送金があります。削除されます。すでにネットワーク上にある送金は承認されます。</string>
+    <string name="waiting_blocked_marks">送金を始められません：以前の送金についてのウォレットのメモを読み取れません。リカバリーフレーズからこのウォレットを復元すると直ります。何も送金されていません。</string>
+    <string name="waiting_blocked_owner">送金を始められません：このウォレットの記録を読み取れないため、待機中の送金を確認できません。リカバリーフレーズからこのウォレットを復元すると直ります。何も送金されていません。</string>
+    <string name="waiting_go_on">続ける</string>
+    <string name="waiting_notice_unchecked">このアドレスへの以前の支払いを確認できませんでした。承認する前にアクティビティを確認してください。</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">リカバリーフレーズを入力してください</string>
     <string name="lost_pin_body">このアプリにはPINがありませんが、この端末にはウォレットが保存されています。新しいPINを設定するには、この端末にあるウォレットのリカバリーフレーズを入力してください。そのウォレットにパスフレーズがある場合は、それも入力してください。</string>

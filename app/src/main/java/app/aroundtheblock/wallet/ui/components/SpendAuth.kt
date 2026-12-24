@@ -125,17 +125,20 @@ class AuthGateViewModel @Inject constructor(
      * it back (TX-QUEUE, [SendAdmission]): before the history is complete, and, for a spend of this
      * wallet's coins, while the last send has fewer than 3 confirmations. Asked before any credential prompt.
      */
-    fun spendMayStart(spendsWalletCoins: Boolean = true, fromRequest: Boolean = false): Boolean =
+    fun spendMayStart(spendsWalletCoins: Boolean = true, fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null): Boolean =
         admission(spendsWalletCoins, fromRequest) is SendAdmission.Answer.Start
 
     /** PR 6 (D4): while a send is waiting, nothing starts but that request's own review ([fromRequest]). A store that
-     *  cannot be read here lets the question pass to the send order, which refuses on it ([WaitingSendStore.allows]). */
-    private fun admission(spendsWalletCoins: Boolean, fromRequest: Boolean = false): SendAdmission.Answer =
-        SendAdmission.answer(
+     *  cannot be read here lets the question pass to the send order, which refuses on it ([WaitingSendStore.allows]).
+     *  [fromRequest] is the identity of the request reviewed: its own review only if it is the request held now. */
+    private fun admission(spendsWalletCoins: Boolean, fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null): SendAdmission.Answer {
+        val waiting = runCatching { app.aroundtheblock.wallet.service.WaitingSendWatch.store(appContext).read().request }.getOrNull()
+        return SendAdmission.answer(
             AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins,
-            waiting = runCatching { app.aroundtheblock.wallet.service.WaitingSendWatch.store(appContext).read().request }.getOrNull(),
-            ownRequest = fromRequest,
+            waiting = waiting,
+            ownRequest = app.aroundtheblock.wallet.core.send.WaitingSends.ownReview(fromRequest, waiting),
         )
+    }
 
     /** What the user must read before this send's prompt ([SendNotices]). */
     suspend fun sendNotices(): List<SendNotice> = withContext(Dispatchers.IO) {
@@ -148,7 +151,7 @@ class AuthGateViewModel @Inject constructor(
     }
 
     /** Says why a spend did not start: the account scan's own reason, the send gate's, or the send screen's wait wording. */
-    fun showSpendWaits(spendsWalletCoins: Boolean = true, fromRequest: Boolean = false) {
+    fun showSpendWaits(spendsWalletCoins: Boolean = true, fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null) {
         val localized = LocaleController.wrap(appContext)
         val text = sendWaitMessage(localized, admission(spendsWalletCoins, fromRequest), AccountScan.sendWait(appContext))
         Handler(Looper.getMainLooper()).post {
@@ -215,8 +218,8 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
         title: String,
         subtitle: String,
         spendsWalletCoins: Boolean = true,
-        /** PR 6: this is a waiting request's own review, the one send D4 lets through. */
-        fromRequest: Boolean = false,
+        /** PR 6: the identity of the waiting request this review is of: the one send D4 lets through. */
+        fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null,
     ): Boolean {
         if (!spendAllowedBeforePrompt { vm.spendMayStart(spendsWalletCoins, fromRequest) }) {
             Log.w(TAG, "spend action refused before the prompt: the wallet's history is not complete, a send is confirming, or one is waiting")

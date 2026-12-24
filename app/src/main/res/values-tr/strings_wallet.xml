@@ -1010,7 +1010,7 @@
     <string name="waiting_offer_rescanning">Cüzdanınız yeniden tarıyor. Son gönderiminizin 3 onaydan %1$d tanesi var. Tarama yetişince gönderebilirsiniz.</string>
     <string name="waiting_offer_body">3 onayı olduğunda yeniden gönderebilirsiniz. Bu genellikle yaklaşık bir dakika, bazen birkaç dakika sürer.</string>
     <string name="waiting_offer_store">Sonuncusu onaylanınca gönder</string>
-    <string name="waiting_stored">Kaydedildi. Hiçbir şey gönderilmedi. Onaylamanız için hazır olduğunda size söyleyeceğiz.</string>
+    <string name="waiting_stored">Kaydedildi. Hiçbir şey gönderilmedi. Onaylamanız için hazır olduğunda cüzdan onu burada gösterecek.</string>
     <string name="waiting_store_failed">Gönderim beklemek üzere kaydedilemedi. Hiçbir şey gönderilmedi.</string>
     <string name="waiting_store_one_waiting">Zaten bekleyen bir gönderim var. Hiçbir şey kaydedilmedi ve gönderilmedi.</string>
     <string name="waiting_gone">Bu bekleyen gönderim artık burada değil. Hiçbir şey gönderilmedi.</string>
@@ -1038,13 +1038,17 @@
     <string name="waiting_short_fee">Bu gönderim ve ağ ücreti için artık yeterli bakiyeniz yok.</string>
     <string name="waiting_change_amount">Tutarı değiştir</string>
     <string name="waiting_address_invalid">Bu adres geçerli değil. Bu gönderimi kaldırın.</string>
-    <string name="waiting_notice_same_address">Bu adrese %1$s tutarındaki önceki gönderiminiz %2$s tarihinde onaylandı. Bunu onaylamak aynı adrese ikinci kez ödeme yapar.</string>
+    <string name="waiting_notice_same_address">Bu adrese %1$s tutarındaki önceki gönderiminiz %2$s tarihinde yapıldı. Bunu onaylamak aynı adrese ikinci kez ödeme yapar.</string>
     <string name="waiting_pay_again">İkinci kez öde</string>
     <string name="waiting_remove_this">Bu gönderimi kaldır</string>
     <string name="waiting_notice_rebuilt">Bu gönderim beklerken cüzdanınızın geçmişi yeniden oluşturuldu. Onaylamadan önce etkinliğinizde bu adrese bir ödeme olup olmadığına bakın.</string>
     <string name="waiting_unreadable_removed">Bekleyen bir gönderim okunamadı ve kaldırıldı. Hiçbir şey gönderilmedi.</string>
     <string name="waiting_switch_note">Bu cüzdanda bekleyen bir gönderim var. Siz dönene kadar burada kalır.</string>
     <string name="waiting_remove_wallet_line">Bu cüzdanda bekleyen bir gönderim var. Kaldırılacak. Ağa zaten çıkmış bir gönderim yine de onaylanır.</string>
+    <string name="waiting_blocked_marks">Hiçbir gönderim başlayamaz: cüzdanın önceki gönderimlerle ilgili notları okunamıyor. Düzeltmek için bu cüzdanı kurtarma ifadesinden geri yükleyin. Hiçbir şey gönderilmedi.</string>
+    <string name="waiting_blocked_owner">Hiçbir gönderim başlayamaz: bu cüzdanın kaydı okunamıyor, bu yüzden bekleyen gönderimi kontrol edilemiyor. Düzeltmek için bu cüzdanı kurtarma ifadesinden geri yükleyin. Hiçbir şey gönderilmedi.</string>
+    <string name="waiting_go_on">Devam et</string>
+    <string name="waiting_notice_unchecked">Bu adrese daha önce ödeme yapılıp yapılmadığı kontrol edilemedi. Onaylamadan önce etkinliğinize bakın.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Kurtarma ifadenizi girin</string>
     <string name="lost_pin_body">Bu uygulamada PIN yok, ancak bu telefonda kayıtlı bir cüzdan var. Yeni bir PIN belirlemek için bu telefondaki bir cüzdanın kurtarma ifadesini girin. O cüzdanın parolası (passphrase) varsa onu da girin.</string>

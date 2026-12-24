@@ -70,6 +70,41 @@ object WaitingSends {
             if (gate is SendGate.State.Open && atTip) Phase.READY else Phase.WAITING
     }
 
+    /** Whether a review may open on a request in [phase]: only a ready one (design 5.3). */
+    fun reviewOpens(phase: Phase): Boolean = phase == Phase.READY
+
+    /** Whether the review of [reviewed] is the review of the request [held] now (D4's one exception): by identity. */
+    fun ownReview(reviewed: WaitingSend.Id?, held: WaitingSend?): Boolean = reviewed != null && held?.id == reviewed
+
+    /**
+     * Design 5.4 (f): how much is missing for [sats], the network fee included, from the wallet's spendable coins
+     * ([coins]: `txid|vout|sats|script` lines). The fee counted is that of a send spending every one of them, at the
+     * default rate, so the figure is never less than what is missing. Null when the coins cannot be read.
+     */
+    fun shortfall(sats: Long, coins: String?, feePerKb: Long = FeeQuote.DEFAULT_FEE_PER_KB): Long? {
+        if (coins == null) return null
+        var held = 0L
+        var count = 0
+        for (line in coins.lineSequence()) {
+            if (line.isBlank()) continue
+            held += line.trim().split('|').getOrNull(2)?.toLongOrNull()?.takeIf { it >= 0L } ?: return null
+            count++
+        }
+        val vsize = TX_OVERHEAD_VBYTES + count.coerceAtLeast(1) * INPUT_VBYTES + 2 * OUTPUT_VBYTES
+        val fee = (vsize * feePerKb + 999L) / 1000L
+        return sats + fee - held
+    }
+
+    /** [shortfall] over the wallet's spendable coins now; null when they cannot be read. Reads the bridge: never on Main.
+     *  Display only, after a review whose own pass ran and whose build failed for want of funds: nothing is built or signed. */
+    fun shortfallNow(sats: Long): Long? =
+        shortfall(sats, runCatching { app.aroundtheblock.wallet.core.bridge.NativeBridge.getSpendableDigiByteUtxos() }.getOrNull())
+
+    /** The largest a standard input, output and frame are (P2PKH): the fee above is an upper bound. */
+    private const val TX_OVERHEAD_VBYTES = 11L
+    private const val INPUT_VBYTES = 148L
+    private const val OUTPUT_VBYTES = 34L
+
     /** The request as it stands, for the row, the banner and the review. */
     data class Status(val request: WaitingSend, val phase: Phase, val gate: SendGate.State)
 
@@ -102,7 +137,6 @@ object WaitingSends {
         atTip: Boolean,
         held: (String) -> HeldTx.State = { txid -> HeldTx.state { HeldTx.read(txid) } },
         checked: (String) -> Boolean = Check.PROCESS::overdue,
-        fee: (String) -> Long = { 0L },
     ): Status? = try {
         val store = WaitingSendStore(context, scope)
         val first = store.read().request
@@ -110,8 +144,10 @@ object WaitingSends {
             val rolledBack = runCatching { RolledBackSends(context, scope).all() }.getOrNull()
             val signed = signedState(first, rolledBack, held, SendOrder::inProgress, checked)
             val records = OutgoingTxStore(context, scope)
+            // The record of what was signed (design 5.3 step 5), from what step 2 stored beside the txid: never from the
+            // request, whose payee or amount the user may have changed at review.
             val changed = settle(signed, slotOf(store)) { txid ->
-                if (records.lookup(txid) == null) records.record(txid, first.amountSats, fee(txid), first.payee)
+                if (records.lookup(txid) == null && first.signedTxid == txid) records.record(txid, first.signedSats, first.signedFee, first.signedPayee)
             }
             val request = if (changed) store.read().request else first
             request?.let {
@@ -178,6 +214,9 @@ object WaitingSends {
 
         /** The history was rebuilt while the request waited. */
         data object HistoryRebuilt : Notice
+
+        /** The wallet could not check whether this address was paid since the request was stored: said, never skipped. */
+        data object CouldNotCheck : Notice
     }
 
     /**
@@ -187,36 +226,48 @@ object WaitingSends {
      * Only the wallet's newest transactions are listed ([WalletSends.LIST_LIMIT]); a request waits behind the newest.
      */
     fun notices(request: WaitingSend, payee: String, wallet: WalletSends, script: (String) -> ByteArray?): List<Notice> = buildList {
-        val target = runCatching { script(payee) }.getOrNull()
-        if (target != null) {
-            val details = runCatching { wallet.details() }.getOrNull()
-            for (row in sendRows(details)) {
-                if (row.txid != request.behindTxid && row.timeMs < request.askedAtMs) continue
-                val paid = runCatching { wallet.outputs(row.txid) }.getOrNull().orEmpty().sumOf { line ->
-                    val p = line.split('|')
-                    val sats = p.getOrNull(1)?.toLongOrNull() ?: 0L
-                    val hex = p.getOrNull(2).orEmpty()
-                    if (hex.equals(toHex(target), ignoreCase = true)) sats else 0L
-                }
-                if (paid > 0L) add(Notice.SameAddress(row.txid, paid, row.timeMs))
-            }
-        }
+        // Fails closed: anything that cannot be read says the wallet could not check, never "nothing to say".
+        sameAddress(request, payee, wallet, script)?.let { addAll(it) } ?: add(Notice.CouldNotCheck)
         if (request.historyRebuilt) add(Notice.HistoryRebuilt)
+    }
+
+    /** The same-address notices, or null when the address, the list, a row of it or a send's outputs cannot be read. */
+    private fun sameAddress(request: WaitingSend, payee: String, wallet: WalletSends, script: (String) -> ByteArray?): List<Notice>? {
+        val target = runCatching { script(payee) }.getOrNull()?.let(::toHex) ?: return null
+        val rows = sendRows(runCatching { wallet.details() }.getOrNull()) ?: return null
+        val found = ArrayList<Notice>()
+        for (row in rows) {
+            if (row.txid != request.behindTxid && row.timeMs < request.askedAtMs) continue
+            val outputs = runCatching { wallet.outputs(row.txid) }.getOrNull() ?: return null
+            var paid = 0L
+            for (line in outputs) {
+                val p = line.split('|')
+                val sats = p.getOrNull(1)?.toLongOrNull() ?: return null
+                val hex = p.getOrNull(2) ?: return null
+                if (hex.equals(target, ignoreCase = true)) paid += sats
+            }
+            if (paid > 0L) found += Notice.SameAddress(row.txid, paid, row.timeMs)
+        }
+        return found
     }
 
     /** A send of this wallet, as the list gives it: its txid and the time the wallet has for it. */
     internal data class SendRow(val txid: String, val timeMs: Long)
 
-    /** The rows of [details] that spend this wallet's coins (`sent` above 0). Unreadable lines are skipped. */
-    internal fun sendRows(details: String?): List<SendRow> {
-        if (details == null) return emptyList()
-        return details.lineSequence().mapNotNull { line ->
+    /** The rows of [details] that spend this wallet's coins (`sent` above 0); null when the list or a row of it cannot
+     *  be read. */
+    internal fun sendRows(details: String?): List<SendRow>? {
+        if (details == null) return null
+        val rows = ArrayList<SendRow>()
+        for (line in details.lineSequence()) {
+            if (line.isBlank()) continue
             val p = line.trim().split('|')
-            if (p.size < 7 || !WaitingSend.isTxid(p[0])) return@mapNotNull null
-            val sent = p[5].toLongOrNull() ?: return@mapNotNull null
-            val time = p[4].toLongOrNull() ?: return@mapNotNull null
-            if (sent <= 0L) null else SendRow(p[0], time * 1000L)
-        }.toList()
+            if (p.size < 7 || !WaitingSend.isTxid(p[0])) return null
+            val sent = p[5].toLongOrNull() ?: return null
+            val time = p[4].toLongOrNull() ?: return null
+            if (sent > 0L) rows += SendRow(p[0], time * 1000L)
+        }
+        return rows
     }
 
     private fun toHex(b: ByteArray): String = b.joinToString("") { "%02x".format(it.toInt() and 0xff) }

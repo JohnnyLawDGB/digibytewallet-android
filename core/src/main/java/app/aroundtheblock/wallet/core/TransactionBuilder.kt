@@ -360,12 +360,13 @@ class TransactionBuilder(
      */
     /**
      * TX-QUEUE PR 6 (design 5.3): the waiting request a review came from. [signed] is step 2 of its order, the signed
-     * txid written into it (`commit()`) before the send is registered: without it nothing is sent. [sent] is step 7, the
+     * txid written into it (`commit()`) before the send is registered, with the payee, amount and fee signed: without
+     * it nothing is sent. [sent] is step 7, the
      * request deleted once the send is saved and handed to the publisher. [notSent]: the send is not held and will not
      * be from this try (refused, or taken back with the disk proven free of it): a plain request again.
      */
     interface RequestSlot {
-        fun signed(txid: String): Boolean
+        fun signed(txid: String, payee: String, sats: Long, fee: Long): Boolean
         fun sent(txid: String)
         fun notSent(txid: String)
     }
@@ -395,7 +396,7 @@ class TransactionBuilder(
             // That txid is also what lets the order's D4 question pass this one send. Not written: nothing is sent.
             val requestTxid = fromRequest?.let { slot ->
                 val txid = runCatching { native.txidOf(signedTx) }.getOrNull()
-                if (txid == null || !runCatching { slot.signed(txid) }.getOrDefault(false)) {
+                if (txid == null || !runCatching { slot.signed(txid, prepared.toAddress, prepared.amountSats, prepared.quote.feeSats) }.getOrDefault(false)) {
                     android.util.Log.w(TAG, "the waiting send's txid was not written; nothing was sent")
                     return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
                 }

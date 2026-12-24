@@ -1010,7 +1010,7 @@
     <string name="waiting_offer_rescanning">Nag-i-scan muli ang wallet mo. May %1$d sa 3 kumpirmasyon ang huli mong padala. Makakapagpadala ka kapag nakahabol na ang scan.</string>
     <string name="waiting_offer_body">Makakapagpadala ka ulit kapag may 3 kumpirmasyon na ito. Karaniwan mga isang minuto, minsan ilang minuto.</string>
     <string name="waiting_offer_store">Ipadala kapag nakumpirma na ang huli</string>
-    <string name="waiting_stored">Nai-save. Walang naipadala. Sasabihan ka namin kapag handa na itong aprubahan mo.</string>
+    <string name="waiting_stored">Nai-save. Walang naipadala. Ipapakita ito ng wallet dito kapag handa na itong aprubahan mo.</string>
     <string name="waiting_store_failed">Hindi ma-save ang padala para maghintay. Walang naipadala.</string>
     <string name="waiting_store_one_waiting">May isang padala nang naghihintay. Walang na-save at walang naipadala.</string>
     <string name="waiting_gone">Wala na rito ang naghihintay na padalang ito. Walang naipadala.</string>
@@ -1038,13 +1038,17 @@
     <string name="waiting_short_fee">Hindi na sapat ang pondo mo para sa padalang ito at sa network fee nito.</string>
     <string name="waiting_change_amount">Palitan ang halaga</string>
     <string name="waiting_address_invalid">Hindi valid ang address na ito. Alisin ang padalang ito.</string>
-    <string name="waiting_notice_same_address">Nakumpirma noong %2$s ang nauna mong padala na %1$s sa address na ito. Kapag inaprubahan mo ito, mababayaran mo ang parehong address sa ikalawang pagkakataon.</string>
+    <string name="waiting_notice_same_address">Ginawa noong %2$s ang nauna mong padala na %1$s sa address na ito. Kapag inaprubahan mo ito, mababayaran mo ang parehong address sa ikalawang pagkakataon.</string>
     <string name="waiting_pay_again">Magbayad sa ikalawang pagkakataon</string>
     <string name="waiting_remove_this">Alisin ang padalang ito</string>
     <string name="waiting_notice_rebuilt">Muling binuo ang kasaysayan ng wallet mo habang naghihintay ang padalang ito. Tingnan ang activity mo kung may bayad sa address na ito bago ka mag-apruba.</string>
     <string name="waiting_unreadable_removed">Hindi mabasa ang isang naghihintay na padala kaya inalis ito. Walang naipadala.</string>
     <string name="waiting_switch_note">May padalang naghihintay sa wallet na ito. Mananatili ito rito hanggang bumalik ka.</string>
     <string name="waiting_remove_wallet_line">May naghihintay na padala ang wallet na ito. Aalisin ito. Makukumpirma pa rin ang padalang nasa network na.</string>
+    <string name="waiting_blocked_marks">Walang padalang makakapagsimula: hindi mabasa ang mga tala ng wallet tungkol sa mga naunang padala. I-restore ang wallet na ito mula sa recovery phrase nito para maayos ito. Walang naipadala.</string>
+    <string name="waiting_blocked_owner">Walang padalang makakapagsimula: hindi mabasa ang record ng wallet na ito, kaya hindi matingnan ang naghihintay nitong padala. I-restore ang wallet na ito mula sa recovery phrase nito para maayos ito. Walang naipadala.</string>
+    <string name="waiting_go_on">Magpatuloy</string>
+    <string name="waiting_notice_unchecked">Hindi matingnan kung may naunang bayad sa address na ito. Tingnan ang activity mo bago ka mag-apruba.</string>
     <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
     <string name="lost_pin_title">Ilagay ang iyong recovery phrase</string>
     <string name="lost_pin_body">Walang PIN ang app na ito, pero may wallet na nakatago sa teleponong ito. Para magtakda ng bagong PIN, ilagay ang recovery phrase ng isang wallet sa teleponong ito. Kung may passphrase ang wallet na iyon, ilagay din ito.</string>

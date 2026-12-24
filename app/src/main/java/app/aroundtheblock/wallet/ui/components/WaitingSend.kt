@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.aroundtheblock.wallet.R
+import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.send.SendNotices
@@ -104,17 +105,37 @@ internal fun requestNoticeText(context: Context, n: WaitingSends.Notice): String
     is WaitingSends.Notice.SameAddress ->
         context.getString(R.string.waiting_notice_same_address, waitingAmount(n.amountSats), waitingTime(context, n.timeMs))
     WaitingSends.Notice.HistoryRebuilt -> context.getString(R.string.waiting_notice_rebuilt)
+    WaitingSends.Notice.CouldNotCheck -> context.getString(R.string.waiting_notice_unchecked)
 }
 
-/** The request's notices now; reads the wallet (never on Main). */
+/** The request's notices now; reads the wallet (never on Main). Fails closed: a check that throws says it could not check. */
 internal fun requestNotices(r: WaitingSend, payee: String = r.payee): List<WaitingSends.Notice> =
-    runCatching { WaitingSends.notices(r, payee, WalletSends.Bridge) { NativeBridge.addressToScriptPubKey(it) } }.getOrDefault(emptyList())
+    runCatching { WaitingSends.notices(r, payee, WalletSends.Bridge) { NativeBridge.addressToScriptPubKey(it) } }
+        .getOrDefault(listOf(WaitingSends.Notice.CouldNotCheck))
+
+/**
+ * One poll of everything the row and the banner draw. [unreadableRemoved]: a request that could not be read was
+ * removed (said once). [blocked]: why no send can start that the row would otherwise not show (F6): the waiting send's
+ * owner, or the "rolled back" marks, cannot be read.
+ */
+internal data class Polled(val row: WaitingRow?, val unreadableRemoved: Boolean, @androidx.annotation.StringRes val blocked: Int? = null)
+
+/** F6: what blocks every send without a word on screen, or null. Never on Main. */
+@androidx.annotation.StringRes
+internal fun blockedReason(ownerReadable: Boolean, marksReadable: Boolean): Int? = when {
+    !ownerReadable -> R.string.waiting_blocked_owner
+    !marksReadable -> R.string.waiting_blocked_marks
+    else -> null
+}
 
 /** One poll of everything the row and the banner draw. Never on Main. */
-private fun readRow(context: Context): Pair<WaitingRow?, Boolean> {
+private fun readRow(context: Context): Polled {
     val app = context.applicationContext
-    val unreadable = WaitingSendWatch.store(app).read().unreadableRemoved
-    val status = WaitingSendWatch.now(app) ?: return null to unreadable
+    val view = WaitingSendWatch.store(app).read()
+    val marksReadable = runCatching { RolledBackSends(app, ActiveWallet.scope(app)).all() }.isSuccess
+    val blocked = blockedReason(view.readable, marksReadable)
+    val unreadable = view.unreadableRemoved
+    val status = WaitingSendWatch.now(app) ?: return Polled(null, unreadable, blocked)
     val readFirst = status.phase == WaitingSends.Phase.READY && (
         requestNotices(status.request).isNotEmpty() ||
             runCatching { SendNotices.read(app, ActiveWallet.scope(app)).isNotEmpty() }.getOrDefault(true)
@@ -125,15 +146,15 @@ private fun readRow(context: Context): Pair<WaitingRow?, Boolean> {
             it == UnconfirmedSendState.NOT_CONFIRMED || it == UnconfirmedSendState.CANNOT_CHECK
         }
     }.getOrDefault(false)
-    return WaitingRow(status, readFirst, lastNotConfirmed) to unreadable
+    return Polled(WaitingRow(status, readFirst, lastNotConfirmed), unreadable, blocked)
 }
 
 @Composable
-private fun rememberWaitingRow(refresh: Int): Pair<WaitingRow?, Boolean>? {
+private fun rememberWaitingRow(refresh: Int): Polled? {
     val context = LocalContext.current
-    val shown by produceState<Pair<WaitingRow?, Boolean>?>(null, context, refresh) {
+    val shown by produceState<Polled?>(null, context, refresh) {
         while (true) {
-            value = withContext(Dispatchers.IO) { runCatching { readRow(context) }.getOrDefault(null to false) }
+            value = withContext(Dispatchers.IO) { runCatching { readRow(context) }.getOrDefault(Polled(null, false)) }
             delay(5_000L)
         }
     }
@@ -151,12 +172,12 @@ fun WaitingSendCard(onReview: () -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf(false) }
-    val (row, unreadable) = rememberWaitingRow(refresh) ?: return
+    val (row, unreadable, blocked) = rememberWaitingRow(refresh) ?: return
     fun acknowledge() = scope.launch {
         withContext(Dispatchers.IO) { WaitingSendWatch.store(context).acknowledge() }
         refresh++
     }
-    if (row == null && !unreadable) return
+    if (row == null && !unreadable && blocked == null) return
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -164,6 +185,7 @@ fun WaitingSendCard(onReview: () -> Unit, modifier: Modifier = Modifier) {
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        blocked?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
         if (unreadable) {
             Text(stringResource(R.string.waiting_unreadable_removed), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { acknowledge() }) { Text(stringResource(R.string.waiting_ok)) }
@@ -198,8 +220,8 @@ fun WaitingSendCard(onReview: () -> Unit, modifier: Modifier = Modifier) {
  */
 @Composable
 fun WaitingSendReadyBanner(onReview: () -> Unit, modifier: Modifier = Modifier) {
-    val (row, _) = rememberWaitingRow(0) ?: return
-    if (row == null || row.status.phase != WaitingSends.Phase.READY || row.readFirst) return
+    val row = rememberWaitingRow(0)?.row ?: return
+    if (row.status.phase != WaitingSends.Phase.READY || row.readFirst) return
     Text(
         text = stringResource(R.string.waiting_banner_ready),
         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -244,7 +266,7 @@ internal fun WaitingSendSheet(row: WaitingRow, onReview: () -> Unit, onChanged: 
             onRemove = {
                 confirmRemove = false
                 scope.launch {
-                    val removed = withContext(Dispatchers.IO) { WaitingSendWatch.store(context).remove() }
+                    val removed = withContext(Dispatchers.IO) { WaitingSendWatch.store(context).remove(r.id) }
                     onChanged()
                     if (removed) onDismiss() else removeFailed = true
                 }
@@ -257,12 +279,42 @@ internal fun WaitingSendSheet(row: WaitingRow, onReview: () -> Unit, onChanged: 
 /** Design 5.4 (g): no fee, no PIN, nothing on the network. */
 @Composable
 internal fun RemoveWaitingSendDialog(onRemove: () -> Unit, onKeep: () -> Unit) {
-    AlertDialog(
+    SensitiveChoiceDialog(
+        title = null,
+        texts = listOf(stringResource(R.string.waiting_remove_body)),
+        confirm = stringResource(R.string.waiting_remove) to onRemove,
+        dismiss = stringResource(R.string.waiting_keep) to onKeep,
         onDismissRequest = onKeep,
-        text = { Text(stringResource(R.string.waiting_remove_body)) },
-        confirmButton = { TextButton(onClick = onRemove) { Text(stringResource(R.string.waiting_remove)) } },
-        dismissButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.waiting_keep)) } },
     )
+}
+
+/**
+ * The one form of a dialog a send's decision is taken in (PR 6 security review): its own window, obscured touches
+ * refused, no screenshots ([SensitiveDialog]). The notices before a send, the waiting send's notices and its removal.
+ */
+@Composable
+internal fun SensitiveChoiceDialog(
+    title: String?,
+    texts: List<String>,
+    confirm: Pair<String, () -> Unit>,
+    dismiss: Pair<String, () -> Unit>,
+    onDismissRequest: () -> Unit,
+) {
+    SensitiveDialog(onDismissRequest = onDismissRequest) {
+        androidx.compose.material3.Card(shape = RoundedCornerShape(16.dp)) {
+            Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                title?.let { Text(it, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
+                Column(
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) { texts.forEach { Text(it) } }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = dismiss.second) { Text(dismiss.first) }
+                    TextButton(onClick = confirm.second) { Text(confirm.first) }
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -276,7 +328,7 @@ fun WaitingSendEntryGate(onOk: () -> Unit, onReview: () -> Unit) {
     var dismissed by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
     val row by produceState<WaitingRow?>(null, context, refresh) {
-        value = withContext(Dispatchers.IO) { runCatching { readRow(context).first }.getOrNull() }
+        value = withContext(Dispatchers.IO) { runCatching { readRow(context).row }.getOrNull() }
     }
     val shown = row ?: return
     if (sheet) {
@@ -357,29 +409,27 @@ internal class RequestNoticeStep {
     }
 }
 
-/** The same-address notice offers "Pay a second time" and "Remove this send" (5.7); the rebuilt notice, "I understand". */
+/** The same-address notice offers "Pay a second time" and "Remove this send" (5.7); a check that could not be made,
+ *  "Go on" and Cancel; the rebuilt notice, "I understand". */
 @Composable
 internal fun RequestNoticesDialog(request: RequestNoticeRequest) {
     val context = LocalContext.current
     val sameAddress = request.notices.any { it is WaitingSends.Notice.SameAddress }
-    AlertDialog(
-        onDismissRequest = { request.choose(RequestNoticeChoice.CANCEL) },
-        title = { Text(stringResource(R.string.send_notice_title)) },
-        text = {
-            Column(
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { request.notices.forEach { Text(requestNoticeText(context, it)) } }
-        },
-        confirmButton = {
-            TextButton(onClick = { request.choose(RequestNoticeChoice.GO_ON) }) {
-                Text(stringResource(if (sameAddress) R.string.waiting_pay_again else R.string.send_notice_understood))
-            }
-        },
-        dismissButton = {
-            if (sameAddress) TextButton(onClick = { request.choose(RequestNoticeChoice.REMOVE) }) { Text(stringResource(R.string.waiting_remove_this)) }
-            else TextButton(onClick = { request.choose(RequestNoticeChoice.CANCEL) }) { Text(stringResource(R.string.common_cancel)) }
-        },
+    val unchecked = request.notices.any { it == WaitingSends.Notice.CouldNotCheck }
+    val cancel = { request.choose(RequestNoticeChoice.CANCEL) }
+    SensitiveChoiceDialog(
+        title = stringResource(R.string.send_notice_title),
+        texts = request.notices.map { requestNoticeText(context, it) },
+        confirm = stringResource(
+            when {
+                sameAddress -> R.string.waiting_pay_again
+                unchecked -> R.string.waiting_go_on
+                else -> R.string.send_notice_understood
+            },
+        ) to { request.choose(RequestNoticeChoice.GO_ON) },
+        dismiss = if (sameAddress) stringResource(R.string.waiting_remove_this) to { request.choose(RequestNoticeChoice.REMOVE) }
+        else stringResource(R.string.common_cancel) to cancel,
+        onDismissRequest = cancel,
     )
 }
 
