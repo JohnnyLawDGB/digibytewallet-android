@@ -11,7 +11,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletRegistry
  * ([mustKeepPin]); the flow asks for the PIN instead, through the app's one PIN check.
  *
  * The rule lives here and not at the callers: [PinManager.setPin] and [PinManager.clearPin] are
- * visible inside `core` only, so no screen or ViewModel can write the PIN around it.
+ * visible inside `core` only, so no screen or ViewModel can write the PIN around it. Setup clears no
+ * PIN at all (RESTORE-PIN-FIRST removed the one clear it had, `clearStalePin`).
  *
  * A PIN store that cannot be read while a wallet record exists throws from every call here; it is
  * never read as "no PIN".
@@ -43,28 +44,19 @@ class OnboardingPin(
      * Stores the PIN a setup flow chose. Refused with [PinKeptException], nothing written, while
      * [mustKeepPin]. With no wallet record it is the first PIN (or replaces a stale one).
      *
+     * With no wallet record a PIN an earlier install left is replaced here: a restore stores its PIN
+     * before its record (RESTORE-PIN-FIRST), as a create does, so no setup clears a PIN first.
+     *
      * LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN it is refused with [PhraseOwedException],
      * nothing written, unless this process holds the mark ([LostPinMark]) for a record that still has
-     * the identity it was set for: set by a first-run restore that has just written its record from
-     * the phrase typed here, or after the lost-PIN screen matched a wallet's phrase and the wallet
-     * opened. The mark goes once the PIN has landed.
+     * the identity it was set for: set after the lost-PIN screen matched a wallet's phrase and the
+     * wallet opened. The mark goes once the PIN has landed.
      */
     fun setFirstPin(pin: String) {
         if (mustKeepPin()) throw PinKeptException()
         if (anyWalletRecordExists() && !LostPinMark.honoured { recordIdentityOf(managerFactory, it) }) throw PhraseOwedException()
         pinManager.setPin(pin)
         LostPinMark.clear()
-    }
-
-    /**
-     * Clears a PIN left by an earlier install, so a restore is followed by PIN setup. Only with no
-     * wallet record on the device: a PIN that guards another wallet is not stale (F31). Returns
-     * whether the PIN store was cleared.
-     */
-    fun clearStalePin(): Boolean {
-        if (anyWalletRecordExists()) return false
-        pinManager.clearPin()
-        return true
     }
 }
 

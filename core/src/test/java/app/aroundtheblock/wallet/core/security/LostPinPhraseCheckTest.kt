@@ -358,21 +358,18 @@ class LostPinPhraseCheckTest {
     // ── no bypass ──────────────────────────────────────────────────────────────────────────────
 
     /**
-     * The mark is the only way past [PhraseOwedException]. It is set in exactly two places: a first-run
-     * restore that has just recovered from the phrase typed in this process, and [LostPinRecovery.accept]
-     * after a confirmed match and an opened wallet. The app module cannot set it (it is `internal` to core).
+     * The mark is the only way past [PhraseOwedException]. It is set in exactly one place,
+     * [LostPinRecovery.accept], after a confirmed match and an opened wallet. A first-run restore set
+     * it too until RESTORE-PIN-FIRST stored the restore's PIN before its record. The app module cannot
+     * set it (it is `internal` to core).
      */
-    @Test fun `the mark is set only by the restore and by accept`() {
+    @Test fun `the mark is set only by accept`() {
         val main = java.io.File("src/main/java")
         val setters = main.walkTopDown().filter { it.isFile && it.extension == "kt" }
             .flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> if ("LostPinMark.set(" in l) "${f.name}:${i + 1}" else null } }
             .toList()
-        assertEquals("LostPinMark.set callers: $setters", 2, setters.size)
-        assertTrue(setters.toString(), setters.any { it.startsWith("LostPinRecovery.kt:") })
-        assertTrue(setters.toString(), setters.any { it.startsWith("WalletManager.kt:") })
-        val wm = java.io.File(main, "app/aroundtheblock/wallet/core/WalletManager.kt").readText()
-        val recover = wm.substringAfter("fun recoverWallet").substringBefore("\n    fun ")
-        assertTrue("the WalletManager setter is not inside recoverWallet", "LostPinMark.set(" in recover)
+        assertEquals("LostPinMark.set callers: $setters", 1, setters.size)
+        assertTrue(setters.toString(), setters.single().startsWith("LostPinRecovery.kt:"))
         val accept = java.io.File(main, "app/aroundtheblock/wallet/core/security/LostPinRecovery.kt").readText()
             .substringAfter("fun accept(").substringBefore("\n    }")
         assertTrue("accept sets the mark without checking the lost-PIN state", accept.indexOf("inLostPinState()") in 0 until accept.indexOf("LostPinMark.set("))

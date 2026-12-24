@@ -25,7 +25,8 @@ private val PRE_WALLET_ROUTES = setOf(
 /**
  * The setup routes: onboarding, restore and PIN setup. Over a locked wallet that has a PIN, one is
  * allowed only while no wallet is stored. The app opens them only with no wallet (first run, after a
- * wipe) or with no PIN (the lost-PIN branch; a restore before its PIN is set). So a setup screen never
+ * wipe; a restore stores its PIN before its record, RESTORE-PIN-FIRST) or with no PIN (the lost-PIN
+ * branch). So a setup screen never
  * changes the PIN or the seed of a stored wallet that is locked behind its PIN, however it was reached
  * (NAV-DEEPLINK). A lock on the biometric opt-in that follows a new PIN therefore goes to unlock: the
  * PIN just set opens the wallet, and biometrics can be turned on in Settings. After a restore that

@@ -472,10 +472,8 @@ class OnboardingViewModel @Inject constructor(
             }
             val success = try {
                 withContext(Dispatchers.Default) {
-                    // Do NOT clearPin here — PinSetupScreen calls setPin() right
-                    // before this, and clearing afterward wipes the freshly-set
-                    // PIN. (recoverWallet keeps its clearPin because it runs
-                    // before pin_setup, replacing any stale-from-prior-install PIN.)
+                    // No PIN is cleared here: PinSetupScreen stored it right before this. The
+                    // restore is the same since RESTORE-PIN-FIRST.
                     walletManager.createWallet(phrase, pass)
                 }
             } catch (e: CancellationException) {
@@ -508,7 +506,18 @@ class OnboardingViewModel @Inject constructor(
     /** Recover wallet from entered mnemonic and chosen timestamp. */
     fun recoverWallet(onResult: (Boolean) -> Unit) = recoverWallet(seedKeyPrompt = null, onResult = onResult)
 
-    /** As [recoverWallet], with the KS-BIND seed-key step first, in the same coroutine (see [createWallet]). */
+    /**
+     * Whether PIN setup's write is a restore: the phrase held was entered, not generated. PIN setup
+     * then runs [recoverWallet] where a create runs [createWallet], after the PIN (RESTORE-PIN-FIRST).
+     */
+    fun writesRestore(): Boolean = _origin == WalletOrigin.RESTORED
+
+    /**
+     * As [recoverWallet], with the KS-BIND seed-key step first, in the same coroutine (see [createWallet]).
+     *
+     * RESTORE-PIN-FIRST: run by PIN setup once the PIN has landed, never before. Refused, with nothing
+     * written and no prompt, while this flow does not hold the app PIN.
+     */
     fun recoverWallet(seedKeyPrompt: (suspend () -> Unit)?, onResult: (Boolean) -> Unit) {
         // ADD mode never reaches this: it writes only the new wallet's record, through commitAdd.
         check(mode == OnboardingMode.FIRST_RUN) { "recoverWallet runs only on the first run" }
@@ -541,6 +550,18 @@ class OnboardingViewModel @Inject constructor(
             onResult(false)
             return
         }
+        // RESTORE-PIN-FIRST: the record is written only once this flow holds the app PIN (PIN setup
+        // stored the first one, or the current one was entered, in this stay in the foreground), so a
+        // stop at any point leaves no wallet, or a wallet behind its PIN, never a record with no PIN.
+        // Read as the write is asked for: the seed-key prompt below may take the app out of the
+        // foreground. Refused, nothing is written, nothing prompts, and the phrase stays.
+        val holdsPin = holdsPin()
+        if (!holdsPin) {
+            runCatching { android.util.Log.w("OnboardingVM", "the restore was asked for before the app PIN; nothing written") }
+            _uiState.value = OnboardingUiState.Error("Recovery failed")
+            onResult(false)
+            return
+        }
         val run = RestoreRun(mutableListOf(onResult), phraseGeneration)
         restoreRun = run
         val answer: (Boolean) -> Unit = { restored ->
@@ -551,8 +572,6 @@ class OnboardingViewModel @Inject constructor(
         val watched = identity.watchedAccounts
         // This restore's own copy, as in createWallet.
         val pass = _passphrase?.copyOf()
-        // As in createWallet: read as the write is asked for.
-        val holdsPin = holdsPin()
         run.job = viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
             try {
@@ -576,15 +595,8 @@ class OnboardingViewModel @Inject constructor(
             // backup.)
             val success = try {
                 withContext(Dispatchers.Default) {
-                    // Clear any stale PIN from a previous install so the user
-                    // is routed to PIN setup, not the unlock screen. Done inside
-                    // the worker dispatcher so the Keystore-backed prefs write
-                    // never lands on the main thread.
-                    // Only with no wallet record on the device: a PIN that protects another
-                    // wallet (testnet wallets left after removing the only mainnet one) is not
-                    // stale, and clearing it would leave those wallets unprotected (F31). The
-                    // rule is OnboardingPin's; this ViewModel holds no other way to the PIN.
-                    onboardingPin.clearStalePin()
+                    // No PIN is cleared here (RESTORE-PIN-FIRST): the PIN was stored before this
+                    // write, and a PIN an earlier install left was replaced by that store.
                     walletManager.recoverWallet(phrase, ts, pass, identity)
                 }
             } catch (e: CancellationException) {

@@ -450,14 +450,12 @@ class LostPinRecoveryTest {
         assertTrue(d.onboardingPin.mustKeepPin())
     }
 
-    // ── The first-run restore (cause a/b): its own phrase, typed in this process ────────────────
+    // ── The first-run restore (cause a/b): RESTORE-PIN-FIRST ─────────────────────────────────────
 
-    /** A guard, not red-then-green: a restore that has just written its record still sets its PIN. */
-    @Test fun `a first-run restore in this process sets its PIN without asking for the phrase again`() {
-        val d = Device()
+    private fun restorer(d: Device): WalletManager {
         val legacy = WalletScope.legacy(false)
         d.vault.createUnboundKey("dgb_wallet_master")
-        val restorer = WalletManager(
+        return WalletManager(
             context = d.ctx,
             keyStoreManager = keyStoreManagerOver(d.vault, alias = WalletStores.keyAlias(legacy)),
             utxoManager = mockk(relaxed = true),
@@ -472,22 +470,40 @@ class LostPinRecoveryTest {
             storesLeft = d.eraser::storesLeft,
             checkpointTimeNative = { 1_400_000_000L + it },
         )
-        // A Coinomi restore (COINOMI-DIGIID-APP A1): its identity properties sit in the same record
-        // as the fingerprint the mark is bound to, and neither disturbs the other.
+    }
+
+    /**
+     * RESTORE-PIN-FIRST: the PIN is stored before the record, as PIN setup now runs them. The restore
+     * keeps that PIN, sets no lost-PIN mark, and leaves a wallet behind its PIN.
+     */
+    @Test fun `a first-run restore after its PIN keeps the PIN and sets no mark`() {
+        val d = Device()
+        val restorer = restorer(d)
+        assertNull("the first PIN of a clean device was refused", d.trySetPin())
+        // A Coinomi restore (COINOMI-DIGIID-APP A1): its identity properties sit in the record, and the
+        // PIN stored before it does not disturb them.
         val coinomi = WalletIdentityProperties.forRestored(PhraseSource.COINOMI)
         assertTrue(restorer.recoverWallet(phraseA, 1_704_067_200L, null, coinomi))
         assertEquals(WalletIdentityStore.Read.Known(coinomi), restorer.identityProperties())
-        assertFalse(d.pinSet())
-        assertFalse("the restore's own phrase is asked for again", d.recovery().phraseOwed())
-        assertNull(d.trySetPin())
+        assertTrue("the restore lost the PIN stored before it", d.pinSet())
         assertEquals(PinVerifyResult.Success, d.pinManager.verifyPin(newPin))
-        assertEquals("setting the PIN touched the Digi-ID properties", WalletIdentityStore.Read.Known(coinomi), restorer.identityProperties())
+        assertNull("the restore set the lost-PIN mark", LostPinMark.current())
+        assertFalse(d.recovery().phraseOwed())
+    }
 
-        // A cold start of the same record: the mark is gone, and a lost PIN asks for the phrase.
-        LostPinMark.clear()
-        d.pinManager.clearPin()
-        assertTrue(d.recovery().phraseOwed())
-        assertTrue(d.trySetPin() is PhraseOwedException)
+    /**
+     * RESTORE-PIN-FIRST, red before it: the restore no longer lets a PIN follow its record without the
+     * phrase. A record written with no PIN (the old order, or the PIN store lost) owes the phrase at
+     * once, in the same process.
+     */
+    @Test fun `a record a restore wrote with no PIN owes its phrase, even in that process`() {
+        val d = Device()
+        val restorer = restorer(d)
+        assertTrue(restorer.recoverWallet(phraseA, 1_704_067_200L, null, WalletIdentityProperties.forRestored(PhraseSource.HOLDFAST)))
+        assertFalse(d.pinSet())
+        assertNull("the restore set the lost-PIN mark", LostPinMark.current())
+        assertTrue("the restore's record is let past the phrase", d.recovery().phraseOwed())
+        assertTrue("a PIN was set over the record without its phrase", d.trySetPin() is PhraseOwedException)
     }
 
     @Test fun `a wipe drops the mark`() {

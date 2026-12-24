@@ -398,7 +398,7 @@ class PinManager internal constructor(
      *  gone): the caller must not treat the PIN as cleared ([app.aroundtheblock.wallet.core.WalletManager.wipeThenReleasePin]
      *  reports the wipe as not verified, and it is finished at the next launch).
      *  Visible inside `core` only (INT-2026-11-19-B): the app clears the PIN through a verified wipe
-     *  or [OnboardingPin.clearStalePin], never directly. */
+     *  only, never directly (RESTORE-PIN-FIRST removed onboarding's stale-PIN clear). */
     internal fun clearPin() {
         store.clear() // throws when it did not land: the latch stays
         wipeOwedInProcess = false

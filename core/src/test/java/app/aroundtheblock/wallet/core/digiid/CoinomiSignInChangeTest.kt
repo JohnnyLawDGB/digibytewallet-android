@@ -58,7 +58,7 @@ class CoinomiSignInChangeTest {
 
     @After fun restoreLog() = unmockkStatic(Log::class)
 
-    /** A restore marks its record for PIN setup, in a process-wide holder: not left for the next test class. */
+    /** The lost-PIN mark is a process-wide holder: not left for the next test class. */
     @After fun forgetRestoreMark() = app.aroundtheblock.wallet.core.security.LostPinMark.clear()
 
     private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

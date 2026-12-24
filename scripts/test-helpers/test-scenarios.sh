@@ -470,13 +470,15 @@ restore_wallet() {
     sleep 0.5
     ui_scroll_to 8 "$T_RESTORE_START" || { FLOW_ERROR="no '$T_RESTORE_START' on the wallet-age screen"; return 1; }
     ui_tap "$T_RESTORE_START"
-    # With a screen lock the device-credential prompt can come up here, before PIN setup.
+    # RESTORE-PIN-FIRST: PIN setup follows Start, and the device-credential prompt (with a screen
+    # lock) comes after the PIN, where advance_to_wallet answers it. A prompt before PIN setup is the
+    # old order, in which the record was written before its PIN.
     deadline=$(( $(date +%s) + 60 ))
     while [[ $(date +%s) -lt $deadline ]]; do
         if app_has_focus; then
             ui_dump && ui_has "$T_PIN_SET" && break
-        elif credential_prompt_showing && [[ "$DEVICE_LOCK_SET" == 1 ]]; then
-            ui_dump; credential_prompt_answer; SEEN_CREDENTIAL_PROMPTS=$((SEEN_CREDENTIAL_PROMPTS + 1)); sleep 2
+        elif credential_prompt_showing; then
+            FLOW_ERROR="the device-credential prompt came before PIN setup: the restore wrote its record before its PIN"; return 1
         fi
         sleep 1
     done
