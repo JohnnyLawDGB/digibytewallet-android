@@ -128,6 +128,90 @@ class SeedKeyBindAtCreationWiringTest {
         }
     }
 
+    /**
+     * Each button runs its own flag function and not the other's: "Set a screen lock" arms the bind
+     * on return (markSentToSettings), "Not now" only quiets this process (notNow). Swapped, "Not now"
+     * would bind and "Set a screen lock" would never bind on return.
+     */
+    private fun assertButtonsCallTheirOwnFlag(path: String) {
+        val gate = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/$path").readText())
+        val notices = gate.calls("NoScreenLockNotice")
+        assertEquals("$path: one warning expected", 1, notices.size)
+        val named = notices.single().named
+        val setLock = named["onSetLock"].orEmpty()
+        val dismiss = named["onDismiss"].orEmpty()
+        assertTrue("$path: Set a screen lock does not arm the bind on return ('$setLock')", setLock.contains("NoScreenLockNoticeFlags.markSentToSettings()"))
+        assertFalse("$path: Set a screen lock calls Not now's flag", setLock.contains("notNow()"))
+        assertTrue("$path: Set a screen lock does not open Android's lock settings", setLock.contains("openScreenLockSettings("))
+        assertTrue("$path: Not now does not quiet the warning for this process ('$dismiss')", dismiss.contains("NoScreenLockNoticeFlags.notNow()"))
+        assertFalse("$path: Not now arms the bind on return", dismiss.contains("markSentToSettings()"))
+        assertFalse("$path: Not now opens the lock settings", dismiss.contains("openScreenLockSettings("))
+    }
+
+    @Test fun `KS-LOCK-WARN at setup each button calls its own flag`() = assertButtonsCallTheirOwnFlag("ui/onboarding/PinSetupScreen.kt")
+
+    @Test fun `KS-LOCK-WARN at cold start each button calls its own flag`() = assertButtonsCallTheirOwnFlag("MainActivity.kt")
+
+    /**
+     * The effect does nothing until the wallet is unlocked (its first statement), and the bind on
+     * return runs only when BOTH the user was sent to the lock settings AND the phone now has a lock.
+     */
+    @Test fun `KS-LOCK-WARN the effect waits for an unlocked wallet and binds only after a trip to settings that set a lock`() {
+        val gate = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/MainActivity.kt").readText())
+        val main = gate.code
+        val effect = gate.calls("androidx.compose.runtime.LaunchedEffect").single { it.arguments == listOf("walletState") &&
+            main.indexOf("bindSeedKeyNowIfPending", it.range.last) in it.range.last..(it.range.last + 2_500) }
+        val body = gate.trailingBlock(effect)!!
+        val first = main.substring(body.first + 1, body.last).trim().lineSequence().first().trim()
+        assertTrue("the effect's first statement is not the wait for an unlocked wallet ('$first')",
+            Regex("""^if \(walletState !is (app\.aroundtheblock\.wallet\.core\.)?WalletState\.Unlocked\) return@LaunchedEffect$""").matches(first))
+
+        val bind = gate.calls("walletManager.bindSeedKeyNowIfPending", within = body).single()
+        val ifs = Regex("""if\s*\(([^{]*)\)\s*\{""").findAll(main.substring(0, bind.range.first)).toList()
+        val guard = ifs.last { m -> gate.blockAt(m.range.last)?.let { bind.range.first in it } == true }
+        assertEquals("the bind on return is not gated on (sent to settings AND the phone now has a lock)",
+            "app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.consumeSentToSettings() && deviceSecure",
+            guard.groupValues[1].replace(Regex("""\s+"""), " ").trim())
+        assertTrue("deviceSecure is not the Keystore's own answer",
+            Regex("""val deviceSecure = [^\n]*\n\s*runCatching \{ keyStoreManager\.isDeviceSecure\(\) \}\.getOrDefault\(false\)""").containsMatchIn(main))
+    }
+
+    @Test fun `KS-LOCK-WARN the lock settings fall back in order, and any runtime refusal moves on`() {
+        val tried = mutableListOf<String>()
+        assertTrue(startFirst(listOf("a", "b")) { tried += it })
+        assertEquals("a started action was followed by another", listOf("a"), tried)
+
+        tried.clear()
+        assertTrue(startFirst(listOf("a", "b")) { tried += it; if (it == "a") throw IllegalStateException("vendor refusal") })
+        assertEquals("a refused first action did not fall back to the second", listOf("a", "b"), tried)
+
+        tried.clear()
+        assertFalse("nothing started, yet it says it did",
+            startFirst(listOf("a", "b")) { tried += it; throw SecurityException("no") })
+        assertEquals(listOf("a", "b"), tried)
+    }
+
+    @Test fun `KS-LOCK-WARN when no lock settings open, the user is told where to go`() {
+        val c = code("ui/onboarding/SeedKeyBindingStep.kt")
+        val open = c.substring(c.indexOf("fun openScreenLockSettings("), c.indexOf("internal fun startFirst("))
+        assertTrue("openScreenLockSettings does not go through startFirst", open.contains("startFirst("))
+        assertTrue("nothing tells the user where to set a lock when no settings screen opens",
+            Regex("""if \(!started\) \{\s*android\.widget\.Toast\.makeText\(context, R\.string\.ksb_warn_no_settings,""").containsMatchIn(open))
+        val first = c.substring(c.indexOf("internal fun startFirst("))
+        assertTrue("startFirst does not catch every RuntimeException", first.take(400).contains("catch (e: RuntimeException)"))
+    }
+
+    @Test fun `KS-LOCK-WARN PIN setup marks its warning on screen only while the dialog is drawn`() {
+        val gate = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/ui/onboarding/PinSetupScreen.kt").readText())
+        val sets = Regex("""NoScreenLockNoticeFlags\.onScreen\s*=\s*true""").findAll(gate.code).toList()
+        assertEquals("PIN setup sets onScreen outside the dialog's DisposableEffect", 1, sets.size)
+        val effect = gate.calls("androidx.compose.runtime.DisposableEffect").single()
+        val block = gate.trailingBlock(effect)!!
+        assertTrue("onScreen = true is not inside the dialog's DisposableEffect", sets.single().range.first in block)
+        assertTrue("the DisposableEffect does not clear onScreen when the dialog leaves",
+            gate.code.substring(block.first, block.last + 1).contains("onDispose { NoScreenLockNoticeFlags.onScreen = false }"))
+    }
+
     @Test fun `KS-LOCK-WARN the warning is owed only with no lock, not put aside, not already up`() {
         for (secure in listOf(true, false)) for (dismissed in listOf(true, false)) for (up in listOf(true, false)) {
             assertEquals("secure=$secure dismissed=$dismissed up=$up", !secure && !dismissed && !up,

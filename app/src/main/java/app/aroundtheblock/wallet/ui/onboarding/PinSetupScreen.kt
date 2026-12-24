@@ -177,7 +177,8 @@ fun PinSetupScreen(
                             onScreen = NoScreenLockNoticeFlags.onScreen,
                         )
                     ) {
-                        NoScreenLockNoticeFlags.onScreen = true
+                        // onScreen is set by the dialog's own DisposableEffect, never here: a screen
+                        // that left composition before drawing it must not quiet the warning for good.
                         afterNotice = proceed
                         showNoScreenLockNotice = true
                     } else {

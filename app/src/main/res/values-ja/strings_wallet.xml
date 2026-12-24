@@ -809,12 +809,13 @@
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">ウォレットの鍵を画面ロックに結び付けるため、画面ロックを一度確認してください</string>
     <string name="ksb_warn_title">画面ロックなし：ウォレットの保護が弱くなっています</string>
-    <string name="ksb_warn_body">この端末のロック画面には PIN、パターン、パスワードが設定されていません。設定がないと、ウォレットを暗号化する鍵を端末のロックに結び付けられず、この端末を手にした人と資金の間にあるのはウォレットの PIN だけになります。今すぐ画面ロックを設定してください。戻ったときにウォレットが鍵をロックに結び付けます。端末にロックが設定されるまで、アプリを起動するたびにこの警告が表示されます。</string>
+    <string name="ksb_warn_body">この端末のロック画面には PIN、パターン、パスワードが設定されていません。設定がないと、ウォレットを暗号化する鍵を端末のロックに結び付けられず、この端末を手にした人と資金の間にあるのはウォレットの PIN だけになります。今すぐ画面ロックを設定してください。戻ったとき、または端末のロック解除後まもなく次にアプリを開いたときに、ウォレットが鍵をロックに結び付けます。端末にロックが設定されるまで、アプリを起動するたびにこの警告が表示されます。</string>
     <string name="ksb_warn_set_lock">画面ロックを設定</string>
     <string name="ksb_warn_later">後で</string>
+    <string name="ksb_warn_no_settings">画面ロックを設定するには、[設定] → [セキュリティ] を開いてください。</string>
     <string name="sec_seed_key">ウォレットの鍵</string>
     <string name="sec_seed_key_bound">このスマートフォンの画面ロックに結び付けられています</string>
-    <string name="sec_seed_key_pending">まだ結び付けられていません：次にアプリが起動してウォレットを開いたときに画面ロックに結び付けられます</string>
+    <string name="sec_seed_key_pending">まだ結び付けられていません：端末のロック解除後まもなく次にアプリを開いたときに結び付けられます</string>
     <string name="sec_seed_key_no_lock">結び付けられていません：このスマートフォンには画面ロックがありません。Android の設定で設定してください。</string>
     <string name="sec_seed_key_lock_removed">このウォレットの設定後に画面ロックが解除されたため、新しいロックを設定しても、その鍵はもう開けません。ウォレットが開いているうちに、復元フレーズが書き留めてあるか確認するか、今すぐ資金を移動してください。次にアプリが起動したとき、ウォレットには復元フレーズが必要です。</string>
     <string name="sec_seed_key_cannot_bind">結び付けられていません：以前の画面ロックの鍵が使えなくなっているため、このインストールではこのウォレットの鍵を結び付けられません。ウォレットを消去し、復元フレーズから復元すると結び付けられます。</string>

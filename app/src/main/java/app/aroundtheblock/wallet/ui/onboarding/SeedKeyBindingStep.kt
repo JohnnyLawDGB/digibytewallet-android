@@ -106,27 +106,38 @@ fun noScreenLockWarningOwed(deviceSecure: Boolean, dismissedThisProcess: Boolean
 /**
  * Opens Android's own screen for setting a lock: the "choose a new screen lock" screen
  * ([DevicePolicyManager.ACTION_SET_NEW_PASSWORD], which any app may start), or the Security settings
- * page where a device does not offer it. False when neither could be started.
+ * page where a device does not offer it. When neither starts, says where to go instead
+ * ([R.string.ksb_warn_no_settings]) and returns false.
  */
 fun openScreenLockSettings(context: Context): Boolean {
-    val intents = listOf(
-        android.content.Intent(android.app.admin.DevicePolicyManager.ACTION_SET_NEW_PASSWORD),
-        android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS),
-    )
-    for (intent in intents) {
-        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val started = try {
-            context.startActivity(intent)
+    val started = startFirst(
+        listOf(
+            android.app.admin.DevicePolicyManager.ACTION_SET_NEW_PASSWORD,
+            android.provider.Settings.ACTION_SECURITY_SETTINGS,
+        ),
+    ) { action ->
+        context.startActivity(android.content.Intent(action).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    if (!started) {
+        android.widget.Toast.makeText(context, R.string.ksb_warn_no_settings, android.widget.Toast.LENGTH_LONG).show()
+    }
+    return started
+}
+
+/**
+ * Pure: tries [actions] in order and stops at the first that [start] starts. Any [RuntimeException]
+ * from [start] (no activity for it, a refusal, a vendor's own error) moves on to the next; false when
+ * none started. Never throws a RuntimeException.
+ */
+internal fun startFirst(actions: List<String>, start: (String) -> Unit): Boolean =
+    actions.any { action ->
+        try {
+            start(action)
             true
-        } catch (e: android.content.ActivityNotFoundException) {
-            false
-        } catch (e: SecurityException) {
+        } catch (e: RuntimeException) {
             false
         }
-        if (started) return true
     }
-    return false
-}
 
 /**
  * KS-LOCK-WARN. The warning for a phone with no secure screen lock: what that leaves exposed, a
