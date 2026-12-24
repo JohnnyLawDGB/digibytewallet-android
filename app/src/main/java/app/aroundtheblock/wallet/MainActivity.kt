@@ -55,7 +55,7 @@ class MainActivity : FragmentActivity() {
          *  timeout (shortest option is 60 s, so at most ~8%) without waking every second. */
         const val AUTO_LOCK_TICK_MS = 5_000L
 
-        /** KS-BIND: how long a due no-screen-lock notice waits for a PIN to exist (10 min), then gives
+        /** KS-LOCK-WARN: how long the no-screen-lock warning waits for a PIN to exist (10 min), then gives
          *  up for this unlock; the next unlock asks again. */
         const val NO_LOCK_NOTICE_PIN_CHECK_MS = 2_000L
         const val NO_LOCK_NOTICE_PIN_CHECKS = 300
@@ -320,7 +320,7 @@ class MainActivity : FragmentActivity() {
                 // Notification permission (Android 13+). Without it the sync service still runs but its
                 // ongoing notification is hidden, so the user cannot see that sync is working or stop
                 // it — and a foreground service is meant to be visible. Asked ONCE, after the PIN exists
-                // (same reason as the battery prompt below: a restore unlocks before PIN setup).
+                // (same reason as the battery prompt below).
                 val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
                 ) { }
@@ -347,9 +347,9 @@ class MainActivity : FragmentActivity() {
                 val walletState by walletManager.walletState.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(walletState) {
                     if (walletState is app.aroundtheblock.wallet.core.WalletState.Unlocked && !batteryPromptChecked) {
-                        // A restore unlocks the wallet on the date screen, BEFORE the PIN exists;
-                        // prompting then lands the dialog on top of PIN setup. Wait for the PIN —
-                        // create already has one by the time it unlocks, so this costs it nothing.
+                        // Never before the PIN exists. Since RESTORE-PIN-FIRST no setup unlocks a
+                        // wallet before its PIN (a restore used to, on the date screen, which put
+                        // this dialog on top of PIN setup); the wait stays as the guard.
                         while (!pinManager.pinKnownToExist()) kotlinx.coroutines.delay(500)
                         batteryPromptChecked = true
                         val prefs = this@MainActivity.getSharedPreferences(
@@ -429,7 +429,7 @@ class MainActivity : FragmentActivity() {
                         showNoLockNotice = true
                     }
                 }
-                // Decided again as it is drawn (the flags are snapshot state): a create runs this
+                // Decided again as it is drawn (the flags are snapshot state): a create or a first-run restore runs this
                 // effect and PIN setup's check together, and this one can decide before setup's copy
                 // is up. It yields to that copy, never outlives a "Not now", and never draws over a
                 // locked wallet.

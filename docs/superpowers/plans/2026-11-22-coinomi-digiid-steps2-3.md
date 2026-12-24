@@ -659,8 +659,11 @@ by multi-wallet U3 (`digiid_also_watch_coinomi…`) and ship with step 4.
 - The script header describes it; `CLAUDE.md`'s "8 scenarios (A to H)" becomes nine.
 
 **Release gate beside it (not a PR).** One check against DigiScope with the public test phrase on
-the Note 8 mule: restored as Coinomi, quick login lands in the account Coinomi's login made on
-2026-11-17 (the account whose primary address is `DSsC7WWi…`), and a restart keeps it.
+the Note 8 mule, restored as Coinomi. *(Corrected 2026-12-24: this said the sign-in lands in the
+account Coinomi's login made on 2026-11-17. There never was one, and none is to be made, because
+the phrase is public.)* The approval screen shows `DSsC7WWi…`, and the server answers 403 "Account
+not found", not 401 "Invalid signature": it checks the signature before it looks for the account. The
+same after a restart. It needs DigiScope's sign-in to be on.
 
 ### Task C-doc: the core's comment, then the pin (optional, last)
 

@@ -24,7 +24,7 @@ import app.aroundtheblock.wallet.core.security.BiometricAuth
 
 /**
  * KS-BIND. The device-credential prompt for the step that is about to write a NEW wallet record —
- * PIN setup for a create, the restore's start for a restore. The step hands it to
+ * PIN setup, after the PIN, for a create and for a first-run restore. The step hands it to
  * [OnboardingViewModel.createWallet] / [OnboardingViewModel.recoverWallet], which run
  * [app.aroundtheblock.wallet.core.prepareSeedKeyThenPrompt] and then the write in ONE coroutine in
  * the ViewModel's scope, so the screen leaving composition while the prompt is up cannot orphan
@@ -65,7 +65,7 @@ fun seedKeyPromptFor(
  */
 object NoScreenLockNoticeFlags {
     // Both are snapshot state, so a copy MainActivity has already drawn re-checks them: PIN setup's
-    // copy going up, or a "Not now" on it, takes MainActivity's copy down (a create runs both checks
+    // copy going up, or a "Not now" on it, takes MainActivity's copy down (a create or a first-run restore runs both checks
     // at once, and MainActivity's could otherwise decide before setup's copy is up). Thread-safe.
 
     /** True while PIN setup has the warning up, so MainActivity does not stack a second copy on it. */

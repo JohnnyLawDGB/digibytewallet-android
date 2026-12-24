@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/test-helpers/test-scenarios.sh
 #
-# The eight pre-publish scenarios. Each one drives the real UI through device.sh and ends by
+# The ten pre-publish scenarios. Each one drives the real UI through device.sh and ends by
 # calling exactly one of pass / fail "<reason>" / skip "<reason>". A scenario passes only on
 # an assertion that is true when its subject works; "no crash in logcat" alone is never a pass.
 #
@@ -21,6 +21,13 @@ OTHER_MNEMONIC="legal winner thank year wave sausage worth useful legal winner t
 # Where the expected first receive address of TEST_MNEMONIC is pinned (m/84'/20'/0'/0/0).
 # The suite reads it from the committed KAT instead of keeping a second copy.
 ADDRESS_VECTOR_FILE="native/src/test/host/wallet_open_kat/wallet_open_kat_main.c"
+# Where the two DigiScope sign-in addresses of TEST_MNEMONIC are pinned (scenario I): the one
+# Coinomi signed DigiScope's login with (DIGISCOPE_LOGIN_STANDARD_ADDRESS) and the shared m/0'/0/0
+# identity this app signs DigiScope with (SHARED_ADDRESS). Read from the committed KAT, not copied.
+DIGIID_VECTOR_FILE="native/src/test/host/digiid_core_kat/digiid_core_kat_main.c"
+# The request scenario I opens. DigiScope's host and callback path; the nonce is the suite's own.
+# Nothing is ever approved, so nothing is signed or sent and no account is needed.
+DIGIID_TEST_URI="digiid://api.digiscope.me/api/auth/digiid/callback?x=prepub416t1nonce"
 
 APP_PIN="${PREPUB_APP_PIN:-135790}"        # the wallet PIN every scenario sets
 DEVICE_PIN="${PREPUB_DEVICE_PIN:-1357}"    # the emulator screen-lock PIN scenario B sets
@@ -42,8 +49,13 @@ T_PIN_SET="Set Your PIN"                            # pin_set_title
 T_PIN_CONFIRM="Confirm Your PIN"                    # pin_confirm_title
 T_UNLOCK_TITLE="Enter PIN"                          # unlock_title
 T_UNLOCK_SUB="Enter your 6-digit PIN to unlock"     # unlock_subtitle
-T_NOLOCK_TITLE="This phone has no screen lock"      # ksb_notice_title
-T_NOLOCK_OK="I understand"                          # ksb_notice_ok
+T_NOLOCK_WARN_TITLE="No screen lock: your wallet is less protected" # ksb_warn_title
+T_NOLOCK_WARN_SET="Set a screen lock"               # ksb_warn_set_lock (never pressed)
+T_NOLOCK_WARN_LATER="Not now"                       # ksb_warn_later
+# The once-per-install notice the warning replaced. No longer in this app's resources: a build from
+# before KS-LOCK-WARN still shows it (scenario C's previous release).
+T_NOLOCK_OLD_TITLE="This phone has no screen lock"  # ksb_notice_title
+T_NOLOCK_OLD_OK="I understand"                      # ksb_notice_ok
 T_BIO_ASK="Enable Biometric Unlock?"                # pin_biometric_ask
 T_BIO_SKIP="Skip for now"                           # pin_biometric_skip
 T_BATTERY_TITLE="Keep sync running in the background" # battery_title
@@ -56,11 +68,14 @@ T_CONTINUE="Continue"                               # recover_continue
 T_RESTORE_SOURCE="Where is this phrase from?"       # restore_source_title
 T_RESTORE_SOURCE_OWN="or the DigiByte app"          # restore_source_holdfast, after the app's own name
 T_RESTORE_SOURCE_COINOMI="Coinomi"                  # restore_source_coinomi
+T_RESTORE_SOURCE_OTHER="Another wallet"             # restore_source_other (scenario J: the account trees on)
 T_RESTORE_PRIVATE="Restore privately"               # restore_scan_title
 T_RESTORE_DATE="When did you create this wallet?"   # restore_date_title
 T_RESTORE_START="Start Recovery"                    # restore_date_start
 T_RESTORE_BAD_PHRASE="This recovery phrase isn't valid" # restore_err_checksum (prefix)
 T_WALLET_ACTIVITY="Recent Activity"                 # wallet_recent_activity
+T_ACCOUNTS_SEARCH="Looking for coins from another wallet app" # watch_accounts_running (a wallet with account trees)
+T_DISMISS="Dismiss"                                 # common_dismiss
 T_WALLET_SEND="Send"                                # wallet_send
 T_WALLET_RECEIVE="Receive"                          # wallet_receive
 T_NAV_WALLET="Wallet"                               # nav_wallet
@@ -82,6 +97,19 @@ T_SEND_FAIL_UNTOUCHED="Nothing left your wallet. Your coins are untouched." # se
 T_SEND_FAIL_INSUFFICIENT="Your balance has to cover the network fee as well as the amount." # send_fail_insufficient_fee (prefix)
 T_SEND_CONFIRM_TITLE="Confirm Transaction"          # send_dialog_title
 T_SEND_INVALID_ADDR="Invalid DigiByte address"      # send_invalid_dgb
+T_DID_LOGIN="Digi-ID Login"                         # did_login (the approval screen's title)
+T_DID_SIGNS_AS="Signs in as"                        # did_signs_in_as
+T_DID_DENY="Deny"                                   # did_deny
+T_DID_APPROVE="Approve"                             # did_approve (never pressed)
+T_SET_DIGIID="Digi-ID"                              # set_digiid
+T_DIGIID_COINOMI="Coinomi-compatible sign-in"       # digiid_coinomi_signin
+T_DIGIID_OFF_TITLE="Turn off Coinomi-compatible sign-in?" # digiid_coinomi_off_title
+T_DIGIID_CHANGE="Change sign-in"                    # digiid_change_confirm
+T_SET_CAT_INFO="INFO"                               # set_cat_info, drawn upper-case (the section after Recovery)
+T_SET_CAT_RECOVERY="RECOVERY"                       # set_cat_recovery, drawn upper-case
+T_WATCH_ON="Counting coins from another wallet app" # set_watch_accounts_on (the row, trees on, searched to the tip)
+T_WATCH_OFFER="Also look for coins from another wallet app" # set_watch_accounts (the row, trees off; or a warning)
+T_WATCH_OFFER_SUB="For a phrase first used in Coinomi, Ledger, Trezor or Securus" # set_watch_accounts_sub
 
 # ── Verdicts ──────────────────────────────────────────────────────────────────
 
@@ -102,6 +130,8 @@ test_name() {
         F) echo "Sync without ANR" ;;
         G) echo "Send transaction" ;;
         H) echo "60-second stability soak" ;;
+        I) echo "Coinomi-compatible sign-in" ;;
+        J) echo "Coins from another wallet app" ;;
     esac
 }
 
@@ -114,6 +144,12 @@ screen_is_wallet() {
     ui_has "$T_WALLET_ACTIVITY" && ui_has "$T_WALLET_SEND" && ui_has "$T_WALLET_RECEIVE" && ui_has "$T_NAV_SETTINGS"
 }
 screen_is_wallet_or_unlock() { screen_is_wallet || screen_is_unlock; }
+# The no-screen-lock warning, whole: its title and both buttons.
+screen_is_lock_warning() {
+    ui_has "$T_NOLOCK_WARN_TITLE" && ui_has "$T_NOLOCK_WARN_SET" && ui_has "$T_NOLOCK_WARN_LATER"
+}
+# The notice it replaced, as an older build shows it.
+screen_is_old_lock_notice() { ui_has "$T_NOLOCK_OLD_TITLE" && ui_has "$T_NOLOCK_OLD_OK"; }
 screen_verify_passed() { ui_has "$T_VERIFY_OK" && ui_has "$T_VERIFY_SETUP_PIN"; }
 
 # Prints the receive address on the Receive screen; fails unless it is a DigiByte bech32 address.
@@ -151,6 +187,58 @@ screen_block_height() {
     printf '%s\n' "$h"
 }
 
+# The Digi-ID approval screen: its title, the "Signs in as" row and both buttons.
+screen_is_digiid_approval() {
+    ui_has "$T_DID_LOGIN" && ui_has "$T_DID_SIGNS_AS" && ui_has "$T_DID_APPROVE" && ui_has "$T_DID_DENY"
+}
+# Prints the address under "Signs in as"; fails unless it is a DigiByte base58 P2PKH address (the
+# placeholder shown while the wallet is locked, or an empty row, is not one).
+screen_digiid_address() {
+    local addr
+    screen_is_digiid_approval || return 1
+    addr="$(ui_after "$T_DID_SIGNS_AS")" || return 1
+    [[ "$addr" =~ ^D[1-9A-HJ-NP-Za-km-z]{25,34}$ ]] || return 1
+    printf '%s\n' "$addr"
+}
+# screen_digiid_address_is <address> — the approval screen signs in as exactly that address.
+screen_digiid_address_is() {
+    local got; got="$(screen_digiid_address)" || return 1
+    [[ "$got" == "$1" ]]
+}
+# The state of the "Coinomi-compatible sign-in" switch on Settings → Digi-ID: prints on / off.
+screen_coinomi_switch() {
+    local t; t="$(python3 "$UIDUMP" toggle "$UI_DUMP_FILE" "$T_DIGIID_COINOMI")" || return 1
+    printf '%s\n' "${t##* }"
+}
+screen_coinomi_switch_is() { [[ "$(screen_coinomi_switch)" == "$1" ]]; }
+
+# The Settings row about coins from another wallet app (WatchAccountsSettingsRow), on the part of
+# Settings in view. Prints its state: "on" (counting them: the trees are on and searched to the
+# tip), "looking" (on, the search still running), "offer" (restored, the trees off), or
+# "warn: <the line under it>" (on, and sends refused: the search owed, a restart, unreadable). Fails
+# when no such row is in view. The wallet home's search notice has the "looking" title too, so the
+# wallet home is never read as Settings.
+screen_watch_accounts_row() {
+    local sub
+    screen_is_wallet && return 1
+    if ui_has "$T_WATCH_ON"; then echo on
+    elif ui_has "$T_ACCOUNTS_SEARCH"; then echo looking
+    elif ui_has "$T_WATCH_OFFER"; then
+        sub="$(ui_after "$T_WATCH_OFFER")" || sub=""
+        if [[ "$sub" == "$T_WATCH_OFFER_SUB" ]]; then echo offer; else echo "warn: ${sub:-no line under it}"; fi
+    else return 1
+    fi
+}
+# Settings, wherever it is scrolled to (the app keeps its scroll position): the bottom bar, not the
+# wallet home, and one of its rows or section titles in view.
+screen_is_settings() {
+    ui_has "$T_NAV_SETTINGS" && ! screen_is_wallet || return 1
+    ui_has "$T_SET_SECURITY" || ui_has "$T_SET_NETWORK" || ui_has "$T_SET_CAT_RECOVERY" || ui_has "$T_SET_CAT_INFO"
+}
+# Any receive address on the Receive screen, whatever its type (screen_receive_address takes only
+# a bech32 one). Scenario J reads it to say what was shown instead.
+screen_receive_any_address() { ui_after "$T_RECEIVE_ADDR"; }
+
 # ── Health: crash and ANR ─────────────────────────────────────────────────────
 
 HEALTH_REASON=""
@@ -176,6 +264,7 @@ app_unhealthy() {
 WALLET_STATE="none"      # none | created | restored — the wallet on the current install
 GENERATED_WORDS=""       # the phrase read from the screen in a create flow; never written out,
                          # never exported
+RESTORED_WORDS=""        # the phrase a restore typed in; redacted from saved logcat, never exported
 
 clear_logs() { adbx logcat -b all -c > /dev/null 2>&1 || adbx logcat -c > /dev/null 2>&1 || true; }
 
@@ -187,10 +276,33 @@ uninstall_app() {
     WALLET_STATE="none"
 }
 
+# Whether the installed build warns at every cold start on a phone with no lock (KS-LOCK-WARN), or
+# is an older one with the once-per-install notice. Read from the APK that was installed, because
+# scenario C runs both in one go.
+APP_WARNS_NO_LOCK=1
+# apk_warns_no_lock <apk> — the APK's string table holds the warning's title. An APK that cannot be
+# read counts as one that warns: the suite then waits for the warning, and A fails without it.
+apk_warns_no_lock() {
+    python3 - "$1" "$T_NOLOCK_WARN_TITLE" <<'PY'
+import sys, zipfile
+try:
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        table = z.read("resources.arsc")
+except (OSError, KeyError, zipfile.BadZipFile):
+    sys.exit(0)
+sys.exit(0 if any(sys.argv[2].encode(e) in table for e in ("utf-8", "utf-16-le")) else 1)
+PY
+}
+note_installed_build() {
+    if apk_warns_no_lock "$1"; then APP_WARNS_NO_LOCK=1; else APP_WARNS_NO_LOCK=0; fi
+    log "installed $1: no-screen-lock warning at every cold start: $APP_WARNS_NO_LOCK"
+}
+
 # fresh_install <apk> — remove any install, put <apk> on, clear the logs. No launch.
 fresh_install() {
     uninstall_app
     adb_install "$1" || return 1
+    note_installed_build "$1"
     clear_logs
 }
 
@@ -263,8 +375,21 @@ credential_prompt_answer() {
 # ── Flow pieces ───────────────────────────────────────────────────────────────
 
 FLOW_ERROR=""
-SEEN_NO_LOCK_NOTICE=0
+SEEN_NO_LOCK_WARNING=0      # the no-screen-lock warning was shown and answered "Not now"
+SEEN_OLD_LOCK_NOTICE=0      # an older build's once-per-install notice was shown and answered
 SEEN_CREDENTIAL_PROMPTS=0
+# How long the wallet home may be up before the warning comes. Only a build that owes it and does
+# not show it uses all of this.
+NO_LOCK_WARNING_WAIT="${PREPUB_NO_LOCK_WARNING_WAIT:-30}"
+NO_LOCK_WARNING_DONE_PID="" # the app process whose warning was answered (or never came)
+
+# The warning is still to come in this process: no screen lock set, a build that warns, and a
+# process that has not had it. "Not now" lasts one process, so every new one owes it again.
+no_lock_warning_due() {
+    [[ "$DEVICE_LOCK_SET" != 1 && "$APP_WARNS_NO_LOCK" == 1 ]] || return 1
+    local pid; pid="$(app_pid)"
+    [[ -z "$pid" || "$pid" != "$NO_LOCK_WARNING_DONE_PID" ]]
+}
 
 # (Captured before grep: a `grep -q` that exits early on a pipe reads as "no match" under pipefail.)
 keyboard_shown() {
@@ -275,20 +400,42 @@ hide_keyboard() { if keyboard_shown; then ui_key KEYCODE_BACK; sleep 1; fi; }
 
 # advance_to_wallet <seconds> — answer whatever stands between a finished PIN (or an unlock)
 # and the wallet home: the system permission dialog, the device-credential prompt, the
-# no-screen-lock notice, the biometric offer, the battery and Tor prompts, quick start.
+# no-screen-lock warning (or an older build's notice), the biometric offer, the battery and Tor prompts, quick start, and the
+# account-tree search's notice on the wallet home (a restore answered "Coinomi" or "Another wallet":
+# it pushes the home's activity list below the fold until dismissed).
+# With no screen lock the warning comes a moment AFTER the home is up, at every cold start. While it
+# is due, the home alone is not the end: this waits for the warning and answers it, so the caller's
+# next press cannot land on it. If it does not come within NO_LOCK_WARNING_WAIT this returns with
+# SEEN_NO_LOCK_WARNING still 0, which scenario A fails on.
 advance_to_wallet() {
-    local deadline=$(( $(date +%s) + $1 )) focus
-    while [[ $(date +%s) -lt $deadline ]]; do
+    local deadline=$(( $(date +%s) + $1 )) focus home_since=0
+    while [[ $(date +%s) -lt $deadline ]] \
+        || [[ $home_since -gt 0 && $(date +%s) -le $((home_since + NO_LOCK_WARNING_WAIT + 15)) ]]; do
         focus="$(focused_window)"
         if [[ "$focus" == "$PACKAGE/"* ]]; then
             ui_dump || { sleep 1; continue; }
-            if screen_is_wallet; then return 0; fi
-            if ui_has "$T_NOLOCK_TITLE"; then SEEN_NO_LOCK_NOTICE=1; ui_tap "$T_NOLOCK_OK"
+            if screen_is_wallet; then
+                no_lock_warning_due || return 0
+                [[ $home_since -gt 0 ]] || home_since=$(date +%s)
+                if [[ $(( $(date +%s) - home_since )) -ge $NO_LOCK_WARNING_WAIT ]]; then
+                    log "the no-screen-lock warning did not come within ${NO_LOCK_WARNING_WAIT}s of the wallet home"
+                    NO_LOCK_WARNING_DONE_PID="$(app_pid)"
+                    return 0
+                fi
+                sleep 0.5
+                continue
+            fi
+            home_since=0
+            # (Before the prompts below: the warning's "Not now" is their button's text too.)
+            if screen_is_lock_warning; then
+                ui_tap "$T_NOLOCK_WARN_LATER" && { SEEN_NO_LOCK_WARNING=1; NO_LOCK_WARNING_DONE_PID="$(app_pid)"; }
+            elif screen_is_old_lock_notice; then SEEN_OLD_LOCK_NOTICE=1; ui_tap "$T_NOLOCK_OLD_OK"
             elif ui_has "$T_BIO_ASK"; then ui_tap "$T_BIO_SKIP"
             elif ui_has "$T_BATTERY_TITLE"; then ui_tap "$T_NOT_NOW"
             elif ui_has "$T_TOR_TITLE"; then ui_tap "$T_NOT_NOW"
             elif ui_has "$T_QUICKSTART_TITLE"; then ui_tap "$T_QUICKSTART_SKIP"
             elif ui_has "$T_RESTORE_PRIVATE" && ui_has "$T_CONTINUE"; then ui_tap "$T_CONTINUE"
+            elif ui_has "$T_ACCOUNTS_SEARCH" && ui_has "$T_DISMISS"; then ui_tap "$T_DISMISS"
             elif ui_has --prefix "Wallet creation failed" || ui_has --prefix "Failed to save PIN"; then
                 FLOW_ERROR="the app reported: $(ui_match '(Wallet creation failed.*|Failed to save PIN.*)')"
                 return 1
@@ -420,25 +567,35 @@ screen_offers_quarters() { ui_has "Any time in $1" && screen_latest_quarter "$1"
 # The restore's question as the screen shows it: the title and all four answers.
 screen_is_phrase_source() {
     ui_has "$T_RESTORE_SOURCE" && ui_has --contains "$T_RESTORE_SOURCE_OWN" && ui_has "$T_RESTORE_SOURCE_COINOMI" \
-        && ui_has "Another wallet" && ui_has "Not sure"
+        && ui_has "$T_RESTORE_SOURCE_OTHER" && ui_has "Not sure"
 }
 
-# answer_phrase_source — on "Where is this phrase from?": answer that the phrase is this app's own,
-# then Continue. That answer keeps the identity and the address types the suite has always restored
-# with (the receive address scenario E pins is on the wallet's own path either way). The other
-# answers are pre-publish scenario I's (plan task T1), not built yet.
+# answer_phrase_source [own|coinomi|other] — on "Where is this phrase from?": press the answer, then
+# Continue. "own" (the default) says the phrase is this app's: it keeps the identity and the address
+# types the suite has always restored with (the receive address scenario E pins is on the wallet's
+# own path either way). "coinomi" is scenario I's: it writes the Coinomi row (STANDARD + SITE).
+# "other" ("Another wallet") is scenario J's: it turns the account trees on. So does "coinomi".
 answer_phrase_source() {
+    local answer="${1:-own}"
     screen_is_phrase_source || { FLOW_ERROR="the question '$T_RESTORE_SOURCE' does not offer its four answers"; return 1; }
-    ui_tap --contains "$T_RESTORE_SOURCE_OWN" || { FLOW_ERROR="could not press the '$T_RESTORE_SOURCE_OWN' answer"; return 1; }
+    case "$answer" in
+        own) ui_tap --contains "$T_RESTORE_SOURCE_OWN" || { FLOW_ERROR="could not press the '$T_RESTORE_SOURCE_OWN' answer"; return 1; } ;;
+        coinomi) ui_tap "$T_RESTORE_SOURCE_COINOMI" || { FLOW_ERROR="could not press the '$T_RESTORE_SOURCE_COINOMI' answer"; return 1; } ;;
+        other) ui_tap "$T_RESTORE_SOURCE_OTHER" || { FLOW_ERROR="could not press the '$T_RESTORE_SOURCE_OTHER' answer"; return 1; } ;;
+        *) FLOW_ERROR="unknown answer '$answer' to '$T_RESTORE_SOURCE'"; return 1 ;;
+    esac
     sleep 0.5
     ui_scroll_to 3 "$T_CONTINUE" || { FLOW_ERROR="no '$T_CONTINUE' on the question '$T_RESTORE_SOURCE'"; return 1; }
     ui_tap "$T_CONTINUE"
 }
 
-# restore_wallet [phrase] — from the first onboarding screen to the wallet home.
+# restore_wallet [phrase] [own|coinomi|other] — from the first onboarding screen to the wallet home,
+# answering the restore's question as the second argument says (default: this app's own phrase).
 restore_wallet() {
-    local phrase="${1:-$TEST_MNEMONIC}" year quarter seen deadline
+    local phrase="${1:-$TEST_MNEMONIC}" source="${2:-own}" year quarter seen deadline
     FLOW_ERROR=""
+    # The phrase typed in is redacted from any saved logcat, as a generated one is. Not exported.
+    RESTORED_WORDS="$phrase"
     ui_wait 40 "$T_ONB_RECOVER" || { FLOW_ERROR="the first onboarding screen did not appear"; return 1; }
     ui_tap "$T_ONB_RECOVER"
     ui_wait 20 "$T_RECOVER_TITLE" || { FLOW_ERROR="the phrase-entry screen ('$T_RECOVER_TITLE') did not appear"; return 1; }
@@ -451,7 +608,7 @@ restore_wallet() {
     seen="$(ui_wait_any 30 "$T_RESTORE_SOURCE" "$T_RESTORE_BAD_PHRASE")" || {
         FLOW_ERROR="the question '$T_RESTORE_SOURCE' did not follow the phrase-entry screen"; return 1; }
     if [[ "$seen" == "$T_RESTORE_BAD_PHRASE" ]]; then FLOW_ERROR="the app rejected the phrase as invalid"; return 1; fi
-    answer_phrase_source || return 1
+    answer_phrase_source "$source" || return 1
 
     # "Restore privately" (Continue), then the wallet's age. Neither shows unless the question was
     # answered: an answer that did not register leaves its Continue disabled and the question on screen.
@@ -470,13 +627,16 @@ restore_wallet() {
     sleep 0.5
     ui_scroll_to 8 "$T_RESTORE_START" || { FLOW_ERROR="no '$T_RESTORE_START' on the wallet-age screen"; return 1; }
     ui_tap "$T_RESTORE_START"
-    # With a screen lock the device-credential prompt can come up here, before PIN setup.
+    # RESTORE-PIN-FIRST: PIN setup follows Start, and the device-credential prompt (with a screen
+    # lock) comes after the PIN, where advance_to_wallet answers it. A prompt before PIN setup is the
+    # old order, in which the record was written before its PIN. Only with a screen lock set: without
+    # one no such prompt exists, and a system window that holds focus for a moment is not one.
     deadline=$(( $(date +%s) + 60 ))
     while [[ $(date +%s) -lt $deadline ]]; do
         if app_has_focus; then
             ui_dump && ui_has "$T_PIN_SET" && break
-        elif credential_prompt_showing && [[ "$DEVICE_LOCK_SET" == 1 ]]; then
-            ui_dump; credential_prompt_answer; SEEN_CREDENTIAL_PROMPTS=$((SEEN_CREDENTIAL_PROMPTS + 1)); sleep 2
+        elif [[ "$DEVICE_LOCK_SET" == 1 ]] && credential_prompt_showing; then
+            FLOW_ERROR="the device-credential prompt came before PIN setup: the restore wrote its record before its PIN"; return 1
         fi
         sleep 1
     done
@@ -513,7 +673,10 @@ goto_wallet_home() {
     app_has_focus || launch_app
     for i in 1 2 3 4 5 6 7 8; do
         ui_dump || { sleep 1; continue; }
-        if screen_is_wallet; then return 0; fi
+        if screen_is_wallet; then
+            no_lock_warning_due || return 0
+            advance_to_wallet 30; return $?
+        fi
         if screen_is_unlock; then unlock_app; return $?; fi
         if keyboard_shown; then hide_keyboard
         elif ui_has "Back"; then ui_tap "Back"     # a sub-screen's own back arrow (common_back)
@@ -588,6 +751,13 @@ seed_key_auth_window() {
     printf '%s\n' "${v//_/}"
 }
 
+# digiid_vector <NAME> — the address a `static const char *NAME = "D…";` line pins in the KAT.
+digiid_vector() {
+    sed -n "s/^static const char \*$1 *= *\"\(D[1-9A-HJ-NP-Za-km-z]*\)\";.*/\1/p" "$PROJECT_DIR/$DIGIID_VECTOR_FILE" 2>/dev/null | head -1
+}
+expected_coinomi_digiscope_address() { digiid_vector DIGISCOPE_LOGIN_STANDARD_ADDRESS; }
+expected_shared_digiscope_address() { digiid_vector SHARED_ADDRESS; }
+
 expected_restore_address() {
     sed -n 's/.*PINNED_BIP84_0_0 *= *"\(dgb1[a-z0-9]*\)".*/\1/p' "$PROJECT_DIR/$ADDRESS_VECTOR_FILE" 2>/dev/null | head -1
 }
@@ -599,11 +769,22 @@ network_reachable() {
 
 # ── A: Fresh install, no lock screen ──────────────────────────────────────────
 # The app, newly installed on a device with no screen lock, opens on the first onboarding
-# screen; a wallet can be set up; the one-time "no screen lock" notice appears, is dismissed
-# and does not block; Security then reports the key as not tied for lack of a lock.
+# screen; a wallet can be set up; the "no screen lock" warning appears, "Not now" dismisses it and
+# it does not block; Security then reports the key as not tied for lack of a lock. "Not now" lasts
+# one process, so after a cold restart and an unlock the warning must come again (KS-LOCK-WARN).
+# The build under test owes the warning whatever its string table holds: a build that lost it fails.
+
+# lock_warning_shown <when> — the warning was seen.
+lock_warning_shown() {
+    [[ "$SEEN_NO_LOCK_WARNING" == 1 ]] && return 0
+    FLOW_ERROR="the no-screen-lock warning ('$T_NOLOCK_WARN_TITLE') was not shown $1 on a device with no lock"
+    return 1
+}
+
 test_A() {
     local status
     fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
+    APP_WARNS_NO_LOCK=1
     launch_app
     if sabotaged A; then sleep 3; adbx shell am crash "$PACKAGE" > /dev/null 2>&1; sleep 2; fi
     if ! ui_wait_for 60 screen_is_onboarding; then
@@ -612,12 +793,20 @@ test_A() {
         return
     fi
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
-    SEEN_NO_LOCK_NOTICE=0
+    SEEN_NO_LOCK_WARNING=0
     create_wallet || { fail "wallet setup with no screen lock: $FLOW_ERROR"; return; }
-    [[ "$SEEN_NO_LOCK_NOTICE" == 1 ]] || { fail "the no-screen-lock notice ('$T_NOLOCK_TITLE') was never shown on a device with no lock"; return; }
+    lock_warning_shown "at setup" || { fail "$FLOW_ERROR"; return; }
     status="$(read_wallet_key_status)" || { fail "Security screen has no '$T_SEC_KEY' line"; return; }
     [[ "$status" == "$T_SEC_KEY_NO_LOCK"* ]] || { fail "'$T_SEC_KEY' reads '$status' on a device with no screen lock"; return; }
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    SEEN_NO_LOCK_WARNING=0
+    relaunch_app
+    unlock_app || {
+        app_unhealthy && { fail "unlocking after a cold restart: $HEALTH_REASON"; return; }
+        fail "unlocking after a cold restart: $FLOW_ERROR"; return; }
+    lock_warning_shown "after a cold restart" || { fail "$FLOW_ERROR"; return; }
+    app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    A_NOTE="warned at setup and again after a cold restart"
     pass
 }
 
@@ -687,6 +876,7 @@ test_C() {
     if sabotaged C; then adbt 60 uninstall "$PACKAGE" > /dev/null 2>&1; fi
     clear_logs
     adb_install -r "$APK_PATH" || { fail "installing the new APK over the previous release failed: ${INSTALL_ERROR:-timeout}"; return; }
+    note_installed_build "$APK_PATH"
     launch_app
     seen="$(ui_wait_any 60 "$T_UNLOCK_SUB" "$T_ONB_CREATE")" || {
         app_unhealthy && { fail "after the upgrade: $HEALTH_REASON"; return; }
@@ -913,21 +1103,192 @@ test_H() {
     pass
 }
 
+# ── I: Coinomi-compatible sign-in ─────────────────────────────────────────────
+# NOTHING IS SIGNED OR SENT: every approval screen is answered with Deny. The public test phrase
+# is restored answering "Coinomi" to "Where is this phrase from?"; DigiScope's Digi-ID request
+# then shows the address Coinomi signed DigiScope's login with. Settings → Digi-ID → "Coinomi-
+# compatible sign-in" is turned off (dialog, then the app PIN), and the same request shows the
+# shared identity this app signs DigiScope with. Both addresses are read from the core's KAT.
+
+# open_digiid_request — hand the app DigiScope's request, as a browser or a QR scan would.
+open_digiid_request() {
+    adbt 30 shell "am start -a android.intent.action.VIEW -d '$DIGIID_TEST_URI' $PACKAGE" > /dev/null 2>&1
+}
+
+# read_digiid_address — from the wallet home: open the request, wait for the approval screen to
+# name an address, press Deny, and come back to the wallet home. The address goes in DID_ADDR (not
+# printed: a $(…) subshell would lose FLOW_ERROR).
+DID_ADDR=""
+read_digiid_address() {
+    local addr
+    DID_ADDR=""
+    open_digiid_request || { FLOW_ERROR="am start with the digiid: request failed"; return 1; }
+    ui_wait_for 30 screen_digiid_address > /dev/null || {
+        ui_dump
+        FLOW_ERROR="the Digi-ID approval screen ('$T_DID_LOGIN' with an address under '$T_DID_SIGNS_AS') did not appear; screen showed: $(ui_texts | head -6 | tr '\n' '/')"
+        return 1; }
+    addr="$(screen_digiid_address)"
+    ui_tap "$T_DID_DENY" || { FLOW_ERROR="could not press '$T_DID_DENY' on the approval screen"; return 1; }
+    ui_wait_gone 15 "$T_DID_DENY" || { FLOW_ERROR="the approval screen stayed after '$T_DID_DENY'"; return 1; }
+    goto_wallet_home || return 1
+    DID_ADDR="$addr"
+}
+
+# coinomi_signin_off — wallet home → Settings → Digi-ID → turn the switch off → confirm → PIN.
+coinomi_signin_off() {
+    local t
+    ui_dump && ui_tap "$T_NAV_SETTINGS" || { FLOW_ERROR="could not press '$T_NAV_SETTINGS'"; return 1; }
+    ui_wait 20 "$T_SET_NETWORK" || { FLOW_ERROR="the Settings screen did not open"; return 1; }
+    ui_scroll_to 4 "$T_SET_DIGIID" || { FLOW_ERROR="no '$T_SET_DIGIID' row in Settings"; return 1; }
+    ui_tap "$T_SET_DIGIID"
+    # The switch is a spinner until the wallet's properties are read.
+    ui_wait_for 20 screen_coinomi_switch > /dev/null || { FLOW_ERROR="Settings → $T_SET_DIGIID shows no '$T_DIGIID_COINOMI' switch"; return 1; }
+    screen_coinomi_switch_is on || { FLOW_ERROR="'$T_DIGIID_COINOMI' is $(screen_coinomi_switch) on a wallet restored as Coinomi"; return 1; }
+    t="$(python3 "$UIDUMP" toggle "$UI_DUMP_FILE" "$T_DIGIID_COINOMI")"
+    # shellcheck disable=SC2086
+    ui_press_xy ${t% *}
+    ui_wait 15 "$T_DIGIID_OFF_TITLE" || { FLOW_ERROR="turning the switch off did not ask '$T_DIGIID_OFF_TITLE'"; return 1; }
+    ui_tap "$T_DIGIID_CHANGE" || { FLOW_ERROR="the dialog has no '$T_DIGIID_CHANGE'"; return 1; }
+    # The spend gate: the emulator has no biometric, so the app's PIN dialog.
+    ui_wait 15 "$T_UNLOCK_TITLE" || { FLOW_ERROR="'$T_DIGIID_CHANGE' did not ask for the PIN ('$T_UNLOCK_TITLE')"; return 1; }
+    ui_enter_app_pin "$APP_PIN" || { FLOW_ERROR="could not press the PIN pad"; return 1; }
+    ui_wait_for 30 screen_coinomi_switch_is off || {
+        ui_dump
+        FLOW_ERROR="after the PIN '$T_DIGIID_COINOMI' did not turn off; screen showed: $(ui_texts | head -6 | tr '\n' '/')"
+        return 1; }
+    goto_wallet_home
+}
+
+test_I() {
+    local coinomi shared first second answer="coinomi"
+    coinomi="$(expected_coinomi_digiscope_address)"
+    shared="$(expected_shared_digiscope_address)"
+    [[ -n "$coinomi" && -n "$shared" ]] || { fail "no pinned DigiScope addresses in $DIGIID_VECTOR_FILE (DIGISCOPE_LOGIN_STANDARD_ADDRESS, SHARED_ADDRESS)"; return; }
+    [[ "$coinomi" != "$shared" ]] || { fail "the two pinned DigiScope addresses are the same ($coinomi)"; return; }
+    sabotaged I && answer="own"
+    fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
+    launch_app
+    restore_wallet "$TEST_MNEMONIC" "$answer" || { fail "restoring as '$answer': $FLOW_ERROR"; return; }
+    read_digiid_address || { fail "after the restore: $FLOW_ERROR"; return; }
+    first="$DID_ADDR"
+    [[ "$first" == "$coinomi" ]] || { fail "restored as '$answer', DigiScope's request signs in as $first, expected Coinomi's $coinomi"; return; }
+    coinomi_signin_off || { fail "$FLOW_ERROR"; return; }
+    read_digiid_address || { fail "after Coinomi-compatible sign-in was turned off: $FLOW_ERROR"; return; }
+    second="$DID_ADDR"
+    [[ "$second" == "$shared" ]] || { fail "with Coinomi-compatible sign-in off, DigiScope's request signs in as $second, expected the shared $shared"; return; }
+    app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    I_NOTE="nothing signed: DigiScope as $first (Coinomi), then $second (off); both denied"
+    pass
+}
+
+# ── J: Coins from another wallet app (the older key trees) ────────────────────
+# NOTHING IS SENT. The public test phrase is restored answering "Another wallet" to "Where is this
+# phrase from?", which turns on the account trees m/44'/20'/0' and m/49'/20'/0'
+# (NATIVE-FOREIGN-FAMILIES). The Receive screen must still hand out the wallet's own bech32 address
+# (dgb1…; the core never offers an account-tree address to receive on), and Settings must show the
+# row "Counting coins from another wallet app": the trees on, and searched to the tip. The search
+# is the restore's own scan, so the row reads "Looking for coins…" until the restore has synced.
+# J: seconds the restore's scan may take. It runs from the start of the latest quarter offered, so it
+# grows through each quarter: 2548 s on API 33 late in a quarter (2026-12-24, a heavily loaded host).
+ACCOUNTS_TIMEOUT="${PREPUB_ACCOUNTS_TIMEOUT:-5400}"
+
+# read_receive_any_address — wallet home → Receive → the address shown, whatever its type → back.
+# The address goes in J_RECEIVE (not printed: a $(…) subshell would lose FLOW_ERROR).
+J_RECEIVE=""
+read_receive_any_address() {
+    J_RECEIVE=""
+    ui_dump && ui_tap "$T_WALLET_RECEIVE" || { FLOW_ERROR="could not press '$T_WALLET_RECEIVE' on the wallet screen"; return 1; }
+    ui_wait 20 "$T_RECEIVE_ADDR" || { FLOW_ERROR="the Receive screen ('$T_RECEIVE_ADDR') did not open"; return 1; }
+    J_RECEIVE="$(screen_receive_any_address)" || { FLOW_ERROR="the Receive screen shows no address under '$T_RECEIVE_ADDR'"; return 1; }
+    ui_key KEYCODE_BACK
+    sleep 1
+}
+
+# read_watch_accounts_row — wallet home → Settings → scroll to the Recovery rows → the row's state
+# (screen_watch_accounts_row) in J_ROW, or "absent" when Settings reaches the Info section without it.
+J_ROW=""
+read_watch_accounts_row() {
+    local i
+    J_ROW=""
+    ui_dump && ui_tap "$T_NAV_SETTINGS" || { FLOW_ERROR="could not press '$T_NAV_SETTINGS'"; return 1; }
+    ui_wait_for 20 screen_is_settings || { FLOW_ERROR="the Settings screen did not open; screen showed: $(ui_texts | head -6 | tr '\n' '/')"; return 1; }
+    # Settings comes back where it was left: to its top first, so the search below passes the row.
+    for ((i = 0; i < 6; i++)); do
+        ui_has "$T_SET_SECURITY" && break
+        ui_scroll_up; sleep 1; ui_dump
+    done
+    for ((i = 0; i <= 8; i++)); do
+        ui_dump || { sleep 1; continue; }
+        if J_ROW="$(screen_watch_accounts_row)"; then return 0; fi
+        if ui_has "$T_SET_CAT_INFO"; then J_ROW="absent"; return 0; fi
+        ui_scroll_down
+        sleep 1
+    done
+    J_ROW=""
+    FLOW_ERROR="Settings scrolled without reaching the Recovery rows or the '$T_SET_CAT_INFO' section"
+    return 1
+}
+
+test_J() {
+    local answer="other" deadline t0
+    sabotaged J && answer="own"
+    fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
+    launch_app
+    restore_wallet "$TEST_MNEMONIC" "$answer" || { fail "restoring as '$answer': $FLOW_ERROR"; return; }
+    t0=$(date +%s)
+    read_receive_any_address || { fail "after the restore: $FLOW_ERROR"; return; }
+    # The shape screen_receive_address takes: bech32, dgb1 then the data part.
+    [[ "$J_RECEIVE" =~ ^dgb1[02-9ac-hj-np-z]{38,}$ ]] || {
+        fail "restored as '$answer', the Receive screen shows '$J_RECEIVE', not the wallet's own dgb1… address"; return; }
+    # And it is exactly the address the core's KAT pins for this phrase, as scenario E asserts (#366 review).
+    local j_expected; j_expected="$(expected_restore_address)"
+    [[ -n "$j_expected" && "$J_RECEIVE" == "$j_expected" ]] || {
+        fail "restored as '$answer', the Receive screen shows '$J_RECEIVE', not the pinned $j_expected"; return; }
+
+    # The row: wait while the restore's scan runs (or a warning that can clear with it), never on
+    # a row that says the trees are off, nor on no row at all.
+    if ! network_reachable; then
+        skip "the emulator has no network, and the row reads '$T_WATCH_ON' only once the restore has synced"
+        return
+    fi
+    deadline=$(( t0 + ACCOUNTS_TIMEOUT ))
+    while :; do
+        goto_wallet_home || { fail "while waiting for the row: $FLOW_ERROR"; return; }
+        read_watch_accounts_row || { fail "$FLOW_ERROR"; return; }
+        log "J: the row reads '$J_ROW' after $(( $(date +%s) - t0 )) s"
+        case "$J_ROW" in
+            on) break ;;
+            absent) fail "restored as '$answer', Settings has no row about coins from another wallet app (no '$T_WATCH_ON')"; return ;;
+            offer) fail "restored as '$answer', Settings offers '$T_WATCH_OFFER': the account trees are off"; return ;;
+        esac
+        app_unhealthy && { fail "$HEALTH_REASON"; return; }
+        if [[ $(date +%s) -ge $deadline ]]; then
+            fail "the row did not read '$T_WATCH_ON' within ${ACCOUNTS_TIMEOUT} s of the restore (last: '$J_ROW')"
+            return
+        fi
+        sleep 20
+    done
+    app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    J_NOTE="receives on $J_RECEIVE; '$T_WATCH_ON' after $(( $(date +%s) - t0 )) s"
+    pass
+}
+
 # ── Dispatcher ────────────────────────────────────────────────────────────────
 
 # run_scenario <id> — sets RESULT / REASON / NOTE. Always clears a screen lock it set.
 run_scenario() {
     local id="$1"
     RESULT=""; REASON=""; NOTE=""; FLOW_ERROR=""; HEALTH_REASON=""
-    B_NOTE=""; F_NOTE=""; G_NOTE=""
+    A_NOTE=""; B_NOTE=""; F_NOTE=""; G_NOTE=""; I_NOTE=""; J_NOTE=""
     clear_logs
     case "$id" in
         A) test_A ;; B) test_B ;; C) test_C ;; D) test_D ;;
         E) test_E ;; F) test_F ;; G) test_G ;; H) test_H ;;
+        I) test_I ;; J) test_J ;;
         *) skip "unknown test" ;;
     esac
     [[ -n "$RESULT" ]] || fail "the scenario ended without a verdict"
-    case "$id" in B) NOTE="$B_NOTE" ;; F) NOTE="$F_NOTE" ;; G) NOTE="$G_NOTE" ;; esac
+    case "$id" in A) NOTE="$A_NOTE" ;; B) NOTE="$B_NOTE" ;; F) NOTE="$F_NOTE" ;; G) NOTE="$G_NOTE" ;; I) NOTE="$I_NOTE" ;; J) NOTE="$J_NOTE" ;; esac
     if [[ "$RESULT" == "FAIL" ]]; then save_failure_artifacts "$id"; fi
     if [[ "$DEVICE_LOCK_SET" == 1 ]]; then
         # The key tied to the lock dies with it, so the wallet goes too.

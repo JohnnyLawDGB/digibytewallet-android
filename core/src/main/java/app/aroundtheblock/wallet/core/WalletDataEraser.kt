@@ -460,8 +460,10 @@ class AndroidWalletDataEraser internal constructor(
 
     // The same preferences file [OutgoingTxStore] writes. Cleared here rather than through
     // OutgoingTxStore.clearAll(), which has no result to report.
-    // With them the marks beside a send (TX-QUEUE PR 5, SendMarks), which name payees too: per network.
-    override fun eraseOutgoingTx(): Boolean = clearPrefs("dgb_outgoing_tx") and clearPrefsOnEveryNetwork("dgb_send_marks")
+    // With them the marks beside a send (TX-QUEUE PR 5, SendMarks), which name payees too: per network. And the
+    // waiting send (PR 6, WaitingSendStore), a payee and an amount: per network, read back.
+    override fun eraseOutgoingTx(): Boolean =
+        clearPrefs("dgb_outgoing_tx") and clearPrefsOnEveryNetwork("dgb_send_marks") and clearPrefsOnEveryNetwork("dgb_waiting_send")
 
     override fun eraseCfSyncState(): Boolean {
         val syncData = legacyOnEveryNetwork.map { WalletStores.prefsName("dgb_sync_data", it) }

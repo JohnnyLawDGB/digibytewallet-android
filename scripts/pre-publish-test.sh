@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/pre-publish-test.sh
 #
-# Pre-publish test suite: eight scenarios, each driving the real UI of the DEBUG build on an
+# Pre-publish test suite: ten scenarios, each driving the real UI of the DEBUG build on an
 # EMULATOR, on API 28 / 33 / 34 / 35.
 #
 # Usage:
@@ -13,8 +13,9 @@
 #
 # What each scenario asserts (scripts/test-helpers/test-scenarios.sh has the detail):
 #   A Fresh install, no lock screen    first onboarding screen; a wallet can be set up; the
-#                                      "no screen lock" notice shows once and does not block;
-#                                      Security says the wallet key is not tied (no lock).
+#                                      "no screen lock" warning shows at setup, "Not now" puts it
+#                                      aside and it does not block; Security says the wallet key
+#                                      is not tied (no lock); a cold restart warns again.
 #   B Fresh install, with lock screen  with an emulator PIN set, a wallet is created, the
 #                                      device-credential prompt (at most one) is answered, and
 #                                      Security says the wallet key is tied to the screen lock.
@@ -28,6 +29,18 @@
 #   G Send transaction                 NO COINS ARE SENT: an empty, synced wallet is refused
 #                                      with the insufficient-funds message.
 #   H 60-second stability soak         same process, still the foreground window, after 60 s.
+#   I Coinomi-compatible sign-in       NOTHING IS SIGNED: the public test phrase restored as
+#                                      "Coinomi"; DigiScope's Digi-ID request (am start) shows
+#                                      the address Coinomi signed DigiScope's login with; Deny.
+#                                      Settings → Digi-ID → "Coinomi-compatible sign-in" off
+#                                      (dialog, PIN); the same request shows the shared
+#                                      m/0'/0/0 identity; Deny. Both addresses are the ones
+#                                      digiid_core_kat pins. No network and no account needed.
+#   J Coins from another wallet app    NOTHING IS SENT: the public test phrase restored as
+#                                      "Another wallet" (the account trees m/44'/20'/0' and
+#                                      m/49'/20'/0' on); Receive still shows a dgb1… address;
+#                                      once the restore has synced, Settings shows the row
+#                                      "Counting coins from another wallet app". Needs network.
 # Every scenario also fails on a crash or an ANR of the app.
 #
 # What it does NOT check: the release-signed build, a physical device, a real spend, a real
@@ -64,13 +77,17 @@
 #      <this repo>/test-fixtures/previous-release.apk
 # Without it, or with an APK of another package, C reports SKIP with the reason.
 #
-# The red arm: PREPUB_SABOTAGE=<A..H> breaks that scenario's SUBJECT (a crash at launch, no
+# The red arm: PREPUB_SABOTAGE=<A..J> breaks that scenario's SUBJECT (a crash at launch, no
 # screen lock, the old install removed before the upgrade, wrong verification answers, a
-# different phrase, the app's network cut, an invalid address, the app sent to the background)
-# and the scenario must then report FAIL. Run it with --test <letter> on one API level.
+# different phrase, the app's network cut, an invalid address, the app sent to the background,
+# the phrase restored as this app's own instead of Coinomi's, and for J instead of another
+# wallet's, so the account trees stay off) and the scenario must then report FAIL. Run it with --test <letter> on one API level.
 #
 # Tunables: PREPUB_ALLOW_SKIP, PREPUB_EMULATOR_PORT, PREPUB_BOOT_TIMEOUT (300 s), PREPUB_SYNC_TIMEOUT (1500 s, the
-# wait in G for a new wallet to finish syncing), ADB_TIMEOUT (30 s), ADB_INSTALL_TIMEOUT (180 s).
+# wait in G for a new wallet to finish syncing), PREPUB_ACCOUNTS_TIMEOUT (5400 s, the wait in
+# J for the restore's scan to reach the tip), PREPUB_NO_LOCK_WARNING_WAIT (30 s, how long
+# the no-screen-lock warning may take to follow the wallet home at a cold start), ADB_TIMEOUT (30 s),
+# ADB_INSTALL_TIMEOUT (180 s).
 
 # No `set -e`: a failed step is a FAIL line, not an abort. No pipefail: see keyboard_shown.
 set -u
@@ -89,8 +106,9 @@ ACTIVITY="$PACKAGE/app.aroundtheblock.wallet.MainActivity"
 
 ALL_API_LEVELS=(28 33 34 35)
 # The order the scenarios RUN in. E and F share the restored wallet; D, H and G share the
-# created one, so G's wait for a finished sync overlaps the soak. Results are listed A to H.
-RUN_ORDER=(A B C E F D H G)
+# created one, so G's wait for a finished sync overlaps the soak. I and J each install afresh and
+# restore their own wallet, so they run last. Results are listed A to J.
+RUN_ORDER=(A B C E F D H G I J)
 
 SKIP_BUILD=false
 SELF_TEST=false
@@ -102,7 +120,7 @@ while [[ $# -gt 0 ]]; do
         --skip-build) SKIP_BUILD=true; shift ;;
         --self-test) SELF_TEST=true; shift ;;
         # `shift 2` with one argument left shifts nothing, and this loop would never end.
-        --test) [[ $# -ge 2 ]] || { echo "--test needs a letter (A to H)"; exit 1; }
+        --test) [[ $# -ge 2 ]] || { echo "--test needs a letter (A to J)"; exit 1; }
                 ONLY_TEST="$2"; shift 2 ;;
         [0-9]*) ONLY_API="$1"; shift ;;
         *) echo "Unknown arg: $1"; exit 1 ;;
@@ -113,12 +131,12 @@ done
 if [[ -n "$ONLY_API" && " ${ALL_API_LEVELS[*]} " != *" $ONLY_API "* ]]; then
     echo "Unknown API level: $ONLY_API (one of: ${ALL_API_LEVELS[*]})"; exit 1
 fi
-if [[ -n "${PREPUB_ALLOW_SKIP:-}" && ! "$PREPUB_ALLOW_SKIP" =~ ^[A-H]([\ ,]+[A-H])*$ ]]; then
-    echo "PREPUB_ALLOW_SKIP must be scenario letters (A to H) separated by commas or spaces, got '$PREPUB_ALLOW_SKIP'"; exit 1
+if [[ -n "${PREPUB_ALLOW_SKIP:-}" && ! "$PREPUB_ALLOW_SKIP" =~ ^[A-J]([\ ,]+[A-J])*$ ]]; then
+    echo "PREPUB_ALLOW_SKIP must be scenario letters (A to J) separated by commas or spaces, got '$PREPUB_ALLOW_SKIP'"; exit 1
 fi
 
-if [[ -n "$ONLY_TEST" && ! "$ONLY_TEST" =~ ^[A-H]$ ]]; then
-    echo "Unknown test: $ONLY_TEST (A to H)"; exit 1
+if [[ -n "$ONLY_TEST" && ! "$ONLY_TEST" =~ ^[A-J]$ ]]; then
+    echo "Unknown test: $ONLY_TEST (A to J)"; exit 1
 fi
 
 source "$SCRIPT_DIR/test-helpers/device.sh"
@@ -242,13 +260,13 @@ for api in "${API_LEVELS[@]}"; do
         echo "  ... ${LINES[$test_id]#  }"
     done
 
-    for test_id in A B C D E F G H; do
+    for test_id in A B C D E F G H I J; do
         [[ -n "${LINES[$test_id]:-}" ]] && echo "${LINES[$test_id]}" | tee -a "$RESULT_FILE"
     done
     echo "  Result: $PASS/$TOTAL PASS, $FAIL FAIL, $SKIP SKIP" | tee -a "$RESULT_FILE"
     echo "" | tee -a "$RESULT_FILE"
 
-    # Listed A to H, like the result lines.
+    # Listed A to J, like the result lines.
     SKIPPED_IDS="$(tr ' ' '\n' <<< "$SKIPPED_IDS" | sort | tr '\n' ' ')"; SKIPPED_IDS="${SKIPPED_IDS% }"
     SUMMARY[$api]="$(level_summary "$PASS" "$TOTAL" "$FAIL" "$SKIPPED_IDS" "${PREPUB_ALLOW_SKIP:-}")"
 

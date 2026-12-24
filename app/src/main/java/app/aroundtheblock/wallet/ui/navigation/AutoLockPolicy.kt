@@ -18,7 +18,8 @@ import app.aroundtheblock.wallet.core.settings.AutoLockPrefs
  *  - only [WalletState.Unlocked] locks; Locked / NoWallet have nothing to protect and
  *    re-flipping Locked would re-fire the reactive route.
  *  - `hasPin == false` never locks. The wallet sits Unlocked with no PIN on `pin_setup`
- *    (fresh restore, lost-PIN restore-from-disk). Locking there is unrecoverable:
+ *    (the lost-PIN restore-from-disk; a fresh restore did too until RESTORE-PIN-FIRST stored its
+ *    PIN before its record). Locking there is unrecoverable:
  *    `shouldRouteToUnlock` refuses to route a no-PIN Locked state, PinSetupScreen then lands
  *    on the wallet graph under Locked, and from there onStop's lock and AppNavigation's
  *    Locked→"unlock" effect are both no-ops for the rest of the process — the warm-resume

@@ -107,9 +107,10 @@ encryption just before the record write and answers a `SeedKeyReadiness`
 | `AUTH_REQUIRED` (window lapsed; the API 28 encrypt-before-auth case) | `NEEDS_DEVICE_CREDENTIAL` | ONE device-credential prompt, then writes |
 | `UNAVAILABLE` / `INVALIDATED` (keygen refused, the API 35 inconsistency, vendor quirks) | `UNAVAILABLE` | no prompt, since it would not help; legacy fallback |
 
-The prompt sits **at the step that writes the record**: PIN setup for a create (after the PIN is
-confirmed, before `createWallet`) and the restore's start button for a restore (the restore writes
-its record *before* PIN setup, so a prompt at PIN setup would come too late). In both places no
+The prompt sits **at the step that writes the record**: PIN setup, after the PIN is confirmed, for a
+create (before `createWallet`) and, since RESTORE-PIN-FIRST (4.1.6), for a first-run restore (before
+`recoverWallet`). A restore used to write its record at its start button, before PIN setup, and
+asked there. In both cases no
 wallet is open yet, so the prompt's `onStop` locks nothing. Nothing here blocks onboarding: a
 declined prompt, no activity or any error lets the write go ahead, `sealRecord` falls back exactly
 as before, and the existing migration still moves the wallet the next time the app opens the
@@ -132,8 +133,7 @@ the SAME `viewModelScope` coroutine as the write: a screen that leaves compositi
 is up (activity recreated, navigated away) cancels nothing, so a saved PIN is never left without its
 record. The app's `seedKeyPromptFor` only builds the prompt (it needs an activity); the core tests
 call `prepareSeedKeyThenPrompt` with a fake prompt. The PIN keypad takes no input while the wallet is
-being created, so a second create cannot start in the gap the probe and prompt open; the restore
-button is guarded the same way.
+being created, so a second create or restore cannot start in the gap the probe and prompt open.
 
 **Probe to seal.** `createWallet` / `recoverWallet` seal the record (`sealForNewRecord`) BEFORE the
 native create or restore, then store it after. Sealed after, a derivation that ran past the end of
@@ -231,7 +231,7 @@ install notice was easy to wave away and never reached wallets set up on earlier
   the legacy key deleted. A leaf lock: held only around synchronous Keystore and prefs calls, never
   across a prompt or another lock. Gate: `SeedKeyMigrationConcurrencyTest` (red without the lock: the
   seed no longer decrypts). `BindSeedKeyNowTest` covers the bind on return itself.
-- **One copy at a time.** A create runs MainActivity's check and PIN setup's together, and
+- **One copy at a time.** A create or a first-run restore runs MainActivity's check and PIN setup's together, and
   MainActivity's could decide before setup's copy was up, then show a second copy after "Not now"
   (seen on the API 28 emulator). The flags are snapshot state and MainActivity decides again as it
   draws: its copy yields to setup's, never outlives a "Not now", and never draws over a locked wallet.
@@ -248,7 +248,7 @@ as a warning, not a requirement. The app does not refuse to run without a lock s
   `isDeviceSecure` is false). It is not built: it would block onboarding on phones whose Keystore
   refuses bound keys anyway (the API 33/35 history), where the lock buys nothing for the seed key.
   It stays unbuilt under the 2026-12-24 decision. Were it ever wanted, it is one gate in
-  `PinSetupScreen` before `viewModel.createWallet`, and in the restore's start.
+  `PinSetupScreen` ahead of both writes, `viewModel.createWallet` and `viewModel.recoverWallet`.
 
 Tests: `SeedKeyBindAtCreationWiringTest` (the KS-LOCK-WARN cases: the pure rule, the per-process flags,
 setup and cold-start wiring, the bind on return gated on a trip to settings, nothing stored).

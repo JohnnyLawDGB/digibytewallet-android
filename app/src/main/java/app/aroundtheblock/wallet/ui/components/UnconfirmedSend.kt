@@ -39,16 +39,37 @@ import java.text.NumberFormat
 
 /** TX-QUEUE PR 7 (design 6.2): the state in the user's words. */
 @StringRes
-internal fun unconfirmedSendText(state: UnconfirmedSendState): Int = when (state) {
+internal fun unconfirmedSendText(state: UnconfirmedSendState): Int? = when (state) {
     UnconfirmedSendState.NOT_CONFIRMED -> R.string.send_state_not_confirmed
     UnconfirmedSendState.CANNOT_CHECK -> R.string.send_state_cannot_check
     UnconfirmedSendState.REPORTED_CONFIRMED -> R.string.send_state_reported
     UnconfirmedSendState.CATCHING_UP -> R.string.send_gate_wait_catching_up
+    UnconfirmedSendState.CONFIRMING -> null
+}
+
+/** PR 8: what a cancel says on a row, naming the send it concerns when the mark knows it. */
+internal fun cancelNoteText(context: android.content.Context, note: UnconfirmedSends.CancelNote, about: app.aroundtheblock.wallet.core.send.SendMarks.Mark?): String {
+    val what = about?.let(::sentWhat); val payee = about?.payee.orEmpty()
+    fun named(known: Int, unknown: Int) = if (what == null || payee.isEmpty()) context.getString(unknown) else context.getString(known, what, shortPayee(payee))
+    return when (note) {
+        UnconfirmedSends.CancelNote.ONE_OF_TWO -> context.getString(R.string.send_cancel_row_original)
+        UnconfirmedSends.CancelNote.CANCELLING -> named(R.string.send_cancel_row, R.string.send_cancel_row_unnamed)
+        UnconfirmedSends.CancelNote.SAVING -> context.getString(R.string.send_cancel_saving)
+        UnconfirmedSends.CancelNote.REFUSED -> context.getString(R.string.send_cancel_row_refused, context.getString(R.string.set_scan_funds))
+        UnconfirmedSends.CancelNote.INTERRUPTED -> context.getString(R.string.send_cancel_interrupted)
+    }
 }
 
 /** Everything the panel says of the send itself: its state, a server's answer beside it, and the headers to go. */
 internal fun unconfirmedSendTexts(context: android.content.Context, shown: UnconfirmedSends.Shown): List<String> = listOfNotNull(
-    context.getString(unconfirmedSendText(shown.state)),
+    unconfirmedSendText(shown.state)?.let(context::getString),
+    shown.cancel?.let { cancelNoteText(context, it, shown.about) },
+    // A cancel that does not confirm may be the cancel of a payment that was already in a block.
+    context.getString(R.string.send_cancel_row_late, context.getString(R.string.set_scan_funds)).takeIf {
+        shown.cancel == UnconfirmedSends.CancelNote.CANCELLING &&
+            (shown.state == UnconfirmedSendState.NOT_CONFIRMED || shown.state == UnconfirmedSendState.CANNOT_CHECK)
+    },
+    shown.cannotCancel?.let { context.getString(cancelWhyText(it)) },
     context.getString(R.string.send_state_reported).takeIf { shown.reported && shown.state != UnconfirmedSendState.REPORTED_CONFIRMED },
     shown.headersLeft?.let { context.getString(R.string.send_headers_left, NumberFormat.getIntegerInstance().format(it)) },
 )
@@ -58,6 +79,7 @@ internal fun actionText(action: Action): Int = when (action) {
     Action.TRY_AGAIN -> R.string.send_fail_try_again
     Action.RESCAN -> R.string.send_rescan
     Action.CHECK_AGAIN -> R.string.send_check_again
+    Action.CANCEL -> R.string.send_cancel
 }
 
 /** What a tap came to. A rescan that runs already says so in the state's own lines. */

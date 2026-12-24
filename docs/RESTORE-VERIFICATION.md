@@ -7,10 +7,11 @@ Which wallets this app can actually restore, proven against wallets funded on Di
 > 4.1.6 adds a second way for two of these paths, BIP44 `m/44'/20'/0'` and BIP49
 > `m/49'/20'/0'`: a restored wallet can hold them as its own key trees, counted and spent in
 > place, found by compact filters with nothing sent to a server (NATIVE-FOREIGN-FAMILIES,
-> `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`). On 2026-12-02 the
-> core engine for that is merged and held by host KATs (`account_trees_kat`,
-> `wallet_trees_frozen_kat`), and nothing a user can do turns it on. **It has not been run on
-> mainnet.** Its device runs N1 to N9 are owed before 4.1.6 ships and will be recorded here.
+> `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`). On 2026-12-24 it is
+> built: the core engine (`account_trees_kat`, `wallet_trees_frozen_kat`), the restore answers
+> "Coinomi" and "Another wallet", the Settings row, and pre-publish scenario J on an emulator.
+> It was run with real coins on mainnet, on emulators, on 2026-12-03 and 2026-12-04. What passed
+> and what was not run is under "Native account trees: runs N1 to N9" below.
 >
 > **Securus Wallet** (Android package `io.securus.wallet` 1.3.9) uses standard BIP39 with an
 > optional passphrase and the DigiByte paths `m/44'/20'/0'`, `m/49'/20'/0'` and `m/84'/20'/0'`.
@@ -401,6 +402,36 @@ the legacy paths against.
 
 ---
 
+## Native account trees: runs N1 to N9 (4.1.6)
+
+The funded runs of NATIVE-FOREIGN-FAMILIES (design section 11.5). Seven passed, two of them in part (N6, N7), on emulators on
+2026-12-03 and 2026-12-04 with debug builds of the P4 work, on mainnet with real coins; the
+evidence, txids included, is in the maintainers' private records. They were not repeated on a
+phone, or since the restore question changed (#347); pre-publish scenario J covers that screen
+with no coins. The funded upgrade test (design 11.4, `RELEASING.md` §4) is still owed.
+
+**One test wallet serves all nine.** Generate a fresh phrase with
+`native/tools/wallet-addresses/run.sh --generate 3 bip44`, then print the same phrase's other
+addresses with `run.sh "<that phrase>" 3 bip49` and `run.sh "<that phrase>" 3 bip84`. Never the
+public test phrase: bots sweep its deposits. Fund, from another wallet: one coin on `m/44'/20'/0'/0/0`
+(`D…`), one on `m/49'/20'/0'/0/0` (`S…`), one on the wallet's own BIP84 address (`dgb1…`), and for
+N7 one DigiAsset on a `D…` address. Note the funding block's date: the restore's date choice must
+be at or before it.
+
+| Run | What it shows | What it needs | Result |
+|---|---|---|---|
+| N1 | Restore answered "Another wallet" (or "Coinomi"): after the first sync both account coins are in the balance, and the log shows no request to the reconcile endpoint | the funded phrase; a fresh install; logcat kept | PASS 2026-12-04, emulator, build of #330 |
+| N2 | A send spending only the BIP44 (`D…`) coin confirms; its change is on a `dgb1…` address | N1's wallet; coin control or an amount only that coin covers | PASS 2026-12-04, emulator; change on `dgb1…` |
+| N3 | A send spending only the BIP49 (`S…`) coin confirms | N1's wallet | not run alone; an `S…` input was signed and confirmed in N4 |
+| N4 | One send with a `dgb1…`, a `D…` and an `S…` input confirms | N1's wallet with one coin left on each type (refund after N2 and N3) | PASS 2026-12-04, emulator |
+| N5 | A deposit to an old `D…` address, made from another wallet while this one is at the tip, appears with no scan | N1's wallet at the tip; a second wallet to send from | PASS 2026-12-04, emulator |
+| N6 | Settings → "Also look for coins from another wallet app" on a wallet synced for days: date, PIN, restart, scan; the coins appear; sends wait for the scan and then work | the same phrase restored answering this app's own, synced for at least a day before | PASS 2026-12-03, emulator (the scan began earlier than the chosen date: slower, safe). Not recorded: that sends wait during the scan, and the days of sync before |
+| N7 | A DigiAsset on a `D…` address is counted once; a full send moves it; a partial send leaves the rest on the same address, still counted | an asset funded to `m/44'/20'/0'/0/n`; the transfer-rule gate must allow it (a LOCKED issuance) | PASS 2026-12-04, emulator: partial send; a full send was not recorded |
+| N8 | The app killed between the setting's write and the rebuild: on reopening a send is refused with the wait line, and the next start runs the scan from the stored floor without asking | N6's flow, `adb shell am force-stop` timed after the PIN | covered by unit tests; no device run (owner, 2026-12-05) |
+| N9 | Lock, unlock, force-stop and reopen with the trees on: the same balance, no rescan | N1's wallet | PASS 2026-12-04, emulator (force-stop and reopen) |
+
+---
+
 ## Why assets move before the sweep
 
 Until v4.0.69 the sweep ran first, which forced something to hold DGB back so the assets could pay
@@ -451,8 +482,10 @@ that look correct and are not.
 
 Every derivation in the table above has been funded and swept on mainnet, and all three value
 types have moved. For the sweep path nothing on this page is an untested claim.
-**Owed (2026-12-02):** the native account-tree runs N1 to N9 of NATIVE-FOREIGN-FAMILIES, and a
-run from a real Securus phrase.
+**Not run (2026-12-24):** of the native account trees, a send from an `S…` coin alone (N3), a full
+DigiAsset send from a `D…` address (part of N7), the send wait during a scan (part of N6) and N8 on a
+device (the table above); and a
+restore from a real Securus phrase.
 
 Every transaction identifier above is on DigiByte mainnet and can be checked independently. Test
 wallets were funded, drained and discarded.

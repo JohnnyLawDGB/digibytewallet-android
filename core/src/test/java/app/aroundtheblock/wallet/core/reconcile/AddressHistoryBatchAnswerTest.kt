@@ -72,15 +72,29 @@ class AddressHistoryBatchAnswerTest {
         val b = batch("""{"transactions":[{"txid":"AA","height":7}],"addressCount":2,"txCount":1}""")!!
         assertEquals(listOf(AddressTx("aa", 7L)), b.transactions)
         assertFalse(b.complete)
-        assertFalse("a short answer never covers the pass", historyPassCovered(importCovered = true, batch = b))
+        assertFalse("a short answer never covers the pass", historyPassCovered(importCovered = true, batch = b, confirmedTxids = emptySet()))
     }
 
     @Test fun a_matching_count_is_complete_and_covers_the_pass() {
         val b = batch("""{"transactions":[{"txid":"AA","height":7}],"addressCount":3,"txCount":1}""")!!
         assertTrue(b.complete)
-        assertTrue(historyPassCovered(importCovered = true, batch = b))
+        assertTrue(historyPassCovered(importCovered = true, batch = b, confirmedTxids = setOf("aa", "bb")))
         // An import that did not land still sinks it, as before.
-        assertFalse(historyPassCovered(importCovered = false, batch = b))
+        assertFalse(historyPassCovered(importCovered = false, batch = b, confirmedTxids = emptySet()))
+    }
+
+    /** BAND-RECHECK: until 2026-12-23 the default server answered "nothing" without looking. */
+    @Test fun an_answer_that_names_nothing_the_wallet_has_covers_nothing() {
+        val empty = batch("""{"transactions":[],"addressCount":3,"txCount":0}""")!!
+        assertFalse(historyPassCovered(importCovered = true, batch = empty, confirmedTxids = setOf("bb")))
+        val other = batch("""{"transactions":[{"txid":"AA","height":7}],"addressCount":3}""")!!
+        assertFalse(historyPassCovered(importCovered = true, batch = other, confirmedTxids = setOf("bb")))
+        assertTrue("a wallet with no history", historyPassCovered(importCovered = true, batch = empty, confirmedTxids = emptySet()))
+    }
+
+    @Test fun the_confirmed_set_leaves_out_what_has_no_height() {
+        assertEquals(setOf("aa"), confirmedTxids("AA|-1|1|7|100|1|0\nbb|-1|1|${Int.MAX_VALUE}|100|1|0\ncc|-1|1|0|100|1|0\n\nbroken"))
+        assertEquals(emptySet<String>(), confirmedTxids(""))
     }
 
     /** The live answer for addresses never used: a checked, empty history. */
@@ -107,7 +121,7 @@ class AddressHistoryBatchAnswerTest {
             .filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("/*") }.joinToString("\n")
         val sets = Regex("""lastHistoryPassCovered\s*=\s*([^\n]+)""").findAll(code).map { it.groupValues[1].trim() }.toList()
         // The pass's reset, its one verdict, and the field's declaration.
-        assertEquals(listOf("false", "historyPassCovered(outcome.covered, history)", "false"), sets)
+        assertEquals(listOf("false", "historyPassCovered(outcome.covered, history, confirmedTxids(details))", "false"), sets)
         assertTrue("planHistoryImport(listOf(history.transactions), known)" in code)
     }
 }

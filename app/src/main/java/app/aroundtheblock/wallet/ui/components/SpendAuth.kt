@@ -69,6 +69,17 @@ fun spendAllowedBeforePrompt(mayStart: () -> Boolean): Boolean = try {
 }
 
 /**
+ * TX-QUEUE PR 8: whether a cancel's prompt may open: no account scan owed, and a wallet whose history is complete. The
+ * gate may wait on a send (the one being cancelled); it must not be unknown or rebuilding.
+ */
+fun cancelAllowedBeforePrompt(accountScanAllows: Boolean, gate: SendGate.State): Boolean =
+    accountScanAllows && (gate is SendGate.State.Open || gate is SendGate.State.Waiting)
+
+/** Why [cancelAllowedBeforePrompt] refused. */
+fun cancelRefusal(accountScanAllows: Boolean): SendAdmission.Answer =
+    if (accountScanAllows) SendAdmission.Answer.HistoryIncomplete else SendAdmission.Answer.AccountScan
+
+/**
  * The prompt's negative button reads "Use PIN" (BiometricAuth), and a swipe-away is the
  * same intent on devices that surface it as USER_CANCELED. A sensor that cannot serve —
  * locked out after failed attempts (canAuthenticate() still reports SUCCESS during a
@@ -125,15 +136,24 @@ class AuthGateViewModel @Inject constructor(
      * it back (TX-QUEUE, [SendAdmission]): before the history is complete, and, for a spend of this
      * wallet's coins, while the last send has fewer than 3 confirmations. Asked before any credential prompt.
      */
-    fun spendMayStart(spendsWalletCoins: Boolean = true): Boolean =
-        admission(spendsWalletCoins) is SendAdmission.Answer.Start
+    fun spendMayStart(spendsWalletCoins: Boolean = true, fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null): Boolean =
+        admission(spendsWalletCoins, fromRequest) is SendAdmission.Answer.Start
 
-    private fun admission(spendsWalletCoins: Boolean): SendAdmission.Answer =
-        SendAdmission.answer(AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins)
+    /** PR 6 (D4): while a send is waiting, nothing starts but that request's own review ([fromRequest]). A store that
+     *  cannot be read here lets the question pass to the send order, which refuses on it ([WaitingSendStore.allows]).
+     *  [fromRequest] is the identity of the request reviewed: its own review only if it is the request held now. */
+    private fun admission(spendsWalletCoins: Boolean, fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null): SendAdmission.Answer {
+        val waiting = runCatching { app.aroundtheblock.wallet.service.WaitingSendWatch.store(appContext).read().request }.getOrNull()
+        return SendAdmission.answer(
+            AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins,
+            waiting = waiting,
+            ownRequest = app.aroundtheblock.wallet.core.send.WaitingSends.ownReview(fromRequest, waiting),
+        )
+    }
 
     /** What the user must read before this send's prompt ([SendNotices]). */
     suspend fun sendNotices(): List<SendNotice> = withContext(Dispatchers.IO) {
-        SendNotices.read(appContext, ActiveWallet.scope(appContext))
+        SendNotices.read(appContext, ActiveWallet.scope(appContext)).filter { it.beforeSend }
     }
 
     /** The user understood [notices]: this send goes on. A write that does not land only means one is shown again. */
@@ -142,13 +162,30 @@ class AuthGateViewModel @Inject constructor(
     }
 
     /** Says why a spend did not start: the account scan's own reason, the send gate's, or the send screen's wait wording. */
-    fun showSpendWaits(spendsWalletCoins: Boolean = true) {
+    fun showSpendWaits(spendsWalletCoins: Boolean = true, fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null) {
         val localized = LocaleController.wrap(appContext)
-        val text = sendWaitMessage(localized, admission(spendsWalletCoins), AccountScan.sendWait(appContext))
+        val text = sendWaitMessage(localized, admission(spendsWalletCoins, fromRequest), AccountScan.sendWait(appContext))
         Handler(Looper.getMainLooper()).post {
             runCatching { Toast.makeText(localized, text, Toast.LENGTH_LONG).show() }
         }
     }
+
+    /** Says why a cancel did not start: the account scan or the history. Never "one is waiting": a waiting send does not
+     *  hold a cancel back, and removing it would not help. */
+    fun showCancelWaits() {
+        val localized = LocaleController.wrap(appContext)
+        val text = sendWaitMessage(localized, cancelRefusal(AccountScan.sendAllowed(appContext)), AccountScan.sendWait(appContext))
+        Handler(Looper.getMainLooper()).post {
+            runCatching { Toast.makeText(localized, text, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /**
+     * TX-QUEUE PR 8: whether a cancel may be asked for now. Not by the send gate, which is closed on the very send a
+     * cancel replaces (D6: it starts no new send): only while the history is complete and no account scan is owed. The
+     * core asks the same itself (BR_CANCEL_HISTORY_INCOMPLETE).
+     */
+    fun cancelMayStart(): Boolean = cancelAllowedBeforePrompt(AccountScan.sendAllowed(appContext), SendGate.read())
 
     /**
      * Wipe-after-N tripped inside a spend dialog. Same sequence as UnlockScreen: PinManager
@@ -209,10 +246,12 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
         title: String,
         subtitle: String,
         spendsWalletCoins: Boolean = true,
+        /** PR 6: the identity of the waiting request this review is of: the one send D4 lets through. */
+        fromRequest: app.aroundtheblock.wallet.core.send.WaitingSend.Id? = null,
     ): Boolean {
-        if (!spendAllowedBeforePrompt { vm.spendMayStart(spendsWalletCoins) }) {
-            Log.w(TAG, "spend action refused before the prompt: the wallet's history is not complete or a send is confirming")
-            vm.showSpendWaits(spendsWalletCoins)
+        if (!spendAllowedBeforePrompt { vm.spendMayStart(spendsWalletCoins, fromRequest) }) {
+            Log.w(TAG, "spend action refused before the prompt: the wallet's history is not complete, a send is confirming, or one is waiting")
+            vm.showSpendWaits(spendsWalletCoins, fromRequest)
             return false
         }
         // TX-QUEUE PR 5 (design 5.7): the payee may already have been paid. Read now, acknowledged before the prompt.
@@ -249,6 +288,20 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
             return false
         }
         return awaitPin(subtitle)
+    }
+
+    /**
+     * TX-QUEUE PR 8 (design 6.4): the prompt of "Cancel this send". A cancel is a spend: the PIN or biometric at that
+     * moment, through [authorize]. It is not refused by the send gate (the gate waits on the send being cancelled), only
+     * while the history is not complete or an account scan is owed ([AuthGateViewModel.cancelMayStart]). No notices: a
+     * cancel pays this wallet. Must be called on Main.
+     */
+    suspend fun authorizeCancel(activity: FragmentActivity?, title: String, subtitle: String): Boolean {
+        if (!spendAllowedBeforePrompt { vm.cancelMayStart() }) {
+            vm.showCancelWaits()
+            return false
+        }
+        return authorize(activity, title, subtitle)
     }
 
     /**
