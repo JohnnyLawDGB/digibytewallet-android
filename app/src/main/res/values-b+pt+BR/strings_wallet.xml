@@ -1047,6 +1047,8 @@
     <string name="waiting_asked_on">Você pediu este envio em %1$s</string>
     <string name="waiting_short">Você não tem mais o suficiente para este envio. Faltam %1$s DGB.</string>
     <string name="waiting_short_fee">Você não tem mais o suficiente para este envio e sua taxa de rede.</string>
+    <string name="waiting_short_token">Você não tem mais o suficiente para este envio. Faltam %1$s.</string>
+    <string name="waiting_asset_changed">Os dados deste ativo não são mais os mesmos de quando você pediu este envio. Nada foi enviado. Remova este envio e comece de novo.</string>
     <string name="waiting_change_amount">Alterar valor</string>
     <string name="waiting_address_invalid">Este endereço não é válido. Remova este envio.</string>
     <string name="waiting_notice_same_address">Seu envio anterior de %1$s para este endereço foi feito em %2$s. Aprovar este paga o mesmo endereço uma segunda vez.</string>

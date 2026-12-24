@@ -1025,6 +1025,8 @@
     <string name="waiting_asked_on">Anda meminta kiriman ini pada %1$s</string>
     <string name="waiting_short">Saldo Anda tidak lagi cukup untuk kiriman ini. Anda kurang %1$s DGB.</string>
     <string name="waiting_short_fee">Saldo Anda tidak lagi cukup untuk kiriman ini dan biaya jaringannya.</string>
+    <string name="waiting_short_token">Saldo Anda tidak lagi cukup untuk kiriman ini. Anda kurang %1$s.</string>
+    <string name="waiting_asset_changed">Rincian aset ini tidak lagi sama seperti saat Anda meminta kiriman ini. Tidak ada yang dikirim. Hapus kiriman ini dan mulai lagi.</string>
     <string name="waiting_change_amount">Ubah jumlah</string>
     <string name="waiting_address_invalid">Alamat ini tidak valid. Hapus kiriman ini.</string>
     <string name="waiting_notice_same_address">Kiriman Anda sebelumnya sebesar %1$s ke alamat ini dibuat pada %2$s. Menyetujui ini membayar alamat yang sama untuk kedua kalinya.</string>

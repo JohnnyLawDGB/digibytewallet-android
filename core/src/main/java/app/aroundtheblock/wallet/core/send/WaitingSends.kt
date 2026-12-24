@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.core.send
 import android.content.Context
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.RolledBackSends
+import app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 
 /**
@@ -147,7 +148,7 @@ object WaitingSends {
             // The record of what was signed (design 5.3 step 5), from what step 2 stored beside the txid: never from the
             // request, whose payee or amount the user may have changed at review.
             val changed = settle(signed, slotOf(store)) { txid ->
-                if (records.lookup(txid) == null && first.signedTxid == txid) records.record(txid, first.signedSats, first.signedFee, first.signedPayee)
+                if (records.lookup(txid) == null && first.signedTxid == txid) recordSigned(records, txid, first)
             }
             val request = if (changed) store.read().request else first
             request?.let {
@@ -157,6 +158,13 @@ object WaitingSends {
         }
     } catch (e: Exception) {
         null
+    }
+
+    /** The record [r]'s send would have made itself: a token send's amount is never recorded as DGB sent (PR 9). */
+    private fun recordSigned(records: OutgoingTxStore, txid: String, r: WaitingSend) = when (r.kind) {
+        WaitingSend.Kind.DGB -> records.record(txid, r.signedAmount, r.signedFee, r.signedPayee)
+        WaitingSend.Kind.DIGIDOLLAR -> records.record(txid, 0L, r.signedFee, r.signedPayee, isDigiDollar = true)
+        WaitingSend.Kind.ASSET -> records.record(txid, DA_MARKER_SATS, r.signedFee, r.signedPayee, isAsset = true)
     }
 
     fun slotOf(store: WaitingSendStore): Slot = object : Slot {
@@ -209,8 +217,9 @@ object WaitingSends {
 
     sealed interface Notice {
         /** A send of this wallet paid the request's payee: the one it waited behind, or one registered after it was
-         *  stored. [amountSats]: what that send paid the address. [timeMs]: the wallet's time of that send. */
-        data class SameAddress(val txid: String, val amountSats: Long, val timeMs: Long) : Notice
+         *  stored. [amount]: what that send paid the address, in the unit of [what]: satoshis, or DigiDollar cents. 0 for
+         *  an asset, and for DigiDollar that cannot be counted. [timeMs]: the wallet's time of that send. */
+        data class SameAddress(val txid: String, val amount: Long, val timeMs: Long, val what: SendMarks.What = SendMarks.What.DGB) : Notice
 
         /** The history was rebuilt while the request waited. */
         data object HistoryRebuilt : Notice
@@ -255,15 +264,23 @@ object WaitingSends {
             if (!row.confirmed && marks?.has(SendMarks.Kind.CANCELLED, row.txid) == true) continue
             val outputs = runCatching { wallet.outputs(row.txid) }.getOrNull() ?: return null
             var paid = 0L
+            var pays = false
             for (line in outputs) {
                 val p = line.split('|')
                 val sats = p.getOrNull(1)?.toLongOrNull() ?: return null
                 val hex = p.getOrNull(2) ?: return null
-                if (hex.equals(target, ignoreCase = true)) paid += sats
+                if (hex.equals(target, ignoreCase = true)) { pays = true; paid += sats }
             }
-            if (paid > 0L) found += Notice.SameAddress(row.txid, paid, row.timeMs)
+            // Not "paid above 0": a DigiDollar output holds no satoshis (PR 9).
+            if (pays) found += runCatching { sameAddressOf(row, paid, wallet) }.getOrNull() ?: return null
         }
         return found
+    }
+
+    private fun sameAddressOf(row: SendRow, sats: Long, wallet: WalletSends): Notice = when {
+        wallet.digiDollar(row.txid) -> Notice.SameAddress(row.txid, wallet.digiDollarCents(row.txid) ?: 0L, row.timeMs, SendMarks.What.DIGIDOLLAR)
+        wallet.asset(row.txid) -> Notice.SameAddress(row.txid, 0L, row.timeMs, SendMarks.What.ASSET)
+        else -> Notice.SameAddress(row.txid, sats, row.timeMs)
     }
 
     /** A send of this wallet, as the list gives it: its txid, the time the wallet has for it, and whether it has a height. */

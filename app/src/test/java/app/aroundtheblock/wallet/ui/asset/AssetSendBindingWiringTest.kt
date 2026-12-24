@@ -146,10 +146,12 @@ class AssetSendBindingWiringTest {
                 "assetId" to "approved.assetId", "quantity" to "approved.units",
                 "toAddress" to "approved.address", "feePerKb" to "approved.feePerKb",
                 "maxFeeSats" to "approved.feeEstimateSats",
+                // TX-QUEUE PR 9: the waiting request this approval is the review of, by the approval itself; null for none.
+                "fromRequest" to "desk.slot(approved.ask())",
             ),
             handedOn.named,
         )
-        assertEquals("sendAssetTransfer() hands on something that was not approved", 5, handedOn.arguments.size)
+        assertEquals("sendAssetTransfer() hands on something that was not approved", 6, handedOn.arguments.size)
         val otherScale = vm.theBranchOn("divisibilityOf(asset) != approved.divisibility", within = vm.sendRange())
         assertTrue(
             "sendAssetTransfer() does not stop when the asset's divisibility is not the one the approval was read and shown at",

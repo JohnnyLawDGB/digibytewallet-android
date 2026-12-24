@@ -1025,6 +1025,8 @@
     <string name="waiting_asked_on">この送金は %1$s に依頼されました</string>
     <string name="waiting_short">この送金に必要な残高がもうありません。%1$s DGB 不足しています。</string>
     <string name="waiting_short_fee">この送金とネットワーク手数料に必要な残高がもうありません。</string>
+    <string name="waiting_short_token">この送金に必要な残高がもうありません。%1$s 不足しています。</string>
+    <string name="waiting_asset_changed">このアセットの情報が、この送金を依頼したときと異なります。何も送金されていません。この送金を削除して、もう一度やり直してください。</string>
     <string name="waiting_change_amount">金額を変更</string>
     <string name="waiting_address_invalid">このアドレスは無効です。この送金を削除してください。</string>
     <string name="waiting_notice_same_address">このアドレスへの以前の %1$s の送金は %2$s に行われました。これを承認すると同じアドレスに 2 回目の支払いをします。</string>

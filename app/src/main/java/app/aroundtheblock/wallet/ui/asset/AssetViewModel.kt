@@ -20,7 +20,14 @@ import app.aroundtheblock.wallet.core.model.DgbAmount
 import app.aroundtheblock.wallet.core.model.SendConfirmation
 import app.aroundtheblock.wallet.core.send.FeeQuote
 import app.aroundtheblock.wallet.core.send.FeeRequest
+import app.aroundtheblock.wallet.core.send.WaitingSend
+import app.aroundtheblock.wallet.ui.components.BeforePrompt
+import app.aroundtheblock.wallet.ui.components.RequestNoticeStep
+import app.aroundtheblock.wallet.ui.components.SendHold
+import app.aroundtheblock.wallet.ui.components.WaitingSendDesk
+import app.aroundtheblock.wallet.ui.components.ask
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,9 +36,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** What the custom-fee field says of itself — the regular send's
@@ -136,6 +145,7 @@ class AssetViewModel @Inject constructor(
     private val assetManager: AssetManager,
     private val assetMetadataDao: AssetMetadataDao,
     private val ipfsClient: app.aroundtheblock.wallet.core.ipfs.IpfsClient,
+    @dagger.hilt.android.qualifiers.ApplicationContext appContext: android.content.Context,
 ) : ViewModel() {
 
     /** The size of a file an asset declares, when an answer the wallet already has gave it; else
@@ -182,6 +192,98 @@ class AssetViewModel @Inject constructor(
 
     /** What a transfer request asked for, while the quantity field still shows it. */
     val requestedQuantity = RequestedAssetQuantity()
+
+    // ── TX-QUEUE PR 9: the waiting send ─────────────────────────────────
+
+    private val desk = WaitingSendDesk(appContext)
+
+    /** The waiting asset send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
+    val fromRequest: StateFlow<WaitingSend?> = desk.reviewed
+
+    /** The offer, a message, or "can no longer be paid", in place of the review or the confirmation; null for none. */
+    private val _hold = MutableStateFlow<SendHold?>(null)
+    val hold: StateFlow<SendHold?> = _hold.asStateFlow()
+
+    /** [open] runs once per view model, as the Send screen's does. */
+    private val opening = app.aroundtheblock.wallet.ui.wallet.ReviewOpening()
+
+    /** Nothing under way: no message, confirmation, plan or send that a review must not open over. */
+    private fun idle() = _sendState.value is SendState.Idle && _hold.value == null && approval.value == null && !_planning.value
+
+    /**
+     * The screen opened. [review]: from the waiting send's Review: once the asset's holding and its transfer rules are
+     * read, its transfer is planned afresh and confirmed as any other (design 5.4 (e), (f)). Only a request that is
+     * ready, and of [assetId], is reviewed.
+     */
+    fun open(assetId: String, review: Boolean) {
+        if (!opening.claim(review = review, idle = idle())) return
+        viewModelScope.launch {
+            desk.opened()
+            if (!review) return@launch
+            val r = when (val found = desk.toReview { it.kind == WaitingSend.Kind.ASSET && it.assetId == assetId }) {
+                is WaitingSendDesk.Opening.Not -> { _hold.value = found.why; return@launch }
+                is WaitingSendDesk.Opening.Review -> found.request
+            }
+            desk.review(r)
+            selectAsset(assetId)
+            val held = assetManager.getOwnedAssets().first().find { it.assetId == assetId }
+            val divisibility = held?.let(::divisibilityOf)
+            when {
+                held == null || r.amount > held.quantity -> { _hold.value = desk.shortOf(r, r.amount - (held?.quantity ?: 0L)); return@launch }
+                // The units were asked for, and are shown, at one scale. At another they are not what the user asked.
+                divisibility != r.decimals -> { _hold.value = SendHold.CannotPay(desk.localized().getString(app.aroundtheblock.wallet.R.string.waiting_asset_changed), changeAmount = false); return@launch }
+            }
+            // The review reads the selected asset, and only a finished rule check that allows a send opens it.
+            selectedAsset.first { it?.assetId == assetId }
+            val rules = ruleCheck.first { it != RuleCheckState.CHECKING }
+            if (!idle()) return@launch
+            if (!rules.allowsSend) { finish(refusedBy(rules)); return@launch }
+            // From the units held in the request, written at the scale they are read at: never a field's text.
+            val typed = ApprovedSend.asset(r.payee, assetId, AssetQuantity.format(r.amount, r.decimals), r.decimals, DEFAULT_FEE_PER_KB, 0L)
+                ?.takeIf { it.units == r.amount } ?: return@launch
+            review(typed, FeeRequest.Default)
+        }
+    }
+
+    /** "Send when the last one has confirmed" (design 5.4 (a)). */
+    fun storeOffered(offer: SendHold.Offer) {
+        viewModelScope.launch { _hold.value = desk.store(offer) }
+    }
+
+    /** The message was read, "Not now", or "Change amount": back to the form as it is. */
+    fun closeHold() { _hold.value = null }
+
+    /** "Remove" at review (design 5.4 (f)): the waiting send goes. True when it did. */
+    suspend fun removeRequest(): Boolean = desk.remove().also { if (it) _hold.value = null }
+
+    /** What stands between the confirmation and the prompt ([WaitingSendDesk.beforePrompt]). Anything but
+     *  [BeforePrompt.GO_ON]: the confirmation is closed. */
+    internal suspend fun beforePrompt(approved: ApprovedSend.Asset, step: RequestNoticeStep): BeforePrompt {
+        val answer = desk.beforePrompt(askOf(approved), step) { _hold.value = it }
+        if (answer != BeforePrompt.GO_ON) cancelConfirm()
+        return answer
+    }
+
+    /** The identity of the waiting send [approved] is the review of: the one send D4 lets through. */
+    fun requestIdOf(approved: ApprovedSend.Asset): WaitingSend.Id? = desk.ownFor(approved.ask())?.id
+
+    /** [approved] as a request: with the name the user sees for the asset now. */
+    private fun askOf(approved: ApprovedSend.Asset): WaitingSend.Ask {
+        val shown = selectedAsset.value?.takeIf { it.assetId == approved.assetId }?.metadata
+        return approved.ask(shown?.symbol?.takeIf { it.isNotBlank() } ?: shown?.name.orEmpty())
+    }
+
+    /** The send gate refused it: the offer, or why not. False when it reads open by now: the caller says what it said. */
+    private suspend fun heldBack(approved: ApprovedSend.Asset): Boolean {
+        val held = withContext(Dispatchers.IO) { desk.heldBack(askOf(approved)) } ?: return false
+        finish(SendState.Idle)
+        _hold.value = held
+        return true
+    }
+
+    private fun refusedBy(rules: RuleCheckState) = SendState.Refused(
+        if (rules == RuleCheckState.RULE_BOUND) SendRefusal.RULE_BOUND_ASSET else SendRefusal.RULES_UNKNOWN
+    )
 
     // ── Transfer-rule check ─────────────────────────────────────────────
     //
@@ -314,6 +416,12 @@ class AssetViewModel @Inject constructor(
         ) ?: return false
         if (toAddress.isBlank()) return true
         val fee = FeeRequest.of(isCustomFee.value, customFeeInput.value) ?: return true
+        review(typed, fee)
+        return true
+    }
+
+    /** Plans [typed] and opens the confirmation with the plan's fee; [requestConfirm]'s, and a waiting send's review. */
+    private fun review(typed: ApprovedSend.Asset, fee: FeeRequest) {
         // The confirmation shows the fee of the transfer as it would be built now (B231), not a
         // typical-size guess: a send that consolidates many coins pays for every input, and the
         // user approves that. sendAssetTransfer then refuses to sign anything costing more.
@@ -321,6 +429,8 @@ class AssetViewModel @Inject constructor(
         _planning.value = true
         planJob = viewModelScope.launch {
             val (approved, planned) = try {
+                // TX-QUEUE PR 9: the one question every review asks first. Held back: nothing is planned.
+                if (heldBack(typed)) return@launch
                 planFor(typed, fee)
             } finally {
                 _planning.value = false
@@ -337,10 +447,16 @@ class AssetViewModel @Inject constructor(
                         _plannedCost.value = confirmation.approval.value?.let { PlannedAssetCost(it, cost, raisedFrom) }
                     }
                 }
-                is AssetManager.AssetTransferPlanning.NotPlanned -> finish(planned.result.toSendState())
+                is AssetManager.AssetTransferPlanning.NotPlanned -> notSent(approved, planned.result)
             }
         }
-        return true
+    }
+
+    /** [result] sent nothing. The send gate's refusal is the offer; anything else reads as it always has, for a waiting
+     *  send too (design 5.4 (f)). */
+    private suspend fun notSent(approved: ApprovedSend.Asset, result: TxResult) {
+        if ((result as? TxResult.Refused)?.reason == SendRefusal.SEND_GATE && heldBack(approved)) return
+        finish(result.toSendState())
     }
 
     /**
@@ -421,10 +537,7 @@ class AssetViewModel @Inject constructor(
         }
 
         if (!_ruleCheck.value.allowsSend) {
-            finish(SendState.Refused(
-                if (_ruleCheck.value == RuleCheckState.RULE_BOUND) SendRefusal.RULE_BOUND_ASSET
-                else SendRefusal.RULES_UNKNOWN
-            ))
+            finish(refusedBy(_ruleCheck.value))
             return
         }
 
@@ -436,8 +549,9 @@ class AssetViewModel @Inject constructor(
                 toAddress = approved.address,
                 feePerKb = approved.feePerKb,
                 maxFeeSats = approved.feeEstimateSats,
+                fromRequest = desk.slot(approved.ask()),
             )
-            finish(result.toSendState())
+            if (result is TxResult.Success) finish(result.toSendState()) else notSent(approved, result)
         }
     }
 

@@ -1025,6 +1025,8 @@
     <string name="waiting_asked_on">您于 %1$s 请求了这笔发送</string>
     <string name="waiting_short">您的余额已不足以完成这笔发送。还差 %1$s DGB。</string>
     <string name="waiting_short_fee">您的余额已不足以支付这笔发送及其网络费用。</string>
+    <string name="waiting_short_token">您的余额已不足以完成这笔发送。还差 %1$s。</string>
+    <string name="waiting_asset_changed">此资产的信息与您提出这笔发送时不同。没有发送任何内容。请移除这笔发送并重新开始。</string>
     <string name="waiting_change_amount">更改金额</string>
     <string name="waiting_address_invalid">此地址无效。请移除这笔发送。</string>
     <string name="waiting_notice_same_address">您之前于 %2$s 向此地址发送了 %1$s。批准这笔将第二次向同一地址付款。</string>

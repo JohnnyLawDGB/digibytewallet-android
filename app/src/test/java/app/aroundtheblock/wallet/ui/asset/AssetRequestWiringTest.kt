@@ -49,7 +49,7 @@ class AssetRequestWiringTest {
         val nav = navigation
         assertTrue(
             "the asset send route has no `units` argument",
-            nav.written.contains("\"asset_send/{assetId}?address={address}&units={units}\""),
+            nav.written.contains("\"asset_send/{assetId}?address={address}&units={units}&\$WAITING_ARG={\$WAITING_ARG}\""),
         )
         val argument = nav.calls("navArgument").filter { nav.written.substring(it.range).startsWith("navArgument(\"units\")") }
         assertEquals("the `units` argument is declared ${argument.size} times", 1, argument.size)

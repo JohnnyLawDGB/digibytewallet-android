@@ -1058,6 +1058,8 @@
     <string name="waiting_asked_on">Вы запросили эту отправку %1$s</string>
     <string name="waiting_short">Вам больше не хватает средств на эту отправку. Не хватает %1$s DGB.</string>
     <string name="waiting_short_fee">Вам больше не хватает средств на эту отправку и её сетевую комиссию.</string>
+    <string name="waiting_short_token">Вам больше не хватает средств на эту отправку. Не хватает: %1$s.</string>
+    <string name="waiting_asset_changed">Данные этого актива уже не те, что были, когда вы запросили эту отправку. Ничего не отправлено. Удалите эту отправку и начните заново.</string>
     <string name="waiting_change_amount">Изменить сумму</string>
     <string name="waiting_address_invalid">Этот адрес недействителен. Удалите эту отправку.</string>
     <string name="waiting_notice_same_address">Ваша предыдущая отправка %1$s на этот адрес была сделана %2$s. Одобрив эту, вы заплатите на тот же адрес второй раз.</string>

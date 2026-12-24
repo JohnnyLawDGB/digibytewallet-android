@@ -1184,6 +1184,8 @@
     <string name="waiting_asked_on">You asked for this send on %1$s</string>
     <string name="waiting_short">You no longer have enough for this send. You are %1$s DGB short.</string>
     <string name="waiting_short_fee">You no longer have enough for this send and its network fee.</string>
+    <string name="waiting_short_token">You no longer have enough for this send. You are %1$s short.</string>
+    <string name="waiting_asset_changed">This asset\'s details are not what they were when you asked for this send. Nothing was sent. Remove this send and start it again.</string>
     <string name="waiting_change_amount">Change amount</string>
     <string name="waiting_address_invalid">This address is not valid. Remove this send.</string>
     <string name="waiting_notice_same_address">Your earlier send of %1$s to this address was made on %2$s. Approving this pays the same address a second time.</string>

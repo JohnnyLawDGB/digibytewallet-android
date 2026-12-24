@@ -1036,6 +1036,8 @@
     <string name="waiting_asked_on">Hiniling mo ang padalang ito noong %1$s</string>
     <string name="waiting_short">Hindi na sapat ang pondo mo para sa padalang ito. Kulang ka ng %1$s DGB.</string>
     <string name="waiting_short_fee">Hindi na sapat ang pondo mo para sa padalang ito at sa network fee nito.</string>
+    <string name="waiting_short_token">Hindi na sapat ang hawak mo para sa padalang ito. Kulang ka ng %1$s.</string>
+    <string name="waiting_asset_changed">Hindi na katulad ng dati ang mga detalye ng asset na ito noong hiniling mo ang padalang ito. Walang naipadala. Alisin ang padalang ito at magsimula muli.</string>
     <string name="waiting_change_amount">Palitan ang halaga</string>
     <string name="waiting_address_invalid">Hindi valid ang address na ito. Alisin ang padalang ito.</string>
     <string name="waiting_notice_same_address">Ginawa noong %2$s ang nauna mong padala na %1$s sa address na ito. Kapag inaprubahan mo ito, mababayaran mo ang parehong address sa ikalawang pagkakataon.</string>

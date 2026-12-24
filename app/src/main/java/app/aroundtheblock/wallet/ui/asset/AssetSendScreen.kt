@@ -56,13 +56,30 @@ fun AssetSendScreen(
     requestedUnits: Long? = null,
     onScanQr: () -> Unit = {},
     /** TX-QUEUE PR 6: "Review" in the waiting send's sheet. */
-    onReviewWaitingSend: () -> Unit = {},
+    onReviewWaitingSend: (app.aroundtheblock.wallet.core.send.WaitingSend) -> Unit = {},
+    /** TX-QUEUE PR 9: opened from the waiting send's Review (design 5.4 (e)). */
+    reviewWaiting: Boolean = false,
     viewModel: AssetViewModel = hiltViewModel()
 ) {
     // TX-QUEUE PR 6 (design 5.4 (b), 5.5): while a send is waiting, an asset send is refused before its form.
-    app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
+    val fromRequest by viewModel.fromRequest.collectAsStateWithLifecycle()
+    if (!reviewWaiting && fromRequest == null) {
+        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
+    }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    // TX-QUEUE PR 9: the waiting send this screen reviews, what holds a send back, and the request's own notices.
+    LaunchedEffect(assetId, reviewWaiting) { viewModel.open(assetId, reviewWaiting) }
+    val requestNoticeStep = remember { app.aroundtheblock.wallet.ui.components.RequestNoticeStep() }
+    requestNoticeStep.pending?.let { app.aroundtheblock.wallet.ui.components.RequestNoticesDialog(it) }
+    val hold by viewModel.hold.collectAsStateWithLifecycle()
+    app.aroundtheblock.wallet.ui.components.SendHoldDialogs(
+        hold = hold,
+        onStore = { viewModel.storeOffered(it) },
+        onClose = { viewModel.closeHold() },
+        onLeave = onNavigateBack,
+        onRemove = { coroutineScope.launch { if (viewModel.removeRequest()) onNavigateBack() } },
+    )
     val spendAuth = rememberSpendAuth()
     spendAuth.Dialogs()
     // Hoisted: used inside the confirm lambda, which is not composable.
@@ -124,10 +141,15 @@ fun AssetSendScreen(
             plannedCost = planned?.takeIf { it.approval === approved }?.cost,
             raisedFromSats = planned?.takeIf { it.approval === approved }?.raisedFromSats,
             sending = sendState is AssetViewModel.SendState.Sending,
+            askedLine = fromRequest?.let { stringResource(R.string.waiting_asked_on, app.aroundtheblock.wallet.ui.components.waitingTime(context, it.askedAtMs)) },
             onConfirm = {
                 coroutineScope.launch {
                     val activity = context as? androidx.fragment.app.FragmentActivity
-                    if (spendAuth.authorizeSpend(activity, authTitle, authSubtitle)) {
+                    // PR 9: the gate asked again, then a waiting send's own notices, before the PIN prompt (design 5.7, 8.4).
+                    val before = viewModel.beforePrompt(approved, requestNoticeStep)
+                    if (before == app.aroundtheblock.wallet.ui.components.BeforePrompt.REMOVED) onNavigateBack()
+                    if (before != app.aroundtheblock.wallet.ui.components.BeforePrompt.GO_ON) return@launch
+                    if (spendAuth.authorizeSpend(activity, authTitle, authSubtitle, fromRequest = viewModel.requestIdOf(approved))) {
                         viewModel.sendAssetTransfer(approved)
                     } else {
                         viewModel.cancelConfirm()
@@ -581,6 +603,8 @@ private fun AssetSendConfirmDialog(
     /** The custom total typed, when the planned transfer pays more than it; null otherwise. */
     raisedFromSats: Long?,
     sending: Boolean,
+    /** A waiting send's "You asked for this send on …" (TX-QUEUE PR 9); null otherwise. */
+    askedLine: String?,
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -604,6 +628,9 @@ private fun AssetSendConfirmDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
+                askedLine?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                }
                 // Issuer-written text is bounded so it can only ever fill its own row.
                 AssetConfirmRow(
                     label = stringResource(R.string.as_asset),

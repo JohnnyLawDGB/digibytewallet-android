@@ -1036,6 +1036,8 @@
     <string name="waiting_asked_on">आपने यह भेजना %1$s को माँगा था</string>
     <string name="waiting_short">इस भेजने के लिए अब आपके पास पर्याप्त राशि नहीं है। आपके पास %1$s DGB कम हैं।</string>
     <string name="waiting_short_fee">इस भेजने और इसके नेटवर्क शुल्क के लिए अब आपके पास पर्याप्त राशि नहीं है।</string>
+    <string name="waiting_short_token">इस भेजने के लिए अब आपके पास पर्याप्त राशि नहीं है। आपके पास %1$s कम है।</string>
+    <string name="waiting_asset_changed">इस एसेट का विवरण अब वैसा नहीं है जैसा आपके इस भेजने को माँगते समय था। कुछ नहीं भेजा गया। इस भेजने को हटाएँ और फिर से शुरू करें।</string>
     <string name="waiting_change_amount">राशि बदलें</string>
     <string name="waiting_address_invalid">यह पता मान्य नहीं है। यह भेजना हटाएँ।</string>
     <string name="waiting_notice_same_address">इस पते पर %1$s का आपका पिछला भेजना %2$s को किया गया था। इसे स्वीकृत करने से उसी पते को दूसरी बार भुगतान होगा।</string>

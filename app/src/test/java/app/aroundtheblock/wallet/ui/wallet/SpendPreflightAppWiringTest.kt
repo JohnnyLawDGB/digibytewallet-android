@@ -79,10 +79,10 @@ class SpendPreflightAppWiringTest {
             vm.section("suspend fun approveDigiDollar(", "fun cancelDigiDollar(")
                 .contains("transactionBuilder.prepareDigiDollar(typed.address, typed.cents)"),
         )
-        assertTrue("sendDigiDollar() does not hand the reviewed transfer to the send", send.contains("sendDd(prepared)"))
+        assertTrue("sendDigiDollar() does not hand the reviewed transfer to the send", send.contains("sendDd(prepared, desk.slot(approved.ask()))"))
         assertTrue(
             "the send seam does not default to the builder",
-            vm.contains("= { transactionBuilder.sendDigiDollar(it) }"),
+            vm.contains("= { send, request -> transactionBuilder.sendDigiDollar(send, request) }"),
         )
         assertFalse("sendDigiDollar() swallows a cancellation", send.contains("runCatching"))
     }

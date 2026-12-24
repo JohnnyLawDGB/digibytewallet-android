@@ -3,7 +3,11 @@ package app.aroundtheblock.wallet.core.asset
 import app.aroundtheblock.wallet.core.LogTag
 import app.aroundtheblock.wallet.core.SendRefusal
 import app.aroundtheblock.wallet.core.SpendPreflight
+import app.aroundtheblock.wallet.core.TransactionBuilder
 import app.aroundtheblock.wallet.core.TxResult
+import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.settle
+import app.aroundtheblock.wallet.core.write
 import app.aroundtheblock.wallet.core.asTxResult
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
@@ -3221,7 +3225,7 @@ class AssetManager(
         // and that set is right to select from once every transaction the wallet holds has been
         // looked at. A pass that did not finish means no coin is read and nothing is built.
         val pass: suspend () -> Unit = beforeSpend ?: { holdAssetOutputsBeforeSpend() }
-        if (!SpendPreflight.completed(pass)) return notPlanned(TxResult.Error(SpendPreflight.NOT_SENT))
+        if (!SpendPreflight.completed(pass)) return notPlanned(heldBackOr(SpendPreflight.NOT_SENT))
 
         if (!NativeBridge.isValidAddress(toAddress)) return notPlanned(TxResult.Error("Invalid DigiByte address"))
         if (quantity <= 0) return notPlanned(TxResult.Error("Quantity must be positive"))
@@ -3267,6 +3271,11 @@ class AssetManager(
         return AssetTransferPlanning.Planned(plan)
     }
 
+    /** Nothing was built or signed. TX-QUEUE PR 9: while the send gate holds sends back that is why, and the screen says
+     *  so (and offers to wait), as a DGB and a DigiDollar send do ([TransactionBuilder]); otherwise [message]. */
+    private fun heldBackOr(message: String): TxResult =
+        if (SendGate.holdsBack(SendGate.read())) TxResult.Refused(SendRefusal.SEND_GATE) else TxResult.Error(message)
+
     /** The fee, in sats, the transfer would pay if sent now, or the result [sendAsset] would return
      *  instead of sending. Shown on the confirmation; [sendAsset] refuses to pay more than it. */
     suspend fun previewAssetTransferFee(
@@ -3298,6 +3307,7 @@ class AssetManager(
      *                   as an equivalent feePerKb (see AssetViewModel).
      * @param maxFeeSats The fee the confirmation showed: the most this send may pay. Required
      *                   (ASSET-SIGN-GATE): native refuses to sign a plan whose fee is above it.
+     * @param fromRequest TX-QUEUE PR 9: the waiting request this send is the review of, or null.
      */
     suspend fun sendAsset(
         assetId: String,
@@ -3305,6 +3315,7 @@ class AssetManager(
         toAddress: String,
         feePerKb: Long,
         maxFeeSats: Long,
+        fromRequest: TransactionBuilder.RequestSlot? = null,
     ): TxResult {
         val plan = when (val planned = planAssetTransfer(assetId, quantity, toAddress, feePerKb)) {
             is AssetTransferPlanning.NotPlanned -> return planned.result
@@ -3375,12 +3386,37 @@ class AssetManager(
             approvedRecipientSats = app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS,
             planFeeSats = plan.paidFeeSats,
             approvedMaxFeeSats = maxFeeSats,
-        ) ?: return TxResult.Error("Native build/sign failed")
+        ) ?: return heldBackOr("Native build/sign failed")
 
         val signedBytes = signedHex.hexToByteArray() ?: return TxResult.Error("Bad signed-tx hex")
-        // TX-QUEUE (design 5.6): registered and saved before it is published.
-        val sent = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister)
-        assetSendStop(sent)?.let { return it }
+        return sendSignedAsset(
+            quantity, toAddress, plan.paidFeeSats, fromRequest,
+            txidOf = { NativeBridge.rawTransactionId(signedBytes) },
+            // TX-QUEUE (design 5.6): registered and saved before it is published.
+            order = { app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister) },
+        )
+    }
+
+    /**
+     * The signed transfer through the order of every send, and its record. [fromRequest] (PR 9): a waiting request's own
+     * review: its signed txid goes into it before [order] runs, and it goes only once the send is recorded.
+     */
+    internal suspend fun sendSignedAsset(
+        units: Long,
+        toAddress: String,
+        feeSats: Long,
+        fromRequest: TransactionBuilder.RequestSlot?,
+        txidOf: () -> String?,
+        order: () -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome,
+    ): TxResult {
+        val requestTxid = fromRequest?.let { slot ->
+            slot.write(txidOf, toAddress, units, feeSats) ?: return TxResult.Error(SpendPreflight.NOT_SENT)
+        }
+        val sent = order()
+        assetSendStop(sent)?.let { stopped ->
+            if (requestTxid != null) fromRequest.settle(requestTxid, sent)
+            return stopped
+        }
         val txid = (sent as app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent).txid
 
         // Decrement the balance immediately: publishTransaction (in Broadcaster)
@@ -3400,11 +3436,12 @@ class AssetManager(
         outgoingTxStore?.record(
             txid = txid,
             sentSats = app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS,
-            feeSats = plan.paidFeeSats,
+            feeSats = feeSats,
             toAddress = toAddress,
             isAsset = true,
         )
         walletTxPersister?.persist()
+        if (requestTxid != null) fromRequest.settle(requestTxid, sent)
 
         // With whether it was published, as a plain send answers: saved and not published is "not yet relayed".
         return sent.asTxResult()

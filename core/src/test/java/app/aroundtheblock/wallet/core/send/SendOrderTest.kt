@@ -786,11 +786,12 @@ class SendOrderTest {
         // The asset send goes through it, and records only after it answered null.
         val src = File("src/main/java/app/aroundtheblock/wallet/core/asset/AssetManager.kt").readText().replace(Regex("""\s+"""), " ")
         val at = src.indexOf(
-            "val sent = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister) " +
-                "assetSendStop(sent)?.let { return it } " +
+            "val sent = order() assetSendStop(sent)?.let { stopped -> " +
+                "if (requestTxid != null) fromRequest.settle(requestTxid, sent) return stopped } " +
                 "val txid = (sent as app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent).txid",
         )
         assertTrue("the asset send answers every outcome through assetSendStop, and nothing else reads it first", at >= 0)
+        assertTrue(src.contains("order = { app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister) }"))
         assertEquals("one asset send", src.lastIndexOf("SendOrder.sendSaved("), src.indexOf("SendOrder.sendSaved("))
         assertTrue(at < src.indexOf("outgoingTxStore?.record(", at))
         // Saved but not published is "not yet relayed", as for a plain send, never a bare success (PR 343 bot review).

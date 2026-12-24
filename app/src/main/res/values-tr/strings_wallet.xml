@@ -1036,6 +1036,8 @@
     <string name="waiting_asked_on">Bu gönderimi %1$s tarihinde istediniz</string>
     <string name="waiting_short">Bu gönderim için artık yeterli bakiyeniz yok. %1$s DGB eksiğiniz var.</string>
     <string name="waiting_short_fee">Bu gönderim ve ağ ücreti için artık yeterli bakiyeniz yok.</string>
+    <string name="waiting_short_token">Bu gönderim için artık yeterli bakiyeniz yok. Eksik miktar: %1$s.</string>
+    <string name="waiting_asset_changed">Bu varlığın bilgileri, bu gönderimi istediğiniz zamankiyle aynı değil. Hiçbir şey gönderilmedi. Bu gönderimi kaldırın ve yeniden başlayın.</string>
     <string name="waiting_change_amount">Tutarı değiştir</string>
     <string name="waiting_address_invalid">Bu adres geçerli değil. Bu gönderimi kaldırın.</string>
     <string name="waiting_notice_same_address">Bu adrese %1$s tutarındaki önceki gönderiminiz %2$s tarihinde yapıldı. Bunu onaylamak aynı adrese ikinci kez ödeme yapar.</string>
