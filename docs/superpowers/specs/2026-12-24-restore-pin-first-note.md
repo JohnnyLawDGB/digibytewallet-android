@@ -131,9 +131,8 @@ the first run is cancelled before its write, as today (`RestoreRun`).
   nothing because no record exists. (a) remove it (this build); (b) keep it and call it before the
   PIN screen. **Recommended: (a).**
 - **Q4. The create gets the same refusal?** The create is already PIN-first by its screen, but its
-  ViewModel would still write without the PIN if a new caller asked. (a) leave it (this build:
-  restore only, as scoped); (b) add the same `holdsPin()` refusal to `createWallet`.
-  **Recommended: (b), as its own small follow-up.**
+  ViewModel would still write without the PIN if a new caller asked. (a) leave it; (b) add the same
+  `holdsPin()` refusal to `createWallet`. **Recommended: (b), and built (e04294e23).**
 - **Q5. Pre-publish.** The restore helper now fails a run whose device-credential prompt comes
   before the PIN screen (the old order). (a) keep that assertion; (b) only accept either order.
   **Recommended: (a).**

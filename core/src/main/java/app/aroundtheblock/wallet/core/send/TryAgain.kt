@@ -39,8 +39,11 @@ object TryAgain {
         native: SendOrder.Native = SendOrder.Native.Bridge,
         fetch: (String) -> ByteArray? = { NativeBridge.getSerializedTransactionForHash(it) },
         publish: (ByteArray) -> Boolean = SendOrder.FLOOD_HELD,
+        /** PR 8 (M1): the user chose to send a send whose cancel did not complete; its note goes first. */
+        release: (String) -> Boolean = { true },
     ): Result {
         if (runCatching(handshakedPeers).getOrDefault(0) <= 0) return Result.NO_PEER
+        if (!saver.withSaveLock { runCatching { release(txid) }.getOrDefault(false) }) return Result.NOT_NOW
         val done = runCatching {
             SendOrder.republishStranded(
                 txid, saver, marks, native,
@@ -64,6 +67,7 @@ object TryAgain {
             txid, SendOrder.Saver.Of(persister), persister.rolledBackSends(),
             reported = { marks.read().reportedHeight(it) != null },
             handshakedPeers = { NativeBridge.getHandshakedPeerCount() },
+            release = marks::releaseInterrupted,
         )
     }
 }

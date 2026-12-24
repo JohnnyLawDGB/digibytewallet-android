@@ -76,6 +76,9 @@ data class StuckSendResult(
      *  released their coins (4.1.3, review R8). Every unconfirmed DigiDollar send is held pending, so one
      *  that never relayed kept its coins for good. */
     val staleCleared: Int = 0,
+    /** TX-QUEUE PR 8 (design 6.5): stale sends a cancel can be made for. They are not removed: the screen offers
+     *  "Cancel this send", because a removal does not stop a send and a cancel that confirms does. */
+    val cancellable: List<String> = emptyList(),
     /** Of [kept], the stuck sends this pass meant to remove and did not, or not for good. Never "nothing to clear". */
     val notRemoved: Int = 0,
     /** The wallet could not give its list of sends: this pass looked at nothing. */
@@ -906,6 +909,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             rolledBack = RolledBackSends(context, scope).all(),
             load = loadTxNative,
             deleteRecord = { app.aroundtheblock.wallet.core.send.InFlightSend.delete(context, scope) },
+            txidOf = { NativeBridge.rawTransactionId(it) },
         )
         if (did != app.aroundtheblock.wallet.core.send.InFlightSend.Loaded.NO_RECORD) {
             android.util.Log.i("WalletManager", "in-flight record at load: $did")
@@ -1029,6 +1033,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
          *  the default cannot tell, so no send is cleared as stale. */
         neverRelayed: suspend (txid: String, inputs: List<Pair<String, Int>>) -> Boolean = { _, _ -> false },
         nowS: Long = System.currentTimeMillis() / 1000L,
+        /** PR 8: whether a cancel of a txid can be made now ([app.aroundtheblock.wallet.core.send.CancelSend.offer]). */
+        cancellable: (txid: String) -> Boolean = { false },
     ): StuckSendResult {
         val store = OutgoingTxStore(context, scope)
 
@@ -1058,6 +1064,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         var kept = 0
         var notRemoved = 0
         val notSaved = ArrayList<Set<String>>()
+        val cancelOffered = ArrayList<String>()
         var assetRowsCleared = 0
         var orphansCleared = 0
         var staleCleared = 0
@@ -1122,6 +1129,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
                         "clearStuckSends: ${LogTag.tx(txid)} is STALE — a day unconfirmed, unknown to the node, inputs unspent; clearing")
                 }
                 if (!dead && !orphan && !stale) { kept++; return@runCatching } // slow but still valid — spare it
+                // TX-QUEUE PR 8 (design 6.5): a stale send a cancel can be made for is offered a cancel, not removed.
+                if (stale && runCatching { cancellable(txid) }.getOrDefault(false)) { cancelOffered += txid; return@runCatching }   // not "kept": offered a cancel
 
                 // Ordering is load-bearing (see dead-asset-send-clear design doc):
                 // remove the transaction from the wallet FIRST. Only once native
@@ -1172,6 +1181,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             assetRowsCleared = assetRowsCleared,
             orphansCleared = orphansCleared,
             staleCleared = staleCleared,
+            cancellable = cancelOffered,
             notRemoved = notRemoved,
         )
     }
@@ -1229,6 +1239,12 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // confirm. Not read or not written: stop here, nothing cleared and nothing armed.
         if (!app.aroundtheblock.wallet.core.send.SendsInFlightNote.write(context, scope, walletSends, nowMs())) {
             logRebuildStopped("noteSendsInFlight", "the rerun was not armed")
+            return false
+        }
+        // TX-QUEUE PR 6 (design 6.6): the waiting send is kept, and opens with the "history was rebuilt" notice. Noted
+        // before anything is cleared, as the sends in flight are; not written: stop here, nothing cleared.
+        if (!runCatching { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, scope).noteHistoryCleared() }.getOrDefault(false)) {
+            logRebuildStopped("noteWaitingSend", "the rerun was not armed")
             return false
         }
         // ARM_RERUN before clearing (done unset, in progress, floors kept). A coalesced writer
@@ -1820,8 +1836,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private class SealedRecord(val authBound: Boolean, val seed: EncryptedData, val passphrase: EncryptedData?)
 
     /**
-     * KS-BIND. Asked by the step that is about to write a NEW wallet record (PIN setup for a create,
-     * the restore's start for a restore): can the record be sealed under the auth-bound key right
+     * KS-BIND. Asked by the step that is about to write a NEW wallet record (PIN setup, after the
+     * PIN, for a create and for a first-run restore): can the record be sealed under the auth-bound key right
      * now, and if not, would one device-credential prompt make it possible?
      *
      * Invariant: on a device with a secure lock screen the new record is wrapped under the
@@ -2495,7 +2511,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
         if (!keepSendEvidence) {
             val marksGone = networksOfRecord().map { app.aroundtheblock.wallet.core.send.SendMarks(context, it).clear() }.all { it }
             val recordsGone = runCatching { OutgoingTxStore(context, scope).clearEveryNetwork() }.getOrDefault(false)
-            if (!marksGone || !recordsGone) android.util.Log.w("WalletManager", "an earlier wallet's send records were not fully cleared")
+            // PR 6 (design 7.2): another wallet's waiting send is its note of a payee: cleared by name, both networks.
+            val waitingGone = networksOfRecord().map { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, it).clear() }.all { it }
+            if (!marksGone || !recordsGone || !waitingGone) android.util.Log.w("WalletManager", "an earlier wallet's send records were not fully cleared")
+        } else {
+            // PR 6 (design 7.2): the same wallet keeps its waiting send, which then opens with the "history was rebuilt"
+            // notice: its history is about to be cleared. Before the clear, so a death between them still says it.
+            if (!noteHistoryClearedForWaitingSend()) android.util.Log.w("WalletManager", "the waiting send was not told the history was cleared")
         }
         // NATIVE-FOREIGN-FAMILIES: another wallet's account scan record goes whatever else lands. In its
         // own commit, so it depends on none of the clears below. False when it could not be dropped: the
@@ -2631,15 +2653,28 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val marks = app.aroundtheblock.wallet.core.send.SendMarks(context, network)
             val owner = marks.ownerOnDisk()
             if (owner != null && owner != identity && marks.clear()) dropped = true
+            // PR 6: another wallet's waiting send goes too (design 7.1: never shown, deleted).
+            val waiting = app.aroundtheblock.wallet.core.send.WaitingSendStore(context, network)
+            val waitingOwner = waiting.ownerOnDisk()
+            if (waitingOwner != null && waitingOwner != identity && waiting.clear()) dropped = true
         }
         return dropped
     }
+
+    /** PR 6: a waiting send of this record's networks opens with the "history was rebuilt" notice. True when it was
+     *  written, or none is waiting. */
+    private fun noteHistoryClearedForWaitingSend(): Boolean =
+        networksOfRecord().map { runCatching { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, it).noteHistoryCleared() }.getOrDefault(false) }.all { it }
+
+    /** Whose each network's waiting send says it is (PR 6). */
+    private fun waitingOwners(): Set<String> =
+        networksOfRecord().mapNotNullTo(HashSet()) { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, it).ownerOnDisk() }
 
     private fun marksOwners(): Set<String> =
         networksOfRecord().mapNotNullTo(HashSet()) { app.aroundtheblock.wallet.core.send.SendMarks(context, it).ownerOnDisk() }
 
     /** Whose the send marks (on each network) and the records say they are. */
-    private fun sendStoreOwners(): Set<String> = marksOwners() + setOfNotNull(OutgoingTxStore(context, scope).owner())
+    private fun sendStoreOwners(): Set<String> = marksOwners() + waitingOwners() + setOfNotNull(OutgoingTxStore(context, scope).owner())
 
     /**
      * Before another seed record is stored here: the records of sends name the wallet they belong to. Answers what
@@ -2669,6 +2704,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 app.aroundtheblock.wallet.core.send.SendRemoval.resolveAtLoad(
                     walletSends, app.aroundtheblock.wallet.core.send.SendMarks(context, scope), overLimit,
                 )
+                // TX-QUEUE PR 8 (design 6.4, the start table): each "cancel requested" mark against the wallet just loaded.
+                // Nothing is saved or published here; the sync loop rolls a cancel forward.
+                app.aroundtheblock.wallet.core.send.CancelSend.tend(context, scope, atLoad = true, wallet = walletSends, saver = sendSaver())
             }
         }.onFailure { android.util.Log.w("WalletManager", "unfinished removals not resolved", it) }
     }

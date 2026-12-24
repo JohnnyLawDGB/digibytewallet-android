@@ -36,7 +36,7 @@
 > | **About: Privacy Policy link** | The About screen links the privacy policy | done (#311) |
 > | **Core unit-test heap** | Core unit tests run with a 1536m heap, which fixed a flaky reconcile-cap test | done (#312) |
 > | **Design documents** | The 4.1.6 designs, TX-QUEUE design revision 6, the NATIVE-FOREIGN-FAMILIES design and plan | done (#302, #317, #322) |
-> | **NATIVE-FOREIGN-FAMILIES** | The two older key trees, watched and spent by the wallet itself. Design: `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`; plan: `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md` | in progress. Merged: P0 (#323); the account trees in the core (core #107) with the P2 pin and KATs (#324); the look-ahead cushion in the core (core #108: account chains derive 100 more addresses at open; not in the wallet's pin yet). Not merged: P3 (bridge, the watched-accounts setting, the send refusal while a scan is owed), P4 (screens and the enable flow), P5 (pre-publish scenario J, documents, device runs). Nothing a user can do turns the trees on until P3 and P4 land |
+> | **NATIVE-FOREIGN-FAMILIES** | The two older key trees, watched and spent by the wallet itself. Design: `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`; plan: `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md` | done (built; ships with 4.1.6). P0 (#323); the account trees in the core (core #107, #108) with the P2 pin and KATs (#324); P3, the bridge, the setting and the send refusal while a scan is owed (#326); P4, the restore choice, Settings and the enable flow (#330), Recover funds, the home card and reconcile (#331); P5, pre-publish scenario J and the documents. **Owed before the release:** device runs N1 to N9 (`docs/RESTORE-VERIFICATION.md`) and the funded upgrade test |
 > | **Transaction queue (TX-QUEUE)** | One send may wait, then the app refuses. No new send until the previous one has 3 confirmations. The user may cancel the one send in flight. No send after a restore, rebuild or manual rescan until the history is complete. Design: `docs/superpowers/specs/2026-11-22-tx-queue-design.md` | in progress. Merged and pinned: PR 1, the send gate, inert until the app states a wallet's history (core #105, #316); PR 2, ancestors-first republish and a limit of 24 unconfirmed generations, live (core #106, #321). Merged in the core, not pinned: PR 3, Cancel (core #109, 2026-12-02; inert, no bridge). App PR 4 merged (#343); PR 5 reviewed, waiting for the owner; PRs 6 to 10 not started |
 > | **Coinomi-compatible Digi-ID sign-in (app)** | A wallet restored from a Coinomi phrase signs each site with the identity Coinomi used. Plan: `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md` | not started beyond core step 1 (4.1.5) and the A0 model and golden vectors (#305, test only). Pieces A1 to A3, U1 to U3 and T1 remain |
 > | **Lost PIN: phrase first** (LOST-PIN-PHRASE-FIRST, RESTORE-PIN-FIRST) | With a wallet present and no PIN, a new PIN needs a wallet's recovery phrase first; a restore sets the PIN before it writes the wallet. Design: `docs/superpowers/specs/2026-11-19-lost-pin-phrase-first-design.md` | not started (designed, questions answered) |
@@ -705,7 +705,7 @@ not — but the coupling ran through the duress PIN, which was cancelled
    until A3. Plan
    `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
    Step 4 (watching Coinomi's fund paths) no longer rides multi-wallet
-   step 2: it is NATIVE-FOREIGN-FAMILIES in 4.1.6, in progress. Step 2 is
+   step 2: it is NATIVE-FOREIGN-FAMILIES, built for 4.1.6. Step 2 is
    done only with a bridge test that holds the address the bridge shows
    under `STANDARD` to the address it signs with. A2 (in review, gated)
    adds it with the choice-driven natives (`digiIdSign`, `digiIdAddress`,
@@ -884,7 +884,7 @@ still describe when a feature landed.
 | Hardware wallet (Coldcard QR) | Not started | Phase 4 |
 | Hardware wallet (USB) | Out of scope | QR preferred |
 | Several wallets on one phone | **Shipped 4.1.5** (step 1) | Step 2 is its own release, after 4.1.6 |
-| Older key trees (BIP44, BIP49) held by the wallet itself | In progress | 4.1.6, NATIVE-FOREIGN-FAMILIES. Core engine merged; nothing a user can do turns it on yet |
+| Older key trees (BIP44, BIP49) held by the wallet itself | **Built for 4.1.6** (not released) | NATIVE-FOREIGN-FAMILIES. Turned on by the restore answers "Coinomi" and "Another wallet" or in Settings; device runs N1 to N9 owed before the release |
 | One send in flight, with cancel | In progress | 4.1.6, TX-QUEUE. The 24-generation limit is live; the gate and Cancel are in the core and inert |
 | BIP 157/158 compact filters | **Shipped: only sync path** | Bloom wire path removed v3.10.5–3.10.15; checkpoint cross-check (observe) v3.10.25; filter-header checkpoints enforced since v4.0.41 |
 | BIP 37 bloom | **Removed** | Not fallback — removed |

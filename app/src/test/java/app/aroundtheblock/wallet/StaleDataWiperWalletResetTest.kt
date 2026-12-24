@@ -113,6 +113,25 @@ class StaleDataWiperWalletResetTest {
         }
     }
 
+    /** TX-QUEUE PR 6 (design 7.2): the breaker keeps the waiting send, which then opens with its notice. */
+    @Test
+    fun `the crash-loop breaker keeps the waiting send, and its review opens with the rebuilt notice`() {
+        val e = "e".repeat(64)
+        for (boots in listOf(BootGuard.THRESHOLD_BLOBS, BootGuard.THRESHOLD_DB)) {
+            val h = Harness()
+            h.syncState()
+            h.prefs.store("dgb_wallet_seed")["seed_fingerprint_v2"] = "me"
+            h.prefs.store("dgb_waiting_send")["owner"] = "me"
+            h.prefs.store("dgb_waiting_send")["request"] = "2|DGB|7|1||$e|||||dgb1qwait||"
+            h.prefs.store("dgb_boot_guard")["pending_boots"] = boots
+
+            BootGuard.beginBoot(h.context)
+
+            h.assertWalletReset("the crash-loop breaker")
+            assertEquals("2|DGB|7|1|r|$e|||||dgb1qwait||", h.prefs.store("dgb_waiting_send")["request"])
+        }
+    }
+
     @Test
     fun `the crash-loop breaker's escalated cleanup takes what a wallet reset takes`() {
         val h = Harness()
@@ -305,6 +324,7 @@ class StaleDataWiperWalletResetTest {
                 @Suppress("UNCHECKED_CAST") ((backing[firstArg<String>()] as? Set<String>)?.toMutableSet() ?: secondArg())
             }
             every { prefs.contains(any()) } answers { backing.containsKey(firstArg<String>()) }
+            every { prefs.all } answers { HashMap(backing) }
             every { prefs.edit() } answers { editor(name, backing) }
             return prefs
         }

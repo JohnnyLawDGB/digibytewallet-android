@@ -69,7 +69,8 @@ object SendGate {
  * TX-QUEUE (design 5.6): the one question every send asks before its review and its credential prompt: may a
  * send start now? After the prompt the core's own gate decides (the signer, G1, and the registration, G2): a
  * refusal there reaches the send as a null signature or a gate refusal, and [SendGate.holdsBack] says which. The account-scan rule (NATIVE-FOREIGN-FAMILIES) and the send gate
- * together. A waiting request (D4) joins this in PR 6.
+ * together, and the waiting request (D4, PR 6): while one is held, no other send starts, whether it is still waiting
+ * or ready. The one send that may pass is that request's own review ([ownRequest]).
  */
 object SendAdmission {
 
@@ -82,8 +83,11 @@ object SendAdmission {
         /** The history is not complete (D5); also the answer when the gate cannot be read. */
         data object HistoryIncomplete : Answer
 
-        /** The last send has [confirmations] of [SendGate.CONFIRMATIONS]: wait. */
+        /** The last send has [confirmations] of [SendGate.CONFIRMATIONS]: wait, or store the send as the waiting one. */
         data class Wait(val txid: String, val confirmations: Int) : Answer
+
+        /** D4 (PR 6): a send is already waiting ([request]). Review it or remove it first. */
+        data class OneWaiting(val request: WaitingSend) : Answer
     }
 
     /**
@@ -104,8 +108,20 @@ object SendAdmission {
         return height != 0L
     }
 
-    fun answer(accountScanAllows: Boolean, gate: SendGate.State, spendsWalletCoins: Boolean = true): Answer = when {
+    /**
+     * [waiting]: the request this wallet holds, if any. [ownRequest]: this is that request's own review. A wallet whose
+     * waiting store cannot be read is asked with a request the caller cannot name: see [WaitingSendStore.allows], which
+     * the send order asks itself.
+     */
+    fun answer(
+        accountScanAllows: Boolean,
+        gate: SendGate.State,
+        spendsWalletCoins: Boolean = true,
+        waiting: WaitingSend? = null,
+        ownRequest: Boolean = false,
+    ): Answer = when {
         !accountScanAllows -> Answer.AccountScan
+        waiting != null && !ownRequest -> Answer.OneWaiting(waiting)
         gate is SendGate.State.Open -> Answer.Start
         gate is SendGate.State.Waiting -> if (spendsWalletCoins) Answer.Wait(gate.txid, gate.confirmations) else Answer.Start
         else -> Answer.HistoryIncomplete   // HistoryIncomplete, and Unknown: the refusing side

@@ -78,6 +78,9 @@ class SpendPreflightWiringTest {
                 "TransactionBuilder.kt: NativeBridge.previewDigiDollar(",
                 "TransactionBuilder.kt: NativeBridge.signApprovedDigiDollar(",
                 "AssetManager.kt: NativeBridge.getSpendableDigiByteUtxos(",
+                // TX-QUEUE PR 6 (design 5.4 (f)): the shortfall a waiting send's review states once its build failed for
+                // want of funds. It builds, signs and selects nothing, and is read only after that review's own pass.
+                "WaitingSends.kt: NativeBridge.getSpendableDigiByteUtxos(",
             ),
             callers,
         )
