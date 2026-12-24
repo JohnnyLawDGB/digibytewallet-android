@@ -30,9 +30,9 @@ PINDIR="$ROOT/core/src/main/java/app/aroundtheblock/wallet/core/network"
 COMPROMISED="$PINDIR/CompromisedKeys.kt"
 X1="$ROOT/core/src/test/resources/tls/letsencrypt/isrgrootx1.pem"
 ALL=(DigistampPins.kt DigistampIdPins.kt DigiScopePins.kt digiscope.me)
-# 2026-12-20: the DigiScope server is being replaced. host=last day it may be down, UTC. A later date is a
-# decision, not a chore: ask why the server is still off before moving it.
-EXPECTED_DOWN="api.digiscope.me=2027-01-31 digiscope.me=2027-01-31"
+# host=last day it may be down, UTC. A later date is a decision, not a chore: ask why the server is still off
+# before moving it. Empty since 2026-12-23: the replaced DigiScope server (2026-12-20) answers again, at a new address.
+EXPECTED_DOWN=""
 CHAIN_DIR=""            # --self-test: read <dir>/<host>.pem in place of connecting (no file = unreachable, empty = no chain)
 PORT=443
 NOW="$(date -u +%s)"    # --self-test moves it
