@@ -143,6 +143,8 @@ class WaitingSendStore internal constructor(
         val readable: Boolean = true,
         /** A request that could not be read was removed; the user has not been told yet. */
         val unreadableRemoved: Boolean = false,
+        /** PR 10: a notification said that [request] is ready, or needs a review, and that is not known to be untrue since ([Told]). */
+        val readyTold: Boolean = false,
     )
 
     enum class Stored { STORED, ONE_IS_WAITING, NOT_WRITTEN }
@@ -176,7 +178,7 @@ class WaitingSendStore internal constructor(
         }
         val told = held[UNREADABLE] == true
         if (!held.containsKey(REQUEST)) return View(unreadableRemoved = told)
-        decode(held[REQUEST])?.let { return View(it, unreadableRemoved = told) }
+        decode(held[REQUEST])?.let { return View(it, unreadableRemoved = told, readyTold = Told.stands(held[READY_TOLD])) }
         // Torn, another version, a wrong type: nothing is waiting. Removed, and said once.
         val removed = write { it.remove(REQUEST).putBoolean(UNREADABLE, true) }
         return if (removed) View(unreadableRemoved = true) else View(readable = false)
@@ -190,7 +192,7 @@ class WaitingSendStore internal constructor(
             when {
                 !now.readable -> result = Stored.NOT_WRITTEN
                 now.request != null -> result = Stored.ONE_IS_WAITING
-                else -> result = if (writeLocked { it.putString(REQUEST, encode(request.copy(signedTxid = "", signedPayee = "", signedAmount = 0L, signedFee = 0L))) }) Stored.STORED else Stored.NOT_WRITTEN
+                else -> result = if (writeLocked { it.remove(READY_TOLD).putString(REQUEST, encode(request.copy(signedTxid = "", signedPayee = "", signedAmount = 0L, signedFee = 0L))) }) Stored.STORED else Stored.NOT_WRITTEN
             }
             true
         }
@@ -224,6 +226,20 @@ class WaitingSendStore internal constructor(
         val now = read()
         val r = now.request
         now.readable && (r == null || (r.id == expected && !r.signed && writeLocked { it.remove(REQUEST) }))
+    }
+
+    /** PR 10: a notification is about to say that the request [expected] is ready. False: not written, said already,
+     *  or another request is held now, so nothing is shown. */
+    fun tellReady(expected: WaitingSend.Id): Boolean = locked {
+        val now = read()
+        now.request?.id == expected && !now.readyTold && writeLocked { it.putInt(READY_TOLD, Told.said(held()?.get(READY_TOLD))) }
+    }
+
+    /** PR 10: the request [expected] is known not to be ready any more, so it may be said again ([Told]). True when there
+     *  was nothing to write, or it landed. */
+    fun untellReady(expected: WaitingSend.Id): Boolean = locked {
+        val times = if (read().request?.id == expected) Told.notSo(held()?.get(READY_TOLD)) else null
+        times == null || writeLocked { it.putInt(READY_TOLD, times) }
     }
 
     /** The wallet's history is about to be cleared (design 6.6, 7.2): a held request opens with the notice. True when
@@ -299,6 +315,7 @@ class WaitingSendStore internal constructor(
                 is String -> e.putString(key, value)
                 is Boolean -> e.putBoolean(key, value)
                 is Long -> e.putLong(key, value)
+                is Int -> e.putInt(key, value)
             }
             e.commit()
         }
@@ -309,6 +326,8 @@ class WaitingSendStore internal constructor(
         private const val OWNER = "owner"
         private const val REQUEST = "request"
         private const val UNREADABLE = "unreadable_removed"
+        /** Beside the request, not in its layout: it goes when another request is stored. */
+        private const val READY_TOLD = "ready_told"
         /** A DGB request: the 13-field layout of PR 6, unchanged, so a build before PR 9 and this one read each other's. */
         private const val VERSION_DGB = "2"
         /** A DigiDollar or DigiAsset request (PR 9). A build before it does not know the version, so it reads the request

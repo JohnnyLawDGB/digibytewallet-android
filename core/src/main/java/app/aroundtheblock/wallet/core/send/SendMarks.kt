@@ -21,6 +21,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletStores
  *  - **restored**: this wallet was made by a restore that did not keep its stores (7.2).
  *  - **acknowledged**: the user cleared the card of one mark, or of a record the wallet does not hold. "I
  *    understand" before a send lets that send go on and stores nothing, except for the restore's notice.
+ *  - **told** (PR 10): a notification about this send was shown ("has not confirmed yet", "was paid after all"), and how
+ *    many times ([Told]), so it is not shown again while it is so, after a restart either.
  *
  * The "rolled back" marks are NOT here: PR 4 keeps them in `dgb_sync_data`, where they go with the checkpoint
  * that may hold the marked send ([app.aroundtheblock.wallet.core.RolledBackSends]).
@@ -108,6 +110,7 @@ class SendMarks internal constructor(
         val readable: Boolean = true,
         val reported: List<Reported> = emptyList(),
         val cancels: List<Cancel> = emptyList(),
+        private val told: Map<String, Int> = emptyMap(),
     ) {
         /** The cancel asked for the send [txid]. */
         fun cancelOf(txid: String): Cancel? = cancels.firstOrNull { it.txid == txid }
@@ -139,6 +142,16 @@ class SendMarks internal constructor(
         fun removedAcknowledged(txid: String): Boolean = "$ACK_REMOVED$txid" in acks
         /** The user cleared the card of [txid], a record or a note of a send not in the history. */
         fun missingAcknowledged(txid: String): Boolean = "$ACK_MISSING$txid" in acks
+
+        /** PR 10: the sends a notification said "has not confirmed yet" of, and that is not known to be untrue since. */
+        val lateTold: Set<String> get() = toldOf(TOLD_LATE) { Told.stands(it) }
+        /** PR 10: every send it was ever said of. */
+        val lateNoted: Set<String> get() = toldOf(TOLD_LATE) { true }
+        /** PR 10: the cancelled sends a notification said "was paid after all" of; as [lateTold]. */
+        val lostTold: Set<String> get() = toldOf(TOLD_LOST) { Told.stands(it) }
+
+        private fun toldOf(prefix: String, which: (Int) -> Boolean) =
+            told.filter { (key, times) -> key.startsWith(prefix) && which(times) }.keys.mapTo(HashSet()) { it.removePrefix(prefix) }
     }
 
     private enum class Whose { NOBODY, MINE, ANOTHER, UNKNOWN }
@@ -165,17 +178,19 @@ class SendMarks internal constructor(
         val unreadable = HashSet<String>()
         val reported = ArrayList<Reported>()
         val cancels = ArrayList<Cancel>()
+        val told = HashMap<String, Int>()
         for ((key, value) in held) {
             when {
                 key == OWNER || key == RESTORED -> Unit
                 key.startsWith(ACK_REMOVED) || key.startsWith(ACK_MISSING) || key.startsWith(ACK_LOST) || key.startsWith(ACK_CANCELLED) -> acks += key
+                key.startsWith(TOLD_LATE) || key.startsWith(TOLD_LOST) -> told[key] = value as? Int ?: 0
                 key.startsWith(CANCEL) -> decodeCancel(key, value)?.let { cancels += it } ?: run { unreadable += key }
                 key.startsWith(REPORTED) -> decodeReported(key, value)?.let { reported += it } ?: run { unreadable += key }
                 else -> decode(key, value)?.let { marks += it } ?: run { unreadable += key }
             }
         }
         return View(marks.sortedWith(compareBy({ it.timeMs }, { it.txid })), held.containsKey(RESTORED), acks, unreadable,
-            reported = reported, cancels = cancels.sortedWith(compareBy({ it.send.timeMs }, { it.txid })))
+            reported = reported, cancels = cancels.sortedWith(compareBy({ it.send.timeMs }, { it.txid })), told = told)
     }
 
     /** Writes [marks] in one commit. One already there for the same send lends the new one what it says of the send
@@ -231,7 +246,9 @@ class SendMarks internal constructor(
         drop.forEach { e.remove(keyOf(it, txid)) }
         add.forEach { e.putString(keyOf(it.kind, it.txid), encode(it)) }
         // The card of a cancel that lost is owed again with each new cancel, and goes with the entry.
-        if (now == null || now.cancelTxid.isEmpty()) e.remove("$ACK_LOST$txid")
+        if (now == null || now.cancelTxid.isEmpty()) e.remove("$ACK_LOST$txid").remove("$TOLD_LOST$txid")
+        // The cancel won: the send is over, and so is what was said of it.
+        if (add.any { it.kind == Kind.CANCELLED && it.txid == txid }) e.remove("$TOLD_LATE$txid")
         if (now == null) e.remove("$CANCEL$txid") else e.putString("$CANCEL$txid", encode(now))
     }
 
@@ -241,9 +258,44 @@ class SendMarks internal constructor(
     /** The user cleared the card of [txid], a send a cancel stopped (L4: the mark itself stays). */
     fun acknowledgeCancelled(txid: String): Boolean = write { it.putBoolean("$ACK_CANCELLED$txid", true) }
 
+    /**
+     * PR 10: a notification is about to say that [txids] have not confirmed. Asked again here, under the save lock a
+     * cancel holds from its mark to its save: [unconfirmed], that it is no cancel, and that it was not said meanwhile.
+     * False: none is left, or it was not written, so nothing is shown.
+     */
+    fun tellLate(txids: Collection<String>, unconfirmed: (String) -> Boolean): Boolean = locked {
+        val view = read()
+        val still = txids.filter { view.cancelMadeBy(it) == null && runCatching { unconfirmed(it) }.getOrDefault(false) }
+        view.readable && still.isNotEmpty() && tell(TOLD_LATE, still)
+    }
+
+    /** PR 10: a notification is about to say that the cancelled sends [txids] were paid. False: all said already, or not written. */
+    fun tellLost(txids: Collection<String>): Boolean = locked { tell(TOLD_LOST, txids) }
+
+    private fun tell(prefix: String, txids: Collection<String>): Boolean {
+        val held = held() ?: return false
+        // Another look may have said it since this one read the file: one saying, counted once and shown once.
+        val unsaid = txids.filterNot { Told.stands(held["$prefix$it"]) }
+        return unsaid.isNotEmpty() && writeLocked { e -> unsaid.forEach { e.putInt("$prefix$it", Told.said(held["$prefix$it"])) } }
+    }
+
+    /** PR 10: what was said of [notSo] is known to be so no more, and may be said again ([Told]); [gone]: sends the
+     *  wallet certainly does not hold, of which nothing is kept. True when there was nothing to write, or it landed. */
+    fun untellLate(notSo: Collection<String>, gone: Collection<String>): Boolean = untell(TOLD_LATE, notSo, gone)
+
+    /** As [untellLate], for cancels that lost. What is kept goes with the cancel's entry. */
+    fun untellLost(notSo: Collection<String>): Boolean = untell(TOLD_LOST, notSo, emptyList())
+
+    private fun untell(prefix: String, notSo: Collection<String>, gone: Collection<String>): Boolean = locked {
+        val held = held() ?: return@locked false
+        val back = notSo.mapNotNull { t -> Told.notSo(held["$prefix$t"])?.let { "$prefix$t" to it } }
+        val drop = gone.map { "$prefix$it" }.filter { it in held }
+        (back.isEmpty() && drop.isEmpty()) || writeLocked { e -> back.forEach { (key, times) -> e.putInt(key, times) }; drop.forEach { e.remove(it) } }
+    }
+
     /** The marks of sends a cancel stopped go, with their acknowledgements. */
     fun dropCancelled(txids: Collection<String>): Boolean =
-        txids.isEmpty() || write { e -> txids.forEach { e.remove(keyOf(Kind.CANCELLED, it)).remove("$ACK_CANCELLED$it") } }
+        txids.isEmpty() || write { e -> txids.forEach { e.remove(keyOf(Kind.CANCELLED, it)).remove("$ACK_CANCELLED$it").remove("$TOLD_LATE$it") } }
 
     /** "Try again" on a send whose cancel did not complete: the user chose to send it after all. True when no such note is left. */
     fun releaseInterrupted(txid: String): Boolean {
@@ -371,6 +423,8 @@ class SendMarks internal constructor(
         private const val CANCEL = "cancel."
         private const val ACK_LOST = "ack.lost."
         private const val ACK_CANCELLED = "ack.cancelled."
+        private const val TOLD_LATE = "told.late."
+        private const val TOLD_LOST = "told.lost."
         private const val INTERRUPTED = "i"
         private const val SAVED = "s"
         private const val VERSION = "1"
@@ -386,9 +440,9 @@ class SendMarks internal constructor(
                 .getString("seed_fingerprint_v2", null)
 
         private fun keyOf(kind: Kind, txid: String) = "${kind.key}.$txid"
-        private fun keysOf(txid: String) = Kind.entries.map { keyOf(it, txid) } + "$ACK_REMOVED$txid" + "$ACK_MISSING$txid"
+        private fun keysOf(txid: String) = Kind.entries.map { keyOf(it, txid) } + "$ACK_REMOVED$txid" + "$ACK_MISSING$txid" + "$TOLD_LATE$txid"
         private fun ofACancel(key: String) =
-            listOf(CANCEL, ACK_LOST, ACK_CANCELLED, "${Kind.LATER.key}.", "${Kind.CANCELLED.key}.").any(key::startsWith)
+            listOf(CANCEL, ACK_LOST, ACK_CANCELLED, TOLD_LOST, "${Kind.LATER.key}.", "${Kind.CANCELLED.key}.").any(key::startsWith)
         private fun isTxid(s: String) = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
         private fun txidOf(key: String): String? = key.substringAfterLast('.', "").takeIf(::isTxid)
 

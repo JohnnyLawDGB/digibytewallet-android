@@ -122,6 +122,15 @@ class WaitingSendDeskTest {
         }
     }
 
+    @Test fun `while an account scan holds sends back the row says so, never that the last send is confirming`() {
+        fun row(scan: AccountScan.SendWait?, gate: SendGate.State = SendGate.State.Open) =
+            waitingRowText(context, WaitingRow(WaitingSends.Status(dgb, WaitingSends.Phase.WAITING, gate, scan), readFirst = false, lastNotConfirmed = true))
+        for (scan in AccountScan.SendWait.entries) for (g in listOf(SendGate.State.Open, SendGate.State.Waiting(last, 1))) assertEquals("${sendWaitText(scan)}", row(scan, g))
+        assertEquals("${R.string.waiting_row_not_confirmed}", row(null))
+        val watch = app.aroundtheblock.wallet.ui.KotlinSourceGate.of(java.io.File("src/main/java/app/aroundtheblock/wallet/service/WaitingSendWatch.kt").readText()).code
+        assertTrue("the one place it is asked", watch.contains("SyncService.atSendTip(app, scope), AccountScan.sendWait(app, scope))"))
+    }
+
     @Test fun `every cut of a name is marked and keeps its end, in the confirmation, the row and the sheet`() {
         val names = listOf("DigiByte Genesis Collection #12", "DigiByte Genesis Collection #13")
         assertEquals("the confirmation has room", names.map { "“$it”" }, names.map { quotedAssetName(it, "La5x", CONFIRM_NAME_MAX) })

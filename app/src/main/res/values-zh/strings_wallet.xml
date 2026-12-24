@@ -884,6 +884,12 @@
     </plurals>
     <string name="sync_notif_connecting">正在连接节点…</string>
     <string name="sync_notif_via_tor">" · 通过 Tor"</string>
+    <string name="notif_sends_channel">您的发送</string>
+    <string name="notif_sends_channel_desc">等待中的发送已就绪、某笔发送尚未确认，或您取消的发送最终还是付款了。</string>
+    <string name="notif_send_ready">一笔发送已就绪，等待您批准。</string>
+    <string name="notif_send_review">一笔等待中的发送需要您查看。</string>
+    <string name="notif_send_late">一笔发送尚未确认。</string>
+    <string name="notif_send_lost">您取消的一笔发送最终还是付款了。</string>
     <string name="hub_handle_title">选择你的昵称</string>
     <string name="hub_handle_intro">你在社区中的匿名身份。3-20 个字符，仅限字母、数字和下划线。</string>
     <string name="hub_handle_available_desc">可用</string>

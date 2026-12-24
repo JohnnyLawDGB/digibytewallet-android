@@ -884,6 +884,12 @@
     </plurals>
     <string name="sync_notif_connecting">Đang kết nối với các peer…</string>
     <string name="sync_notif_via_tor">" · qua Tor"</string>
+    <string name="notif_sends_channel">Các khoản gửi của bạn</string>
+    <string name="notif_sends_channel_desc">Lần gửi đang chờ đã sẵn sàng, một khoản gửi chưa được xác nhận, hoặc một khoản gửi bạn đã hủy cuối cùng vẫn được thanh toán.</string>
+    <string name="notif_send_ready">Một lần gửi đã sẵn sàng để bạn phê duyệt.</string>
+    <string name="notif_send_review">Một lần gửi đang chờ cần bạn xem lại.</string>
+    <string name="notif_send_late">Một khoản gửi chưa được xác nhận.</string>
+    <string name="notif_send_lost">Một khoản gửi bạn đã hủy cuối cùng vẫn được thanh toán.</string>
     <string name="hub_handle_title">Chọn biệt danh của bạn</string>
     <string name="hub_handle_intro">Danh tính ẩn danh của bạn trong cộng đồng. 3-20 ký tự, chỉ gồm chữ, số và dấu gạch dưới.</string>
     <string name="hub_handle_available_desc">Có thể dùng</string>

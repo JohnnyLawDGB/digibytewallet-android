@@ -320,6 +320,7 @@ class SyncService : Service() {
         walletManager.addSessionStop(wipeStop)
         foregroundSyncLive.set(true)
         createNotificationChannel()
+        SendNotifications.createChannel(this)   // TX-QUEUE PR 10: in Android's settings before the first one is shown
         startFilterHeaderWriter()
         registerNetworkRegainedCallback()
         startZeroPeerWatchdog()

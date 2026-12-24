@@ -884,6 +884,12 @@
     </plurals>
     <string name="sync_notif_connecting">ピアに接続中…</string>
     <string name="sync_notif_via_tor">" · Tor 経由"</string>
+    <string name="notif_sends_channel">送金のお知らせ</string>
+    <string name="notif_sends_channel_desc">待機中の送金の準備ができたとき、送金がまだ承認されていないとき、またはキャンセルした送金が結局支払われたときにお知らせします。</string>
+    <string name="notif_send_ready">送金の準備ができました。あなたの許可を待っています。</string>
+    <string name="notif_send_review">確認が必要な待機中の送金があります。</string>
+    <string name="notif_send_late">まだ承認されていない送金があります。</string>
+    <string name="notif_send_lost">キャンセルした送金は結局支払われました。</string>
     <string name="hub_handle_title">ハンドルを選択</string>
     <string name="hub_handle_intro">コミュニティでの匿名のIDです。3〜20文字、英数字とアンダースコアのみ使えます。</string>
     <string name="hub_handle_available_desc">使用できます</string>

@@ -67,8 +67,7 @@ object SendNotices {
                 .forEach { add(SendNotice.Removed(it)) }
             missing.filter { !marks.missingAcknowledged(it.txid) && absent(it.txid) }
                 .forEach { add(SendNotice.Missing(it)) }
-            marks.cancels.filter { !marks.lostAcknowledged(it.txid) && runCatching { confirmed(it.txid) }.getOrDefault(false) }
-                .forEach { add(SendNotice.Lost(it.send)) }
+            lost(marks, confirmed).forEach { add(SendNotice.Lost(it)) }
             marks.of(SendMarks.Kind.LATER).filter { absent(it.txid) }.forEach { add(SendNotice.Later(it)) }
             marks.of(SendMarks.Kind.CANCELLED).filterNot { marks.cancelledAcknowledged(it.txid) }.forEach { add(SendNotice.Cancelled(it)) }
             marks.cancels.filter { it.interrupted && it.cancelTxid.isEmpty() && !absent(it.txid) }.forEach { add(SendNotice.Interrupted(it.send)) }
@@ -76,6 +75,10 @@ object SendNotices {
             if (!marks.readable || marks.unreadable.isNotEmpty()) add(SendNotice.Unreadable)
         }
     }
+
+    /** The cancels that lost and whose card the user has not cleared: the card, the notice and the notification (PR 10). */
+    fun lost(marks: SendMarks.View, confirmed: (String) -> Boolean): List<SendMarks.Mark> =
+        marks.cancels.filter { !marks.lostAcknowledged(it.txid) && runCatching { confirmed(it.txid) }.getOrDefault(false) }.map { it.send }
 
     /** [owed] for [scope]'s wallet, read now. A read that throws is [SendNotice.Unreadable], never "nothing". */
     fun read(

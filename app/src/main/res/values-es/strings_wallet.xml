@@ -900,6 +900,12 @@
     </plurals>
     <string name="sync_notif_connecting">Conectando con pares…</string>
     <string name="sync_notif_via_tor">" · mediante Tor"</string>
+    <string name="notif_sends_channel">Tus envíos</string>
+    <string name="notif_sends_channel_desc">Un envío en espera está listo, un envío aún no se ha confirmado o un envío que cancelaste se pagó al final.</string>
+    <string name="notif_send_ready">Un envío está listo para que lo apruebes.</string>
+    <string name="notif_send_review">Un envío en espera necesita tu revisión.</string>
+    <string name="notif_send_late">Un envío aún no se ha confirmado.</string>
+    <string name="notif_send_lost">Un envío que cancelaste se pagó al final.</string>
     <string name="hub_handle_title">Elige tu alias</string>
     <string name="hub_handle_intro">Tu identidad pseudónima en la comunidad. De 3 a 20 caracteres, solo letras, números y guion bajo.</string>
     <string name="hub_handle_available_desc">Disponible</string>
