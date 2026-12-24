@@ -207,7 +207,12 @@ install notice was easy to wave away and never reached wallets set up on earlier
   rest of this process only (`NoScreenLockNoticeFlags.dismissedThisProcess`), and the next start of
   the app warns again. One pure rule: `noScreenLockWarningOwed(deviceSecure, dismissedThisProcess, onScreen)`.
 - The warning has a **"Set a screen lock"** button that opens Android's own screen for it
-  (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`, falling back to `Settings.ACTION_SECURITY_SETTINGS`).
+  (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`, falling back to `Settings.ACTION_SECURITY_SETTINGS`;
+  any `RuntimeException` moves to the next, `startFirst`). When neither opens, a short message says
+  where to go (`ksb_warn_no_settings`).
+- **What the texts promise.** The warning and the `PENDING` status line say the same: the key is tied
+  when the user comes back, or the next time they open the app soon after unlocking the phone. That is
+  the 300 s window measured below; neither text promises more.
 - **Bind on return.** Leaving for settings locks the UI as any stop does. When the user comes back and
   unlocks with a lock now set, MainActivity calls `WalletManager.bindSeedKeyNowIfPending()` once: it
   decrypts the legacy record, which runs the existing verified re-wrap (`migrateSeedKeyIfNeeded`), and
@@ -218,10 +223,20 @@ install notice was easy to wave away and never reached wallets set up on earlier
   return lands; on API 28 (validity-duration key) it does not, so the bind defers (status `PENDING`,
   `KeystoreUserAuthRequiredException`, no crash) and the seed moves at the first cold start that
   follows an unlock of the phone itself. A cold start with no phone unlock in between still defers.
+- **One migration at a time.** The bind on return can meet an unlock's or a signer's legacy decrypt.
+  `migrateSeedKeyIfNeeded` runs under a lock per seed record (`SEED_MIGRATION_LOCKS`, process-wide,
+  whichever `WalletManager` asks) and checks for a v2 record again inside it, and
+  `KeyStoreManager.createAuthBoundKey` is synchronized: without both, two migrations could each
+  generate a bound key, the second replacing the first, and a v2 sealed under the first would land with
+  the legacy key deleted. A leaf lock: held only around synchronous Keystore and prefs calls, never
+  across a prompt or another lock. Gate: `SeedKeyMigrationConcurrencyTest` (red without the lock: the
+  seed no longer decrypts). `BindSeedKeyNowTest` covers the bind on return itself.
 - **One copy at a time.** A create runs MainActivity's check and PIN setup's together, and
   MainActivity's could decide before setup's copy was up, then show a second copy after "Not now"
   (seen on the API 28 emulator). The flags are snapshot state and MainActivity decides again as it
   draws: its copy yields to setup's, never outlives a "Not now", and never draws over a locked wallet.
+  PIN setup marks its copy on screen only from the dialog's own `DisposableEffect`, so a setup screen
+  that leaves composition before drawing it cannot quiet the warning for the rest of the process.
 - The once-per-install flags (`ksb_no_lock_notice_due` / `_ack` in `dgb_settings`) are no longer read
   or written. Values left on disk by earlier builds are ignored.
 
