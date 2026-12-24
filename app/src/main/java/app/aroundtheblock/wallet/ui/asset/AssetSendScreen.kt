@@ -29,6 +29,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.model.AssetQuantity
 import app.aroundtheblock.wallet.core.model.OwnedAsset
+import app.aroundtheblock.wallet.ui.components.CONFIRM_NAME_MAX
 import app.aroundtheblock.wallet.ui.components.SensitiveDialog
 import app.aroundtheblock.wallet.ui.components.quotedAssetName
 import app.aroundtheblock.wallet.ui.components.RetiredAddressConfirm
@@ -440,7 +441,8 @@ fun AssetSendScreen(
                 },
                 suffix = {
                     Text(
-                        text = ownedAsset.metadata?.symbol ?: tokensNoun(typedUnits ?: 0L, decimals),
+                        // Never the issuer's text: it stands right after the number.
+                        text = tokensNoun(typedUnits ?: 0L, decimals),
                         color = DigiByteAccent,
                         fontWeight = FontWeight.Bold
                     )
@@ -642,9 +644,11 @@ private fun AssetSendConfirmDialog(
                     label = stringResource(R.string.as_asset),
                     value = quotedAssetName(
                         asset.metadata?.name?.takeIf { it.isNotBlank() } ?: asset.metadata?.symbol.orEmpty(), asset.assetId,
+                        max = CONFIRM_NAME_MAX,
                     ),
-                    maxLines = 2,
                 )
+                // In full: a name is the issuer's to choose, and two assets can have the same one.
+                AssetConfirmRow(label = stringResource(R.string.ad_asset_id), value = asset.assetId)
                 AssetConfirmRow(
                     label = stringResource(R.string.as_quantity),
                     value = quantityText + " " + tokensNoun(quantityUnits, quantityDivisibility),

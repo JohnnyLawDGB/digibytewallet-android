@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** What the custom-fee field says of itself — the regular send's
@@ -332,6 +333,21 @@ class AssetViewModel @Inject constructor(
         }
     }
 
+    /** Returns once the asset is shown at the decimals its issuance fixes, or after [SCALE_SHOWN_WAIT_MS]: a row that does
+     *  not come only delays the verdict, and a review at another scale is refused all the same ([scaleHold]). */
+    private suspend fun awaitProvenScaleShown(assetId: String) {
+        try {
+            val proven = assetManager.provenDecimals(assetId) ?: return
+            withTimeoutOrNull(SCALE_SHOWN_WAIT_MS) {
+                selectedAsset.first { it?.assetId == assetId && divisibilityOf(it) == proven }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            android.util.Log.w("AssetViewModel", "issuance not read for $assetId", t)
+        }
+    }
+
     /** The send may not start: the offer, or why not. False when nothing holds it back: the caller says what it said. */
     private suspend fun heldBack(approved: ApprovedSend.Asset): Boolean {
         val scale = scaleHold(approved)
@@ -393,6 +409,8 @@ class AssetViewModel @Inject constructor(
             // Before the verdict can enable Review: the check may have reached the issuance while the row the balance and
             // the form are read from still shows other decimals, or none.
             correctScale(assetId)
+            // The corrected row reaches the form a moment later (getOwnedAssets gathers changes): Review waits for it.
+            if (RuleCheckState.of(state).allowsSend) awaitProvenScaleShown(assetId)
             // Cancellation is not instantaneous — a job already past its last suspension point
             // still runs to here. Writing only for the asset still selected is what makes the
             // guarantee: asset A's verdict can never enable Send for asset B.
@@ -649,6 +667,9 @@ class AssetViewModel @Inject constructor(
     }
 
     companion object {
+        /** The most a verdict waits for the corrected row; it takes about 250 ms ([AssetManager.getOwnedAssets]). */
+        private const val SCALE_SHOWN_WAIT_MS = 2_000L
+
         /** DGB min relay / default fee rate — reuse the exact estimator
          *  constant (100,000 sat/kB = 100 sat/byte). */
         private const val DEFAULT_FEE_PER_KB = AssetFeeEstimator.MIN_RELAY_FEE_PER_KB

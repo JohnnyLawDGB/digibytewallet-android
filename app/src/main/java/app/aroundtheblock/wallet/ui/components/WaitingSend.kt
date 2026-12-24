@@ -80,10 +80,13 @@ internal fun waitingAmount(context: Context, r: WaitingSend, amount: Long = r.am
         AssetQuantity.format(amount, r.decimals) + ' ' + tokenName(SendMarks.What.ASSET)
 }
 
-/** An issuer's name for an asset as a confirmation shows it: quoted and bounded, or the start of [assetId] when it has
- *  none. For a line or row of its own, never beside an amount. */
-internal fun quotedAssetName(name: String, assetId: String): String =
-    WaitingSend.storedName(name).let { if (it.isEmpty()) assetId.take(12) + '…' else '“' + it + '”' }
+/** The longest name a confirmation shows whole. It wraps there: a visual cut would take the end off. */
+internal const val CONFIRM_NAME_MAX = 48
+
+/** An issuer's name for an asset: quoted and bounded, a cut marked ([WaitingSend.storedName]), or the start of [assetId]
+ *  when it has none. For a line or row of its own, never beside an amount. */
+internal fun quotedAssetName(name: String, assetId: String, max: Int = WaitingSend.MAX_NAME): String =
+    WaitingSend.storedName(name, max).let { if (it.isEmpty()) assetId.take(12) + '…' else '“' + it + '”' }
 
 /** Which asset a request moves, on a line of its own, labelled; null for DGB and DigiDollar. */
 internal fun assetNameLine(context: Context, r: WaitingSend): String? =

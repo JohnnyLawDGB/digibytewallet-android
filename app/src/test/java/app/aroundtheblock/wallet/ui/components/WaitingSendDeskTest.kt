@@ -122,6 +122,15 @@ class WaitingSendDeskTest {
         }
     }
 
+    @Test fun `every cut of a name is marked and keeps its end, in the confirmation, the row and the sheet`() {
+        val names = listOf("DigiByte Genesis Collection #12", "DigiByte Genesis Collection #13")
+        assertEquals("the confirmation has room", names.map { "“$it”" }, names.map { quotedAssetName(it, "La5x", CONFIRM_NAME_MAX) })
+        val long = names.map { quotedAssetName("A".repeat(40) + it, "La5x", CONFIRM_NAME_MAX) }
+        val lines = names.map { assetNameLine(context, asset.copy(assetName = it))!! }
+        for (shown in listOf(long, lines)) assertTrue("$shown", shown[0] != shown[1] && shown.all { '…' in it && it.endsWith('”') })
+        assertEquals("“CHANG”", quotedAssetName("\u202ECHANG", "La5x", CONFIRM_NAME_MAX))
+    }
+
     @Test fun `an earlier token payment is not said in DGB`() {
         fun said(what: SendMarks.What, amount: Long) = requestNoticeText(context, WaitingSends.Notice.SameAddress(last, amount, 1L, what))
         val line = R.string.waiting_notice_same_address
@@ -447,11 +456,13 @@ class WaitingSendDeskTest {
     @Test fun `the send screen's check corrects the form before it allows a review, and what was typed is not read again`() {
         holds(200L, decimals = 0)
         proven = { 2 }
-        coEvery { manager.applyProvenFacts("La5x") } answers { holds(200L, decimals = 2) }
+        coEvery { manager.applyProvenFacts("La5x") } answers {
+            Thread { Thread.sleep(400); holds(200L, decimals = 2) }.start()   // the list gathers changes before it shows them
+        }
         val vm = screen()
         val shownWhenAllowed = mutableListOf<Int?>()
         vm.viewModelScope.launch { vm.selectedAsset.collect {} }
-        vm.viewModelScope.launch { vm.ruleCheck.collect { if (it.allowsSend) shownWhenAllowed += owned.value.single().metadata?.decimals } }
+        vm.viewModelScope.launch { vm.ruleCheck.collect { if (it.allowsSend) shownWhenAllowed += vm.selectedAsset.value?.metadata?.decimals } }
         vm.requestedQuantity.edited(0)   // typed while the row read 0
         vm.selectAsset("La5x")
         until("corrected") { vm.selectedAsset.value?.metadata?.decimals == 2 && vm.ruleCheck.value.allowsSend }
@@ -462,6 +473,16 @@ class WaitingSendDeskTest {
         tap { assertTrue(vm.requestConfirm("dgb1qpayee", "1.5")) }
         until("confirmed") { vm.approval.value != null }
         assertEquals(150L, vm.approval.value!!.units)
+    }
+
+    @Test fun `a corrected row that never comes only delays the verdict`() {
+        holds(200L, decimals = 0)
+        proven = { 2 }
+        val vm = form()
+        until("the verdict") { vm.ruleCheck.value.allowsSend }
+        tap { assertTrue(vm.requestConfirm("dgb1qpayee", "150")) }
+        until("said") { vm.hold.value != null }
+        assertEquals(notRead, vm.hold.value)
     }
 
     @Test fun `an ordinary send's scale is asked before the PIN, before the send, and by the asset layer`() = runBlocking {

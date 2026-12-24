@@ -998,7 +998,7 @@ feature (History, option C).
 > - **The amount is in the kind's own unit** (satoshis, cents, whole asset units; `WaitingSend.amount`). An asset request
 >   also holds the decimals it was asked at and the name shown then. The name is the issuer's text: it is in no sentence with
 >   the amount or the payee ("1.5 DigiAsset to dgb1q…"), but on a line of its own, labelled, quoted and at most 24
->   characters. The sheet also shows the asset's id.
+>   characters. A longer one loses its middle, marked "…", never its end. The sheet also shows the asset's id.
 > - **An asset request is sent at its own decimals or not at all.** The desk refuses any other at the gate question, before
 >   the prompt and at the slot, and the asset layer refuses it again at the send, against the decimals the issuance fixes
 >   (`AssetManager.provenDecimals`), read then. The screen asks the same question at the review's opening, before planning
@@ -1009,8 +1009,10 @@ feature (History, option C).
 > - **So is an ordinary asset send (ASSET-SEND-SCALE).** `AssetManager.sendAsset` takes the decimals the approval was shown
 >   at, with no default, and refuses any but the issuance's before it plans or signs; the screen asks the same at review
 >   and before the PIN. When the screen's rule check ends, the row is brought to the issuance's facts
->   (`applyProvenFacts`), so the balance and the form correct themselves. A quantity typed at the old scale is emptied,
+>   (`applyProvenFacts`), so the balance and the form correct themselves; the verdict that enables
+>   Review waits until the form shows those decimals, 2 seconds at most. A quantity typed at the old scale is emptied,
 >   with the reason under the field; a transfer request's units are written again at the right one.
+>   The confirmation shows the name up to 48 characters, and the asset's id in full.
 > - **The address is checked before anything about waiting is said**, for all three kinds.
 > - **One desk for the three kinds** (`WaitingSendDesk`): the question before a review, the offer, the steps before the
 >   prompt, the order's slot. A screen's request counts as its own review only for a send of the same kind, and for an

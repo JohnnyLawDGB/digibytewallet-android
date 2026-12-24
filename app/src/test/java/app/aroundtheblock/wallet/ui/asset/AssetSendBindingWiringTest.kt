@@ -121,6 +121,10 @@ class AssetSendBindingWiringTest {
         val nameRows = screenGate.calls("AssetConfirmRow", within = declared).filter { it.named["label"] == "stringResource(R.string.as_asset)" }
         assertEquals("the dialog has ${nameRows.size} asset rows — the gate reads exactly one", 1, nameRows.size)
         assertTrue("the issuer's name is not quoted and bounded", nameRows.single().named["value"]!!.startsWith("quotedAssetName("))
+        assertTrue("the name's row has no limit of its own, or a visual cut takes its end off", nameRows.single().run { named["value"]!!.contains("max = CONFIRM_NAME_MAX") && "maxLines" !in named })
+        val idRows = screenGate.calls("AssetConfirmRow", within = declared).filter { it.named["value"] == "asset.assetId" }
+        assertTrue("the asset's id is not shown in full", idRows.size == 1 && "maxLines" !in idRows.single().named)
+        assertFalse("the issuer's text stands beside the typed quantity", Regex("""metadata\?\.symbol \?:""").containsMatchIn(screen))
         assertEquals("the issuer's text stands somewhere besides its own row", 1, Regex("""\.symbol""").findAll(dialog).count())
         val card = screen.section("private fun CostPreviewCard(", "private fun CostRow(")
         assertFalse("the issuer's text stands beside a quantity in the cost rows", card.contains("metadata"))
