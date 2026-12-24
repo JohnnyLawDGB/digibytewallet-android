@@ -1,6 +1,7 @@
 # NATIVE-FOREIGN-FAMILIES: build plan for 4.1.6
 
-> **Status 2026-12-02: P0, P1 and P2 MERGED; P3 not merged; P4 and P5 not started.**
+> **Status 2026-12-24: P0 to P4 MERGED; P5 (scenario J and the documents) in review. Owed before 4.1.6 ships: device runs N1 to N9 and the funded upgrade test (D 11.4, D 11.5).**
+> The table below is as of 2026-12-02 except its last three rows.
 > Written on 2026-12-01 at `origin/develop` `b72c93d1b`, core pin `c8befcb`. Design:
 > `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`. Its section numbers
 > are cited as "D 3.2". Where this work sits in the release, and what it shares files with:
@@ -13,12 +14,12 @@
 > | P1 follow-up, not in this plan | merged: core #108, `98551148b` (2026-12-02), the look-ahead cushion: account chains derive 150 receive and 130 change at open; register time keeps 50 and 30 |
 > | P2 | merged: android #324 (2026-12-02), pin `98040bc7c` |
 > | Pin of core #108 (the roadmap's F-PIN) | not merged. The KAT edits are on branch `feat/account-lookahead-kats`; the submodule pointer there is still `98040bc7c` on 2026-12-02; no pull request. Core CI's push run on `develop` at `98551148b` failed in `account_trees_kat`, so the pin needs the rule-7 dispatch run with `android_ref` set to that branch (`docs/development-process.md`) |
-> | P3 (the roadmap's P3a = task P3-1, and P3b = tasks P3-2 and P3-3; the split is "Landing P3" below) | being built; no pull request and no branch on the remote on 2026-12-02 |
-> | P4 | not started |
-> | P5 | not started |
+> | P3 (the roadmap's P3a = task P3-1, and P3b = tasks P3-2 and P3-3; the split is "Landing P3" below) | merged as one PR: android #326 (2026-12-03) |
+> | P4 | merged: P4a android #330, P4b android #331 (2026-12-05) |
+> | P5 | P5-1 (pre-publish scenario J) and P5-2 (documents, the iOS hand-off) in one PR; the device runs N1 to N9 are not run (owed for the release wave, `docs/RESTORE-VERIFICATION.md`) |
 >
-> Nothing a user can do turns the account trees on until P3 and P4 are merged. 4.1.6 is held
-> until P0 to P5 are merged (owner, 2026-12-01).
+> Since P4 the restore answers "Coinomi" and "Another wallet" and the Settings row turn the account
+> trees on. 4.1.6 is held until P0 to P5 are merged (owner, 2026-12-01).
 >
 > **As built (#324), different from task P2-1:** `cf_gap_rescan_kat`, `watched_addr_kat` and
 > `unconfirmed_spend_sig_kat` were extended. The cases meant for the other five suites are in

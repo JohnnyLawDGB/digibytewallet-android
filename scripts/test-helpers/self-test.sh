@@ -246,6 +246,71 @@ if [[ "$OUT" == "answered=own "*"result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=I re
 # Any tap or press that names Approve, by its variable or its text, in any helper form (#361 review).
 if grep -v -E '^[[:space:]]*#' "$HERE/test-scenarios.sh" | grep -q -E '(ui_tap|ui_press[a-z_]*|input (tap|swipe))[^#]*(T_DID_APPROVE|[Aa]pprove)'; then bad "a scenario presses Approve on a Digi-ID request"; else ok "no scenario presses Approve on a Digi-ID request"; fi
 
+echo "J: coins from another wallet app (the account trees; nothing is sent)"
+T_WATCH_ON_SUB_EXAMPLE="0 DGB still on older addresses. Coins there move to this wallet's own addresses as you spend."
+T_WATCH_LOOKING_SUB="The search is running. You can send when it finishes."
+T_WATCH_OWED_SUB="The search for older coins has not run on this network. You cannot send until it has. Tap to run it."
+# The canned screen is Settings scrolled to its Recovery rows, captured from a wallet restored as
+# this app's own (the trees off: the row offers them). The other states are that screen with the
+# row's two lines changed, as WatchAccountsSettingsRow draws them.
+watch_variant() { variant settings-watch-offer "s|text=\"$T_WATCH_OFFER\"|text=\"$1\"|; s|text=\"$T_WATCH_OFFER_SUB\"|text=\"$2\"|"; }
+use settings-watch-offer
+prints "trees off: the row offers them" "offer" screen_watch_accounts_row
+watch_variant "$T_WATCH_ON" "$T_WATCH_ON_SUB_EXAMPLE"
+prints "trees on and searched: the row reads on" "on" screen_watch_accounts_row
+watch_variant "$T_ACCOUNTS_SEARCH" "$T_WATCH_LOOKING_SUB"
+prints "trees on, the search running: the row reads looking" "looking" screen_watch_accounts_row
+watch_variant "$T_WATCH_OFFER" "$T_WATCH_OWED_SUB"
+prints "the offer title over a warning is a warning, not the offer" "warn: $T_WATCH_OWED_SUB" screen_watch_accounts_row
+variant settings-watch-offer "s|text=\"$T_WATCH_OFFER\"|text=\"\"|"
+no  "Settings without the row (a created wallet) yields no row" screen_watch_accounts_row
+yes "and that screen shows the '$T_SET_CAT_INFO' section, where the search for the row stops" ui_has "$T_SET_CAT_INFO"
+use settings-watch-offer; yes "Settings scrolled to its Recovery rows is still Settings" screen_is_settings
+use wallet-home; no "the wallet home is not Settings" screen_is_settings
+use receive; no "the Receive screen is not Settings" screen_is_settings
+use wallet-home; no "the wallet home is not the Settings row" screen_watch_accounts_row
+variant wallet-home "s|text=\"DGB / USD\"|text=\"$T_ACCOUNTS_SEARCH\"|"
+yes "(the wallet home with the search notice is still the wallet home)" screen_is_wallet
+no  "the wallet home's search notice is NOT read as the Settings row" screen_watch_accounts_row
+use receive
+prints "Receive yields its address, whatever its type" "$ADDR" screen_receive_any_address
+# The scenario's verdict, with the device steps stubbed: Receive and Settings are the canned screens.
+run_J() (
+    ROW="$1"; RECV="$2"; ANSWERED=""; APK_PATH=x; ACCOUNTS_TIMEOUT="${3:-$ACCOUNTS_TIMEOUT}"
+    sleep() { :; }; fresh_install() { :; }; launch_app() { :; }; app_unhealthy() { return 1; }
+    network_reachable() { return 0; }; goto_wallet_home() { :; }; ui_dump() { :; }; ui_key() { :; }
+    ui_scroll_down() { :; }; ui_scroll_up() { :; }; ui_wait() { return 0; }; ui_wait_for() { shift; "$@"; }; log() { :; }
+    restore_wallet() { ANSWERED="$2"; return 0; }
+    ui_tap() {
+        case "${*: -1}" in
+            "$T_WALLET_RECEIVE") eval "$RECV" ;;
+            "$T_NAV_SETTINGS") eval "$ROW" ;;
+        esac
+    }
+    use wallet-home
+    test_J; echo "answered=$ANSWERED result=$RESULT reason=$REASON"
+)
+# (%q: the line under the row holds an apostrophe.)
+# The receive screen with the address the KAT pins for the test phrase (#366 review: J compares it, as E does).
+PINNED_RECV="variant receive 's/$ADDR/$EXPECTED/'"
+ON_ROW="watch_variant $(printf '%q %q' "$T_WATCH_ON" "$T_WATCH_ON_SUB_EXAMPLE")"
+OUT="$(run_J "$ON_ROW" "$PINNED_RECV")"
+if [[ "$OUT" == "answered=other result=PASS reason=" ]]; then ok "J passes on 'Another wallet', a dgb1 receive address and the row on"; else bad "test_J on the right screens: $OUT"; fi
+OUT="$(run_J "$ON_ROW" "variant receive 's/$ADDR/DsvYFDAyGDMbhs7ZVtvFSHwmRGAoyZLYPo/'")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows 'DsvYFDAyGDMbhs7ZVtvFSHwmRGAoyZLYPo', not the wallet's own dgb1… address" ]]; then ok "J FAILS when Receive shows a D… address"; else bad "test_J with a D… receive address: $OUT"; fi
+OUT="$(run_J "$ON_ROW" "variant receive 's/$ADDR/SXbRMLqLgu9vFLh3zrLzC6bpKfiwXXyVnB/'")"
+if [[ "$OUT" == *"result=FAIL reason="*"shows 'SXbRMLqLgu9vFLh3zrLzC6bpKfiwXXyVnB'"* ]]; then ok "J FAILS when Receive shows an S… address"; else bad "test_J with an S… receive address: $OUT"; fi
+OUT="$(run_J "variant settings-watch-offer 's|text=\"$T_WATCH_OFFER\"|text=\"\"|'" "$PINNED_RECV")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', Settings has no row about coins from another wallet app (no '$T_WATCH_ON')" ]]; then ok "J FAILS when the Settings row is absent"; else bad "test_J with no row: $OUT"; fi
+OUT="$(run_J "use settings-watch-offer" "$PINNED_RECV")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', Settings offers '$T_WATCH_OFFER': the account trees are off" ]]; then ok "J FAILS when the row offers the trees (they are off)"; else bad "test_J with the offer row: $OUT"; fi
+OUT="$(run_J "watch_variant $(printf '%q %q' "$T_ACCOUNTS_SEARCH" "$T_WATCH_LOOKING_SUB")" "$PINNED_RECV" 0)"
+if [[ "$OUT" == *"result=FAIL reason=the row did not read '$T_WATCH_ON' within 0 s of the restore (last: 'looking')" ]]; then ok "J FAILS when the search never reaches the tip in time"; else bad "test_J with the search still running: $OUT"; fi
+OUT="$(PREPUB_SABOTAGE=J run_J "use settings-watch-offer" "$PINNED_RECV")"
+if [[ "$OUT" == "answered=own result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=J restores as this app's own phrase, and J then FAILS"; else bad "test_J sabotaged: $OUT"; fi
+
+OUT="$(run_J "$ON_ROW" "use receive")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows '$ADDR', not the pinned $EXPECTED" ]]; then ok "J FAILS when Receive shows another wallet's dgb1 address (not the pinned one)"; else bad "test_J with another dgb1 address: $OUT"; fi
 echo "H: after the soak"
 use wallet-home; yes "wallet screen passes the end-of-soak check" screen_is_wallet
 use onboarding

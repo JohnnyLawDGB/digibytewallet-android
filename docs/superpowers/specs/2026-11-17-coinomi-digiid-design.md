@@ -32,9 +32,11 @@ from the one shown is refused (Q14). The list below is the state on 2026-12-02 a
   model and the bridge's 4.1.5 answers frozen as a golden file. The bridge still derives per-site keys
   itself with `"DigiByte seed"`.
 - Step 3, UI: **not started.**
-- Step 4, watching the accounts in `watchedAccounts`: **moved into 4.1.6 as NATIVE-FOREIGN-FAMILIES**,
-  ahead of multi-wallet step 2. Its state is the banner of
-  `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`. Nothing a user can do turns it on yet.
+- Step 4, watching the accounts in `watchedAccounts`: **built in 4.1.6 as NATIVE-FOREIGN-FAMILIES**
+  (`docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`), ahead of multi-wallet step 2.
+  The restore answers "Coinomi" and "Another wallet" turn it on, and so does Settings. What remains
+  is multi-wallet step 2's: the stored account keys (B9), the band-side pregen (U3) and the back-scan
+  bands (task C15 of `docs/superpowers/plans/2026-11-17-multi-wallet-step2.md`).
 - Next: pieces A1, A2, A3, U3, U1, U2, T1 of `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
 - **One row of the table below is amended (owner, 2026-12-01, Q2 of the NATIVE-FOREIGN-FAMILIES
   design):** the answer "another wallet" also sets `watchedAccounts` to the two accounts, as "Coinomi" does.
@@ -318,11 +320,11 @@ wallet.
 Watching extra account chains per wallet is engine work. It lands **with multi-wallet step 2**, which
 rebuilds the watch set per wallet anyway, not before.
 
-> **2026-12-01: moved ahead of step 2 for 4.1.6.** The owner asked for this to ship in 4.1.6, on
-> today's one-wallet engine. The design is
+> **Built in 4.1.6** (owner, 2026-12-01: ahead of step 2, on today's one-wallet engine), as
 > `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`. It keeps the names and the
 > add-only rule above, turns the accounts on for "another wallet" as well as "Coinomi" (its Q2),
-> and uses a whole-wallet rebuild where this section says back-scan.
+> and uses a whole-wallet rebuild where this section says back-scan. What remains for step 2: the
+> stored account keys (B9), the band-side pregen (U3) and the back-scan bands.
 
 ## Order of work
 
