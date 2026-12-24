@@ -923,11 +923,17 @@ fun AppNavigation(
                     // Malformed — go back
                     LaunchedEffect(Unit) { navController.popBackStack() }
                 } else {
+                    // Taken here, not in the callback: the answer can come after this activity was recreated, and
+                    // the handle's first use on a destroyed entry throws. The recreated entry has the same handle.
+                    val marks = backStackEntry.savedStateHandle
                     DigiIdConfirmScreen(
                         request = request,
                         // Read by the lock above: a used-up request is not opened again after the unlock.
-                        onUsedUp = { backStackEntry.savedStateHandle[DIGIID_USED_UP_KEY] = true },
-                        onNavigateBack = { navController.popBackStack() }
+                        onUsedUp = { marks[DIGIID_USED_UP_KEY] = true },
+                        // Not while it is already leaving: a second tap would take the screen below with it.
+                        onNavigateBack = {
+                            if (backStackEntry.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) navController.popBackStack()
+                        }
                     )
                 }
             }
