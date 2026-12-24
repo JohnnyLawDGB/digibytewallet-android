@@ -349,7 +349,7 @@ class AssetMetadataNoncharacterTest {
     @Test
     fun `every read of a cached metadata row goes through the sanitizer`() {
         val sites = mainSources.sumOf { f -> codeOf(f.readLines()).sumOf { rowReadCount(it) } }
-        assertEquals("cached-row read sites; a new one must be added to this count knowingly", 5, sites)
+        assertEquals("cached-row read sites; a new one must be added to this count knowingly", 6, sites)
         val hits = mainSources.flatMap { unsanitizedReads(rel(it), it.readLines()) }
         assertEquals("a cached metadata row is read without the sanitizer", emptyList<String>(), hits)
     }

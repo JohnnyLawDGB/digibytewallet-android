@@ -827,6 +827,18 @@ class AssetManager(
     suspend fun provenDecimals(assetId: String): Int? = provenanceStore.issuanceFactsFor(assetId)?.divisibility
 
     /**
+     * Bring [assetId]'s metadata row to the facts of the issuance a walk reached, when its decimals or supply differ from
+     * them or there is no row: balances and the send form are read from that row, and a rules lookup can create it with 0
+     * decimals. Asks nothing of the network. Does nothing while no issuance has been reached.
+     */
+    suspend fun applyProvenFacts(assetId: String) {
+        val facts = provenanceStore.issuanceFactsFor(assetId) ?: return
+        val row = metadataDao.getMetadata(assetId)?.displaySafe()
+        if (row != null && row.decimals == facts.divisibility && row.totalSupply == facts.totalSupply) return
+        storeChainFacts(ResolvedAsset(facts.assetId, facts.totalSupply, facts.divisibility, facts.metadataCid))
+    }
+
+    /**
      * Establish the state for the asset created by the transaction [txid] belongs to: walk to
      * the issuance ignoring the cache (so pre-upgrade rows learn the opcode), then ask the proxy.
      * Used by the screens when [transferRuleState] is UNKNOWN and by the recovery classifier,
@@ -1662,21 +1674,7 @@ class AssetManager(
      * any existing IPFS-sourced metadata.
      */
     private suspend fun applyChainFacts(resolved: ResolvedAsset) {
-        metadataDao.insertChainFacts(
-            app.aroundtheblock.wallet.core.db.entity.AssetMetadataEntity(
-                assetId = resolved.assetId,
-                totalSupply = resolved.totalSupply,
-                decimals = resolved.divisibility,
-                metadataCid = resolved.metadataCid,
-                cachedAt = System.currentTimeMillis(),
-            )
-        )
-        metadataDao.updateChainFacts(
-            assetId = resolved.assetId,
-            totalSupply = resolved.totalSupply,
-            decimals = resolved.divisibility,
-            metadataCid = resolved.metadataCid,
-        )
+        storeChainFacts(resolved)
 
         // Issuance-side metadata fetch — uses the CID we just
         // extracted from the issuance header (authoritative)
@@ -1697,6 +1695,25 @@ class AssetManager(
                     "AssetManager", "refreshRules failed for ${resolved.assetId}", it,
                 )
             }
+    }
+
+    /** The row half of [applyChainFacts]: the issuance's own fields, over whatever row is there. */
+    private suspend fun storeChainFacts(resolved: ResolvedAsset) {
+        metadataDao.insertChainFacts(
+            app.aroundtheblock.wallet.core.db.entity.AssetMetadataEntity(
+                assetId = resolved.assetId,
+                totalSupply = resolved.totalSupply,
+                decimals = resolved.divisibility,
+                metadataCid = resolved.metadataCid,
+                cachedAt = System.currentTimeMillis(),
+            )
+        )
+        metadataDao.updateChainFacts(
+            assetId = resolved.assetId,
+            totalSupply = resolved.totalSupply,
+            decimals = resolved.divisibility,
+            metadataCid = resolved.metadataCid,
+        )
     }
 
     /**
@@ -3304,6 +3321,9 @@ class AssetManager(
      * @param quantity   Asset quantity in internal (smallest-unit) integers.
      *                   The caller must scale from user-entered decimals
      *                   using the asset's divisibility before calling.
+     * @param approvedDecimals The decimals [quantity] was read and shown at when the user approved it. Required
+     *                   (ASSET-SEND-SCALE): units are the quantity approved only at the scale the issuance fixes, so at
+     *                   any other, or while none is known, nothing is planned or signed.
      * @param toAddress  Recipient DigiByte address.
      * @param feePerKb   DGB fee **rate** in sat/kB (100,000 = 100 sat/byte =
      *                   DGB min relay). The actual absolute fee is derived
@@ -3319,14 +3339,16 @@ class AssetManager(
     suspend fun sendAsset(
         assetId: String,
         quantity: Long,
+        approvedDecimals: Int,
         toAddress: String,
         feePerKb: Long,
         maxFeeSats: Long,
         fromRequest: TransactionBuilder.RequestSlot? = null,
     ): TxResult {
-        // PR 9: a waiting request's units are what the user asked only at the scale they were asked at. Read now,
-        // whatever the screen read when it opened.
-        if (fromRequest != null && provenDecimals(assetId) != fromRequest.decimals) return TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
+        // ASSET-SEND-SCALE: read now, from the issuance, whatever the screen read when it opened. A waiting request's
+        // units (PR 9) are what the user asked only at the scale they were asked at, too.
+        if (provenDecimals(assetId) != approvedDecimals) return TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
+        if (fromRequest != null && fromRequest.decimals != approvedDecimals) return TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
         val plan = when (val planned = planAssetTransfer(assetId, quantity, toAddress, feePerKb)) {
             is AssetTransferPlanning.NotPlanned -> return planned.result
             is AssetTransferPlanning.Planned -> planned.plan

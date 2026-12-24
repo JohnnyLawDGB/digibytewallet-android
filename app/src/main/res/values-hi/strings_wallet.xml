@@ -338,6 +338,7 @@
     <string name="as_fee_note">एसेट लेनदेन के लिए नेटवर्क शुल्क हेतु DGB आवश्यक है</string>
     <string name="as_err_recipient">प्राप्तकर्ता का पता दर्ज करें</string>
     <string name="as_err_quantity">मान्य मात्रा दर्ज करें</string>
+    <string name="as_quantity_rescaled">वॉलेट ने अभी इस एसेट का विवरण पढ़ा है, और इसकी मात्राएँ अब अलग तरह से दिखाई जा रही हैं। ऊपर अपना बैलेंस जाँचें और मात्रा फिर से दर्ज करें।</string>
     <string name="as_confirm_title">एसेट भेजना पुष्ट करें</string>
     <string name="as_asset">एसेट</string>
     <string name="as_verify_warning">ऊपर दिए पूरे पते को ध्यान से जाँचें।\nएसेट ट्रांसफ़र अपरिवर्तनीय हैं।</string>

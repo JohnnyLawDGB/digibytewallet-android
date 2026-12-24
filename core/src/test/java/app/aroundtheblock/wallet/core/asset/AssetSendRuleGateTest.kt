@@ -6,6 +6,7 @@ import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.db.dao.AssetMetadataDao
 import app.aroundtheblock.wallet.core.db.dao.TransactionDao
 import app.aroundtheblock.wallet.core.db.dao.UtxoDao
+import app.aroundtheblock.wallet.core.db.entity.AssetMetadataEntity
 import app.aroundtheblock.wallet.core.db.entity.UtxoEntity
 import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService
 import io.mockk.coEvery
@@ -43,7 +44,7 @@ class AssetSendRuleGateTest {
         store.putAssets(listOf("iss"), facts(4, true))
         coEvery { metaDao.rulesJsonFor("LaRuled") } returns null
 
-        val r = manager().sendAsset("LaRuled", 1L, "dgb1qanything", 100_000L, maxFeeSats = 100_000L)
+        val r = manager().sendAsset("LaRuled", 1L, 0, "dgb1qanything", 100_000L, maxFeeSats = 100_000L)
 
         assertEquals(TxResult.Refused(SendRefusal.RULE_BOUND_ASSET), r)
         coVerify(exactly = 0) { utxoDao.getAssetUtxosByIdNow(any()) }
@@ -52,16 +53,19 @@ class AssetSendRuleGateTest {
     @Test fun `an asset whose issuance was never walked is refused as unknown`() = runBlocking {
         coEvery { metaDao.rulesJsonFor("LaRuled") } returns null
 
-        val r = manager().sendAsset("LaRuled", 1L, "dgb1qanything", 100_000L, maxFeeSats = 100_000L)
-
-        assertEquals(TxResult.Refused(SendRefusal.RULES_UNKNOWN), r)
+        // Planning, which the send goes through, says why; the send itself already refuses at decimals nobody has proven.
+        val planned = manager().previewAssetTransferFee("LaRuled", 1L, "dgb1qanything", 100_000L)
+        assertEquals(TxResult.Refused(SendRefusal.RULES_UNKNOWN), (planned as AssetManager.AssetTransferPlanning.NotPlanned).result)
+        val r = manager().sendAsset("LaRuled", 1L, 0, "dgb1qanything", 100_000L, maxFeeSats = 100_000L)
+        assertEquals(TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), r)
+        coVerify(exactly = 0) { utxoDao.getAssetUtxosByIdNow(any()) }
     }
 
     @Test fun `the proxy's rules object refuses even a rule-free locked issuance`() = runBlocking {
         store.putAssets(listOf("iss"), facts(1, true))
         coEvery { metaDao.rulesJsonFor("LaRuled") } returns """{"royalty":{"addresses":{"D1":1}}}"""
 
-        val r = manager().sendAsset("LaRuled", 1L, "dgb1qanything", 100_000L, maxFeeSats = 100_000L)
+        val r = manager().sendAsset("LaRuled", 1L, 0, "dgb1qanything", 100_000L, maxFeeSats = 100_000L)
 
         assertEquals(TxResult.Refused(SendRefusal.RULE_BOUND_ASSET), r)
     }
@@ -74,7 +78,7 @@ class AssetSendRuleGateTest {
             override fun notSent(txid: String) = Unit
             override val decimals = at
         }
-        suspend fun send(at: Int) = manager().sendAsset("LaRuled", 150L, "dgb1qanything", 100_000L, maxFeeSats = 100_000L, fromRequest = slot(at))
+        suspend fun send(at: Int, approved: Int = at) = manager().sendAsset("LaRuled", 150L, approved, "dgb1qanything", 100_000L, maxFeeSats = 100_000L, fromRequest = slot(at))
         assertEquals("none reached: not known", TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), send(0))
         assertEquals(null, manager().provenDecimals("LaRuled"))
 
@@ -82,8 +86,42 @@ class AssetSendRuleGateTest {
         coEvery { metaDao.rulesJsonFor("LaRuled") } returns null
         assertEquals(2, manager().provenDecimals("LaRuled"))
         assertEquals(TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), send(0))
+        assertEquals("approved at the issuance's, asked at another", TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), send(0, approved = 2))
         assertEquals("its own scale goes on to the rules", TxResult.Refused(SendRefusal.RULE_BOUND_ASSET), send(2))
         coVerify(exactly = 0) { utxoDao.getAssetUtxosByIdNow(any()) }
+    }
+
+    /** ASSET-SEND-SCALE: units go out only at the scale the user approved, and that scale is the issuance's own. */
+    @Test fun `an ordinary send is refused at any decimals but the issuance's, before any UTXO is read`() = runBlocking {
+        suspend fun send(at: Int) = manager().sendAsset("LaRuled", 150L, at, "dgb1qanything", 100_000L, maxFeeSats = 100_000L)
+        // The row's own figure is no proof, whatever it reads.
+        coEvery { metaDao.getMetadata("LaRuled") } returns AssetMetadataEntity(assetId = "LaRuled", decimals = 2)
+        for (at in listOf(0, 2)) assertEquals("none reached, $at", TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), send(at))
+
+        store.putAssets(listOf("iss"), facts(4, true).copy(divisibility = 2))   // rule-bound, so the control stops before the bridge
+        coEvery { metaDao.rulesJsonFor("LaRuled") } returns null
+        for (at in listOf(0, 1, 3)) assertEquals("at $at", TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), send(at))
+        assertEquals("the issuance's goes on to the rules", TxResult.Refused(SendRefusal.RULE_BOUND_ASSET), send(2))
+        coVerify(exactly = 0) { utxoDao.getAssetUtxosByIdNow(any()) }
+    }
+
+    @Test fun `the row is brought to the issuance's facts when it differs, and only then`() = runBlocking {
+        coEvery { metaDao.getMetadata("LaRuled") } returns AssetMetadataEntity(assetId = "LaRuled")
+        manager().applyProvenFacts("LaRuled")
+        coVerify(exactly = 0) { metaDao.updateChainFacts(any(), any(), any(), any()) }   // nothing reached: nothing known
+
+        store.putAssets(listOf("iss"), facts(1, true).copy(divisibility = 2, metadataCid = "cid"))
+        for (row in listOf(AssetMetadataEntity(assetId = "LaRuled"), null)) {   // as a rules lookup seeds it; and none
+            coEvery { metaDao.getMetadata("LaRuled") } returns row
+            manager().applyProvenFacts("LaRuled")
+        }
+        coVerify(exactly = 2) { metaDao.insertChainFacts(match { it.assetId == "LaRuled" && it.decimals == 2 && it.totalSupply == 5L }) }
+        coVerify(exactly = 2) { metaDao.updateChainFacts("LaRuled", 5L, 2, "cid") }
+
+        coEvery { metaDao.getMetadata("LaRuled") } returns AssetMetadataEntity(assetId = "LaRuled", decimals = 2, totalSupply = 5L)
+        manager().applyProvenFacts("LaRuled")
+        coVerify(exactly = 2) { metaDao.updateChainFacts(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { metaService.getMetadata(any(), any()); metaService.refreshRules(any()) }
     }
 
     @Test fun `transferRuleState reads the two stores and nothing else`() = runBlocking {

@@ -330,6 +330,7 @@
     <string name="as_fee_note">Les transactions d\'actifs nécessitent des DGB pour les frais de réseau</string>
     <string name="as_err_recipient">Saisissez une adresse de destinataire</string>
     <string name="as_err_quantity">Saisissez une quantité valide</string>
+    <string name="as_quantity_rescaled">Le portefeuille vient de lire les informations de cet actif, et ses quantités s\'affichent maintenant différemment. Vérifiez votre solde ci-dessus et saisissez à nouveau la quantité.</string>
     <string name="as_confirm_title">Confirmer l\'envoi de l\'actif</string>
     <string name="as_asset">Actif</string>
     <string name="as_verify_warning">Vérifiez attentivement l\'adresse complète ci-dessus.\nLes transferts d\'actifs sont irréversibles.</string>

@@ -336,6 +336,7 @@
     <string name="as_fee_note">アセット取引にはネットワーク手数料として DGB が必要です</string>
     <string name="as_err_recipient">送金先アドレスを入力してください</string>
     <string name="as_err_quantity">有効な数量を入力してください</string>
+    <string name="as_quantity_rescaled">ウォレットがこのアセットの情報を読み取ったため、数量の表示が変わりました。上の残高を確認して、数量をもう一度入力してください。</string>
     <string name="as_confirm_title">アセット送信の確認</string>
     <string name="as_asset">アセット</string>
     <string name="as_verify_warning">上記の完全なアドレスをよく確認してください。\nアセットの送付は取り消せません。</string>

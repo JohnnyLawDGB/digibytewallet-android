@@ -340,6 +340,7 @@
     <string name="as_fee_note">Transações de ativos exigem DGB para as taxas de rede</string>
     <string name="as_err_recipient">Digite um endereço de destinatário</string>
     <string name="as_err_quantity">Digite uma quantidade válida</string>
+    <string name="as_quantity_rescaled">A carteira acabou de ler os dados deste ativo, e as quantidades dele agora aparecem de outra forma. Confira seu saldo acima e digite a quantidade de novo.</string>
     <string name="as_confirm_title">Confirmar envio de ativo</string>
     <string name="as_asset">Ativo</string>
     <string name="as_verify_warning">Confira com atenção o endereço completo acima.\nTransferências de ativos são irreversíveis.</string>

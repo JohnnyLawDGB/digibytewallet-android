@@ -338,6 +338,7 @@
     <string name="as_fee_note">Varlık işlemleri ağ ücreti için DGB gerektirir</string>
     <string name="as_err_recipient">Bir alıcı adresi girin</string>
     <string name="as_err_quantity">Geçerli bir miktar girin</string>
+    <string name="as_quantity_rescaled">Cüzdan bu varlığın bilgilerini az önce okudu ve miktarları artık farklı gösteriliyor. Yukarıdaki bakiyenizi kontrol edin ve miktarı yeniden girin.</string>
     <string name="as_confirm_title">Varlık gönderimini onayla</string>
     <string name="as_asset">Varlık</string>
     <string name="as_verify_warning">Yukarıdaki tam adresi dikkatle doğrulayın.\nVarlık transferleri geri alınamaz.</string>

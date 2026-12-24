@@ -314,7 +314,7 @@ class AssetMetadataService(
         // a provider's "null". An issuance's own CID is computed from its hash and is always one.
         val cid = sequenceOf(metadataCid, cached?.metadataCid).firstOrNull { IpfsClient.normalizeCid(it) != null }
         // The provider answers only for an issuance the chain shows carried no metadata hash (4.1.2 row 29):
-        // a chain-facts row with no CID. Supply is the marker: only AssetManager.applyChainFacts writes it (an
+        // a chain-facts row with no CID. Supply is the marker: only AssetManager.storeChainFacts writes it (an
         // issued asset never has 0), and the same write records the issuance's CID (updateChainFacts). Without that row it is not
         // yet known whether the issuance names a CID, and a provider's document stored now, with a name,
         // would shadow that CID for good once the walk brings it (review R6). That waits for the walk.

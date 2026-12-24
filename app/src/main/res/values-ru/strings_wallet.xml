@@ -342,6 +342,7 @@
     <string name="as_fee_note">Для комиссии сети при операциях с активами нужны DGB</string>
     <string name="as_err_recipient">Введите адрес получателя</string>
     <string name="as_err_quantity">Введите корректное количество</string>
+    <string name="as_quantity_rescaled">Кошелёк только что прочитал данные этого актива, и его количество теперь отображается иначе. Проверьте баланс выше и введите количество ещё раз.</string>
     <string name="as_confirm_title">Подтвердите отправку актива</string>
     <string name="as_asset">Актив</string>
     <string name="as_verify_warning">Внимательно проверьте полный адрес выше.\nПереводы активов необратимы.</string>
