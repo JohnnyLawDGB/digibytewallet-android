@@ -122,13 +122,13 @@ class StaleDataWiperWalletResetTest {
             h.syncState()
             h.prefs.store("dgb_wallet_seed")["seed_fingerprint_v2"] = "me"
             h.prefs.store("dgb_waiting_send")["owner"] = "me"
-            h.prefs.store("dgb_waiting_send")["request"] = "1|DGB|7|1||$e|||||dgb1qwait||"
+            h.prefs.store("dgb_waiting_send")["request"] = "2|DGB|7|1||$e|||||dgb1qwait||"
             h.prefs.store("dgb_boot_guard")["pending_boots"] = boots
 
             BootGuard.beginBoot(h.context)
 
             h.assertWalletReset("the crash-loop breaker")
-            assertEquals("1|DGB|7|1|r|$e|||||dgb1qwait||", h.prefs.store("dgb_waiting_send")["request"])
+            assertEquals("2|DGB|7|1|r|$e|||||dgb1qwait||", h.prefs.store("dgb_waiting_send")["request"])
         }
     }
 

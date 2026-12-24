@@ -37,10 +37,11 @@ data class WaitingSend(
 ) {
     enum class Kind { DGB, DIGIDOLLAR, ASSET }
 
-    /** Which request this is: a screen acts only on the one it opened ([WaitingSendStore.setSigned], [WaitingSendStore.remove]). */
-    data class Id(val askedAtMs: Long, val behindTxid: String)
+    /** Which request this is: a screen acts only on the one it opened ([WaitingSendStore.setSigned], [WaitingSendStore.remove]).
+     *  With the stored payee and amount, so two requests asked in the same millisecond behind the same send still differ. */
+    data class Id(val askedAtMs: Long, val behindTxid: String, val payee: String, val amountSats: Long)
 
-    val id: Id get() = Id(askedAtMs, behindTxid)
+    val id: Id get() = Id(askedAtMs, behindTxid, payee, amountSats)
 
     val signed: Boolean get() = signedTxid.isNotEmpty()
 
@@ -260,7 +261,8 @@ class WaitingSendStore internal constructor(
         private const val OWNER = "owner"
         private const val REQUEST = "request"
         private const val UNREADABLE = "unreadable_removed"
-        private const val VERSION = "1"
+        /** 2: the 13-field layout (what was signed beside the txid). No build wrote 1 to a user's phone. */
+        private const val VERSION = "2"
         private const val REBUILT = "r"
         private const val NOT_FOUND = "n"
 

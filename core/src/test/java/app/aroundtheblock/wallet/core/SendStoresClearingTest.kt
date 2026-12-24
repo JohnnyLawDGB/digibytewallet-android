@@ -271,6 +271,33 @@ class SendStoresClearingTest {
         }
     }
 
+    // ── F6: the card's advice, "Restore this wallet from its recovery phrase", clears unreadable rolled-back marks ──
+
+    @Test fun `a same-wallet restore deletes the checkpoint first, then clears the rolled-back marks with it`() {
+        val p = Phone()
+        p.restore(mine)
+        SavedTransactionsStore.write(p.ctx, byteArrayOf(0, 0, 0, 0), SavedTransactionsStore.currentEpoch(), p.scope)
+        p.prefs("dgb_sync_data").seed(RolledBackSends.KEY, mutableSetOf(tx('f')))
+        assertTrue(p.restore(mine))
+        assertFalse("the checkpoint went first", SavedTransactionsStore.file(p.ctx, p.scope).exists())
+        assertFalse("so the marks went with it", p.prefs("dgb_sync_data").contains(RolledBackSends.KEY))
+    }
+
+    @Test fun `marks that cannot be read are cleared once the checkpoint is gone, and only then`() {
+        val inner = app.aroundtheblock.wallet.core.sync.FakeSharedPreferences()
+        inner.edit().putString(RolledBackSends.KEY, "not a set").putBoolean("has_synced", true).commit()
+        // What Android does when a key holds another type: getStringSet throws.
+        val unreadable = object : android.content.SharedPreferences by inner {
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
+                if (key == RolledBackSends.KEY && inner.contains(key)) throw ClassCastException() else inner.getStringSet(key, defValues)
+        }
+        assertTrue(runCatching { RolledBackSends(unreadable).all() }.isFailure)
+        assertFalse("a checkpoint still on disk keeps the file as it is", RolledBackSends.clearSyncFile(unreadable, checkpointGone = false))
+        assertTrue(inner.contains(RolledBackSends.KEY))
+        assertTrue(RolledBackSends.clearSyncFile(unreadable, checkpointGone = true))
+        assertTrue("readable again: no marks", RolledBackSends(unreadable).all().isEmpty())
+    }
+
     @Test fun `an identity that cannot be worked out deletes no waiting send`() {
         val p = Phone()
         p.restore(mine); p.storeRequest()

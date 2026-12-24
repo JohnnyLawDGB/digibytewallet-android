@@ -12,20 +12,36 @@ import java.io.File
 /** TX-QUEUE PR 6 review: the Send screen opens a waiting send's review once (F2), and says what blocks sending (F6). */
 class WaitingSendReviewTest {
 
-    @Test fun `the opening runs once per view model, and only from Idle (F2)`() {
+    @Test fun `the review opens once per view model, and only from Idle (F2)`() {
         val once = ReviewOpening()
-        assertTrue(once.claim(idle = true))
+        assertTrue(once.claim(review = true, idle = true))
         // A recreation (theme or language change, split screen, back from the scanner) runs the effect again: nothing happens.
-        assertFalse(once.claim(idle = true))
+        assertFalse(once.claim(review = true, idle = true))
         val busy = ReviewOpening()
-        assertFalse("a screen already confirming, sending or sent is never opened over", busy.claim(idle = false))
-        assertFalse(busy.claim(idle = true))
+        assertFalse("a screen already confirming, sending or sent is never opened over", busy.claim(review = true, idle = false))
+        assertFalse(busy.claim(review = true, idle = true))
+    }
+
+    @Test fun `a plain open followed by a review still opens the review (G1)`() {
+        val opening = ReviewOpening()
+        assertTrue(opening.claim(review = false, idle = true))
+        assertTrue(opening.claim(review = false, idle = true))
+        assertTrue("the entry dialog's Review after the screen's plain open", opening.claim(review = true, idle = true))
+    }
+
+    @Test fun `the entry dialog's Review opens the one review path, a Send screen of its own (G1)`() {
+        val screen = File("src/main/java/app/aroundtheblock/wallet/ui/wallet/SendScreen.kt").readText()
+        assertTrue(screen.contains("WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)"))
+        assertFalse(screen.contains("onReview = { viewModel.open(true) }"))
+        val nav = File("src/main/java/app/aroundtheblock/wallet/ui/navigation/AppNavigation.kt").readText()
+        val send = nav.substring(nav.indexOf("SendScreen("), nav.indexOf("// ── Receive flow"))
+        assertTrue(send.contains("navController.navigate(WAITING_REVIEW_ROUTE)"))
     }
 
     @Test fun `open is guarded, and after the claim nothing is filled in over a send under way`() {
         val vm = File("src/main/java/app/aroundtheblock/wallet/ui/wallet/SendViewModel.kt").readText()
         val open = vm.substring(vm.indexOf("fun open(review: Boolean)"), vm.indexOf("private val opening = ReviewOpening()"))
-        assertTrue(open.indexOf("if (!opening.claim(idle = _sendState.value is SendState.Idle)) return") in 0 until open.indexOf("viewModelScope.launch"))
+        assertTrue(open.indexOf("if (!opening.claim(review = review, idle = _sendState.value is SendState.Idle)) return") in 0 until open.indexOf("viewModelScope.launch"))
         assertTrue("checked again after the read", open.contains("if (!review || _sendState.value !is SendState.Idle) return@launch"))
         assertTrue("only a ready request is reviewed", open.contains("WaitingSends.reviewOpens(status.phase)"))
     }

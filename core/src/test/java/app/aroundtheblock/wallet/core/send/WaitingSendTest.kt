@@ -61,13 +61,13 @@ class WaitingSendTest {
         val rnd = java.util.Random(6)
         // Each is the good request below with one field broken, so each of the request's own checks is pinned.
         // Fields: version|kind|sats|askedAt|flags|behind|signed|signedSats|signedFee|assetId|payee|signedPayee|note
-        val fields = listOf("1", "DGB", "5", "7", "", a, "", "", "", "", "dgb1qx", "", "")
+        val fields = listOf("2", "DGB", "5", "7", "", a, "", "", "", "", "dgb1qx", "", "")
         fun with(vararg change: Pair<Int, String>) = fields.toMutableList().apply { change.forEach { (i, v) -> this[i] = v } }.joinToString("|")
         val good = with()
         assertNotNull("the control decodes", WaitingSendStore.decode(good))
         assertNotNull("a signed control decodes", WaitingSendStore.decode(with(6 to b, 7 to "5", 8 to "1", 11 to "dgb1qy")))
         val bad: List<Any?> = listOf(
-            "1|DGB|5|", with(0 to "2"), 42L, true, with(1 to "DOGE"), with(2 to "0"), with(3 to "0"), with(4 to "x"),
+            "2|DGB|5|", with(0 to "1"), with(0 to "3"), 42L, true, with(1 to "DOGE"), with(2 to "0"), with(3 to "0"), with(4 to "x"),
             with(5 to "abc"), with(6 to "zz"), with(10 to ""), with(10 to "dgb1 qx"), with(1 to "ASSET"),
             // a signed txid without what was approved under it, or that with no txid
             with(6 to b), with(6 to b, 7 to "5", 8 to "1"), with(6 to b, 7 to "0", 8 to "1", 11 to "dgb1qy"),
@@ -150,6 +150,13 @@ class WaitingSendTest {
         assertFalse("the order then lets R1's send through nothing: R2 has no signed txid", store().allows(b))
         assertFalse("R1's screen cannot remove R2", store().remove(r1.id))
         assertEquals(r2, store().read().request)
+    }
+
+    @Test fun `two requests asked in the same millisecond behind the same send are told apart`() {
+        val other = request.copy(payee = "dgb1qother")
+        assertFalse(request.id == other.id)
+        assertFalse(request.id == request.copy(amountSats = 1L).id)
+        assertFalse(WaitingSends.ownReview(request.id, other))
     }
 
     @Test fun `the own review is the request held now, by its identity`() {

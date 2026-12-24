@@ -50,6 +50,8 @@ fun SendScreen(
     onScanQr: ((String) -> Unit) -> Unit = {},
     /** TX-QUEUE PR 6: opened from the waiting send's Review (design 5.4 (e)). */
     reviewWaiting: Boolean = false,
+    /** TX-QUEUE PR 6 (G1): Review in the entry dialog's sheet opens the one review path, a Send screen of its own. */
+    onReviewWaitingSend: () -> Unit = {},
     viewModel: SendViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel()
 ) {
@@ -151,7 +153,7 @@ fun SendScreen(
     // ── The waiting send (TX-QUEUE PR 6, design 5.4) ──────────────────────
     // (b): a send is already waiting: refused before the form, for every kind.
     if (!reviewWaiting && fromRequest == null) {
-        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = { viewModel.open(true) })
+        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
     }
     (sendState as? SendState.Offer)?.let { offer ->
         app.aroundtheblock.wallet.ui.components.WaitingSendOfferDialog(

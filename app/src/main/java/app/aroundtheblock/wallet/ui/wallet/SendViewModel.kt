@@ -98,7 +98,7 @@ class SendViewModel @Inject constructor(
         // Once per view model, and only from Idle: the screen's effect runs again on a recreation (a theme or language
         // change, split screen, back from the scanner), and must neither overwrite what the user changed, nor say "this
         // waiting send is no longer here, nothing was sent" after it was sent (design 5.4 (e)).
-        if (!opening.claim(idle = _sendState.value is SendState.Idle)) return
+        if (!opening.claim(review = review, idle = _sendState.value is SendState.Idle)) return
         viewModelScope.launch {
             val status = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 openedFor = app.aroundtheblock.wallet.service.WaitingSendWatch.identity(appContext)
@@ -814,8 +814,13 @@ class SendViewModel @Inject constructor(
 internal class ReviewOpening {
     private var claimed = false
 
-    /** True the first time, when [idle]; false ever after. */
-    @Synchronized fun claim(idle: Boolean): Boolean {
+    /**
+     * Whether [SendViewModel.open] may go on. A plain open ([review] false) only notes the wallet and never claims: a
+     * review asked after it (G1, the entry dialog's Review) must still open. A review goes on the first time, when
+     * [idle]; never after.
+     */
+    @Synchronized fun claim(review: Boolean, idle: Boolean): Boolean {
+        if (!review) return true
         if (claimed) return false
         claimed = true
         return idle

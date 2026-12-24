@@ -757,6 +757,11 @@ fun AppNavigation(
                         navController.navigate("qr_scanner")
                     },
                     reviewWaiting = backStackEntry.arguments?.getString(WAITING_ARG) == "1",
+                    // G1: a fresh screen and view model, in place of this one, as from the home row and the asset screen.
+                    onReviewWaitingSend = {
+                        navController.popBackStack()
+                        navController.navigate(WAITING_REVIEW_ROUTE)
+                    },
                     walletViewModel = sharedWalletVm
                 )
             }
