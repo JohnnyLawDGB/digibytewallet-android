@@ -29,12 +29,16 @@ data class AssetDisplayLabel(
          * @param hasMetadataRow whether any metadata row exists for it
          * @param name         the published name, if the row carries one
          * @param symbol       the published symbol, if any
+         * @param documentPending the issuance names a metadata document that has not been read
+         *                     ([app.aroundtheblock.wallet.core.model.AssetMetadata.documentPending]):
+         *                     pending, not an artifact, however the row came to exist
          */
         fun of(
             assetId: String,
             hasMetadataRow: Boolean,
             name: String?,
             symbol: String? = null,
+            documentPending: Boolean = false,
         ): AssetDisplayLabel {
             if (assetId.startsWith("unresolved:")) {
                 return AssetDisplayLabel(
@@ -49,8 +53,11 @@ data class AssetDisplayLabel(
             }
 
             // Row present but no name: we asked and there is nothing to show. Say that, rather
-            // than implying a fetch is still outstanding.
-            if (hasMetadataRow) {
+            // than implying a fetch is still outstanding. Unless the fetch IS outstanding: the
+            // parent walk writes the row, with the issuance's CID, before the document is fetched,
+            // so a row whose named document was never read is a failed or pending fetch, not an
+            // issuer who published no name (DS-FAIL-NOT-EMPTY).
+            if (hasMetadataRow && !documentPending) {
                 return AssetDisplayLabel(
                     title = "Artifact " + assetId.take(6),
                     subtitle = "no name published",

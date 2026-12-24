@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Não foi possível preparar este envio de DigiDollar. Verifique se você tem DGB suficiente para pagar a taxa de rede.</string>
     <string name="send_verify_warning">Confira com atenção o endereço completo acima.\nAs transações são irreversíveis.</string>
+    <string name="send_retired_title">Este é um endereço de depósito antigo da DigiScope</string>
+    <string name="send_retired_body">A DigiScope deixou de usar este endereço quando seu servidor foi substituído. As chaves dele podem estar agora com outra pessoa, então um pagamento para ele pode nunca chegar à DigiScope e não pode ser desfeito. Antes de enviar, obtenha o endereço atual da DigiScope em digiscope.me.</string>
+    <string name="send_retired_confirm">Entendo e ainda quero enviar para este endereço</string>
     <string name="send_send">Enviar</string>
     <string name="send_success">Sucesso</string>
     <string name="send_sent_title">Transação enviada!</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">Segurança e privacidade</string>
     <string name="set_security">Segurança</string>
     <string name="set_security_sub">PIN, biometria, frase de recuperação, bloqueio automático</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Como esta carteira entra nos sites</string>
+    <string name="digiid_settings_wallet">Para %1$s</string>
+    <string name="digiid_coinomi_signin">Entrada compatível com a Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Entrar nos sites, inclusive no DigiScope, como a Coinomi entrava com esta frase</string>
+    <string name="digiid_coinomi_on_title">Ativar a entrada compatível com a Coinomi?</string>
+    <string name="digiid_coinomi_off_title">Desativar a entrada compatível com a Coinomi?</string>
+    <string name="digiid_change_scope_only">Você vai entrar no DigiScope como outra conta e será desconectado do Hub agora. Os outros sites não são afetados.</string>
+    <string name="digiid_change_all_sites">Você vai entrar em todos os sites, inclusive no DigiScope, como outra conta e será desconectado do Hub agora. As entradas que esta carteira fez do outro modo deixarão de funcionar até você voltar atrás.</string>
+    <string name="digiid_change_market_note">Você também será desconectado do Mercado agora.</string>
+    <string name="digiid_change_confirm">Alterar entrada</string>
+    <string name="digiid_change_failed">A configuração não foi alterada. Você foi desconectado do Hub.</string>
+    <string name="digiid_change_failed_hub">A configuração não foi alterada porque a entrada desta carteira no Hub não pôde ser removida deste telefone. Tente de novo.</string>
+    <string name="digiid_change_failed_market">A configuração não foi alterada porque a entrada no Mercado não pôde ser apagada. Você foi desconectado do Hub. Tente de novo.</string>
+    <string name="digiid_settings_unreadable">Não foi possível ler a configuração de entrada desta carteira, então ela não pode ser alterada aqui. Nada foi alterado.</string>
+    <string name="digiid_auth_subtitle">Confirme para alterar como %1$s entra nos sites</string>
+    <string name="digiid_site_keys">Chaves de entrada nos sites</string>
+    <string name="digiid_site_keys_sub">As chaves com que esta carteira entra nos sites que não são o DigiScope</string>
+    <string name="digiid_site_keys_standard">Padrão</string>
+    <string name="digiid_site_keys_title">Alterar as chaves de entrada nos sites?</string>
+    <string name="digiid_site_keys_body">Você vai entrar em todos os sites, menos no DigiScope, como outra conta e será desconectado do Mercado agora. Sua conta do DigiScope e o Hub não são afetados. As entradas que esta carteira fez com as outras chaves deixarão de funcionar até você voltar atrás.</string>
+    <string name="digiid_site_keys_locked">Desative a entrada compatível com a Coinomi para alterar isto. Enquanto ela estiver ativada, as chaves são as Padrão.</string>
+    <string name="digiid_change_failed_both">A configuração não foi alterada. Você foi desconectado do Hub e do Mercado.</string>
+    <string name="digiid_change_unknown">A alteração não foi concluída. Esta tela mostra a configuração em vigor agora. Você pode ter sido desconectado do Hub e do Mercado.</string>
+    <string name="digiid_change_failed_chat">A configuração não foi alterada. Você foi desconectado do Hub, mas as mensagens de chat salvas não puderam ser apagadas deste telefone. Tente de novo.</string>
+    <string name="digiid_change_failed_market_only">A configuração não foi alterada porque a entrada no Mercado não pôde ser apagada. Tente de novo.</string>
+    <string name="digiid_change_failed_market_out">A configuração não foi alterada. Você foi desconectado do Mercado.</string>
+    <string name="digiid_site_keys_unsupported">As chaves dos sites não podem ser alteradas enquanto esta carteira entra no DigiScope com uma chave própria. Ative e depois desative a entrada compatível com a Coinomi para alterá-las.</string>
     <string name="set_cat_network">Rede</string>
     <string name="set_network_info">Informações da rede</string>
     <string name="set_network_info_sub">Pares, status da sincronização, altura do bloco</string>
@@ -354,6 +386,9 @@
     <string name="al_count">%1$d ativos encontrados</string>
     <string name="al_artifacts"> · %1$d artefatos</string>
     <string name="al_index_catching_up">O índice de DigiAssets está se atualizando. Os ativos mostrados aqui são os últimos conhecidos; os recebidos recentemente aparecem quando ele terminar.</string>
+    <string name="al_index_unreachable">Não foi possível acessar o índice de DigiAssets. Os ativos mostrados aqui são os últimos conhecidos; os recebidos recentemente aparecem quando ele responder.</string>
+    <string name="al_none_unchecked">Não foi possível verificar os DigiAssets</string>
+    <string name="al_none_catching_up">Nenhum DigiAsset exibido ainda</string>
 
     <string name="rf_title">Recuperar fundos de outra carteira</string>
     <string name="rf_checking_paths">Verificando caminhos de derivação antigos…</string>
@@ -516,6 +551,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Entre com o Digi-ID para participar da conversa.</string>
     <string name="hub_signin_button">Entrar com o Digi-ID</string>
+    <string name="hub_sign_refused">Nada foi assinado: desbloqueie a carteira e tente de novo. Se isso continuar, a configuração de Digi-ID desta carteira não pode ser lida.</string>
     <string name="hub_handle_prompt">Escolha um identificador para que outras pessoas possam mencionar você e enviar gorjetas.</string>
     <string name="hub_handle_button">Escolher identificador</string>
     <string name="hub_menu_more">Mais opções</string>
@@ -563,6 +599,14 @@
     <string name="sec_pins_mismatch">Os PINs não coincidem</string>
     <string name="sec_biometric_required">Autenticação biométrica necessária</string>
     <string name="did_logged_in">Você entrou em %1$s</string>
+    <string name="did_identity_unreadable">Não é possível ler a configuração de Digi-ID desta carteira, então nada foi assinado. Seus fundos não são afetados.</string>
+    <string name="did_signs_in_as">Entra como</string>
+    <string name="did_address_locked">Desbloqueie a carteira para ver o endereço</string>
+    <string name="did_coinomi_signin_on">O login compatível com Coinomi está ativado nesta carteira</string>
+    <string name="did_address_changed">O endereço de login mudou depois de ser exibido, então nada foi enviado. Confira o endereço e aprove novamente.</string>
+    <string name="signin_unavailable_title">Temporariamente indisponível</string>
+    <string name="signin_unavailable">O login em %1$s está temporariamente indisponível. Não há nada de errado com sua carteira nem com as chaves dela. Tente novamente mais tarde.</string>
+    <string name="hub_signin_failed">O login não foi concluído. Verifique sua conexão e tente de novo.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Carteira Hierárquica Determinística criada a partir de uma frase semente. Pode gerar muitos endereços a partir de um único backup: como ter números de conta ilimitados a partir de uma chave mestra.</string>
     <string name="ab_path_desc">O caminho de derivação usado para gerar seus endereços. 84 = padrão BIP84, 20 = tipo de moeda DigiByte (SLIP44), 0 = primeira conta. Isso garante que qualquer carteira compatível com BIP84 possa restaurar seus endereços a partir da mesma frase semente. Compatível com a ferramenta BIP39 do Ian Coleman.</string>
@@ -626,6 +670,9 @@
     <string name="send_fail_address">Esse endereço de destinatário não é válido. Confira e tente de novo.</string>
     <string name="send_fail_amount">Informe um valor maior que zero.</string>
     <string name="send_fail_unknown">Não foi possível enviar a transação.</string>
+    <string name="send_fail_unsure_title">Envio não confirmado</string>
+    <string name="send_fail_unsure">Este envio foi interrompido, mas a carteira não conseguiu confirmar que a cópia salva foi removida. Ele ainda pode sair. Verifique sua atividade antes de enviar de novo.</string>
+    <string name="send_fail_held_already">Este envio já estava na sua carteira por uma tentativa anterior e não foi possível salvá-lo de novo. Ele pode já estar na rede. Verifique sua atividade antes de enviar de novo.</string>
     <string name="send_fail_try_again">Tentar de novo</string>
     <string name="rf_splitting_for_assets">Preparando para mover %1$d DigiAssets: seus DGB estão sendo divididos para que cada um pague sua própria taxa de transferência. Aguarda uma confirmação, normalmente menos de um minuto.</string>
     <string name="rf_fanout_short">Seus DigiAssets ficaram na carteira antiga: movê-los exige %1$s nela para as taxas. Seus DGB foram movidos. Para mover os ativos, envie %1$s para a carteira antiga em uma única transação e execute Recuperar fundos novamente.</string>
@@ -718,6 +765,7 @@
     </plurals>
     <string name="restore_unreachable_body">A verificação não pôde ser executada. A sincronização ainda encontrará os formatos próprios desta carteira depois que você continuar; tente novamente, ou use depois Configurações → Recuperar fundos de outra carteira para os formatos de outros apps.</string>
     <string name="restore_none_body">Nada não gasto nos formatos verificados. A sincronização ainda encontrará as transações próprias desta carteira depois que você continuar.</string>
+    <string name="restore_profile_unchecked">Não foi possível verificar</string>
     <string name="restore_nonnative_note">%1$s DGB estão no formato de endereço de outro app. Após a restauração, você será levado a Recuperar fundos de outra carteira para movê-los para esta carteira: nada é movido até você confirmar lá.</string>
     <string name="restore_pass_nothing_found">Nada foi encontrado com a frase-senha informada. Uma frase-senha não tem soma de verificação: uma errada abre outra carteira, vazia, sem nenhum erro. Verifique se há erro de digitação, ou, se você não definiu uma ao criar a carteira, volte e feche o campo da frase-senha.</string>
     <plurals name="restore_addresses_scanned">
@@ -886,7 +934,7 @@
     <string name="reconcile_endpoint_reset">Restaurar o padrão</string>
     <string name="reconcile_scanning">Procurando…</string>
     <string name="reconcile_stuck_title">Envios não confirmados travados</string>
-    <string name="reconcile_stuck_body">Se os envios nunca são confirmados, talvez estejam gastando o troco de um envio anterior que nunca chegou à cadeia — por isso nunca poderão ser minerados. Isto descarta essas transações impossíveis de minerar e libera as moedas que elas prendiam. Envios confirmados nunca são tocados.</string>
+    <string name="reconcile_stuck_body">Se um envio não é confirmado, talvez esteja gastando o troco de um envio anterior que não está no histórico da sua carteira. Isto remove os envios que sua carteira não espera que sejam confirmados e devolve, nesta carteira, as moedas que eles usam. Envios confirmados nunca são tocados.</string>
     <string name="reconcile_stuck_none">Nenhum envio travado para limpar.</string>
     <string name="reconcile_stuck_button">Limpar envios travados</string>
     <string name="reconcile_rebuild_title">Reconstrução completa a partir da cadeia</string>
@@ -928,8 +976,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Esta frase veio de outro aplicativo de carteira</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus e outros guardam moedas em tipos de endereço mais antigos. Ative isto e esta carteira também vai contá-las e gastá-las. A busca roda neste telefone e não envia nada a um servidor. Não é possível desativar depois. Pare de usar a frase no outro aplicativo.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">De onde vem esta frase?</string>
+    <string name="restore_source_body">Isto decide em quais contas você entra com o Digi-ID e se esta carteira também procura moedas que outros aplicativos de carteira guardam em tipos de endereço mais antigos.</string>
+    <string name="restore_source_holdfast">%1$s ou o aplicativo DigiByte</string>
+    <string name="restore_source_holdfast_sub">Entra nos sites como este aplicativo sempre entrou.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Entra nos sites, inclusive no DigiScope, como a Coinomi entrava. Também conta as moedas que a Coinomi guardava em tipos de endereço mais antigos.</string>
+    <string name="restore_source_other">Outra carteira</string>
+    <string name="restore_source_other_sub">Entra nos sites com a chave padrão do Digi-ID. Também conta moedas guardadas em tipos de endereço mais antigos.</string>
+    <string name="restore_source_unsure">Não tenho certeza</string>
+    <string name="restore_source_unsure_sub">Entra como este aplicativo sempre entrou. Você pode ativar a entrada compatível com a Coinomi depois, em Configurações. Se faltarem moedas, abra “%1$s” em Configurações.</string>
+    <string name="restore_source_continue">Continuar</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus e outros guardam moedas em tipos de endereço mais antigos. Esta carteira também vai procurar essas moedas, e vai contá-las e gastá-las. Essa busca não pode ser desativada depois. Ela roda neste telefone e não envia nada a um servidor. Pare de usar a frase no outro aplicativo.</string>
+    <string name="restore_source_unanswered">A carteira não foi restaurada. Volte e diga de onde vem esta frase, depois tente de novo.</string>
     <string name="restore_other_app_failed">A carteira não foi restaurada. Volte, digite sua frase de novo e tente mais uma vez. Suas moedas estão seguras.</string>
     <string name="set_watch_accounts">Procurar também moedas de outro aplicativo de carteira</string>
     <string name="set_watch_accounts_sub">Para uma frase usada primeiro na Coinomi, Ledger, Trezor ou Securus</string>
@@ -951,4 +1011,60 @@
     <string name="watch_accounts_scan_again">Buscar de novo</string>
     <string name="accounts_search_notice_body">A carteira está verificando blocos antigos neste telefone. Seu saldo vai sendo preenchido conforme avança. Você poderá enviar quando terminar.</string>
     <string name="send_wait_accounts_scan">Você ainda não pode enviar. A busca por moedas de outro aplicativo de carteira não foi feita. Abra Configurações, Recuperação, para iniciá-la.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Seu último envio ainda está sendo confirmado (%1$d de 3). Você poderá enviar de novo quando ele tiver 3 confirmações. Isso costuma levar cerca de um minuto, às vezes alguns.</string>
+    <string name="send_gate_wait_history">Sua carteira está reconstruindo o histórico. Você poderá enviar quando terminar.</string>
+    <string name="send_gate_wait_catching_up">Sua carteira está se atualizando com a rede. Você poderá enviar quando terminar.</string>
+    <string name="send_gate_refused_open">Sua carteira segurou este envio enquanto verificava um envio anterior ou o seu histórico. Nada foi enviado. Você já pode tentar de novo.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Digite sua frase de recuperação</string>
+    <string name="lost_pin_body">Este app não tem PIN, mas há uma carteira guardada neste celular. Para definir um novo PIN, digite a frase de recuperação de uma carteira deste celular. Se essa carteira tiver uma senha adicional (passphrase), digite-a também.</string>
+    <string name="lost_pin_mismatch">Estas palavras não são a frase de recuperação de nenhuma carteira deste celular. Se a carteira tiver uma passphrase, confira-a também. Nada foi alterado.</string>
+    <string name="lost_pin_unchecked">Não foi possível verificar a frase. Nada foi alterado. Tente de novo.</string>
+    <string name="lost_pin_unreadable">Não foi possível ler a carteira deste celular. Seus fundos estão seguros com sua frase de recuperação: limpe o armazenamento deste app nas configurações do celular e depois restaure a carteira com a frase.</string>
+    <string name="lost_pin_active_unreadable">Estas palavras estão certas, mas a carteira que este app abre nesta rede não pôde ser lida. Nada foi alterado.</string>
+    <string name="lost_pin_no_phrase">Sem uma frase de recuperação, esta carteira não pode ser aberta neste app. Limpar o armazenamento do app ou desinstalá-lo apaga todas as carteiras deste app neste celular, e só a frase de recuperação de cada carteira pode trazer os fundos dela de volta.</string>
+    <string name="lost_pin_prompt_subtitle">Confirme o bloqueio de tela para abrir a chave da carteira</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Antes de enviar</string>
+    <string name="send_notice_understood">Entendi</string>
+    <string name="send_notice_removed">Um envio de %1$s para %2$s foi removido da sua carteira. Removê-lo não o interrompeu. Ele ainda pode ser confirmado. Fale com a pessoa antes de pagar de novo.</string>
+    <string name="send_notice_removed_unnamed">Um envio anterior foi removido da sua carteira. Removê-lo não o interrompeu. Ele ainda pode ser confirmado. Fale com a pessoa que você pagou antes de pagar a ela de novo.</string>
+    <string name="send_notice_missing">Um envio de %1$s para %2$s não está no histórico da sua carteira. Ele ainda pode ser confirmado. Fale com a pessoa antes de pagar de novo.</string>
+    <string name="send_notice_missing_unnamed">Um envio anterior não está no histórico da sua carteira. Ele ainda pode ser confirmado. Fale com a pessoa que você pagou antes de pagar a ela de novo.</string>
+    <string name="send_notice_looking">Enviado: %1$s para %2$s. Sua carteira está reconstruindo o histórico e ainda não encontrou este envio.</string>
+    <string name="send_notice_looking_unnamed">Sua carteira está reconstruindo o histórico e ainda não encontrou um dos seus envios anteriores.</string>
+    <string name="send_notice_restored">Esta carteira foi restaurada com a frase de recuperação. Ela não consegue mostrar um pagamento que você enviou antes disso se ele ainda não foi confirmado. Se você enviou um há pouco tempo, fale com a pessoa antes de pagar de novo.</string>
+    <string name="send_notice_unreadable">Algumas notas sobre envios anteriores não puderam ser lidas. Verifique sua atividade antes de pagar alguém de novo.</string>
+    <string name="restore_unconfirmed_notice">Se você enviou um pagamento desta carteira nos últimos minutos, espere a confirmação antes de enviar de novo. Uma carteira restaurada não vê um pagamento que não foi confirmado.</string>
+    <string name="reconcile_stuck_not_stopped">Remover um envio não o interrompe. Ele ainda pode ser confirmado mais tarde.</string>
+    <string name="send_notice_removed_self">Uma transferência que você fez para esta carteira foi removida dela. Removê-la não a interrompeu. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
+    <string name="send_notice_missing_self">Uma transferência que você fez para esta carteira não está no histórico dela. Ela ainda pode ser confirmada. Verifique sua atividade antes de repeti-la.</string>
+    <string name="send_notice_clear">Limpar este aviso</string>
+    <string name="reconcile_stuck_not_removed">Sua carteira encontrou envios travados que não conseguiu remover. Tente de novo mais tarde.</string>
+    <string name="reconcile_stuck_unreadable">Sua carteira não conseguiu ler a lista de envios. Nada foi alterado. Tente de novo mais tarde.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Este envio ainda não foi confirmado. Talvez não tenha chegado à rede.</string>
+    <string name="send_state_cannot_check">Sua carteira não conseguiu verificar este envio por 20 minutos. Ele pode ter sido confirmado. Sua carteira ainda não sabe dizer.</string>
+    <string name="send_state_reported">Um servidor informa que este envio foi confirmado. Sua carteira ainda não verificou isso.</string>
+    <string name="send_rescan">Nova varredura</string>
+    <string name="send_rescan_warning">Uma nova varredura busca de novo os cabeçalhos dos blocos, desde antes da criação desta carteira. Isso pode demorar muito. Você não poderá enviar nenhum pagamento até que termine.</string>
+    <string name="send_rescan_wait">Aguardar</string>
+    <string name="send_rescan_now">Varrer agora</string>
+    <string name="send_again_done">Sua carteira ofereceu este envio de novo a todos os pares aos quais está conectada. A confirmação ainda pode levar alguns minutos.</string>
+    <string name="send_again_earlier">Este envio depende de envios anteriores que não foram confirmados. Sua carteira ofereceu os mais antigos à rede de novo. Tente este de novo quando eles forem confirmados.</string>
+    <string name="send_again_no_peer">Sua carteira não está conectada à rede no momento. Nada foi reenviado. Tente de novo quando ela estiver conectada.</string>
+    <string name="send_again_not_now">Não foi possível reenviar este envio agora. Verifique sua atividade.</string>
+    <string name="send_rescan_started">A nova varredura começou. Sua carteira está buscando os blocos de novo.</string>
+    <string name="send_rescan_not_started">A nova varredura não começou. Sua carteira pode não estar conectada à rede. Tente de novo em um minuto.</string>
+    <string name="send_headers_left">Cabeçalhos de bloco a buscar: cerca de %1$s.</string>
+    <string name="send_again_parent">Este envio depende de um envio anterior que sua carteira não pode reenviar agora, então este também não foi reenviado.</string>
+    <string name="send_check_again">Verificar de novo</string>
+    <string name="send_check_asked">Sua carteira vai pedir esse bloco aos pares de novo. Isso pode levar alguns minutos.</string>
+    <string name="send_check_not_reached">Sua carteira ainda não chegou a esse bloco. Ela o verificará quando chegar lá.</string>
+    <string name="send_check_no_peer">Sua carteira não está conectada à rede no momento. Tente de novo quando ela estiver conectada.</string>
+    <string name="send_action_failed">Não funcionou. Tente de novo em um minuto.</string>
+    <string name="send_check_not_on_chain">Sua carteira não consegue verificar esse bloco: ele não está na cadeia que sua carteira segue. O servidor pode estar errado.</string>
+    <string name="send_check_unprovable">Sua carteira não tem cópia dessa parte da cadeia, então não consegue verificar esse bloco.</string>
+    <string name="send_action_no_answer">Sua carteira não respondeu a tempo. Tente de novo em um minuto.</string>
 </resources>

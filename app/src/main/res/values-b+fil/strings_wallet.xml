@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Hindi maihanda ang pagpapadalang ito ng DigiDollar. Tiyaking may sapat kang DGB para bayaran ang bayad sa network.</string>
     <string name="send_verify_warning">Suriing mabuti ang buong address sa itaas.\nHindi na maibabalik ang mga transaksyon.</string>
+    <string name="send_retired_title">Ito ay lumang deposit address ng DigiScope</string>
+    <string name="send_retired_body">Hindi na ginagamit ng DigiScope ang address na ito mula nang palitan ang server nito. Maaaring hawak na ng iba ang mga key nito, kaya ang bayad dito ay maaaring hindi kailanman makarating sa DigiScope at hindi na maibabalik. Bago magpadala, kunin ang kasalukuyang address ng DigiScope sa digiscope.me.</string>
+    <string name="send_retired_confirm">Naiintindihan ko, at gusto ko pa ring magpadala sa address na ito</string>
     <string name="send_send">Ipadala</string>
     <string name="send_success">Tagumpay</string>
     <string name="send_sent_title">Naipadala ang Transaksyon!</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">Seguridad at Privacy</string>
     <string name="set_security">Seguridad</string>
     <string name="set_security_sub">PIN, biometric auth, recovery phrase, auto-lock</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Paano nagsa-sign in sa mga site ang wallet na ito</string>
+    <string name="digiid_settings_wallet">Para sa %1$s</string>
+    <string name="digiid_coinomi_signin">Sign-in na tugma sa Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Mag-sign in sa mga site, kasama ang DigiScope, gaya ng ginawa ng Coinomi sa phrase na ito</string>
+    <string name="digiid_coinomi_on_title">I-on ang sign-in na tugma sa Coinomi?</string>
+    <string name="digiid_coinomi_off_title">I-off ang sign-in na tugma sa Coinomi?</string>
+    <string name="digiid_change_scope_only">Magsa-sign in ka sa DigiScope bilang ibang account, at masa-sign out ka sa Hub ngayon. Hindi apektado ang ibang mga site.</string>
+    <string name="digiid_change_all_sites">Magsa-sign in ka sa bawat site, kasama ang DigiScope, bilang ibang account, at masa-sign out ka sa Hub ngayon. Hindi gagana ang mga sign-in na ginawa ng wallet na ito sa kabilang paraan hanggang ibalik mo ito.</string>
+    <string name="digiid_change_market_note">Masa-sign out ka rin sa Market ngayon.</string>
+    <string name="digiid_change_confirm">Baguhin ang sign-in</string>
+    <string name="digiid_change_failed">Hindi nabago ang setting. Na-sign out ka sa Hub.</string>
+    <string name="digiid_change_failed_hub">Hindi nabago ang setting dahil hindi maalis sa teleponong ito ang sign-in sa Hub ng wallet na ito. Subukan muli.</string>
+    <string name="digiid_change_failed_market">Hindi nabago ang setting dahil hindi ma-clear ang sign-in sa Market. Na-sign out ka sa Hub. Subukan muli.</string>
+    <string name="digiid_settings_unreadable">Hindi mabasa ang setting sa pag-sign in ng wallet na ito, kaya hindi ito mababago rito. Walang nabago.</string>
+    <string name="digiid_auth_subtitle">Kumpirmahin para baguhin kung paano nagsa-sign in ang %1$s</string>
+    <string name="digiid_site_keys">Mga key sa pag-sign in sa site</string>
+    <string name="digiid_site_keys_sub">Ang mga key na ginagamit ng wallet na ito sa pag-sign in sa mga site maliban sa DigiScope</string>
+    <string name="digiid_site_keys_standard">Standard</string>
+    <string name="digiid_site_keys_title">Baguhin ang mga key sa pag-sign in sa site?</string>
+    <string name="digiid_site_keys_body">Magsa-sign in ka sa bawat site maliban sa DigiScope bilang ibang account, at masa-sign out ka sa Market ngayon. Hindi apektado ang iyong DigiScope account at ang Hub. Hindi gagana ang mga sign-in na ginawa ng wallet na ito gamit ang kabilang mga key hanggang ibalik mo ito.</string>
+    <string name="digiid_site_keys_locked">I-off ang sign-in na tugma sa Coinomi para mabago ito. Habang naka-on ito, Standard ang mga key.</string>
+    <string name="digiid_change_failed_both">Hindi nabago ang setting. Na-sign out ka sa Hub at sa Market.</string>
+    <string name="digiid_change_unknown">Hindi natapos ang pagbabago. Ipinapakita ng screen na ito ang setting na umiiral ngayon. Maaaring na-sign out ka sa Hub at sa Market.</string>
+    <string name="digiid_change_failed_chat">Hindi nabago ang setting. Na-sign out ka sa Hub, pero hindi ma-clear sa teleponong ito ang mga naka-save nitong chat message. Subukan muli.</string>
+    <string name="digiid_change_failed_market_only">Hindi nabago ang setting dahil hindi ma-clear ang sign-in sa Market. Subukan muli.</string>
+    <string name="digiid_change_failed_market_out">Hindi nabago ang setting. Na-sign out ka sa Market.</string>
+    <string name="digiid_site_keys_unsupported">Hindi mababago ang mga key sa site habang nagsa-sign in ang wallet na ito sa DigiScope gamit ang sarili nitong key. I-on at pagkatapos ay i-off ang sign-in na tugma sa Coinomi para mabago ang mga ito.</string>
     <string name="set_cat_network">Network</string>
     <string name="set_network_info">Impormasyon ng Network</string>
     <string name="set_network_info_sub">Peers, katayuan ng sync, block height</string>
@@ -351,6 +383,9 @@
     <string name="al_count">%1$d na asset ang nakita</string>
     <string name="al_artifacts"> · %1$d na artifact</string>
     <string name="al_index_catching_up">Humahabol pa ang index ng DigiAsset. Ang mga asset na ipinapakita rito ay ang huling nalalaman; lilitaw ang mga bagong natanggap kapag tapos na ito.</string>
+    <string name="al_index_unreachable">Hindi maabot ang index ng DigiAsset. Ang mga asset na ipinapakita rito ay ang huling nalalaman; lilitaw ang mga bagong natanggap kapag sumagot na ito.</string>
+    <string name="al_none_unchecked">Hindi masuri ang mga DigiAsset</string>
+    <string name="al_none_catching_up">Wala pang ipinapakitang DigiAsset</string>
 
     <string name="rf_title">Bawiin ang pondo mula sa ibang wallet</string>
     <string name="rf_checking_paths">Sinusuri ang mga lumang derivation path…</string>
@@ -513,6 +548,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Mag-sign in gamit ang Digi-ID para sumali sa usapan.</string>
     <string name="hub_signin_button">Mag-sign in gamit ang Digi-ID</string>
+    <string name="hub_sign_refused">Walang nilagdaan: i-unlock ang wallet at subukan muli. Kung paulit-ulit ito, hindi mabasa ang setting ng Digi-ID ng wallet na ito.</string>
     <string name="hub_handle_prompt">Pumili ng handle para ma-mention at ma-tip-an ka ng iba.</string>
     <string name="hub_handle_button">Pumili ng handle</string>
     <string name="hub_menu_more">Iba pang opsyon</string>
@@ -560,6 +596,14 @@
     <string name="sec_pins_mismatch">Hindi tugma ang mga PIN</string>
     <string name="sec_biometric_required">Kailangan ng biometric authentication</string>
     <string name="did_logged_in">Naka-log in ka na sa %1$s</string>
+    <string name="did_identity_unreadable">Hindi mabasa ang setting ng Digi-ID ng wallet na ito, kaya walang nilagdaan. Hindi apektado ang iyong pondo.</string>
+    <string name="did_signs_in_as">Magsa-sign in bilang</string>
+    <string name="did_address_locked">I-unlock ang wallet para makita ang address</string>
+    <string name="did_coinomi_signin_on">Naka-on ang Coinomi-compatible na sign-in para sa wallet na ito</string>
+    <string name="did_address_changed">Nagbago ang address sa pag-sign in mula nang ipakita ito, kaya walang ipinadala. Suriin ang address at aprubahan muli.</string>
+    <string name="signin_unavailable_title">Pansamantalang hindi available</string>
+    <string name="signin_unavailable">Pansamantalang hindi available ang pag-sign in sa %1$s. Walang problema sa iyong wallet o sa mga key nito. Subukan muli mamaya.</string>
+    <string name="hub_signin_failed">Hindi natuloy ang pag-sign in. Suriin ang iyong koneksyon at subukan muli.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Hierarchical Deterministic wallet na ginawa mula sa seed phrase. Kayang bumuo ng maraming address mula sa isang backup: parang walang limitasyong account number mula sa isang master key.</string>
     <string name="ab_path_desc">Ang derivation path na ginamit para bumuo ng mga address mo. 84 = BIP84 standard, 20 = uri ng DigiByte coin (SLIP44), 0 = unang account. Tinitiyak nito na maibabalik ng kahit anong BIP84-compatible na wallet ang mga address mo mula sa parehong seed phrase. Tugma sa BIP39 tool ni Ian Coleman.</string>
@@ -623,6 +667,9 @@
     <string name="send_fail_address">Hindi wasto ang address ng tatanggap. Suriin at subukan ulit.</string>
     <string name="send_fail_amount">Maglagay ng halagang mas malaki sa zero.</string>
     <string name="send_fail_unknown">Hindi naipadala ang transaksyon.</string>
+    <string name="send_fail_unsure_title">Hindi kumpirmado ang pagpapadala</string>
+    <string name="send_fail_unsure">Itinigil ang pagpapadalang ito, pero hindi makumpirma ng wallet na naalis na ang naka-save nitong kopya. Maaari pa rin itong maipadala. Tingnan ang iyong aktibidad bago magpadala ulit.</string>
+    <string name="send_fail_held_already">Nasa wallet mo na ang pagpapadalang ito mula sa naunang subok, at hindi ito na-save muli. Maaaring nasa network na ito. Tingnan ang iyong aktibidad bago magpadala ulit.</string>
     <string name="send_fail_try_again">Subukan ulit</string>
     <string name="rf_splitting_for_assets">Inihahanda ang paglipat ng %1$d DigiAssets: hinahati ang iyong DGB para makabayad ang bawat isa ng sarili nitong transfer fee. Naghihintay ng isang kumpirmasyon, karaniwang wala pang isang minuto.</string>
     <string name="rf_fanout_short">Naiwan ang iyong DigiAssets sa lumang wallet: para mailipat sila, kailangan ng %1$s doon para sa fees. Nailipat na ang iyong DGB. Para mailipat ang assets, magpadala ng %1$s sa lumang wallet sa iisang transaksyon at patakbuhin muli ang Recover funds.</string>
@@ -714,6 +761,7 @@
     </plurals>
     <string name="restore_unreachable_body">Hindi natuloy ang pagsusuri. Mahahanap pa rin ng sync ang sariling mga format ng wallet na ito pagkatapos mong magpatuloy; subukan ulit, o gamitin mamaya ang Mga Setting → Bawiin ang pondo mula sa ibang wallet para sa mga format ng ibang app.</string>
     <string name="restore_none_body">Walang hindi pa nagagastos sa mga format na sinuri. Mahahanap pa rin ng sync ang sariling mga transaksyon ng wallet na ito pagkatapos mong magpatuloy.</string>
+    <string name="restore_profile_unchecked">Hindi nasuri</string>
     <string name="restore_nonnative_note">Ang %1$s DGB ay nasa address format ng ibang app. Pagkatapos ng restore, dadalhin ka sa Bawiin ang pondo mula sa ibang wallet para mailipat ito sa wallet na ito: walang ililipat hangga\'t hindi mo kinukumpirma roon.</string>
     <string name="restore_pass_nothing_found">Walang nahanap gamit ang passphrase na inilagay mo. Walang checksum ang passphrase: ang mali ay magbubukas ng ibang wallet na walang laman, nang walang anumang error. Tingnan kung may mali sa pag-type, o, kung hindi ka nagtakda nito noong ginawa mo ang wallet, bumalik at isara ang field ng passphrase.</string>
     <plurals name="restore_addresses_scanned">
@@ -879,7 +927,7 @@
     <string name="reconcile_endpoint_reset">I-reset sa default</string>
     <string name="reconcile_scanning">Nag-i-scan…</string>
     <string name="reconcile_stuck_title">Mga naipit na padalang hindi pa nakukumpirma</string>
-    <string name="reconcile_stuck_body">Kung hindi kailanman nakukumpirma ang mga padala, maaaring ginagastos nila ang sukli mula sa naunang padala na hindi kailanman umabot sa chain — kaya hindi sila kailanman mamimina. Tinatanggal nito ang mga transaksyong hindi mamimina at ibinabalik ang mga coin na naipit ng mga ito. Hindi kailanman ginagalaw ang mga kumpirmadong padala.</string>
+    <string name="reconcile_stuck_body">Kung hindi nakukumpirma ang isang padala, maaaring ginagastos nito ang sukli mula sa naunang padala na wala sa kasaysayan ng iyong wallet. Inaalis nito ang mga padalang hindi inaasahan ng iyong wallet na makukumpirma, at ibinabalik sa wallet na ito ang mga coin na ginagamit ng mga iyon. Hindi kailanman ginagalaw ang mga kumpirmadong padala.</string>
     <string name="reconcile_stuck_none">Walang naipit na padalang aalisin.</string>
     <string name="reconcile_stuck_button">Alisin ang mga naipit na padala</string>
     <string name="reconcile_rebuild_title">Buong muling pagbuo mula sa chain</string>
@@ -917,8 +965,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Galing sa ibang wallet app ang phrase na ito</string>
-    <string name="restore_other_app_body">Ang Coinomi, Ledger, Trezor, Securus at iba pa ay nagtatago ng mga coin sa mas lumang uri ng address. I-on ito at bibilangin at gagastusin din ng wallet na ito ang mga iyon. Sa teleponong ito tumatakbo ang paghahanap at wala itong ipinapadala sa server. Hindi na ito mapapatay pagkatapos. Itigil ang paggamit ng phrase sa ibang app.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Saan galing ang phrase na ito?</string>
+    <string name="restore_source_body">Ito ang nagpapasya kung aling mga account ang papasukan mo gamit ang Digi-ID, at kung hahanapin din ng wallet na ito ang mga coin na itinatago ng ibang wallet app sa mas lumang uri ng address.</string>
+    <string name="restore_source_holdfast">%1$s o ang DigiByte app</string>
+    <string name="restore_source_holdfast_sub">Nagsa-sign in sa mga site gaya ng dati nang ginagawa ng app na ito.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Nagsa-sign in sa mga site, kasama ang DigiScope, gaya ng ginawa ng Coinomi. Binibilang din ang mga coin na itinago ng Coinomi sa mas lumang uri ng address.</string>
+    <string name="restore_source_other">Ibang wallet</string>
+    <string name="restore_source_other_sub">Nagsa-sign in sa mga site gamit ang karaniwang Digi-ID key. Binibilang din ang mga coin na nasa mas lumang uri ng address.</string>
+    <string name="restore_source_unsure">Hindi sigurado</string>
+    <string name="restore_source_unsure_sub">Nagsa-sign in gaya ng dati nang ginagawa ng app na ito. Maaari mong i-on ang sign-in na tugma sa Coinomi sa Mga Setting sa ibang pagkakataon. Kung may kulang na coin, buksan ang “%1$s” sa Mga Setting.</string>
+    <string name="restore_source_continue">Magpatuloy</string>
+    <string name="restore_source_watch_note">Ang Coinomi, Ledger, Trezor, Securus at iba pa ay nagtatago ng mga coin sa mas lumang uri ng address. Hahanapin din ng wallet na ito ang mga coin na iyon, at bibilangin at gagastusin ang mga iyon. Hindi na mapapatay ang paghahanap na iyon pagkatapos. Sa teleponong ito ito tumatakbo at wala itong ipinapadala sa server. Itigil ang paggamit ng phrase sa ibang app.</string>
+    <string name="restore_source_unanswered">Hindi na-restore ang wallet. Bumalik at sabihin kung saan galing ang phrase na ito, pagkatapos ay subukan ulit.</string>
     <string name="restore_other_app_failed">Hindi na-restore ang wallet. Bumalik, ilagay muli ang iyong phrase at subukan ulit. Ligtas ang iyong mga coin.</string>
     <string name="set_watch_accounts">Hanapin din ang mga coin mula sa ibang wallet app</string>
     <string name="set_watch_accounts_sub">Para sa phrase na unang ginamit sa Coinomi, Ledger, Trezor o Securus</string>
@@ -940,4 +1000,60 @@
     <string name="watch_accounts_scan_again">Maghanap muli</string>
     <string name="accounts_search_notice_body">Sinusuri ng wallet ang mga lumang block sa teleponong ito. Unti-unting mapupuno ang iyong balanse. Makakapagpadala ka kapag tapos na ito.</string>
     <string name="send_wait_accounts_scan">Hindi ka pa makakapagpadala. Hindi pa tumatakbo ang paghahanap ng mga coin mula sa ibang wallet app. Buksan ang Mga Setting, Pagbawi, para patakbuhin ito.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Kinukumpirma pa ang huli mong padala (%1$d sa 3). Makakapagpadala ka ulit kapag may 3 kumpirmasyon na ito. Karaniwang mga isang minuto ito, minsan ilang minuto.</string>
+    <string name="send_gate_wait_history">Binubuo muli ng iyong wallet ang kasaysayan nito. Makakapagpadala ka kapag tapos na ito.</string>
+    <string name="send_gate_wait_catching_up">Humahabol ang iyong wallet sa network. Makakapagpadala ka kapag tapos na ito.</string>
+    <string name="send_gate_refused_open">Pinigil ng iyong wallet ang pagpapadalang ito habang sinusuri nito ang naunang padala o ang kasaysayan nito. Walang naipadala. Maaari mo nang subukan ulit ngayon.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Ilagay ang iyong recovery phrase</string>
+    <string name="lost_pin_body">Walang PIN ang app na ito, pero may wallet na nakatago sa teleponong ito. Para magtakda ng bagong PIN, ilagay ang recovery phrase ng isang wallet sa teleponong ito. Kung may passphrase ang wallet na iyon, ilagay din ito.</string>
+    <string name="lost_pin_mismatch">Hindi recovery phrase ng anumang wallet sa teleponong ito ang mga salitang ito. Kung may passphrase ang wallet, suriin din ito. Walang binago.</string>
+    <string name="lost_pin_unchecked">Hindi masuri ang phrase. Walang binago. Subukan ulit.</string>
+    <string name="lost_pin_unreadable">Hindi mabasa ang wallet sa teleponong ito. Ligtas ang pondo mo hangga\'t hawak mo ang recovery phrase: burahin ang storage ng app na ito sa settings ng telepono, saka i-restore ang wallet gamit ang phrase.</string>
+    <string name="lost_pin_active_unreadable">Tama ang mga salitang ito, pero hindi mabasa ang wallet na binubuksan ng app sa network na ito. Walang binago.</string>
+    <string name="lost_pin_no_phrase">Kung walang recovery phrase, hindi mabubuksan ang wallet na ito sa app na ito. Ang pagbura ng storage ng app o pag-uninstall nito ay nagbubura sa bawat wallet ng app na ito mula sa teleponong ito, at ang sariling recovery phrase lang ng bawat wallet ang makakapagbalik ng pondo nito.</string>
+    <string name="lost_pin_prompt_subtitle">Kumpirmahin ang screen lock para buksan ang key ng wallet</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Bago ka magpadala</string>
+    <string name="send_notice_understood">Naiintindihan ko</string>
+    <string name="send_notice_removed">Inalis sa iyong wallet ang padalang %1$s sa %2$s. Hindi ito napahinto ng pag-alis. Maaari pa rin itong makumpirma. Magtanong muna sa tao bago magbayad ulit.</string>
+    <string name="send_notice_removed_unnamed">May naunang padala na inalis sa iyong wallet. Hindi ito napahinto ng pag-alis. Maaari pa rin itong makumpirma. Magtanong muna sa taong binayaran mo bago mo siya bayaran ulit.</string>
+    <string name="send_notice_missing">Wala sa kasaysayan ng iyong wallet ang padalang %1$s sa %2$s. Maaari pa itong makumpirma. Magtanong muna sa tao bago magbayad ulit.</string>
+    <string name="send_notice_missing_unnamed">May naunang padala na wala sa kasaysayan ng iyong wallet. Maaari pa itong makumpirma. Magtanong muna sa taong binayaran mo bago mo siya bayaran ulit.</string>
+    <string name="send_notice_looking">Ipinadala ang %1$s sa %2$s. Binubuo muli ng iyong wallet ang kasaysayan nito at hindi pa nito nahahanap ang padalang ito.</string>
+    <string name="send_notice_looking_unnamed">Binubuo muli ng iyong wallet ang kasaysayan nito at hindi pa nito nahahanap ang isa sa mga nauna mong padala.</string>
+    <string name="send_notice_restored">Na-restore ang wallet na ito mula sa recovery phrase nito. Hindi nito maipapakita ang bayad na ipinadala mo bago iyon kung hindi pa ito nakukumpirma. Kung may ipinadala ka kamakailan, magtanong muna sa tao bago magbayad ulit.</string>
+    <string name="send_notice_unreadable">Hindi mabasa ang ilang tala tungkol sa mga naunang padala. Tingnan ang iyong aktibidad bago magbayad ulit sa sinuman.</string>
+    <string name="restore_unconfirmed_notice">Kung nagpadala ka ng bayad mula sa wallet na ito sa nakalipas na ilang minuto, hintayin muna itong makumpirma bago magpadala ulit. Hindi nakikita ng na-restore na wallet ang bayad na hindi pa nakukumpirma.</string>
+    <string name="reconcile_stuck_not_stopped">Hindi napapahinto ng pag-alis ang isang padala. Maaari pa rin itong makumpirma sa ibang pagkakataon.</string>
+    <string name="send_notice_removed_self">Inalis sa wallet na ito ang isang paglipat na ginawa mo papunta rito. Hindi ito napahinto ng pag-alis. Maaari pa rin itong makumpirma. Tingnan ang iyong aktibidad bago ito ulitin.</string>
+    <string name="send_notice_missing_self">Wala sa kasaysayan ng wallet na ito ang isang paglipat na ginawa mo papunta rito. Maaari pa itong makumpirma. Tingnan ang iyong aktibidad bago ito ulitin.</string>
+    <string name="send_notice_clear">Alisin ang abisong ito</string>
+    <string name="reconcile_stuck_not_removed">May nakitang naipit na padala ang iyong wallet na hindi nito naalis. Subukan ulit mamaya.</string>
+    <string name="reconcile_stuck_unreadable">Hindi nabasa ng iyong wallet ang listahan ng mga padala nito. Walang nabago. Subukan ulit mamaya.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Hindi pa nakukumpirma ang padalang ito. Maaaring hindi ito nakarating sa network.</string>
+    <string name="send_state_cannot_check">Hindi nasuri ng iyong wallet ang padalang ito sa loob ng 20 minuto. Maaaring nakumpirma na ito. Hindi pa ito matukoy ng iyong wallet.</string>
+    <string name="send_state_reported">Iniuulat ng isang server na nakumpirma na ang padalang ito. Hindi pa ito nabeberipika ng iyong wallet.</string>
+    <string name="send_rescan">Mag-scan ulit</string>
+    <string name="send_rescan_warning">Kinukuha ulit ng muling pag-scan ang mga block header, mula bago ginawa ang wallet na ito. Maaari itong tumagal nang matagal. Hindi ka makakapagpadala ng anumang bayad hangga\'t hindi ito tapos.</string>
+    <string name="send_rescan_wait">Maghintay</string>
+    <string name="send_rescan_now">Mag-scan na ulit</string>
+    <string name="send_again_done">Inialok ulit ng iyong wallet ang padalang ito sa lahat ng peer kung saan ito nakakonekta. Maaari pa ring abutin ng ilang minuto bago ito makumpirma.</string>
+    <string name="send_again_earlier">Nakabatay ang padalang ito sa mga naunang padala na hindi pa nakukumpirma. Inialok ulit ng iyong wallet sa network ang mga pinakaluma sa mga iyon. Subukan ulit ito kapag nakumpirma na ang mga iyon.</string>
+    <string name="send_again_no_peer">Hindi nakakonekta ang iyong wallet sa network ngayon. Walang ipinadala ulit. Subukan ulit kapag nakakonekta na ito.</string>
+    <string name="send_again_not_now">Hindi maipadala ulit ang padalang ito ngayon. Tingnan ang iyong aktibidad.</string>
+    <string name="send_rescan_started">Nagsimula na ang muling pag-scan. Kinukuha ulit ng iyong wallet ang mga block.</string>
+    <string name="send_rescan_not_started">Hindi nagsimula ang muling pag-scan. Maaaring hindi nakakonekta ang iyong wallet sa network. Subukan ulit makalipas ang isang minuto.</string>
+    <string name="send_headers_left">Mga block header na kukunin: humigit-kumulang %1$s.</string>
+    <string name="send_again_parent">Nakabatay ang padalang ito sa isang naunang padala na hindi maipadala ulit ng iyong wallet ngayon, kaya hindi rin ito ipinadala ulit.</string>
+    <string name="send_check_again">Suriin ulit</string>
+    <string name="send_check_asked">Hihingin ulit ng iyong wallet ang block na iyon sa mga peer nito. Maaari itong tumagal ng ilang minuto.</string>
+    <string name="send_check_not_reached">Hindi pa naaabot ng iyong wallet ang block na iyon. Susuriin nito iyon kapag naroon na ito.</string>
+    <string name="send_check_no_peer">Hindi nakakonekta ang iyong wallet sa network ngayon. Subukan ulit kapag nakakonekta na ito.</string>
+    <string name="send_action_failed">Hindi iyon gumana. Subukan ulit makalipas ang isang minuto.</string>
+    <string name="send_check_not_on_chain">Hindi masuri ng iyong wallet ang block na iyon: wala ito sa chain na sinusundan ng iyong wallet. Maaaring mali ang server.</string>
+    <string name="send_check_unprovable">Walang kopya ang iyong wallet ng bahaging iyon ng chain, kaya hindi nito masuri ang block na iyon.</string>
+    <string name="send_action_no_answer">Hindi sumagot sa oras ang iyong wallet. Subukan ulit makalipas ang isang minuto.</string>
 </resources>

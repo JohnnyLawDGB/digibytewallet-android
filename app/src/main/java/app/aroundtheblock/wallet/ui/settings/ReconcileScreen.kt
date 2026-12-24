@@ -527,6 +527,11 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                 color = Color(0xFFB0BEC5),
                 fontSize = 13.sp,
             )
+            Text(
+                stringResource(R.string.reconcile_stuck_not_stopped),
+                color = Color(0xFFFFCC66),
+                fontSize = 13.sp,
+            )
             OutlinedButton(
                 onClick = {
                     scope.launch {
@@ -537,8 +542,10 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                         // One sentence from up to four parts. Each part after the first carries its own
                         // leading separator in the resource, so a language picks its own punctuation.
                         val res = context.resources
-                        stuckResult = if (result.dropped == 0)
-                            context.getString(R.string.reconcile_stuck_none)
+                        stuckResult = if (result.unreadable)
+                            context.getString(R.string.reconcile_stuck_unreadable)
+                        else if (result.dropped == 0)
+                            context.getString(if (result.notRemoved > 0) R.string.reconcile_stuck_not_removed else R.string.reconcile_stuck_none)
                         else buildString {
                             append(res.getQuantityString(R.plurals.reconcile_stuck_cleared, result.dropped, result.dropped))
                             // Name orphans explicitly: they are the ones that could never
@@ -551,6 +558,10 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                                 append(context.getString(R.string.reconcile_stuck_stale_cleared, result.staleCleared))
                             }
                             append(res.getQuantityString(R.plurals.reconcile_stuck_asset_rows, result.assetRowsCleared, result.assetRowsCleared))
+                            if (result.notRemoved > 0) {
+                                append(' ')
+                                append(context.getString(R.string.reconcile_stuck_not_removed))
+                            }
                         }
                     }
                 },

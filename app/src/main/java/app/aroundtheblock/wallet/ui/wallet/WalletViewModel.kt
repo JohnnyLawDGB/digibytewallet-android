@@ -214,6 +214,20 @@ class WalletViewModel @Inject constructor(
     private val _txDdEvents = MutableStateFlow<Map<String, DigiDollarEvent>>(emptyMap())
     val txDdEvents: StateFlow<Map<String, DigiDollarEvent>> = _txDdEvents.asStateFlow()
 
+    /** TX-QUEUE PR 7 (design 6.2): the sends that have not confirmed and need a word, by txid. */
+    val unconfirmedSends: StateFlow<Map<String, app.aroundtheblock.wallet.core.send.UnconfirmedSends.Shown>> by lazy {
+        app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.of(application).shown
+    }
+
+    /** What the last tap on such a send came to, by txid; shared by every screen that shows it. */
+    val sendActions: StateFlow<Map<String, app.aroundtheblock.wallet.core.send.SendActions.Status>> by lazy {
+        app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.actions(application).status
+    }
+
+    fun onSendAction(txid: String, action: app.aroundtheblock.wallet.core.send.UnconfirmedSendState.Action) {
+        app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.actions(application).run(txid, action)
+    }
+
     /** Pull-to-refresh spinner state for the wallet screen. */
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()

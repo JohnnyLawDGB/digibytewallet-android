@@ -49,7 +49,7 @@ class WalletManagerClearSyncDataTest {
         SavedBlockStore.write(ctx, byteArrayOf(1, 2, 3), SavedBlockStore.currentEpoch())
         assertTrue("precondition: a saved-blocks window is persisted", SavedBlockStore.file(ctx).exists())
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         assertFalse(
             "clearSyncData left the file-backed saved-blocks window on disk — the " +
@@ -73,7 +73,7 @@ class WalletManagerClearSyncDataTest {
         File(dir, "saved_filter_headers.bin.tmp").writeBytes(byteArrayOf(7))
         File(dir, "saved_cf_ledger.bin.tmp").writeBytes(byteArrayOf(8))
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         for (name in listOf("saved_filter_headers.bin", "saved_filter_headers.bin.tmp", "saved_cf_ledger.bin", "saved_cf_ledger.bin.tmp")) {
             assertFalse("clearSyncData left $name for the next wallet", File(dir, name).exists())
@@ -93,9 +93,63 @@ class WalletManagerClearSyncDataTest {
         val key = app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.KEY
         ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE).edit().putString(key, "EUR").putBoolean("has_synced", true).commit()
 
-        walletManager(ctx).clearSyncData()
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
 
         assertEquals("EUR", app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.read(ctx, ""))
         assertFalse(ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE).contains("has_synced"))
+    }
+
+    /** TX-QUEUE D5 (review of PR 4): the saved "history complete" goes with the file; the flag of a wallet
+     *  object still loaded goes off in memory with it. */
+    @Test
+    fun clearSyncData_turnsHistoryCompleteOffInMemory() {
+        val ctx = fakeContext()
+        every { ctx.filesDir } returns tmp.newFolder("files")
+        var clears = 0
+        val before = app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear
+        app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear = { clears++ }
+        try {
+            walletManager(ctx).clearSyncData(keepSendEvidence = false)
+        } finally {
+            app.aroundtheblock.wallet.core.sync.SendHistory.nativeClear = before
+        }
+        assertEquals(1, clears)
+    }
+
+    /**
+     * PR 4 review 5 (low): the "rolled back" marks live in `dgb_sync_data` and go WITH the checkpoint that may
+     * hold the marked send. A checkpoint that could not be deleted keeps its marks; one that was deleted takes
+     * them along.
+     */
+    @Test
+    fun clearSyncData_keepsTheRolledBackMarksWhileTheCheckpointSurvives() {
+        val ctx = fakeContext()
+        val dir = tmp.newFolder("files")
+        every { ctx.filesDir } returns dir
+        val txid = "ab".repeat(32)
+        RolledBackSends(ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)).add(txid)
+        // A non-empty directory where the checkpoint lives cannot be deleted.
+        File(dir, "saved_transactions.bin").apply { mkdirs(); File(this, "kept").writeText("kept") }
+
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
+
+        assertTrue("precondition: the checkpoint survived", File(dir, "saved_transactions.bin").exists())
+        val sync = ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)
+        assertEquals("a surviving checkpoint keeps its marks", setOf(txid), RolledBackSends(sync).all())
+    }
+
+    @Test
+    fun clearSyncData_takesTheMarksWithADeletedCheckpoint() {
+        val ctx = fakeContext()
+        val dir = tmp.newFolder("files")
+        every { ctx.filesDir } returns dir
+        val sync = ctx.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)
+        RolledBackSends(sync).add("cd".repeat(32))
+        File(dir, "saved_transactions.bin").writeBytes(byteArrayOf(1, 0, 0, 0, 7))
+
+        walletManager(ctx).clearSyncData(keepSendEvidence = false)
+
+        assertFalse(File(dir, "saved_transactions.bin").exists())
+        assertTrue(RolledBackSends(sync).all().isEmpty())
     }
 }

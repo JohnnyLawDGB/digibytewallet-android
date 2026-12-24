@@ -2,8 +2,8 @@
 # scripts/test-helpers/self-test.sh  (run as: ./scripts/pre-publish-test.sh --self-test)
 #
 # The suite's own red arm. No emulator, no adb server: the assertion helpers are fed canned
-# UI dumps (self-test-dumps/, captured from the app and redacted; the two restore-date-*.xml are
-# written by hand from the screen's source, not captured) and a stub `adb`.
+# UI dumps (self-test-dumps/, captured from the app and redacted; the two restore-date-*.xml and
+# restore-source.xml are written by hand from the screen's source, not captured) and a stub `adb`.
 #
 # Every helper is checked in BOTH directions: true on the screen it names, and false on a
 # screen where the scenario's subject has failed. A helper that cannot say "no" would let its
@@ -99,6 +99,31 @@ no  "field 12 is below the fold and is NOT reported as on screen" phrase_field_x
 if [[ "$(phrase_field_xy 2)" != "$(phrase_field_xy 1)" && "$(phrase_field_xy 3)" != "$(phrase_field_xy 1)" ]]; then ok "fields 1, 2 and 3 are different places"; else bad "two different fields were reported at one place"; fi
 use wallet-home; no "the wallet screen has no word field 1" phrase_field_xy 1
 
+echo "E: the restore's question (Where is this phrase from?)"
+use restore-source
+yes "the question and its four answers are recognised" screen_is_phrase_source
+yes "the app's own answer is found after the app's name" ui_center --contains "$T_RESTORE_SOURCE_OWN"
+no  "the app's own answer is not the whole label" ui_center "$T_RESTORE_SOURCE_OWN"
+variant restore-source 's/text="Where is this phrase from?"/text=""/'
+no  "the four answers without the question's title are not the question" screen_is_phrase_source
+variant restore-source 's/text="Not sure"/text=""/'
+no  "a question with an answer missing fails" screen_is_phrase_source
+variant restore-source 's/ or the DigiByte app//'
+no  "a question without the app's own answer fails" screen_is_phrase_source
+use restore-phrase-entry; no "the phrase-entry screen is not the question" screen_is_phrase_source
+use restore-date-years;   no "the wallet-age screen is not the question" screen_is_phrase_source
+# The answer step presses the app's own answer, then Continue; it refuses a screen that is not the question.
+run_answer() (
+    PRESSED=""; use "$1"
+    sleep() { :; }; ui_scroll_to() { :; }
+    ui_tap() { local last="${*: -1}"; ui_center "$@" > /dev/null || return 1; PRESSED+="[$last]"; }
+    answer_phrase_source; echo "rc=$? pressed=$PRESSED err=$FLOW_ERROR"
+)
+OUT="$(run_answer restore-source)"
+if [[ "$OUT" == "rc=0 pressed=[$T_RESTORE_SOURCE_OWN][$T_CONTINUE] err=" ]]; then ok "the question is answered as the app's own phrase, then Continue"; else bad "answer_phrase_source: $OUT"; fi
+OUT="$(run_answer restore-date-years)"
+if [[ "$OUT" == "rc=1 pressed= err=the question '$T_RESTORE_SOURCE' does not offer its four answers" ]]; then ok "the answer step FAILS on a screen that is not the question"; else bad "answer_phrase_source on another screen: $OUT"; fi
+
 echo "E: the wallet-age screen (a year, then a quarter of it)"
 use restore-date-years
 yes "the latest year is found" screen_latest_year
@@ -120,15 +145,24 @@ no  "the phrase-entry screen offers no year" screen_latest_year
 run_restore() (
     PRESSED=""; SHOWN="${1:-restore-date-quarters}"
     sleep() { :; }; enter_phrase() { :; }; ui_wait() { :; }; ui_scroll_to() { :; }; ui_dump() { :; }
-    ui_wait_any() { use restore-date-years; printf '%s\n' "$T_RESTORE_DATE"; }
+    # The wait for the question shows it; the one after its answer shows the wallet-age screen.
+    QUESTION="${2:-restore-source}"
+    ui_wait_any() {
+        case "$*" in
+            *"$T_RESTORE_SOURCE"*) use "$QUESTION"; printf '%s\n' "$T_RESTORE_SOURCE" ;;
+            *) use restore-date-years; printf '%s\n' "$T_RESTORE_DATE" ;;
+        esac
+    }
     ui_wait_for() { shift; "$@"; }
-    ui_tap() { PRESSED+="[$1]"; [[ "$1" == 2026 ]] && use "$SHOWN"; return 0; }
+    ui_tap() { local last="${*: -1}"; PRESSED+="[$last]"; [[ "$last" == 2026 ]] && use "$SHOWN"; return 0; }
     app_has_focus() { :; }; ui_has() { case "$*" in *"$T_PIN_SET"*) return 0;; *"$T_RESTORE_BAD_PHRASE"*) return 1;; esac; python3 "$UIDUMP" has "$UI_DUMP_FILE" "$@"; }
     set_app_pin() { :; }; advance_to_wallet() { :; }
     restore_wallet "x"; echo "rc=$? pressed=$PRESSED err=$FLOW_ERROR"
 )
 OUT="$(run_restore)"
-if [[ "$OUT" == "rc=0 pressed="*"[2026][Oct – Dec 2026][$T_RESTORE_START] err=" ]]; then ok "restore_wallet presses the year, its latest quarter, then Start"; else bad "restore_wallet: $OUT"; fi
+if [[ "$OUT" == "rc=0 pressed="*"[$T_RESTORE_SOURCE_OWN][$T_CONTINUE][2026][Oct – Dec 2026][$T_RESTORE_START] err=" ]]; then ok "restore_wallet answers the question, then presses the year, its latest quarter, then Start"; else bad "restore_wallet: $OUT"; fi
+OUT="$(run_restore restore-date-quarters restore-phrase-entry)"
+if [[ "$OUT" == "rc=1 "*"err=the question '$T_RESTORE_SOURCE' does not offer its four answers" && "$OUT" != *"[2026]"* ]]; then ok "restore_wallet FAILS, pressing no date, when the question does not show its answers"; else bad "restore_wallet with no question: $OUT"; fi
 OUT="$(run_restore restore-date-years)"
 if [[ "$OUT" == "rc=1 "*"err=pressing 2026 offered no quarter of it" ]]; then ok "restore_wallet FAILS when the year opens no quarters"; else bad "restore_wallet with no quarters: $OUT"; fi
 

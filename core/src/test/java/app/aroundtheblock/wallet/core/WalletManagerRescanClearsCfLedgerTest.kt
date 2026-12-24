@@ -71,6 +71,7 @@ class WalletManagerRescanClearsCfLedgerTest {
         // side effects under test.
         quiesceNative = { },
         stopSyncForRebuild = { },
+        walletSends = app.aroundtheblock.wallet.core.send.FakeWalletSends(),
     )
 
     @Test

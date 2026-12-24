@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.core.sync
 import android.content.Context
 import app.aroundtheblock.wallet.core.SpendPreflight
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
@@ -143,11 +144,17 @@ object AccountScan {
 
     /**
      * Put [sendAllowed] for the process's active wallet in front of every spend built from the wallet's
-     * coins ([SpendPreflight]). Called once at process start, before anything can send.
+     * coins ([SpendPreflight]), and behind it the wallet's send gate (TX-QUEUE: one send at a time, and
+     * none before the history is complete; [SendGate]), asked only when the scan allows. Called once at
+     * process start, before anything can send.
      */
-    fun installSendGate(context: Context, loadedBits: () -> Int = { NativeBridge.walletAccounts() }) {
+    fun installSendGate(
+        context: Context,
+        sendGateOpen: () -> Boolean = { SendGate.read() is SendGate.State.Open },
+        loadedBits: () -> Int = { NativeBridge.walletAccounts() },
+    ) {
         val app = context.applicationContext ?: context
-        SpendPreflight.installSendGate { sendAllowed(app, loadedBits = loadedBits) }
+        SpendPreflight.installSendGate { sendAllowed(app, loadedBits = loadedBits) && sendGateOpen() }
     }
 
     /**

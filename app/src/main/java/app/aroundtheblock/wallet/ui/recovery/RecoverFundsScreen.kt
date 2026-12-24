@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.ui.components.SecureWindow
+import app.aroundtheblock.wallet.ui.components.RetiredAddressConfirm
+import app.aroundtheblock.wallet.ui.components.retiredSendAllowed
 
 private val BG = Color(0xFF0A1628)
 private val CARD = Color(0xFF1A2742)
@@ -71,7 +73,9 @@ fun RecoverFundsScreen(
     // on screen untouched and the button can be pressed again.
     fun gated(action: () -> Unit) {
         scope.launch {
-            if (spendAuth.authorizeSpend(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle)) action()
+            // A sweep spends coins this wallet does not hold: it waits for the history (TX-QUEUE D5), not for
+            // the wallet's own last send (the core's gate lets it start, BRWalletSendGateForTx).
+            if (spendAuth.authorizeSpend(context as? androidx.fragment.app.FragmentActivity, authTitle, authSubtitle, spendsWalletCoins = false)) action()
         }
     }
 
@@ -388,11 +392,13 @@ private fun FindingsBody(
                     // no funds. Showing a green tick and "no funds found" there is a confident
                     // answer to a question the wallet did not finish asking — and a user who
                     // reads it stops looking. Distinct outcome, distinct wording, distinct icon.
-                    val incomplete = partialFailurePaths.isNotEmpty() || cappedPaths.isNotEmpty()
-                    // A passphrase was supplied and a complete scan found nothing. A passphrase has no
-                    // checksum, so a typo opens a different, empty wallet without any error; say so
-                    // rather than a bare "no funds".
-                    val typo = verdict == app.aroundtheblock.wallet.core.recovery.PassphraseScanVerdict.Outcome.NONE_ANYWHERE
+                    // One rule, EmptyFindings: a DigiDollar lookup that could not be made counts as
+                    // unchecked too (DS-FAIL-NOT-EMPTY). A passphrase was supplied and a complete scan
+                    // found nothing: a passphrase has no checksum, so a typo opens a different, empty
+                    // wallet without any error; say so rather than a bare "no funds".
+                    val empty = EmptyFindings.of(partialFailurePaths, cappedPaths, verdict, digiDollar)
+                    val incomplete = empty.incomplete
+                    val typo = empty == EmptyFindings.PASSPHRASE_TYPO
                     Icon(
                         imageVector = if (incomplete || typo) Icons.Default.ErrorOutline
                                       else Icons.Default.CheckCircle,
@@ -413,14 +419,15 @@ private fun FindingsBody(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = when {
-                            typo -> stringResource(R.string.pass_restore_typo)
-                            partialFailurePaths.isNotEmpty() -> stringResource(
+                        text = when (empty) {
+                            EmptyFindings.PASSPHRASE_TYPO -> stringResource(R.string.pass_restore_typo)
+                            EmptyFindings.PATHS_UNCHECKED -> stringResource(
                                 R.string.rf_partial_body,
                                 partialFailurePaths.joinToString(", "),
                             )
-                            incomplete -> stringResource(R.string.rf_capped_body, cappedPaths.joinToString(", "))
-                            else -> stringResource(R.string.rf_no_coins)
+                            EmptyFindings.PATHS_CAPPED -> stringResource(R.string.rf_capped_body, cappedPaths.joinToString(", "))
+                            EmptyFindings.DIGIDOLLAR_UNCHECKED -> stringResource(R.string.rf_dd_unreachable)
+                            EmptyFindings.NONE_FOUND -> stringResource(R.string.rf_no_coins)
                         },
                         color = MUTED,
                         style = MaterialTheme.typography.bodySmall,
@@ -669,8 +676,18 @@ private fun FindingsBody(
 
             // Sweep button
             item {
+                // A sweep to an address typed here: the same warning and explicit confirm as a send's.
+                val external = allowExternal && externalExpanded
+                var retiredConfirmed by remember(trimmedAddr) { mutableStateOf(false) }
+                if (external) {
+                    RetiredAddressConfirm(
+                        address = trimmedAddr,
+                        confirmed = retiredConfirmed,
+                        onConfirmedChange = { retiredConfirmed = it },
+                    )
+                }
                 val canSweep = !allowExternal || !externalExpanded ||
-                        (trimmedAddr.isNotEmpty() && addressValid == true)
+                        (trimmedAddr.isNotEmpty() && addressValid == true && retiredSendAllowed(trimmedAddr, retiredConfirmed))
                 Button(
                     onClick = {
                         if (allowExternal && externalExpanded && trimmedAddr.isNotEmpty()) {
@@ -919,7 +936,13 @@ private fun ResultBody(
  * compromised, so its DGB leaves at once), so afterwards the old wallet holds nothing and topping it
  * up by the shortfall alone would be refused again.
  */
-internal data class AssetFanOutNotice(val kind: Kind, val requiredSat: Long = 0L, val unreadCount: Int = 0) {
+internal data class AssetFanOutNotice(
+    val kind: Kind,
+    val requiredSat: Long = 0L,
+    val unreadCount: Int = 0,
+    /** [Kind.FAILED]: the split's own reason (a gate refusal or a take-back has its own words). */
+    val reason: String? = null,
+) {
     enum class Kind { SHORT_OF_DGB, COINS_UNREAD, FAILED }
 }
 
@@ -931,7 +954,7 @@ internal fun assetFanOutNotice(
         if (fan.unreadInputs.isEmpty()) AssetFanOutNotice(AssetFanOutNotice.Kind.SHORT_OF_DGB, fan.requiredInOneCoinSat)
         else AssetFanOutNotice(AssetFanOutNotice.Kind.COINS_UNREAD, fan.requiredInOneCoinSat, fan.unreadInputs.size)
     is app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Failed ->
-        AssetFanOutNotice(AssetFanOutNotice.Kind.FAILED)
+        AssetFanOutNotice(AssetFanOutNotice.Kind.FAILED, reason = fan.reason)
     else -> null
 }
 
@@ -947,7 +970,9 @@ private fun AssetFanOutCard(notice: AssetFanOutNotice) {
                     stringResource(R.string.rf_fanout_short, formatSatToDgb(notice.requiredSat))
                 AssetFanOutNotice.Kind.COINS_UNREAD ->
                     stringResource(R.string.rf_fanout_unread, formatSatToDgb(notice.requiredSat), notice.unreadCount)
-                AssetFanOutNotice.Kind.FAILED -> stringResource(R.string.rf_fanout_failed)
+                AssetFanOutNotice.Kind.FAILED -> app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                    LocalContext.current, notice.reason,
+                ) ?: stringResource(R.string.rf_fanout_failed)
             },
             color = AMBER,
             style = MaterialTheme.typography.bodyMedium,
@@ -1090,7 +1115,9 @@ private fun DigiDollarSection(
                                             dd.shortfallSat).coerceAtLeast(0L)
                                     ),
                                 )
-                            } else dd.failureReason
+                            } else app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                                LocalContext.current, dd.failureReason,
+                            ) ?: dd.failureReason
                             reason?.let {
                                 Spacer(Modifier.height(6.dp))
                                 Text(
@@ -1142,7 +1169,9 @@ private fun AssetMoveSection(
                         null -> stringResource(
                             R.string.rf_move_failed,
                             failed.outpoint,
-                            failed.failureReason ?: "",
+                            app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                                LocalContext.current, failed.failureReason,
+                            ) ?: failed.failureReason ?: "",
                         )
                     },
                     color = WARNING_RED,
@@ -1234,7 +1263,9 @@ private fun OutcomeCard(
             } else if (!succeeded) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = friendlyFailureReason(LocalContext.current.resources, outcome.failureReason),
+                    text = app.aroundtheblock.wallet.ui.components.recoverySendReason(
+                        LocalContext.current, outcome.failureReason,
+                    ) ?: friendlyFailureReason(LocalContext.current.resources, outcome.failureReason),
                     color = WARNING_RED,
                     style = MaterialTheme.typography.bodySmall
                 )

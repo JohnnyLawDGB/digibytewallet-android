@@ -37,7 +37,7 @@
 > | **Core unit-test heap** | Core unit tests run with a 1536m heap, which fixed a flaky reconcile-cap test | done (#312) |
 > | **Design documents** | The 4.1.6 designs, TX-QUEUE design revision 6, the NATIVE-FOREIGN-FAMILIES design and plan | done (#302, #317, #322) |
 > | **NATIVE-FOREIGN-FAMILIES** | The two older key trees, watched and spent by the wallet itself. Design: `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`; plan: `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md` | in progress. Merged: P0 (#323); the account trees in the core (core #107) with the P2 pin and KATs (#324); the look-ahead cushion in the core (core #108: account chains derive 100 more addresses at open; not in the wallet's pin yet). Not merged: P3 (bridge, the watched-accounts setting, the send refusal while a scan is owed), P4 (screens and the enable flow), P5 (pre-publish scenario J, documents, device runs). Nothing a user can do turns the trees on until P3 and P4 land |
-> | **Transaction queue (TX-QUEUE)** | One send may wait, then the app refuses. No new send until the previous one has 3 confirmations. The user may cancel the one send in flight. No send after a restore, rebuild or manual rescan until the history is complete. Design: `docs/superpowers/specs/2026-11-22-tx-queue-design.md` | in progress. Merged and pinned: PR 1, the send gate, inert until the app states a wallet's history (core #105, #316); PR 2, ancestors-first republish and a limit of 24 unconfirmed generations, live (core #106, #321). Merged in the core, not pinned: PR 3, Cancel (core #109, 2026-12-02; inert, no bridge). App PRs 4 to 10 not started |
+> | **Transaction queue (TX-QUEUE)** | One send may wait, then the app refuses. No new send until the previous one has 3 confirmations. The user may cancel the one send in flight. No send after a restore, rebuild or manual rescan until the history is complete. Design: `docs/superpowers/specs/2026-11-22-tx-queue-design.md` | in progress. Merged and pinned: PR 1, the send gate, inert until the app states a wallet's history (core #105, #316); PR 2, ancestors-first republish and a limit of 24 unconfirmed generations, live (core #106, #321). Merged in the core, not pinned: PR 3, Cancel (core #109, 2026-12-02; inert, no bridge). App PR 4 merged (#343); PR 5 reviewed, waiting for the owner; PRs 6 to 10 not started |
 > | **Coinomi-compatible Digi-ID sign-in (app)** | A wallet restored from a Coinomi phrase signs each site with the identity Coinomi used. Plan: `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md` | not started beyond core step 1 (4.1.5) and the A0 model and golden vectors (#305, test only). Pieces A1 to A3, U1 to U3 and T1 remain |
 > | **Lost PIN: phrase first** (LOST-PIN-PHRASE-FIRST, RESTORE-PIN-FIRST) | With a wallet present and no PIN, a new PIN needs a wallet's recovery phrase first; a restore sets the PIN before it writes the wallet. Design: `docs/superpowers/specs/2026-11-19-lost-pin-phrase-first-design.md` | not started (designed, questions answered) |
 > | **RESTORE-DATE-QUARTERS** | The restore-date screen offers quarters of a year, not only years. No new checkpoints needed | not started |
@@ -665,7 +665,8 @@ not — but the coupling ran through the duress PIN, which was cancelled
 4. **Digi-ID key isolation. ✅ Shipped.** Every site gets its own
    SLIP-0013 identity. The shared `m/0'/0/0` key signs only for
    `digiscope.me` and `api.digiscope.me`, matched exactly (4.1.5; one
-   copy of the rule, `core/…/digiid/IdentityKeyPolicy.kt`). What
+   copy of the rule, the core's `BRDigiIdChooseIdentity`, since
+   COINOMI-DIGIID-APP A3). What
    remains open is stated once, under CRITICAL-4 in `CLAUDE.md`
    ("Security Audit"). It was never a key-exposure fix; see "Current
    state".
@@ -705,13 +706,19 @@ not — but the coupling ran through the duress PIN, which was cancelled
    `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
    Step 4 (watching Coinomi's fund paths) no longer rides multi-wallet
    step 2: it is NATIVE-FOREIGN-FAMILIES in 4.1.6, in progress. Step 2 is
-   done only with a bridge test that holds the bridge's
-   `identityAddress` under `STANDARD` to the address its
-   `signIdentityMessage` signs with, as `digiid_core_kat`'s
-   `address_root_hasuri_swapped` holds `BRDigiIdAddress` to
-   `BRDigiIdSignSite`. Until then the bridge is held to the header under
-   `DIGIBYTE` only, so two natives wired to different roots would show
-   one address and sign with another.
+   done only with a bridge test that holds the address the bridge shows
+   under `STANDARD` to the address it signs with. A2 (in review, gated)
+   adds it with the choice-driven natives (`digiIdSign`, `digiIdAddress`,
+   `digiIdIdentityKind`, `isDigiScopeHost`; C makes the choice and signs
+   in one call): `digiid_core_kat`'s NATIVES leg holds the address shown
+   to the address signed, and both to the header, over both roots and
+   both DigiScope identities, and its arms 1 and 2 (two natives wired to
+   different roots) each fail it. A3 (in review, gated, stacked on A1
+   and A2) moves every signer onto them: one Kotlin caller,
+   `DigiIdSigner`; DigiScope's quick login, chat posts and the chat's
+   own address through `DigiScopeIdentity`; the three natives of 4.1.5
+   and the bridge's own SLIP-0013 code removed; `bridge_golden.txt`
+   holds the upgrade row's answers byte for byte through the change.
 
 **Effort:** S–M, reduced by the duress cancellation. Item 1 is shipped;
 5 is days; 3 is the riskiest (device-matrix testing); 4 is

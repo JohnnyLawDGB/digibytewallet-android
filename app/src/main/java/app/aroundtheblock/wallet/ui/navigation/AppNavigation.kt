@@ -78,15 +78,18 @@ private val fullScreenRoutes = setOf(
     "seed_verify",
     "seed_passphrase",
     "mnemonic_input",
+    RESTORE_SOURCE_ROUTE,
     "recovery_scan",
     "recovery_date",
-    "pin_setup",
+    "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
+    LOST_PIN_PHRASE_ROUTE,
     "unlock",
     "send",
     "receive",
     "receive_dd",
     "transaction_detail/{txid}",
     "settings_security",
+    "settings_digiid",
     "settings_network",
     "settings_display",
     "settings_about",
@@ -120,6 +123,16 @@ fun AppNavigation(
     // Observe wallet state to gate navigation
     val walletState by walletManager.walletState.collectAsStateWithLifecycle()
 
+    // COINOMI-DIGIID-APP U2: a "not changed" notice on Settings → Digi-ID lives only along the lock's
+    // own way back to that screen; any other destination, by any route, drops it.
+    var digiIdNoticeLeg by remember { mutableStateOf<app.aroundtheblock.wallet.ui.settings.DigiIdNoticeLeg?>(null) }
+    LaunchedEffect(currentRoute) {
+        digiIdNoticeLeg = app.aroundtheblock.wallet.ui.settings.digiIdNoticeLeg(
+            digiIdNoticeLeg, currentRoute, digiIdRoute = "settings_digiid", unlockRoute = "unlock", homeRoute = Screen.Wallet.route,
+        )
+        if (digiIdNoticeLeg == null) app.aroundtheblock.wallet.ui.settings.DigiIdSettingsNotices.current.value = null
+    }
+
     // The screen a lock interrupted, reopened once the unlock has landed on the wallet (B230).
     var resumeAfterUnlock by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(walletState, currentRoute) {
@@ -143,9 +156,26 @@ fun AppNavigation(
     // cold start).
     // Also keyed on the route: a wallet screen that appears while the state is already Locked (no
     // Unlocked→Locked change to react to) is routed to unlock too (LOCK-PD).
+    // LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN, a wallet's phrase comes before a new PIN.
+    val lostPin = remember {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, LostPinEntryPoint::class.java)
+            .lostPinRecovery()
+    }
+
     LaunchedEffect(walletState, currentRoute) {
         // A store that cannot be read counts as PIN-protected: routed to unlock, never left open (row 23, R10).
         val hasPin = pinManager.pinAssumedForLock()
+        // A wallet route under a stored record with no PIN and no phrase proved: back to the phrase.
+        if (!hasPin && walletState !is WalletState.Unlocked &&
+            shouldRouteToLostPinPhrase(walletState, hasPin, currentRoute, lostPin.phraseOwed())
+        ) {
+            android.util.Log.w("AppNavigation", "no PIN on route=$currentRoute — routing to the lost-PIN check")
+            navController.navigate(LOST_PIN_PHRASE_ROUTE) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
         // Read here, not a key: every path that stores or erases a wallet also navigates, which re-runs this.
         if (shouldRouteToUnlock(walletState, hasPin, currentRoute, walletManager.hasSavedWallet())) {
             android.util.Log.i("AppNavigation", "wallet locked on route=$currentRoute — routing to unlock")
@@ -186,9 +216,14 @@ fun AppNavigation(
         // The lost-PIN branch (wallet on disk, store readable, no PIN set) still routes to pin_setup,
         // whose composable restores the wallet off the main thread -- restoreFromDisk() takes the
         // native PEER_GUARD lock and must not run during composition (the ANR this once was).
-        val decision = startDestinationFor(walletState, pinManager.storeAvailable) { pinManager.hasPin() }
+        val decision = startDestinationFor(
+            walletState,
+            pinManager.storeAvailable,
+            anyRecord = runCatching { lostPin.anyRecordExists() }.getOrDefault(true),
+            markHonoured = { lostPin.markHonoured() },
+        ) { pinManager.hasPin() }
         if (decision.restoreForLostPin) {
-            android.util.Log.w("AppNavigation", "Wallet exists but no PIN — routing to pin_setup, restore deferred off-main")
+            android.util.Log.w("AppNavigation", "Wallet exists but no PIN, proved in this process — routing to pin_setup, restore deferred off-main")
             lostPinRestorePending.value = true
         }
         android.util.Log.i("AppNavigation", "startDestination=${decision.route} walletState=$walletState pinStore=${pinManager.storeAvailable}")
@@ -309,6 +344,15 @@ fun AppNavigation(
                 MnemonicInputScreen(navController = navController, viewModel = sharedViewModel)
             }
 
+            // COINOMI-DIGIID-APP U1: "Where is this phrase from?", between the phrase and the rest of the restore.
+            composable(RESTORE_SOURCE_ROUTE) { backStackEntry ->
+                val parentEntry = remember(backStackEntry) {
+                    navController.getBackStackEntry(ONBOARDING_ROUTE)
+                }
+                val sharedViewModel: app.aroundtheblock.wallet.ui.onboarding.OnboardingViewModel = hiltViewModel(parentEntry)
+                PhraseSourceScreen(navController = navController, viewModel = sharedViewModel)
+            }
+
             composable("recovery_scan") { backStackEntry ->
                 val parentEntry = remember(backStackEntry) {
                     navController.getBackStackEntry(ONBOARDING_ROUTE)
@@ -343,7 +387,21 @@ fun AppNavigation(
                 AddWalletCommitScreen(navController = navController, viewModel = sharedViewModel)
             }
 
-            composable("pin_setup") { backStackEntry ->
+            // LOST-PIN-PHRASE-FIRST: the recovery phrase of a wallet on the phone before a new PIN.
+            composable(LOST_PIN_PHRASE_ROUTE) {
+                LostPinPhraseScreen(
+                    navController = navController,
+                    biometricAuth = biometricAuth,
+                )
+            }
+
+            composable(
+                "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
+                arguments = listOf(navArgument(PIN_ONLY_ARG) { type = NavType.BoolType; defaultValue = false }),
+            ) { backStackEntry ->
+                // Store the PIN only: the phrase matched a wallet of the other network and this one
+                // holds none (design §3, 4c). A route argument, never inferred.
+                val pinOnly = backStackEntry.arguments?.getBoolean(PIN_ONLY_ARG) == true
                 // Get the shared onboarding ViewModel if we came from the onboarding
                 // flow. If pin_setup is the startDestination (wallet exists but no PIN),
                 // the onboarding entry won't be on the back stack — use own entry instead.
@@ -410,6 +468,14 @@ fun AppNavigation(
                             keyLost = true
                         }
                         lostPinRestorePending.value = false
+                        // No PIN is stored over a wallet that did not open: back to the phrase.
+                        if (!keyLost && !walletManager.isWalletReady()) {
+                            android.util.Log.w("AppNavigation", "lost-PIN restore did not open the wallet — back to the check")
+                            navController.navigate(LOST_PIN_PHRASE_ROUTE) {
+                                popUpTo(0) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                         restoring = false
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -419,7 +485,8 @@ fun AppNavigation(
                     PinSetupScreen(
                         navController = navController,
                         biometricAuth = biometricAuth,
-                        viewModel = sharedViewModel
+                        viewModel = sharedViewModel,
+                        pinOnly = pinOnly,
                     )
                 }
             }
@@ -588,6 +655,10 @@ fun AppNavigation(
                     biometricAuth = biometricAuth,
                     walletManager = walletManager
                 )
+            }
+
+            composable("settings_digiid") {
+                app.aroundtheblock.wallet.ui.settings.DigiIdSettingsScreen(navController)
             }
 
             composable("settings_network") {

@@ -23,6 +23,26 @@ data class DigiScopeProfile(
     val tipBalance: Long
 )
 
+/** How a Hub sign-in ended. */
+enum class HubLogin {
+    SIGNED_IN,
+
+    /** The server answered 503: sign-in is switched off there for now. Nothing is wrong on the phone. */
+    UNAVAILABLE,
+
+    /** Anything else: no connection, a refused challenge, nothing signed, a login the server refused. */
+    FAILED,
+}
+
+/** The answer to a profile request. */
+sealed class ProfileLoad {
+    data class Loaded(val profile: DigiScopeProfile) : ProfileLoad()
+
+    /** The server answered 503. The session is kept: only a 401 ends it. */
+    data object Unavailable : ProfileLoad()
+    data object Failed : ProfileLoad()
+}
+
 /** The runId of a DigiRunner run as the server issues it: 32 lower-case hex characters. */
 internal object DigiRunnerRunId {
     private val FORM = Regex("^[0-9a-f]{32}$")
@@ -35,20 +55,28 @@ internal object DigiRunnerRunId {
     }
 }
 
-class DigiScopeClient(
+class DigiScopeClient internal constructor(
     baseClient: OkHttpClient,
     context: Context,
     /**
-     * Signs a quick-login challenge with the shared identity key, m/0'/0/0, and answers
-     * "address|signature", or null when the wallet cannot sign. A parameter only so the login can
-     * be driven without the native library; the app always takes this default.
+     * Signs a quick-login challenge as this wallet's DigiScope identity and answers
+     * "address|signature", or null when the wallet cannot sign. The app passes
+     * [DigiScopeIdentity.sign], so quick login signs as the same account a QR login to DigiScope
+     * and a Hub post do; a test passes its own. No default: there is no other signer.
      */
-    private val signWithSharedIdentity: (String) -> String? = {
-        app.aroundtheblock.wallet.core.bridge.NativeBridge.signMessage(it, 0)
-    },
+    private val signAsDigiScope: (String) -> String?,
+    /** This wallet's Hub session store. A test passes one over its own stores. */
+    private val tokenStore: HubTokenStore,
 ) {
+    /** The Hub client of the wallet this process runs: its token store is that wallet's own. */
+    constructor(baseClient: OkHttpClient, context: Context, signAsDigiScope: (String) -> String?) :
+        this(baseClient, context, signAsDigiScope, HubTokenStore(context, ActiveWallet.scope(context)))
+
     companion object {
         const val BASE_URL = "https://api.digiscope.me/api"
+
+        /** HTTP 503: the server has this switched off for now. It says nothing about the wallet or its session. */
+        private const val SERVICE_UNAVAILABLE = 503
 
         /**
          * The most a single Hub answer may be: 64 KiB — a login challenge or token, a profile, a
@@ -117,9 +145,41 @@ class DigiScopeClient(
 
     private val appContext: Context = context.applicationContext ?: context
 
-    private val tokenStore = HubTokenStore(context, ActiveWallet.scope(context))
-
     private var jwtToken: String? = null
+
+    /**
+     * Counts the times the Hub session was ended here ([logout], [logoutConfirmed]). A login notes it
+     * when it starts and stores its token only if it is still the same: a login that was signed
+     * before a sign-out must not put its session back after it (COINOMI-DIGIID-APP U2: the sign-out
+     * before a change of signing identity would otherwise be undone by a login signed with the old one).
+     */
+    private val sessionEpoch = java.util.concurrent.atomic.AtomicInteger(0)
+    private val sessionLock = Any()
+
+    /**
+     * While true no login stores a token: set by [logoutConfirmed] with `holdLogins`, lifted by
+     * [releaseLogins]. A change of the wallet's signing identity holds it from its sign-out until
+     * its commit has landed or the change has stopped, so no login signed with the old key can
+     * leave a session beside the new setting, not even for the moment before a later sign-out
+     * (a process that dies in that moment would keep it).
+     */
+    @Volatile private var loginsHeld = false
+
+    /** A token whose erase could not be confirmed: kept so the next sign-out can still revoke it. */
+    private var unerasedToken: String? = null
+
+    /**
+     * A token an ordinary sign-out ([logout], a 401) forgot while its erase did NOT land, or could
+     * not be asked: the file still holds the token though the store's view does not, and
+     * [logoutConfirmed], which then erases the file, has no other way to name the session to the
+     * server. Held only for that: a sign-out whose own erase landed adds nothing here, and what an
+     * earlier one left is dropped once a confirmed erase ([logoutConfirmed]) has landed, not before:
+     * [HubTokenStore.clear] answering true is no proof about the file. Never logged, never handed out.
+     */
+    private var lastForgottenToken: String? = null
+
+    /** Whether a forgotten token is still held in memory. For tests: the value itself is never handed out or logged. */
+    internal fun forgottenTokenHeld(): Boolean = synchronized(sessionLock) { lastForgottenToken != null }
 
     init {
         loadToken()
@@ -127,9 +187,16 @@ class DigiScopeClient(
 
     // ── JWT persistence ───────────────────────────────────────────────────────
 
-    fun persistToken(token: String) {
+    fun persistToken(token: String) = synchronized(sessionLock) {
         tokenStore.save(token)
         jwtToken = token
+    }
+
+    private fun persistIfSameSession(token: String, epoch: Int): Boolean = synchronized(sessionLock) {
+        if (loginsHeld || sessionEpoch.get() != epoch) return false
+        tokenStore.save(token)
+        jwtToken = token
+        true
     }
 
     fun loadToken() {
@@ -148,8 +215,13 @@ class DigiScopeClient(
      * signature DigiScope's is the check of the challenge before anything is signed (ID-001,
      * [QuickLoginChallengePolicy]); the text checked is the text signed and the text submitted.
      */
-    suspend fun quickLogin(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun quickLogin(): Boolean = signIn() == HubLogin.SIGNED_IN
+
+    /** [quickLogin], saying how it ended: a 503 from either step is [HubLogin.UNAVAILABLE], not a failed login. */
+    suspend fun signIn(): HubLogin = withContext(Dispatchers.IO) {
         try {
+            // Before anything is signed: a sign-out from here on ends this login too.
+            val epoch = sessionEpoch.get()
             // 1. Request challenge
             android.util.Log.i("DigiScope", "quickLogin: requesting challenge")
             val challengeReq = Request.Builder()
@@ -159,9 +231,9 @@ class DigiScopeClient(
             val offered = digiIdClient.newCall(challengeReq).execute().use { challengeResp ->
                 if (!challengeResp.isSuccessful) {
                     android.util.Log.e("DigiScope", "quickLogin: challenge failed HTTP ${challengeResp.code}")
-                    return@withContext false
+                    return@withContext if (challengeResp.code == SERVICE_UNAVAILABLE) HubLogin.UNAVAILABLE else HubLogin.FAILED
                 }
-                val challengeJson = JSONObject(BoundedBody.text(challengeResp.body, SMALL_BODY_BYTES) ?: return@withContext false)
+                val challengeJson = JSONObject(BoundedBody.text(challengeResp.body, SMALL_BODY_BYTES) ?: return@withContext HubLogin.FAILED)
                 challengeJson.optString("uri", null)
             }
 
@@ -169,30 +241,30 @@ class DigiScopeClient(
             val uri = QuickLoginChallengePolicy.accept(offered)
             if (uri == null) {
                 android.util.Log.e("DigiScope", "quickLogin: the challenge is not a DigiScope login; nothing signed")
-                return@withContext false
+                return@withContext HubLogin.FAILED
             }
             android.util.Log.i("DigiScope", "quickLogin: got challenge, signing")
 
-            // 3. Sign with wallet key
-            val signResult = signWithSharedIdentity(uri)
+            // 3. Sign as the wallet's DigiScope identity
+            val signResult = signAsDigiScope(uri)
             if (signResult == null) {
-                android.util.Log.e("DigiScope", "quickLogin: signMessage returned null — wallet locked?")
-                return@withContext false
+                android.util.Log.e("DigiScope", "quickLogin: nothing signed — wallet locked, or its Digi-ID setting unreadable")
+                return@withContext HubLogin.FAILED
             }
             val parts = signResult.split("|", limit = 2)
-            if (parts.size != 2) return@withContext false
+            if (parts.size != 2) return@withContext HubLogin.FAILED
             val address = parts[0]
             val signature = parts[1]
             android.util.Log.i("DigiScope", "quickLogin: signed, submitting callback")
 
             // 4. Submit to callback
-            val token = login(address, signature, uri)
-            android.util.Log.i("DigiScope", "quickLogin: token=${if (token != null) "received" else "null"}")
-            token != null
+            val ended = loginAt(address, signature, uri, epoch).ended
+            android.util.Log.i("DigiScope", "quickLogin: $ended")
+            ended
         } catch (e: Exception) {
             // ASSET-LOG-CRLF: not the throwable -- the challenge parse would quote the server body in its trace.
             android.util.Log.e("DigiScope", "quickLogin: exception: ${e::class.java.simpleName}: ${LogSafe.text(e.message)}")
-            false
+            HubLogin.FAILED
         }
     }
 
@@ -200,7 +272,14 @@ class DigiScopeClient(
      * Login to DigiScope using Digi-ID credentials.
      * Returns JWT token on success.
      */
-    suspend fun login(address: String, signature: String, uri: String): String? = withContext(Dispatchers.IO) {
+    suspend fun login(address: String, signature: String, uri: String): String? =
+        loginAt(address, signature, uri, sessionEpoch.get()).token
+
+    /** A signed login's result: the session token it stored, or why there is none. */
+    private class LoginAnswer(val ended: HubLogin, val token: String? = null)
+
+    /** [login] for a session counted at [epoch]: its token is stored only while no sign-out came after. */
+    private suspend fun loginAt(address: String, signature: String, uri: String, epoch: Int): LoginAnswer = withContext(Dispatchers.IO) {
         try {
             val json = JSONObject().apply {
                 put("address", address)
@@ -217,19 +296,24 @@ class DigiScopeClient(
                 val responseBody = BoundedBody.text(response.body, SMALL_BODY_BYTES)
                 // The callback body IS the session JWT — never log it, only the shape of the reply.
                 android.util.Log.i("DigiScope", "login callback: HTTP ${response.code} bodyLength=${responseBody?.length ?: -1}")
-                if (!response.isSuccessful || responseBody == null) return@withContext null
+                if (response.code == SERVICE_UNAVAILABLE) return@withContext LoginAnswer(HubLogin.UNAVAILABLE)
+                if (!response.isSuccessful || responseBody == null) return@withContext LoginAnswer(HubLogin.FAILED)
 
                 val responseJson = JSONObject(responseBody)
                 // Backend returns sessionToken (not token)
                 responseJson.optString("sessionToken",
                     responseJson.optString("token", null))
             }
-            if (token != null) {
-                persistToken(token)
+            if (token != null && !persistIfSameSession(token, epoch)) {
+                // The wallet was signed out of the Hub while this login ran. Its session is not kept
+                // here, and it is ended on the server as a sign-out ends one.
+                android.util.Log.w("DigiScope", "login callback: a sign-out came first; the session is not kept")
+                revokeSession(token)
+                return@withContext LoginAnswer(HubLogin.FAILED)
             }
-            token
+            if (token != null) LoginAnswer(HubLogin.SIGNED_IN, token) else LoginAnswer(HubLogin.FAILED)
         } catch (e: Exception) {
-            null
+            LoginAnswer(HubLogin.FAILED)
         }
     }
 
@@ -255,47 +339,32 @@ class DigiScopeClient(
     }
 
     /**
-     * Link a DGB address as the tip wallet.
-     */
-    suspend fun linkTipWallet(address: String): Boolean = withContext(Dispatchers.IO) {
-        val token = jwtToken ?: return@withContext false
-        try {
-            val json = JSONObject().apply { put("address", address) }
-            val body = json.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder()
-                .url("$BASE_URL/user/tip/link")
-                .header("Authorization", "Bearer $token")
-                .post(body)
-                .build()
-            client.newCall(request).execute().use { it.isSuccessful }
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    /**
      * Get the user's DigiScope profile.
      */
-    suspend fun getProfile(): DigiScopeProfile? = withContext(Dispatchers.IO) {
-        val token = jwtToken ?: return@withContext null
+    suspend fun getProfile(): DigiScopeProfile? = (loadProfile() as? ProfileLoad.Loaded)?.profile
+
+    /** [getProfile], telling a 503 (the server has it switched off) from every other failure. */
+    suspend fun loadProfile(): ProfileLoad = withContext(Dispatchers.IO) {
+        val token = jwtToken ?: return@withContext ProfileLoad.Failed
         try {
             val request = Request.Builder()
                 .url("$BASE_URL/hub/profile")
                 .header("Authorization", "Bearer $token")
                 .build()
             client.newCall(request).execute().use { response ->
-                if (!handleAuthResponse(response)) return@withContext null
+                if (response.code == SERVICE_UNAVAILABLE) return@withContext ProfileLoad.Unavailable
+                if (!handleAuthResponse(response)) return@withContext ProfileLoad.Failed
 
-                val json = JSONObject(BoundedBody.text(response.body, SMALL_BODY_BYTES) ?: return@withContext null)
+                val json = JSONObject(BoundedBody.text(response.body, SMALL_BODY_BYTES) ?: return@withContext ProfileLoad.Failed)
                 val profile = json.optJSONObject("profile") ?: json
-                DigiScopeProfile(
+                ProfileLoad.Loaded(DigiScopeProfile(
                     handle = profile.optString("handle", null),
                     address = profile.optString("address", ""),
                     tipBalance = profile.optLong("tip_balance", profile.optLong("tipBalance", 0))
-                )
+                ))
             }
         } catch (e: Exception) {
-            null
+            ProfileLoad.Failed
         }
     }
 
@@ -496,8 +565,12 @@ class DigiScopeClient(
     private fun handleAuthResponse(response: okhttp3.Response): Boolean {
         if (response.code == 401) {
             // Session expired — clear stale token so isLoggedIn() returns false
-            jwtToken = null
-            tokenStore.clear()
+            synchronized(sessionLock) {
+                val held = jwtToken
+                jwtToken = null
+                // Kept only while the file may still hold it (the erase did not land or could not be asked).
+                if (!runCatching { tokenStore.clear() }.getOrDefault(false)) held?.let { lastForgottenToken = it }
+            }
             return false
         }
         return response.isSuccessful
@@ -516,10 +589,54 @@ class DigiScopeClient(
      * revocation leaves the phone logged out all the same, and the session to expire on its own.
      */
     fun logout() {
-        val token = jwtToken
-        jwtToken = null
-        tokenStore.clear()
+        val token = synchronized(sessionLock) {
+            sessionEpoch.incrementAndGet()
+            val held = jwtToken
+            jwtToken = null
+            // Kept past this sign-out only while the file may still hold it: the erase did not land
+            // or could not be asked. When it landed, the logout sent below is the token's last use.
+            if (!runCatching { tokenStore.clear() }.getOrDefault(false)) held?.let { lastForgottenToken = it }
+            held
+        }
         if (!token.isNullOrBlank()) revokeSession(token)
+    }
+
+    /**
+     * [logout] for a caller that has to know (COINOMI-DIGIID-APP U2, before a wallet's signing
+     * identity changes): true only when the erase of this wallet's token store LANDED and was read
+     * back ([HubTokenStore.eraseLanded]; a failed erase stays owed there until one lands). The
+     * phone forgets the token first, and the server is told once per call, best effort, whatever the
+     * erase answered. The token sent is the running one, else the stored one, else the one a failed
+     * erase left behind, else the last one an unchecked sign-out forgot: a retry after a failed erase
+     * revokes again, and so does the erase of a token only the file still held. A token this client
+     * never held and the store's view no longer shows cannot be named to the server: its file copy
+     * is erased all the same, and the session expires on its own.
+     *
+     * With [holdLogins] no login stores a token from here until [releaseLogins], whatever this
+     * answers. A login already in flight never puts a session back ([sessionEpoch]).
+     */
+    fun logoutConfirmed(holdLogins: Boolean = false): Boolean {
+        val (token, erased) = synchronized(sessionLock) {
+            if (holdLogins) loginsHeld = true
+            sessionEpoch.incrementAndGet()
+            val held = jwtToken ?: runCatching { tokenStore.stored() }.getOrNull() ?: unerasedToken ?: lastForgottenToken
+            jwtToken = null
+            val gone = runCatching { tokenStore.eraseLanded() }.getOrDefault(false)
+            unerasedToken = if (gone) null else held
+            if (gone) lastForgottenToken = null
+            held to gone
+        }
+        if (!token.isNullOrBlank()) revokeSession(token)
+        return erased
+    }
+
+    /**
+     * Lifts [logoutConfirmed]'s hold. A login that started while it was held (so possibly signed
+     * with the identity the change replaced) still stores nothing when it finishes after this.
+     */
+    fun releaseLogins() = synchronized(sessionLock) {
+        sessionEpoch.incrementAndGet()
+        loginsHeld = false
     }
 
     private fun revokeSession(token: String) = sendLogout(digiIdClient, token)

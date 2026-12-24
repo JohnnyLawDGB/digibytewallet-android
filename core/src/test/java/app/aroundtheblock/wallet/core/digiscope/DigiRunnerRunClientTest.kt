@@ -29,7 +29,7 @@ class DigiRunnerRunClientTest {
     private val runId = "0123456789abcdef0123456789abcdef"
 
     private fun hub(server: ScriptedServer, token: String? = "token") = DigiScopeClient(
-        server.client(), mockk<Context>(relaxed = true), signWithSharedIdentity = { null },
+        server.client(), mockk<Context>(relaxed = true), signAsDigiScope = { null },
     ).apply { if (token != null) setToken(token) }
 
     @Test fun `a run is started with a signed-in POST to the run endpoint and its runId is returned`() {

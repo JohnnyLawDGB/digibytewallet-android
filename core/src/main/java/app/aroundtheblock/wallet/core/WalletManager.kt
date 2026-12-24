@@ -53,6 +53,9 @@ sealed class WalletState {
     data object Unlocked : WalletState()
 }
 
+/** [WalletManager.sealedIdentityIs]: the sealed wallet is the typed one, another one, or cannot be read. */
+enum class SealedIdentity { SAME, DIFFERENT, UNREADABLE }
+
 /**
  * Outcome of [WalletManager.clearStuckSends]: [dropped] un-mineable sends
  * removed, [kept] left alone (either confirmed on-chain or unconfirmed-but-
@@ -73,6 +76,10 @@ data class StuckSendResult(
      *  released their coins (4.1.3, review R8). Every unconfirmed DigiDollar send is held pending, so one
      *  that never relayed kept its coins for good. */
     val staleCleared: Int = 0,
+    /** Of [kept], the stuck sends this pass meant to remove and did not, or not for good. Never "nothing to clear". */
+    val notRemoved: Int = 0,
+    /** The wallet could not give its list of sends: this pass looked at nothing. */
+    val unreadable: Boolean = false,
 )
 
 /**
@@ -232,6 +239,12 @@ class WalletManager @Suppress("LongParameterList") constructor(
     // The compiled checkpoint table's lookup, injectable for the same reason as the native calls above.
     private val checkpointTimeNative: (height: Long) -> Long = { NativeBridge.getCheckpointTimeAtOrBelow(it) },
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    // The wallet's own unconfirmed sends, which the rebuild notes before it clears them (TX-QUEUE PR 5).
+    private val walletSends: app.aroundtheblock.wallet.core.send.WalletSends =
+        app.aroundtheblock.wallet.core.send.WalletSends.Bridge,
+    // The checkpoint writer a removal saves through.
+    private val sendSaver: () -> app.aroundtheblock.wallet.core.send.SendOrder.Saver =
+        { app.aroundtheblock.wallet.core.send.SendOrder.Saver.Of(WalletTxPersister(context, scope = scope)) },
 ) {
     // Sessions running for the wallet in this process (the sync service), stopped by every wipe
     // before it erases anything. See [WalletSessionStop].
@@ -328,6 +341,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         synchronized(WALLET_WRITE_LOCK) { createWalletLocked(mnemonic, passphrase) }
 
     private fun createWalletLocked(mnemonic: String, passphrase: ByteArray?): Boolean {
+        WipeGuard.newWallet()
         // Default null keeps every existing caller — and every existing wallet — unchanged.
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
         val mnemonicBytes = mnemonic.toByteArray(Charsets.UTF_8)
@@ -337,16 +351,19 @@ class WalletManager @Suppress("LongParameterList") constructor(
             // that ran past the end of the auth window landed on the legacy key without a prompt.
             val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
             if (!forgetAccountsCovered()) return false
+            val unnameRecords = nameSendRecordsOwner() ?: return false
             // Persist creation time so restoreFromDisk uses the right sync checkpoint — in the record.
-            val created = createNative(mnemonicBytes, passphrase) &&
+            val created = buildingWallet { createNative(mnemonicBytes, passphrase) } &&
                 // A created wallet never has account trees: the native create takes no such argument,
                 // and the record is written with none (a stale key in the file does not survive it).
                 // Its Digi-ID properties are the created row, whatever the file held.
                 storeSeedRecord(sealed, mnemonicBytes, passphrase, System.currentTimeMillis() / 1000, ORIGIN_CREATED, PropertiesWrite.New(WalletIdentityProperties.forCreated()))
             if (created) {
                 _walletState.value = WalletState.Unlocked
-                clearSyncData()
+                clearSyncData(keepSendEvidence = false)
                 rescanNative()
+            } else {
+                unnameRecords()
             }
             return created
         } finally {
@@ -380,6 +397,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         passphrase: ByteArray?,
         identity: WalletIdentityProperties,
     ): Boolean {
+        WipeGuard.newWallet()
         val watchedAccounts = identity.watchedAccounts
         if (passphrase != null && (passphrase.size > Bip39Passphrase.MAX_BYTES || Bip39Passphrase.hasNul(passphrase))) return false
         val mnemonicBytes = mnemonic.toByteArray(Charsets.UTF_8)
@@ -395,16 +413,35 @@ class WalletManager @Suppress("LongParameterList") constructor(
             // KS-BIND: sealed before the native restore's derivation, as in createWallet.
             val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
             if (!forgetAccountsCovered()) return false
+            // TX-QUEUE PR 5 (design 7.2): whose stores are on this phone, read before the record is replaced.
+            val ownersBefore = sendEvidenceOwners()
+            // And said on the records of sends, or nothing is restored: a process that dies before the clear below
+            // must not show them to the wallet stored now.
+            val unnameRecords = nameSendRecordsOwner() ?: return false
             val recovered = if (watchedAccounts.isEmpty()) {
-                recoverNative(mnemonicBytes, creationTimestamp, passphrase, 0) &&
+                buildingWallet { recoverNative(mnemonicBytes, creationTimestamp, passphrase, 0) } &&
                     storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, PropertiesWrite.New(identity))
             } else {
                 recordThenOpen(sealed, mnemonicBytes, passphrase, creationTimestamp, creationTimeSecs, identity)
             }
             if (recovered) {
                 _walletState.value = WalletState.Unlocked
+                // LOST-PIN-PHRASE-FIRST: the user typed this wallet's phrase in this process, so the PIN
+                // that follows may be set without asking for it again. Memory only, bound to this
+                // record's identity; cleared when the PIN lands and by any wipe.
+                recordIdentity()?.let { app.aroundtheblock.wallet.core.security.LostPinMark.set(scope, it) }
                 // Where the account scan starts is this restore's own, written before the open: it stays.
-                clearSyncData(keepAccountsFloor = watchedAccounts.isNotEmpty())
+                // The same wallet restored over itself keeps its send marks and records: they are the only evidence
+                // of a payment that has not confirmed. Any other wallet's go, and the user is told once what a
+                // restore cannot show. An identity that cannot be worked out: nothing is deleted, nothing shown.
+                val identityNow = recordIdentity()
+                // The owner named above may be a v1: the mnemonic's, of a wallet from before passphrases.
+                val sameByV1 = passphrase?.takeIf { it.isNotEmpty() } == null &&
+                    OutgoingTxStore(context, scope).owner() == OutgoingTxStore.OWNER_V1 + SeedFingerprint.v1(mnemonicBytes)
+                val keepSendEvidence = identityNow == null || identityNow in ownersBefore || sameByV1
+                if (sameByV1 && identityNow != null) OutgoingTxStore(context, scope).judgedMine(identityNow)
+                clearSyncData(keepAccountsFloor = watchedAccounts.isNotEmpty(), keepSendEvidence = keepSendEvidence)
+                if (!keepSendEvidence) markRestored() else if (identityNow != null) dropForeignSendEvidence(identityNow, keepRecords = sameByV1)
                 // Nothing is stored for this network now, and its first scan starts at the chosen date
                 // with every tree the wallet opened with (design 7.1). Not landing costs nothing: the
                 // first sync start records it too (AccountScan.coverAtFirstSync).
@@ -440,6 +477,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 }.commit()
                 android.util.Log.i("WalletManager", "recoverWallet: persisted cf_birth_height=$toPersist (raw=$birth)")
                 rescanNative()
+            } else {
+                unnameRecords()
             }
             return recovered
         } finally {
@@ -472,7 +511,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         try {
             stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, ORIGIN_RESTORED, PropertiesWrite.New(identity))
             if (stored) written = HashMap<String, Any?>(prefs.all)
-            opened = stored && recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(accounts))
+            opened = stored && buildingWallet { recoverNative(mnemonicBytes, creationTimestamp, passphrase, WatchedAccount.bits(accounts)) }
         } finally {
             if (!opened) {
                 // The record first: while it names the trees, where their scan starts must stay.
@@ -538,6 +577,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             android.util.Log.w("WalletManager", "wallet record not stored: restore-only properties were given for a wallet that was not restored")
             return false
         }
+        WipeGuard.newWallet()
         if (storesLeft(scope)) {
             android.util.Log.w("WalletManager", "wallet record not stored: its scope already holds state")
             return false
@@ -552,6 +592,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val putScanStartBack = if (watchedAccounts.isEmpty()) ({ }) else startAccountsScan(creationTimeSecs) ?: return false
             val stored = storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, originValue, PropertiesWrite.New(identity))
             if (!stored) putScanStartBack()
+            // TX-QUEUE PR 5: a wallet added from its phrase starts with none of its earlier sends, like any restore.
+            if (stored && origin == WalletOrigin.RESTORED) markRestored()
             // A stored wallet that is not loaded is a locked one, as [init] reads it on the next start.
             if (stored) _walletState.value = WalletState.Locked
             return stored
@@ -567,6 +609,37 @@ class WalletManager @Suppress("LongParameterList") constructor(
     fun recordFingerprintV1(): String? = prefs.getString(KEY_FINGERPRINT_V1, null)
 
     /**
+     * LOST-PIN-PHRASE-FIRST, step 4a: is the wallet SEALED in this record the one whose identity is
+     * [typedIdentity] ([SeedFingerprint.v2] of the seed derived from what the user typed)? The stored
+     * fingerprints are plain, unauthenticated prefs, so this, not they, is the authority. Decrypts the
+     * seed and the stored passphrase, derives, compares and zeroes every buffer; loads nothing native.
+     * A record holding no v2 gets the sealed one written on a match, so the next check needs no decrypt.
+     *
+     * @throws KeystoreUserAuthRequiredException / KeystoreKeyInvalidatedException as [loadSeed].
+     */
+    fun sealedIdentityIs(typedIdentity: String): SealedIdentity {
+        val seedBytes = loadSeed() ?: return SealedIdentity.UNREADABLE
+        var pass: ByteArray? = null
+        var derived: ByteArray? = null
+        try {
+            pass = when (val stored = storedPassphrase()) {
+                is StoredPassphrase.Present -> stored.bytes
+                StoredPassphrase.None -> null
+                is StoredPassphrase.Unknown -> return SealedIdentity.UNREADABLE
+            }
+            derived = deriveSeedForIdentity(seedBytes, pass) ?: return SealedIdentity.UNREADABLE
+            val sealed = SeedFingerprint.v2(derived)
+            if (sealed != typedIdentity) return SealedIdentity.DIFFERENT
+            if (!prefs.contains(KEY_FINGERPRINT_V2)) prefs.edit().putString(KEY_FINGERPRINT_V2, sealed).commit()
+            return SealedIdentity.SAME
+        } finally {
+            derived?.fill(0)
+            pass?.fill(0)
+            seedBytes.fill(0)
+        }
+    }
+
+    /**
      * Restore wallet from persisted encrypted seed on app restart.
      * Stops any running sync first to avoid use-after-free crashes.
      * Returns true if the wallet was successfully restored.
@@ -576,6 +649,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
      *   it is there to watch.
      */
     fun restoreFromDisk(beforeNative: () -> Unit = {}): Boolean {
+        // Before anything below can seal the seed anew: which record this is, for records of sends named by it.
+        val recordName = seedRecordName()
+        val unlock = WipeGuard.unlockBegins()
         val seedBytes = loadSeed() ?: return false
         // The stored passphrase MUST come along. This is the unlock path — it runs on every
         // restart, on resume, and from BootGuard. Rebuilding a passphrase wallet without it
@@ -667,12 +743,18 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 android.util.Log.w("WalletManager", "wallet identity unavailable; leaving sync data intact")
             } else {
                 val verdict = SeedFingerprint.evaluate(storedFingerprints(), seedBytes, identitySeed)
+                val recordsAreMine = sendRecordsAre(
+                    verdict.v2ToWrite, SeedFingerprint.v1(seedBytes), hasPassphrase = storedPass?.isNotEmpty() == true, recordName,
+                )
                 // Its account scan record was dropped above, before the native window, or we did not get here.
                 // The record still names the account trees, so where their scan starts stays too.
-                if (verdict.seedChanged) clearSyncData(keepAccountsFloor = true)
+                // TX-QUEUE PR 5: the send evidence has its own verdict, below: "changed" also says "no fingerprint
+                // was stored", which is no reason to erase it, and "unchanged" says nothing of what a restore left.
+                if (verdict.seedChanged) clearSyncData(keepAccountsFloor = true, keepSendEvidence = true)
                 if (verdict.writeV2) {
                     prefs.edit().putString("seed_fingerprint_v2", verdict.v2ToWrite).apply()
                 }
+                settleSendEvidence(verdict.v2ToWrite, recordsAreMine)
             }
 
             // BIP84 upgrade detection: mark migration complete.
@@ -757,6 +839,11 @@ class WalletManager @Suppress("LongParameterList") constructor(
                         )
                     }
                 }.onFailure { android.util.Log.w("WalletManager", "short-restore record failed", it) }
+                // TX-QUEUE D7 (design 5.6): a wallet above the checkpoint limit saved its one send in flight in its
+                // own record. Appended LAST to a checkpoint that loaded whole, it enters the wallet as a checkpoint
+                // record does. Otherwise it is not placed yet, and the sync loop offers it as the scan moves on.
+                runCatching { loadInFlightRecord(savedTx, loaded) }
+                    .onFailure { android.util.Log.w("WalletManager", "in-flight record not loaded; offered as the scan moves on", it) }
             }
 
             // restoreWalletFromBytes builds the wallet from the records loaded just above (the only native
@@ -766,9 +853,16 @@ class WalletManager @Suppress("LongParameterList") constructor(
             // After a one-time history rebuild the anchor goes no later than the oldest record
             // the discarded cache held (creationTimeForRestore); otherwise unchanged.
             val restoreTime = creationTimeForRestore(creationTime, HistoryRebuildOnUpgrade.floorTime(context, scope = scope))
-            val success = restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched))
+            val success = buildingWallet { restoreNative(seedBytes, restoreTime, storedPass, WatchedAccounts.bits(watched)) }
             if (success) {
-                _walletState.value = WalletState.Unlocked
+                // A wallet still on the disk was not erased, whatever a wipe that failed half way left set. One that
+                // a wipe has taken since this unlock read it is not opened: nothing of it stays in memory.
+                if (!WipeGuard.opened(unlock, onDisk = ::hasSavedWallet) { _walletState.value = WalletState.Unlocked }) {
+                    android.util.Log.w("WalletManager", "a wipe began during the unlock; not opened")
+                    runCatching { quiesceNative() }
+                    return false
+                }
+                resolveUnfinishedRemovals()
                 // A passphrase stored with a NUL opened the wallet of the part before it; record that (R13).
                 if ((stored as? StoredPassphrase.Present)?.legacyNul == true) runCatching { migrateLegacyNulPassphrase() }
             }
@@ -777,6 +871,45 @@ class WalletManager @Suppress("LongParameterList") constructor(
             identitySeed?.fill(0)
             storedPass?.fill(0)
             seedBytes.fill(0)
+        }
+    }
+
+    /**
+     * Every native call that builds a wallet object (create, restore from a phrase, load from disk) runs through
+     * here. Whatever the call answers, the object the process held before may be gone, so what was known of the
+     * in-flight record's placement in it is forgotten ([app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilt]):
+     * the next reader asks the wallet now loaded. Without this a wallet rebuilt in the same process without its
+     * record was still read as "placed", and the next tending pass deleted the record of a send in flight
+     * (PR 343 final review). Said before the build too: a pass running during it must not act on a placement of the
+     * old object and a height read from the new one.
+     */
+    private fun buildingWallet(build: () -> Boolean): Boolean {
+        app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilding(scope)
+        return try {
+            build()
+        } finally {
+            app.aroundtheblock.wallet.core.send.InFlightSend.walletBuilt(scope)
+        }
+    }
+
+    /**
+     * TX-QUEUE D7: appends the in-flight record ([app.aroundtheblock.wallet.core.send.InFlightSend]) last to the
+     * checkpoint [savedTx] that loaded [loaded] records, and loads that instead, when the checkpoint loaded whole
+     * and [app.aroundtheblock.wallet.core.send.InFlightSend.appendLast] allows it. A record whose send was taken
+     * back ("rolled back", design 5.6) is deleted, never loaded. A load that does not take exactly one record
+     * more is undone: the checkpoint alone is loaded again (the record stays, not placed).
+     */
+    private fun loadInFlightRecord(savedTx: ByteArray, loaded: Int) {
+        val did = app.aroundtheblock.wallet.core.send.InFlightSend.loadWith(
+            checkpoint = savedTx,
+            loaded = loaded,
+            record = app.aroundtheblock.wallet.core.send.InFlightSend.load(context, scope),
+            rolledBack = RolledBackSends(context, scope).all(),
+            load = loadTxNative,
+            deleteRecord = { app.aroundtheblock.wallet.core.send.InFlightSend.delete(context, scope) },
+        )
+        if (did != app.aroundtheblock.wallet.core.send.InFlightSend.Loaded.NO_RECORD) {
+            android.util.Log.i("WalletManager", "in-flight record at load: $did")
         }
     }
 
@@ -911,8 +1044,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // it) still lives in BRWallet and shows in the activity list, so it MUST be
         // clearable. Row format (jni_wallet.c getTransactionDetails):
         //   txHash|amount|fee|blockHeight|timestamp|sent|received  (TX_UNCONFIRMED = INT32_MAX)
-        val rows = runCatching { NativeBridge.getTransactionDetails().trim().lines() }
-            .getOrDefault(emptyList())
+        val rows = runCatching { walletSends.details()?.trim()?.lines() }.getOrNull()
+            ?: return StuckSendResult(dropped = 0, kept = 0, assetRowsCleared = 0, unreadable = true)
 
         // Every txid the wallet currently knows, in any confirmation state. Built ONCE for
         // the pass so an orphan check is a set lookup rather than a JNI call per input.
@@ -920,12 +1053,17 @@ class WalletManager @Suppress("LongParameterList") constructor(
             line.split("|").firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         }
 
+        // Nothing is removed or written once a wipe has begun: this pass is no session the wipe can stop.
+        val stop = WipeGuard.stopSince()
         var dropped = 0
         var kept = 0
+        var notRemoved = 0
+        val notSaved = ArrayList<Set<String>>()
         var assetRowsCleared = 0
         var orphansCleared = 0
         var staleCleared = 0
         for (line in rows) {
+            if (stop()) break
             // Whole per-row body is guarded: a Room/JNI exception on one stuck tx
             // must not skip the remaining rows or the final persist() below.
             runCatching {
@@ -946,8 +1084,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
 
                 // Unconfirmed OUTGOING send: read outputs BEFORE any removal
                 // (removeTransaction invalidates the tx from BRWallet's view).
-                val outputs = NativeBridge.getTransactionOutputsForHash(txid)?.toList() ?: emptyList()
-                val isValid = runCatching { NativeBridge.isTransactionValid(txid) }.getOrDefault(true)
+                val outputs = walletSends.outputs(txid) ?: emptyList()
+                val isValid = runCatching { walletSends.valid(txid) }.getOrDefault(true)
                 val dead = DeadSendPredicate.isDead(
                     isValid = isValid,
                     outputs = outputs.map {
@@ -962,7 +1100,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 // outputs above.
                 val orphan = !dead && OrphanSendPredicate.isOrphan(
                     inputs = OrphanSendPredicate.parseInputs(
-                        runCatching { NativeBridge.getTransactionInputsForHash(txid) }.getOrNull()
+                        runCatching { walletSends.inputs(txid)?.toTypedArray() }.getOrNull()
                     ),
                     walletTxids = walletTxids,
                 )
@@ -978,7 +1116,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 val ts = p[4].toLongOrNull() ?: 0L
                 val stale = !dead && !orphan && NativeBridge.staleSendOldEnough(ts, nowS) &&
                     NativeBridge.staleSendIsStale(ts, nowS, neverRelayed(txid,
-                        OrphanSendPredicate.parseInputs(runCatching { NativeBridge.getTransactionInputsForHash(txid) }.getOrNull())
+                        OrphanSendPredicate.parseInputs(runCatching { walletSends.inputs(txid)?.toTypedArray() }.getOrNull())
                             .map { it.prevTxid to it.prevVout }))
                 if (stale) {
                     android.util.Log.w("WalletManager",
@@ -993,8 +1131,14 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 // before removal (or removal fails), the tx is still wallet-known
                 // and a subsequent sweepKnownTransactionsForAssets pass would
                 // silently re-insert the exact phantom rows we'd have just deleted.
-                if (runCatching { NativeBridge.removeTransaction(txid) }.getOrDefault(false)) {
-                    store.remove(txid)
+                // TX-QUEUE PR 5 (design 6.5): marked "removed" first, so the user hears before the next send that it
+                // could still confirm. Marks that do not land: nothing is removed.
+                val removed = app.aroundtheblock.wallet.core.send.SendRemoval.remove(context, scope, txid, walletSends, stop, sendSaver())
+                // Not saved: after a restart it may be back, so it is not reported as cleared and its records stay.
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.NotSaved) notSaved += removed.txids
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Kept) { kept++; notRemoved++ }
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Done) {
+                    removed.txids.forEach(store::remove)
                     dropped++
                     if (orphan) orphansCleared++
                     if (stale) staleCleared++
@@ -1013,13 +1157,23 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 android.util.Log.w("WalletManager", "clearStuckSends: skipping row after exception", e)
             }
         }
-        if (dropped > 0) runCatching { WalletTxPersister(context, scope = scope).persist() }
+        // Each removal saved the wallet itself. One whose save did not land gets one more try.
+        if (notSaved.isNotEmpty() &&
+            runCatching { sendSaver().save(stop) }.getOrNull() == WalletTxPersister.Result.WRITTEN
+        ) {
+            notSaved.forEach { it.forEach(store::remove) }
+            dropped += notSaved.size
+        } else {
+            kept += notSaved.size
+            notRemoved += notSaved.size
+        }
         return StuckSendResult(
             dropped = dropped,
             kept = kept,
             assetRowsCleared = assetRowsCleared,
             orphansCleared = orphansCleared,
             staleCleared = staleCleared,
+            notRemoved = notRemoved,
         )
     }
 
@@ -1037,7 +1191,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
      *
      * The steps, their order and the stop rules are the shared core's (BRChainRebuild.h,
      * which the iOS executor follows too): STOP_SYNC, ARM_RERUN, FLOOR_FROM_CACHE, the
-     * clears, CLEAR_OUTGOING_STORE, SET_FLOOR_AT_BIRTH. The first three are the steps the
+     * clears, CLEAR_OUTGOING_STORE, SET_FLOOR_AT_BIRTH. Between the first two this executor
+     * has one step the core's list does not name yet: the sends in flight are noted
+     * (SendsInFlightNote). It and the first three are the steps the
      * clears depend on (BRChainRebuildContinuesAfterFailure 0): when one fails the rebuild
      * stops before anything is cleared and returns false; the caller must then NOT restart
      * and tells the user nothing was rebuilt. Once the clears start every later step runs
@@ -1067,6 +1223,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
         val stopped = runCatching { stopSyncForRebuild() }
         if (stopped.isFailure) {
             logRebuildStopped("stopSync", "the rerun was not armed", stopped.exceptionOrNull())
+            return false
+        }
+        // TX-QUEUE PR 5 (design 6.6): every send still in flight is noted before anything is cleared. Their records
+        // and the wallet's copies go with the clears, and they are the only evidence of a payment that may still
+        // confirm. Not read or not written: stop here, nothing cleared and nothing armed.
+        if (!app.aroundtheblock.wallet.core.send.SendsInFlightNote.write(context, scope, walletSends, nowMs())) {
+            logRebuildStopped("noteSendsInFlight", "the rerun was not armed")
             return false
         }
         // ARM_RERUN before clearing (done unset, in progress, floors kept). A coalesced writer
@@ -1329,7 +1492,23 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * this directly but go through [wipeThenReleasePin], which decides about the PIN from it.
      */
     suspend fun wipeWallet(): WipeReport {
+        // First of all: from here on no step of this process writes the wallet's transactions or sends back, and one
+        // that is writing now is waited for, bounded (a wipe never hangs on it).
+        // It stands after a wipe that erased the seed, until this process ends or makes a new wallet.
+        WipeGuard.begin()
+        var seedGone: Boolean? = null
+        return try {
+            WalletTxPersister.drainForWipe(WIPE_DRAIN_MS)
+            wipeWalletGuarded().also { seedGone = it.seedGone }
+        } finally {
+            WipeGuard.end(seedGone ?: runCatching { !hasSavedWallet() }.getOrDefault(true))
+        }
+    }
+
+    private suspend fun wipeWalletGuarded(): WipeReport {
         fun attempt(what: String, block: () -> Boolean): Boolean = wipeStep(what, block)
+        // LOST-PIN-PHRASE-FIRST: a phrase proved before the wipe proves nothing about what follows it.
+        app.aroundtheblock.wallet.core.security.LostPinMark.clear()
 
         // Stop what runs the wallet's session in this process, so nothing it holds is written
         // after the erase below. Each one is asked, whatever the one before it did.
@@ -1800,6 +1979,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun writeSeedRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, creationTimeSecs: Long, origin: String): Boolean {
         val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
         // Its one caller rewrites the record of the SAME wallet: every key the record does not own stays.
+        namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
         return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin, PropertiesWrite.Keep)
     }
 
@@ -1947,6 +2127,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 .putString("encrypted_seed_v2", bytesToHex(enc.ciphertext))
                 .putString("encrypted_seed_iv_v2", bytesToHex(enc.iv))
             if (passCt != null) edit.putString("encrypted_pass_v2", passCt).putString("encrypted_pass_iv_v2", passIv)
+            namingAcrossReseal(bytesToHex(enc.ciphertext))
             // commit(): the v2 blob must be ON DISK before anything legacy is removed.
             if (!edit.commit()) return
             prefs.edit()
@@ -2156,13 +2337,29 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * stay as they are. False, with nothing written, when there is no record or any property cannot
      * be read. Ending sessions signed with the old identity is the caller's, before this.
      */
-    fun setCoinomiSignIn(on: Boolean): Boolean = synchronized(WALLET_WRITE_LOCK) {
+    fun setCoinomiSignIn(on: Boolean): Boolean = changeSignIn { it.withCoinomiSignIn(on) }
+
+    /**
+     * Set this wallet's site-key root alone ([WalletIdentityProperties.withSiteKeyRoot], the Settings
+     * row "Site sign-in keys"): the same one checked commit as [setCoinomiSignIn], under the same
+     * refusals, and refused as well while DigiScope is signed per-site (Coinomi-compatible sign-in
+     * on). Ending sessions signed with the old keys is the caller's, before this.
+     */
+    fun setSiteKeyRoot(root: app.aroundtheblock.wallet.core.digiid.SiteKeyRoot): Boolean = changeSignIn { it.withSiteKeyRoot(root) }
+
+    /** One checked commit of the Digi-ID keys to what [to] makes of the record's readable properties; null refuses. */
+    private fun changeSignIn(to: (WalletIdentityProperties) -> WalletIdentityProperties?): Boolean = synchronized(WALLET_WRITE_LOCK) {
         val current = (WalletIdentityStore.read(prefs) as? WalletIdentityStore.Read.Known)?.properties
         if (current == null) {
             android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: a stored property cannot be read")
             return false
         }
-        val landed = WalletIdentityStore.write(prefs, current.withCoinomiSignIn(on), holdsRecord = hasSavedWallet())
+        val target = to(current)
+        if (target == null) {
+            android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: not a change this wallet's setting allows")
+            return false
+        }
+        val landed = WalletIdentityStore.write(prefs, target, holdsRecord = hasSavedWallet())
         if (!landed) android.util.Log.w("WalletManager", "Digi-ID sign-in not changed: the write did not land")
         landed
     }
@@ -2322,7 +2519,14 @@ class WalletManager @Suppress("LongParameterList") constructor(
 
     /** `internal` (not `private`) so [WalletManagerClearSyncDataTest] can call it
      *  directly without instantiating createWallet/recoverWallet's native path. */
-    internal fun clearSyncData(keepAccountsFloor: Boolean = false): Boolean {
+    internal fun clearSyncData(keepAccountsFloor: Boolean = false, keepSendEvidence: Boolean): Boolean {
+        // TX-QUEUE PR 5 (design 7.2): another wallet's send marks and records name its payees, and a record the new
+        // wallet does not hold would be shown to it as a missing send. Both networks: a record serves both.
+        if (!keepSendEvidence) {
+            val marksGone = networksOfRecord().map { app.aroundtheblock.wallet.core.send.SendMarks(context, it).clear() }.all { it }
+            val recordsGone = runCatching { OutgoingTxStore(context, scope).clearEveryNetwork() }.getOrDefault(false)
+            if (!marksGone || !recordsGone) android.util.Log.w("WalletManager", "an earlier wallet's send records were not fully cleared")
+        }
         // NATIVE-FOREIGN-FAMILIES: another wallet's account scan record goes whatever else lands. In its
         // own commit, so it depends on none of the clears below. False when it could not be dropped: the
         // caller must not open a wallet over it.
@@ -2335,8 +2539,18 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // The display currency used to live in this file and is a device setting: a create or a
         // restore keeps it (owner decision, 2026-11-12), so move it out before the clear.
         app.aroundtheblock.wallet.core.settings.DisplayCurrencyPrefs.moveFromLegacy(context, storageSuffix(scope, StoreScope.NETWORK))
-        val cleared = context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE)
-            .edit().clear().commit()
+        // TX-CKPT-CAP: the transaction checkpoint moved out of dgb_sync_data; a new wallet must not restore the
+        // previous wallet's history from it. Deleted BEFORE the file is cleared: the "rolled back" marks in that
+        // file go with the checkpoint that may hold a marked send (TX-QUEUE 5.6), so they are kept while it
+        // survives, and a death between the two steps leaves both.
+        val checkpointGone = runCatching { SavedTransactionsStore.delete(context, scope) }.getOrDefault(false)
+        val cleared = RolledBackSends.clearSyncFile(
+            context.getSharedPreferences(WalletStores.prefsName("dgb_sync_data", scope), Context.MODE_PRIVATE),
+            checkpointGone,
+        )
+        // TX-QUEUE D5 (design 5.2): the saved "history complete" went with that file; off in memory too, so a
+        // wallet object still loaded cannot start a send on a history this clear just declared gone.
+        app.aroundtheblock.wallet.core.sync.SendHistory.clearInMemory()
         // Drop ChainTipStore's in-memory mirror too — see the note in
         // AndroidWalletDataEraser.eraseSyncData. This helper backs createWallet and recoverWallet,
         // so without it a restored seed would inherit the previous wallet's confirmation counts
@@ -2348,9 +2562,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
         // seed-fingerprint-mismatch restore (restoreFromDisk) would inherit the
         // PREVIOUS wallet's saved-blocks window from disk.
         SavedBlockStore.delete(context, scope)
-        // TX-CKPT-CAP: the transaction checkpoint moved out of dgb_sync_data too; a new wallet must
-        // not restore the previous wallet's history from it.
-        SavedTransactionsStore.delete(context, scope)
         // STORE-DURABILITY review: the scan ledger records which heights were evaluated for ONE wallet,
         // so after a seed change it is the wrong wallet's record; the header chain goes with it. Deleted
         // here, through delete() (epoch bump, tmp first), rather than left to the next start's restore
@@ -2369,6 +2580,138 @@ class WalletManager @Suppress("LongParameterList") constructor(
             runCatching { android.util.Log.w(HistoryRebuildOnUpgrade.TAG, "sync data clear did not land; the one-time rebuild stays armed") }
         }
         return uncovered
+    }
+
+    /** The identities this scope's stores carry now: the seed record's, and what the marks and records say. */
+    private fun sendEvidenceOwners(): Set<String> = sendStoreOwners() + setOfNotNull(recordIdentity())
+
+    /**
+     * At an unlock, asked before this start writes its own fingerprint: are the records of sends the wallet's whose
+     * identity is [derived] ([v1]: its mnemonic's fingerprint)?
+     *
+     *  - Named by a v2 fingerprint: when it is this one.
+     *  - Named by a v1: the wallet had no passphrase then. The same mnemonic is the same wallet when no passphrase
+     *    opens it now, and another one when one does.
+     *  - Named by the seed record it had ([recordName]: the one here now): when that record is still the one. A
+     *    restore that died after the naming replaced nothing. A record sealed anew is named by both ([namingAcrossReseal]).
+     *  - Not named: from before PR 5. The marks' owner goes first, then the seed record's fingerprints. With
+     *    neither, the seed record is still the one that was here when they were written, since a later one is never
+     *    stored before they are named: they are.
+     */
+    private fun sendRecordsAre(derived: String, v1: String, hasPassphrase: Boolean, recordName: String): Boolean {
+        val owner = OutgoingTxStore(context, scope).owner()
+        val marks = marksOwners()
+        val stored = storedFingerprints()
+        return when {
+            owner == derived -> true
+            owner == OutgoingTxStore.OWNER_V1 + v1 -> !hasPassphrase
+            owner != null -> recordName in owner
+            derived in marks -> true
+            marks.isNotEmpty() -> false
+            stored.v2 != null -> stored.v2 == derived
+            stored.v1 != null -> stored.v1 == v1
+            else -> true
+        }
+    }
+
+    /** Names the seed record here now by its sealed seed (the ciphertext, which no other record repeats). */
+    private fun seedRecordName(): String =
+        recordNameOf(prefs.getString("encrypted_seed_v2", null) ?: prefs.getString("encrypted_seed", null).orEmpty())
+
+    private fun recordNameOf(sealedSeedHex: String): String = OutgoingTxStore.OWNER_RECORD + SeedFingerprint.v1(sealedSeedHex.toByteArray())
+
+    /**
+     * The same wallet's seed is about to be sealed anew as [sealedSeedHex], which changes its record's name. Records
+     * of sends named by the record name both first, so they are this wallet's whichever of the two a death leaves.
+     * One that does not land does not stop the sealing: an unlock reads the name before it seals ([restoreFromDisk]).
+     */
+    private fun namingAcrossReseal(sealedSeedHex: String) {
+        runCatching {
+            val records = OutgoingTxStore(context, scope)
+            val now = seedRecordName()
+            if (records.owner()?.let { it.startsWith(OutgoingTxStore.OWNER_RECORD) && now in it } == true) {
+                records.nameOwner(now + recordNameOf(sealedSeedHex))
+            }
+        }
+    }
+
+    /**
+     * At every unlock, before anything reads them: the send evidence on disk is the loaded wallet's, or goes. A
+     * restore of another phrase may have died before its clear, or its clear may not have landed. Records that are
+     * this wallet's ([recordsAreMine]) name it from now on, and stay even when that does not land. Erased: the user
+     * is told, as after the restore. An erase that does not land leaves records no reader is given, and is tried at
+     * the next unlock.
+     */
+    private fun settleSendEvidence(identity: String, recordsAreMine: Boolean) {
+        runCatching {
+            val records = OutgoingTxStore(context, scope)
+            if (recordsAreMine) records.judgedMine(identity)
+            val told = identity in marksOwners()
+            val foreignLeft = { !recordsAreMine && !records.ownedBy(identity) }
+            if (dropForeignSendEvidence(identity, keepRecords = recordsAreMine) || (foreignLeft() && !told)) markRestored()
+        }.onFailure { android.util.Log.w("WalletManager", "send evidence not settled", it) }
+    }
+
+    /** Erases what is not [identity]'s: the records of sends (not with [keepRecords]), and each network's marks. True
+     *  when some of it was and is gone. */
+    private fun dropForeignSendEvidence(identity: String, keepRecords: Boolean): Boolean {
+        val records = OutgoingTxStore(context, scope)
+        var dropped = !keepRecords && !records.ownedBy(identity) && records.clearEveryNetwork()
+        for (network in networksOfRecord()) {
+            val marks = app.aroundtheblock.wallet.core.send.SendMarks(context, network)
+            val owner = marks.ownerOnDisk()
+            if (owner != null && owner != identity && marks.clear()) dropped = true
+        }
+        return dropped
+    }
+
+    private fun marksOwners(): Set<String> =
+        networksOfRecord().mapNotNullTo(HashSet()) { app.aroundtheblock.wallet.core.send.SendMarks(context, it).ownerOnDisk() }
+
+    /** Whose the send marks (on each network) and the records say they are. */
+    private fun sendStoreOwners(): Set<String> = marksOwners() + setOfNotNull(OutgoingTxStore(context, scope).owner())
+
+    /**
+     * Before another seed record is stored here: the records of sends name the wallet they belong to. Answers what
+     * takes that back when no record is stored after all, or null when it did not land: nothing may be stored then.
+     */
+    private fun nameSendRecordsOwner(): (() -> Unit)? {
+        val records = OutgoingTxStore(context, scope)
+        if (records.isEmpty() || records.owner() != null) return { }
+        val owner = recordIdentity() ?: marksOwners().singleOrNull()
+            ?: recordFingerprintV1()?.let { OutgoingTxStore.OWNER_V1 + it } ?: seedRecordName()
+        if (!records.nameOwner(owner)) {
+            android.util.Log.w("WalletManager", "the records of sends could not be named; no wallet was made")
+            return null
+        }
+        return { runCatching { records.forgetOwner() } }
+    }
+
+    /** [app.aroundtheblock.wallet.core.send.SendRemoval.resolveAtLoad] for the wallet just loaded, before any peer. */
+    private fun resolveUnfinishedRemovals() {
+        runCatching {
+            WalletTxPersister.withSaveLock(scope) {
+                val overLimit = runCatching {
+                    SavedTransactionsCheckpoint.isRefused(
+                        context.getSharedPreferences(WalletStores.prefsName("dgb_diag", scope), Context.MODE_PRIVATE), scope.testnet,
+                    )
+                }.getOrDefault(false)
+                app.aroundtheblock.wallet.core.send.SendRemoval.resolveAtLoad(
+                    walletSends, app.aroundtheblock.wallet.core.send.SendMarks(context, scope), overLimit,
+                )
+            }
+        }.onFailure { android.util.Log.w("WalletManager", "unfinished removals not resolved", it) }
+    }
+
+    /** The "restored" mark (design 7.2), on every network this record serves: the phrase was restored for both.
+     *  Tried twice; the restore screen has said the same already. */
+    private fun markRestored() {
+        for (network in networksOfRecord()) {
+            val marks = app.aroundtheblock.wallet.core.send.SendMarks(context, network)
+            if (!marks.markRestored(nowMs()) && !marks.markRestored(nowMs())) {
+                android.util.Log.w("WalletManager", "the restored mark was not written")
+            }
+        }
     }
 
     /** The networks this wallet's record serves: both for the legacy wallet, its own for any other. */
@@ -2420,3 +2763,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun hexToBytes(hex: String): ByteArray =
         hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }
+
+/** How long a wipe waits for a write of the saved transactions that is under way. */
+private const val WIPE_DRAIN_MS = 3_000L

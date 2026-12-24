@@ -69,10 +69,34 @@ object AppModule {
     @Provides @Singleton
     fun providePinManager(@ApplicationContext context: Context): PinManager = PinManager(context)
 
-    /** What onboarding may do to the app PIN: nothing, while the stored PIN guards a wallet (INT-2026-11-19-B). */
+    /**
+     * LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN, a wallet's recovery phrase comes before
+     * a new PIN.
+     */
     @Provides @Singleton
-    fun provideOnboardingPin(pinManager: PinManager, registry: WalletRegistry): app.aroundtheblock.wallet.core.security.OnboardingPin =
-        app.aroundtheblock.wallet.core.security.OnboardingPin(pinManager, registry)
+    fun provideLostPinRecovery(
+        pinManager: PinManager,
+        registry: WalletRegistry,
+        walletManagerFactory: WalletManagerFactory,
+    ): app.aroundtheblock.wallet.core.security.LostPinRecovery = app.aroundtheblock.wallet.core.security.LostPinRecovery(
+        pinManager,
+        registry,
+        walletManagerFactory,
+        deriveSeed = { m, p -> app.aroundtheblock.wallet.core.bridge.NativeBridge.mnemonicToSeed(m, p) },
+    )
+
+    /**
+     * What onboarding may do to the app PIN: nothing, while the stored PIN guards a wallet
+     * (INT-2026-11-19-B); and with a wallet record but no PIN, only after that wallet's phrase
+     * (LOST-PIN-PHRASE-FIRST).
+     */
+    @Provides @Singleton
+    fun provideOnboardingPin(
+        pinManager: PinManager,
+        registry: WalletRegistry,
+        walletManagerFactory: WalletManagerFactory,
+    ): app.aroundtheblock.wallet.core.security.OnboardingPin =
+        app.aroundtheblock.wallet.core.security.OnboardingPin(pinManager, registry, walletManagerFactory)
 
     @Provides @Singleton
     fun provideBiometricAuth(): BiometricAuth = BiometricAuth()
@@ -292,19 +316,44 @@ object AppModule {
             )
         )
 
+    /**
+     * The one Digi-ID signer (COINOMI-DIGIID-APP A3). Its properties are this session's wallet's, read
+     * from its own seed record on every call: the same prefs instance WalletManager writes, so a
+     * toggle is seen by the next signature without a restart. A wallet switch restarts the process,
+     * so the scope is fixed for the signer's life.
+     */
+    @Provides @Singleton
+    fun provideDigiIdSigner(@ApplicationContext context: Context): app.aroundtheblock.wallet.core.digiid.DigiIdSigner {
+        val record = context.getSharedPreferences(
+            app.aroundtheblock.wallet.core.wallets.WalletStores.seedRecordPrefs(ActiveWallet.scope(context)),
+            Context.MODE_PRIVATE,
+        )
+        return app.aroundtheblock.wallet.core.digiid.DigiIdSigner(
+            signIn = { app.aroundtheblock.wallet.core.wallets.WalletIdentityStore.readSignIn(record) },
+        )
+    }
+
+    @Provides @Singleton
+    fun provideDigiScopeIdentity(
+        signer: app.aroundtheblock.wallet.core.digiid.DigiIdSigner,
+    ): app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity =
+        app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity(signer)
+
     @Provides @Singleton
     fun provideDigiIdManager(
         client: OkHttpClient,
         historyDao: DigiIdHistoryDao,
         digiScopeClient: DigiScopeClient,
+        signer: app.aroundtheblock.wallet.core.digiid.DigiIdSigner,
     ): DigiIdManager =
-        DigiIdManager(client, historyDao, digiScopeClient)
+        DigiIdManager(client, historyDao, digiScopeClient, signer)
 
     @Provides @Singleton
     fun provideDigiScopeClient(
         client: OkHttpClient,
-        @ApplicationContext context: Context
-    ): DigiScopeClient = DigiScopeClient(client, context)
+        @ApplicationContext context: Context,
+        identity: app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity,
+    ): DigiScopeClient = DigiScopeClient(client, context, signAsDigiScope = identity::sign)
 
     @Provides @Singleton
     fun provideHubWebSocket(client: OkHttpClient, digiScopeClient: DigiScopeClient, torManager: TorManager): HubWebSocket =

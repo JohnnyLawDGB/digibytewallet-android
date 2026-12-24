@@ -224,6 +224,12 @@ class MainActivity : FragmentActivity() {
                 if (state is WalletState.Unlocked) unlockedAtMs = android.os.SystemClock.elapsedRealtime()
             }
         }
+        // TX-QUEUE PR 7: the clock of "Cannot check yet" counts time with the app open, so it runs here.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.whileOpen(applicationContext)
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {

@@ -33,7 +33,11 @@ object SavedTransactionsCheckpoint {
 
     /** In `dgb_diag`: the writer refused the wallet's set (more records than [MAX_RECORDS]). Written
      *  when that state begins, not on every refused attempt; set false when a checkpoint lands again.
-     *  The count and time of the last refusal stay as its record. */
+     *  The count and time of the last refusal stay as its record.
+     *
+     *  `dgb_diag` is one file per wallet, not per network, so each key is per network ([refusedKey]): the
+     *  mainnet keys keep these names, testnet's carry [TESTNET_KEY_SUFFIX]. One shared key let a testnet
+     *  checkpoint end a mainnet wallet's refusal (TX-QUEUE D7, PR 4 review 5). */
     const val KEY_DIAG_REFUSED = "tx_checkpoint_refused"
     const val KEY_DIAG_REFUSED_COUNT = "last_tx_checkpoint_refused_count"
     const val KEY_DIAG_REFUSED_AT_MS = "last_tx_checkpoint_refused_at_ms"
@@ -85,21 +89,52 @@ object SavedTransactionsCheckpoint {
         return true
     }
 
+    /** The suffix of the testnet copies of the refusal keys in `dgb_diag`. */
+    const val TESTNET_KEY_SUFFIX = "_testnet"
+
+    /** [KEY_DIAG_REFUSED] for one network. */
+    fun refusedKey(testnet: Boolean): String = KEY_DIAG_REFUSED + if (testnet) TESTNET_KEY_SUFFIX else ""
+    private fun countKey(testnet: Boolean) = KEY_DIAG_REFUSED_COUNT + if (testnet) TESTNET_KEY_SUFFIX else ""
+    private fun atKey(testnet: Boolean) = KEY_DIAG_REFUSED_AT_MS + if (testnet) TESTNET_KEY_SUFFIX else ""
+
     /**
-     * The writer refused a wallet of [count] records. The breadcrumb is written once, when the refusal
-     * begins (the flag was not set), not on every attempt. Returns whether it was written now.
+     * Whether the writer's refusal is the current state on this network. Testnet with no key of its own
+     * reads the unsuffixed key: a refusal an earlier build recorded there may have been testnet's (the
+     * refusing side).
      */
-    fun noteWriterRefused(diagPrefs: SharedPreferences, count: Long, nowMs: Long): Boolean {
-        if (diagPrefs.getBoolean(KEY_DIAG_REFUSED, false)) return false
+    fun isRefused(diagPrefs: SharedPreferences, testnet: Boolean): Boolean {
+        val key = refusedKey(testnet)
+        if (testnet && !diagPrefs.contains(key)) return diagPrefs.getBoolean(KEY_DIAG_REFUSED, false)
+        return diagPrefs.getBoolean(key, false)
+    }
+
+    /**
+     * The writer refused a wallet of [count] records on this network. The breadcrumb is written once, when
+     * the refusal begins (the flag was not set), not on every attempt. Returns whether it was written now.
+     */
+    fun noteWriterRefused(diagPrefs: SharedPreferences, count: Long, nowMs: Long, testnet: Boolean = false): Boolean {
+        if (isRefused(diagPrefs, testnet)) {
+            // A testnet refusal read from the unsuffixed key: give testnet its own, so the mainnet writer
+            // landing cannot end it.
+            if (testnet && !diagPrefs.contains(refusedKey(true))) diagPrefs.edit().putBoolean(refusedKey(true), true).commit()
+            return false
+        }
         return diagPrefs.edit()
-            .putBoolean(KEY_DIAG_REFUSED, true)
-            .putLong(KEY_DIAG_REFUSED_COUNT, count)
-            .putLong(KEY_DIAG_REFUSED_AT_MS, nowMs)
+            .putBoolean(refusedKey(testnet), true)
+            .putLong(countKey(testnet), count)
+            .putLong(atKey(testnet), nowMs)
             .commit()
     }
 
-    /** A checkpoint landed: the refusal state, if any, is over (its count and time are kept). */
-    fun noteWriterAccepted(diagPrefs: SharedPreferences) {
-        if (diagPrefs.getBoolean(KEY_DIAG_REFUSED, false)) diagPrefs.edit().putBoolean(KEY_DIAG_REFUSED, false).commit()
+    /**
+     * A checkpoint landed on this network: its refusal state, if any, is over (its count and time are kept).
+     * The other network's is untouched. When mainnet's ends while testnet has no key of its own, the
+     * unsuffixed state testnet was reading is copied to it first.
+     */
+    fun noteWriterAccepted(diagPrefs: SharedPreferences, testnet: Boolean = false) {
+        if (!isRefused(diagPrefs, testnet)) return
+        val e = diagPrefs.edit().putBoolean(refusedKey(testnet), false)
+        if (!testnet && !diagPrefs.contains(refusedKey(true))) e.putBoolean(refusedKey(true), true)
+        e.commit()
     }
 }

@@ -43,6 +43,9 @@ import org.junit.rules.TemporaryFolder
  */
 class WalletHousekeepingTest {
 
+    /** The guard outlives a wipe in this JVM. */
+    @org.junit.After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
     @get:Rule val tmp = TemporaryFolder()
 
     @Before fun setUp() {

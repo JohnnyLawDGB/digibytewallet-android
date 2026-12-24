@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Pengiriman DigiDollar ini tidak dapat disiapkan. Pastikan Anda memiliki cukup DGB untuk membayar biaya jaringan.</string>
     <string name="send_verify_warning">Periksa alamat lengkap di atas dengan teliti.\nTransaksi tidak dapat dibatalkan.</string>
+    <string name="send_retired_title">Ini adalah alamat deposit lama DigiScope</string>
+    <string name="send_retired_body">DigiScope berhenti memakai alamat ini saat servernya diganti. Kuncinya mungkin kini dipegang orang lain, jadi pembayaran ke alamat ini mungkin tidak pernah sampai ke DigiScope dan tidak dapat dibatalkan. Sebelum mengirim, dapatkan alamat DigiScope yang berlaku dari digiscope.me.</string>
+    <string name="send_retired_confirm">Saya mengerti dan tetap ingin mengirim ke alamat ini</string>
     <string name="send_send">Kirim</string>
     <string name="send_success">Berhasil</string>
     <string name="send_sent_title">Transaksi Terkirim!</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">Keamanan &amp; Privasi</string>
     <string name="set_security">Keamanan</string>
     <string name="set_security_sub">PIN, biometrik, frasa pemulihan, kunci otomatis</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Cara dompet ini masuk ke situs</string>
+    <string name="digiid_settings_wallet">Untuk %1$s</string>
+    <string name="digiid_coinomi_signin">Masuk yang kompatibel dengan Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Masuk ke situs, termasuk DigiScope, seperti yang dilakukan Coinomi dengan frasa ini</string>
+    <string name="digiid_coinomi_on_title">Aktifkan masuk yang kompatibel dengan Coinomi?</string>
+    <string name="digiid_coinomi_off_title">Nonaktifkan masuk yang kompatibel dengan Coinomi?</string>
+    <string name="digiid_change_scope_only">Anda akan masuk ke DigiScope sebagai akun yang berbeda, dan Anda akan dikeluarkan dari Hub sekarang. Situs lain tidak terpengaruh.</string>
+    <string name="digiid_change_all_sites">Anda akan masuk ke setiap situs, termasuk DigiScope, sebagai akun yang berbeda, dan Anda akan dikeluarkan dari Hub sekarang. Proses masuk yang dibuat dompet ini dengan cara lain tidak akan berfungsi sampai Anda beralih kembali.</string>
+    <string name="digiid_change_market_note">Anda juga akan dikeluarkan dari Pasar sekarang.</string>
+    <string name="digiid_change_confirm">Ubah cara masuk</string>
+    <string name="digiid_change_failed">Pengaturan tidak diubah. Anda telah dikeluarkan dari Hub.</string>
+    <string name="digiid_change_failed_hub">Pengaturan tidak diubah karena data masuk Hub dompet ini tidak dapat dihapus dari ponsel ini. Coba lagi.</string>
+    <string name="digiid_change_failed_market">Pengaturan tidak diubah karena data masuk Pasar tidak dapat dihapus. Anda telah dikeluarkan dari Hub. Coba lagi.</string>
+    <string name="digiid_settings_unreadable">Pengaturan masuk dompet ini tidak dapat dibaca, jadi tidak dapat diubah di sini. Tidak ada yang diubah.</string>
+    <string name="digiid_auth_subtitle">Konfirmasi untuk mengubah cara %1$s masuk</string>
+    <string name="digiid_site_keys">Kunci masuk situs</string>
+    <string name="digiid_site_keys_sub">Kunci yang dipakai dompet ini untuk masuk ke situs selain DigiScope</string>
+    <string name="digiid_site_keys_standard">Standar</string>
+    <string name="digiid_site_keys_title">Ubah kunci masuk situs?</string>
+    <string name="digiid_site_keys_body">Anda akan masuk ke setiap situs kecuali DigiScope sebagai akun yang berbeda, dan Anda akan dikeluarkan dari Pasar sekarang. Akun DigiScope Anda dan Hub tidak terpengaruh. Proses masuk yang dibuat dompet ini dengan kunci lainnya tidak akan berfungsi sampai Anda beralih kembali.</string>
+    <string name="digiid_site_keys_locked">Nonaktifkan masuk yang kompatibel dengan Coinomi untuk mengubah ini. Selama aktif, kuncinya adalah Standar.</string>
+    <string name="digiid_change_failed_both">Pengaturan tidak diubah. Anda telah dikeluarkan dari Hub dan Pasar.</string>
+    <string name="digiid_change_unknown">Perubahan tidak selesai. Layar ini menampilkan pengaturan yang berlaku sekarang. Anda mungkin telah dikeluarkan dari Hub dan Pasar.</string>
+    <string name="digiid_change_failed_chat">Pengaturan tidak diubah. Anda telah dikeluarkan dari Hub, tetapi pesan obrolan yang tersimpan tidak dapat dihapus dari ponsel ini. Coba lagi.</string>
+    <string name="digiid_change_failed_market_only">Pengaturan tidak diubah karena data masuk Pasar tidak dapat dihapus. Coba lagi.</string>
+    <string name="digiid_change_failed_market_out">Pengaturan tidak diubah. Anda telah dikeluarkan dari Pasar.</string>
+    <string name="digiid_site_keys_unsupported">Kunci situs tidak dapat diubah selama dompet ini masuk ke DigiScope dengan kuncinya sendiri. Aktifkan lalu nonaktifkan masuk yang kompatibel dengan Coinomi untuk mengubahnya.</string>
     <string name="set_cat_network">Jaringan</string>
     <string name="set_network_info">Info Jaringan</string>
     <string name="set_network_info_sub">Peer, status sinkronisasi, tinggi blok</string>
@@ -348,6 +380,9 @@
     <string name="al_count">%1$d aset ditemukan</string>
     <string name="al_artifacts"> · %1$d artefak</string>
     <string name="al_index_catching_up">Indeks DigiAsset sedang mengejar ketertinggalan. Aset yang ditampilkan di sini adalah yang terakhir diketahui; aset yang baru diterima akan muncul setelah selesai.</string>
+    <string name="al_index_unreachable">Indeks DigiAsset tidak dapat dijangkau. Aset yang ditampilkan di sini adalah yang terakhir diketahui; aset yang baru diterima akan muncul setelah indeks menjawab.</string>
+    <string name="al_none_unchecked">DigiAsset tidak dapat diperiksa</string>
+    <string name="al_none_catching_up">Belum ada DigiAsset yang ditampilkan</string>
 
     <string name="rf_title">Pulihkan dana dari dompet lain</string>
     <string name="rf_checking_paths">Memeriksa jalur derivasi lama…</string>
@@ -510,6 +545,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Masuk dengan Digi-ID untuk ikut dalam percakapan.</string>
     <string name="hub_signin_button">Masuk dengan Digi-ID</string>
+    <string name="hub_sign_refused">Tidak ada yang ditandatangani: buka kunci dompet dan coba lagi. Jika terus terjadi, pengaturan Digi-ID dompet ini tidak dapat dibaca.</string>
     <string name="hub_handle_prompt">Pilih handle agar orang lain bisa menyebut dan memberi tip kepada Anda.</string>
     <string name="hub_handle_button">Pilih handle</string>
     <string name="hub_menu_more">Opsi lainnya</string>
@@ -557,6 +593,14 @@
     <string name="sec_pins_mismatch">PIN tidak cocok</string>
     <string name="sec_biometric_required">Autentikasi biometrik diperlukan</string>
     <string name="did_logged_in">Anda kini masuk ke %1$s</string>
+    <string name="did_identity_unreadable">Pengaturan Digi-ID dompet ini tidak dapat dibaca, jadi tidak ada yang ditandatangani. Dana Anda tidak terpengaruh.</string>
+    <string name="did_signs_in_as">Masuk sebagai</string>
+    <string name="did_address_locked">Buka kunci dompet untuk melihat alamat</string>
+    <string name="did_coinomi_signin_on">Masuk kompatibel Coinomi aktif untuk dompet ini</string>
+    <string name="did_address_changed">Alamat masuk berubah setelah ditampilkan, jadi tidak ada yang dikirim. Periksa alamatnya dan setujui lagi.</string>
+    <string name="signin_unavailable_title">Sementara tidak tersedia</string>
+    <string name="signin_unavailable">Masuk ke %1$s sementara tidak tersedia. Tidak ada masalah dengan dompet Anda maupun kuncinya. Coba lagi nanti.</string>
+    <string name="hub_signin_failed">Gagal masuk. Periksa koneksi Anda dan coba lagi.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Dompet Hierarchical Deterministic yang dibuat dari frasa seed. Dapat menghasilkan banyak alamat dari satu cadangan: seperti punya nomor rekening tak terbatas dari satu kunci utama.</string>
     <string name="ab_path_desc">Jalur derivasi yang dipakai untuk membuat alamat Anda. 84 = standar BIP84, 20 = tipe koin DigiByte (SLIP44), 0 = akun pertama. Ini memastikan dompet apa pun yang kompatibel dengan BIP84 bisa memulihkan alamat Anda dari frasa seed yang sama. Kompatibel dengan alat BIP39 Ian Coleman.</string>
@@ -620,6 +664,9 @@
     <string name="send_fail_address">Alamat penerima itu tidak valid. Periksa lalu coba lagi.</string>
     <string name="send_fail_amount">Masukkan jumlah lebih besar dari nol.</string>
     <string name="send_fail_unknown">Transaksi tidak dapat dikirim.</string>
+    <string name="send_fail_unsure_title">Pengiriman belum pasti</string>
+    <string name="send_fail_unsure">Pengiriman ini dihentikan, tetapi dompet tidak dapat memastikan salinan tersimpannya sudah dihapus. Pengiriman ini mungkin tetap keluar. Periksa aktivitas Anda sebelum mengirim lagi.</string>
+    <string name="send_fail_held_already">Pengiriman ini sudah ada di dompet Anda dari percobaan sebelumnya, dan tidak berhasil disimpan lagi. Pengiriman ini mungkin sudah ada di jaringan. Periksa aktivitas Anda sebelum mengirim lagi.</string>
     <string name="send_fail_try_again">Coba lagi</string>
     <string name="rf_splitting_for_assets">Menyiapkan pemindahan %1$d DigiAssets: DGB Anda dibagi agar masing-masing dapat membayar biaya transfernya sendiri. Menunggu satu konfirmasi, biasanya kurang dari satu menit.</string>
     <string name="rf_fanout_short">DigiAssets Anda tetap di dompet lama: memindahkannya memerlukan %1$s di sana untuk biaya. DGB Anda sudah dipindahkan. Untuk memindahkan aset, kirim %1$s ke dompet lama dalam satu transaksi lalu jalankan Pulihkan dana lagi.</string>
@@ -710,6 +757,7 @@
     </plurals>
     <string name="restore_unreachable_body">Pemeriksaan tidak dapat dijalankan. Sinkronisasi tetap akan menemukan format milik dompet ini setelah Anda melanjutkan; coba lagi, atau gunakan Pengaturan → Pulihkan dana dari dompet lain nanti untuk format aplikasi lain.</string>
     <string name="restore_none_body">Tidak ada yang belum terpakai di format yang diperiksa. Sinkronisasi tetap akan menemukan transaksi milik dompet ini setelah Anda melanjutkan.</string>
+    <string name="restore_profile_unchecked">Tidak dapat diperiksa</string>
     <string name="restore_nonnative_note">%1$s DGB berada di format alamat aplikasi lain. Setelah pemulihan, Anda akan dibawa ke Pulihkan dana dari dompet lain untuk memindahkannya ke dompet ini: tidak ada yang dipindahkan sampai Anda mengonfirmasi di sana.</string>
     <string name="restore_pass_nothing_found">Tidak ada yang ditemukan dengan frasa sandi yang Anda masukkan. Frasa sandi tidak punya checksum: frasa sandi yang salah membuka dompet lain yang kosong tanpa pesan kesalahan. Periksa apakah ada salah ketik, atau, jika Anda tidak menetapkannya saat membuat dompet, kembali dan tutup kolom frasa sandi.</string>
     <plurals name="restore_addresses_scanned">
@@ -872,7 +920,7 @@
     <string name="reconcile_endpoint_reset">Kembalikan ke bawaan</string>
     <string name="reconcile_scanning">Memindai…</string>
     <string name="reconcile_stuck_title">Kiriman belum terkonfirmasi yang macet</string>
-    <string name="reconcile_stuck_body">Jika kiriman tidak pernah terkonfirmasi, mungkin kiriman itu membelanjakan kembalian dari kiriman sebelumnya yang tidak pernah masuk ke chain — sehingga tidak akan pernah bisa ditambang. Ini membuang transaksi yang tidak bisa ditambang tersebut dan mengembalikan koin yang ditahannya. Kiriman yang sudah terkonfirmasi tidak pernah disentuh.</string>
+    <string name="reconcile_stuck_body">Jika sebuah kiriman tidak terkonfirmasi, mungkin kiriman itu membelanjakan kembalian dari kiriman sebelumnya yang tidak ada di riwayat dompet Anda. Ini menghapus kiriman yang menurut dompet Anda tidak akan terkonfirmasi, dan mengembalikan koin yang dipakainya di dompet ini. Kiriman yang sudah terkonfirmasi tidak pernah disentuh.</string>
     <string name="reconcile_stuck_none">Tidak ada kiriman macet untuk dibersihkan.</string>
     <string name="reconcile_stuck_button">Bersihkan kiriman macet</string>
     <string name="reconcile_rebuild_title">Bangun ulang penuh dari chain</string>
@@ -906,8 +954,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Frasa ini berasal dari aplikasi dompet lain</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus, dan lainnya menyimpan koin di jenis alamat lama. Aktifkan ini dan dompet ini juga menghitung serta membelanjakannya. Pencarian berjalan di ponsel ini dan tidak mengirim apa pun ke server. Ini tidak dapat dimatikan nanti. Berhentilah memakai frasa ini di aplikasi lain itu.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Dari mana frasa ini berasal?</string>
+    <string name="restore_source_body">Ini menentukan akun mana yang Anda masuki dengan Digi-ID, dan apakah dompet ini juga mencari koin yang disimpan aplikasi dompet lain di jenis alamat lama.</string>
+    <string name="restore_source_holdfast">%1$s atau aplikasi DigiByte</string>
+    <string name="restore_source_holdfast_sub">Masuk ke situs seperti yang selalu dilakukan aplikasi ini.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Masuk ke situs, termasuk DigiScope, seperti yang dilakukan Coinomi. Juga menghitung koin yang disimpan Coinomi di jenis alamat lama.</string>
+    <string name="restore_source_other">Dompet lain</string>
+    <string name="restore_source_other_sub">Masuk ke situs dengan kunci Digi-ID standar. Juga menghitung koin yang disimpan di jenis alamat lama.</string>
+    <string name="restore_source_unsure">Tidak yakin</string>
+    <string name="restore_source_unsure_sub">Masuk seperti yang selalu dilakukan aplikasi ini. Anda dapat mengaktifkan masuk yang kompatibel dengan Coinomi nanti di Pengaturan. Jika ada koin yang hilang, buka “%1$s” di Pengaturan.</string>
+    <string name="restore_source_continue">Lanjutkan</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus, dan lainnya menyimpan koin di jenis alamat lama. Dompet ini juga akan mencari koin itu, lalu menghitung serta membelanjakannya. Pencarian itu tidak dapat dimatikan nanti. Pencarian berjalan di ponsel ini dan tidak mengirim apa pun ke server. Berhentilah memakai frasa ini di aplikasi lain itu.</string>
+    <string name="restore_source_unanswered">Dompet tidak dipulihkan. Kembali, sebutkan dari mana frasa ini berasal, lalu coba lagi.</string>
     <string name="restore_other_app_failed">Dompet tidak dipulihkan. Kembali, masukkan lagi frasa Anda, dan coba sekali lagi. Koin Anda aman.</string>
     <string name="set_watch_accounts">Cari juga koin dari aplikasi dompet lain</string>
     <string name="set_watch_accounts_sub">Untuk frasa yang pertama kali dipakai di Coinomi, Ledger, Trezor, atau Securus</string>
@@ -929,4 +989,60 @@
     <string name="watch_accounts_scan_again">Cari lagi</string>
     <string name="accounts_search_notice_body">Dompet sedang memeriksa blok lama di ponsel ini. Saldo Anda terisi seiring prosesnya. Anda dapat mengirim setelah selesai.</string>
     <string name="send_wait_accounts_scan">Anda belum dapat mengirim. Pencarian koin dari aplikasi dompet lain belum berjalan. Buka Pengaturan, Pemulihan, untuk menjalankannya.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Pengiriman terakhir Anda masih dikonfirmasi (%1$d dari 3). Anda dapat mengirim lagi setelah mendapat 3 konfirmasi. Biasanya sekitar satu menit, kadang beberapa menit.</string>
+    <string name="send_gate_wait_history">Dompet Anda sedang membangun ulang riwayatnya. Anda dapat mengirim setelah selesai.</string>
+    <string name="send_gate_wait_catching_up">Dompet Anda sedang menyusul jaringan. Anda dapat mengirim setelah selesai.</string>
+    <string name="send_gate_refused_open">Dompet Anda menahan pengiriman ini saat memeriksa pengiriman sebelumnya atau riwayatnya. Tidak ada yang terkirim. Anda dapat mencoba lagi sekarang.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Masukkan frasa pemulihan Anda</string>
+    <string name="lost_pin_body">Aplikasi ini tidak punya PIN, tetapi ada dompet yang tersimpan di ponsel ini. Untuk mengatur PIN baru, masukkan frasa pemulihan salah satu dompet di ponsel ini. Jika dompet itu punya passphrase, masukkan juga.</string>
+    <string name="lost_pin_mismatch">Kata-kata ini bukan frasa pemulihan dompet mana pun di ponsel ini. Jika dompet punya passphrase, periksa juga. Tidak ada yang diubah.</string>
+    <string name="lost_pin_unchecked">Frasa tidak dapat diperiksa. Tidak ada yang diubah. Coba lagi.</string>
+    <string name="lost_pin_unreadable">Dompet di ponsel ini tidak dapat dibaca. Dana Anda aman dengan frasa pemulihan Anda: hapus penyimpanan aplikasi ini di pengaturan ponsel, lalu pulihkan dompet dengan frasa tersebut.</string>
+    <string name="lost_pin_active_unreadable">Kata-kata ini benar, tetapi dompet yang dibuka aplikasi ini di jaringan ini tidak dapat dibaca. Tidak ada yang diubah.</string>
+    <string name="lost_pin_no_phrase">Tanpa frasa pemulihan, dompet ini tidak dapat dibuka di aplikasi ini. Menghapus penyimpanan aplikasi atau mencopot pemasangannya akan menghapus setiap dompet di aplikasi ini dari ponsel ini, dan hanya frasa pemulihan masing-masing dompet yang dapat mengembalikan dananya.</string>
+    <string name="lost_pin_prompt_subtitle">Konfirmasi kunci layar untuk membuka kunci dompet</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Sebelum Anda mengirim</string>
+    <string name="send_notice_understood">Saya mengerti</string>
+    <string name="send_notice_removed">Kiriman %1$s ke %2$s telah dihapus dari dompet Anda. Menghapusnya tidak menghentikannya. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orangnya sebelum membayar lagi.</string>
+    <string name="send_notice_removed_unnamed">Sebuah kiriman sebelumnya telah dihapus dari dompet Anda. Menghapusnya tidak menghentikannya. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orang yang Anda bayar sebelum membayarnya lagi.</string>
+    <string name="send_notice_missing">Kiriman %1$s ke %2$s tidak ada di riwayat dompet Anda. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orangnya sebelum membayar lagi.</string>
+    <string name="send_notice_missing_unnamed">Sebuah kiriman sebelumnya tidak ada di riwayat dompet Anda. Kiriman itu masih bisa terkonfirmasi. Tanyakan kepada orang yang Anda bayar sebelum membayarnya lagi.</string>
+    <string name="send_notice_looking">Terkirim %1$s ke %2$s. Dompet Anda sedang membangun ulang riwayatnya dan belum menemukan kiriman ini.</string>
+    <string name="send_notice_looking_unnamed">Dompet Anda sedang membangun ulang riwayatnya dan belum menemukan salah satu kiriman Anda sebelumnya.</string>
+    <string name="send_notice_restored">Dompet ini dipulihkan dari frasa pemulihannya. Dompet ini tidak dapat menampilkan pembayaran yang Anda kirim sebelum itu jika belum terkonfirmasi. Jika Anda baru saja mengirim, tanyakan kepada orangnya sebelum membayar lagi.</string>
+    <string name="send_notice_unreadable">Beberapa catatan tentang kiriman sebelumnya tidak dapat dibaca. Periksa aktivitas Anda sebelum membayar seseorang lagi.</string>
+    <string name="restore_unconfirmed_notice">Jika Anda mengirim pembayaran dari dompet ini dalam beberapa menit terakhir, tunggu hingga terkonfirmasi sebelum mengirim lagi. Dompet yang dipulihkan tidak dapat melihat pembayaran yang belum terkonfirmasi.</string>
+    <string name="reconcile_stuck_not_stopped">Menghapus kiriman tidak menghentikannya. Kiriman itu masih bisa terkonfirmasi nanti.</string>
+    <string name="send_notice_removed_self">Transfer yang Anda lakukan ke dompet ini telah dihapus darinya. Menghapusnya tidak menghentikannya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
+    <string name="send_notice_missing_self">Transfer yang Anda lakukan ke dompet ini tidak ada di riwayatnya. Transfer itu masih bisa terkonfirmasi. Periksa aktivitas Anda sebelum mengulanginya.</string>
+    <string name="send_notice_clear">Hapus pemberitahuan ini</string>
+    <string name="reconcile_stuck_not_removed">Dompet Anda menemukan kiriman macet yang tidak dapat dihapus. Coba lagi nanti.</string>
+    <string name="reconcile_stuck_unreadable">Dompet Anda tidak dapat membaca daftar kirimannya. Tidak ada yang diubah. Coba lagi nanti.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Kiriman ini belum terkonfirmasi. Mungkin belum sampai ke jaringan.</string>
+    <string name="send_state_cannot_check">Dompet Anda tidak dapat memeriksa kiriman ini selama 20 menit. Mungkin sudah terkonfirmasi. Dompet Anda belum bisa memastikannya.</string>
+    <string name="send_state_reported">Sebuah server melaporkan kiriman ini sudah terkonfirmasi. Dompet Anda belum memverifikasinya.</string>
+    <string name="send_rescan">Pindai ulang</string>
+    <string name="send_rescan_warning">Pemindaian ulang mengambil lagi header blok, mulai dari sebelum dompet ini dibuat. Ini bisa memakan waktu lama. Anda tidak dapat mengirim pembayaran apa pun sampai selesai.</string>
+    <string name="send_rescan_wait">Tunggu</string>
+    <string name="send_rescan_now">Pindai ulang sekarang</string>
+    <string name="send_again_done">Dompet Anda telah menawarkan kiriman ini lagi ke semua peer yang terhubung. Konfirmasinya masih bisa memerlukan beberapa menit.</string>
+    <string name="send_again_earlier">Kiriman ini bergantung pada kiriman sebelumnya yang belum terkonfirmasi. Dompet Anda telah menawarkan yang tertua ke jaringan lagi. Coba lagi kiriman ini setelah semuanya terkonfirmasi.</string>
+    <string name="send_again_no_peer">Dompet Anda sedang tidak terhubung ke jaringan. Tidak ada yang dikirim ulang. Coba lagi setelah terhubung.</string>
+    <string name="send_again_not_now">Kiriman ini tidak dapat dikirim ulang saat ini. Periksa aktivitas Anda.</string>
+    <string name="send_rescan_started">Pemindaian ulang telah dimulai. Dompet Anda sedang mengambil blok lagi.</string>
+    <string name="send_rescan_not_started">Pemindaian ulang tidak dimulai. Dompet Anda mungkin tidak terhubung ke jaringan. Coba lagi sebentar lagi.</string>
+    <string name="send_headers_left">Header blok yang harus diambil: sekitar %1$s.</string>
+    <string name="send_again_parent">Kiriman ini bergantung pada kiriman sebelumnya yang saat ini tidak dapat dikirim ulang oleh dompet Anda, jadi kiriman ini juga tidak dikirim ulang.</string>
+    <string name="send_check_again">Periksa lagi</string>
+    <string name="send_check_asked">Dompet Anda akan meminta blok itu lagi kepada peer-nya. Ini bisa memerlukan beberapa menit.</string>
+    <string name="send_check_not_reached">Dompet Anda belum mencapai blok itu. Dompet akan memeriksanya setelah sampai di sana.</string>
+    <string name="send_check_no_peer">Dompet Anda sedang tidak terhubung ke jaringan. Coba lagi setelah terhubung.</string>
+    <string name="send_action_failed">Itu tidak berhasil. Coba lagi dalam satu menit.</string>
+    <string name="send_check_not_on_chain">Dompet Anda tidak dapat memeriksa blok itu: blok itu tidak ada di chain yang diikuti dompet Anda. Server mungkin keliru.</string>
+    <string name="send_check_unprovable">Dompet Anda tidak memiliki salinan bagian chain itu, jadi tidak dapat memeriksa blok itu.</string>
+    <string name="send_action_no_answer">Dompet Anda tidak menjawab tepat waktu. Coba lagi dalam satu menit.</string>
 </resources>

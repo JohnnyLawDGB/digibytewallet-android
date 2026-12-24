@@ -108,18 +108,51 @@ class NetworkLeakTest {
     }
 
     @Test
-    fun `signMessage return value contains only address and base64 signature`() {
-        // The JNI signMessage returns "address|base64sig" — verify the Kotlin side
-        // only uses .split("|") and doesn't treat parts as key material
+    fun `digiIdSign return value contains only address and base64 signature`() {
+        // The JNI digiIdSign returns "address|base64sig" — verify the Kotlin side (DigiIdSigner, the one
+        // caller) only uses .split("|") and doesn't treat parts as key material; DigiIdManager posts them.
+        val signer = findSource("core/src/main/java/app/aroundtheblock/wallet/core/digiid/DigiIdSigner.kt").readText()
+        assertTrue("DigiIdSigner should split the digiIdSign result with |",
+            signer.contains(".split(\"|\"") || signer.contains("split(\"|\""))
+        assertFalse("DigiIdSigner should never call NativeBridge.generateMnemonic", signer.contains("generateMnemonic"))
         val file = findSource("core/src/main/java/app/aroundtheblock/wallet/core/digiid/DigiIdManager.kt")
         val content = file.readText()
 
-        assertTrue("DigiIdManager should split signMessage result with |",
-            content.contains(".split(\"|\")") || content.contains("split(\"|\""))
         assertFalse("DigiIdManager should never call NativeBridge.generateMnemonic",
             content.contains("generateMnemonic"))
         assertFalse("DigiIdManager should never call NativeBridge.createWallet",
             content.contains("createWallet"))
+    }
+
+    /**
+     * LOST-PIN-PHRASE-FIRST (design §6): no log line on the phrase path names the phrase, the
+     * passphrase, a seed or the typed words, in core or in the app. The app's files sit outside the
+     * core-wide scan above, so they are listed here.
+     */
+    @Test
+    fun `the lost-PIN phrase path logs no phrase material`() {
+        val files = listOf(
+            "core/src/main/java/app/aroundtheblock/wallet/core/security/LostPinRecovery.kt",
+            "app/src/main/java/app/aroundtheblock/wallet/ui/onboarding/LostPinPhraseScreen.kt",
+            "app/src/main/java/app/aroundtheblock/wallet/ui/onboarding/LostPinPhraseViewModel.kt",
+            "app/src/main/java/app/aroundtheblock/wallet/ui/onboarding/PinSetupScreen.kt",
+        )
+        val logCall = Regex("""Log\.[diwev]\(""")
+        val named = Regex("""seed|mnemonic|phrase|passphrase|entropy|words|normalized|identity|fingerprint""", RegexOption.IGNORE_CASE)
+        val violations = mutableListOf<String>()
+        var logLines = 0
+        files.forEach { path ->
+            findSource(path).readLines().forEachIndexed { idx, line ->
+                if (logCall.containsMatchIn(line)) {
+                    logLines++
+                    // The message only: what follows the call's opening bracket.
+                    val args = line.substringAfter("(")
+                    if (named.containsMatchIn(args)) violations.add("$path:${idx + 1}: ${line.trim()}")
+                }
+            }
+        }
+        assertTrue("scanner is blind: no log line found on the lost-PIN path", logLines > 0)
+        assertTrue("Log lines on the lost-PIN path name phrase material:\n${violations.joinToString("\n")}", violations.isEmpty())
     }
 
     private fun findSource(path: String): File {

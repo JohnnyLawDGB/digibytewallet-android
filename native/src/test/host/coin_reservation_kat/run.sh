@@ -6,7 +6,10 @@
 #   RED    -DCOIN_RESERVATION_UNFIXED=1: every claim granted, the 4.1.1 path. Case A must FAIL there.
 #   GREEN  every case passes, no AddressSanitizer report.
 #   GATES  the reservation is wired where it acts: seed_sign_transaction claims after signing, and every
-#          publish path releases right after the wallet registers the transaction.
+#          publish path releases right after the wallet registers the transaction; the two signers that hand
+#          signed bytes to Kotlin (signPreparedTransaction, signApprovedDigiDollar) release on every exit past
+#          the signature that hands nothing back (review 9 of PR 343: a serialize or NewByteArray failure left
+#          the coins claimed until the claim expired).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,6 +31,24 @@ REG=$(grep -c '^    _registerWalletCopy(tx);$' "$BRIDGE_DIR/jni_transaction.c" |
 REL=$(grep -A1 '^    _registerWalletCopy(tx);$' "$BRIDGE_DIR/jni_transaction.c" | grep -c '^    coin_reservation_release(tx->txHash);' || true)
 [ "$REG" -ge 3 ] || gate_fail "expected the three publish paths to register the transaction (found $REG). Re-anchor the gate."
 [ "$REG" -eq "$REL" ] || gate_fail "$REG publish paths register a transaction but only $REL release its claim right after"
+# Every "return NULL;" after the signature closes a block that released the claim, and a failed NewByteArray is one.
+signer_releases() {   # $1 function-start regex, $2 file -> prints the problem, or nothing
+    local body after seg i=0
+    body="$(fn_body "$2" "$1")"
+    [ -n "$body" ] || { echo "not found"; return; }
+    after="${body#*seed_sign_transaction(}"
+    [ "$after" != "$body" ] || { echo "no seed_sign_transaction call"; return; }
+    <<<"$after" grep -qF "if (!result) {" || { echo "a failed NewByteArray is not handled (no 'if (!result) {')"; return; }
+    while [[ "$after" == *"return NULL;"* ]]; do
+        seg="${after%%return NULL;*}"; after="${after#*return NULL;}"; i=$((i + 1))
+        [[ "$seg" == *"coin_reservation_release("* ]] || { echo "exit $i past the signature returns NULL without coin_reservation_release"; return; }
+    done
+}
+for f in '^NativeBridge_signPreparedTransaction' '^NativeBridge_signApprovedDigiDollar'; do
+    p="$(signer_releases "$f" "${SIGNER_SRC:-$BRIDGE_DIR/jni_transaction.c}")"
+    [ -z "$p" ] || gate_fail "${f#^NativeBridge_}: $p"
+done
+[ -z "${SIGNER_SRC:-}" ] || { [ "$FAIL" -eq 0 ] && echo "SIGNER_SRC gate: pass" || echo "SIGNER_SRC gate: fail"; exit "$FAIL"; }
 grep -q 'src/main/jni/bridge/coin_reservation.c' "$REPO_ROOT/native/CMakeLists.txt" || gate_fail "coin_reservation.c is not in the native build"
 
 build() {

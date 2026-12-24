@@ -305,6 +305,9 @@
     <!-- WARNING: the last thing shown before an irreversible transfer. "Irreversible" must stay
          blunt - no softening to "cannot usually be undone". -->
     <string name="send_verify_warning">Verify the full address above carefully.\nTransactions are irreversible.</string>
+    <string name="send_retired_title">This is one of DigiScope\'s old deposit addresses</string>
+    <string name="send_retired_body">DigiScope stopped using this address when its server was replaced. Its keys may now be held by someone else, so a payment to it may never reach DigiScope and cannot be undone. Get DigiScope\'s current address from digiscope.me before you send.</string>
+    <string name="send_retired_confirm">I understand, and I still want to send to this address</string>
     <string name="send_send">Send</string>
     <string name="send_success">Success</string>
     <string name="send_sent_title">Transaction Sent!</string>
@@ -324,6 +327,35 @@
     <string name="set_cat_security">Security &amp; Privacy</string>
     <string name="set_security">Security</string>
     <string name="set_security_sub">PIN, biometric auth, seed phrase, auto-lock</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">How this wallet signs in to sites</string>
+    <string name="digiid_settings_wallet">For %1$s</string>
+    <string name="digiid_coinomi_signin">Coinomi-compatible sign-in</string>
+    <string name="digiid_coinomi_signin_sub">Sign in to sites, DigiScope included, as Coinomi did with this phrase</string>
+    <string name="digiid_coinomi_on_title">Turn on Coinomi-compatible sign-in?</string>
+    <string name="digiid_coinomi_off_title">Turn off Coinomi-compatible sign-in?</string>
+    <string name="digiid_change_scope_only">You will sign in to DigiScope as a different account, and you will be signed out of the Hub now. Other sites are not affected.</string>
+    <string name="digiid_change_all_sites">You will sign in to every site, DigiScope included, as a different account, and you will be signed out of the Hub now. Sign-ins this wallet made the other way will stop working until you switch back.</string>
+    <string name="digiid_change_market_note">You will also be signed out of the Market now.</string>
+    <string name="digiid_change_confirm">Change sign-in</string>
+    <string name="digiid_change_failed">The setting was not changed. You were signed out of the Hub.</string>
+    <string name="digiid_change_failed_hub">The setting was not changed, because this wallet\'s Hub sign-in could not be removed from this phone. Try again.</string>
+    <string name="digiid_change_failed_market">The setting was not changed, because the Market sign-in could not be cleared. You were signed out of the Hub. Try again.</string>
+    <string name="digiid_settings_unreadable">This wallet\'s sign-in setting could not be read, so it cannot be changed here. Nothing was changed.</string>
+    <string name="digiid_auth_subtitle">Confirm to change how %1$s signs in</string>
+    <string name="digiid_site_keys">Site sign-in keys</string>
+    <string name="digiid_site_keys_sub">The keys this wallet signs in to sites other than DigiScope with</string>
+    <string name="digiid_site_keys_standard">Standard</string>
+    <string name="digiid_site_keys_title">Change site sign-in keys?</string>
+    <string name="digiid_site_keys_body">You will sign in to every site except DigiScope as a different account, and you will be signed out of the Market now. Your DigiScope account and the Hub are not affected. Sign-ins this wallet made with the other keys will stop working until you switch back.</string>
+    <string name="digiid_site_keys_locked">Turn off Coinomi-compatible sign-in to change this. While it is on, the keys are Standard.</string>
+    <string name="digiid_change_failed_both">The setting was not changed. You were signed out of the Hub and the Market.</string>
+    <string name="digiid_change_unknown">The change did not finish. This screen shows the setting now in force. You may have been signed out of the Hub and the Market.</string>
+    <string name="digiid_change_failed_chat">The setting was not changed. You were signed out of the Hub, but its saved chat messages could not be cleared from this phone. Try again.</string>
+    <string name="digiid_change_failed_market_only">The setting was not changed, because the Market sign-in could not be cleared. Try again.</string>
+    <string name="digiid_change_failed_market_out">The setting was not changed. You were signed out of the Market.</string>
+    <string name="digiid_site_keys_unsupported">The site keys cannot be changed while this wallet signs in to DigiScope with a key of its own. Turn Coinomi-compatible sign-in on and then off to change them.</string>
     <string name="set_cat_network">Network</string>
     <string name="set_network_info">Network Info</string>
     <string name="set_network_info_sub">Peers, sync status, block height</string>
@@ -432,6 +464,9 @@
     <string name="al_count">%1$d assets found</string>
     <string name="al_artifacts"> · %1$d artifacts</string>
     <string name="al_index_catching_up">The DigiAsset index is catching up. The assets shown here are the last known; newly received ones appear once it is done.</string>
+    <string name="al_index_unreachable">The DigiAsset index could not be reached. The assets shown here are the last known; newly received ones appear once it answers.</string>
+    <string name="al_none_unchecked">DigiAssets could not be checked</string>
+    <string name="al_none_catching_up">No DigiAssets shown yet</string>
 
     <!-- ── Legacy recovery / sweep ──────────────────────────────────────────────────
          This flow moves someone\'s coins out of a wallet they may be abandoning. Several of these
@@ -617,6 +652,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Sign in with Digi-ID to join the conversation.</string>
     <string name="hub_signin_button">Sign in with Digi-ID</string>
+    <string name="hub_sign_refused">Nothing was signed: unlock the wallet and try again. If this keeps happening, this wallet\'s Digi-ID setting cannot be read.</string>
     <string name="hub_handle_prompt">Choose a handle so others can mention and tip you.</string>
     <string name="hub_handle_button">Choose a handle</string>
     <string name="hub_menu_more">More options</string>
@@ -672,6 +708,15 @@
 
     <!-- ── Digi-ID (continued) ──────────────────────────────────────────────────── -->
     <string name="did_logged_in">You are now logged in to %1$s</string>
+    <string name="did_identity_unreadable">This wallet\'s Digi-ID setting cannot be read, so nothing was signed. Your funds are not affected.</string>
+    <string name="did_signs_in_as">Signs in as</string>
+    <string name="did_address_locked">Unlock the wallet to see the address</string>
+    <string name="did_coinomi_signin_on">Coinomi-compatible sign-in is on for this wallet</string>
+    <string name="did_address_changed">The sign-in address changed since it was shown, so nothing was sent. Check the address and approve again.</string>
+    <!-- A site (or the DigiScope Hub) answered a sign-in with HTTP 503. %1$s is its name. -->
+    <string name="signin_unavailable_title">Temporarily unavailable</string>
+    <string name="signin_unavailable">%1$s sign-in is temporarily unavailable. Nothing is wrong with your wallet or its keys. Try again later.</string>
+    <string name="hub_signin_failed">Sign-in did not go through. Check your connection and try again.</string>
 
     <!-- ── About (continued) ────────────────────────────────────────────────────────
          These explain how the wallet works to someone deciding whether to trust it. They are
@@ -758,6 +803,9 @@
     <string name="send_fail_address">That recipient address is not valid. Check it and try again.</string>
     <string name="send_fail_amount">Enter an amount greater than zero.</string>
     <string name="send_fail_unknown">The transaction could not be sent.</string>
+    <string name="send_fail_unsure_title">Send not confirmed</string>
+    <string name="send_fail_unsure">This send was stopped, but the wallet could not confirm that its saved copy was removed. It may still go out. Check your activity before you send again.</string>
+    <string name="send_fail_held_already">This send was already in your wallet from an earlier try, and saving it again did not work. It may already be on the network. Check your activity before you send again.</string>
     <string name="send_fail_try_again">Try again</string>
     <string name="rf_splitting_for_assets">Preparing to move %1$d DigiAssets: splitting your DGB so each one can pay its own transfer fee. This waits for one confirmation, usually under a minute.</string>
     <!-- K1-RECOVERY: the DGB split for the assets' fees was refused or failed; no asset moved, but the plain DGB was still swept. %1$s is the FULL amount (with " DGB") the old wallet must then hold, not the shortfall; %2$d is a coin count. -->
@@ -860,6 +908,7 @@
     </plurals>
     <string name="restore_unreachable_body">The check could not run. Sync will still find this wallet\'s own formats after you continue; retry, or use Settings → Recover funds later for other apps\' formats.</string>
     <string name="restore_none_body">Nothing unspent on the formats checked. Sync will still find this wallet\'s own transactions after you continue.</string>
+    <string name="restore_profile_unchecked">Could not be checked</string>
     <string name="restore_nonnative_note">%1$s DGB is on another app\'s address format. After the restore you will be taken to Recover funds to move it into this wallet: nothing is moved until you confirm there.</string>
     <string name="restore_pass_nothing_found">Nothing was found with the passphrase you entered. A passphrase has no checksum: a wrong one opens a different, empty wallet without any error. Check it for a typo, or, if you did not set one when you created the wallet, go back and close the passphrase field.</string>
     <plurals name="restore_addresses_scanned">
@@ -1025,7 +1074,7 @@
     <string name="reconcile_endpoint_reset">Reset to default</string>
     <string name="reconcile_scanning">Scanning…</string>
     <string name="reconcile_stuck_title">Stuck unconfirmed sends</string>
-    <string name="reconcile_stuck_body">If sends never confirm, they may be spending change from an earlier send that never landed on-chain — so they can never be mined. This drops those un-mineable transactions and restores the coins they tied up. Confirmed sends are never touched.</string>
+    <string name="reconcile_stuck_body">If a send does not confirm, it may be spending change from an earlier send that is not in your wallet\'s history. This removes the sends your wallet does not expect to confirm, and gives back the coins they use in this wallet. Confirmed sends are never touched.</string>
     <string name="reconcile_stuck_none">No stuck sends to clear.</string>
     <string name="reconcile_stuck_button">Clear stuck sends</string>
     <string name="reconcile_rebuild_title">Full rebuild from chain</string>
@@ -1063,8 +1112,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">This phrase came from another wallet app</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. Turn this on and this wallet also counts and spends them. The search runs on this phone and sends nothing to a server. It cannot be turned off later. Stop using the phrase in the other app.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Where is this phrase from?</string>
+    <string name="restore_source_body">This decides which accounts you sign in to with Digi-ID, and whether this wallet also looks for coins that other wallet apps keep on older address types.</string>
+    <string name="restore_source_holdfast">%1$s or the DigiByte app</string>
+    <string name="restore_source_holdfast_sub">Signs in to sites as this app always has.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Signs in to sites, DigiScope included, as Coinomi did. Also counts the coins Coinomi kept on older address types.</string>
+    <string name="restore_source_other">Another wallet</string>
+    <string name="restore_source_other_sub">Signs in to sites with the standard Digi-ID key. Also counts coins kept on older address types.</string>
+    <string name="restore_source_unsure">Not sure</string>
+    <string name="restore_source_unsure_sub">Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.</string>
+    <string name="restore_source_continue">Continue</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.</string>
+    <string name="restore_source_unanswered">The wallet was not restored. Go back and say where this phrase is from, then try again.</string>
     <string name="restore_other_app_failed">The wallet was not restored. Go back, enter your phrase again and try once more. Your coins are safe.</string>
     <string name="set_watch_accounts">Also look for coins from another wallet app</string>
     <string name="set_watch_accounts_sub">For a phrase first used in Coinomi, Ledger, Trezor or Securus</string>
@@ -1086,4 +1147,61 @@
     <string name="watch_accounts_scan_again">Scan again</string>
     <string name="accounts_search_notice_body">The wallet is checking older blocks on this phone. Your balance fills in as it goes. You can send when it finishes.</string>
     <string name="send_wait_accounts_scan">You cannot send yet. The search for coins from another wallet app has not run. Open Settings, Recovery, to run it.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Your last send is still confirming (%1$d of 3). You can send again when it has 3 confirmations. That is usually about a minute, sometimes a few.</string>
+    <string name="send_gate_wait_history">Your wallet is rebuilding its history. You can send when it has finished.</string>
+    <!-- TX-QUEUE (PR 4, design 5.2): a send that has a height reads 0 confirmations while the headers climb back (a manager start or a rescan lowered the mark): no count is shown. -->
+    <string name="send_gate_wait_catching_up">Your wallet is catching up with the network. You can send when it has.</string>
+    <string name="send_gate_refused_open">Your wallet held this send back while it was checking an earlier send or its history. Nothing was sent. You can try again now.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Enter your recovery phrase</string>
+    <string name="lost_pin_body">This app has no PIN, but a wallet is stored on this phone. To set a new PIN, enter the recovery phrase of a wallet on this phone. If that wallet has a passphrase, enter it too.</string>
+    <string name="lost_pin_mismatch">These words are not the recovery phrase of a wallet on this phone. If the wallet has a passphrase, check it too. Nothing was changed.</string>
+    <string name="lost_pin_unchecked">The phrase could not be checked. Nothing was changed. Try again.</string>
+    <string name="lost_pin_unreadable">The wallet on this phone could not be read. Your funds are safe with your recovery phrase: clear this app\'s storage in the phone\'s settings, then restore the wallet with the phrase.</string>
+    <string name="lost_pin_active_unreadable">These words are right, but the wallet this app opens on this network could not be read. Nothing was changed.</string>
+    <string name="lost_pin_no_phrase">Without a recovery phrase this wallet cannot be opened in this app. Clearing the app\'s storage or uninstalling it erases every wallet in this app from this phone, and only each wallet\'s own recovery phrase can bring its funds back.</string>
+    <string name="lost_pin_prompt_subtitle">Confirm your screen lock to open the wallet key</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Before you send</string>
+    <string name="send_notice_understood">I understand</string>
+    <string name="send_notice_removed">A send of %1$s to %2$s was removed from your wallet. Removing it did not stop it. It could still confirm. Check with the person before you pay again.</string>
+    <string name="send_notice_removed_unnamed">An earlier send was removed from your wallet. Removing it did not stop it. It could still confirm. Check with the person you paid before you pay them again.</string>
+    <string name="send_notice_missing">A send of %1$s to %2$s is not in your wallet\'s history. It may still confirm. Check with the person before you pay again.</string>
+    <string name="send_notice_missing_unnamed">An earlier send is not in your wallet\'s history. It may still confirm. Check with the person you paid before you pay them again.</string>
+    <string name="send_notice_looking">Sent %1$s to %2$s. Your wallet is rebuilding its history and has not found this send yet.</string>
+    <string name="send_notice_looking_unnamed">Your wallet is rebuilding its history and has not found one of your earlier sends yet.</string>
+    <string name="send_notice_restored">This wallet was restored from its recovery phrase. It cannot show a payment you sent before that if the payment has not confirmed yet. If you sent one recently, check with the person before you pay again.</string>
+    <string name="send_notice_unreadable">Some notes about earlier sends could not be read. Check your activity before you pay someone again.</string>
+    <string name="restore_unconfirmed_notice">If you sent a payment from this wallet in the last few minutes, let it confirm before you send again. A restored wallet cannot see a payment that has not confirmed.</string>
+    <string name="reconcile_stuck_not_stopped">Removing a send does not stop it. It could still confirm later.</string>
+    <string name="send_notice_removed_self">A transfer you made into this wallet was removed from it. Removing it did not stop it. It could still confirm. Check your activity before you repeat it.</string>
+    <string name="send_notice_missing_self">A transfer you made into this wallet is not in its history. It may still confirm. Check your activity before you repeat it.</string>
+    <string name="send_notice_clear">Clear this notice</string>
+    <string name="reconcile_stuck_not_removed">Your wallet found stuck sends that it could not remove. Try again later.</string>
+    <string name="reconcile_stuck_unreadable">Your wallet could not read its list of sends. Nothing was changed. Try again later.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">This send has not confirmed yet. It may not have reached the network.</string>
+    <string name="send_state_cannot_check">Your wallet has not been able to check this send for 20 minutes. It may have confirmed. Your wallet cannot tell yet.</string>
+    <string name="send_state_reported">A server reports this send as confirmed. Your wallet has not verified that yet.</string>
+    <string name="send_rescan">Rescan</string>
+    <string name="send_rescan_warning">A rescan fetches block headers again, from before this wallet was made. That can take a long time. You cannot send any payment until it has finished.</string>
+    <string name="send_rescan_wait">Wait</string>
+    <string name="send_rescan_now">Rescan now</string>
+    <string name="send_again_done">Your wallet has offered this send again, to every peer it is connected to. It can still take a few minutes to confirm.</string>
+    <string name="send_again_earlier">This send builds on earlier sends that have not confirmed. Your wallet has offered the oldest of those to the network again. Try this one again once they have confirmed.</string>
+    <string name="send_again_no_peer">Your wallet is not connected to the network right now. Nothing was sent again. Try again when it is connected.</string>
+    <string name="send_again_not_now">This send could not be sent again right now. Check your activity.</string>
+    <string name="send_rescan_started">The rescan has started. Your wallet is fetching blocks again.</string>
+    <string name="send_rescan_not_started">The rescan did not start. Your wallet may not be connected to the network. Try again in a minute.</string>
+    <string name="send_headers_left">Block headers to fetch: about %1$s.</string>
+    <string name="send_again_parent">This send is built on an earlier send that your wallet cannot send again right now, so this one was not sent again either.</string>
+    <string name="send_check_again">Check again</string>
+    <string name="send_check_asked">Your wallet will ask its peers for that block again. This can take a few minutes.</string>
+    <string name="send_check_not_reached">Your wallet has not reached that block yet. It will check it when it gets there.</string>
+    <string name="send_check_no_peer">Your wallet is not connected to the network right now. Try again when it is connected.</string>
+    <string name="send_action_failed">That did not work. Try again in a minute.</string>
+    <string name="send_check_not_on_chain">Your wallet cannot check that block: it is not on the chain your wallet follows. The server may be wrong.</string>
+    <string name="send_check_unprovable">Your wallet holds no copy of that part of the chain, so it cannot check that block.</string>
+    <string name="send_action_no_answer">Your wallet did not answer in time. Try again in a minute.</string>
 </resources>

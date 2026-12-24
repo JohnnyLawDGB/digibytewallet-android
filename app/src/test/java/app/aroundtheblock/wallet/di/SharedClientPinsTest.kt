@@ -6,6 +6,7 @@ import app.aroundtheblock.wallet.core.UpdateChecker
 import app.aroundtheblock.wallet.core.asset.network.MultiEndpointAssetClient
 import app.aroundtheblock.wallet.core.hub.HubWebSocket
 import app.aroundtheblock.wallet.core.ipfs.IpfsClient
+import app.aroundtheblock.wallet.core.network.CompromisedKeys
 import app.aroundtheblock.wallet.core.network.DigiScopePins
 import app.aroundtheblock.wallet.core.network.DigistampIdPins
 import app.aroundtheblock.wallet.core.network.DigistampPins
@@ -18,6 +19,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,6 +49,9 @@ class SharedClientPinsTest {
         val pins = client.certificatePinner.findMatchingPins(DigiScopePins.HOST)
         assertTrue("$what holds no pins for ${DigiScopePins.HOST}", pins.isNotEmpty())
         assertEquals("$what does not hold exactly the shared pin set", DigiScopePins.certificatePinner().pins, pins.toSet())
+        // The same clients refuse a server that holds a compromised key (CompromisedKeyTlsTest shows
+        // what the check does on the wire); one that set its own verifier would have lost it.
+        assertSame("$what does not refuse the compromised keys", CompromisedKeys.hostnameVerifier, client.hostnameVerifier)
     }
 
     /** The field a component keeps its client in. Read reflectively: the components keep it private. */
@@ -155,7 +160,7 @@ class SharedClientPinsTest {
     }
 
     @Test fun `the Digi-ID callback is posted on a pinned client`() {
-        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true))
+        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
         assertPinsDigiScope("the Digi-ID manager's client", clientOf(manager, "httpClient"))
     }
 
@@ -165,7 +170,7 @@ class SharedClientPinsTest {
      * The shared client holds none for it (the guard above), so this is the manager's own pinner.
      */
     @Test fun `the Digi-ID callback to DigiStamp's sign-in host is pinned`() {
-        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true))
+        val manager = AppModule.provideDigiIdManager(shared, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
         val pinner = clientOf(manager, "httpClient").certificatePinner
         for ((host, pins) in listOf(DigistampIdPins.HOST to DigistampIdPins.PINS, DigistampPins.HOST to DigistampPins.PINS)) {
             assertEquals("the Digi-ID manager's pins for $host",
@@ -215,5 +220,6 @@ class SharedClientPinsTest {
             clientOf(node, "pinnedClient").certificatePinner.findMatchingPins(DigiScopePins.HOST).toSet())
         assertEquals(DigiScopePins.certificatePinner().pins,
             app.aroundtheblock.wallet.service.SeederClient(shared).client.certificatePinner.pins)
+        assertPinsDigiScope("the seeder client", app.aroundtheblock.wallet.service.SeederClient(shared).client)
     }
 }

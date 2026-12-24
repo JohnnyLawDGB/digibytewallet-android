@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.aroundtheblock.wallet.core.digiid.PhraseSource
 import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import dagger.hilt.android.lifecycle.HiltViewModel
 import app.aroundtheblock.wallet.core.WalletManager
@@ -19,7 +20,6 @@ import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.core.wallets.QuickStart
 import app.aroundtheblock.wallet.core.wallets.QuickStartStore
 import app.aroundtheblock.wallet.core.wallets.WalletScope
-import app.aroundtheblock.wallet.core.wallets.WatchedAccount
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.WalletSwitcher
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -72,13 +72,19 @@ class OnboardingViewModel @Inject constructor(
     private var _recoveryTimestamp: Long = 0L
 
     /**
-     * The account trees the phrase's restore is to count (NATIVE-FOREIGN-FAMILIES): what the date screen
-     * showed ticked when Start was pressed ([restoreAnswer] is what it shows). Never for another phrase.
+     * What the restore's screens show for this phrase, and what the user answered on them: the date,
+     * and where the phrase is from (COINOMI-DIGIID-APP U1). It goes when the phrase goes.
+     *
+     * [source] starts null and nothing here gives it a value: only a press on one of the question's
+     * four options does ([setPhraseSource]). A restore with no answer writes nothing
+     * ([restoredIdentity]). The answer decides the wallet's Digi-ID identity and, for "Coinomi" and
+     * "Another wallet", the account trees it also watches (NATIVE-FOREIGN-FAMILIES: the answer
+     * replaced the date screen's tick).
      */
-    private var _watchedAccounts: Set<WatchedAccount> = emptySet()
-
-    /** What the date screen shows for this phrase: the date and the tick. It goes when the phrase goes. */
-    internal data class RestoreAnswer(val choice: RecoveryDateChoice = RecoveryDateChoice(), val fromOtherApp: Boolean = false)
+    internal data class RestoreAnswer(
+        val choice: RecoveryDateChoice = RecoveryDateChoice(),
+        val source: PhraseSource? = null,
+    )
 
     private val _restoreAnswer = MutableStateFlow(RestoreAnswer())
     internal val restoreAnswer: StateFlow<RestoreAnswer> = _restoreAnswer.asStateFlow()
@@ -87,10 +93,21 @@ class OnboardingViewModel @Inject constructor(
         _restoreAnswer.value = answer
     }
 
+    /** The answer to "Where is this phrase from?", as pressed. It can be changed until the restore starts. */
+    internal fun setPhraseSource(source: PhraseSource) {
+        _restoreAnswer.value = _restoreAnswer.value.copy(source = source)
+    }
+
     private fun clearRestoreAnswer() {
-        _watchedAccounts = emptySet()
         _restoreAnswer.value = RestoreAnswer()
     }
+
+    /**
+     * The identity row of the phrase being restored, by the answer given for THIS phrase; null when
+     * the question has not been answered. Null is never read as an answer: the caller writes nothing.
+     */
+    private fun restoredIdentity(): WalletIdentityProperties? =
+        _restoreAnswer.value.source?.let(WalletIdentityProperties::forRestored)
 
     private val _uiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Idle)
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -125,6 +142,22 @@ class OnboardingViewModel @Inject constructor(
 
     fun hasPassphrase(): Boolean = _passphrase != null
 
+    private val _restorePhraseHeld = MutableStateFlow(false)
+
+    /**
+     * Whether a phrase is held for the restore's screens to go on with. A finished or failed restore
+     * or add has wiped it, and a ViewModel made anew never had one. A flow, because the wipe can come
+     * while the question screen is already showing (Start pressed, then Back, then the restore fails):
+     * the screen sends the user back to phrase entry when this turns false (`questionNeedsPhraseEntry`).
+     */
+    val restorePhraseHeld: StateFlow<Boolean> = _restorePhraseHeld.asStateFlow()
+
+    /** The one place the held phrase changes, so [restorePhraseHeld] cannot lag it. */
+    private fun holdPhrase(words: List<String>) {
+        _mnemonic = words
+        _restorePhraseHeld.value = words.any { it.isNotBlank() }
+    }
+
     /** Returns the current in-memory mnemonic words. */
     fun getMnemonicWords(): List<String> = _mnemonic
 
@@ -136,7 +169,7 @@ class OnboardingViewModel @Inject constructor(
                 NativeBridge.generateMnemonic(if (_wordCount == 24) 256 else 128)
             }
             if (result != null) {
-                _mnemonic = result.trim().split(" ")
+                holdPhrase(result.trim().split(" "))
                 _origin = WalletOrigin.CREATED
                 clearRestoreAnswer()
                 _uiState.value = OnboardingUiState.MnemonicReady
@@ -148,10 +181,10 @@ class OnboardingViewModel @Inject constructor(
 
     /** Set mnemonic from recovery input (splits on whitespace). */
     fun setRecoveryMnemonic(phrase: String) {
-        _mnemonic = phrase.trim().split("\\s+".toRegex())
+        holdPhrase(phrase.trim().split("\\s+".toRegex()))
         phraseGeneration++
         _origin = WalletOrigin.RESTORED
-        // The date and the tick were given for the earlier phrase.
+        // The date and the answer to "Where is this phrase from?" were given for the earlier phrase.
         clearRestoreAnswer()
         // A scan answers for the phrase it was run on. Going back and entering another phrase must
         // not leave the old answer on screen, nor let it steer the post-restore sweep prompt — and
@@ -166,12 +199,6 @@ class OnboardingViewModel @Inject constructor(
     /** Set the recovery timestamp mapped from the date picker. */
     fun setRecoveryTimestamp(timestamp: Long) {
         _recoveryTimestamp = timestamp
-    }
-
-    /** What the date screen shows as Start is pressed: the date and the other-app answer, taken together. */
-    fun setRecoveryAnswer(timestamp: Long, fromOtherApp: Boolean) {
-        setRecoveryTimestamp(timestamp)
-        _watchedAccounts = if (fromOtherApp) WatchedAccount.entries.toSet() else emptySet()
     }
 
     // ── Universal Restore scan state ─────────────────────────────────────────
@@ -505,6 +532,15 @@ class OnboardingViewModel @Inject constructor(
             onResult(_uiState.value == OnboardingUiState.WalletCreated)
             return
         }
+        // COINOMI-DIGIID-APP U1: where the phrase is from decides the wallet's Digi-ID identity, so a
+        // restore that was not asked is refused, never defaulted. Nothing is written and the phrase stays.
+        val identity = restoredIdentity()
+        if (identity == null) {
+            runCatching { android.util.Log.w("OnboardingVM", "the restore has no answer to where the phrase is from; nothing written") }
+            _uiState.value = OnboardingUiState.Error("Recovery failed", sourceUnanswered = true)
+            onResult(false)
+            return
+        }
         val run = RestoreRun(mutableListOf(onResult), phraseGeneration)
         restoreRun = run
         val answer: (Boolean) -> Unit = { restored ->
@@ -512,8 +548,6 @@ class OnboardingViewModel @Inject constructor(
             run.waiters.toList().forEach { it(restored) }
         }
         val ts = _recoveryTimestamp
-        // No restore question yet (COINOMI-DIGIID-APP U1): the wallet signs in as the app always has.
-        val identity = WalletIdentityProperties.forRestoredUnasked(_watchedAccounts)
         val watched = identity.watchedAccounts
         // This restore's own copy, as in createWallet.
         val pass = _passphrase?.copyOf()
@@ -631,18 +665,16 @@ class OnboardingViewModel @Inject constructor(
         val pass = _passphrase?.copyOf()
         val origin = _origin
         val creationTime = if (origin == WalletOrigin.RESTORED) _recoveryTimestamp else System.currentTimeMillis() / 1000
-        val identity = if (origin == WalletOrigin.RESTORED) {
-            WalletIdentityProperties.forRestoredUnasked(_watchedAccounts)
-        } else {
-            WalletIdentityProperties.forCreated()
-        }
+        // A restore carries the row of its answer, and none when it was not asked (refused below, before
+        // anything is reserved). A wallet created here is never asked and takes no restore's answer.
+        val identity = if (origin == WalletOrigin.RESTORED) restoredIdentity() else WalletIdentityProperties.forCreated()
         val net = testnet
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
             var reserved: WalletEntry? = null
             var answered = false
             val result = try {
-                if (phrase.isBlank()) {
+                if (phrase.isBlank() || identity == null) {
                     AddResult.Failed
                 } else {
                     // Noted inside the block: a cancellation that lands while it runs still knows what to give back.
@@ -729,7 +761,7 @@ class OnboardingViewModel @Inject constructor(
     private fun wipeMnemonicFromMemory() {
         clearRestoreAnswer()
         _mnemonic = List(_mnemonic.size) { "wipe" }
-        _mnemonic = emptyList()
+        holdPhrase(emptyList())
     }
 
     /** Every byte of the held passphrase zeroed, then let go (AND-006). */
@@ -751,7 +783,15 @@ sealed class OnboardingUiState {
     data object Loading : OnboardingUiState()
     data object MnemonicReady : OnboardingUiState()
     data object WalletCreated : OnboardingUiState()
-    /** [otherAppRestore]: a restore with account trees failed; the screen says what to do next. */
-    data class Error(val message: String, val otherAppRestore: Boolean = false) : OnboardingUiState()
+    /**
+     * [otherAppRestore]: a restore with account trees failed; the screen says what to do next.
+     * [sourceUnanswered]: the restore was refused because "Where is this phrase from?" has no answer;
+     * the screen says so in the user's language instead of showing [message].
+     */
+    data class Error(
+        val message: String,
+        val otherAppRestore: Boolean = false,
+        val sourceUnanswered: Boolean = false,
+    ) : OnboardingUiState()
 
 }

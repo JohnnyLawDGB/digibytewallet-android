@@ -48,7 +48,7 @@ class ChatReconnectWaitTest {
         every { socket.reconnectDelayMs() } returns 60_000L
         val dao = mockk<CachedMessageDao>(relaxed = true)
         every { dao.getMessagesForChannel(any()) } returns flowOf(emptyList())
-        val identity = mockk<HubIdentity>(relaxed = true)
+        val identity = mockk<app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity>(relaxed = true)
         chat = ChatViewModel(client, socket, dao, identity)
     }
 

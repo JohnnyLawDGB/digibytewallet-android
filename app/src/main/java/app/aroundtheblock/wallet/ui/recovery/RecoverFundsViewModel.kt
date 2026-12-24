@@ -749,7 +749,8 @@ class RecoverFundsViewModel @Inject constructor(
                             else app.aroundtheblock.wallet.core.recovery.PassphraseScanVerdict.of(
                                 withPassphraseSat = total,
                                 withoutPassphraseSat = null,
-                                incomplete = s.unreachableProfileLabels.isNotEmpty() || s.cappedProfileLabels.isNotEmpty(),
+                                // DigiDollar counts (DS-FAIL-NOT-EMPTY): a lookup not made is not "nothing".
+                                incomplete = scanIncomplete(s.unreachableProfileLabels, s.cappedProfileLabels, s.digiDollar),
                             )
 
                         if (s.allBackendUnreachable) {
@@ -770,7 +771,8 @@ class RecoverFundsViewModel @Inject constructor(
                                 partialFailurePaths = s.unreachableProfileLabels,
                                 cappedPaths = s.cappedProfileLabels,
                                 assetOutpointCount = countAssetOutpoints(set),
-                                digiDollar = s.digiDollar,
+                                // Null is a lookup that was not made: shown as "could not be checked".
+                                digiDollar = foreignDigiDollarShown(s.digiDollar),
                             )
                         }
                     }

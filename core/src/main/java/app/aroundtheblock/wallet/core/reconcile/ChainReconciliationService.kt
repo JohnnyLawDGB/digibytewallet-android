@@ -44,6 +44,14 @@ class ChainReconciliationService(
      *  pure-JVM constructions keep compiling; without it the reconcile still works,
      *  it just can't clear the surfacing. */
     private val appContext: android.content.Context? = null,
+    /** TX-QUEUE PR 7 (design 6.2): keeps the height the node gave an unconfirmed send of the wallet, whatever the core
+     *  then says of it ([app.aroundtheblock.wallet.core.send.ReportedConfirmations]). */
+    private val keepReported: (txid: String, height: Long) -> Unit = { txid, height ->
+        appContext?.let { ctx ->
+            val marks = app.aroundtheblock.wallet.core.send.SendMarks(ctx, app.aroundtheblock.wallet.core.wallets.ActiveWallet.scope(ctx))
+            app.aroundtheblock.wallet.core.send.ReportedConfirmations.keep(marks, txid, height)
+        }
+    },
 ) {
 
     /**
@@ -357,14 +365,12 @@ class ChainReconciliationService(
      * stuck-"Pending" tx the address/UTXO reconcile can't surface (e.g. a 0-value
      * DigiDollar token output). Returns the number of txs promoted.
      */
-    suspend fun confirmPendingTransactions(): Int {
-        var promoted = 0
-        for (txid in pendingTxids()) {
-            val conf = nodeClient.txConfirmation(txid) ?: continue
-            if (NativeBridge.confirmTransaction(txid, conf.height, conf.time)) promoted++
-        }
-        return promoted
-    }
+    suspend fun confirmPendingTransactions(): Int = confirmEach(
+        pending = pendingOf(NativeBridge.getTransactionDetails()),
+        ask = { nodeClient.txConfirmation(it) },
+        keepReported = keepReported,
+        confirm = { txid, conf -> NativeBridge.confirmTransaction(txid, conf.height, conf.time) },
+    )
 
     /**
      * Address-HISTORY reconcile (the backstop): enumerate the full owned
@@ -404,7 +410,11 @@ class ChainReconciliationService(
         // ONE batched POST per 500 addresses (not one GET per address) — stays
         // well under the server's request limiter that the per-address loop tripped.
         val history = nodeClient.addressHistoryBatch(addrs) ?: return 0
-        val toImport = planHistoryImport(listOf(history), known)
+        if (!history.complete) {
+            android.util.Log.w("ChainReconciliation",
+                "address-history answer named fewer addresses than were sent: importing what came back, pass not covered")
+        }
+        val toImport = planHistoryImport(listOf(history.transactions), known)
         val outcome = importPlannedHistory(
             toImport = toImport,
             fetch = { tx -> nodeClient.fetchRawTx(tx.txid, tx.height) },
@@ -428,8 +438,9 @@ class ChainReconciliationService(
         // Coverage means: the node answered for the whole owned address set AND every
         // tx we planned to import actually landed in the wallet. Anything less and we
         // cannot claim an abandoned band was re-covered.
-        lastHistoryPassCovered = outcome.covered
-        if (!outcome.covered) {
+        // A short server answer (HistoryBatch.complete false) imports what it returned and covers nothing.
+        lastHistoryPassCovered = historyPassCovered(outcome.covered, history)
+        if (!lastHistoryPassCovered) {
             android.util.Log.w("ChainReconciliation",
                 "address-history pass did NOT cover the owned set " +
                     "(${outcome.unrecovered}/${toImport.size} tx unrecovered) — " +
@@ -453,17 +464,6 @@ class ChainReconciliationService(
                 "abandoned CF band recovered by node reconcile — banner cleared, Synced unblocked")
         }
     }
-
-    /** Txids of wallet transactions still unconfirmed — blockHeight is the
-     *  TX_UNCONFIRMED sentinel (Int.MAX_VALUE), field 3 of a
-     *  `txHash|amount|fee|blockHeight|timestamp|sent|received` line. */
-    private fun pendingTxids(): List<String> =
-        NativeBridge.getTransactionDetails().trim().lines().mapNotNull { line ->
-            val parts = line.split("|")
-            if (parts.getOrNull(3)?.toLongOrNull() == Int.MAX_VALUE.toLong())
-                parts.getOrNull(0)?.takeIf { it.isNotBlank() }
-            else null
-        }
 
     private fun hexToBytes(hex: String): ByteArray {
         val clean = hex.trim().removePrefix("0x")
@@ -657,4 +657,35 @@ internal fun planHistoryImport(
         if (existing == null || tx.height > existing.height) byTxid[tx.txid] = tx
     }
     return byTxid.values.toList()
+}
+
+/** An unconfirmed transaction of the wallet. [isSend]: it spends a coin of the wallet. */
+internal data class PendingTx(val txid: String, val isSend: Boolean)
+
+/** The wallet's transactions still unconfirmed: blockHeight is the TX_UNCONFIRMED sentinel (Int.MAX_VALUE), field 3
+ *  of a `txHash|amount|fee|blockHeight|timestamp|sent|received` line. */
+internal fun pendingOf(details: String): List<PendingTx> = details.trim().lines().mapNotNull { line ->
+    val parts = line.split("|")
+    if (parts.getOrNull(3)?.toLongOrNull() != Int.MAX_VALUE.toLong()) return@mapNotNull null
+    parts[0].takeIf { it.isNotBlank() }?.let { PendingTx(it, isSend = (parts.getOrNull(5)?.toLongOrNull() ?: 0L) > 0L) }
+}
+
+/**
+ * Asks the node for each of [pending] and hands a height to the core ([confirm]). A send's height is kept first
+ * ([keepReported], TX-QUEUE design 6.2): the core refuses it for exactly the wallet whose tip has stopped, the one that
+ * most needs to know. Returns how many the core confirmed.
+ */
+internal suspend fun confirmEach(
+    pending: List<PendingTx>,
+    ask: suspend (String) -> TxConfirmation?,
+    keepReported: (String, Long) -> Unit,
+    confirm: (String, TxConfirmation) -> Boolean,
+): Int {
+    var promoted = 0
+    for (tx in pending) {
+        val conf = ask(tx.txid) ?: continue
+        if (tx.isSend) runCatching { keepReported(tx.txid, conf.height) }
+        if (confirm(tx.txid, conf)) promoted++
+    }
+    return promoted
 }

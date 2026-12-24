@@ -25,6 +25,28 @@ internal enum class CfRestoreResetReason {
 internal fun transactionCheckpointResetReason(shortRestoreRecorded: Boolean): CfRestoreResetReason? =
     if (shortRestoreRecorded) CfRestoreResetReason.TRANSACTION_CHECKPOINT_SHORT else null
 
+/**
+ * TX-QUEUE D5, place 1 (design 5.2): what a start found of the transaction checkpoint, as
+ * [app.aroundtheblock.wallet.core.sync.SendHistory.armAtLoad] needs it.
+ *
+ *  - [loadedWhole]: the restore loaded every record the checkpoint declares (no short restore was recorded).
+ *  - [checkpointClearsHistory]: the start found the checkpoint short or missing. The saved "history complete"
+ *    key is then REMOVED, not merely left unused: the rebuild that follows takes many starts, and a key that
+ *    survived it would arm the gate at the load of a later start, mid-rebuild, over a history that is not there.
+ *    The other reset reasons keep the transactions and the key.
+ *
+ * Pure, so the rule is tested without the service (PR 343 final review: forcing either to a constant in the
+ * service left every test green).
+ */
+internal data class SendHistoryLoadInputs(val loadedWhole: Boolean, val checkpointClearsHistory: Boolean)
+
+internal fun sendHistoryLoadInputs(shortRestoreDeclared: Long?, resetReason: CfRestoreResetReason?): SendHistoryLoadInputs =
+    SendHistoryLoadInputs(
+        loadedWhole = shortRestoreDeclared == null,
+        checkpointClearsHistory = resetReason == CfRestoreResetReason.TRANSACTION_CHECKPOINT_SHORT ||
+            resetReason == CfRestoreResetReason.MISSING_TRANSACTION_CHECKPOINT,
+    )
+
 internal fun cfRestoreResetReason(
     ledger: ByteArray?,
     savedBlocks: ByteArray?,

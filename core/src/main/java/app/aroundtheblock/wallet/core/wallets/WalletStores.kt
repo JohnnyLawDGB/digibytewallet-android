@@ -2,9 +2,10 @@ package app.aroundtheblock.wallet.core.wallets
 
 /** The one list of per-wallet stores. Name resolution and the eraser both read it. */
 object WalletStores {
-    /** Prefs files owned by one wallet, per network. */
+    /** Prefs files owned by one wallet, per network. `dgb_send_marks` is TX-QUEUE PR 5's (absent in 4.1.4;
+     *  [app.aroundtheblock.wallet.core.send.SendMarks]). */
     val WALLET_AND_NETWORK_PREFS: List<String> =
-        listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge")
+        listOf("dgb_sync_data", "dgb_cf_abandonment", "dgb_history_rebuild", "dgb_reconcile", "dgb_restore_nudge", "dgb_send_marks")
 
     /** Prefs files owned by one wallet, not network-suffixed in 4.1.4. */
     val WALLET_PREFS: List<String> = listOf(
@@ -12,9 +13,11 @@ object WalletStores {
         "dgb_asset_heal", "dgb_diag", "dgb_quickstart", "dgb_digiscope", "dgb_hub_session",
     )
 
-    /** File bases in filesDir, per network, each "<base><suffix>.bin" (+ ".bin.tmp"). */
+    /** File bases in filesDir, per network, each "<base><suffix>.bin" (+ ".bin.tmp"). `in_flight_send` is
+     *  TX-QUEUE D7's record of the one send in flight of a wallet above the checkpoint limit (absent in 4.1.4;
+     *  [app.aroundtheblock.wallet.core.send.InFlightSend]). */
     val WALLET_AND_NETWORK_FILES: List<String> =
-        listOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions")
+        listOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions", "in_flight_send")
 
     /** Prefs files shared by every wallet, per network. */
     val NETWORK_PREFS: List<String> =

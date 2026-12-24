@@ -106,8 +106,31 @@ object NativeBridge {
      *  outpoint twice are refused before anything is signed (FOREIGN-ASSET-DISTINCT). */
     external fun signTransaction(unsignedTx: ByteArray): ByteArray?
 
-    /** Publish (broadcast) a signed transaction. Returns txid hex string or null on failure. */
+    /** Publish (broadcast) a signed transaction. Returns txid hex string or null on failure. A null the send
+     *  gate caused is recorded for the txid as EPERM ([getPublishResult], PublishOutcome.Kind.GATE_REFUSED):
+     *  the bridge's own refusal, and the core's (a send the wallet holds as invalid is never returned as a txid). */
     external fun publishTransaction(signedTx: ByteArray): String?
+
+    /**
+     * TX-QUEUE (design 5.6 step 3): puts a signed send of this wallet into the wallet behind the send gate,
+     * WITHOUT publishing it, so its save can land before it goes on the network. 0: the wallet took it in this
+     * call (the only answer on which the caller may take it back); 3: the wallet held it as its own before this
+     * call (never taken back); 1: the send gate refused it (nothing held, EPERM recorded for its txid); 2: the
+     * gate let it pass and the wallet does not hold it as its own (a sweep to another wallet's address): nothing
+     * to save; -1: nothing done (no wallet or peer manager, bytes that are not one signed transaction, or a send
+     * of the wallet's coin the wallet did not take). Any other number is read as -1. The numbers are the bridge's
+     * `send_answers.h`. Called by [app.aroundtheblock.wallet.core.send.SendOrder] only.
+     */
+    external fun registerSend(signedTx: ByteArray): Int
+
+    /**
+     * TX-QUEUE D7 (design 5.6, "How the in-flight record is loaded", rule 3): offers the send saved in the
+     * in-flight record of a wallet above the checkpoint limit to the wallet, by a plain (trusted) registration:
+     * a load of a send this wallet signed, not a new send. Publishes nothing. 0: the wallet holds it as one of
+     * its own (placed); 1: not placed yet (its coins are not known); -1: nothing done (no wallet, or bytes that
+     * are not one signed transaction). Called by [app.aroundtheblock.wallet.core.send.InFlightSend] only.
+     */
+    external fun placeInFlightSend(signedTx: ByteArray, timestamp: Long): Int
 
     // --- pkg 2.1 ---
     // The fee shown is the fee signed. A DGB send is built and quoted before the credential prompt
@@ -146,7 +169,7 @@ object NativeBridge {
     // cannot be held across the credential prompt as bytes (DigiDollar inputs are zero-value and the
     // serializer leaves a zero input amount out), so review builds it, reads what it pays and frees it
     // ([previewDigiDollar]), and after the prompt it is built again and signed only when it is the
-    // approved send at the approved fee ([sendApprovedDigiDollar]).
+    // approved send at the approved fee ([signApprovedDigiDollar]).
 
     /** `[fee, ddChangeCents, dgbChangeSats, inputCount]` of the transfer of [cents] to [tdAddress] the wallet
      *  would build now: the fee is the transfer's inputs minus its outputs. The transfer is freed before
@@ -154,13 +177,14 @@ object NativeBridge {
      *  DigiDollar, not enough DGB for the fee, an amount outside the per-output bounds, not an address). */
     external fun previewDigiDollar(tdAddress: String, cents: Long): LongArray?
 
-    /** Build the transfer of [cents] to [tdAddress] again, and sign and publish it only when it is the
-     *  approved send: [cents] to that address, the rest change to this wallet, at exactly
-     *  [approvedFeeSats] — checked before signing and again after. The txid, or null when nothing was
-     *  signed (the wallet changed while the prompt was up, the session is locked, or it cannot be built). */
-    external fun sendApprovedDigiDollar(
-        tdAddress: String, cents: Long, approvedFeeSats: Long, stem: Boolean, stemmedOut: IntArray,
-    ): String?
+    /** Build the transfer of [cents] to [tdAddress] again, and sign it only when it is the approved send:
+     *  [cents] to that address, the rest change to this wallet, at exactly [approvedFeeSats] — checked
+     *  before signing and again after. The signed transfer (network format), or null when nothing was signed
+     *  (the wallet changed while the prompt was up, the session is locked, the send gate holds it back, or it
+     *  cannot be built). Nothing is registered or published: TX-QUEUE (design 5.6), the bytes take the order
+     *  of every send ([app.aroundtheblock.wallet.core.send.SendOrder]). Its one caller is
+     *  [app.aroundtheblock.wallet.core.SpendNative.Bridge]. */
+    external fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray?
 
     /** What the wallet-known tx with this display (BE) txid did, for its activity row:
      *  `[kind, cents, changeCents]` — kind 0 none, 1 minted, 2 sent, 3 received, 4 to the wallet itself,
@@ -185,7 +209,10 @@ object NativeBridge {
      *  [publishTransaction]. Otherwise the tx is registered and broadcast, the txid hex is
      *  returned, and `stemmedOut[0]` is the core stem's result: 1 when it was stemmed (arm the
      *  embargo), 0 when the capable peer dropped at the stem itself and the bridge flooded it
-     *  instead (no embargo, and no second publish). `stemmedOut` needs at least one element. */
+     *  instead (no embargo, and no second publish). `stemmedOut` needs at least one element.
+     *  A null with `stemmedOut[0]` == -1 (`STEM_GATE_REFUSED`) is a REFUSAL, by the send gate or by the
+     *  core's own publish rule (a send the wallet holds as invalid): nothing was published, nothing is
+     *  listed, and the caller must neither flood it nor arm an embargo. */
     external fun publishTransactionStem(signedTx: ByteArray, stemmedOut: IntArray): String?
     /** Embargo fallback: flood a previously stem-submitted tx to all peers. */
     external fun fluffTransaction(txid: String)
@@ -198,6 +225,86 @@ object NativeBridge {
     /** False when the tx's inputs are already spent by another (confirmed) tx —
      *  a double-spend that can never confirm. True for valid or unknown txs. */
     external fun isTransactionValid(txid: String): Boolean
+
+    // === TX-QUEUE (PR 4): the send gate (core BRSendGate.h) ===
+
+    /**
+     * The wallet's send gate, `"state:confirmations:txid"`: state 0 open, 1 waiting for the send named by
+     * txid (display order) with that many confirmations, 2 history not complete. Null with no wallet.
+     * Read through [app.aroundtheblock.wallet.core.send.SendGate], never parsed elsewhere.
+     */
+    external fun sendGateState(): String?
+
+    /**
+     * Sets "history complete" on the wallet in memory. False with no wallet, and while the bridge is in
+     * its rescan with the flag still off. Called only from [app.aroundtheblock.wallet.core.send.SendHistory].
+     */
+    external fun setSendHistoryComplete(): Boolean
+
+    /** Turns "history complete" off on the wallet in memory (its saved transactions were cleared). */
+    external fun clearSendHistoryComplete()
+
+    external fun isSendHistoryComplete(): Boolean
+
+    /** True while the bridge runs the rescan it starts after a first sync (SyncTip condition 4). */
+    external fun isBridgeRescanning(): Boolean
+
+    /** The verified mark the gate counts confirmations against; 0 with no wallet. */
+    external fun getSendGateVerifiedMark(): Long
+
+    /** Seeds the mark from this wallet's own earlier sync; values outside 1..2^32-2 are ignored. */
+    external fun seedSendGateVerifiedMark(mark: Long)
+
+    /**
+     * At or above 0: the wallet holds [txid] as one of its own, valid, at that height (0: none yet). Below 0, three
+     * answers a reader must tell apart ([app.aroundtheblock.wallet.core.send.HeldTx], never compared here by hand):
+     * -1 not held as one of its own; -2 held as its own but invalid now (it can still confirm); -3 it cannot be
+     * asked (no wallet loaded, a txid that is not one). Only -1 says the wallet does not have the send.
+     */
+    external fun heldTransactionHeight(txid: String): Long
+
+    /**
+     * TX-QUEUE PR 7 (design 6.1): what a republish of [txid] publishes, as the core plans it: its unconfirmed wallet
+     * ancestors, parents first, then the send. [planned]: what this pass published already. `[result, "txid|wait", ...]`,
+     * read by [app.aroundtheblock.wallet.core.send.StrandedGroup] only; null when it could not be asked. Read-only.
+     */
+    external fun strandedSendGroup(txid: String, planned: Array<String>): Array<String>?
+
+    /**
+     * TX-QUEUE PR 7 (design 6.2): the height a server gave [txid], handed to the core once more; the core's answer
+     * ([app.aroundtheblock.wallet.core.send.ReportedConfirmations.RECHECKING] and the others). It never takes the height.
+     */
+    external fun recheckServerHeight(txid: String, blockHeight: Long): Int
+
+    // === TX-QUEUE: Cancel this send (core BRCancelSend.h). Carried by PR 4 so PR 8 changes no registry
+    // (conflict C2, option (a)); no caller until PR 8. ===
+
+    /** `[result, inputCount, inputTotal, vsize, fee, amount, laterCount]` of a cancel of [txid]; read-only. */
+    external fun cancelSendPlan(txid: String, assetDetectionComplete: Boolean): LongArray?
+
+    /** The txids of the sends built on [txid], which a cancel takes with it; null when the plan refuses. */
+    external fun cancelSendLater(txid: String, assetDetectionComplete: Boolean): Array<String>?
+
+    /**
+     * Cancels the wallet's unconfirmed send [txid] (core `BRPeerManagerCancelSend`): signs a payment of its
+     * plain inputs back to the wallet and swaps it in. The figures are the ones the dialog showed; any
+     * difference is refused. `resultOut[0]` gets the `BRCancelSendResult`; on 0 the signed cancel's bytes
+     * are returned and `removedOut[0]`, when given, the comma-separated txids that left the wallet.
+     * **A result of 0 with a null return means "replaced"**: the send was replaced by its cancel and the
+     * cancel's bytes could not be handed back. Read `resultOut[0]` first; never read that null as "nothing
+     * changed", and never ask again (the send is gone). The sweep publishes the cancel from the wallet's copy.
+     * Reads the seed (an unlocked session only); the PIN or biometric is asked before this is called.
+     */
+    external fun cancelSend(
+        txid: String,
+        approvedFee: Long,
+        approvedAmount: Long,
+        approvedLater: Array<String>,
+        assetDetectionComplete: Boolean,
+        resultOut: IntArray,
+        removedOut: Array<String>,
+    ): ByteArray?
+
     /** Number of connected peers that have relayed the given tx back (0 = not yet
      *  propagated) — used to decide whether the embargo must self-fluff. */
     external fun getRelayCount(txid: String): Int
@@ -240,11 +347,19 @@ object NativeBridge {
      *  CF-capable (the wallet is CF-only). iOS adds seeder peers with the same functions. */
     external fun injectPeerByIp(ip: String, port: Int, servicesHex: Long)
 
-    /** Pin the peer manager to a single own-node. When [exclusive] is true, the
-     *  next startSync() suppresses the digiscope.me / testnet26 priority-peer
-     *  prepend so the wallet dials ONLY this peer. Does NOT itself add the peer
-     *  to the live pool — callers must ALSO call injectPeerByIp for that. */
+    /** Pin a peer the wallet chose (the tip-stall and BIP158 watchdogs' pick from the seeder's
+     *  pool). Released before every rescan (`rescan_pin_policy.h`): since core #118 a rescan keeps
+     *  a pinned download peer, which is right only for the user's own node. The user's own node is
+     *  pinned with [setOwnNodePinnedPeer]. When [exclusive] is true, the next startSync() suppresses
+     *  the priority-peer prepend so the wallet dials ONLY this peer (an exclusive pin is never
+     *  released by a rescan). Does NOT itself add the peer to the live pool — callers must ALSO call
+     *  injectPeerByIp for that. */
     external fun setPinnedPeer(ip: String, port: Int, exclusive: Boolean)
+
+    /** Pin the user's own node, as [setPinnedPeer] does, and mark the pin as the own node's, so a
+     *  rescan keeps it as the download peer instead of releasing it (RESCAN-KEEPS-PINNED-PEER).
+     *  Called only by SyncService.injectCustomNode. */
+    external fun setOwnNodePinnedPeer(ip: String, port: Int, exclusive: Boolean)
 
     /** Clear the pinned own-node and exclusive-dialing flag — resumes normal
      *  priority-peer + seeder-sourced pool behavior on the next startSync(). */
@@ -480,14 +595,15 @@ object NativeBridge {
     // === Publish outcome (test-support only) ===
     /**
      * The C publish errno mapping ([BRPublishOutcome.h]) packed into an int:
-     * bits 0-1 = kind ordinal, bit 2 = shouldRetry, bit 3 = isTerminal.
+     * bits 0-2 = kind ordinal, bit 3 = shouldRetry, bit 4 = isTerminal.
      *
      * **Not for production use — call [app.aroundtheblock.wallet.core.sync.PublishOutcome] instead.**
      */
     external fun publishOutcomeOf(error: Int): Int
 
     /**
-     * This platform's errno value: 0 = EINVAL, 1 = ENOTCONN, 2 = ETIMEDOUT. 0 if out of range.
+     * This platform's errno value: 0 = EINVAL, 1 = ENOTCONN, 2 = ETIMEDOUT, 3 = the send gate's
+     * `BR_SEND_GATE_EPUBLISH`. 0 if out of range.
      *
      * Exists so `PublishOutcomeParityTest` can assert [app.aroundtheblock.wallet.core.sync.PublishOutcome]'s
      * hardcoded constants against the platform rather than against a comment. They are Linux
@@ -598,25 +714,29 @@ object NativeBridge {
     /** The core's `DEFAULT_FEE_PER_KB`, so `FeeQuote.DEFAULT_FEE_PER_KB` is asserted against it. */
     external fun feeDefaultPerKb(): Long
 
-    // === Message signing ===
-    /**
-     * Sign an arbitrary message with the wallet's key at the given address index.
-     * format: 1=bech32. Returns a Base64-encoded signature, or null if the session
-     * is locked or the native implementation is not yet available.
-     */
-    external fun signMessage(message: String, addressFormat: Int): String?
+    // === Digi-ID signing: the choice-driven natives (Coinomi design steps 2, tasks A2 and A3) ===
+    // The only message-signing natives. C makes the choice (BRDigiIdChooseIdentity, the one copy of
+    // the DigiScope list) and signs in the same call, so no Kotlin code decides which key signs.
+    // [host] is the request's PARSED domain; [callbackUri] its callback URL (scheme://host/path, no
+    // query), or null for DigiScope with no request. [digiScopeIdentity] and [siteKeyRoot] are the
+    // signing wallet's two properties as their wire numbers (DigiIdWire). One Kotlin file calls them,
+    // core/digiid/DigiIdSigner.kt (IdentitySigningSitesGateTest). The three natives of 4.1.5 that
+    // signed with a key Kotlin picked were removed in A3.
 
-    /** Digi-ID per-site identity signing. Derives the SLIP-0013 key
-     *  m/13'/A'/B'/C'/D' from SHA256(LE32(index) || siteUri) — [siteUri] must be the
-     *  site's canonical callback URL (scheme://host/path, NO query, so the per-login
-     *  nonce never changes the identity) — and signs [message] with the same
-     *  "\x19DigiByte Signed Message:\n" compact-recoverable scheme as [signMessage].
-     *  Returns "address|base64signature" (legacy P2PKH address) or null when locked. */
-    external fun signIdentityMessage(message: String, siteUri: String, index: Int): String?
+    /** "address|base64signature" for [message], signed with the identity THE CHOICE names, or
+     *  null: no wallet, locked, an unknown property, no host, a host off the list with no callback, or a
+     *  callback whose authority is not [host] (or [host]:port): host and callback must be one request's. */
+    external fun digiIdSign(message: String, host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String?
 
-    /** The P2PKH address a Digi-ID login would sign with, without signing: the per-site identity
-     *  for [siteUri], or the shared m/0'/0/0 identity when [siteUri] is null. Null when locked. */
-    external fun identityAddress(siteUri: String?, index: Int): String?
+    /** The P2PKH address [digiIdSign] would sign with for the same arguments, nothing signed; null as there. */
+    external fun digiIdAddress(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): String?
+
+    /** Which identity [digiIdSign] would sign with: DigiIdWire.KIND_REFUSED (0), KIND_SHARED (1) or
+     *  KIND_SITE (2). Needs no seed: answers while locked. */
+    external fun digiIdIdentityKind(host: String, callbackUri: String?, digiScopeIdentity: Int, siteKeyRoot: Int): Int
+
+    /** True when [host] is exactly one of DigiScope's two hosts (BRDigiIdIsDigiScopeHost). Needs no seed. */
+    external fun isDigiScopeHost(host: String): Boolean
 
     // === Wallet state ===
     /** Returns true if the C core wallet is initialized (g_wallet != NULL). */
