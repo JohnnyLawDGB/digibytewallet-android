@@ -785,24 +785,19 @@ network_reachable() {
 # screen; a wallet can be set up; the "no screen lock" warning appears, "Not now" dismisses it and
 # it does not block; Security then reports the key as not tied for lack of a lock. "Not now" lasts
 # one process, so after a cold restart and an unlock the warning must come again (KS-LOCK-WARN).
-# An APK from before that change has only the once-per-install notice: A then asserts that notice at
-# setup and nothing at the restart, and its result line says so.
+# The build under test owes the warning whatever its string table holds: a build that lost it fails.
 
-# lock_warning_shown <when> — the warning (or, at setup on an older build, its notice) was seen.
+# lock_warning_shown <when> — the warning was seen.
 lock_warning_shown() {
-    if [[ "$APP_WARNS_NO_LOCK" == 1 ]]; then
-        [[ "$SEEN_NO_LOCK_WARNING" == 1 ]] && return 0
-        FLOW_ERROR="the no-screen-lock warning ('$T_NOLOCK_WARN_TITLE') was not shown $1 on a device with no lock"
-    else
-        [[ "$SEEN_OLD_LOCK_NOTICE" == 1 ]] && return 0
-        FLOW_ERROR="this build has no '$T_NOLOCK_WARN_TITLE' and its older notice ('$T_NOLOCK_OLD_TITLE') was not shown $1 on a device with no lock"
-    fi
+    [[ "$SEEN_NO_LOCK_WARNING" == 1 ]] && return 0
+    FLOW_ERROR="the no-screen-lock warning ('$T_NOLOCK_WARN_TITLE') was not shown $1 on a device with no lock"
     return 1
 }
 
 test_A() {
     local status
     fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
+    APP_WARNS_NO_LOCK=1
     launch_app
     if sabotaged A; then sleep 3; adbx shell am crash "$PACKAGE" > /dev/null 2>&1; sleep 2; fi
     if ! ui_wait_for 60 screen_is_onboarding; then
@@ -811,16 +806,12 @@ test_A() {
         return
     fi
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
-    SEEN_NO_LOCK_WARNING=0; SEEN_OLD_LOCK_NOTICE=0
+    SEEN_NO_LOCK_WARNING=0
     create_wallet || { fail "wallet setup with no screen lock: $FLOW_ERROR"; return; }
     lock_warning_shown "at setup" || { fail "$FLOW_ERROR"; return; }
     status="$(read_wallet_key_status)" || { fail "Security screen has no '$T_SEC_KEY' line"; return; }
     [[ "$status" == "$T_SEC_KEY_NO_LOCK"* ]] || { fail "'$T_SEC_KEY' reads '$status' on a device with no screen lock"; return; }
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
-    if [[ "$APP_WARNS_NO_LOCK" != 1 ]]; then
-        A_NOTE="an older build: its once-per-install notice was shown; no warning to check at a restart"
-        pass; return
-    fi
     SEEN_NO_LOCK_WARNING=0
     relaunch_app
     unlock_app || {

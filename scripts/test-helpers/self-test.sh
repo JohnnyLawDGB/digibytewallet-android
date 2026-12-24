@@ -119,7 +119,7 @@ advance_is "an older build's notice gets 'I understand', and nothing is waited f
 APP_WARNS_NO_LOCK=1; NO_LOCK_WARNING_WAIT=30
 
 # The scenario's verdict, with the device steps stubbed. $1: seen at setup; $2: seen at the restart;
-# $3: the build warns (1) or is an older one (0), whose notice is then what $1 stands for.
+# $3: the build warns (1), or shows only the older notice (0), which $1 then stands for.
 run_A() (
     SETUP="$1"; RESTART="$2"; WARNS="$3"; RELAUNCHED=0; APK_PATH=x
     fresh_install() { APP_WARNS_NO_LOCK="$WARNS"; }; launch_app() { :; }; app_unhealthy() { return 1; }
@@ -135,9 +135,7 @@ if [[ "$OUT" == *"result=FAIL reason=the no-screen-lock warning ('$T_NOLOCK_WARN
 OUT="$(run_A 1 0 1)"
 if [[ "$OUT" == "restarted=1 result=FAIL reason="*"was not shown after a cold restart"* ]]; then ok "A FAILS when a cold restart does not warn again (a notice shown once)"; else bad "test_A not warned at the restart: $OUT"; fi
 OUT="$(run_A 1 0 0)"
-if [[ "$OUT" == "restarted=0 result=PASS reason=" ]]; then ok "on an older build A asserts its notice at setup and no restart"; else bad "test_A on an older build: $OUT"; fi
-OUT="$(run_A 0 0 0)"
-if [[ "$OUT" == *"result=FAIL reason=this build has no '$T_NOLOCK_WARN_TITLE'"* ]]; then ok "A FAILS on a build that shows neither"; else bad "test_A on a build showing neither: $OUT"; fi
+if [[ "$OUT" == *"result=FAIL reason=the no-screen-lock warning"*"was not shown at setup"* ]]; then ok "A FAILS on a build that shows only the older notice"; else bad "test_A on a build without the warning: $OUT"; fi
 
 echo "C: after an upgrade"
 use unlock;      yes "unlock screen is recognised" screen_is_unlock
