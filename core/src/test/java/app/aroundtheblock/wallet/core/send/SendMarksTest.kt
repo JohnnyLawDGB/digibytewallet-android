@@ -806,4 +806,44 @@ class SendMarksTest {
             identity("other"); assertNull(store.lookup(b)); identity("me")
         }
     }
+
+    // ── what a notification said (PR 10) ──
+
+    @Test fun `what a notification said is on disk, names nothing else, and is not a mark about the send`() {
+        identity("me")
+        assertTrue(marks().read().lateTold.isEmpty())
+        assertFalse("reading made a file", onDisk().exists())
+        assertTrue(marks().tellLate(listOf(a)) && marks().tellLost(listOf(b)))
+        assertEquals(mapOf("owner" to "me", "told.late.$a" to true, "told.lost.$b" to true), prefs("dgb_send_marks").all)
+        val v = SendMarks(ctx, scope).read()
+        assertEquals(setOf(a), v.lateTold); assertEquals(setOf(b), v.lostTold)
+        assertTrue(v.unreadable.isEmpty() && !v.blocksRepublish(a) && !v.blocksRepublish(b))
+        assertTrue(SendNotices.owed(v, emptyList(), { HeldTx.State.VALID }).isEmpty())
+        prefs("dgb_send_marks").refuseWrites = true
+        assertFalse("a mark that did not land was called landed", marks().tellLate(listOf(c)))
+    }
+
+    @Test fun `what was said of a send goes with the send, and of a cancel with the cancel`() {
+        identity("me")
+        marks().tellLate(listOf(a, b, c))
+        assertTrue(marks().prune { it == a })                              // 3 confirmations
+        assertEquals(setOf(b, c), marks().read().lateTold)
+        assertTrue(marks().forget(b))                                     // the same bytes, sent anew
+        assertEquals(setOf(c), marks().read().lateTold)
+        val lost = SendMarks.Cancel(Mark(Kind.NOTE, a), cancelTxid = b, saved = true)
+        marks().putCancel(a, lost); marks().tellLost(listOf(a))
+        assertTrue(marks().prune { true })
+        assertEquals("a cancel's own is not pruned from beside it", setOf(a), marks().read().lostTold)
+        marks().putCancel(a, lost.copy(cancelTxid = "", saved = false))   // cancelled again
+        assertTrue(marks().read().lostTold.isEmpty())
+        marks().tellLost(listOf(a)); marks().putCancel(a, null)
+        assertTrue(marks().read().lostTold.isEmpty())
+    }
+
+    @Test fun `once a wipe has begun nothing is noted as said`() {
+        identity("me")
+        app.aroundtheblock.wallet.core.WipeGuard.begin()
+        assertFalse(marks().tellLate(listOf(a)) || marks().tellLost(listOf(a)))
+        assertFalse(onDisk().exists())
+    }
 }

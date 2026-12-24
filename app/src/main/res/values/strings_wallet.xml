@@ -1034,6 +1034,11 @@
     </plurals>
     <string name="sync_notif_connecting">Connecting to peers…</string>
     <string name="sync_notif_via_tor">" · via Tor"</string>
+    <string name="notif_sends_channel">Your sends</string>
+    <string name="notif_sends_channel_desc">A waiting send is ready, a send has not confirmed yet, or a send you cancelled was paid after all.</string>
+    <string name="notif_send_ready">A send is ready for your approval.</string>
+    <string name="notif_send_late">A send has not confirmed yet.</string>
+    <string name="notif_send_lost">A send you cancelled was paid after all.</string>
     <string name="hub_handle_title">Choose Your Handle</string>
     <string name="hub_handle_intro">Your pseudonymous community identity. 3-20 characters, alphanumeric and underscore only.</string>
     <string name="hub_handle_available_desc">Available</string>

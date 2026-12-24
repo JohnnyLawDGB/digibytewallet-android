@@ -174,6 +174,12 @@ internal fun cancelMarks(context: Context): SendMarks.View? =
 internal fun readsFirst(own: List<WaitingSends.Notice>, owed: List<SendNotice>?): Boolean =
     own.isNotEmpty() || owed == null || owed.any { it.beforeSend }
 
+/** Whether [status]'s review has something to read first: the banner and PR 10's notification are not raised then. Never on Main. */
+internal fun readsFirst(app: Context, status: WaitingSends.Status): Boolean = readsFirst(
+    requestNotices(status.request, marks = cancelMarks(app)),
+    runCatching { SendNotices.read(app, ActiveWallet.scope(app)) }.getOrNull(),
+)
+
 /** One poll of everything the row and the banner draw. Never on Main. */
 private fun readRow(context: Context): Polled {
     val app = context.applicationContext
@@ -182,10 +188,7 @@ private fun readRow(context: Context): Polled {
     val blocked = blockedReason(view.readable, marksReadable)
     val unreadable = view.unreadableRemoved
     val status = WaitingSendWatch.now(app) ?: return Polled(null, unreadable, blocked)
-    val readFirst = status.phase == WaitingSends.Phase.READY && readsFirst(
-        requestNotices(status.request, marks = cancelMarks(app)),
-        runCatching { SendNotices.read(app, ActiveWallet.scope(app)) }.getOrNull(),
-    )
+    val readFirst = status.phase == WaitingSends.Phase.READY && readsFirst(app, status)
     val gate = status.gate
     val lastNotConfirmed = gate is SendGate.State.Waiting && runCatching {
         UnconfirmedSendsWatch.of(app).shown.value[gate.txid]?.state.let {
@@ -263,7 +266,7 @@ fun WaitingSendCard(onReview: (WaitingSend) -> Unit, modifier: Modifier = Modifi
 
 /**
  * TX-QUEUE PR 6 (design 5.4 (d)): the "ready" banner on the home screen. Not raised while a notice of 5.7 is owed for
- * the request: the row then says to read it first. The notification is PR 10's.
+ * the request: the row then says to read it first. The notification (PR 10, `SendNotifications`) follows the same rule.
  */
 @Composable
 fun WaitingSendReadyBanner(onReview: (WaitingSend) -> Unit, modifier: Modifier = Modifier) {

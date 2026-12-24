@@ -607,4 +607,26 @@ class WaitingSendTest {
         assertEquals(listOf<WaitingSends.Notice>(WaitingSends.Notice.HistoryRebuilt), WaitingSends.notices(request.copy(historyRebuilt = true), "dgb1qpayee", w) { payeeScript })
         assertEquals(emptyList<WaitingSends.Notice>(), WaitingSends.notices(request, "dgb1qpayee", w) { payeeScript })
     }
+
+    // ── what a notification said (PR 10) ──
+
+    @Test fun `ready is noted as said for the request it was said of, and for no other`() {
+        identity("me")
+        assertFalse("nothing is held", store().tellReady(request.id))
+        assertFalse(onDisk().exists())
+        store().store(request)
+        assertFalse(store().tellReady(request.copy(askedAtMs = 5L).id))
+        assertFalse(store().read().readyTold)
+        assertTrue(store().tellReady(request.id))
+        val v = WaitingSendStore(ctx, scope).read()
+        assertTrue(v.readyTold)
+        assertEquals("the request itself is unchanged", request, v.request)
+        store().noteHistoryCleared()
+        assertTrue("the same request still", store().read().readyTold)
+        assertTrue(store().remove(request.id))
+        store().store(request.copy(askedAtMs = 9L))
+        assertFalse("a new request is told of again", store().read().readyTold)
+        app.aroundtheblock.wallet.core.WipeGuard.begin()
+        assertFalse(store().tellReady(request.copy(askedAtMs = 9L).id))
+    }
 }

@@ -887,6 +887,11 @@
     </plurals>
     <string name="sync_notif_connecting">पीयर से जुड़ रहा है…</string>
     <string name="sync_notif_via_tor">" · Tor के माध्यम से"</string>
+    <string name="notif_sends_channel">आपके भुगतान</string>
+    <string name="notif_sends_channel_desc">प्रतीक्षारत भुगतान तैयार है, किसी भुगतान की पुष्टि अभी नहीं हुई है, या आपका रद्द किया हुआ भुगतान हो ही गया।</string>
+    <string name="notif_send_ready">एक भुगतान आपकी मंज़ूरी के लिए तैयार है।</string>
+    <string name="notif_send_late">एक भुगतान की पुष्टि अभी नहीं हुई है।</string>
+    <string name="notif_send_lost">जिस भुगतान को आपने रद्द किया था, वह हो ही गया।</string>
     <string name="hub_handle_title">अपना हैंडल चुनें</string>
     <string name="hub_handle_intro">समुदाय में आपकी छद्मनामी पहचान। 3-20 वर्ण, केवल अक्षर, अंक और अंडरस्कोर।</string>
     <string name="hub_handle_available_desc">उपलब्ध</string>

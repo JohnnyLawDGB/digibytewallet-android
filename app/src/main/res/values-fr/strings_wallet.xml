@@ -874,6 +874,11 @@
     </plurals>
     <string name="sync_notif_connecting">Connexion aux pairs…</string>
     <string name="sync_notif_via_tor">" · via Tor"</string>
+    <string name="notif_sends_channel">Vos envois</string>
+    <string name="notif_sends_channel_desc">Un envoi en attente est prêt, un envoi n’est pas encore confirmé, ou un envoi que vous avez annulé a finalement été payé.</string>
+    <string name="notif_send_ready">Un envoi est prêt pour votre approbation.</string>
+    <string name="notif_send_late">Un envoi n’est pas encore confirmé.</string>
+    <string name="notif_send_lost">Un envoi que vous avez annulé a finalement été payé.</string>
     <string name="hub_handle_title">Choisissez votre pseudo</string>
     <string name="hub_handle_intro">Votre identité pseudonyme dans la communauté. 3 à 20 caractères, lettres, chiffres et tiret bas uniquement.</string>
     <string name="hub_handle_available_desc">Disponible</string>

@@ -137,6 +137,8 @@ class WaitingSendStore internal constructor(
         val readable: Boolean = true,
         /** A request that could not be read was removed; the user has not been told yet. */
         val unreadableRemoved: Boolean = false,
+        /** PR 10: a notification said that [request] is ready. */
+        val readyTold: Boolean = false,
     )
 
     enum class Stored { STORED, ONE_IS_WAITING, NOT_WRITTEN }
@@ -170,7 +172,7 @@ class WaitingSendStore internal constructor(
         }
         val told = held[UNREADABLE] == true
         if (!held.containsKey(REQUEST)) return View(unreadableRemoved = told)
-        decode(held[REQUEST])?.let { return View(it, unreadableRemoved = told) }
+        decode(held[REQUEST])?.let { return View(it, unreadableRemoved = told, readyTold = held[READY_TOLD] == true) }
         // Torn, another version, a wrong type: nothing is waiting. Removed, and said once.
         val removed = write { it.remove(REQUEST).putBoolean(UNREADABLE, true) }
         return if (removed) View(unreadableRemoved = true) else View(readable = false)
@@ -184,7 +186,7 @@ class WaitingSendStore internal constructor(
             when {
                 !now.readable -> result = Stored.NOT_WRITTEN
                 now.request != null -> result = Stored.ONE_IS_WAITING
-                else -> result = if (writeLocked { it.putString(REQUEST, encode(request.copy(signedTxid = "", signedPayee = "", signedAmount = 0L, signedFee = 0L))) }) Stored.STORED else Stored.NOT_WRITTEN
+                else -> result = if (writeLocked { it.remove(READY_TOLD).putString(REQUEST, encode(request.copy(signedTxid = "", signedPayee = "", signedAmount = 0L, signedFee = 0L))) }) Stored.STORED else Stored.NOT_WRITTEN
             }
             true
         }
@@ -218,6 +220,12 @@ class WaitingSendStore internal constructor(
         val now = read()
         val r = now.request
         now.readable && (r == null || (r.id == expected && !r.signed && writeLocked { it.remove(REQUEST) }))
+    }
+
+    /** PR 10: a notification is about to say that the request [expected] is ready. False: not written, or another
+     *  request is held now, so nothing is shown. */
+    fun tellReady(expected: WaitingSend.Id): Boolean = locked {
+        read().request?.id == expected && writeLocked { it.putBoolean(READY_TOLD, true) }
     }
 
     /** The wallet's history is about to be cleared (design 6.6, 7.2): a held request opens with the notice. True when
@@ -303,6 +311,8 @@ class WaitingSendStore internal constructor(
         private const val OWNER = "owner"
         private const val REQUEST = "request"
         private const val UNREADABLE = "unreadable_removed"
+        /** Beside the request, not in its layout: it goes when another request is stored. */
+        private const val READY_TOLD = "ready_told"
         /** A DGB request: the 13-field layout of PR 6, unchanged, so a build before PR 9 and this one read each other's. */
         private const val VERSION_DGB = "2"
         /** A DigiDollar or DigiAsset request (PR 9). A build before it does not know the version, so it reads the request

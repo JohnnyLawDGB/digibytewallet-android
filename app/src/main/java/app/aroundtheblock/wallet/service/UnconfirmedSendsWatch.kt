@@ -157,6 +157,7 @@ object UnconfirmedSendsWatch {
         try {
             of(context).look(SystemClock.elapsedRealtime())
             WaitingSendWatch.look(context, SystemClock.elapsedRealtime())   // TX-QUEUE PR 6: the waiting send's count
+            SendNotifications.look(context)   // TX-QUEUE PR 10: says it outside the app, from the same look
         } catch (e: Exception) {
             android.util.Log.w("UnconfirmedSends", "look failed", e)
         } catch (e: LinkageError) {
@@ -165,7 +166,7 @@ object UnconfirmedSendsWatch {
     }
 
     /** Runs until cancelled: the activity is started, so the app is open. */
-    suspend fun whileOpen(context: Context) {
+    suspend fun whileOpen(context: Context) = SendNotifications.whileOnScreen(context) {
         val sends = of(context)
         var ticks = PREFLIGHT_EVERY - 1L
         try {

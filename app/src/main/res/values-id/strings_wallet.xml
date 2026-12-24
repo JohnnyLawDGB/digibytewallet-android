@@ -880,6 +880,11 @@
     </plurals>
     <string name="sync_notif_connecting">Menghubungkan ke peer…</string>
     <string name="sync_notif_via_tor">" · melalui Tor"</string>
+    <string name="notif_sends_channel">Kiriman Anda</string>
+    <string name="notif_sends_channel_desc">Kiriman yang menunggu sudah siap, sebuah kiriman belum terkonfirmasi, atau kiriman yang Anda batalkan ternyata tetap dibayar.</string>
+    <string name="notif_send_ready">Sebuah kiriman siap untuk Anda setujui.</string>
+    <string name="notif_send_late">Sebuah kiriman belum terkonfirmasi.</string>
+    <string name="notif_send_lost">Kiriman yang Anda batalkan ternyata tetap dibayar.</string>
     <string name="hub_handle_title">Pilih Nama Panggilan Anda</string>
     <string name="hub_handle_intro">Identitas komunitas anonim Anda. 3-20 karakter, hanya huruf, angka, dan garis bawah.</string>
     <string name="hub_handle_available_desc">Tersedia</string>

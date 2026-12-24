@@ -887,6 +887,11 @@
     </plurals>
     <string name="sync_notif_connecting">Eşlere bağlanılıyor…</string>
     <string name="sync_notif_via_tor">" · Tor üzerinden"</string>
+    <string name="notif_sends_channel">Gönderimleriniz</string>
+    <string name="notif_sends_channel_desc">Bekleyen bir gönderim hazır, bir gönderim henüz onaylanmadı veya iptal ettiğiniz bir gönderim yine de ödendi.</string>
+    <string name="notif_send_ready">Bir gönderim izninizi bekliyor.</string>
+    <string name="notif_send_late">Bir gönderim henüz onaylanmadı.</string>
+    <string name="notif_send_lost">İptal ettiğiniz bir gönderim yine de ödendi.</string>
     <string name="hub_handle_title">Kullanıcı Adını Seç</string>
     <string name="hub_handle_intro">Takma adlı topluluk kimliğin. 3-20 karakter; yalnızca harf, rakam ve alt çizgi.</string>
     <string name="hub_handle_available_desc">Kullanılabilir</string>

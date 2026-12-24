@@ -901,6 +901,11 @@
     </plurals>
     <string name="sync_notif_connecting">Подключение к узлам…</string>
     <string name="sync_notif_via_tor">" · через Tor"</string>
+    <string name="notif_sends_channel">Ваши отправки</string>
+    <string name="notif_sends_channel_desc">Ожидающая отправка готова, отправка ещё не подтверждена или отменённая вами отправка всё-таки оплачена.</string>
+    <string name="notif_send_ready">Отправка готова и ждёт вашего одобрения.</string>
+    <string name="notif_send_late">Отправка ещё не подтверждена.</string>
+    <string name="notif_send_lost">Отменённая вами отправка всё-таки оплачена.</string>
     <string name="hub_handle_title">Выберите псевдоним</string>
     <string name="hub_handle_intro">Ваша псевдонимная личность в сообществе. От 3 до 20 символов: только буквы, цифры и подчёркивание.</string>
     <string name="hub_handle_available_desc">Доступно</string>

@@ -887,6 +887,11 @@
     </plurals>
     <string name="sync_notif_connecting">Kumokonekta sa mga peer…</string>
     <string name="sync_notif_via_tor">" · sa pamamagitan ng Tor"</string>
+    <string name="notif_sends_channel">Mga padala mo</string>
+    <string name="notif_sends_channel_desc">Handa na ang naghihintay na padala, hindi pa nakukumpirma ang isang padala, o nabayaran pa rin ang padalang kinansela mo.</string>
+    <string name="notif_send_ready">May padalang handa na para sa pag-apruba mo.</string>
+    <string name="notif_send_late">May padalang hindi pa nakukumpirma.</string>
+    <string name="notif_send_lost">Nabayaran pa rin ang padalang kinansela mo.</string>
     <string name="hub_handle_title">Piliin ang Iyong Handle</string>
     <string name="hub_handle_intro">Ang iyong pseudonymous na pagkakakilanlan sa komunidad. 3-20 character, letra, numero at underscore lamang.</string>
     <string name="hub_handle_available_desc">Available</string>
