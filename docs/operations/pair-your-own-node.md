@@ -1,7 +1,7 @@
 # Pair Your Own Node — Wallet Guide
 
 **Who this is for:** a node operator (or a user handing a QR code to a
-friend) who wants the DigiByte Wallet for Android to sync from a
+friend) who wants HoldFast Wallet for Android to sync from a
 specific node instead of — or in addition to — the public
 filter-serving fleet. Two minutes if the node is already configured.
 
