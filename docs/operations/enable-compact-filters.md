@@ -32,6 +32,14 @@ If your node already accepts inbound connections on 12024, you're
 already reachable for filter serving. If you are not sure, or it runs at home
 behind a router, see [Open port 12024](#open-port-12024).
 
+## If you use the desktop app (Windows, macOS or Linux)
+
+The commands in this guide are for a terminal. In the DigiByte Core window, open
+**Window → Console** instead, and type the command **without** `digibyte-cli` and
+without the `| grep …` part, then look for the line yourself. For example, type
+`getindexinfo`. For the filter check further down, type
+`getblockfilter(getbestblockhash())`.
+
 ## Before you start — check three things
 
 ### 1. You're on DigiByte Core 9.26
@@ -81,7 +89,8 @@ Typically one of:
 ```bash
 sudo nano ~/.digibyte/digibyte.conf
 ```
-(adjust the path for your user). At the end of the file, add:
+(adjust the path for your user). Add these lines, above any line that
+starts with `[`:
 ```
 blockfilterindex=basic
 peerblockfilters=1
@@ -102,7 +111,11 @@ sudo journalctl -u digibyted -f
 ```
 Look for `basic block filter index thread start` and then lines that begin
 `Syncing basic block filter index`. Ctrl+C to stop
-tailing — the build continues in the background.
+tailing — the build continues in the background. If nothing appears, the node writes
+to its own log instead:
+```bash
+tail -f ~/.digibyte/debug.log | grep -i 'block filter'
+```
 
 To check progress from the RPC:
 ```bash
@@ -132,11 +145,13 @@ nano ~/.digibyte/digibyte.conf
 # 2. Stop the running daemon gracefully
 digibyte-cli stop
 
-# 3. Wait until it's fully stopped (until you get "Connection refused")
-while digibyte-cli getblockchaininfo 2>/dev/null; do sleep 2; done
+# 3. Wait until it stops answering
+while digibyte-cli getblockchaininfo >/dev/null 2>&1; do sleep 2; done
 
 # 4. Start it back up
 ./digibyted -daemon
+
+#    If it says it cannot lock the data directory, wait a minute and try again.
 
 # 5. Watch the log
 tail -f ~/.digibyte/debug.log | grep -i filter
@@ -157,8 +172,8 @@ plain text file, no `.txt` extension.
 
 ### 2. Add the two lines
 
-Right-click `digibyte.conf` → **Open with** → **Notepad**. At the end,
-add:
+Right-click `digibyte.conf` → **Open with** → **Notepad**. Add these
+lines, above any line that starts with `[`:
 ```
 blockfilterindex=basic
 peerblockfilters=1
@@ -178,10 +193,12 @@ Save.
 
 ### 4. Watch the index build
 
-Open a Command Prompt:
+**Desktop app:** open **Window → Console** and type `getindexinfo`.
+
+**Windows service:** open a Command Prompt and run the tool from the folder where
+DigiByte Core is installed, usually:
 ```cmd
-cd %APPDATA%\DigiByte
-digibyte-cli.exe getindexinfo
+"C:\Program Files\DigiByte\daemon\digibyte-cli.exe" getindexinfo
 ```
 Same meaning as on Linux — `synced: false` with increasing height means
 it's working. Re-run every 10 minutes to watch progress.
@@ -202,7 +219,6 @@ open -a DigiByte-Qt
 
 ---
 
-<a id="open-port-12024"></a>
 ## Open port 12024
 
 Phones connect **to** your node, so it must accept connections from outside.
@@ -224,11 +240,16 @@ sudo ufw allow 12024/tcp
 Do **not** open the RPC port. Only 12024 needs to be reachable.
 
 **Test it from outside your own network,** for example from a server or a friend's
-computer, with your public address in place of `YOUR.PUBLIC.IP`:
+computer, with your public address in place of `YOUR.PUBLIC.IP`. (To find that address, search the web for
+"what is my IP" from the node's own network.) On Linux or macOS:
 ```bash
 nc -vz YOUR.PUBLIC.IP 12024
 ```
-It should say the connection succeeded. A test from inside your own network can
+It should say the connection succeeded. In Windows PowerShell:
+```powershell
+Test-NetConnection YOUR.PUBLIC.IP -Port 12024
+```
+`TcpTestSucceeded : True` means the port is open. A test from inside your own network can
 fail or succeed wrongly.
 
 **Or ask the node,** a few hours after it started:
@@ -283,11 +304,9 @@ in effect.
 
 You can also verify from a second node connected to yours:
 ```bash
-digibyte-cli getpeerinfo | grep -A5 "<your-node-ip>"
+digibyte-cli getpeerinfo | grep -A10 "<your-node-ip>"
 ```
-The peer entry should show `"services"` with bit 6 set (the hex
-`services` value, ANDed with `0x40`, will be non-zero — `409` or higher
-depending on other bits).
+The `servicesnames` of that entry must include `COMPACT_FILTERS`.
 
 ---
 
@@ -316,11 +335,12 @@ it was doing; filter serving is additive.
 ## Troubleshooting
 
 **"Cannot set -peerblockfilters without -blockfilterindex."**
-Only one of the two lines is in the config file. Add both.
+`blockfilterindex=basic` is missing or misspelled. The node does not start until
+both lines are there.
 
 **Your node is pruned (`prune=<n>` is set)**
-Either remove that line (and wait for a full re-sync — lots of disk), or
-don't enable filters on this node.
+Either remove that line and start the node once with `-reindex`, which downloads
+the whole chain again, or don't enable filters on this node.
 
 **"Permission denied" opening digibyte.conf**
 On Linux, the file is owned by whichever user runs the daemon. Use
