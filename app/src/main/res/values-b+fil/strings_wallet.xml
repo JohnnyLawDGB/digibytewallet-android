@@ -338,6 +338,7 @@
     <string name="as_fee_note">Kailangan ng DGB ang mga transaksyon ng asset para sa bayad sa network</string>
     <string name="as_err_recipient">Maglagay ng address ng tatanggap</string>
     <string name="as_err_quantity">Maglagay ng wastong dami</string>
+    <string name="as_quantity_rescaled">Kababasa lang ng wallet sa mga detalye ng asset na ito, at iba na ang pagpapakita ng mga dami nito. Tingnan ang balanse mo sa itaas at ilagay muli ang dami.</string>
     <string name="as_confirm_title">Kumpirmahin ang Pagpapadala ng Asset</string>
     <string name="as_asset">Asset</string>
     <string name="as_verify_warning">Suriing mabuti ang buong address sa itaas.\nHindi na maibabalik ang paglilipat ng asset.</string>

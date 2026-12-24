@@ -346,6 +346,7 @@
     <string name="as_fee_note">Asset-Transaktionen benötigen DGB für Netzwerkgebühren</string>
     <string name="as_err_recipient">Geben Sie eine Empfängeradresse ein</string>
     <string name="as_err_quantity">Geben Sie eine gültige Menge ein</string>
+    <string name="as_quantity_rescaled">Die Wallet hat die Angaben zu diesem Asset gerade gelesen, und seine Mengen werden jetzt anders angezeigt. Prüfen Sie Ihr Guthaben oben und geben Sie die Menge erneut ein.</string>
     <string name="as_confirm_title">Asset-Sendung bestätigen</string>
     <string name="as_asset">Asset</string>
     <string name="as_verify_warning">Prüfen Sie die vollständige Adresse oben sorgfältig.\nAsset-Transfers sind unwiderruflich.</string>

@@ -336,6 +336,7 @@
     <string name="as_fee_note">资产交易需要 DGB 支付网络手续费</string>
     <string name="as_err_recipient">请输入收款地址</string>
     <string name="as_err_quantity">请输入有效数量</string>
+    <string name="as_quantity_rescaled">钱包刚刚读取了此资产的信息，其数量的显示方式已改变。请查看上方的余额并重新输入数量。</string>
     <string name="as_confirm_title">确认发送资产</string>
     <string name="as_asset">资产</string>
     <string name="as_verify_warning">请仔细核对上方的完整地址。\n资产转移不可撤销。</string>

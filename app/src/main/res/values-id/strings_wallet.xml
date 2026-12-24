@@ -336,6 +336,7 @@
     <string name="as_fee_note">Transaksi aset memerlukan DGB untuk biaya jaringan</string>
     <string name="as_err_recipient">Masukkan alamat penerima</string>
     <string name="as_err_quantity">Masukkan jumlah yang valid</string>
+    <string name="as_quantity_rescaled">Dompet baru saja membaca rincian aset ini, dan jumlahnya sekarang ditampilkan berbeda. Periksa saldo Anda di atas dan masukkan jumlahnya lagi.</string>
     <string name="as_confirm_title">Konfirmasi Pengiriman Aset</string>
     <string name="as_asset">Aset</string>
     <string name="as_verify_warning">Periksa alamat lengkap di atas dengan teliti.\nTransfer aset tidak dapat dibatalkan.</string>

@@ -1006,13 +1006,19 @@ feature (History, option C).
 >   Remove and Keep, only when the issuance fixes other decimals. While no issuance has been reached, or the form does not
 >   show its decimals yet, they are "not read yet, try again in a few minutes", and Keep is the way out. It is asked before
 >   the shortage. A request is not offered while the decimals shown are not the issuance's.
+> - **So is an ordinary asset send (ASSET-SEND-SCALE).** `AssetManager.sendAsset` takes the decimals the approval was shown
+>   at, with no default, and refuses any but the issuance's before it plans or signs; the screen asks the same at review
+>   and before the PIN. When the screen's rule check ends, the row is brought to the issuance's facts
+>   (`applyProvenFacts`), so the balance and the form correct themselves. A quantity typed at the old scale is emptied,
+>   with the reason under the field; a transfer request's units are written again at the right one.
 > - **The address is checked before anything about waiting is said**, for all three kinds.
 > - **One desk for the three kinds** (`WaitingSendDesk`): the question before a review, the offer, the steps before the
 >   prompt, the order's slot. A screen's request counts as its own review only for a send of the same kind, and for an
 >   asset of the same asset: an address changed to another kind's makes a new send, which D4 refuses.
 > - **An asset request is reviewed on the asset send screen**, the other two on the Send screen. Its review reads the
 >   holding and the transfer rules first; anything but `NONE` is refused as today and the request stays. It is planned
->   from the stored units. When none of the asset is held any more, only Remove and Keep are offered.
+>   from the stored units. When none of the asset is held any more, only Remove and Keep are offered. No holding and no
+>   issuance reached is "not read yet", not a shortage.
 > - **The DigiDollar form is not held to the balance while the last send confirms.** That send's change is not in the
 >   balance until then (1.3), so the form would refuse the very send the offer is for. The balance is read at its turn.
 >   An asset whose every coin is in the last send has no row to open, so it cannot be asked for until that confirms.

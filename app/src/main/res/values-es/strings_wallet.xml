@@ -342,6 +342,7 @@
     <string name="as_fee_note">Las transacciones de activos requieren DGB para las comisiones de red</string>
     <string name="as_err_recipient">Introduce una dirección de destinatario</string>
     <string name="as_err_quantity">Introduce una cantidad válida</string>
+    <string name="as_quantity_rescaled">La cartera acaba de leer los datos de este activo y sus cantidades ahora se muestran de otra forma. Revisa tu saldo arriba e introduce la cantidad de nuevo.</string>
     <string name="as_confirm_title">Confirmar envío de activo</string>
     <string name="as_asset">Activo</string>
     <string name="as_verify_warning">Verifica cuidadosamente la dirección completa de arriba.\nLas transferencias de activos son irreversibles.</string>

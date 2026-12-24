@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.model.AssetQuantity
 import app.aroundtheblock.wallet.core.model.OwnedAsset
 import app.aroundtheblock.wallet.ui.components.SensitiveDialog
+import app.aroundtheblock.wallet.ui.components.quotedAssetName
 import app.aroundtheblock.wallet.ui.components.RetiredAddressConfirm
 import app.aroundtheblock.wallet.ui.components.retiredSendAllowed
 import app.aroundtheblock.wallet.ui.components.rememberSpendAuth
@@ -101,6 +102,7 @@ fun AssetSendScreen(
     // Hoisted: used inside onClick lambdas and non-composable string fallbacks.
     val errRecipient = stringResource(R.string.as_err_recipient)
     val errQuantity = stringResource(R.string.as_err_quantity)
+    val errRescaled = stringResource(R.string.as_quantity_rescaled)
     val isCustomFee by viewModel.isCustomFee.collectAsStateWithLifecycle()
     val customFeeInput by viewModel.customFeeInput.collectAsStateWithLifecycle()
     val estimatedFeeSat by viewModel.estimatedFeeSat.collectAsStateWithLifecycle()
@@ -226,7 +228,7 @@ fun AssetSendScreen(
                     app.aroundtheblock.wallet.core.SendRefusal.RULES_UNKNOWN -> refusedUnknown
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNVERIFIED -> refusedUnverified
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNCONFIRMED -> refusedUnconfirmed
-                    app.aroundtheblock.wallet.core.SendRefusal.ASSET_SCALE_CHANGED -> stringResource(R.string.waiting_asset_changed)
+                    app.aroundtheblock.wallet.core.SendRefusal.ASSET_SCALE_CHANGED -> stringResource(R.string.waiting_asset_not_read)
                     app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE -> {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         androidx.compose.runtime.remember(s) {
@@ -381,12 +383,13 @@ fun AssetSendScreen(
             // leaves their wallet before signing. The request names whole units; the text is
             // written from them at the divisibility this form reads the field with, and written
             // again if that divisibility changes while the field is still the request's. From
-            // the first edit the field is the user's text and is not written over.
+            // the first edit the field is the user's text: if the divisibility it was typed at is
+            // then corrected, the field is emptied and says why, never read at the new one.
             LaunchedEffect(requestedUnits, decimals) {
                 viewModel.requestedQuantity.deliver(requestedUnits)
                 viewModel.requestedQuantity.fieldText(decimals)?.let {
+                    quantityError = if (it.isEmpty() && quantityInput.isNotEmpty()) errRescaled else null
                     quantityInput = it
-                    quantityError = null
                 }
             }
             Text(
@@ -405,7 +408,7 @@ fun AssetSendScreen(
                 onValueChange = {
                     quantityInput = it
                     quantityError = null
-                    viewModel.requestedQuantity.edited()
+                    viewModel.requestedQuantity.edited(decimals)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
@@ -423,7 +426,7 @@ fun AssetSendScreen(
                         onClick = {
                             quantityInput = AssetQuantity.format(ownedAsset.quantity, decimals)
                             quantityError = null
-                            viewModel.requestedQuantity.edited()
+                            viewModel.requestedQuantity.edited(decimals)
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     ) {
@@ -633,15 +636,18 @@ private fun AssetSendConfirmDialog(
                 askedLine?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
-                // Issuer-written text is bounded so it can only ever fill its own row.
+                // The issuer's text is quoted, bounded and in a row of its own: never beside the quantity, which its
+                // digits could be read into.
                 AssetConfirmRow(
                     label = stringResource(R.string.as_asset),
-                    value = asset.metadata?.name ?: asset.assetId.take(12) + "…",
+                    value = quotedAssetName(
+                        asset.metadata?.name?.takeIf { it.isNotBlank() } ?: asset.metadata?.symbol.orEmpty(), asset.assetId,
+                    ),
                     maxLines = 2,
                 )
                 AssetConfirmRow(
                     label = stringResource(R.string.as_quantity),
-                    value = quantityText + " " + (asset.metadata?.symbol ?: tokensNoun(quantityUnits, quantityDivisibility)),
+                    value = quantityText + " " + tokensNoun(quantityUnits, quantityDivisibility),
                     maxLines = 1,
                 )
                 // Full address — never truncated per security requirement
@@ -866,13 +872,12 @@ private fun CostPreviewCard(
             // the send, worded for that quantity.
             if (keptUnits > 0L) {
                 Spacer(modifier = Modifier.height(6.dp))
-                val symbol = ownedAsset.metadata?.symbol ?: unitsNoun(keptUnits, decimals)
                 Text(
                     text = pluralStringResource(
                         R.plurals.as_stays,
                         assetPluralCount(keptUnits, decimals),
                         AssetQuantity.format(keptUnits, decimals),
-                        symbol,
+                        unitsNoun(keptUnits, decimals),
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = DigiByteAccent,

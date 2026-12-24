@@ -336,6 +336,7 @@
     <string name="as_fee_note">Giao dịch tài sản cần DGB để trả phí mạng</string>
     <string name="as_err_recipient">Nhập địa chỉ người nhận</string>
     <string name="as_err_quantity">Nhập số lượng hợp lệ</string>
+    <string name="as_quantity_rescaled">Ví vừa đọc thông tin của tài sản này và số lượng của nó giờ được hiển thị khác. Hãy kiểm tra số dư ở trên và nhập lại số lượng.</string>
     <string name="as_confirm_title">Xác nhận gửi tài sản</string>
     <string name="as_asset">Tài sản</string>
     <string name="as_verify_warning">Hãy kiểm tra kỹ địa chỉ đầy đủ ở trên.\nChuyển tài sản không thể hoàn tác.</string>

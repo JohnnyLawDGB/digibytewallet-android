@@ -412,6 +412,7 @@
     <string name="as_fee_note">Asset transactions require DGB for network fees</string>
     <string name="as_err_recipient">Enter a recipient address</string>
     <string name="as_err_quantity">Enter a valid quantity</string>
+    <string name="as_quantity_rescaled">The wallet has just read this asset\'s details, and its quantities are now shown differently. Check your balance above and enter the quantity again.</string>
     <string name="as_confirm_title">Confirm Asset Send</string>
     <string name="as_asset">Asset</string>
     <!-- WARNING: an asset spent as ordinary DGB is destroyed. "Irreversible" must stay blunt. -->

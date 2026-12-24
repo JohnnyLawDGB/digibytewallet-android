@@ -113,7 +113,7 @@ class AssetRequestWiringTest {
         assertEquals("the pre-fill writes the field ${requests.size} times", 1, requests.size)
         assertEquals(
             "the pre-fill does not write exactly the text the view model wrote from the units",
-            "{ quantityInput = it quantityError = null }",
+            "{ quantityError = if (it.isEmpty() && quantityInput.isNotEmpty()) errRescaled else null quantityInput = it }",
             KotlinSourceGate.squeeze(ui.code.substring(ui.enclosingBlock(requests.single())!!)),
         )
         for (write in users) {
@@ -121,8 +121,8 @@ class AssetRequestWiringTest {
             assertTrue("cannot find the block a write of the field stands in — the gate is blind, not clean", block != null)
             val line = ui.code.substring(0, write).count { it == '\n' } + 1
             assertEquals(
-                "AssetSendScreen.kt:$line writes the quantity field without ending the request",
-                1, ui.calls("viewModel.requestedQuantity.edited", within = block!!).count { it.arguments.isEmpty() },
+                "AssetSendScreen.kt:$line writes the quantity field without ending the request, at the divisibility it is read at",
+                1, ui.calls("viewModel.requestedQuantity.edited", within = block!!).count { it.arguments == listOf("decimals") },
             )
         }
     }

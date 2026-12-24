@@ -25,7 +25,7 @@ enum class SendRefusal {
     ASSET_HOLDING_UNCONFIRMED,
     /** The amount needs coins held at more than one address; one send moves up to [TxResult.Refused.limit]. */
     ASSET_SPANS_ADDRESSES,
-    /** TX-QUEUE PR 9: a waiting asset request was asked at other decimals than its issuance fixes, or those are not known. */
+    /** An asset send was approved at other decimals than the asset's issuance fixes, or those are not known yet. */
     ASSET_SCALE_CHANGED,
     /** TX-QUEUE: the wallet's send gate refused it (the last send has fewer than 3 confirmations, or the
      *  history is not complete). Nothing was held or published; the screen says why with the gate's wording. */
