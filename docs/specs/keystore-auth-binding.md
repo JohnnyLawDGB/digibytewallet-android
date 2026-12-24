@@ -194,7 +194,7 @@ row). `SeedKeyBindAtCreationTest` also covers a create and a restore whose nativ
 window (sealed bound), and a key that throws an unmapped error (`UNCHECKED`, not `BOUND`).
 
 
-## KS-LOCK-WARN — warn hard while the phone has no screen lock (2026-12-18, draft, owner decision)
+## KS-LOCK-WARN — warn hard while the phone has no screen lock (2026-12-18; owner decision 2026-12-24: warn, ships in 4.1.6)
 
 **Why.** KS-BIND binds the seed key only where the phone has a secure lock screen. On a phone with
 none, the seed key stays the unbound legacy key and the app PIN is the only gate, and the once-per-
@@ -217,14 +217,15 @@ install notice was easy to wave away and never reached wallets set up on earlier
 - The once-per-install flags (`ksb_no_lock_notice_due` / `_ack` in `dgb_settings`) are no longer read
   or written. Values left on disk by earlier builds are ignored.
 
-**Warn, not require (owner decision).** The app does not refuse to run without a lock screen:
+**Warn, not require (owner decision, 2026-12-24).** Mark decided that KS-LOCK-WARN ships in 4.1.6
+as a warning, not a requirement. The app does not refuse to run without a lock screen:
 - for an **existing** wallet a hard requirement would lock a user out of funds the day their lock is
   removed, which this design must never do;
 - for a **new** wallet, requiring a lock at setup is possible (refuse to finish PIN setup while
   `isDeviceSecure` is false). It is not built: it would block onboarding on phones whose Keystore
   refuses bound keys anyway (the API 33/35 history), where the lock buys nothing for the seed key.
-  If Mark wants it, it is one gate in `PinSetupScreen` before `viewModel.createWallet`, and in the
-  restore's start.
+  It stays unbuilt under the 2026-12-24 decision. Were it ever wanted, it is one gate in
+  `PinSetupScreen` before `viewModel.createWallet`, and in the restore's start.
 
 Tests: `SeedKeyBindAtCreationWiringTest` (the KS-LOCK-WARN cases: the pure rule, the per-process flags,
 setup and cold-start wiring, the bind on return gated on a trip to settings, nothing stored).
