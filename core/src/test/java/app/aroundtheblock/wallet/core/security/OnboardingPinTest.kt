@@ -164,6 +164,35 @@ class OnboardingPinTest {
         assertTrue(pinManager.verifyPin(current) is PinVerifyResult.Wrong)
     }
 
+    /**
+     * RESTORE-PIN-FIRST review: a first PIN set with no wallet record starts clean. An owed wipe or the
+     * wipe-after-N setting left in the store by an earlier install or wallet must not carry over to the
+     * wallet this setup is about to write (red before the fix: setFirstPin went through setPin, which
+     * resets the counters only).
+     */
+    @Test fun `a first PIN with no wallet record drops a stale owed wipe and wipe-after-N`() {
+        pinManager.setPin(current)
+        pinManager.setWipeAfterN(true)
+        store.putBoolean("pin_wipe_pending", true)
+        assertTrue(pinManager.isWipePending())
+        assertTrue(pinManager.isWipeAfterNEnabled())
+        assertFalse(registry.anyRecordExists())
+
+        onboardingPin.setFirstPin(chosen)
+
+        assertFalse("the new wallet's PIN inherits an owed wipe", pinManager.isWipePending())
+        assertFalse("the new wallet's PIN inherits wipe-after-N", pinManager.isWipeAfterNEnabled())
+        assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
+    }
+
+    /** A guard: Settings' change of a verified PIN keeps the owner's wipe-after-N choice. */
+    @Test fun `changing the PIN in Settings keeps wipe-after-N`() {
+        pinManager.setPin(current)
+        pinManager.setWipeAfterN(true)
+        pinManager.changePin(chosen)
+        assertTrue("a PIN change turned wipe-after-N off", pinManager.isWipeAfterNEnabled())
+    }
+
     /** The lost-PIN screen's mark (set by `LostPinRecovery.accept`) lets the first PIN be set over the record it proved. */
     @Test fun `a proved record's mark lets its first PIN be set`() {
         legacyRecord = true
@@ -243,7 +272,7 @@ class OnboardingPinTest {
     /** The app module cannot write the PIN around [OnboardingPin]: both writes are `internal` to core. */
     @Test fun `the PIN writes are not visible outside core`() {
         val source = File("src/main/java/app/aroundtheblock/wallet/core/security/PinManager.kt").readText()
-        for (write in listOf("setPin", "clearPin")) {
+        for (write in listOf("setPin", "setFirstPin", "clearPin")) {
             val declared = Regex("""^\s*((?:\w+\s+)*)fun\s+$write\s*\(""", RegexOption.MULTILINE).findAll(source).toList()
             assertEquals("scanner is blind: PinManager.$write is not declared once", 1, declared.size)
             assertTrue("PinManager.$write can be called from the app", "internal" in declared.single().groupValues[1].split(Regex("""\s+""")))

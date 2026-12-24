@@ -362,15 +362,30 @@ class PinManager internal constructor(
      * refused while the stored PIN guards a wallet), never directly.
      */
     internal fun setPin(pin: String) {
+        store.commit(pinRecord(pin))
+    }
+
+    /**
+     * Stores the FIRST PIN of a setup with no wallet record ([OnboardingPin.setFirstPin] only). As
+     * [setPin], and in the same one write it drops an owed wipe and the wipe-after-N setting an earlier
+     * install or wallet left in the store: the wallet about to be written starts with neither
+     * (RESTORE-PIN-FIRST review). [setPin] keeps them, so a change in Settings keeps the owner's choice.
+     * The in-process owed wipe goes only once the write has landed.
+     */
+    internal fun setFirstPin(pin: String) {
+        store.commit(pinRecord(pin).remove(KEY_WIPE_PENDING).remove(KEY_WIPE_AFTER_N))
+        wipeOwedInProcess = false
+    }
+
+    /** The PIN's record and a clean rate-limit slate, as one edit. */
+    private fun pinRecord(pin: String): PinStoreEdit {
         val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val (hashHex, method) = tryArgon2Hash(pin, salt) ?: run {
             Pair(hashWithPbkdf2(pin, salt).toHex(), "pbkdf2")
         }
         // The record and a clean rate-limit slate are one write: a process stopped there leaves the old PIN
         // working with its counters, or the new one with none -- never a record that neither PIN opens.
-        store.commit(
-            rateLimitReset().putString(KEY_HASH, hashHex).putString(KEY_SALT, salt.toHex()).putString(KEY_METHOD, method)
-        )
+        return rateLimitReset().putString(KEY_HASH, hashHex).putString(KEY_SALT, salt.toHex()).putString(KEY_METHOD, method)
     }
 
     /**

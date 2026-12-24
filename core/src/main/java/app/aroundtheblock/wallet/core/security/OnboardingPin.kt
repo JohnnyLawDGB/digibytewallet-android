@@ -55,7 +55,9 @@ class OnboardingPin(
     fun setFirstPin(pin: String) {
         if (mustKeepPin()) throw PinKeptException()
         if (anyWalletRecordExists() && !LostPinMark.honoured { recordIdentityOf(managerFactory, it) }) throw PhraseOwedException()
-        pinManager.setPin(pin)
+        // With no record to guard, nothing of an earlier install's PIN store carries over: no owed
+        // wipe, no wipe-after-N (PinManager.setFirstPin, one write).
+        pinManager.setFirstPin(pin)
         LostPinMark.clear()
     }
 }

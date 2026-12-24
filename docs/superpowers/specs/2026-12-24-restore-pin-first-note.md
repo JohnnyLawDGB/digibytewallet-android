@@ -61,6 +61,10 @@ leaves a record with no PIN: cause (a)/(b) of the lost-PIN design.
 - `recoverWallet` no longer sets the process mark. The mark existed so the PIN that followed a
   restore could be set without the phrase (Q5 "accepted until Q2 removes the case"); with the PIN
   first nothing needs it. `LostPinRecovery.accept` stays its only setter.
+- The first PIN starts clean (review finding, 2026-12-24): `OnboardingPin.setFirstPin` stores it
+  through `PinManager.setFirstPin`, which in the same one write drops an owed wipe
+  (`pin_wipe_pending`) and the wipe-after-N setting an earlier install or wallet left in the store,
+  so the wallet about to be written inherits neither. `setPin` (Settings' `changePin`) keeps them.
 - A restore that fails returns to the date screen, which shows the error exactly as today. The PIN
   stays stored with no record, as after a failed create (see §6 Q2).
 
