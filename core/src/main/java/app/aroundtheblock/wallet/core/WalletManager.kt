@@ -1232,6 +1232,12 @@ class WalletManager @Suppress("LongParameterList") constructor(
             logRebuildStopped("noteSendsInFlight", "the rerun was not armed")
             return false
         }
+        // TX-QUEUE PR 6 (design 6.6): the waiting send is kept, and opens with the "history was rebuilt" notice. Noted
+        // before anything is cleared, as the sends in flight are; not written: stop here, nothing cleared.
+        if (!runCatching { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, scope).noteHistoryCleared() }.getOrDefault(false)) {
+            logRebuildStopped("noteWaitingSend", "the rerun was not armed")
+            return false
+        }
         // ARM_RERUN before clearing (done unset, in progress, floors kept). A coalesced writer
         // can still put a cache back between the clear below and the process exit; the runner
         // then clears it again at the next start before anything loads it, and only then stamps
@@ -2496,7 +2502,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
         if (!keepSendEvidence) {
             val marksGone = networksOfRecord().map { app.aroundtheblock.wallet.core.send.SendMarks(context, it).clear() }.all { it }
             val recordsGone = runCatching { OutgoingTxStore(context, scope).clearEveryNetwork() }.getOrDefault(false)
-            if (!marksGone || !recordsGone) android.util.Log.w("WalletManager", "an earlier wallet's send records were not fully cleared")
+            // PR 6 (design 7.2): another wallet's waiting send is its note of a payee: cleared by name, both networks.
+            val waitingGone = networksOfRecord().map { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, it).clear() }.all { it }
+            if (!marksGone || !recordsGone || !waitingGone) android.util.Log.w("WalletManager", "an earlier wallet's send records were not fully cleared")
+        } else {
+            // PR 6 (design 7.2): the same wallet keeps its waiting send, which then opens with the "history was rebuilt"
+            // notice: its history is about to be cleared. Before the clear, so a death between them still says it.
+            if (!noteHistoryClearedForWaitingSend()) android.util.Log.w("WalletManager", "the waiting send was not told the history was cleared")
         }
         // NATIVE-FOREIGN-FAMILIES: another wallet's account scan record goes whatever else lands. In its
         // own commit, so it depends on none of the clears below. False when it could not be dropped: the
@@ -2632,15 +2644,28 @@ class WalletManager @Suppress("LongParameterList") constructor(
             val marks = app.aroundtheblock.wallet.core.send.SendMarks(context, network)
             val owner = marks.ownerOnDisk()
             if (owner != null && owner != identity && marks.clear()) dropped = true
+            // PR 6: another wallet's waiting send goes too (design 7.1: never shown, deleted).
+            val waiting = app.aroundtheblock.wallet.core.send.WaitingSendStore(context, network)
+            val waitingOwner = waiting.ownerOnDisk()
+            if (waitingOwner != null && waitingOwner != identity && waiting.clear()) dropped = true
         }
         return dropped
     }
+
+    /** PR 6: a waiting send of this record's networks opens with the "history was rebuilt" notice. True when it was
+     *  written, or none is waiting. */
+    private fun noteHistoryClearedForWaitingSend(): Boolean =
+        networksOfRecord().map { runCatching { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, it).noteHistoryCleared() }.getOrDefault(false) }.all { it }
+
+    /** Whose each network's waiting send says it is (PR 6). */
+    private fun waitingOwners(): Set<String> =
+        networksOfRecord().mapNotNullTo(HashSet()) { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, it).ownerOnDisk() }
 
     private fun marksOwners(): Set<String> =
         networksOfRecord().mapNotNullTo(HashSet()) { app.aroundtheblock.wallet.core.send.SendMarks(context, it).ownerOnDisk() }
 
     /** Whose the send marks (on each network) and the records say they are. */
-    private fun sendStoreOwners(): Set<String> = marksOwners() + setOfNotNull(OutgoingTxStore(context, scope).owner())
+    private fun sendStoreOwners(): Set<String> = marksOwners() + waitingOwners() + setOfNotNull(OutgoingTxStore(context, scope).owner())
 
     /**
      * Before another seed record is stored here: the records of sends name the wallet they belong to. Answers what

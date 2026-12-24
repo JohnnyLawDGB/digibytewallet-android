@@ -890,6 +890,28 @@ feature (History, option C).
 
 ### 5.3 The waiting send
 
+> **As built, PR 6 (2026-12-24), not reviewed. Where this section and 5.4 and the code differ, the code and this
+> note are right:**
+>
+> - **D4 is asked by the send order itself** (`SendOrder.Saver.requestAllows`, under the save lock the request is
+>   stored under, before the registration), on every path: the DGB, DigiDollar and asset sends, the sweep and the
+>   recovery moves. The one send that passes is the request's own review, recognised by the signed txid step 2
+>   wrote into it. A refusal is the gate's outcome (`Outcome.GateRefused`); the screens read the request and say
+>   message (b). A store whose owner cannot be told now refuses.
+> - **"Ready" is never stored** (`WaitingSends.phase`): the gate open and `SyncService.atSendTip`. The restart table
+>   is `WaitingSends.signedState`, applied at every read; "checking" counts with `SendClocks` (in memory, fed by
+>   the process's look). A request's send whose order is running is left to the order.
+> - **The two notices that need a request** (same address, history rebuilt) stand where PR 5's do: after the review,
+>   before the PIN, in their own dialog. Nothing is stored as "acknowledged": they are said at every review of the
+>   request. The same-address notice reads the wallet's newest 100 transactions.
+> - **"History was rebuilt"** is a flag on the request, set before each clear: the rebuild from chain (it stops when
+>   the flag does not land, as the notes of 6.6 do), the one-time rebuild after an update, the crash-loop breaker
+>   and the same-wallet restore (those three log and go on).
+> - **The offer** has four first lines (`WaitingSends.OfferLine`); "rescanning, 2 of 3" is said only for a send
+>   whose count a rescan kept (below its floor). The request keeps no custom fee: its review is built at the default.
+> - **(f)**: the shortfall is the amount less the balance; when only the fee does not fit, the line has no count.
+> - **(b)** is a dialog over the Send and asset forms when they open, not a refusal before navigation.
+
 **What it is.** A stored request. It holds:
 
 - the kind: DGB, DigiDollar or DigiAsset;

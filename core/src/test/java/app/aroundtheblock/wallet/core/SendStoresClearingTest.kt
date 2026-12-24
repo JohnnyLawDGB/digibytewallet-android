@@ -244,6 +244,74 @@ class SendStoresClearingTest {
         }
     }
 
+    // ── PR 6: the waiting send against every clearing path (design 7.2) ──
+
+    private fun Phone.waiting(s: WalletScope = scope) = app.aroundtheblock.wallet.core.send.WaitingSendStore(ctx, s)
+    private fun Phone.storeRequest(s: WalletScope = scope) = assertEquals(
+        app.aroundtheblock.wallet.core.send.WaitingSendStore.Stored.STORED,
+        waiting(s).store(app.aroundtheblock.wallet.core.send.WaitingSend(app.aroundtheblock.wallet.core.send.WaitingSend.Kind.DGB, "dgb1qwait", 7L, 1L, tx('e'))),
+    )
+
+    @Test fun `the same phrase restored keeps the waiting send, which opens with the rebuilt notice`() {
+        val p = Phone()
+        p.restore(mine); p.storeRequest()
+        assertTrue(p.restore(mine))
+        val r = p.waiting().read().request
+        assertNotNull(r)
+        assertTrue("its review opens with the history-rebuilt notice", r!!.historyRebuilt)
+    }
+
+    @Test fun `another phrase restored, or a wallet created, clears the waiting send on both networks`() {
+        for (other: Phone.() -> Boolean in listOf<Phone.() -> Boolean>({ restore(other) }, { wm().createWallet(other) })) {
+            val p = Phone()
+            p.restore(mine); p.storeRequest(WalletScope.legacy(false)); p.storeRequest(WalletScope.legacy(true))
+            assertTrue(p.other())
+            assertTrue(p.prefs("dgb_waiting_send").all.isEmpty())
+            assertTrue(p.prefs("dgb_waiting_send_testnet").all.isEmpty())
+        }
+    }
+
+    @Test fun `an identity that cannot be worked out deletes no waiting send`() {
+        val p = Phone()
+        p.restore(mine); p.storeRequest()
+        p.derives = false
+        assertTrue(p.restore(other))
+        assertTrue(p.prefs("dgb_waiting_send").contains("request"))
+    }
+
+    @Test fun `the rebuild keeps the waiting send and notes it before anything is cleared`() {
+        val p = Phone()
+        p.restore(mine); p.marks().acknowledge(emptyList(), emptyList(), true); p.storeRequest()
+        assertTrue(p.wm().rebuildFromChainRescan())
+        assertTrue(p.waiting().read().request!!.historyRebuilt)
+    }
+
+    @Test fun `a waiting send whose note does not land stops the rebuild, nothing cleared`() =
+        assertNotRebuilt(readyToRebuild().apply { storeRequest(); prefs("dgb_waiting_send").refuseWrites = true })
+
+    @Test fun `an unlock deletes another wallet's waiting send, and keeps its own`() {
+        val p = Phone(); p.restore(mine); p.storeRequest()
+        p.unlock()
+        assertNotNull(p.waiting().read().request)
+        p.prefs("dgb_waiting_send").seed("owner", "someone else")
+        p.unlock()
+        assertTrue(p.prefs("dgb_waiting_send").all.isEmpty())
+    }
+
+    @Test fun `removing a wallet and the full wipe leave no waiting send on either network`() {
+        val scope = WalletScope("0123456789abcdef", testnet = false)
+        val p = Phone(scope)
+        for (n in listOf("dgb_waiting_send_0123456789abcdef", "dgb_waiting_send_0123456789abcdef_testnet")) p.prefs(n).seed("held", "x")
+        assertTrue(WalletStoreEraser(p.ctx, p.vault.asKeystoreAliases(), { true }, { name -> java.io.File(p.root, "shared_prefs/$name.xml").exists() })
+            .eraseStoresOnBothNetworks(scope))
+        val legacy = Phone()
+        for (n in listOf("dgb_waiting_send", "dgb_waiting_send_testnet")) legacy.prefs(n).seed("held", "x")
+        assertTrue(AndroidWalletDataEraser(legacy.ctx, legacy.vault.asKeystoreAliases(), { mockk(relaxed = true) }).eraseOutgoingTx())
+        for (q in listOf(p, legacy)) {
+            assertEquals(emptyList<String>(), java.io.File(q.root, "shared_prefs").list().orEmpty().filter { "waiting_send" in it })
+        }
+    }
+
     // ── an unlock ──
 
     private fun Phone.kept() = records().lookup(tx('b')) != null && marks().read().has(Kind.REMOVED, tx('a'))

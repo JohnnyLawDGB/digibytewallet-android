@@ -50,6 +50,16 @@ sealed class SendState {
     /** Broadcast, and no peer has taken it yet: the wallet holds it as pending. It is not "Sent". */
     data class NotYetRelayed(val txid: String) : SendState()
     data class Error(val message: String) : SendState()
+
+    /** TX-QUEUE PR 6 (design 5.4 (a)): in place of the review: the last send is confirming. [request] is what "Send when
+     *  the last one has confirmed" stores; [text] the first line; [withBody] whether the 3-confirmations line follows. */
+    data class Offer(val request: app.aroundtheblock.wallet.core.send.WaitingSend, val text: String, val withBody: Boolean) : SendState()
+
+    /** PR 6: one message and OK: the request was stored, or nothing can be sent or stored now. [leave]: OK leaves the screen. */
+    data class Notice(val text: String, val leave: Boolean) : SendState()
+
+    /** PR 6 (design 5.4 (f)): the waiting send can no longer be paid. Nothing was signed. */
+    data class CannotPay(val text: String, val changeAmount: Boolean) : SendState()
 }
 
 /** What the custom-fee field says of itself. There is no "below the relay minimum" state: the builder
@@ -63,8 +73,163 @@ sealed class FeeWarning {
 @HiltViewModel
 class SendViewModel @Inject constructor(
     private val transactionBuilder: TransactionBuilder,
-    private val priceProvider: PriceProvider
+    private val priceProvider: PriceProvider,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    // ── TX-QUEUE PR 6: the waiting send ───────────────────────────────────
+
+    /** The waiting send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
+    private val _fromRequest = MutableStateFlow<app.aroundtheblock.wallet.core.send.WaitingSend?>(null)
+    val fromRequest: StateFlow<app.aroundtheblock.wallet.core.send.WaitingSend?> = _fromRequest.asStateFlow()
+
+    /** The wallet this screen was opened for (design 7.2): storing, approving and removing check it is still the one. */
+    private var openedFor: String? = null
+
+    private fun localized(): android.content.Context = app.aroundtheblock.wallet.ui.locale.LocaleController.wrap(appContext)
+
+    private fun waitingStore() = app.aroundtheblock.wallet.service.WaitingSendWatch.store(appContext, openedFor)
+
+    /**
+     * The screen opened. [review]: from the waiting send's Review: the form is filled with its payee and amount and the
+     * review runs at once, built fresh (design 5.4 (e)). Only a request that is ready is reviewed; any other is said why.
+     */
+    fun open(review: Boolean) {
+        viewModelScope.launch {
+            val status = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                openedFor = app.aroundtheblock.wallet.service.WaitingSendWatch.identity(appContext)
+                if (review) app.aroundtheblock.wallet.service.WaitingSendWatch.now(appContext) else null
+            }
+            if (!review) return@launch
+            val r = status?.request ?: run { _sendState.value = SendState.Notice(localized().getString(app.aroundtheblock.wallet.R.string.waiting_gone), leave = true); return@launch }
+            _fromRequest.value = r
+            onAddressChanged(r.payee)
+            onAmountDgbChanged(DgbAmount.format(r.amountSats))
+            if (status.phase == app.aroundtheblock.wallet.core.send.WaitingSends.Phase.CHECKING) {
+                _sendState.value = SendState.Notice(localized().getString(app.aroundtheblock.wallet.R.string.waiting_row_checking), leave = true)
+                return@launch
+            }
+            requestConfirm()
+        }
+    }
+
+    /** May a send start now (design 5.6, step 0, asked again before the prompt)? Never on Main. */
+    private fun admissionNow(): app.aroundtheblock.wallet.core.send.SendAdmission.Answer =
+        app.aroundtheblock.wallet.core.send.SendAdmission.answer(
+            app.aroundtheblock.wallet.core.sync.AccountScan.sendAllowed(appContext),
+            app.aroundtheblock.wallet.core.send.SendGate.read(),
+            waiting = runCatching { waitingStore().read().request }.getOrNull(),
+            ownRequest = _fromRequest.value != null,
+        )
+
+    /**
+     * What the screen shows in place of the review when a send may not start (design 5.4): the offer while the last
+     * send is confirming (an ordinary send only: a waiting send's own review is never stored again), else why not.
+     * Null when the send may start. Never on Main.
+     */
+    private fun heldBack(address: String, sats: Long): SendState? {
+        val answer = admissionNow()
+        return when (answer) {
+            app.aroundtheblock.wallet.core.send.SendAdmission.Answer.Start -> null
+            is app.aroundtheblock.wallet.core.send.SendAdmission.Answer.Wait -> {
+                val request = if (_fromRequest.value == null) {
+                    app.aroundtheblock.wallet.core.send.WaitingSend.dgb(address, sats, answer.txid, System.currentTimeMillis()) {
+                        NativeBridge.isValidAddress(it)
+                    }
+                } else null
+                if (request == null) {
+                    SendState.Notice(app.aroundtheblock.wallet.ui.components.sendWaitMessage(localized(), answer, scanWait = null), leave = false)
+                } else {
+                    val height = app.aroundtheblock.wallet.core.send.HeldTx.read(answer.txid)
+                    val line = app.aroundtheblock.wallet.core.send.WaitingSends.offerLine(
+                        answer, height,
+                        atTip = app.aroundtheblock.wallet.service.SyncService.atSendTip(appContext, app.aroundtheblock.wallet.core.wallets.ActiveWallet.scope(appContext)),
+                        rescanning = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from() != null,
+                    )
+                    SendState.Offer(
+                        request,
+                        app.aroundtheblock.wallet.ui.components.offerLineText(localized(), line, answer.confirmations),
+                        withBody = line == app.aroundtheblock.wallet.core.send.WaitingSends.OfferLine.CONFIRMING ||
+                            line == app.aroundtheblock.wallet.core.send.WaitingSends.OfferLine.BEHIND_NO_HEIGHT,
+                    )
+                }
+            }
+            // History not complete (no offer: the wallet does not know what it would wait behind), the account scan,
+            // or one already waiting (D4).
+            else -> SendState.Notice(
+                app.aroundtheblock.wallet.ui.components.sendWaitMessage(
+                    localized(), answer, app.aroundtheblock.wallet.core.sync.AccountScan.sendWait(appContext),
+                ),
+                leave = answer is app.aroundtheblock.wallet.core.send.SendAdmission.Answer.OneWaiting,
+            )
+        }
+    }
+
+    /** "Send when the last one has confirmed" (design 5.4 (a)): stores the request. No PIN; nothing is signed. */
+    fun storeOffered() {
+        val offer = _sendState.value as? SendState.Offer ?: return
+        viewModelScope.launch {
+            val stored = kotlinx.coroutines.withContext(Dispatchers.IO) { waitingStore().store(offer.request) }
+            val text = localized().getString(
+                when (stored) {
+                    app.aroundtheblock.wallet.core.send.WaitingSendStore.Stored.STORED -> app.aroundtheblock.wallet.R.string.waiting_stored
+                    app.aroundtheblock.wallet.core.send.WaitingSendStore.Stored.ONE_IS_WAITING -> app.aroundtheblock.wallet.R.string.waiting_store_one_waiting
+                    app.aroundtheblock.wallet.core.send.WaitingSendStore.Stored.NOT_WRITTEN -> app.aroundtheblock.wallet.R.string.waiting_store_failed
+                },
+            )
+            _sendState.value = SendState.Notice(text, leave = stored == app.aroundtheblock.wallet.core.send.WaitingSendStore.Stored.STORED)
+        }
+    }
+
+    /**
+     * The gate closed between Review and the PIN (design 8.4): the offer, not an error. True when the screen now shows
+     * the offer or a message in place of the confirmation.
+     */
+    suspend fun heldBackBeforePrompt(approved: ApprovedSend.Dgb): Boolean {
+        val held = kotlinx.coroutines.withContext(Dispatchers.IO) { heldBack(approved.address, approved.sats) } ?: return false
+        _sendState.value = held
+        return true
+    }
+
+    /** The waiting send's own notices (design 5.7) for this review's payee. */
+    suspend fun requestNotices(approved: ApprovedSend.Dgb): List<app.aroundtheblock.wallet.core.send.WaitingSends.Notice> {
+        val r = _fromRequest.value ?: return emptyList()
+        return kotlinx.coroutines.withContext(Dispatchers.IO) { app.aroundtheblock.wallet.ui.components.requestNotices(r, approved.address) }
+    }
+
+    /** "Remove" at review (design 5.4 (f), 5.7): the waiting send goes. True when it did. */
+    suspend fun removeRequest(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) { waitingStore().remove() }.also { removed ->
+        if (removed) {
+            _fromRequest.value = null
+            _sendState.value = SendState.Idle
+        }
+    }
+
+    /** "Change amount" (design 5.4 (f)): back to the form, still the waiting send's review. */
+    fun changeAmount() {
+        _sendState.value = SendState.Idle
+    }
+
+    /** The order's request slot (design 5.3, steps 2 and 7) over this screen's store. */
+    private fun requestSlot(): TransactionBuilder.RequestSlot {
+        val store = waitingStore()
+        return object : TransactionBuilder.RequestSlot {
+            override fun signed(txid: String): Boolean = store.setSigned(txid)
+            override fun sent(txid: String) { store.sent(txid) }
+            override fun notSent(txid: String) { store.clearSigned(txid) }
+        }
+    }
+
+    /** Design 5.4 (f): what the review says when the waiting send's payment cannot be built. */
+    private fun cannotPay(message: String, sats: Long): SendState? {
+        if (_fromRequest.value == null) return null
+        if (app.aroundtheblock.wallet.core.send.SendFailure.of(message).kind != app.aroundtheblock.wallet.core.send.SendFailure.Kind.INSUFFICIENT) return null
+        val balance = runCatching { NativeBridge.getBalance() }.getOrDefault(-1L)
+        val short = if (balance >= 0L) sats - balance else 0L
+        val text = if (short > 0L) localized().getString(app.aroundtheblock.wallet.R.string.waiting_short, DgbAmount.format(short))
+        else localized().getString(app.aroundtheblock.wallet.R.string.waiting_short_fee)
+        return SendState.CannotPay(text, changeAmount = true)
+    }
 
     /** Destination address — validated on change. */
     val address = MutableStateFlow("")
@@ -276,6 +441,11 @@ class SendViewModel @Inject constructor(
         val addr = address.value
 
         if (addr.isBlank() || _addressValid.value != true) {
+            // Design 5.4 (f): a waiting send whose address no longer validates is removed, never sent.
+            if (_fromRequest.value != null && addr == _fromRequest.value?.payee) {
+                _sendState.value = SendState.CannotPay(localized().getString(app.aroundtheblock.wallet.R.string.waiting_address_invalid), changeAmount = false)
+                return
+            }
             _validationError.value = "Enter a valid DigiByte address"
             return
         }
@@ -302,6 +472,21 @@ class SendViewModel @Inject constructor(
         quoteJob?.cancel()
         _quoting.value = true
         quoteJob = viewModelScope.launch {
+            // TX-QUEUE PR 6 (design 5.4 (a), (b)): the one question every review asks first. Held back: the offer, or
+            // why not, in place of the review; nothing is built.
+            val held = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { heldBack(typed.address, typed.sats) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _quoting.value = false
+                throw e
+            } catch (t: Throwable) {
+                SendState.Error(SpendPreflight.NOT_SENT)
+            }
+            if (held != null) {
+                _quoting.value = false
+                _sendState.value = held
+                return@launch
+            }
             val result = try {
                 transactionBuilder.prepareTransaction(typed.address, typed.sats, fee)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -321,7 +506,7 @@ class SendViewModel @Inject constructor(
                     _sendState.value = SendState.Confirming(typed.withQuote(prepared.feePerKb, prepared.quote.feeSats), prepared)
                 }
                 is PrepareResult.BelowDust -> _belowDustSats.value = result.thresholdSats
-                is PrepareResult.Error -> _sendState.value = SendState.Error(result.message)
+                is PrepareResult.Error -> _sendState.value = cannotPay(result.message, typed.sats) ?: SendState.Error(result.message)
             }
         }
     }
@@ -370,7 +555,8 @@ class SendViewModel @Inject constructor(
             // chain (4.1.2 row 7/30, K1). The rate is what a failed attempt's diagnosis needs.
             android.util.Log.i(TAG, "send attempt at ${approved.feePerKb}/kB")
             try {
-                val result = transactionBuilder.sendPrepared(prepared)
+                // A waiting send's own review carries its request (design 5.3, steps 2 and 7).
+                val result = transactionBuilder.sendPrepared(prepared, if (_fromRequest.value != null) requestSlot() else null)
                 _sendState.value = when (result) {
                     is TxResult.Success -> if (result.delivery == Delivery.RELAYED) {
                         android.util.Log.i(TAG, "send relayed: ${LogTag.tx(result.txid)}")
@@ -389,7 +575,9 @@ class SendViewModel @Inject constructor(
                         // wording. Other typed refusals are asset-only.
                         android.util.Log.w(TAG, "send refused by policy: ${result.reason}")
                         if (result.reason == app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE) {
-                            SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
+                            // PR 6 (design 8.4): the gate closed after the review: the offer, not an error.
+                            kotlinx.coroutines.withContext(Dispatchers.IO) { heldBack(approved.address, approved.sats) }
+                                ?: SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
                         } else {
                             SendState.Error(result.reason.name)
                         }

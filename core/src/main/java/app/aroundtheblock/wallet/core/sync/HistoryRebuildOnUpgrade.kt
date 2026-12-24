@@ -488,6 +488,11 @@ object HistoryRebuildOnUpgrade {
             "rebuilding history from the chain: discarding ${summary.records} cached record(s), " +
                 "floor height ${floor.height}, floor time ${floor.time} (checkpoint time ${floor.checkpointTime})",
         )
+        // TX-QUEUE PR 6 (design 7.2): the waiting send is kept and opens with the "history was rebuilt" notice. Not
+        // written: the rebuild still runs (it repairs a history the wallet cannot trust); the review still reads the chain.
+        if (!runCatching { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, scope).noteHistoryCleared() }.getOrDefault(false)) {
+            log("the waiting send was not told the history is rebuilt")
+        }
         check(clearTransactionCacheForRebuild(context, scope)) { "transaction cache clear did not land; retried next start" }
         // The step after the clears: done, and the accounts this scan covers, in ONE commit, so a
         // process that dies here either runs the clear again or finds the scan covered.

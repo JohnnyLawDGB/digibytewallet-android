@@ -68,6 +68,10 @@ sealed class Screen(val route: String, val labelRes: Int, val icon: ImageVector)
 val bottomNavScreens =
     listOf(Screen.Wallet, Screen.Hub, Screen.Digistamp, Screen.DigiId, Screen.Settings)
 
+/** TX-QUEUE PR 6: the send route's argument for a waiting send's review, and the route that opens it. */
+internal const val WAITING_ARG = "waiting"
+internal const val WAITING_REVIEW_ROUTE = "send?waiting=1"   // the send route with WAITING_ARG
+
 /** Routes that should NOT show the bottom navigation bar. */
 private val fullScreenRoutes = setOf(
     PIN_STORE_UNAVAILABLE_ROUTE,
@@ -509,6 +513,7 @@ fun AppNavigation(
             composable(Screen.Wallet.route) {
                 WalletScreen(
                     onNavigateSend = { navController.navigate("send") },
+                    onReviewWaitingSend = { navController.navigate(WAITING_REVIEW_ROUTE) },
                     onNavigateReceive = { navController.navigate("receive") },
                     onNavigateReceiveDigiDollar = { navController.navigate("receive_dd") },
                     onNavigateScan = { navController.navigate("qr_scanner") },
@@ -727,9 +732,11 @@ fun AppNavigation(
             // are live on entry — preventing the "not connected" banner from
             // flashing while a fresh VM's 5s poll catches up.
             composable(
-                "send?address={address}&amount={amount}",
+                "send?address={address}&amount={amount}&$WAITING_ARG={$WAITING_ARG}",
                 arguments = listOf(
                     navArgument("address") { defaultValue = "" },
+                    // TX-QUEUE PR 6: "1" when opened from the waiting send's Review.
+                    navArgument(WAITING_ARG) { defaultValue = "" },
                     // Satoshis, as text. Carried from the QR scanner so a payment request's
                     // amount survives the hop — it used to be dropped here (2026-09-07 report).
                     navArgument("amount") { defaultValue = "" },
@@ -749,6 +756,7 @@ fun AppNavigation(
                     onScanQr = { callback ->
                         navController.navigate("qr_scanner")
                     },
+                    reviewWaiting = backStackEntry.arguments?.getString(WAITING_ARG) == "1",
                     walletViewModel = sharedWalletVm
                 )
             }
@@ -840,6 +848,7 @@ fun AppNavigation(
                 AssetSendScreen(
                     assetId = assetId,
                     onNavigateBack = { navController.popBackStack() },
+                    onReviewWaitingSend = { navController.navigate(WAITING_REVIEW_ROUTE) },
                     prefillAddress = prefillAddress,
                     requestedUnits = requestedUnits,
                     onScanQr = {

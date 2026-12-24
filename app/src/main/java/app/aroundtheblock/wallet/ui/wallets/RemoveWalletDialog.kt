@@ -28,6 +28,16 @@ fun RemoveWalletDialog(
     var warned by remember(row.id) { mutableStateOf(false) }
     var typed by remember(row.id) { mutableStateOf("") }
     val matches = typed.trim().isNotEmpty() && typed.trim() == row.shownName.trim()
+    // TX-QUEUE PR 6 (design 5.4 (i)): the wallet's waiting send is removed with it.
+    val waitingContext = androidx.compose.ui.platform.LocalContext.current
+    val hasWaiting by produceState(false, row.id) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val appCtx = waitingContext.applicationContext
+            val testnet = app.aroundtheblock.wallet.core.isTestnet(appCtx)
+            val networks = if (row.alsoTestnet) listOf(false, true) else listOf(testnet)
+            networks.any { app.aroundtheblock.wallet.ui.components.hasWaitingSend(appCtx, app.aroundtheblock.wallet.core.wallets.WalletScope(row.id, it)) }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -40,6 +50,10 @@ fun RemoveWalletDialog(
                     if (row.alsoTestnet) {
                         Spacer(Modifier.height(12.dp))
                         Text(stringResource(R.string.wallet_remove_both_networks))
+                    }
+                    if (hasWaiting) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(stringResource(R.string.waiting_remove_wallet_line))
                     }
                     if (isOnlyWallet) {
                         Spacer(Modifier.height(12.dp))

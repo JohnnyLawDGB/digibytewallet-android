@@ -58,7 +58,7 @@ class AccountScanSpendEntryTest {
 
     @Test fun `authorizeSpend asks before any prompt and answers false without one`() {
         val entry = body("suspend fun authorizeSpend(", "suspend fun authorize(")
-        val asked = entry.indexOf("if (!spendAllowedBeforePrompt { vm.spendMayStart(spendsWalletCoins) })")
+        val asked = entry.indexOf("if (!spendAllowedBeforePrompt { vm.spendMayStart(spendsWalletCoins, fromRequest) })")
         val refused = entry.indexOf("return false")
         val prompt = entry.indexOf("return authorize(activity, title, subtitle)")
         assertTrue("scanner is blind: $entry", asked >= 0 && refused >= 0 && prompt >= 0)
@@ -73,7 +73,10 @@ class AccountScanSpendEntryTest {
         val vm = body("fun spendMayStart(", "fun showSpendWaits(")
         assertTrue(vm.contains("AccountScan.sendAllowed(appContext)"))
         // TX-QUEUE (PR 4): the wallet's send gate, read from the core, in the same answer.
-        assertTrue(vm.contains("SendAdmission.answer(AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins)"))
+        assertTrue(vm.contains("SendAdmission.answer(\n            AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins,"))
+        // TX-QUEUE (PR 6, D4): and the waiting request, which lets through only its own review.
+        assertTrue(vm.contains("waiting = runCatching { app.aroundtheblock.wallet.service.WaitingSendWatch.store(appContext).read().request }.getOrNull()"))
+        assertTrue(vm.contains("ownRequest = fromRequest,"))
         assertTrue(vm.contains("is SendAdmission.Answer.Start"))
     }
 

@@ -1,0 +1,359 @@
+package app.aroundtheblock.wallet.core.send
+
+import android.content.Context
+import app.aroundtheblock.wallet.core.FilePrefs
+import app.aroundtheblock.wallet.core.filePrefsContext
+import app.aroundtheblock.wallet.core.send.WaitingSends.Phase
+import app.aroundtheblock.wallet.core.send.WaitingSends.Signed
+import app.aroundtheblock.wallet.core.wallets.WalletScope
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** TX-QUEUE PR 6 (design 5.3, 5.4, 5.7, 7.1): the waiting send, its store, the restart table and its notices. */
+class WaitingSendTest {
+
+    @org.junit.After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
+    @get:Rule val tmp = TemporaryFolder()
+    private val scope = WalletScope.legacy(false)
+    private val root by lazy { tmp.newFolder() }
+    private val pair by lazy { filePrefsContext(root) }
+    private val ctx: Context get() = pair.first
+    private fun prefs(name: String): FilePrefs = pair.second.prefsFor(name)
+    private fun identity(v: String?) = prefs("dgb_wallet_seed").seed("seed_fingerprint_v2", v)
+    private fun store(openedFor: String? = null) = WaitingSendStore(ctx, scope, openedFor)
+    private fun onDisk() = File(root, "shared_prefs/dgb_waiting_send.xml")
+
+    private val a = tx('a'); private val b = tx('b'); private val c = tx('c')
+    private val request = WaitingSend(WaitingSend.Kind.DGB, "dgb1qpayee", 5_000_000_000L, 1_700_000_000_000L, a, note = "rent|june")
+
+    // ── the store ──
+
+    @Test fun `a request round trips, and is on disk when the store answers`() {
+        identity("me")
+        assertEquals(WaitingSendStore.Stored.STORED, store().store(request))
+        assertTrue(onDisk().isFile)
+        assertEquals(request, WaitingSendStore(ctx, scope).read().request)
+    }
+
+    @Test fun `a second request is refused while one is held, waiting or ready (D4)`() {
+        identity("me")
+        store().store(request)
+        assertEquals(WaitingSendStore.Stored.ONE_IS_WAITING, store().store(request.copy(payee = "dgb1qother")))
+        assertEquals("dgb1qpayee", store().read().request?.payee)
+    }
+
+    @Test fun `a request that does not land answers so, and leaves nothing in the view`() {
+        identity("me")
+        prefs("dgb_waiting_send").refuseWrites = true
+        assertEquals(WaitingSendStore.Stored.NOT_WRITTEN, store().store(request))
+        assertNull(store().read().request)
+    }
+
+    @Test fun `load never throws - torn, unknown version, wrong type, random bytes - and says it once`() {
+        val rnd = java.util.Random(6)
+        // Each is the good request below with one field broken, so each of the request's own checks is pinned.
+        val good = "1|DGB|5|7||$a|||dgb1qx|"
+        assertNotNull("the control decodes", WaitingSendStore.decode(good))
+        val bad: List<Any?> = listOf(
+            "1|DGB|5|", "2|DGB|5|7||$a|||dgb1qx|", 42L, true, "1|DOGE|5|7||$a|||dgb1qx|", "1|DGB|0|7||$a|||dgb1qx|",
+            "1|DGB|5|0||$a|||dgb1qx|", "1|DGB|5|7|x|$a|||dgb1qx|", "1|DGB|5|7||abc|||dgb1qx|", "1|DGB|5|7||$a|zz||dgb1qx|",
+            "1|DGB|5|7||$a||||", "1|DGB|5|7||$a|||dgb1 qx|", "1|ASSET|5|7||$a|||dgb1qx|",
+        ) + List(50) { String(ByteArray(rnd.nextInt(80)).also(rnd::nextBytes), Charsets.ISO_8859_1) }
+        for (value in bad) {
+            identity("me")
+            prefs("dgb_waiting_send").edit().clear().commit()
+            prefs("dgb_waiting_send").seed("owner", "me")
+            prefs("dgb_waiting_send").seed("request", value)
+            val view = store().read()
+            assertNull("$value", view.request)
+            assertTrue("$value", view.readable)
+            assertTrue("told once: $value", view.unreadableRemoved)
+            assertFalse("deleted: $value", prefs("dgb_waiting_send").contains("request"))
+            assertTrue(store().acknowledge())
+            assertFalse(store().read().unreadableRemoved)
+        }
+    }
+
+    @Test fun `another wallet's request is never shown and is deleted`() {
+        identity("me")
+        store().store(request)
+        identity("someone else")
+        assertNull(store().read().request)
+        assertTrue(prefs("dgb_waiting_send").all.isEmpty())
+    }
+
+    @Test fun `an identity that cannot be read now shows nothing, deletes nothing, and lets no send start`() {
+        identity("me")
+        store().store(request)
+        identity(null)
+        val view = store().read()
+        assertNull(view.request)
+        assertFalse(view.readable)
+        assertTrue(prefs("dgb_waiting_send").contains("request"))
+        assertFalse(store().allows(b))
+        assertEquals(WaitingSendStore.Stored.NOT_WRITTEN, store().store(request))
+        assertFalse(store().remove())
+        identity("me")
+        assertEquals(request, store().read().request)
+    }
+
+    @Test fun `D4 - nothing starts while a request is held but that request's own review`() {
+        identity("me")
+        assertTrue("none held", store().allows(b))
+        store().store(request)
+        assertFalse(store().allows(b))
+        assertTrue(store().setSigned(b))
+        assertTrue("its own signed txid passes", store().allows(b))
+        assertFalse(store().allows(c))
+    }
+
+    @Test fun `the signed txid is written once, cleared only for its own txid, and keeps the request from Remove`() {
+        identity("me")
+        store().store(request)
+        assertTrue(store().setSigned(b))
+        assertFalse("a second txid is not written over the first", store().setSigned(c))
+        assertFalse("a signed request is not removed by the user", store().remove())
+        assertFalse(store().clearSigned(c))
+        assertTrue(store().clearSigned(b, notFound = true))
+        assertEquals(request.copy(notFound = true), store().read().request)
+        assertTrue(store().acknowledge())
+        assertEquals(request, store().read().request)
+        assertTrue(store().remove())
+        assertNull(store().read().request)
+    }
+
+    @Test fun `step 7 deletes the request only for its own txid`() {
+        identity("me")
+        store().store(request); store().setSigned(b)
+        assertTrue(store().sent(c))
+        assertNotNull("another txid's send is not this request's", store().read().request)
+        assertTrue(store().sent(b))
+        assertNull(store().read().request)
+    }
+
+    @Test fun `the history cleared - a held request carries the notice, none held writes no file`() {
+        identity("me")
+        assertTrue(store().noteHistoryCleared())
+        assertFalse(onDisk().exists())
+        store().store(request)
+        assertTrue(store().noteHistoryCleared())
+        assertTrue(store().read().request!!.historyRebuilt)
+    }
+
+    @Test fun `a note of the history that does not land says so`() {
+        identity("me")
+        store().store(request)
+        prefs("dgb_waiting_send").refuseWrites = true
+        assertFalse(store().noteHistoryCleared())
+    }
+
+    @Test fun `the screen's wallet must still be the one running - storing, approving and removing`() {
+        identity("me")
+        assertEquals(WaitingSendStore.Stored.NOT_WRITTEN, store(openedFor = "another").store(request))
+        store().store(request)
+        assertFalse(store(openedFor = "another").setSigned(b))
+        assertFalse(store(openedFor = "another").remove())
+        assertTrue(store(openedFor = "me").remove())
+    }
+
+    @Test fun `nothing is written once a wipe has begun`() {
+        identity("me")
+        app.aroundtheblock.wallet.core.WipeGuard.begin()
+        assertEquals(WaitingSendStore.Stored.NOT_WRITTEN, store().store(request))
+        assertFalse(onDisk().exists())
+    }
+
+    @Test fun `the light check - a valid address and an amount above zero`() {
+        assertNotNull(WaitingSend.dgb("dgb1qx", 1L, a, 1L) { true })
+        assertNull(WaitingSend.dgb("dgb1qx", 0L, a, 1L) { true })
+        assertNull(WaitingSend.dgb("dgb1qx", 1L, a, 1L) { false })
+        assertNull(WaitingSend.dgb("", 1L, a, 1L) { true })
+        assertNull("it must name the send it waits behind", WaitingSend.dgb("dgb1qx", 1L, "x", 1L) { true })
+    }
+
+    // ── D4 in the order, through the real store: every path (DGB, DigiDollar, asset, sweep, recovery) ──
+
+    @Test fun `every send through the order is refused while a request is held, even when no screen asked`() {
+        identity("me")
+        val registered = mutableListOf<String>()
+        val native = object : SendOrder.Native {
+            override fun txidOf(signedTx: ByteArray) = String(signedTx)
+            override fun registerSend(signedTx: ByteArray): Int { registered += String(signedTx); return SendOrder.HELD }
+            override fun removeTransaction(txid: String) = true
+            override fun mayHold(txid: String) = txid in registered
+            override fun holdsValid(txid: String) = txid in registered
+            override fun strandedGroup(txid: String, planned: Collection<String>): StrandedGroup? = null
+        }
+        val source = object : app.aroundtheblock.wallet.core.WalletTxPersister.Source {
+            override fun transactionCount() = 1L
+            override fun serialized() = byteArrayOf(1, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 0x42)
+        }
+        val persister = app.aroundtheblock.wallet.core.WalletTxPersister(ctx, source, scope = scope)
+        assertEquals(WaitingSendStore.Stored.STORED, store().store(request))
+        // sendSaved: the asset send, the sweep and the recovery moves; the DGB and DigiDollar sends use the same Saver.Of.
+        assertEquals(SendOrder.Outcome.GateRefused, SendOrder.sendSaved(b.toByteArray(), persister, { "x" }, native))
+        assertTrue("nothing was registered", registered.isEmpty())
+        // The request's own review: its signed txid is written first (step 2), and that one send passes.
+        assertTrue(store().setSigned(b))
+        assertTrue(SendOrder.sendSaved(b.toByteArray(), persister, { "x" }, native) is SendOrder.Outcome.Sent)
+        assertEquals(listOf(b), registered)
+    }
+
+    // ── the restart table of 5.3, by txid ──
+
+    private fun signed(
+        r: WaitingSend = request.copy(signedTxid = b),
+        rolledBack: Set<String>? = emptySet(),
+        held: Map<String, HeldTx.State> = emptyMap(),
+        inOrder: Boolean = false,
+        checked: Boolean = false,
+    ) = WaitingSends.signedState(r, rolledBack, { held[it] ?: HeldTx.State.NOT_HELD }, { inOrder }, { checked })
+
+    @Test fun `no txid - a plain request`() = assertEquals(Signed.Plain, signed(request))
+
+    @Test fun `a txid the wallet holds - the request goes, valid or invalid`() {
+        assertEquals(Signed.Held(b), signed(held = mapOf(b to HeldTx.State.VALID)))
+        assertEquals(Signed.Held(b), signed(held = mapOf(b to HeldTx.State.INVALID)))
+    }
+
+    @Test fun `a txid the wallet does not hold - checking, then not found after the count`() {
+        assertEquals(Signed.Checking(b), signed())
+        assertEquals(Signed.NotFound(b), signed(checked = true))
+        assertEquals("a wallet that cannot be asked frees nothing", Signed.Checking(b), signed(held = mapOf(b to HeldTx.State.UNKNOWN), checked = true))
+    }
+
+    @Test fun `a rolled back mark is read first, even when the wallet holds the txid`() {
+        assertEquals(Signed.RolledBack(b), signed(rolledBack = setOf(b), held = mapOf(b to HeldTx.State.VALID)))
+        assertEquals("marks that cannot be read adopt nothing", Signed.Checking(b), signed(rolledBack = null, held = mapOf(b to HeldTx.State.VALID)))
+    }
+
+    @Test fun `a send in its order is left to the order`() =
+        assertEquals(Signed.InOrder, signed(inOrder = true, held = mapOf(b to HeldTx.State.VALID)))
+
+    @Test fun `a second send to the same payee for the same amount does not satisfy a request with another txid`() {
+        // The wallet holds c, which pays the same address the same amount; the request's own txid b is not held.
+        assertEquals(Signed.Checking(b), signed(held = mapOf(c to HeldTx.State.VALID)))
+    }
+
+    @Test fun `settling - each row does what the table says, and a held send gets its record first`() {
+        val log = mutableListOf<String>()
+        val slot = object : WaitingSends.Slot {
+            override fun clearSigned(txid: String, notFound: Boolean) = true.also { log += "clear $notFound" }
+            override fun sent(txid: String) = true.also { log += "sent" }
+        }
+        WaitingSends.settle(Signed.RolledBack(b), slot) { log += "record" }
+        WaitingSends.settle(Signed.NotFound(b), slot) { log += "record" }
+        WaitingSends.settle(Signed.Held(b), slot) { log += "record" }
+        assertFalse(WaitingSends.settle(Signed.Checking(b), slot) { log += "record" })
+        assertEquals(listOf("clear false", "clear true", "record", "sent"), log)
+    }
+
+    @Test fun `the whole table over the store`() {
+        identity("me")
+        store().store(request); store().setSigned(b)
+        val gate = SendGate.State.Open
+        fun now(held: HeldTx.State, checked: Boolean = false) =
+            WaitingSends.now(ctx, scope, gate, atTip = true, held = { held }, checked = { checked })
+        assertEquals(Phase.CHECKING, now(HeldTx.State.NOT_HELD)?.phase)
+        assertEquals(Phase.READY, now(HeldTx.State.NOT_HELD, checked = true)?.phase)
+        assertTrue(store().read().request!!.notFound)
+        store().setSigned(c)
+        assertNull("held: the request goes", now(HeldTx.State.VALID))
+        assertNotNull("and the record was written", app.aroundtheblock.wallet.core.OutgoingTxStore(ctx, scope).lookup(c))
+    }
+
+    // ── ready, never stored ──
+
+    @Test fun `ready only with the gate open and the wallet at the tip`() {
+        assertEquals(Phase.READY, WaitingSends.phase(Signed.Plain, SendGate.State.Open, atTip = true))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Open, atTip = false))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Waiting(a, 2), atTip = true))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.HistoryIncomplete, atTip = true))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Unknown, atTip = true))
+        assertEquals(Phase.CHECKING, WaitingSends.phase(Signed.Checking(b), SendGate.State.Open, atTip = true))
+    }
+
+    // ── admission (D4, D5) ──
+
+    @Test fun `a new send is refused while a request is held, even when it is ready (D4)`() {
+        val held = SendAdmission.answer(true, SendGate.State.Open, waiting = request)
+        assertEquals(SendAdmission.Answer.OneWaiting(request), held)
+        assertEquals(SendAdmission.Answer.OneWaiting(request), SendAdmission.answer(true, SendGate.State.Waiting(a, 1), waiting = request))
+        assertEquals("a sweep too", SendAdmission.Answer.OneWaiting(request), SendAdmission.answer(true, SendGate.State.Open, spendsWalletCoins = false, waiting = request))
+    }
+
+    @Test fun `the request's own review passes when the gate is open, and waits when it is not`() {
+        assertEquals(SendAdmission.Answer.Start, SendAdmission.answer(true, SendGate.State.Open, waiting = request, ownRequest = true))
+        assertEquals(SendAdmission.Answer.Wait(a, 2), SendAdmission.answer(true, SendGate.State.Waiting(a, 2), waiting = request, ownRequest = true))
+        assertEquals(SendAdmission.Answer.HistoryIncomplete, SendAdmission.answer(true, SendGate.State.HistoryIncomplete, waiting = request, ownRequest = true))
+    }
+
+    @Test fun `with no request, the answers are those of PR 4`() {
+        assertEquals(SendAdmission.Answer.Start, SendAdmission.answer(true, SendGate.State.Open))
+        assertEquals(SendAdmission.Answer.Wait(a, 1), SendAdmission.answer(true, SendGate.State.Waiting(a, 1)))
+        assertEquals(SendAdmission.Answer.AccountScan, SendAdmission.answer(false, SendGate.State.Open, waiting = request))
+    }
+
+    // ── the offer's first line ──
+
+    @Test fun `the offer never shows a count it cannot stand behind`() {
+        val one = SendAdmission.Answer.Wait(a, 1)
+        val zero = SendAdmission.Answer.Wait(a, 0)
+        assertEquals(WaitingSends.OfferLine.CONFIRMING, WaitingSends.offerLine(one, 24_000_000L, atTip = true, rescanning = false))
+        assertEquals(WaitingSends.OfferLine.RESCANNING, WaitingSends.offerLine(one, 24_000_000L, atTip = false, rescanning = true))
+        assertEquals(WaitingSends.OfferLine.MARK_LOWERED, WaitingSends.offerLine(zero, 24_000_000L, atTip = true, rescanning = true))
+        assertEquals(WaitingSends.OfferLine.BEHIND_NO_HEIGHT, WaitingSends.offerLine(zero, 0L, atTip = false, rescanning = false))
+        assertEquals(WaitingSends.OfferLine.CONFIRMING, WaitingSends.offerLine(zero, 0L, atTip = true, rescanning = false))
+    }
+
+    // ── the notices that need a request (5.7) ──
+
+    private val payeeScript = byteArrayOf(0x00, 0x14, 0x11)
+    private val payeeHex = "001411"
+
+    /** The wallet's list (`txid|amount|fee|height|time|sent|received`) and each send's outputs. */
+    private class ListedWallet(private val list: String, private val outs: Map<String, List<String>>) : WalletSends {
+        override fun details(): String = list
+        override fun inputs(txid: String): List<String>? = null
+        override fun outputs(txid: String): List<String>? = outs[txid]
+        override fun valid(txid: String) = true
+        override fun heldHeight(txid: String) = 24_000_000L
+        override fun digiDollar(txid: String) = false
+        override fun asset(txid: String) = false
+        override fun remove(txid: String) = false
+    }
+
+    private fun walletWith(vararg rows: Triple<String, Long, String>): WalletSends = ListedWallet(
+        rows.joinToString("\n") { (txid, timeS, _) -> "$txid|-1|100|24000000|$timeS|1000|0" },
+        rows.associate { (txid, _, script) -> txid to listOf("0|700|$script", "1|300|ffff") },
+    )
+
+    @Test fun `the send it waited behind paid the same address - the notice`() {
+        val w = walletWith(Triple(a, 1_600_000_000L, payeeHex))
+        val n = WaitingSends.notices(request, "dgb1qpayee", w) { payeeScript }
+        assertEquals(listOf<WaitingSends.Notice>(WaitingSends.Notice.SameAddress(a, 700L, 1_600_000_000_000L)), n)
+    }
+
+    @Test fun `a send registered after the request that paid the address gets the notice, an earlier one or another address none`() {
+        val w = walletWith(
+            Triple(b, 1_700_000_100L, payeeHex),   // after the request
+            Triple(c, 1_600_000_000L, payeeHex),   // before it, and not the one it waited behind
+            Triple(tx('d'), 1_700_000_200L, "ffffff"),   // after, another address
+        )
+        assertEquals(listOf(b), WaitingSends.notices(request, "dgb1qpayee", w) { payeeScript }.map { (it as WaitingSends.Notice.SameAddress).txid })
+    }
+
+    @Test fun `the history rebuilt while it waited - the notice`() {
+        val w = walletWith()
+        assertEquals(listOf<WaitingSends.Notice>(WaitingSends.Notice.HistoryRebuilt), WaitingSends.notices(request.copy(historyRebuilt = true), "dgb1qpayee", w) { payeeScript })
+        assertEquals(emptyList<WaitingSends.Notice>(), WaitingSends.notices(request, "dgb1qpayee", w) { payeeScript })
+    }
+}
