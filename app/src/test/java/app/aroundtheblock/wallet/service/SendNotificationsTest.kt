@@ -374,6 +374,23 @@ class SendNotificationsTest {
         }
     }
 
+    /** #372 review: the second of two looks found the first one's mark, had nothing to tell, and took its notification away. */
+    @Test fun `a look that meets another under way is left out, and the next one runs`() {
+        val ran = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val inFirst = java.util.concurrent.CountDownLatch(1)
+        val go = java.util.concurrent.CountDownLatch(1)
+        val first = Thread { SendNotifications.oneAtATime { ran += "first"; inFirst.countDown(); go.await(10, java.util.concurrent.TimeUnit.SECONDS) } }
+        first.start()
+        assertTrue(inFirst.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        SendNotifications.oneAtATime { ran += "second" }
+        go.countDown(); first.join(10_000)
+        assertEquals(listOf("first"), ran.toList())
+        runCatching { SendNotifications.oneAtATime { ran += "third"; throw IllegalStateException() } }
+        SendNotifications.oneAtATime { ran += "fourth" }
+        assertEquals("one that threw does not shut the rest out", listOf("first", "third", "fourth"), ran.toList())
+        assertTrue(flat("service/SendNotifications.kt").contains("fun look(context: Context) = oneAtATime { lookNow(context) }"))
+    }
+
     @Test fun `the ids are not the sync notification's`() {
         val ids = Kind.entries.map { it.id } + SyncService.NOTIFICATION_ID
         assertEquals(ids.size, ids.toSet().size)

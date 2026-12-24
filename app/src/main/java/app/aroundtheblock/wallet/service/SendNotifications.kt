@@ -92,7 +92,21 @@ object SendNotifications {
 
     /** One look. Reads files and natives: never on Main. With the app on screen, or notifications switched off, nothing is
      *  said; what is known to be so no more is noted all the same. */
-    fun look(context: Context) {
+    fun look(context: Context) = oneAtATime { lookNow(context) }
+
+    private val looking = java.util.concurrent.atomic.AtomicBoolean()
+
+    /**
+     * The sync service, the open app and the catch-up worker each look. Of two looks at once, the second would find the
+     * mark the first had just written, have nothing to tell, and take the first one's notification away for good. So a
+     * look that finds another under way is left out: that one does the same work, and the next one corrects it. Never waits.
+     */
+    internal fun oneAtATime(look: () -> Unit) {
+        if (!looking.compareAndSet(false, true)) return
+        try { look() } finally { looking.set(false) }
+    }
+
+    private fun lookNow(context: Context) {
         val app = context.applicationContext
         val shade = AndroidShade(app)
         val scope = ActiveWallet.scope(app)
