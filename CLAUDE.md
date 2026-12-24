@@ -178,6 +178,10 @@ so a wrong NONE destroys the entire input holding — silently, on a DigiByte tr
 itself valid and confirms — while a wrong RULE_BOUND merely leaves an asset where it already sits.
 `core/asset/rules/AssetTransferRuleGate`.
 
+**Scale gate (ASSET-SEND-SCALE):** an asset send goes out only at the decimals its approval was shown at, and only
+when those are the ones the issuance fixes (`AssetManager.provenDecimals`, never the metadata row, which can still
+read 0). `sendAsset` takes `approvedDecimals` with no default and refuses anything else before it plans or signs.
+
 **Media is classified by MIME type, not by file name (#308).** The files an asset's metadata
 declares are stored in `asset_metadata.mediaJson` (`MIGRATION_12_13` in `Migration_12_13.kt`, Room schema 13). The media
 player is not built: it moved to 4.1.7 (owner, 2026-12-02; design PR #307).
