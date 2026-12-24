@@ -801,6 +801,16 @@ scan's own record alone (`core:BRPeerManager.c:9619-9661`†), so in compact-fil
 no history by itself, and conditions 2 and 3 already answer "no" until the headers are back.
 Condition 4 is a second lock on that door, not the door.
 
+> **Corrected 2026-12-24.** The rescan does not always move the tip back. It goes to the wallet's
+> birth checkpoint only if the manager still holds that block, and in a wallet that has scanned to
+> the tip it has usually been pruned. Then the tip stays, the core starts no sync, and no "sync
+> stopped" ever comes. As first built, `g_isRescanning` then stayed on, and condition 4 alone held
+> the gate shut: measured over 15 minutes on each of three new wallets, all other conditions true,
+> until a restart or the loss of every peer. The bridge now keeps the flag on only while a sync that the
+> rescan started is running (the core reports a started sync inside `BRPeerManagerRescan`). A
+> rescan the user starts does not set the flag, but it can cancel the sync the flag waits for, so
+> it clears the flag by the same rule. Gate: `rescan_flag_latch_kat`.
+
 **Condition 5, the abandoned band.** The scan can give up on a band of heights that no
 connected peer would serve. Its frontier then moves past them: the frontier is the higher of
 "scanned through" and the band's top (`app:service/CfRestorePreflight.kt:46`†). The app records
@@ -843,8 +853,10 @@ send, and the gate would then close on it.
   answers the core's first "sync complete" by starting a rescan, and does not pass that signal
   to Kotlin's `onSyncComplete` (`jni:jni_peer.c:313-329`†). **That does not keep the poll loop
   away.** (The fifth revision said the signal reached "neither place"; the poll loop does not
-  wait for it.) What keeps the flag off through that rescan is `atTip()`: the headers are
-  below the peers' height, and condition 4 holds besides. As a further lock, the native call
+  wait for it.) What keeps the flag off through that rescan is `atTip()`: when the rescan moved
+  the tip back, the headers are below the peers' height, and condition 4 holds besides. When it
+  had nothing to fetch there is no rescan to wait for, and `atTip()` answers from the other four
+  conditions (corrected 2026-12-24, above). As a further lock, the native call
   that sets the flag refuses while `g_isRescanning` is set and the flag is off. A wallet that
   synced before skips that rescan (`jni:jni_peer.c:1549-1555`†).
 - **A rescan of a wallet whose flag is on leaves it on.** A rescan keeps the transactions and
