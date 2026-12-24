@@ -118,6 +118,8 @@ class AssetSendBindingWiringTest {
             "quantityText + \" \" + tokensNoun(quantityUnits, quantityDivisibility)",
             quantityRows.single().named["value"],
         )
+        val row = screen.section("private fun AssetConfirmRow(", "private fun CostRow(")
+        assertFalse("a confirmation row can be cut", row.contains("maxLines") || row.contains("Ellipsis"))
         val nameRows = screenGate.calls("AssetConfirmRow", within = declared).filter { it.named["label"] == "stringResource(R.string.as_asset)" }
         assertEquals("the dialog has ${nameRows.size} asset rows — the gate reads exactly one", 1, nameRows.size)
         assertTrue("the issuer's name is not quoted and bounded", nameRows.single().named["value"]!!.startsWith("quotedAssetName("))

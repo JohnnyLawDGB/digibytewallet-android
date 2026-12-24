@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -652,7 +651,6 @@ private fun AssetSendConfirmDialog(
                 AssetConfirmRow(
                     label = stringResource(R.string.as_quantity),
                     value = quantityText + " " + tokensNoun(quantityUnits, quantityDivisibility),
-                    maxLines = 1,
                 )
                 // Full address — never truncated per security requirement
                 AssetConfirmRow(label = stringResource(R.string.send_to), value = recipientAddress)
@@ -779,8 +777,9 @@ private fun SendResultBanner(
     }
 }
 
+/** A row of the confirmation. It wraps and is never cut: this is the last look before a send that cannot be undone. */
 @Composable
-private fun AssetConfirmRow(label: String, value: String, maxLines: Int = Int.MAX_VALUE) {
+private fun AssetConfirmRow(label: String, value: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -795,8 +794,6 @@ private fun AssetConfirmRow(label: String, value: String, maxLines: Int = Int.MA
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis
         )
     }
 }
