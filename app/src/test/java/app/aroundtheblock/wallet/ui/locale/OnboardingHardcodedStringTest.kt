@@ -114,6 +114,8 @@ class OnboardingHardcodedStringTest {
         "ui/components/SendNotices.kt",
         // TX-QUEUE PR 7: what is said of a send that has not confirmed, and its actions.
         "ui/components/UnconfirmedSend.kt",
+        // MARKET-WEBVIEW-TOR: the Market's entry, its Tor notice and the message when a Tor change could not be confirmed.
+        "ui/digistamp/DigistampScreen.kt",
         // TX-QUEUE PR 6: the waiting send: the offer, the refusal, the row, the banner, the sheet and its notices.
         "ui/components/WaitingSend.kt",
         // PR 9: what a send screen shows in place of a review, for all three kinds.
@@ -144,8 +146,6 @@ class OnboardingHardcodedStringTest {
         // Log messages and pref keys, never rendered.
         "battery_prompt_dismissed", "notification_permission_asked", "beta_updates",
         "dgb_settings", "digiid://", "connection refused", "backstop wipe failed",
-        // KS-BIND: the no-screen-lock notice's pref keys.
-        "ksb_no_lock_notice_due", "ksb_no_lock_notice_ack",
         // The wallet switcher's last-known balance reader: a prefs file and its keys.
         "dgb_sync_data", "has_synced", "last_balance", "last_dd_balance", "WalletsViewModel",
         // Ticker, network name and unit — brand-class, never translated (see strings_wallet.xml).

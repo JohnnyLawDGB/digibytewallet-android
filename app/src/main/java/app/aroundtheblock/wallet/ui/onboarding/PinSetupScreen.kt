@@ -89,7 +89,7 @@ fun PinSetupScreen(
     val walletFailedMsg = stringResource(R.string.pin_err_wallet)
     val ksbPromptTitle = stringResource(R.string.app_name_display)
     val ksbPromptSubtitle = stringResource(R.string.ksb_prompt_subtitle)
-    // KS-BIND: the one-time no-screen-lock notice, and what to do once it is dismissed.
+    // KS-LOCK-WARN: the no-screen-lock warning, and what to do once it is dismissed.
     var showNoScreenLockNotice by remember { mutableStateOf(false) }
     var afterNotice by remember { mutableStateOf<(() -> Unit)?>(null) }
     var currentInput by remember { mutableStateOf("") }
@@ -174,10 +174,9 @@ fun PinSetupScreen(
                             }
                         }
                     }
-                    // KS-BIND: a device with no secure lock screen is told so, once
-                    // per install (NoScreenLockNoticeFlags), here at setup; Security
-                    // settings keeps the status line. Marked due first, so a notice
-                    // lost to the lock screen is shown again at the next unlock.
+                    // KS-LOCK-WARN: a device with no secure lock screen is warned here
+                    // at setup, and again at every cold start while it has none
+                    // (MainActivity); Security settings keeps the status line.
                     val status = withContext(Dispatchers.IO) {
                         runCatching { walletManager.seedKeyStatus() }.getOrNull()
                     }
@@ -185,9 +184,14 @@ fun PinSetupScreen(
                     // the next screen (or the notice) is decided.
                     isPinSaving = false
                     if (status == app.aroundtheblock.wallet.core.security.SeedKeyStatus.NO_LOCK_SCREEN &&
-                        NoScreenLockNoticeFlags.markDueIfUnacknowledged(context)
+                        noScreenLockWarningOwed(
+                            deviceSecure = false,
+                            dismissedThisProcess = NoScreenLockNoticeFlags.dismissedThisProcess,
+                            onScreen = NoScreenLockNoticeFlags.onScreen,
+                        )
                     ) {
-                        NoScreenLockNoticeFlags.onScreen = true
+                        // onScreen is set by the dialog's own DisposableEffect, never here: a screen
+                        // that left composition before drawing it must not quiet the warning for good.
                         afterNotice = proceed
                         showNoScreenLockNotice = true
                     } else {
@@ -365,19 +369,31 @@ fun PinSetupScreen(
         }
 
         if (showNoScreenLockNotice) {
-            // Leaving this screen with the notice up (backgrounded, lock screen took over) clears
-            // onScreen, so MainActivity shows the still-due notice again at the next unlock.
+            // Leaving this screen with the warning up (backgrounded, lock screen took over) clears
+            // onScreen without dismissing it, so MainActivity shows it again at the next unlock.
             androidx.compose.runtime.DisposableEffect(Unit) {
                 NoScreenLockNoticeFlags.onScreen = true
                 onDispose { NoScreenLockNoticeFlags.onScreen = false }
             }
-            NoScreenLockNotice(onDismiss = {
-                NoScreenLockNoticeFlags.acknowledge(context)
+            val leaveNotice = {
                 showNoScreenLockNotice = false
                 val next = afterNotice
                 afterNotice = null
                 next?.invoke()
-            })
+            }
+            NoScreenLockNotice(
+                onSetLock = {
+                    // The wallet already exists here; going on first means the user comes back to
+                    // it (behind its PIN), and MainActivity binds the key once a lock is set.
+                    NoScreenLockNoticeFlags.markSentToSettings()
+                    leaveNotice()
+                    openScreenLockSettings(context)
+                },
+                onDismiss = {
+                    NoScreenLockNoticeFlags.notNow()
+                    leaveNotice()
+                },
+            )
         }
     }
 }

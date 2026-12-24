@@ -86,13 +86,19 @@ data class WaitingSend(
             )
         }
 
-        private const val MAX_NAME = 24
+        /** The longest name a request stores, and its row and sheet show. */
+        const val MAX_NAME = 24
 
         /** An issuer's name as the store holds it and a line shows it: no separator, no control or text-direction
-         *  character, one line, bounded. */
-        fun storedName(name: String): String = name
-            .filter { it != '|' && !it.isISOControl() && it.category !in UNSAFE }
-            .trim().take(MAX_NAME).trimEnd { it.isHighSurrogate() || it.isWhitespace() }
+         *  character, one line, at most [max] characters. A longer one loses its middle, marked "…": its end is kept,
+         *  where the names of one collection differ. A name already cut comes back as it is. */
+        fun storedName(name: String, max: Int = MAX_NAME): String {
+            val clean = name.filter { it != '|' && !it.isISOControl() && it.category !in UNSAFE }.trim()
+            if (clean.length <= max) return clean
+            val end = (max - 1) / 2
+            return clean.take(max - 1 - end).trimEnd { it.isHighSurrogate() || it.isWhitespace() } + '…' +
+                clean.takeLast(end).trimStart { it.isLowSurrogate() || it.isWhitespace() }
+        }
 
         private val UNSAFE = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
 

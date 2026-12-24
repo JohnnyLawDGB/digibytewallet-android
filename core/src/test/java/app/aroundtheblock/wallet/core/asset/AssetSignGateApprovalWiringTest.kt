@@ -51,6 +51,13 @@ class AssetSignGateApprovalWiringTest {
         assertFalse("maxFeeSats has a default, so a caller can send with no approved fee", Regex("""maxFeeSats: Long\s*=""").containsMatchIn(sig))
     }
 
+    /** ASSET-SEND-SCALE: which scale the units were approved at is the caller's to say, every time. */
+    @Test fun `a DigiAsset send cannot be made without the decimals it was approved at`() {
+        val sig = kotlin(manager).section("suspend fun sendAsset(", "): TxResult").flat()
+        assertTrue("sendAsset has no approvedDecimals parameter", sig.contains("approvedDecimals: Int"))
+        assertFalse("approvedDecimals has a default, so a caller can leave it out", Regex("""approvedDecimals: Int\??\s*=""").containsMatchIn(sig))
+    }
+
     @Test fun `the bridge declares all four approval values`() {
         val decl = kotlin(bridge).section("external fun buildAndSignAssetTransferTx(", "): String?").flat()
         for (p in listOf("approvedToAddress: String", "approvedRecipientSats: Long", "planFeeSats: Long", "approvedMaxFeeSats: Long")) {

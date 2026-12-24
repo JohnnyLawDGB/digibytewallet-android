@@ -154,7 +154,11 @@ class KeyStoreManager(
      * Create the auth-bound key per [seedKeyBindingFor]. Returns true when the key
      * exists (created now or before). NEVER throws — a device where binding cannot
      * work keeps the legacy behavior (returns false), it does not crash onboarding.
+     *
+     * Synchronized: the check and the generation are one step, so two callers on one manager never
+     * both find the alias absent and generate twice (the second would replace the first key).
      */
+    @Synchronized
     fun createAuthBoundKey(): Boolean {
         if (hasAuthBoundKey()) return true
         val binding = seedKeyBindingFor(Build.VERSION.SDK_INT, isDeviceSecure())

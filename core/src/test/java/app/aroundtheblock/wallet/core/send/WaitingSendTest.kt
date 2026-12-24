@@ -290,11 +290,27 @@ class WaitingSendTest {
 
     @Test fun `an issuer's name cannot shift a field`() {
         val named = WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qx", 5L, "La5x", 0, "a|b\n|" + "n".repeat(99)), a, 1L) { _, _ -> true }!!
-        assertEquals("ab" + "n".repeat(22), named.assetName)
+        assertEquals("ab" + "n".repeat(10) + "…" + "n".repeat(11), named.assetName)
         assertEquals("no text-direction or line separator character", "CHANG", WaitingSend.storedName(" \u202ECH\u2028ANG\u200F "))
         val stored = WaitingSendStore.decode(WaitingSendStore.encode(asset.copy(assetName = "a|b|dgb1qevil")))!!
         assertEquals("dgb1qpayee", stored.payee)
         assertEquals("abdgb1qevil", stored.assetName)
+    }
+
+    @Test fun `a name is cut in its middle, with a mark, so names that differ at the end stay different`() {
+        val names = listOf("DigiByte Genesis Collection #12", "DigiByte Genesis Collection #13")
+        assertEquals(listOf("DigiByte Gen…lection #12", "DigiByte Gen…lection #13"), names.map { WaitingSend.storedName(it) })
+        for (max in listOf(24, 48)) {
+            val exact = "n".repeat(max)
+            assertEquals("not cut, not marked", exact, WaitingSend.storedName(exact, max))
+            val cut = listOf("1", "2").map { WaitingSend.storedName(exact + it, max) }
+            assertTrue("$cut", cut[0] != cut[1] && cut.all { it.length == max && it.count { c -> c == '…' } == 1 })
+            assertEquals("stored and shown again it is the same", cut, cut.map { WaitingSend.storedName(it, max) })
+            // Never half of a character.
+            for (pad in 0..1) WaitingSend.storedName("x".repeat(pad) + "\uD83E\uDE99".repeat(60), max).let { s ->
+                assertEquals(s, String(s.toByteArray(Charsets.UTF_8), Charsets.UTF_8))
+            }
+        }
     }
 
     @Test fun `one slot for all three kinds`() {

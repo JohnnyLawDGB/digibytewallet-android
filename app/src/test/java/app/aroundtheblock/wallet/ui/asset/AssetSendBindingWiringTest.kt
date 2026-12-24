@@ -114,10 +114,22 @@ class AssetSendBindingWiringTest {
             .filter { it.named["label"] == "stringResource(R.string.as_quantity)" }
         assertEquals("the dialog has ${quantityRows.size} quantity rows — the gate reads exactly one", 1, quantityRows.size)
         assertEquals(
-            "the dialog's quantity row is not the approved text, as it stands, and the asset's symbol",
-            "quantityText + \" \" + (asset.metadata?.symbol ?: tokensNoun(quantityUnits, quantityDivisibility))",
+            "the dialog's quantity row is not the approved text, as it stands, and the wallet's own noun",
+            "quantityText + \" \" + tokensNoun(quantityUnits, quantityDivisibility)",
             quantityRows.single().named["value"],
         )
+        val row = screen.section("private fun AssetConfirmRow(", "private fun CostRow(")
+        assertFalse("a confirmation row can be cut", row.contains("maxLines") || row.contains("Ellipsis"))
+        val nameRows = screenGate.calls("AssetConfirmRow", within = declared).filter { it.named["label"] == "stringResource(R.string.as_asset)" }
+        assertEquals("the dialog has ${nameRows.size} asset rows — the gate reads exactly one", 1, nameRows.size)
+        assertTrue("the issuer's name is not quoted and bounded", nameRows.single().named["value"]!!.startsWith("quotedAssetName("))
+        assertTrue("the name's row has no limit of its own, or a visual cut takes its end off", nameRows.single().run { named["value"]!!.contains("max = CONFIRM_NAME_MAX") && "maxLines" !in named })
+        val idRows = screenGate.calls("AssetConfirmRow", within = declared).filter { it.named["value"] == "asset.assetId" }
+        assertTrue("the asset's id is not shown in full", idRows.size == 1 && "maxLines" !in idRows.single().named)
+        assertFalse("the issuer's text stands beside the typed quantity", Regex("""metadata\?\.symbol \?:""").containsMatchIn(screen))
+        assertEquals("the issuer's text stands somewhere besides its own row", 1, Regex("""\.symbol""").findAll(dialog).count())
+        val card = screen.section("private fun CostPreviewCard(", "private fun CostRow(")
+        assertFalse("the issuer's text stands beside a quantity in the cost rows", card.contains("metadata"))
         val costRows = screenGate.calls("CostPreviewCard", within = declared)
         assertEquals("the dialog works its cost rows out ${costRows.size} times — the gate reads exactly one", 1, costRows.size)
         assertEquals("the dialog's cost rows are not worked out from the approved units", "quantityUnits", costRows.single().named["units"])
@@ -145,6 +157,7 @@ class AssetSendBindingWiringTest {
             "sendAssetTransfer() does not hand on what was approved, each value whole",
             mapOf(
                 "assetId" to "approved.assetId", "quantity" to "approved.units",
+                "approvedDecimals" to "approved.divisibility",
                 "toAddress" to "approved.address", "feePerKb" to "approved.feePerKb",
                 "maxFeeSats" to "approved.feeEstimateSats",
                 // TX-QUEUE PR 9: the waiting request this approval is the review of, by the approval itself; null for none.
@@ -152,12 +165,11 @@ class AssetSendBindingWiringTest {
             ),
             handedOn.named,
         )
-        assertEquals("sendAssetTransfer() hands on something that was not approved", 6, handedOn.arguments.size)
-        val otherScale = vm.theBranchOn("divisibilityOf(asset) != approved.divisibility", within = vm.sendRange())
-        assertTrue(
-            "sendAssetTransfer() does not stop when the asset's divisibility is not the one the approval was read and shown at",
-            Regex("""\breturn\b""").containsMatchIn(vm.code.substring(otherScale)) && otherScale.last < handedOn.range.first,
-        )
+        assertEquals("sendAssetTransfer() hands on something that was not approved", 7, handedOn.arguments.size)
+        // The scale is asked of the issuance before the asset manager is called, and again by it (WaitingSendDeskTest,
+        // AssetSendRuleGateTest).
+        val scale = send.indexOf("scaleHold(approved)?.let { holdInstead(it); return@launch }")
+        assertTrue("sendAssetTransfer() does not stop at a scale the issuance does not fix", scale >= 0 && scale < send.indexOf("assetManager.sendAsset("))
     }
 
     /** Only the approval on screen may be sent, and only once — decided before anything else is looked at. */

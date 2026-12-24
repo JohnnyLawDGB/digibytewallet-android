@@ -80,12 +80,19 @@ internal fun waitingAmount(context: Context, r: WaitingSend, amount: Long = r.am
         AssetQuantity.format(amount, r.decimals) + ' ' + tokenName(SendMarks.What.ASSET)
 }
 
-/** Which asset a request moves, on a line of its own, labelled, quoted and bounded; null for DGB and DigiDollar. The start
- *  of its id when it has no name. */
+/** The longest name a confirmation shows whole. It wraps there: a visual cut would take the end off. */
+internal const val CONFIRM_NAME_MAX = 48
+
+/** An issuer's name for an asset: quoted and bounded, a cut marked ([WaitingSend.storedName]), or the start of [assetId]
+ *  when it has none. For a line or row of its own, never beside an amount. */
+internal fun quotedAssetName(name: String, assetId: String, max: Int = WaitingSend.MAX_NAME): String =
+    WaitingSend.storedName(name, max).let { if (it.isEmpty()) assetId.take(12) + '…' else '“' + it + '”' }
+
+/** Which asset a request moves, on a line of its own, labelled; null for DGB and DigiDollar. */
 internal fun assetNameLine(context: Context, r: WaitingSend): String? =
     if (r.kind != WaitingSend.Kind.ASSET) null
     else context.getString(R.string.as_asset) + ": " +
-        WaitingSend.storedName(r.assetName).let { if (it.isEmpty()) r.assetId.take(12) + '…' else '“' + it + '”' }
+        quotedAssetName(r.assetName, r.assetId)
 
 /** What an earlier send paid an address ([WaitingSends.Notice.SameAddress]). */
 private fun paidAmount(context: Context, n: WaitingSends.Notice.SameAddress): String = when {

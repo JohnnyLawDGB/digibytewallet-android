@@ -330,6 +330,7 @@
     <string name="as_fee_note">Les transactions d\'actifs nécessitent des DGB pour les frais de réseau</string>
     <string name="as_err_recipient">Saisissez une adresse de destinataire</string>
     <string name="as_err_quantity">Saisissez une quantité valide</string>
+    <string name="as_quantity_rescaled">Le portefeuille vient de lire les informations de cet actif, et ses quantités s\'affichent maintenant différemment. Vérifiez votre solde ci-dessus et saisissez à nouveau la quantité.</string>
     <string name="as_confirm_title">Confirmer l\'envoi de l\'actif</string>
     <string name="as_asset">Actif</string>
     <string name="as_verify_warning">Vérifiez attentivement l\'adresse complète ci-dessus.\nLes transferts d\'actifs sont irréversibles.</string>
@@ -710,6 +711,7 @@
     <string name="market_tor_notice_title">Le Marché ne passe pas par Tor</string>
     <string name="market_tor_notice_body">Le Marché ne passe pas par Tor ; le site verra votre adresse IP.</string>
     <string name="market_tor_notice_continue">Continuer</string>
+    <string name="market_unavailable_try_later">Le Marché est indisponible pour le moment. Réessayez plus tard.</string>
     <string name="restore_pass_toggle">J’ai utilisé une phrase secrète</string>
     <string name="restore_pass_body">Uniquement si vous en avez ajouté une en créant ce portefeuille. Une phrase secrète erronée ouvre un autre portefeuille, vide : sans aucun message d’erreur.</string>
 
@@ -798,12 +800,14 @@
     <string name="reconcile_stuck_stale_cleared">, dont %1$d jamais relayées (après un jour, le réseau n’avait ni elles ni rien qui dépense leurs pièces). Si l’un de ces paiements a bien atteint son destinataire, il peut encore être confirmé : vérifiez auprès de lui avant de payer à nouveau</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Confirmez une fois votre verrouillage d’écran pour que la clé du portefeuille puisse y être liée</string>
-    <string name="ksb_notice_title">Ce téléphone n’a pas de verrouillage d’écran</string>
-    <string name="ksb_notice_body">Votre portefeuille est chiffré sur ce téléphone, mais sa clé ne peut pas être liée à un verrouillage d’écran, car ce téléphone n’en a pas. Seul le code PIN du portefeuille se trouve alors entre l’application et vos fonds. Définissez un code, un schéma ou un mot de passe dans les paramètres Android : le portefeuille y liera sa clé la prochaine fois que l’application démarrera et ouvrira le portefeuille. Les paramètres de sécurité indiquent si la clé est liée.</string>
-    <string name="ksb_notice_ok">J’ai compris</string>
+    <string name="ksb_warn_title">Pas de verrouillage d’écran : votre portefeuille est moins protégé</string>
+    <string name="ksb_warn_body">Ce téléphone n’a ni code, ni schéma, ni mot de passe sur son écran de verrouillage. Sans cela, la clé qui chiffre votre portefeuille ne peut pas être liée au verrouillage du téléphone, et seul le code PIN du portefeuille sépare la personne qui tient ce téléphone de vos fonds. Définissez un verrouillage d’écran maintenant : le portefeuille y liera sa clé à votre retour, ou la prochaine fois que vous ouvrirez l’application peu après avoir déverrouillé le téléphone. Cet avertissement reviendra à chaque démarrage de l’application tant que le téléphone n’aura pas de verrouillage.</string>
+    <string name="ksb_warn_set_lock">Définir un verrouillage</string>
+    <string name="ksb_warn_later">Plus tard</string>
+    <string name="ksb_warn_no_settings">Ouvrez Paramètres → Sécurité pour définir un verrouillage d’écran.</string>
     <string name="sec_seed_key">Clé du portefeuille</string>
     <string name="sec_seed_key_bound">Liée au verrouillage d’écran de ce téléphone</string>
-    <string name="sec_seed_key_pending">Pas encore liée : elle sera liée à votre verrouillage d’écran la prochaine fois que l’application démarrera et ouvrira le portefeuille</string>
+    <string name="sec_seed_key_pending">Pas encore liée : elle sera liée la prochaine fois que vous ouvrirez l’application peu après avoir déverrouillé votre téléphone</string>
     <string name="sec_seed_key_no_lock">Non liée : ce téléphone n’a pas de verrouillage d’écran. Définissez-en un dans les paramètres Android.</string>
     <string name="sec_seed_key_lock_removed">Le verrouillage d’écran a été supprimé après la configuration de ce portefeuille, sa clé ne s’ouvre donc plus, même avec un nouveau verrouillage. Tant que le portefeuille est encore ouvert, vérifiez que votre phrase de récupération est notée, ou déplacez vos fonds maintenant : au prochain démarrage de l’application, le portefeuille aura besoin de sa phrase de récupération.</string>
     <string name="sec_seed_key_cannot_bind">Non liée : une clé issue d’un ancien verrouillage d’écran ne fonctionne plus, la clé de ce portefeuille ne peut donc pas être liée sur cette installation. Effacer le portefeuille et le restaurer avec sa phrase de récupération la lie.</string>
