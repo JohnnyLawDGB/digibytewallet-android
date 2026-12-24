@@ -25,11 +25,13 @@
 #include <string.h>
 #include "BRInt.h"
 #include "BRPeer.h"
+#include "BRPeerListCap.h"
 
-/* The writer never emits more: BRPeerManager's _peerRelayedPeers trims its pool
- * to 2500 and only calls savePeers with fewer than 1000. A larger count is not
- * a blob this wallet wrote. */
-#define SAVED_PEERS_MAX_COUNT 2500
+/* The writer never emits more: the manager's candidate list never holds more
+ * than the core's BR_PEER_LIST_MAX_PEERS (BRPeerListCap.h, PEER-LIST-CAP-ON-ADD),
+ * and _peerRelayedPeers only calls savePeers with fewer than 1000. A larger count
+ * is not a blob this wallet wrote. One value: the core's. */
+#define SAVED_PEERS_MAX_COUNT BR_PEER_LIST_MAX_PEERS
 #define SAVED_PEERS_RECORD_BYTES (16 + 2 + 8 + 8)
 
 /* Parses a saved-peers blob. On a sane count, allocates *outPeers (caller owns
