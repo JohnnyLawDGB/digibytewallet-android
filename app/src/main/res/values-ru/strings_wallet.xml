@@ -904,6 +904,7 @@
     <string name="notif_sends_channel">Ваши отправки</string>
     <string name="notif_sends_channel_desc">Ожидающая отправка готова, отправка ещё не подтверждена или отменённая вами отправка всё-таки оплачена.</string>
     <string name="notif_send_ready">Отправка готова и ждёт вашего одобрения.</string>
+    <string name="notif_send_review">Ожидающую отправку нужно проверить.</string>
     <string name="notif_send_late">Отправка ещё не подтверждена.</string>
     <string name="notif_send_lost">Отменённая вами отправка всё-таки оплачена.</string>
     <string name="hub_handle_title">Выберите псевдоним</string>

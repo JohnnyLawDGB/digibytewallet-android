@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import app.aroundtheblock.wallet.MainActivity
@@ -19,9 +20,11 @@ import app.aroundtheblock.wallet.core.send.UnconfirmedSends
 import app.aroundtheblock.wallet.core.send.WaitingSend
 import app.aroundtheblock.wallet.core.send.WaitingSendStore
 import app.aroundtheblock.wallet.core.send.WaitingSends
+import app.aroundtheblock.wallet.core.sync.AccountScan
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.ui.components.readsFirst
 import app.aroundtheblock.wallet.ui.locale.LocaleController
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -29,32 +32,32 @@ import java.util.concurrent.atomic.AtomicInteger
  * notifications, each once for its cause, with no amount, payee, asset or address. They inform and nothing else: a tap
  * opens the app, which locks as always.
  *
- * Driven by the look the sync service's poll takes anyway ([UnconfirmedSendsWatch.look]): no work, timer or wake-up of its
- * own, so with no running process, or none that has a wallet open, nothing is said.
+ * Driven by the look the sync service's poll takes anyway ([UnconfirmedSendsWatch.look]), and by one at the end of a
+ * [SyncWorker] run: no work, timer or wake-up of its own, so with no running process, or none that has a wallet open,
+ * nothing is said.
  *
  * "Once" is a mark written BEFORE the notification is shown, in the store the cause lives in (`dgb_waiting_send`,
- * `dgb_send_marks`): it survives a restart and is erased with that store. A mark that does not land shows nothing.
+ * `dgb_send_marks`): it survives a restart and is erased with that store. A mark that does not land shows nothing. It goes
+ * when what was said is known to be so no more, so it is said again if it becomes so again, three times in all
+ * (`Told`); not when the app took the notification away, nor on an answer that cannot be read.
  */
 object SendNotifications {
 
     const val CHANNEL_ID = "dgb_sends_channel"
 
     /** [id]: the notification's own; [SyncService.NOTIFICATION_ID] is 1. */
-    enum class Kind(val id: Int, @StringRes val text: Int) {
-        READY(2, R.string.notif_send_ready),
-        LATE(3, R.string.notif_send_late),
-        LOST(4, R.string.notif_send_lost),
-    }
+    enum class Kind(val id: Int) { READY(2), LATE(3), LOST(4) }
 
-    /** What a look found for one kind. [due]: it is so now and was never told. [stands]: what was told is still so, or
-     *  cannot be asked now. [tell]: writes that it is told. */
-    internal class Word(val due: Boolean, val stands: Boolean, val tell: () -> Boolean)
+    /** What a look found for one kind. [say]: the text of what is so now and was not told, or null. [stands]: what was told
+     *  is still so, or cannot be asked now. [tell]: writes that it is told. [untell]: takes that back for what is known to
+     *  be so no more; null for nothing. */
+    internal class Word(val say: () -> Int?, val stands: Boolean, val tell: () -> Boolean, val untell: (() -> Boolean)? = null)
 
     /** Android's side. [allowed]: neither the app's notifications nor this channel are switched off. */
     internal interface Shade {
         fun allowed(): Boolean
         fun shown(kind: Kind): Boolean
-        fun show(kind: Kind)
+        fun show(kind: Kind, @StringRes text: Int)
         fun withdraw(kind: Kind)
     }
 
@@ -77,51 +80,71 @@ object SendNotifications {
     /** Nothing is shown over the app, nor of a wallet a wipe is erasing. */
     private fun quiet() = onScreen.get() > 0 || WipeGuard.wiping
 
-    /** One look. Reads files and natives: never on Main. */
+    /** A store that refused a write is left alone until then: a look comes every few seconds. */
+    private val writeAgainAt = ConcurrentHashMap<Kind, Long>()
+    private const val WRITE_AGAIN_MS = 60_000L
+
+    private fun written(kind: Kind, nowMs: Long, write: () -> Boolean): Boolean {
+        if (writeAgainAt[kind]?.let { nowMs < it } == true) return false
+        return write().also { landed -> if (landed) writeAgainAt.remove(kind) else writeAgainAt[kind] = nowMs + WRITE_AGAIN_MS }
+    }
+
+    /** One look. Reads files and natives: never on Main. With the app on screen, or notifications switched off, nothing is
+     *  said; what is known to be so no more is noted all the same. */
     fun look(context: Context) {
         val app = context.applicationContext
         val shade = AndroidShade(app)
-        if (quiet() || !shade.allowed()) return   // told later, if it is still so then
         val scope = ActiveWallet.scope(app)
+        val nowMs = SystemClock.elapsedRealtime()
+        val maySay = !quiet() && shade.allowed()
 
         val status = WaitingSendWatch.now(app)
         val waiting = WaitingSendWatch.store(app)
-        settle(Kind.READY, ready(waiting.read(), status, readFirst = { readsFirst(app, it) }, tell = waiting::tellReady), shade)
+        settle(Kind.READY, ready(waiting.read(), status, { readsFirst(app, it) }, waiting::tellReady, waiting::untellReady), shade, nowMs, maySay)
 
         val marks = SendMarks(app, scope)
         val view = marks.read()
-        settle(Kind.LATE, late(view, UnconfirmedSendsWatch.of(app).shown.value, HeldTx::read, marks::tellLate), shade)
-        settle(Kind.LOST, lost(view, HeldTx::read, marks::tellLost), shade)
+        settle(Kind.LATE, late(view, UnconfirmedSendsWatch.of(app).shown.value, HeldTx::read, marks::tellLate, marks::untellLate), shade, nowMs, maySay)
+        settle(Kind.LOST, lost(view, HeldTx::read, marks::tellLost, marks::untellLost), shade, nowMs, maySay)
     }
 
     /** The mark, then the notification. The app may have come on screen, or a wipe begun, in between: then it goes again. */
-    internal fun settle(kind: Kind, word: Word, shade: Shade) {
-        if (word.due && !quiet() && word.tell()) {
-            shade.show(kind)
+    internal fun settle(kind: Kind, word: Word, shade: Shade, nowMs: Long, maySay: Boolean = true) {
+        word.untell?.let { written(kind, nowMs, it) }
+        val text = if (maySay && !quiet()) word.say() else null
+        if (text != null && written(kind, nowMs, word.tell)) {
+            shade.show(kind, text)
             if (quiet()) shade.withdraw(kind)
-        } else if (!word.stands && shade.shown(kind)) {
+        } else if (!word.stands && onScreen.get() == 0 && shade.shown(kind)) {
             shade.withdraw(kind)
         }
     }
 
     /**
-     * "A send is ready for your approval": the request is [WaitingSends.Phase.READY], which is only at the tip, and its
-     * review has nothing to read first (the banner's rule). It stands until the request goes, is being sent, or the gate
-     * closes again. A phone that wakes up behind the tip for a moment does not take it back: it would not be said again.
+     * The request is [WaitingSends.Phase.READY], the phase in which its review opens: "A send is ready for your approval"
+     * where the banner says so, "A waiting send needs your review" when there is something to read first. It stands until
+     * the request goes, is being sent, the gate closes again or an account scan is owed. A phone that wakes up behind
+     * the tip for a moment does not make it untrue.
      */
     internal fun ready(
         view: WaitingSendStore.View,
         status: WaitingSends.Status?,
         readFirst: (WaitingSends.Status) -> Boolean,
         tell: (WaitingSend.Id) -> Boolean,
+        untell: (WaitingSend.Id) -> Boolean,
     ): Word {
         val held = view.request?.id
         val now = status?.takeIf { it.request.id == held }
+        val notSo = now != null && (now.phase == WaitingSends.Phase.SENDING || now.phase == WaitingSends.Phase.CHECKING ||
+            SendGate.holdsBack(now.gate) || (now.scan != null && now.scan != AccountScan.SendWait.UNREADABLE))
         return Word(
-            due = now?.phase == WaitingSends.Phase.READY && !view.readyTold && !readFirst(now),
-            stands = !view.readable || (held != null && view.readyTold && (now == null ||
-                (now.phase == WaitingSends.Phase.READY || now.phase == WaitingSends.Phase.WAITING) && !SendGate.holdsBack(now.gate))),
+            say = {
+                if (now?.phase != WaitingSends.Phase.READY || view.readyTold) null
+                else if (readFirst(now)) R.string.notif_send_review else R.string.notif_send_ready
+            },
+            stands = !view.readable || (held != null && view.readyTold && !notSo),
             tell = { held != null && tell(held) },
+            untell = if (held != null && view.readyTold && notSo) ({ untell(held) }) else null,
         )
     }
 
@@ -135,29 +158,46 @@ object SendNotifications {
         view: SendMarks.View,
         shown: Map<String, UnconfirmedSends.Shown>,
         held: (String) -> Long,
-        tell: (Collection<String>) -> Boolean,
+        tell: (Collection<String>, (String) -> Boolean) -> Boolean,
+        untell: (notSo: Collection<String>, gone: Collection<String>) -> Boolean,
     ): Word {
-        val due = shown.filter { (txid, s) ->
-            s.state == UnconfirmedSendState.NOT_CONFIRMED && view.cancelMadeBy(txid) == null && txid !in view.lateTold && held(txid) == 0L
-        }.keys
+        val unconfirmed = { txid: String -> held(txid) == 0L }
+        val due by lazy {
+            shown.filter { (txid, s) ->
+                s.state == UnconfirmedSendState.NOT_CONFIRMED && view.cancelMadeBy(txid) == null && txid !in view.lateTold && unconfirmed(txid)
+            }.keys
+        }
+        val answers = view.lateNoted.associateWith(held)
+        val gone = answers.filterValues(HeldTx::provenAbsent).keys
+        val notSo = view.lateTold.filterTo(HashSet()) { txid ->
+            val h = answers.getValue(txid)
+            HeldTx.stateOf(h) != HeldTx.State.UNKNOWN && (h != 0L || shown[txid]?.state == UnconfirmedSendState.REPORTED_CONFIRMED)
+        }
         return Word(
-            due = view.readable && due.isNotEmpty(),
-            stands = !view.readable || view.lateTold.any { txid ->
-                held(txid).let { it == 0L || HeldTx.stateOf(it) == HeldTx.State.UNKNOWN } && shown[txid]?.state != UnconfirmedSendState.REPORTED_CONFIRMED
-            },
-            tell = { tell(due) },
+            say = { if (view.readable && due.isNotEmpty()) R.string.notif_send_late else null },
+            stands = !view.readable || (view.lateTold - notSo).isNotEmpty(),
+            tell = { tell(due, unconfirmed) },
+            untell = if (notSo.isNotEmpty() || gone.isNotEmpty()) ({ untell(notSo - gone, gone) }) else null,
         )
     }
 
     /** "A send you cancelled was paid after all": the card's rule ([SendNotices.lost]). It stands until the card is
      *  cleared, or the payment is in no block again. */
-    internal fun lost(view: SendMarks.View, held: (String) -> Long, tell: (Collection<String>) -> Boolean): Word {
-        val due = SendNotices.lost(view) { held(it) > 0L }.map { it.txid } - view.lostTold
+    internal fun lost(
+        view: SendMarks.View,
+        held: (String) -> Long,
+        tell: (Collection<String>) -> Boolean,
+        untell: (Collection<String>) -> Boolean,
+    ): Word {
+        val due by lazy { SendNotices.lost(view) { held(it) > 0L }.map { it.txid } - view.lostTold }
+        val still = if (view.lostTold.isEmpty()) emptySet() else
+            SendNotices.lost(view) { txid -> held(txid).let { it > 0L || HeldTx.stateOf(it) == HeldTx.State.UNKNOWN } }.mapTo(HashSet()) { it.txid }
+        val notSo = view.lostTold - still
         return Word(
-            due = view.readable && due.isNotEmpty(),
-            stands = !view.readable ||
-                SendNotices.lost(view) { txid -> held(txid).let { it > 0L || HeldTx.stateOf(it) == HeldTx.State.UNKNOWN } }.any { it.txid in view.lostTold },
+            say = { if (view.readable && due.isNotEmpty()) R.string.notif_send_lost else null },
+            stands = !view.readable || (view.lostTold - notSo).isNotEmpty(),
             tell = { tell(due) },
+            untell = if (notSo.isNotEmpty()) ({ untell(notSo) }) else null,
         )
     }
 
@@ -192,7 +232,7 @@ object SendNotifications {
 
         override fun withdraw(kind: Kind) = manager.cancel(kind.id)
 
-        override fun show(kind: Kind) {
+        override fun show(kind: Kind, @StringRes text: Int) {
             val name = app.getString(R.string.app_name_display)
             fun builder() = NotificationCompat.Builder(app, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -200,7 +240,7 @@ object SendNotifications {
             manager.notify(
                 kind.id,
                 builder()
-                    .setContentText(LocaleController.wrap(app).getString(kind.text))
+                    .setContentText(LocaleController.wrap(app).getString(text))
                     // A lock screen that hides private content shows the app's name alone, as the sync notification does.
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setPublicVersion(builder().build())

@@ -877,6 +877,7 @@
     <string name="notif_sends_channel">Vos envois</string>
     <string name="notif_sends_channel_desc">Un envoi en attente est prêt, un envoi n’est pas encore confirmé, ou un envoi que vous avez annulé a finalement été payé.</string>
     <string name="notif_send_ready">Un envoi est prêt pour votre approbation.</string>
+    <string name="notif_send_review">Un envoi en attente demande votre vérification.</string>
     <string name="notif_send_late">Un envoi n’est pas encore confirmé.</string>
     <string name="notif_send_lost">Un envoi que vous avez annulé a finalement été payé.</string>
     <string name="hub_handle_title">Choisissez votre pseudo</string>

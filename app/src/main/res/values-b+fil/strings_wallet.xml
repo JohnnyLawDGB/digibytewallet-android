@@ -890,6 +890,7 @@
     <string name="notif_sends_channel">Mga padala mo</string>
     <string name="notif_sends_channel_desc">Handa na ang naghihintay na padala, hindi pa nakukumpirma ang isang padala, o nabayaran pa rin ang padalang kinansela mo.</string>
     <string name="notif_send_ready">May padalang handa na para sa pag-apruba mo.</string>
+    <string name="notif_send_review">May naghihintay na padalang kailangan mong suriin.</string>
     <string name="notif_send_late">May padalang hindi pa nakukumpirma.</string>
     <string name="notif_send_lost">Nabayaran pa rin ang padalang kinansela mo.</string>
     <string name="hub_handle_title">Piliin ang Iyong Handle</string>

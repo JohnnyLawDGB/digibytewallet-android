@@ -813,19 +813,19 @@ class SendMarksTest {
         identity("me")
         assertTrue(marks().read().lateTold.isEmpty())
         assertFalse("reading made a file", onDisk().exists())
-        assertTrue(marks().tellLate(listOf(a)) && marks().tellLost(listOf(b)))
-        assertEquals(mapOf("owner" to "me", "told.late.$a" to true, "told.lost.$b" to true), prefs("dgb_send_marks").all)
+        assertTrue(marks().tellLate(listOf(a)) { true } && marks().tellLost(listOf(b)))
+        assertEquals(mapOf("owner" to "me", "told.late.$a" to 1, "told.lost.$b" to 1), prefs("dgb_send_marks").all)
         val v = SendMarks(ctx, scope).read()
         assertEquals(setOf(a), v.lateTold); assertEquals(setOf(b), v.lostTold)
         assertTrue(v.unreadable.isEmpty() && !v.blocksRepublish(a) && !v.blocksRepublish(b))
         assertTrue(SendNotices.owed(v, emptyList(), { HeldTx.State.VALID }).isEmpty())
         prefs("dgb_send_marks").refuseWrites = true
-        assertFalse("a mark that did not land was called landed", marks().tellLate(listOf(c)))
+        assertFalse("a mark that did not land was called landed", marks().tellLate(listOf(c)) { true })
     }
 
     @Test fun `what was said of a send goes with the send, and of a cancel with the cancel`() {
         identity("me")
-        marks().tellLate(listOf(a, b, c))
+        marks().tellLate(listOf(a, b, c)) { true }
         assertTrue(marks().prune { it == a })                              // 3 confirmations
         assertEquals(setOf(b, c), marks().read().lateTold)
         assertTrue(marks().forget(b))                                     // the same bytes, sent anew
@@ -843,7 +843,51 @@ class SendMarksTest {
     @Test fun `once a wipe has begun nothing is noted as said`() {
         identity("me")
         app.aroundtheblock.wallet.core.WipeGuard.begin()
-        assertFalse(marks().tellLate(listOf(a)) || marks().tellLost(listOf(a)))
+        assertFalse(marks().tellLate(listOf(a)) { true } || marks().tellLost(listOf(a)))
         assertFalse(onDisk().exists())
+    }
+
+    @Test fun `what is known to be so no more may be said again, three times in all`() {
+        identity("me")
+        repeat(5) {
+            assertTrue(marks().tellLate(listOf(a)) { true } && marks().tellLost(listOf(b)))
+            assertTrue(marks().untellLate(listOf(a), emptyList()) && marks().untellLost(listOf(b)))
+            val v = SendMarks(ctx, scope).read()
+            assertEquals("time ${it + 1}", if (it < 2) emptySet<String>() else setOf(a), v.lateTold)
+            assertEquals(if (it < 2) emptySet<String>() else setOf(b), v.lostTold)
+            assertEquals(setOf(a), v.lateNoted)
+            assertTrue(v.unreadable.isEmpty())
+        }
+        assertTrue(marks().untellLate(emptyList(), gone = listOf(a)))
+        assertTrue("nothing is kept of a send that is gone", marks().read().lateNoted.isEmpty())
+        prefs("dgb_send_marks").refuseWrites = true
+        assertTrue("nothing to write", marks().untellLate(listOf(c), listOf(c)))
+        assertFalse(marks().tellLost(listOf(c)))
+    }
+
+    @Test fun `a send that was cancelled or confirmed since the look is not called late`() {
+        identity("me")
+        val asked = mutableListOf<Boolean>()
+        val store = SendMarks(prefs("dgb_send_marks"), { "me" }, locked = { write -> locks++; write().also { locks-- } })
+        assertFalse(store.tellLate(listOf(a)) { asked += locks > 0; false })
+        assertEquals("asked under the save lock", listOf(true), asked)
+        marks().putCancel(b, SendMarks.Cancel(Mark(Kind.NOTE, b), cancelTxid = a, saved = true))
+        assertFalse("it is a cancel now", store.tellLate(listOf(a)) { true })
+        assertTrue(store.tellLate(listOf(a, c)) { true })
+        assertEquals(setOf(c), marks().read().lateTold)
+    }
+    private var locks = 0
+
+    @Test fun `what was said goes with a send whose cancel won, and stays with one whose cancel was not made`() {
+        identity("me")
+        val asked = SendMarks.Cancel(Mark(Kind.NOTE, a), cancelTxid = b, saved = true)
+        marks().tellLate(listOf(a)) { true }
+        marks().putCancel(a, asked); marks().putCancel(a, null)
+        assertEquals(setOf(a), marks().read().lateTold)
+        marks().putCancel(a, asked); marks().putCancel(a, null, add = listOf(Mark(Kind.CANCELLED, a)))
+        assertTrue(marks().read().lateNoted.isEmpty())
+        marks().tellLate(listOf(a)) { true }
+        marks().acknowledgeCancelled(a); marks().dropCancelled(listOf(a))
+        assertTrue(marks().read().lateNoted.isEmpty())
     }
 }

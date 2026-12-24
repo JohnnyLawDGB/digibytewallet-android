@@ -4,6 +4,7 @@ import android.content.Context
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS
+import app.aroundtheblock.wallet.core.sync.AccountScan
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 
 /**
@@ -14,9 +15,9 @@ import app.aroundtheblock.wallet.core.wallets.WalletScope
 object WaitingSends {
 
     enum class Phase {
-        /** The gate is closed, or the wallet is not at the tip. */
+        /** The gate is closed, an account scan holds every send back, or the wallet is not at the tip. */
         WAITING,
-        /** The gate is open and the wallet is at the tip (design 5.2): the user may review it. */
+        /** The gate is open, no account scan is owed, and the wallet is at the tip (design 5.2): the user may review it. */
         READY,
         /** It carries a signed txid the wallet does not hold (the restart table of 5.3): not reviewable yet. */
         CHECKING,
@@ -63,12 +64,13 @@ object WaitingSends {
         }
     }
 
-    /** The request's phase: ready only with the gate open AND the wallet at the tip (design 5.3). */
-    fun phase(signed: Signed, gate: SendGate.State, atTip: Boolean): Phase = when (signed) {
+    /** The request's phase: ready only with the gate open AND the wallet at the tip (design 5.3), and with no [scan] to wait
+     *  for ([AccountScan.sendWait]): every review is refused until then. */
+    fun phase(signed: Signed, gate: SendGate.State, atTip: Boolean, scan: AccountScan.SendWait?): Phase = when (signed) {
         Signed.InOrder, is Signed.Held -> Phase.SENDING
         is Signed.Checking -> Phase.CHECKING
         Signed.Plain, is Signed.RolledBack, is Signed.NotFound ->
-            if (gate is SendGate.State.Open && atTip) Phase.READY else Phase.WAITING
+            if (gate is SendGate.State.Open && atTip && scan == null) Phase.READY else Phase.WAITING
     }
 
     /** Whether a review may open on a request in [phase]: only a ready one (design 5.3). */
@@ -107,7 +109,7 @@ object WaitingSends {
     private const val OUTPUT_VBYTES = 34L
 
     /** The request as it stands, for the row, the banner and the review. */
-    data class Status(val request: WaitingSend, val phase: Phase, val gate: SendGate.State)
+    data class Status(val request: WaitingSend, val phase: Phase, val gate: SendGate.State, val scan: AccountScan.SendWait? = null)
 
     /** The store's side of [settle]. */
     interface Slot {
@@ -136,6 +138,7 @@ object WaitingSends {
         scope: WalletScope,
         gate: SendGate.State,
         atTip: Boolean,
+        scan: AccountScan.SendWait?,
         held: (String) -> HeldTx.State = { txid -> HeldTx.state { HeldTx.read(txid) } },
         checked: (String) -> Boolean = Check.PROCESS::overdue,
     ): Status? = try {
@@ -153,7 +156,7 @@ object WaitingSends {
             val request = if (changed) store.read().request else first
             request?.let {
                 val again = if (changed) signedState(it, rolledBack, held, SendOrder::inProgress, checked) else signed
-                Status(it, phase(again, gate, atTip), gate)
+                Status(it, phase(again, gate, atTip, scan), gate, scan)
             }
         }
     } catch (e: Exception) {

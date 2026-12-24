@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.send.SendMarks
 import app.aroundtheblock.wallet.core.send.WaitingSendStore
 import app.aroundtheblock.wallet.core.send.WaitingSends
+import app.aroundtheblock.wallet.core.sync.AccountScan
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 
 /**
@@ -31,7 +32,7 @@ object WaitingSendWatch {
     fun now(context: Context): WaitingSends.Status? = try {
         val app = context.applicationContext
         val scope = ActiveWallet.scope(app)
-        WaitingSends.now(app, scope, SendGate.read(), SyncService.atSendTip(app, scope))
+        WaitingSends.now(app, scope, SendGate.read(), SyncService.atSendTip(app, scope), AccountScan.sendWait(app, scope))
     } catch (e: Exception) {
         null
     } catch (e: LinkageError) {

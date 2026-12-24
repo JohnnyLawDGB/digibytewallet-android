@@ -122,6 +122,15 @@ class WaitingSendDeskTest {
         }
     }
 
+    @Test fun `while an account scan holds sends back the row says so, never that the last send is confirming`() {
+        fun row(scan: AccountScan.SendWait?, gate: SendGate.State = SendGate.State.Open) =
+            waitingRowText(context, WaitingRow(WaitingSends.Status(dgb, WaitingSends.Phase.WAITING, gate, scan), readFirst = false, lastNotConfirmed = true))
+        for (scan in AccountScan.SendWait.entries) for (g in listOf(SendGate.State.Open, SendGate.State.Waiting(last, 1))) assertEquals("${sendWaitText(scan)}", row(scan, g))
+        assertEquals("${R.string.waiting_row_not_confirmed}", row(null))
+        val watch = app.aroundtheblock.wallet.ui.KotlinSourceGate.of(java.io.File("src/main/java/app/aroundtheblock/wallet/service/WaitingSendWatch.kt").readText()).code
+        assertTrue("the one place it is asked", watch.contains("SyncService.atSendTip(app, scope), AccountScan.sendWait(app, scope))"))
+    }
+
     @Test fun `an earlier token payment is not said in DGB`() {
         fun said(what: SendMarks.What, amount: Long) = requestNoticeText(context, WaitingSends.Notice.SameAddress(last, amount, 1L, what))
         val line = R.string.waiting_notice_same_address

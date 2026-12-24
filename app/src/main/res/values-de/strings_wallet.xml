@@ -896,8 +896,9 @@
     <string name="sync_notif_connecting">Verbinde mit Peers…</string>
     <string name="sync_notif_via_tor">" · über Tor"</string>
     <string name="notif_sends_channel">Ihre Zahlungen</string>
-    <string name="notif_sends_channel_desc">Eine wartende Zahlung ist bereit, eine Zahlung ist noch nicht bestätigt oder eine stornierte Zahlung wurde doch bezahlt.</string>
-    <string name="notif_send_ready">Eine Zahlung ist bereit für Ihre Freigabe.</string>
+    <string name="notif_sends_channel_desc">Eine wartende Sendung ist bereit, eine Zahlung ist noch nicht bestätigt oder eine stornierte Zahlung wurde doch bezahlt.</string>
+    <string name="notif_send_ready">Eine Sendung ist bereit für Ihre Freigabe.</string>
+    <string name="notif_send_review">Eine wartende Sendung muss von Ihnen geprüft werden.</string>
     <string name="notif_send_late">Eine Zahlung ist noch nicht bestätigt.</string>
     <string name="notif_send_lost">Eine Zahlung, die Sie storniert haben, wurde doch bezahlt.</string>
     <string name="hub_handle_title">Wähle deinen Benutzernamen</string>

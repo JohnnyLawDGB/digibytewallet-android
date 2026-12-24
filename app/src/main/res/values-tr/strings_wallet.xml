@@ -889,7 +889,8 @@
     <string name="sync_notif_via_tor">" · Tor üzerinden"</string>
     <string name="notif_sends_channel">Gönderimleriniz</string>
     <string name="notif_sends_channel_desc">Bekleyen bir gönderim hazır, bir gönderim henüz onaylanmadı veya iptal ettiğiniz bir gönderim yine de ödendi.</string>
-    <string name="notif_send_ready">Bir gönderim izninizi bekliyor.</string>
+    <string name="notif_send_ready">Bir gönderim onayınız için hazır.</string>
+    <string name="notif_send_review">Bekleyen bir gönderimi incelemeniz gerekiyor.</string>
     <string name="notif_send_late">Bir gönderim henüz onaylanmadı.</string>
     <string name="notif_send_lost">İptal ettiğiniz bir gönderim yine de ödendi.</string>
     <string name="hub_handle_title">Kullanıcı Adını Seç</string>

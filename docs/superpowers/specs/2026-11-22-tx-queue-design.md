@@ -248,24 +248,36 @@
 > **As built, PR 10 (2026-12-24): notifications (`SendNotifications`). Where 5.4 (d), 6.2 and 9.2 A and the code differ,
 > the code and this note are right:**
 >
-> - **What drives them** is the look the sync service's poll takes every 10 seconds anyway (`UnconfirmedSendsWatch.look`).
->   Nothing was added that runs, wakes or waits. No process, or no wallet opened in it: nothing is said. `SyncWorker` was
->   left as it is: while the service is stopped (Android 15's 6-hour cap) nothing new is said, and "has not confirmed yet"
->   can stay up after the send confirmed, until the app is opened. After a process death the same.
+> - **What drives them** is the look the sync service's poll takes every 10 seconds anyway (`UnconfirmedSendsWatch.look`),
+>   and, while the service is not running, one look at the end of each `SyncWorker` run that takes place anyway, after its
+>   checkpoint and before its peers go (`lookOnce`; the worker waits 2 seconds for it at most). Nothing was added that
+>   runs, wakes or waits. The worker's look takes back what is no longer so, and can say "ready" or "paid after all"; it
+>   cannot say "has not confirmed yet", since a look after a pause starts the 20 blocks again. What it cannot do: anything
+>   in a dead process, or in one where no wallet was opened since it started. There a notification stays up, true or not,
+>   until the app is opened. The scan itself runs in the core, so it goes on during the worker's 30 seconds; when it has
+>   not reached the send's block by then, the notification stays until a later run. The history is marked complete by the
+>   service only, so in a wallet whose service stopped before that the worker never says "ready".
 > - **Never while the app is on screen,** its lock screen included. Opening the app takes all three away, whatever they
 >   said: the app says it better. That is also how a request reviewed or removed, a wallet wiped or removed and a wallet
 >   switch take them back, since each needs the app open. Something that became true with the app open is still said
 >   once after it is left, if it is still so.
-> - **"Once" is a mark written before the notification is shown;** one that does not land shows nothing. No new store:
->   `ready_told` beside the request in `dgb_waiting_send` (it goes when another request is stored), `told.late.<txid>` and
->   `told.lost.<txid>` in `dgb_send_marks` (they go at 3 confirmations, or with the cancel). They follow the rows of 7.2 for
->   those two files. With notifications switched off nothing is marked, so it is said if they are switched on while it
->   is still so.
-> - **"Ready"** needs `WaitingSends.phase` READY and the banner's rule: not while a notice of 5.7 is owed. A request to the
->   address the last send paid always owes one (the same-address notice), so it gets no notification; the row says it.
->   It is taken back when the gate closes again, not when the wallet is only behind the tip for a moment: a phone
->   that wakes up is, and it would not be said twice.
-> - **"Has not confirmed yet"** is said of `NOT_CONFIRMED` only. Not of "Cannot check yet" or "Reported confirmed", and not
+> - **"Once" is a mark written before the notification is shown;** one that does not land shows nothing, and the store is
+>   left alone for a minute. No new store: `ready_told` beside the request in `dgb_waiting_send`, `told.late.<txid>` and
+>   `told.lost.<txid>` in `dgb_send_marks`. They follow the rows of 7.2 for those two files. With notifications switched off
+>   nothing is marked, so it is said if they are switched on while it is still so.
+> - **What is known to be so no more loses its mark,** with the notification still up or not, and with the app open: a
+>   payment whose block was reorganised away, a gate that closed again, a server's answer. If it becomes so again it is said
+>   again. That the app took the notification away changes no mark, nor does an answer that cannot be read. **The bound:**
+>   the mark is a count (`Told`), and after the third time it stays for good. So one cause is said three times at most, over
+>   every restart, whoever makes it come and go. The count goes only with the cause: `ready_told` when another request is
+>   stored; `told.lost` with the cancel's entry, or a new cancel; `told.late` at 3 confirmations, when a cancel won, with
+>   the same bytes sent anew, or once the wallet certainly does not hold the send.
+> - **"Ready"** needs `WaitingSends.phase` READY, which since this PR also needs that no account scan holds sends back
+>   (`AccountScan.sendWait`): the row, the banner and Review were wrong there too. The row gives the scan's reason.
+> - **With something to read first** (a notice of 5.7, such as a second payment to the same address) it says "A waiting send
+>   needs your review." in its place: not that it is ready, nor to approve it. The same mark, so a request is told of once
+>   by either text. It is taken back when the gate closes again, not when the wallet is only behind the tip for a moment.
+> - **"Has not confirmed yet"** is said of `NOT_CONFIRMED` only, asked again under the save lock. Not of "Cannot check yet" or "Reported confirmed", and not
 >   of a cancel. It is taken back when the send has a height, is no longer held as valid, or a server reports it
 >   confirmed; not when the 20 blocks merely start again after a pause.
 > - **"Was paid after all"** follows the card's rule (`SendNotices.lost`): the send has a height and the card was not cleared.
@@ -1174,8 +1186,9 @@ send it waits for:
   wording never promises a time.
 - Tapping either goes through the app lock as usual, then to the review. (As built, PR 10: a tap on the notification
   leads to the wallet, whose banner opens the review.)
-- The prompt is not raised while a notice of section 5.7 is owed for this request. The row then
-  reads "Ready to review · read this first".
+- The banner is not raised while a notice of section 5.7 is owed for this request. The row then
+  reads "Ready to review · read this first", and the notification says "A waiting send needs your
+  review." (as built, PR 10).
 
 **(e) The review at its turn.** The notices of section 5.7 come first, if any apply. Then the
 normal review screen for that kind of send, opened with the request's payee and amount. It is

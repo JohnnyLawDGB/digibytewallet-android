@@ -897,6 +897,7 @@
     <string name="notif_sends_channel">Seus envios</string>
     <string name="notif_sends_channel_desc">Um envio em espera está pronto, um envio ainda não foi confirmado ou um envio que você cancelou foi pago afinal.</string>
     <string name="notif_send_ready">Um envio está pronto para sua aprovação.</string>
+    <string name="notif_send_review">Um envio em espera precisa da sua revisão.</string>
     <string name="notif_send_late">Um envio ainda não foi confirmado.</string>
     <string name="notif_send_lost">Um envio que você cancelou foi pago afinal.</string>
     <string name="hub_handle_title">Escolha seu apelido</string>

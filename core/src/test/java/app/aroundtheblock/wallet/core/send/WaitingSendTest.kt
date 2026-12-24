@@ -178,7 +178,7 @@ class WaitingSendTest {
         identity("me")
         store().store(request)
         assertTrue(store().setSigned(request.id, b, "dgb1qchanged", 4_000L, 321L))
-        assertNull(WaitingSends.now(ctx, scope, SendGate.State.Open, atTip = true, held = { HeldTx.State.VALID }, checked = { false }))
+        assertNull(WaitingSends.now(ctx, scope, SendGate.State.Open, atTip = true, scan = null, held = { HeldTx.State.VALID }, checked = { false }))
         val record = app.aroundtheblock.wallet.core.OutgoingTxStore(ctx, scope).lookup(b)!!
         assertEquals("dgb1qchanged", record.toAddress)
         assertEquals(4_000L, record.sentSats)
@@ -335,7 +335,7 @@ class WaitingSendTest {
             identity("me")
             store().store(r)
             assertTrue(store().setSigned(r.id, txid, "paid", 777L, 321L))
-            assertNull(WaitingSends.now(ctx, scope, SendGate.State.Open, atTip = true, held = { HeldTx.State.VALID }, checked = { false }))
+            assertNull(WaitingSends.now(ctx, scope, SendGate.State.Open, atTip = true, scan = null, held = { HeldTx.State.VALID }, checked = { false }))
         }
         val dd = records.lookup(b)!!
         assertEquals(listOf(0L, 321L, "paid", true, false), listOf(dd.sentSats, dd.feeSats, dd.toAddress, dd.isDigiDollar, dd.isAsset))
@@ -428,7 +428,7 @@ class WaitingSendTest {
         store().store(request); store().setSigned(request.id, b, "dgb1qpaid", 4L, 1L)
         val gate = SendGate.State.Open
         fun now(held: HeldTx.State, checked: Boolean = false) =
-            WaitingSends.now(ctx, scope, gate, atTip = true, held = { held }, checked = { checked })
+            WaitingSends.now(ctx, scope, gate, atTip = true, scan = null, held = { held }, checked = { checked })
         assertEquals(Phase.CHECKING, now(HeldTx.State.NOT_HELD)?.phase)
         assertEquals(Phase.READY, now(HeldTx.State.NOT_HELD, checked = true)?.phase)
         assertTrue(store().read().request!!.notFound)
@@ -440,12 +440,15 @@ class WaitingSendTest {
     // ── ready, never stored ──
 
     @Test fun `ready only with the gate open and the wallet at the tip`() {
-        assertEquals(Phase.READY, WaitingSends.phase(Signed.Plain, SendGate.State.Open, atTip = true))
-        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Open, atTip = false))
-        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Waiting(a, 2), atTip = true))
-        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.HistoryIncomplete, atTip = true))
-        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Unknown, atTip = true))
-        assertEquals(Phase.CHECKING, WaitingSends.phase(Signed.Checking(b), SendGate.State.Open, atTip = true))
+        assertEquals(Phase.READY, WaitingSends.phase(Signed.Plain, SendGate.State.Open, atTip = true, scan = null))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Open, atTip = false, scan = null))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Waiting(a, 2), atTip = true, scan = null))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.HistoryIncomplete, atTip = true, scan = null))
+        assertEquals(Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Unknown, atTip = true, scan = null))
+        for (scan in app.aroundtheblock.wallet.core.sync.AccountScan.SendWait.entries) {
+            assertEquals("every review is refused: $scan", Phase.WAITING, WaitingSends.phase(Signed.Plain, SendGate.State.Open, atTip = true, scan = scan))
+        }
+        assertEquals(Phase.CHECKING, WaitingSends.phase(Signed.Checking(b), SendGate.State.Open, atTip = true, scan = null))
     }
 
     // ── admission (D4, D5) ──
@@ -623,6 +626,13 @@ class WaitingSendTest {
         assertEquals("the request itself is unchanged", request, v.request)
         store().noteHistoryCleared()
         assertTrue("the same request still", store().read().readyTold)
+        assertTrue("another request's", store().untellReady(request.copy(askedAtMs = 5L).id))
+        assertTrue(store().read().readyTold)
+        for (time in 1..3) {
+            assertTrue(store().untellReady(request.id))
+            assertEquals("time $time", time == 3, store().read().readyTold)   // three times in all
+            if (time < 3) assertTrue(store().tellReady(request.id))
+        }
         assertTrue(store().remove(request.id))
         store().store(request.copy(askedAtMs = 9L))
         assertFalse("a new request is told of again", store().read().readyTold)

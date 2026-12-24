@@ -137,7 +137,7 @@ class WaitingSendStore internal constructor(
         val readable: Boolean = true,
         /** A request that could not be read was removed; the user has not been told yet. */
         val unreadableRemoved: Boolean = false,
-        /** PR 10: a notification said that [request] is ready. */
+        /** PR 10: a notification said that [request] is ready, or needs a review, and that is not known to be untrue since ([Told]). */
         val readyTold: Boolean = false,
     )
 
@@ -172,7 +172,7 @@ class WaitingSendStore internal constructor(
         }
         val told = held[UNREADABLE] == true
         if (!held.containsKey(REQUEST)) return View(unreadableRemoved = told)
-        decode(held[REQUEST])?.let { return View(it, unreadableRemoved = told, readyTold = held[READY_TOLD] == true) }
+        decode(held[REQUEST])?.let { return View(it, unreadableRemoved = told, readyTold = Told.stands(held[READY_TOLD])) }
         // Torn, another version, a wrong type: nothing is waiting. Removed, and said once.
         val removed = write { it.remove(REQUEST).putBoolean(UNREADABLE, true) }
         return if (removed) View(unreadableRemoved = true) else View(readable = false)
@@ -225,7 +225,14 @@ class WaitingSendStore internal constructor(
     /** PR 10: a notification is about to say that the request [expected] is ready. False: not written, or another
      *  request is held now, so nothing is shown. */
     fun tellReady(expected: WaitingSend.Id): Boolean = locked {
-        read().request?.id == expected && writeLocked { it.putBoolean(READY_TOLD, true) }
+        read().request?.id == expected && writeLocked { it.putInt(READY_TOLD, Told.said(held()?.get(READY_TOLD))) }
+    }
+
+    /** PR 10: the request [expected] is known not to be ready any more, so it may be said again ([Told]). True when there
+     *  was nothing to write, or it landed. */
+    fun untellReady(expected: WaitingSend.Id): Boolean = locked {
+        val times = if (read().request?.id == expected) Told.notSo(held()?.get(READY_TOLD)) else null
+        times == null || writeLocked { it.putInt(READY_TOLD, times) }
     }
 
     /** The wallet's history is about to be cleared (design 6.6, 7.2): a held request opens with the notice. True when
@@ -301,6 +308,7 @@ class WaitingSendStore internal constructor(
                 is String -> e.putString(key, value)
                 is Boolean -> e.putBoolean(key, value)
                 is Long -> e.putLong(key, value)
+                is Int -> e.putInt(key, value)
             }
             e.commit()
         }

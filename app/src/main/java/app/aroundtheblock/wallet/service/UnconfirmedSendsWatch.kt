@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * TX-QUEUE PR 7 (design 6.2): this process's one [UnconfirmedSends], over the wallet it runs, and what drives its
@@ -38,6 +39,7 @@ object UnconfirmedSendsWatch {
 
     const val PERIOD_MS = 5_000L
     private const val PREFLIGHT_EVERY = 12L
+    private const val LOOK_ONCE_MS = 2_000L
 
     @Volatile private var instance: UnconfirmedSends? = null
     @Volatile private var runner: SendActions? = null
@@ -163,6 +165,16 @@ object UnconfirmedSendsWatch {
         } catch (e: LinkageError) {
             android.util.Log.w("UnconfirmedSends", "look failed", e)
         }
+    }
+
+    /**
+     * TX-QUEUE PR 10: one look at the end of the background worker's catch-up, for a process whose sync service is gone:
+     * what a notification said may have stopped being so. Waits [LOOK_ONCE_MS] at most: a look stuck on a native lock is
+     * left to end by itself.
+     */
+    suspend fun lookOnce(context: Context) {
+        val look = scope.launch { look(context) }
+        withTimeoutOrNull(LOOK_ONCE_MS) { look.join() }
     }
 
     /** Runs until cancelled: the activity is started, so the app is open. */

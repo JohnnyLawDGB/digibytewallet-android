@@ -126,6 +126,8 @@ internal fun waitingRowText(context: Context, row: WaitingRow): String {
             if (row.readFirst) context.getString(R.string.waiting_row_read_first)
             else context.getString(R.string.waiting_row_ready, amount, payee)
         WaitingSends.Phase.WAITING -> when {
+            // The account scan's reason comes first, as when a send is refused ([sendWaitMessage]).
+            row.status.scan != null -> context.getString(sendWaitText(row.status.scan) ?: R.string.send_wait_for_sync)
             row.lastNotConfirmed -> context.getString(R.string.waiting_row_not_confirmed)
             row.status.gate is SendGate.State.Waiting ->
                 context.getString(R.string.waiting_row_waiting, amount, payee, (row.status.gate as SendGate.State.Waiting).confirmations)
@@ -174,7 +176,7 @@ internal fun cancelMarks(context: Context): SendMarks.View? =
 internal fun readsFirst(own: List<WaitingSends.Notice>, owed: List<SendNotice>?): Boolean =
     own.isNotEmpty() || owed == null || owed.any { it.beforeSend }
 
-/** Whether [status]'s review has something to read first: the banner and PR 10's notification are not raised then. Never on Main. */
+/** Whether [status]'s review has something to read first: the banner is not raised then, and PR 10's notification does not say ready. Never on Main. */
 internal fun readsFirst(app: Context, status: WaitingSends.Status): Boolean = readsFirst(
     requestNotices(status.request, marks = cancelMarks(app)),
     runCatching { SendNotices.read(app, ActiveWallet.scope(app)) }.getOrNull(),
@@ -266,7 +268,7 @@ fun WaitingSendCard(onReview: (WaitingSend) -> Unit, modifier: Modifier = Modifi
 
 /**
  * TX-QUEUE PR 6 (design 5.4 (d)): the "ready" banner on the home screen. Not raised while a notice of 5.7 is owed for
- * the request: the row then says to read it first. The notification (PR 10, `SendNotifications`) follows the same rule.
+ * the request: the row then says to read it first. The notification (PR 10, `SendNotifications`) then says that it needs a review.
  */
 @Composable
 fun WaitingSendReadyBanner(onReview: (WaitingSend) -> Unit, modifier: Modifier = Modifier) {
