@@ -110,6 +110,20 @@ private const val KEY_FINGERPRINT_V2 = "seed_fingerprint_v2"
  *  record written before 4.1.2, which may be either. */
 /** One create or restore at a time in this process, whatever asks: one that is still running outlives the screen and ViewModel that started it. */
 private val WALLET_WRITE_LOCK = Any()
+
+/**
+ * One seed-key migration at a time per seed record, in this process, whichever [WalletManager]
+ * asks (KS-LOCK-WARN review): the bind on return from the lock settings can meet an unlock's or a
+ * signer's legacy decrypt. Two migrations at once could both find no auth-bound key and both generate
+ * one; the second generation replaces the first key, and a v2 record sealed under the first then
+ * lands with the legacy key deleted: the seed is lost (SeedKeyMigrationConcurrencyTest).
+ *
+ * Held only around synchronous Keystore and prefs calls, never across a prompt or a suspension. The locks
+ * taken inside it (KeyStoreManager's, DatabaseKeyProvisioner's) never call back here, so it cannot deadlock with the device-credential prompt (which runs in
+ * the UI and only ever retries after the migration has returned) or with the main thread (which at
+ * worst waits for one migration's Keystore calls).
+ */
+private val SEED_MIGRATION_LOCKS = java.util.concurrent.ConcurrentHashMap<String, Any>()
 private const val KEY_ORIGIN = WatchedAccounts.ORIGIN_KEY
 private const val ORIGIN_CREATED = "created"
 private const val ORIGIN_RESTORED = WatchedAccounts.ORIGIN_RESTORED
@@ -1863,6 +1877,35 @@ class WalletManager @Suppress("LongParameterList") constructor(
         return readiness
     }
 
+    /**
+     * KS-LOCK-WARN. The user has just set a device screen lock (the no-screen-lock warning sent them
+     * to Android settings and they came back with the wallet open). Move the open wallet's seed onto
+     * the auth-bound key now, rather than at the next cold start: decrypting a legacy record runs the
+     * same verified re-wrap [loadSeed] always runs ([migrateSeedKeyIfNeeded]), and the decrypted bytes
+     * are zeroed at once. Nothing new is written by this function itself.
+     *
+     * Best effort and never throws: a bound record, no record, no lock screen yet, or a key window
+     * that has not opened (the re-wrap's encrypt needs a device unlock in the last
+     * SEED_KEY_AUTH_WINDOW_SECS) all leave the record exactly as it is, and the unchanged
+     * migration still runs at the next cold start. True only when the record is bound afterwards.
+     */
+    fun bindSeedKeyNowIfPending(): Boolean = try {
+        when {
+            !hasSavedWallet() -> false
+            seedIsAuthBound() -> true
+            !keyStoreManager.isDeviceSecure() -> false
+            else -> {
+                loadSeed()?.fill(0)
+                seedIsAuthBound().also {
+                    android.util.Log.i("WalletManager", "KS-LOCK-WARN: wallet key bound after a new screen lock=$it")
+                }
+            }
+        }
+    } catch (e: Exception) {
+        android.util.Log.w("WalletManager", "KS-LOCK-WARN: binding deferred to the next start (${e::class.java.simpleName})")
+        false
+    }
+
     private fun probeAuthBoundKey(): AuthBoundProbe = try {
         if (!keyStoreManager.createAuthBoundKey()) {
             AuthBoundProbe.UNAVAILABLE
@@ -2076,6 +2119,16 @@ class WalletManager @Suppress("LongParameterList") constructor(
      */
     private fun migrateSeedKeyIfNeeded(mnemonicBytes: ByteArray) {
         if (seedIsAuthBound()) return
+        synchronized(SEED_MIGRATION_LOCKS.computeIfAbsent(WalletStores.seedRecordPrefs(scope)) { Any() }) {
+            // Re-checked inside: a migration that finished while this one waited left a v2 record,
+            // and this one must not generate a second key over it.
+            if (seedIsAuthBound()) return
+            migrateSeedKeyLocked(mnemonicBytes)
+        }
+    }
+
+    /** [migrateSeedKeyIfNeeded]'s body, under its lock. */
+    private fun migrateSeedKeyLocked(mnemonicBytes: ByteArray) {
         try {
             if (!keyStoreManager.createAuthBoundKey()) return
             val enc = keyStoreManager.encryptAuthBound(mnemonicBytes)
