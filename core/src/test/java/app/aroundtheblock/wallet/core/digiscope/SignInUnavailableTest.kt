@@ -50,10 +50,10 @@ class SignInUnavailableTest {
         assertFalse(hub.isLoggedIn())
     }
 
-    /** GUARD: only 503 says "unavailable"; a login that works, and every other refusal, read as before. */
+    /** GUARD: only 503 says "unavailable" and only 403 "refused"; a login that works, and every other answer, read as before. */
     @Test fun `GUARD other answers are not called unavailable`() {
         assertEquals(HubLogin.SIGNED_IN, runBlocking { hub(server()).signIn() })
-        for (code in listOf(400, 401, 403, 500, 502, 504)) {
+        for (code in listOf(400, 401, 404, 429, 500, 502, 504)) {
             assertEquals("challenge $code", HubLogin.FAILED, runBlocking { hub(server(challenge = code)).signIn() })
             assertEquals("login $code", HubLogin.FAILED, runBlocking { hub(server(login = code)).signIn() })
         }

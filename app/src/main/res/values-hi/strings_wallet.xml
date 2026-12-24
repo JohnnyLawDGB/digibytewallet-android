@@ -605,6 +605,10 @@
     <string name="signin_unavailable_title">अस्थायी रूप से उपलब्ध नहीं</string>
     <string name="signin_unavailable">%1$s साइन-इन अभी अस्थायी रूप से उपलब्ध नहीं है। आपके वॉलेट या उसकी कुंजियों में कोई समस्या नहीं है। बाद में फिर से कोशिश करें।</string>
     <string name="hub_signin_failed">साइन-इन नहीं हो पाया। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
+    <string name="signin_refused_title">साइन इन नहीं हुआ</string>
+    <string name="digiscope_signin_refused">DigiScope ने आपको साइन इन नहीं किया। ऐसा तब हो सकता है जब इस वॉलेट का DigiScope खाता न हो और नए खाते अभी खुले न हों। अगर आपने पहले DigiScope इस्तेमाल किया है, तो उसी वॉलेट से साइन इन करें जिसका आपने तब इस्तेमाल किया था।</string>
+    <string name="signin_refused">%1$s ने यह साइन-इन अस्वीकार कर दिया। फिर से कोशिश करने के लिए, उस साइट पर नया साइन-इन शुरू करें।</string>
+    <string name="did_close">बंद करें</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">सीड वाक्यांश से बनाया गया हायरार्किकल डिटर्मिनिस्टिक वॉलेट। एक ही बैकअप से कई पते बना सकता है: जैसे एक मास्टर कुंजी से असीमित खाता संख्याएँ।</string>
     <string name="ab_path_desc">आपके पते बनाने के लिए उपयोग किया गया डेरिवेशन पाथ। 84 = BIP84 मानक, 20 = DigiByte कॉइन प्रकार (SLIP44), 0 = पहला खाता। इससे कोई भी BIP84-संगत वॉलेट उसी सीड वाक्यांश से आपके पते पुनर्स्थापित कर सकता है। Ian Coleman के BIP39 टूल के साथ संगत।</string>

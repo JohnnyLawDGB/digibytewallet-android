@@ -193,8 +193,11 @@ fun AppNavigation(
             SeedViewGate.revoke()
             resumeAfterUnlock = routeToResumeAfterUnlock(currentRoute)
             val loginUri = currentBackStack?.arguments?.getString("uri")   // decoded once, by Navigation
-            digiIdLinkToKeep(currentRoute, loginUri)?.let { kept ->
-                (context as? app.aroundtheblock.wallet.MainActivity)?.pendingDigiIdUri = kept
+            val mainActivity = context as? app.aroundtheblock.wallet.MainActivity
+            val usedUp = currentRoute == DIGIID_CONFIRM_ROUTE &&
+                currentBackStack?.savedStateHandle?.get<Boolean>(DIGIID_USED_UP_KEY) == true
+            digiIdLinkToKeep(currentRoute, loginUri, usedUp, mainActivity?.pendingDigiIdUri)?.let { kept ->
+                mainActivity?.pendingDigiIdUri = kept
                 android.util.Log.i("AppNavigation", "keeping the Digi-ID login through the unlock")
             }
             navController.navigate("unlock") {
@@ -920,9 +923,17 @@ fun AppNavigation(
                     // Malformed — go back
                     LaunchedEffect(Unit) { navController.popBackStack() }
                 } else {
+                    // Taken here, not in the callback: the answer can come after this activity was recreated, and
+                    // the handle's first use on a destroyed entry throws. The recreated entry has the same handle.
+                    val marks = backStackEntry.savedStateHandle
                     DigiIdConfirmScreen(
                         request = request,
-                        onNavigateBack = { navController.popBackStack() }
+                        // Read by the lock above: a used-up request is not opened again after the unlock.
+                        onUsedUp = { marks[DIGIID_USED_UP_KEY] = true },
+                        // Not while it is already leaving: a second tap would take the screen below with it.
+                        onNavigateBack = {
+                            if (backStackEntry.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) navController.popBackStack()
+                        }
                     )
                 }
             }

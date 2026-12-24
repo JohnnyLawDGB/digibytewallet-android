@@ -90,6 +90,13 @@ fun HubAccountStrip(viewModel: ProfileViewModel) {
             onAction = signIn
         )
 
+        // The button starts a new sign-in with a new challenge; it never sends the refused one again.
+        is ProfileState.LoginRefused -> AccountPromptCard(
+            text = stringResource(R.string.digiscope_signin_refused),
+            action = stringResource(R.string.hub_signin_button),
+            onAction = signIn
+        )
+
         // Still signed in: there is nothing to sign in to again, so the card has no button.
         is ProfileState.Unavailable -> AccountPromptCard(
             text = stringResource(R.string.signin_unavailable, "DigiScope"),

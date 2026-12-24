@@ -196,14 +196,27 @@ class WipeRouteGatePolicyTest {
 
     @Test fun `a Digi-ID login interrupted by the lock is kept`() {
         val uri = "digiid://example.com/callback?x=abc123"
-        org.junit.Assert.assertEquals(uri, digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, uri))
+        org.junit.Assert.assertEquals(uri, digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, uri, usedUp = false, pending = null))
     }
 
     @Test fun `nothing is kept from any other screen or for anything but a digiid link`() {
-        org.junit.Assert.assertNull(digiIdLinkToKeep("send", "digiid://example.com/callback?x=1"))
-        org.junit.Assert.assertNull(digiIdLinkToKeep(null, "digiid://example.com/callback?x=1"))
-        org.junit.Assert.assertNull(digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, "https://example.com/callback?x=1"))
-        org.junit.Assert.assertNull(digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, null))
+        org.junit.Assert.assertNull(digiIdLinkToKeep("send", "digiid://example.com/callback?x=1", usedUp = false, pending = null))
+        org.junit.Assert.assertNull(digiIdLinkToKeep(null, "digiid://example.com/callback?x=1", usedUp = false, pending = null))
+        org.junit.Assert.assertNull(digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, "https://example.com/callback?x=1", usedUp = false, pending = null))
+        org.junit.Assert.assertNull(digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, null, usedUp = false, pending = null))
+    }
+
+    /** DIGIID-403-WORDS: the site took or refused it, so opened again it could only fail. */
+    @Test fun `a used-up Digi-ID login is not kept`() {
+        assertNull(digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, "digiid://example.com/callback?x=1", usedUp = true, pending = null))
+    }
+
+    /** DIGIID-403-WORDS: the user came back through a new link; the one on screen must not replace it. */
+    @Test fun `a login on screen never replaces a link that is already pending`() {
+        for (usedUp in listOf(true, false)) {
+            assertNull(digiIdLinkToKeep(DIGIID_CONFIRM_ROUTE, "digiid://example.com/callback?x=old", usedUp,
+                pending = "digiid://example.com/callback?x=new"))
+        }
     }
 
     @Test fun `the confirm screen itself is never reopened as a pattern`() {

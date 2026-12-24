@@ -141,9 +141,16 @@ const val DIGIID_CONFIRM_ROUTE = "digiid_confirm/{uri}"
  * replaced with the unlock screen: the login was dropped and the user had to open the link again.
  * Kept, it is handed back as the pending link and opens once the unlock reaches the wallet. Nothing
  * is signed on the way: the confirm screen still needs Approve and the spend check.
+ *
+ * Not kept (DIGIID-403-WORDS): a login whose request is [usedUp], succeeded or refused, which could only
+ * fail if it opened again; and any login while another link is already [pending]: that one arrived later.
+ * This decides the link alone, never whether the app locks.
  */
-fun digiIdLinkToKeep(interrupted: String?, loginUri: String?): String? =
-    loginUri?.takeIf { interrupted == DIGIID_CONFIRM_ROUTE && it.startsWith("digiid://") }
+fun digiIdLinkToKeep(interrupted: String?, loginUri: String?, usedUp: Boolean, pending: String?): String? =
+    loginUri?.takeIf { interrupted == DIGIID_CONFIRM_ROUTE && it.startsWith("digiid://") && !usedUp && pending == null }
+
+/** The confirm destination's own mark that its request is used up, in its back stack entry's saved state. */
+const val DIGIID_USED_UP_KEY = "digiid_used_up"
 
 /**
  * The pending Digi-ID link to open now, or null (4.1.2 row 36). A link opens on the wallet screen

@@ -94,6 +94,20 @@ sealed class DigiIdResult {
              * language, and not that the login was rejected.
              */
             const val SERVICE_UNAVAILABLE = 503
+
+            /**
+             * DigiScope (the core's list of hosts) answered the login with HTTP 403. The signature was
+             * good; most often the wallet has no account there and new ones are not open, but a rate
+             * limit answers the same, so the screen names the account as a possible reason only. Not an
+             * HTTP status, so that it is told apart from any other site's 403 ([FORBIDDEN]).
+             */
+            const val DIGISCOPE_REFUSED = 4
+
+            /** The site did not accept the login (HTTP 401). The request is used up. */
+            const val UNAUTHORIZED = 401
+
+            /** A site other than DigiScope refused the login (HTTP 403). The request is used up. */
+            const val FORBIDDEN = 403
         }
     }
 }

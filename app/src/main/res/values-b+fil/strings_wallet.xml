@@ -605,6 +605,10 @@
     <string name="signin_unavailable_title">Pansamantalang hindi available</string>
     <string name="signin_unavailable">Pansamantalang hindi available ang pag-sign in sa %1$s. Walang problema sa iyong wallet o sa mga key nito. Subukan muli mamaya.</string>
     <string name="hub_signin_failed">Hindi natuloy ang pag-sign in. Suriin ang iyong koneksyon at subukan muli.</string>
+    <string name="signin_refused_title">Hindi naka-sign in</string>
+    <string name="digiscope_signin_refused">Hindi ka na-sign in ng DigiScope. Maaaring mangyari ito kapag walang DigiScope account ang wallet na ito at hindi pa bukas ang mga bagong account. Kung nagamit mo na ang DigiScope dati, mag-sign in gamit ang wallet na ginamit mo noon.</string>
+    <string name="signin_refused">Tinanggihan ng %1$s ang pag-sign in na ito. Para subukan muli, magsimula ng bagong pag-sign in sa site na iyon.</string>
+    <string name="did_close">Isara</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Hierarchical Deterministic wallet na ginawa mula sa seed phrase. Kayang bumuo ng maraming address mula sa isang backup: parang walang limitasyong account number mula sa isang master key.</string>
     <string name="ab_path_desc">Ang derivation path na ginamit para bumuo ng mga address mo. 84 = BIP84 standard, 20 = uri ng DigiByte coin (SLIP44), 0 = unang account. Tinitiyak nito na maibabalik ng kahit anong BIP84-compatible na wallet ang mga address mo mula sa parehong seed phrase. Tugma sa BIP39 tool ni Ian Coleman.</string>

@@ -162,6 +162,9 @@ class DigiIdManager(
             } else if (response.code == DigiIdResult.Error.SERVICE_UNAVAILABLE) {
                 // Not a rejection, at any site: the server has sign-in off for now. The screen words it.
                 DigiIdResult.Error(response.code, "Sign-in is temporarily unavailable")
+            } else if (response.code == DigiIdResult.Error.FORBIDDEN && signer.isDigiScopeHost(request.domain)) {
+                // DigiScope answers so when the wallet has no account there. No session is touched.
+                DigiIdResult.Error(DigiIdResult.Error.DIGISCOPE_REFUSED, "DigiScope did not sign this wallet in")
             } else {
                 DigiIdResult.Error(response.code, "Authentication rejected by server (${response.code})")
             }

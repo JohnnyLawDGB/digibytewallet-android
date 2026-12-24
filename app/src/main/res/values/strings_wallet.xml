@@ -718,6 +718,11 @@
     <string name="signin_unavailable_title">Temporarily unavailable</string>
     <string name="signin_unavailable">%1$s sign-in is temporarily unavailable. Nothing is wrong with your wallet or its keys. Try again later.</string>
     <string name="hub_signin_failed">Sign-in did not go through. Check your connection and try again.</string>
+    <!-- A sign-in answered with HTTP 403 by DigiScope (possible reason only: a rate limit answers the same), and with 401 by any site or 403 by another one. %1$s is its name. -->
+    <string name="signin_refused_title">Not signed in</string>
+    <string name="digiscope_signin_refused">DigiScope did not sign you in. This can happen when this wallet has no DigiScope account and new accounts are not open yet. If you have used DigiScope before, sign in with the wallet you used then.</string>
+    <string name="signin_refused">%1$s refused this sign-in. To try again, start a new sign-in on that site.</string>
+    <string name="did_close">Close</string>
 
     <!-- ── About (continued) ────────────────────────────────────────────────────────
          These explain how the wallet works to someone deciding whether to trust it. They are

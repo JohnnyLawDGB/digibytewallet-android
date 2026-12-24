@@ -608,6 +608,10 @@
     <string name="signin_unavailable_title">Temporariamente indisponível</string>
     <string name="signin_unavailable">O login em %1$s está temporariamente indisponível. Não há nada de errado com sua carteira nem com as chaves dela. Tente novamente mais tarde.</string>
     <string name="hub_signin_failed">O login não foi concluído. Verifique sua conexão e tente de novo.</string>
+    <string name="signin_refused_title">Login não realizado</string>
+    <string name="digiscope_signin_refused">O DigiScope não fez seu login. Isso pode acontecer quando esta carteira não tem conta no DigiScope e a criação de novas contas ainda não está aberta. Se você já usou o DigiScope antes, entre com a carteira que usou na época.</string>
+    <string name="signin_refused">%1$s recusou este login. Para tentar de novo, inicie um novo login nesse site.</string>
+    <string name="did_close">Fechar</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Carteira Hierárquica Determinística criada a partir de uma frase semente. Pode gerar muitos endereços a partir de um único backup: como ter números de conta ilimitados a partir de uma chave mestra.</string>
     <string name="ab_path_desc">O caminho de derivação usado para gerar seus endereços. 84 = padrão BIP84, 20 = tipo de moeda DigiByte (SLIP44), 0 = primeira conta. Isso garante que qualquer carteira compatível com BIP84 possa restaurar seus endereços a partir da mesma frase semente. Compatível com a ferramenta BIP39 do Ian Coleman.</string>

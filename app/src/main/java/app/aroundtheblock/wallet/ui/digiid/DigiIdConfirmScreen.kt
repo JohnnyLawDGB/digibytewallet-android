@@ -52,6 +52,8 @@ import app.aroundtheblock.wallet.R
 @Composable
 fun DigiIdConfirmScreen(
     request: DigiIdRequest,
+    /** The site took or refused the request: it must not be opened again. */
+    onUsedUp: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: DigiIdViewModel = hiltViewModel()
 ) {
@@ -130,7 +132,7 @@ fun DigiIdConfirmScreen(
                                     // Denied: stay on the confirm screen — Deny remains the
                                     // explicit way out, and nothing has been signed.
                                     if (spendAuth.authorize(fragmentActivity, bioTitle, bioSubtitleFmt.format(request.domain))) {
-                                        viewModel.authenticate(request, address)
+                                        viewModel.authenticate(request, address, onUsedUp)
                                     }
                                 }
                             },
@@ -146,27 +148,30 @@ fun DigiIdConfirmScreen(
                             title = R.string.did_success,
                             domain = currentResult.domain,
                             message = stringResource(R.string.did_logged_in, currentResult.domain),
-                            onDone = {
-                                viewModel.clearResult()
-                                onNavigateBack()
-                            }
+                            button = R.string.common_done,
+                            onDone = onNavigateBack
                         )
                     }
                     is DigiIdResult.Error -> {
+                        val usedUp = requestIsUsedUp(currentResult.code)
                         ResultContent(
                             success = false,
-                            title = if (currentResult.code == DigiIdResult.Error.SERVICE_UNAVAILABLE) R.string.signin_unavailable_title
-                                else R.string.did_failed,
+                            title = failureTitleFor(currentResult.code),
                             domain = request.domain,
                             message = when (currentResult.code) {
                                 DigiIdResult.Error.IDENTITY_UNREADABLE -> stringResource(R.string.did_identity_unreadable)
                                 DigiIdResult.Error.ADDRESS_CHANGED -> stringResource(R.string.did_address_changed)
                                 DigiIdResult.Error.SERVICE_UNAVAILABLE -> stringResource(R.string.signin_unavailable, request.domain)
+                                DigiIdResult.Error.DIGISCOPE_REFUSED -> stringResource(R.string.digiscope_signin_refused)
+                                DigiIdResult.Error.UNAUTHORIZED, DigiIdResult.Error.FORBIDDEN ->
+                                    stringResource(R.string.signin_refused, request.domain)
                                 else -> currentResult.message
                             },
+                            button = if (usedUp) R.string.did_close else R.string.did_try_again,
                             onDone = {
-                                viewModel.clearResult()
-                                // Stay on screen so user can try again or deny
+                                // A used-up request is left with its result still up, so that Approve does not
+                                // flash; the result goes with the screen. Any other stays, to try again or deny.
+                                if (usedUp) onNavigateBack() else viewModel.clearResult()
                             }
                         )
                     }
@@ -384,11 +389,14 @@ private fun ResultContent(
     @androidx.annotation.StringRes title: Int,
     domain: String,
     message: String,
+    @androidx.annotation.StringRes button: Int,
     onDone: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // Small screen, large text: the button below must stay reachable.
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -429,7 +437,7 @@ private fun ResultContent(
             )
         ) {
             Text(
-                text = stringResource(if (success) R.string.common_done else R.string.did_try_again),
+                text = stringResource(button),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
             )
         }

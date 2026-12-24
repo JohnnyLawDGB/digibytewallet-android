@@ -159,12 +159,33 @@ class DigiIdConfirmAddressRowTest {
         coEvery { manager.authenticate(site, shown) } returns refused
         answer = Shown.Address("DSecond", coinomiSignIn = true)   // the setting moved under the screen
 
-        v.authenticate(site, shown)
+        v.authenticate(site, shown, onUsedUp = {})
         until("the login ended") { v.authResult.value != null && !v.isLoading.value }
 
         coVerify(exactly = 1) { manager.authenticate(site, shown) }
         assertEquals(refused, v.authResult.value)
         until("the row was reloaded") { approvableAddressFor(v.identity.value) == "DSecond" }
+    }
+
+    /** DIGIID-403-WORDS: said by the ViewModel, so it is said while the screen is stopped behind the browser. */
+    @Test fun `the login says its request is used up after a success or a refusal, and after nothing else`() {
+        val results = mapOf(
+            DigiIdResult.Success("example.com") to true,
+            DigiIdResult.Error(DigiIdResult.Error.DIGISCOPE_REFUSED, "") to true,
+            DigiIdResult.Error(401, "") to true,
+            DigiIdResult.Error(403, "") to true,
+            DigiIdResult.Error(DigiIdResult.Error.ADDRESS_CHANGED, "") to false,
+            DigiIdResult.Error(503, "") to false,
+            DigiIdResult.Error(-1, "") to false,
+        )
+        for ((result, expected) in results) {
+            coEvery { manager.authenticate(site, "DAddr") } returns result
+            var usedUp = false
+            val v = vm()
+            v.authenticate(site, "DAddr", onUsedUp = { usedUp = true })
+            until("the login ended") { v.authResult.value != null && !v.isLoading.value }
+            assertEquals("$result", expected, usedUp)
+        }
     }
 
     // ── The screen, as code ────────────────────────────────────────────────────────────────────
@@ -213,7 +234,7 @@ class DigiIdConfirmAddressRowTest {
             "the address approved is `approvable`, or there is no approval",
             Regex("""val\s+address\s*=\s*approvable\s*\?:\s*return@launch""").containsMatchIn(screen.code),
         )
-        assertEquals(listOf("request", "address"), screen.calls("viewModel.authenticate").single().arguments)
+        assertEquals(listOf("request", "address", "onUsedUp"), screen.calls("viewModel.authenticate").single().arguments)
         assertEquals("nothing else on the screen is named `address` or `approvable` by a second declaration",
             1, Regex("""(?<!\w)val\s+address\s*=""").findAll(screen.code).count())
         assertEquals(1, Regex("""(?<!\w)val\s+approvable\s*=""").findAll(screen.code).count())

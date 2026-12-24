@@ -30,7 +30,14 @@ enum class HubLogin {
     /** The server answered 503: sign-in is switched off there for now. Nothing is wrong on the phone. */
     UNAVAILABLE,
 
-    /** Anything else: no connection, a refused challenge, nothing signed, a login the server refused. */
+    /**
+     * The server answered the signed login with 403: it will not sign this wallet in. Most often the wallet
+     * has no account there and new ones are not open; a rate limit answers the same. A 403 to the challenge
+     * is [FAILED]: that request names no wallet.
+     */
+    REFUSED,
+
+    /** Anything else: no connection, nothing signed, any other answer but a session. */
     FAILED,
 }
 
@@ -77,6 +84,9 @@ class DigiScopeClient internal constructor(
 
         /** HTTP 503: the server has this switched off for now. It says nothing about the wallet or its session. */
         private const val SERVICE_UNAVAILABLE = 503
+
+        /** HTTP 403: the server will not sign this wallet in. It never ends a session: only a 401 does. */
+        private const val FORBIDDEN = 403
 
         /**
          * The most a single Hub answer may be: 64 KiB — a login challenge or token, a profile, a
@@ -217,7 +227,7 @@ class DigiScopeClient internal constructor(
      */
     suspend fun quickLogin(): Boolean = signIn() == HubLogin.SIGNED_IN
 
-    /** [quickLogin], saying how it ended: a 503 from either step is [HubLogin.UNAVAILABLE], not a failed login. */
+    /** [quickLogin], saying how it ended: a 503 from either step is [HubLogin.UNAVAILABLE], a 403 to the signed login [HubLogin.REFUSED]. */
     suspend fun signIn(): HubLogin = withContext(Dispatchers.IO) {
         try {
             // Before anything is signed: a sign-out from here on ends this login too.
@@ -297,6 +307,7 @@ class DigiScopeClient internal constructor(
                 // The callback body IS the session JWT — never log it, only the shape of the reply.
                 android.util.Log.i("DigiScope", "login callback: HTTP ${response.code} bodyLength=${responseBody?.length ?: -1}")
                 if (response.code == SERVICE_UNAVAILABLE) return@withContext LoginAnswer(HubLogin.UNAVAILABLE)
+                if (response.code == FORBIDDEN) return@withContext LoginAnswer(HubLogin.REFUSED)
                 if (!response.isSuccessful || responseBody == null) return@withContext LoginAnswer(HubLogin.FAILED)
 
                 val responseJson = JSONObject(responseBody)
