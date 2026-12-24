@@ -101,7 +101,9 @@ class SendViewModel @Inject constructor(
         if (!opening.claim(review = review, idle = _sendState.value is SendState.Idle)) return
         viewModelScope.launch {
             val status = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                openedFor = app.aroundtheblock.wallet.service.WaitingSendWatch.identity(appContext)
+                // Fixed at the first open: a plain open may run again on a recreation, and a form kept across a wallet
+                // switch must still be the old wallet's, never store its payee into the new wallet (third review).
+                if (openedFor == null) openedFor = app.aroundtheblock.wallet.service.WaitingSendWatch.identity(appContext)
                 if (review) app.aroundtheblock.wallet.service.WaitingSendWatch.now(appContext) else null
             }
             if (!review || _sendState.value !is SendState.Idle) return@launch

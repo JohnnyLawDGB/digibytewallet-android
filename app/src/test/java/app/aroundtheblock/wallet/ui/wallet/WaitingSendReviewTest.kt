@@ -44,6 +44,10 @@ class WaitingSendReviewTest {
         assertTrue(open.indexOf("if (!opening.claim(review = review, idle = _sendState.value is SendState.Idle)) return") in 0 until open.indexOf("viewModelScope.launch"))
         assertTrue("checked again after the read", open.contains("if (!review || _sendState.value !is SendState.Idle) return@launch"))
         assertTrue("only a ready request is reviewed", open.contains("WaitingSends.reviewOpens(status.phase)"))
+        // Third review: a plain open may run again on a recreation; the wallet the screen was opened for is fixed once,
+        // so a form kept across a wallet switch never stores into the new wallet.
+        assertTrue("the wallet is fixed at the first open", open.contains("if (openedFor == null) openedFor ="))
+        assertEquals("openedFor is written only there", 1, Regex("""\bopenedFor\s*=(?!=)""").findAll(vm).count())
     }
 
     @Test fun `what blocks every send is said - the owner, then the rolled-back marks (F6)`() {
