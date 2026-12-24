@@ -243,7 +243,8 @@ OUT="$(run_I digiid-approval-coinomi digiid-approval-coinomi)"
 if [[ "$OUT" == *"result=FAIL reason=with Coinomi-compatible sign-in off, DigiScope's request signs in as $COINOMI_ADDR"* ]]; then ok "I FAILS when turning the switch off leaves Coinomi's address"; else bad "test_I with the wrong second address: $OUT"; fi
 OUT="$(PREPUB_SABOTAGE=I run_I digiid-approval-shared digiid-approval-shared)"
 if [[ "$OUT" == "answered=own "*"result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=I restores as this app's own phrase, and I then FAILS"; else bad "test_I sabotaged: $OUT"; fi
-if grep -q -E 'ui_tap[^#]*T_DID_APPROVE' "$HERE/test-scenarios.sh"; then bad "a scenario presses Approve on a Digi-ID request"; else ok "no scenario presses Approve on a Digi-ID request"; fi
+# Any tap or press that names Approve, by its variable or its text, in any helper form (#361 review).
+if grep -v -E '^[[:space:]]*#' "$HERE/test-scenarios.sh" | grep -q -E '(ui_tap|ui_press[a-z_]*|input (tap|swipe))[^#]*(T_DID_APPROVE|[Aa]pprove)'; then bad "a scenario presses Approve on a Digi-ID request"; else ok "no scenario presses Approve on a Digi-ID request"; fi
 
 echo "H: after the soak"
 use wallet-home; yes "wallet screen passes the end-of-soak check" screen_is_wallet
