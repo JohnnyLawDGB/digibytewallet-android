@@ -102,14 +102,23 @@ static uint32_t _managerTip(BRPeerManager *m) {
     return h;
 }
 
-/* BRPeerManagerRescan, and the tip it moved to. Takes the manager lock (as the rescan does): never under it. */
-static void _rescanAndNoteTip(BRPeerManager *m) {
+/* Counts the core's syncStarted callbacks (bridge_syncStarted). */
+static _Atomic uint32_t g_syncStarts;
+
+/* BRPeerManagerRescan, and the tip it moved to. Takes the manager lock (as the rescan does): never under it.
+ * Returns 1 when the rescan started a sync. The core reports a started sync synchronously, inside
+ * BRPeerManagerRescan, and only a started sync is ever reported stopped: after a 0 nothing is left to wait for. The
+ * usual 0 is a wallet at the tip whose birth checkpoint was pruned: the tip stays where it is, nothing to fetch. */
+static int _rescanAndNoteTip(BRPeerManager *m) {
+    uint32_t startsBefore = atomic_load(&g_syncStarts);
     BRPeerManagerRescan(m);
+    int started = atomic_load(&g_syncStarts) != startsBefore;
     uint32_t real = BRPeerManagerLastBlockInfo(m, NULL), cached = BRPeerManagerLastBlockHeight(m);
     if (real < cached) {
         atomic_store_explicit(&g_tipReal, real, memory_order_relaxed);
         atomic_store_explicit(&g_tipStale, cached, memory_order_release);
     }
+    return started;
 }
 
 static void _refreshBridgeStatusMirror(void) {
@@ -319,6 +328,7 @@ static void cb_install(JNIEnv *env, const BridgeCallback *next) {
 
 static void bridge_syncStarted(void *info) {
     (void)info;
+    atomic_fetch_add(&g_syncStarts, 1);   /* before any early return: _rescanAndNoteTip reads it */
     LOGD("bridge_syncStarted (rescanning=%d)", g_isRescanning);
 
     JNIEnv *env = jni_get_env();
@@ -382,8 +392,14 @@ static void bridge_syncStopped(void *info, int error) {
              * Don't use SetFixedPeer — it disconnects everything and clears
              * the peer array, causing reconnection failures. */
             _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
-            _rescanAndNoteTip(g_peerManager);
-            /* Don't fire onSyncComplete yet — wait for rescan to finish */
+            if (!_rescanAndNoteTip(g_peerManager)) {
+                /* No sync started, so no syncStopped will come to clear the flag. Left on, SyncTip.atTip() stays
+                 * false and the send gate refuses every send until a restart or the loss of every peer. */
+                g_isRescanning = 0;
+                LOGI("bridge_syncStopped: the rescan had nothing to fetch");
+            }
+            /* Don't fire onSyncComplete yet — wait for rescan to finish (with nothing to fetch, SyncService's poll
+             * loop marks the wallet synced at the tip) */
         } else {
             g_isRescanning = 0;
             if (cb.onSyncComplete) {
@@ -1198,8 +1214,12 @@ NativeBridge_rescan(JNIEnv *env, jobject thiz) {
 
     if (g_peerManager) {
         LOGI("rescan: triggering BRPeerManagerRescan");
+        /* This rescan never sets g_isRescanning, but it can cancel the sync the flag waits for: a connected manager
+         * forgets the sync in progress, and with nothing to fetch starts no other. (Not connected, the core's rescan
+         * does nothing, and a sync in progress still ends by itself.) */
+        int connected = BRPeerManagerConnectStatus(g_peerManager) == BRPeerStatusConnected;
         _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
-        _rescanAndNoteTip(g_peerManager);
+        if (!_rescanAndNoteTip(g_peerManager) && connected) g_isRescanning = 0;
     } else {
         LOGW("rescan: peer manager not initialized");
     }

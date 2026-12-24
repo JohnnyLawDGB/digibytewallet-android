@@ -82,7 +82,8 @@ class RescanPinReleaseGateTest {
         assertTrue("expected at least two rescans (NativeBridge_rescan and the first-sync rescan), found ${rescans.size}",
             rescans.size >= 2)
         for (r in rescans) {
-            val before = squash(peer.substring(0, r.range.first))
+            // The rescan's answer (did it start a sync) may be tested in the same statement: `if (!_rescanAndNoteTip(...)`.
+            val before = squash(peer.substring(0, r.range.first)).removeSuffix("if(!")
             assertTrue("a rescan (_rescanAndNoteTip) at offset ${r.range.first} does not come straight after " +
                 "_clearWatchdogPinBeforeRescan();", before.endsWith("_clearWatchdogPinBeforeRescan();"))
         }
