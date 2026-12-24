@@ -404,7 +404,7 @@ the legacy paths against.
 
 ## Native account trees: runs N1 to N9 (4.1.6)
 
-The funded runs of NATIVE-FOREIGN-FAMILIES (design section 11.5). Seven passed on emulators on
+The funded runs of NATIVE-FOREIGN-FAMILIES (design section 11.5). Seven passed, two of them in part (N6, N7), on emulators on
 2026-12-03 and 2026-12-04 with debug builds of the P4 work, on mainnet with real coins; the
 evidence, txids included, is in the maintainers' private records. They were not repeated on a
 phone, or since the restore question changed (#347); pre-publish scenario J covers that screen
@@ -425,7 +425,7 @@ be at or before it.
 | N3 | A send spending only the BIP49 (`S…`) coin confirms | N1's wallet | not run alone; an `S…` input was signed and confirmed in N4 |
 | N4 | One send with a `dgb1…`, a `D…` and an `S…` input confirms | N1's wallet with one coin left on each type (refund after N2 and N3) | PASS 2026-12-04, emulator |
 | N5 | A deposit to an old `D…` address, made from another wallet while this one is at the tip, appears with no scan | N1's wallet at the tip; a second wallet to send from | PASS 2026-12-04, emulator |
-| N6 | Settings → "Also look for coins from another wallet app" on a wallet synced for days: date, PIN, restart, scan; the coins appear; sends wait for the scan and then work | the same phrase restored answering this app's own, synced for at least a day before | PASS 2026-12-03, emulator (the scan began earlier than the chosen date: slower, safe) |
+| N6 | Settings → "Also look for coins from another wallet app" on a wallet synced for days: date, PIN, restart, scan; the coins appear; sends wait for the scan and then work | the same phrase restored answering this app's own, synced for at least a day before | PASS 2026-12-03, emulator (the scan began earlier than the chosen date: slower, safe). Not recorded: that sends wait during the scan, and the days of sync before |
 | N7 | A DigiAsset on a `D…` address is counted once; a full send moves it; a partial send leaves the rest on the same address, still counted | an asset funded to `m/44'/20'/0'/0/n`; the transfer-rule gate must allow it (a LOCKED issuance) | PASS 2026-12-04, emulator: partial send; a full send was not recorded |
 | N8 | The app killed between the setting's write and the rebuild: on reopening a send is refused with the wait line, and the next start runs the scan from the stored floor without asking | N6's flow, `adb shell am force-stop` timed after the PIN | covered by unit tests; no device run (owner, 2026-12-05) |
 | N9 | Lock, unlock, force-stop and reopen with the trees on: the same balance, no rescan | N1's wallet | PASS 2026-12-04, emulator (force-stop and reopen) |
@@ -483,7 +483,8 @@ that look correct and are not.
 Every derivation in the table above has been funded and swept on mainnet, and all three value
 types have moved. For the sweep path nothing on this page is an untested claim.
 **Not run (2026-12-24):** of the native account trees, a send from an `S…` coin alone (N3), a full
-DigiAsset send from a `D…` address (part of N7) and N8 on a device (the table above); and a
+DigiAsset send from a `D…` address (part of N7), the send wait during a scan (part of N6) and N8 on a
+device (the table above); and a
 restore from a real Securus phrase.
 
 Every transaction identifier above is on DigiByte mainnet and can be checked independently. Test
