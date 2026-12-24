@@ -146,6 +146,7 @@ fun DigiIdConfirmScreen(
                             title = R.string.did_success,
                             domain = currentResult.domain,
                             message = stringResource(R.string.did_logged_in, currentResult.domain),
+                            button = R.string.common_done,
                             onDone = {
                                 viewModel.clearResult()
                                 onNavigateBack()
@@ -153,20 +154,25 @@ fun DigiIdConfirmScreen(
                         )
                     }
                     is DigiIdResult.Error -> {
+                        val usedUp = requestIsUsedUp(currentResult.code)
                         ResultContent(
                             success = false,
-                            title = if (currentResult.code == DigiIdResult.Error.SERVICE_UNAVAILABLE) R.string.signin_unavailable_title
-                                else R.string.did_failed,
+                            title = failureTitleFor(currentResult.code),
                             domain = request.domain,
                             message = when (currentResult.code) {
                                 DigiIdResult.Error.IDENTITY_UNREADABLE -> stringResource(R.string.did_identity_unreadable)
                                 DigiIdResult.Error.ADDRESS_CHANGED -> stringResource(R.string.did_address_changed)
                                 DigiIdResult.Error.SERVICE_UNAVAILABLE -> stringResource(R.string.signin_unavailable, request.domain)
+                                DigiIdResult.Error.DIGISCOPE_REFUSED -> stringResource(R.string.digiscope_signin_refused)
+                                DigiIdResult.Error.UNAUTHORIZED, DigiIdResult.Error.FORBIDDEN ->
+                                    stringResource(R.string.signin_refused, request.domain)
                                 else -> currentResult.message
                             },
+                            button = if (usedUp) R.string.did_close else R.string.did_try_again,
                             onDone = {
                                 viewModel.clearResult()
-                                // Stay on screen so user can try again or deny
+                                // A used-up request is left; any other stays on screen, to try again or deny.
+                                if (usedUp) onNavigateBack()
                             }
                         )
                     }
@@ -384,6 +390,7 @@ private fun ResultContent(
     @androidx.annotation.StringRes title: Int,
     domain: String,
     message: String,
+    @androidx.annotation.StringRes button: Int,
     onDone: () -> Unit
 ) {
     Column(
@@ -429,7 +436,7 @@ private fun ResultContent(
             )
         ) {
             Text(
-                text = stringResource(if (success) R.string.common_done else R.string.did_try_again),
+                text = stringResource(button),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
             )
         }

@@ -30,7 +30,13 @@ enum class HubLogin {
     /** The server answered 503: sign-in is switched off there for now. Nothing is wrong on the phone. */
     UNAVAILABLE,
 
-    /** Anything else: no connection, a refused challenge, nothing signed, a login the server refused. */
+    /**
+     * The server answered 403: it reached a decision not to sign this wallet in. Most often the wallet
+     * has no account there and new ones are not open; a rate limit answers the same.
+     */
+    REFUSED,
+
+    /** Anything else: no connection, nothing signed, any other answer but a session. */
     FAILED,
 }
 
@@ -77,6 +83,16 @@ class DigiScopeClient internal constructor(
 
         /** HTTP 503: the server has this switched off for now. It says nothing about the wallet or its session. */
         private const val SERVICE_UNAVAILABLE = 503
+
+        /** HTTP 403: the server will not sign this wallet in. It never ends a session: only a 401 does. */
+        private const val FORBIDDEN = 403
+
+        /** How a sign-in ended that the server answered with [code], which is not a success. */
+        private fun refusedWith(code: Int): HubLogin = when (code) {
+            SERVICE_UNAVAILABLE -> HubLogin.UNAVAILABLE
+            FORBIDDEN -> HubLogin.REFUSED
+            else -> HubLogin.FAILED
+        }
 
         /**
          * The most a single Hub answer may be: 64 KiB — a login challenge or token, a profile, a
@@ -217,7 +233,7 @@ class DigiScopeClient internal constructor(
      */
     suspend fun quickLogin(): Boolean = signIn() == HubLogin.SIGNED_IN
 
-    /** [quickLogin], saying how it ended: a 503 from either step is [HubLogin.UNAVAILABLE], not a failed login. */
+    /** [quickLogin], saying how it ended: a 503 from either step is [HubLogin.UNAVAILABLE] and a 403 [HubLogin.REFUSED], not a failed login. */
     suspend fun signIn(): HubLogin = withContext(Dispatchers.IO) {
         try {
             // Before anything is signed: a sign-out from here on ends this login too.
@@ -231,7 +247,7 @@ class DigiScopeClient internal constructor(
             val offered = digiIdClient.newCall(challengeReq).execute().use { challengeResp ->
                 if (!challengeResp.isSuccessful) {
                     android.util.Log.e("DigiScope", "quickLogin: challenge failed HTTP ${challengeResp.code}")
-                    return@withContext if (challengeResp.code == SERVICE_UNAVAILABLE) HubLogin.UNAVAILABLE else HubLogin.FAILED
+                    return@withContext refusedWith(challengeResp.code)
                 }
                 val challengeJson = JSONObject(BoundedBody.text(challengeResp.body, SMALL_BODY_BYTES) ?: return@withContext HubLogin.FAILED)
                 challengeJson.optString("uri", null)
@@ -296,8 +312,8 @@ class DigiScopeClient internal constructor(
                 val responseBody = BoundedBody.text(response.body, SMALL_BODY_BYTES)
                 // The callback body IS the session JWT — never log it, only the shape of the reply.
                 android.util.Log.i("DigiScope", "login callback: HTTP ${response.code} bodyLength=${responseBody?.length ?: -1}")
-                if (response.code == SERVICE_UNAVAILABLE) return@withContext LoginAnswer(HubLogin.UNAVAILABLE)
-                if (!response.isSuccessful || responseBody == null) return@withContext LoginAnswer(HubLogin.FAILED)
+                if (!response.isSuccessful) return@withContext LoginAnswer(refusedWith(response.code))
+                if (responseBody == null) return@withContext LoginAnswer(HubLogin.FAILED)
 
                 val responseJson = JSONObject(responseBody)
                 // Backend returns sessionToken (not token)

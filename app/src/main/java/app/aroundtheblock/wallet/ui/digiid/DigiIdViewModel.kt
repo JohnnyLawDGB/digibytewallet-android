@@ -1,8 +1,10 @@
 package app.aroundtheblock.wallet.ui.digiid
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.db.dao.DigiIdHistoryDao
 import app.aroundtheblock.wallet.core.db.entity.DigiIdHistoryEntity
@@ -111,6 +113,24 @@ internal fun addressRowFor(shown: DigiIdSigner.Shown?): AddressRow? = when (show
     is DigiIdSigner.Shown.Address -> AddressRow(shown.address, placeholder = false, coinomiLine = shown.coinomiSignIn)
     DigiIdSigner.Shown.NoAddress -> AddressRow(address = null, placeholder = true, coinomiLine = false)
     DigiIdSigner.Shown.Unreadable, DigiIdSigner.Shown.NotSigned -> null
+}
+
+/** The title over a failed login: what happened, as far as [code] ([DigiIdResult.Error.code]) says. */
+@StringRes
+internal fun failureTitleFor(code: Int): Int = when (code) {
+    DigiIdResult.Error.SERVICE_UNAVAILABLE -> R.string.signin_unavailable_title
+    DigiIdResult.Error.DIGISCOPE_REFUSED, DigiIdResult.Error.UNAUTHORIZED, DigiIdResult.Error.FORBIDDEN -> R.string.signin_refused_title
+    else -> R.string.did_failed
+}
+
+/**
+ * Whether the site has decided on this request, so that approving it again can only fail: a 401 or a 403,
+ * DigiScope's included. The result screen then closes. Every other failure goes back to the approval:
+ * nothing was posted (codes 1 to 3), no answer came, or the answer was not a decision on this login.
+ */
+internal fun requestIsUsedUp(code: Int): Boolean = when (code) {
+    DigiIdResult.Error.DIGISCOPE_REFUSED, DigiIdResult.Error.UNAUTHORIZED, DigiIdResult.Error.FORBIDDEN -> true
+    else -> false
 }
 
 /**

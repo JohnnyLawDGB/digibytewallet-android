@@ -29,6 +29,9 @@ sealed class ProfileState {
      */
     data class Unavailable(val signedIn: Boolean) : ProfileState()
 
+    /** The server answered the sign-in with 403: most often, this wallet has no DigiScope account. */
+    data object LoginRefused : ProfileState()
+
     /** Quick login did not go through for any other reason. */
     data object LoginFailed : ProfileState()
 }
@@ -75,6 +78,7 @@ class ProfileViewModel @Inject constructor(
             when (digiScopeClient.signIn()) {
                 HubLogin.SIGNED_IN -> loadProfile()
                 HubLogin.UNAVAILABLE -> _profileState.value = ProfileState.Unavailable(signedIn = digiScopeClient.isLoggedIn())
+                HubLogin.REFUSED -> _profileState.value = ProfileState.LoginRefused
                 // Nothing could be signed (locked, or the Digi-ID setting unreadable): say that, not "connection".
                 HubLogin.FAILED -> _profileState.value =
                     if (digiScopeIdentity.address() == null) ProfileState.SignRefused else ProfileState.LoginFailed

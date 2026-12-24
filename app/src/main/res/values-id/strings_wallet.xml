@@ -602,6 +602,10 @@
     <string name="signin_unavailable_title">Sementara tidak tersedia</string>
     <string name="signin_unavailable">Masuk ke %1$s sementara tidak tersedia. Tidak ada masalah dengan dompet Anda maupun kuncinya. Coba lagi nanti.</string>
     <string name="hub_signin_failed">Gagal masuk. Periksa koneksi Anda dan coba lagi.</string>
+    <string name="signin_refused_title">Belum masuk</string>
+    <string name="digiscope_signin_refused">DigiScope tidak memasukkan Anda. Ini bisa terjadi jika dompet ini tidak memiliki akun DigiScope dan akun baru belum dibuka. Jika Anda pernah menggunakan DigiScope, masuklah dengan dompet yang Anda gunakan saat itu.</string>
+    <string name="signin_refused">%1$s menolak proses masuk ini. Untuk mencoba lagi, mulai proses masuk baru di situs tersebut.</string>
+    <string name="did_close">Tutup</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Dompet Hierarchical Deterministic yang dibuat dari frasa seed. Dapat menghasilkan banyak alamat dari satu cadangan: seperti punya nomor rekening tak terbatas dari satu kunci utama.</string>
     <string name="ab_path_desc">Jalur derivasi yang dipakai untuk membuat alamat Anda. 84 = standar BIP84, 20 = tipe koin DigiByte (SLIP44), 0 = akun pertama. Ini memastikan dompet apa pun yang kompatibel dengan BIP84 bisa memulihkan alamat Anda dari frasa seed yang sama. Kompatibel dengan alat BIP39 Ian Coleman.</string>
