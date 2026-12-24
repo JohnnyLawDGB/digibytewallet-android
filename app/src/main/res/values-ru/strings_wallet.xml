@@ -235,7 +235,7 @@
     <string name="send_to">Кому</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">Не удалось подготовить эту отправку DigiDollar. Убедитесь, что у вас достаточно DGB для оплаты комиссии сети.</string>
+    <string name="send_dd_not_built">Не удалось подготовить эту отправку DigiDollar. Убедитесь, что у вас достаточно DGB для оплаты комиссии сети и что после отправки у вас не останется DigiDollar или останется не менее $1.00.</string>
     <string name="send_verify_warning">Внимательно проверьте полный адрес выше.\nТранзакции необратимы.</string>
     <string name="send_retired_title">Это старый адрес пополнения DigiScope</string>
     <string name="send_retired_body">DigiScope перестал использовать этот адрес после замены сервера. Его ключи теперь могут быть у кого-то другого, поэтому платёж на этот адрес может так и не дойти до DigiScope, и отменить его нельзя. Перед отправкой узнайте текущий адрес DigiScope на digiscope.me.</string>
@@ -733,6 +733,7 @@
     <string name="market_tor_notice_title">Маркет не проходит через Tor</string>
     <string name="market_tor_notice_body">Маркет не проходит через Tor; сайт увидит ваш IP-адрес.</string>
     <string name="market_tor_notice_continue">Продолжить</string>
+    <string name="market_unavailable_try_later">Маркет сейчас недоступен. Попробуйте позже.</string>
     <string name="restore_pass_toggle">Я использовал(а) парольную фразу</string>
     <string name="restore_pass_body">Только если вы добавили её при создании этого кошелька. Неверная парольная фраза открывает другой, пустой кошелёк: без сообщения об ошибке.</string>
 
@@ -1060,6 +1061,10 @@
     <string name="waiting_asked_on">Вы запросили эту отправку %1$s</string>
     <string name="waiting_short">Вам больше не хватает средств на эту отправку. Не хватает %1$s DGB.</string>
     <string name="waiting_short_fee">Вам больше не хватает средств на эту отправку и её сетевую комиссию.</string>
+    <string name="waiting_short_token">Вам больше не хватает средств на эту отправку. Не хватает: %1$s.</string>
+    <string name="waiting_asset_changed">Данные этого актива уже не те, что были, когда вы запросили эту отправку. Ничего не отправлено. Удалите эту отправку и начните заново.</string>
+    <string name="waiting_asset_unread">Кошелёк ещё не прочитал данные этого актива, поэтому эту отправку нельзя сохранить в ожидание. Ничего не сохранено и не отправлено. Повторите попытку через несколько минут.</string>
+    <string name="waiting_asset_not_read">Кошелёк ещё не прочитал данные этого актива, поэтому эту отправку нельзя проверить. Ничего не отправлено. Повторите попытку через несколько минут.</string>
     <string name="waiting_change_amount">Изменить сумму</string>
     <string name="waiting_address_invalid">Этот адрес недействителен. Удалите эту отправку.</string>
     <string name="waiting_notice_same_address">Ваша предыдущая отправка %1$s на этот адрес была сделана %2$s. Одобрив эту, вы заплатите на тот же адрес второй раз.</string>

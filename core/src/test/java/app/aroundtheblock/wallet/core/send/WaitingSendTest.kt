@@ -145,7 +145,7 @@ class WaitingSendTest {
         assertTrue(store().remove(r1.id))
         val r2 = request.copy(payee = "dgb1qsecond", askedAtMs = request.askedAtMs + 1)
         store().store(r2)
-        assertFalse("R1's approval is not written into R2", store().setSigned(r1.id, b, r1.payee, r1.amountSats, 1L))
+        assertFalse("R1's approval is not written into R2", store().setSigned(r1.id, b, r1.payee, r1.amount, 1L))
         assertEquals(r2, store().read().request)
         assertFalse("the order then lets R1's send through nothing: R2 has no signed txid", store().allows(b))
         assertFalse("R1's screen cannot remove R2", store().remove(r1.id))
@@ -155,7 +155,7 @@ class WaitingSendTest {
     @Test fun `two requests asked in the same millisecond behind the same send are told apart`() {
         val other = request.copy(payee = "dgb1qother")
         assertFalse(request.id == other.id)
-        assertFalse(request.id == request.copy(amountSats = 1L).id)
+        assertFalse(request.id == request.copy(amount = 1L).id)
         assertFalse(WaitingSends.ownReview(request.id, other))
     }
 
@@ -169,7 +169,7 @@ class WaitingSendTest {
 
     @Test fun `store strips a signed txid and what was approved under it (R7)`() {
         identity("me")
-        store().store(request.copy(signedTxid = b, signedPayee = "dgb1qy", signedSats = 3L, signedFee = 1L))
+        store().store(request.copy(signedTxid = b, signedPayee = "dgb1qy", signedAmount = 3L, signedFee = 1L))
         assertEquals(request, store().read().request)
         assertTrue("so nothing passes D4 on it", !store().allows(b))
     }
@@ -227,11 +227,123 @@ class WaitingSendTest {
     }
 
     @Test fun `the light check - a valid address and an amount above zero`() {
-        assertNotNull(WaitingSend.dgb("dgb1qx", 1L, a, 1L) { true })
-        assertNull(WaitingSend.dgb("dgb1qx", 0L, a, 1L) { true })
-        assertNull(WaitingSend.dgb("dgb1qx", 1L, a, 1L) { false })
-        assertNull(WaitingSend.dgb("", 1L, a, 1L) { true })
-        assertNull("it must name the send it waits behind", WaitingSend.dgb("dgb1qx", 1L, "x", 1L) { true })
+        assertNotNull(WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.DGB, "dgb1qx", 1L), a, 1L) { _, _ -> true })
+        assertNull(WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.DGB, "dgb1qx", 0L), a, 1L) { _, _ -> true })
+        assertNull(WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.DGB, "dgb1qx", 1L), a, 1L) { _, _ -> false })
+        assertNull(WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.DGB, "", 1L), a, 1L) { _, _ -> true })
+        assertNull("it must name the send it waits behind", WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.DGB, "dgb1qx", 1L), "x", 1L) { _, _ -> true })
+    }
+
+    // ── PR 9: DigiDollar and DigiAsset requests in the same slot ──
+
+    private val dollars = WaitingSend(WaitingSend.Kind.DIGIDOLLAR, "DDpayee", 1_250L, 1_700_000_000_000L, a, note = "rent|june")
+    private val asset = WaitingSend(
+        WaitingSend.Kind.ASSET, "dgb1qpayee", 150L, 1_700_000_000_000L, a, note = "x|y", assetId = "La5x", decimals = 2, assetName = "CHANG",
+    )
+
+    /** What a build before PR 9 (develop at 7785f252d) makes of a stored value: its decode, up to the version check. */
+    private fun readByPr6(value: String) = value.split('|', limit = 13).takeIf { it.size == 13 && it[0] == "2" }
+
+    @Test fun `a token request round trips with its own unit, plain and signed`() {
+        for (r in listOf(dollars, asset)) {
+            identity("me")
+            prefs("dgb_waiting_send").edit().clear().commit()
+            assertEquals(WaitingSendStore.Stored.STORED, store().store(r))
+            assertEquals(r, store().read().request)
+            assertTrue(store().setSigned(r.id, b, "paid", 7L, 9L))
+            assertTrue(store().noteHistoryCleared())
+            assertEquals(r.copy(signedTxid = b, signedPayee = "paid", signedAmount = 7L, signedFee = 9L, historyRebuilt = true), store().read().request)
+        }
+    }
+
+    @Test fun `a DGB request is stored byte for byte as PR 6 stored it, and PR 6's reads back`() {
+        val pr6 = "2|DGB|5000000000|1700000000000||$a|||||dgb1qpayee||rent|june"
+        assertEquals(pr6, WaitingSendStore.encode(request))
+        assertEquals(request, WaitingSendStore.decode(pr6))
+        assertEquals(
+            request.copy(signedTxid = b, signedPayee = "dgb1qy", signedAmount = 4L, signedFee = 1L, historyRebuilt = true),
+            WaitingSendStore.decode("2|DGB|5000000000|1700000000000|r|$a|$b|4|1||dgb1qpayee|dgb1qy|rent|june"),
+        )
+        assertNotNull(readByPr6(pr6))
+    }
+
+    @Test fun `a build before PR 9 reads a token request as unreadable, never as DGB`() {
+        for (r in listOf(dollars, asset)) assertNull(readByPr6(WaitingSendStore.encode(r)))
+    }
+
+    @Test fun `each kind has its one version, and a token request with one field broken is no request`() {
+        // version|kind|amount|askedAt|flags|behind|signed|signedAmount|signedFee|assetId|decimals|assetName|payee|signedPayee|note
+        val fields = listOf("3", "ASSET", "150", "7", "", a, "", "", "", "La5x", "2", "CHANG", "dgb1qx", "", "")
+        fun with(vararg change: Pair<Int, String>) = fields.toMutableList().apply { change.forEach { (i, v) -> this[i] = v } }.joinToString("|")
+        assertNotNull("the control decodes", WaitingSendStore.decode(with()))
+        val dd = arrayOf(1 to "DIGIDOLLAR", 9 to "", 10 to "", 11 to "")
+        assertNotNull("the DigiDollar control decodes", WaitingSendStore.decode(with(*dd)))
+        val bad = listOf(
+            with(1 to "DGB"), with(1 to "DGB", 9 to "", 10 to "", 11 to ""), with(0 to "4"), with(2 to "0"), with(2 to "-1"),
+            with(9 to ""), with(9 to "unresolved:u1"), with(9 to "a/b"), with(10 to ""), with(10 to "9"), with(10 to "-1"), with(12 to ""),
+            with(*dd, 9 to "La5x"), with(*dd, 10 to "2"), with(*dd, 11 to "x"), with(6 to b), with(7 to "5"),
+            // A token kind in the DGB layout is no request either.
+            "2|ASSET|150|7||$a||||La5x|dgb1qx||", "2|DIGIDOLLAR|150|7||$a|||||DDx||",
+        )
+        for (value in bad) assertNull(value, WaitingSendStore.decode(value))
+    }
+
+    @Test fun `an issuer's name cannot shift a field`() {
+        val named = WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qx", 5L, "La5x", 0, "a|b\n|" + "n".repeat(99)), a, 1L) { _, _ -> true }!!
+        assertEquals("ab" + "n".repeat(22), named.assetName)
+        assertEquals("no text-direction or line separator character", "CHANG", WaitingSend.storedName(" \u202ECH\u2028ANG\u200F "))
+        val stored = WaitingSendStore.decode(WaitingSendStore.encode(asset.copy(assetName = "a|b|dgb1qevil")))!!
+        assertEquals("dgb1qpayee", stored.payee)
+        assertEquals("abdgb1qevil", stored.assetName)
+    }
+
+    @Test fun `one slot for all three kinds`() {
+        for (held in listOf(request, dollars, asset)) for (next in listOf(request, dollars, asset)) {
+            identity("me")
+            prefs("dgb_waiting_send").edit().clear().commit()
+            store().store(held)
+            assertEquals(WaitingSendStore.Stored.ONE_IS_WAITING, store().store(next.copy(payee = "other")))
+            assertEquals(held, store().read().request)
+            assertEquals(SendAdmission.Answer.OneWaiting(held), SendAdmission.answer(true, SendGate.State.Open, waiting = store().read().request))
+        }
+    }
+
+    @Test fun `the light check is by kind - its own address check, and an asset needs an id and a scale`() {
+        val asked = mutableListOf<WaitingSend.Kind>()
+        fun of(ask: WaitingSend.Ask) = WaitingSend.of(ask, a, 1L) { kind, _ -> asked += kind; true }
+        assertEquals(1_250L, of(WaitingSend.Ask(WaitingSend.Kind.DIGIDOLLAR, " DDx ", 1_250L))?.amount)
+        assertNotNull(of(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qx", 1L, "La5x", 8)))
+        assertEquals(listOf(WaitingSend.Kind.DIGIDOLLAR, WaitingSend.Kind.ASSET), asked)
+        assertNull(of(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qx", 1L, "", 0)))
+        assertNull("a holding not named yet", of(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qx", 1L, "unresolved:u1", 0)))
+        assertNull(of(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qx", 1L, "La5x", 9)))
+        assertNull(of(WaitingSend.Ask(WaitingSend.Kind.DIGIDOLLAR, "DDx", 0L)))
+    }
+
+    @Test fun `a review is only of a request of its kind and asset`() {
+        assertTrue(asset.isOf(WaitingSend.Ask(WaitingSend.Kind.ASSET, "elsewhere", 1L, "La5x")))
+        assertFalse(asset.isOf(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qpayee", 150L, "Ua9")))
+        assertFalse(asset.isOf(WaitingSend.Ask(WaitingSend.Kind.DGB, "dgb1qpayee", 150L)))
+        assertFalse(dollars.isOf(WaitingSend.Ask(WaitingSend.Kind.DGB, "DDpayee", 1_250L)))
+        assertFalse("nor are two kinds one request", dollars.id == dollars.copy(kind = WaitingSend.Kind.DGB).id)
+        assertFalse(asset.id == asset.copy(assetId = "Ua9").id)
+    }
+
+    @Test fun `the restart record names the kind, and no cents or units are recorded as DGB sent`() {
+        val records = app.aroundtheblock.wallet.core.OutgoingTxStore(ctx, scope)
+        for ((r, txid) in listOf(dollars to b, asset to c)) {
+            identity("me")
+            store().store(r)
+            assertTrue(store().setSigned(r.id, txid, "paid", 777L, 321L))
+            assertNull(WaitingSends.now(ctx, scope, SendGate.State.Open, atTip = true, held = { HeldTx.State.VALID }, checked = { false }))
+        }
+        val dd = records.lookup(b)!!
+        assertEquals(listOf(0L, 321L, "paid", true, false), listOf(dd.sentSats, dd.feeSats, dd.toAddress, dd.isDigiDollar, dd.isAsset))
+        val moved = records.lookup(c)!!
+        assertEquals(
+            listOf(app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS, 321L, "paid", false, true),
+            listOf(moved.sentSats, moved.feeSats, moved.toAddress, moved.isDigiDollar, moved.isAsset),
+        )
     }
 
     // ── D4 in the order, through the real store: every path (DGB, DigiDollar, asset, sweep, recovery) ──
@@ -424,6 +536,43 @@ class WaitingSendTest {
         assertEquals("its cancel is undecided", 1, said(relayedBack, cancelled(a, by = c)))
         assertEquals("marks not read", 1, said(relayedBack, null))
         assertEquals("the chain has it", 1, said(walletWith(Triple(a, 1_600_000_000L, payeeHex)), stopped))
+    }
+
+    /** A wallet whose one listed send, [a], is a token transfer paying [script] with [sats]. */
+    private inner class TokenWallet(val dd: Boolean, val cents: Long?, val sats: Long, val broken: Boolean = false) : WalletSends by walletWith(Triple(a, 1_600_000_000L, payeeHex)) {
+        override fun outputs(txid: String) = listOf("0|$sats|$payeeHex", "1|0|ffff")
+        override fun digiDollar(txid: String) = if (broken) throw IllegalStateException() else dd
+        override fun asset(txid: String) = !dd
+        override fun digiDollarCents(txid: String) = cents
+    }
+
+    @Test fun `an earlier DigiDollar payment to the address is said, though its output holds no satoshis (PR 9)`() {
+        fun said(w: WalletSends) = WaitingSends.notices(dollars, "DDpayee", w) { payeeScript }
+        val at = 1_600_000_000_000L
+        assertEquals(listOf<WaitingSends.Notice>(WaitingSends.Notice.SameAddress(a, 1_250L, at, SendMarks.What.DIGIDOLLAR)), said(TokenWallet(dd = true, cents = 1_250L, sats = 0L)))
+        assertEquals("cents not told", listOf<WaitingSends.Notice>(WaitingSends.Notice.SameAddress(a, 0L, at, SendMarks.What.DIGIDOLLAR)), said(TokenWallet(dd = true, cents = null, sats = 0L)))
+        assertEquals("an asset's marker is not an amount", listOf<WaitingSends.Notice>(WaitingSends.Notice.SameAddress(a, 0L, at, SendMarks.What.ASSET)), said(TokenWallet(dd = false, cents = null, sats = 600L)))
+        assertEquals(listOf<WaitingSends.Notice>(WaitingSends.Notice.CouldNotCheck), said(TokenWallet(dd = true, cents = 1L, sats = 0L, broken = true)))
+    }
+
+    /**
+     * Fixed vectors, made by the core's own encoder. The first two are in this repository: `base58_strict_alphabet_kat`
+     * (both networks, one key) and `digidollar_addr_encode_kat`. The last two, a key that begins with zero bytes, were
+     * written by BRDigiDollarAddressEncode at core 498c988, built on the host as that KAT is, and read back by its decoder.
+     */
+    @Test fun `a DigiDollar address is paid at its taproot key's script`() {
+        val key = "dcea6096993f4781402e763c9d360979c3cf66a43818c95b9087f088cf62631b"
+        val zeros = "0000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d"
+        for ((address, output) in listOf(
+            "DD2vBgrmGBn24DJwiPdB49Wjuz9x2hpLDeVC7fCoJqwPY3aRPZkP" to key,
+            "TD2z1nkvxPfrny6TNBnukvzrK1kGGens8Ds4NNLWUrFPc6H8ZXoC" to key,
+            "DD1EthPTuJt5WGyEh65Dax1bNLWCPLnJFEaSpfQm5zE8fqXhUQSm" to zeros,
+            "TD1JioHdbWmvF2kkLtExHjVhmN6WdHkq9oxK5NYUFzY8jtEFG1v5" to zeros,
+        )) {
+            assertEquals("5120$output", PayeeScript.of(address, { null }, { true })?.joinToString("") { "%02x".format(it) })
+            assertNull("not an address of either kind", PayeeScript.of(address, { null }, { false }))
+        }
+        org.junit.Assert.assertArrayEquals("the core's script first", payeeScript, PayeeScript.of("dgb1qpayee", { payeeScript }, { throw AssertionError("asked") }))
     }
 
     @Test fun `a check that cannot be made says so - no address script, no list, an unreadable row, unreadable outputs`() {

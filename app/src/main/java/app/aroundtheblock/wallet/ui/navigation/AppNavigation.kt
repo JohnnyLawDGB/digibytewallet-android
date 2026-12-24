@@ -26,6 +26,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import app.aroundtheblock.wallet.BootGuard
+import app.aroundtheblock.wallet.core.send.WaitingSend
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
@@ -71,6 +72,12 @@ val bottomNavScreens =
 /** TX-QUEUE PR 6: the send route's argument for a waiting send's review, and the route that opens it. */
 internal const val WAITING_ARG = "waiting"
 internal const val WAITING_REVIEW_ROUTE = "send?waiting=1"   // the send route with WAITING_ARG
+
+/** The screen that reviews [r] (PR 9): the asset send screen for an asset, with its form filled as a transfer request
+ *  fills it; the Send screen for DGB and DigiDollar. The review itself is made from the stored request, not from these. */
+internal fun waitingReviewRoute(r: WaitingSend): String =
+    if (r.kind == WaitingSend.Kind.ASSET) "asset_send/${r.assetId}?address=${r.payee}&units=${r.amount}&$WAITING_ARG=1"
+    else WAITING_REVIEW_ROUTE
 
 /** Routes that should NOT show the bottom navigation bar. */
 private val fullScreenRoutes = setOf(
@@ -513,7 +520,7 @@ fun AppNavigation(
             composable(Screen.Wallet.route) {
                 WalletScreen(
                     onNavigateSend = { navController.navigate("send") },
-                    onReviewWaitingSend = { navController.navigate(WAITING_REVIEW_ROUTE) },
+                    onReviewWaitingSend = { navController.navigate(waitingReviewRoute(it)) },
                     onNavigateReceive = { navController.navigate("receive") },
                     onNavigateReceiveDigiDollar = { navController.navigate("receive_dd") },
                     onNavigateScan = { navController.navigate("qr_scanner") },
@@ -760,7 +767,7 @@ fun AppNavigation(
                     // G1: a fresh screen and view model, in place of this one, as from the home row and the asset screen.
                     onReviewWaitingSend = {
                         navController.popBackStack()
-                        navController.navigate(WAITING_REVIEW_ROUTE)
+                        navController.navigate(waitingReviewRoute(it))
                     },
                     walletViewModel = sharedWalletVm
                 )
@@ -839,12 +846,14 @@ fun AppNavigation(
             }
 
             composable(
-                "asset_send/{assetId}?address={address}&units={units}",
+                "asset_send/{assetId}?address={address}&units={units}&$WAITING_ARG={$WAITING_ARG}",
                 arguments = listOf(
                     navArgument("address") { defaultValue = "" },
                     // Whole units of the asset named by a transfer request — an integer, never
                     // text to be read at some scale. 0 is a route that names none.
                     navArgument("units") { type = NavType.LongType; defaultValue = 0L },
+                    // TX-QUEUE PR 9: "1" when opened from the waiting send's Review.
+                    navArgument(WAITING_ARG) { defaultValue = "" },
                 )
             ) { backStackEntry ->
                 val assetId = backStackEntry.arguments?.getString("assetId") ?: ""
@@ -853,9 +862,10 @@ fun AppNavigation(
                 AssetSendScreen(
                     assetId = assetId,
                     onNavigateBack = { navController.popBackStack() },
-                    onReviewWaitingSend = { navController.navigate(WAITING_REVIEW_ROUTE) },
+                    onReviewWaitingSend = { navController.navigate(waitingReviewRoute(it)) },
                     prefillAddress = prefillAddress,
                     requestedUnits = requestedUnits,
+                    reviewWaiting = backStackEntry.arguments?.getString(WAITING_ARG) == "1",
                     onScanQr = {
                         navController.navigate(
                             "qr_scanner?returnTo=" + Uri.encode("asset_send/$assetId")

@@ -53,9 +53,9 @@ class PreparedSendTest {
     // ── TX-QUEUE PR 6 (design 5.3): a waiting request's own review ──
 
     private inner class Slot(var lands: Boolean = true) : TransactionBuilder.RequestSlot {
-        override fun signed(txid: String, payee: String, sats: Long, fee: Long): Boolean {
+        override fun signed(txid: String, payee: String, amount: Long, fee: Long): Boolean {
             native.events += "request signed $txid"
-            signedWith = Triple(payee, sats, fee)
+            signedWith = Triple(payee, amount, fee)
             return lands
         }
         var signedWith: Triple<String, Long, Long>? = null

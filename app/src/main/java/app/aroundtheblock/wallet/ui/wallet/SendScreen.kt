@@ -51,7 +51,7 @@ fun SendScreen(
     /** TX-QUEUE PR 6: opened from the waiting send's Review (design 5.4 (e)). */
     reviewWaiting: Boolean = false,
     /** TX-QUEUE PR 6 (G1): Review in the entry dialog's sheet opens the one review path, a Send screen of its own. */
-    onReviewWaitingSend: () -> Unit = {},
+    onReviewWaitingSend: (app.aroundtheblock.wallet.core.send.WaitingSend) -> Unit = {},
     viewModel: SendViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel()
 ) {
@@ -98,7 +98,6 @@ fun SendScreen(
     val bioAuthSubtitle = stringResource(R.string.send_auth_subtitle)
     val bioConfirmDdTitle = stringResource(R.string.send_confirm_dd_title)
     val ddFailedMsg = stringResource(R.string.send_dd_failed)
-    val ddNotBuiltMsg = stringResource(R.string.send_dd_not_built)
     val hasPeers = peerCount > 0
     val isFullySynced = syncProgressInfo.stage == app.aroundtheblock.wallet.core.model.SyncStage.Synced
     val canSend = hasPeers && isFullySynced
@@ -120,6 +119,13 @@ fun SendScreen(
     // Non-null while the DigiDollar confirmation is up: the approval it shows, and the only
     // thing the send is then given.
     var ddApproved by remember { mutableStateOf<app.aroundtheblock.wallet.core.model.ApprovedSend.DigiDollar?>(null) }
+    val reviewDigiDollar: () -> Unit = {
+        coroutineScope.launch { ddApproved = viewModel.approveDigiDollar() }
+    }
+    // PR 9: a waiting DigiDollar send's review runs once the view model has filled the form with it.
+    val ddReviewAsked by viewModel.ddReviewAsked.collectAsStateWithLifecycle()
+    LaunchedEffect(ddReviewAsked) { if (viewModel.takeDigiDollarReview()) reviewDigiDollar() }
+    val ddGateWaits by viewModel.ddGateWaits.collectAsStateWithLifecycle()
 
     var inputIsDgb by remember { mutableStateOf(true) }
     // Settings → Display → Show prices. Off: no "Switch to USD", no dollar amount, no lookup.
@@ -155,30 +161,14 @@ fun SendScreen(
     if (!reviewWaiting && fromRequest == null) {
         app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
     }
-    (sendState as? SendState.Offer)?.let { offer ->
-        app.aroundtheblock.wallet.ui.components.WaitingSendOfferDialog(
-            firstLine = offer.text,
-            withBody = offer.withBody,
-            onStore = { viewModel.storeOffered() },
-            // "Not now": back to the form as it was.
-            onNotNow = { viewModel.resetState() },
-        )
-    }
-    (sendState as? SendState.Notice)?.let { notice ->
-        app.aroundtheblock.wallet.ui.components.WaitingSendMessageDialog(notice.text) {
-            viewModel.resetState()
-            if (notice.leave) onNavigateBack()
-        }
-    }
-    (sendState as? SendState.CannotPay)?.let { cannot ->
-        app.aroundtheblock.wallet.ui.components.WaitingSendCannotPayDialog(
-            text = cannot.text,
-            changeAmount = cannot.changeAmount,
-            onChangeAmount = { viewModel.changeAmount() },
-            onRemove = { coroutineScope.launch { if (viewModel.removeRequest()) onNavigateBack() } },
-            onClose = { viewModel.resetState() },
-        )
-    }
+    app.aroundtheblock.wallet.ui.components.SendHoldDialogs(
+        hold = (sendState as? SendState.Held)?.hold,
+        onStore = { viewModel.storeOffered(it) },
+        // "Not now" and "Change amount": back to the form as it was.
+        onClose = { viewModel.resetState() },
+        onLeave = onNavigateBack,
+        onRemove = { coroutineScope.launch { if (viewModel.removeRequest()) onNavigateBack() } },
+    )
 
     // ── Failure overlay ───────────────────────────────────────────────────
     // Given the SAME weight as success, deliberately. This used to be one line of bodySmall red
@@ -229,6 +219,7 @@ fun SendScreen(
     // Address, amount, the dollars beside it and the fee all come from the approval made at
     // Review, and that same object is what the send receives: the fields are not read again once
     // the dialog is up. The fee is the fee of the transaction review built, which is the one signed.
+    val askedLine = fromRequest?.let { stringResource(R.string.waiting_asked_on, app.aroundtheblock.wallet.ui.components.waitingTime(context, it.askedAtMs)) }
     (sendState as? SendState.Confirming)?.let { confirming ->
         val approved = confirming.approved
         SendConfirmationDialog(
@@ -238,27 +229,15 @@ fun SendScreen(
             feeEstimate = approved.feeEstimateSats,
             raisedFromSats = confirming.prepared.quote.requestedSats?.takeIf { confirming.prepared.quote.raised },
             // Design 5.4 (e), (h): always shown on a waiting send's review.
-            askedLine = fromRequest?.let { stringResource(R.string.waiting_asked_on, app.aroundtheblock.wallet.ui.components.waitingTime(context, it.askedAtMs)) },
+            askedLine = askedLine,
             onConfirm = {
                 coroutineScope.launch {
                     val activity = context as? androidx.fragment.app.FragmentActivity
-                    // PR 6: the gate closed since Review: the offer, not an error (design 8.4).
-                    if (viewModel.heldBackBeforePrompt(approved)) return@launch
-                    // A waiting send's own notices, acknowledged before the PIN prompt (design 5.7).
-                    if (fromRequest != null) {
-                        when (requestNoticeStep.pass(viewModel.requestNotices(approved))) {
-                            app.aroundtheblock.wallet.ui.components.RequestNoticeChoice.GO_ON -> Unit
-                            app.aroundtheblock.wallet.ui.components.RequestNoticeChoice.REMOVE -> {
-                                if (viewModel.removeRequest()) onNavigateBack() else viewModel.cancelConfirm()
-                                return@launch
-                            }
-                            app.aroundtheblock.wallet.ui.components.RequestNoticeChoice.CANCEL -> {
-                                viewModel.cancelConfirm()
-                                return@launch
-                            }
-                        }
-                    }
-                    if (spendAuth.authorizeSpend(activity, bioConfirmTitle, bioAuthSubtitle, fromRequest = fromRequest?.id)) {
+                    // PR 6: the gate asked again, then a waiting send's own notices, before the PIN prompt (design 5.7, 8.4).
+                    val before = viewModel.beforePrompt(approved, requestNoticeStep)
+                    if (before == app.aroundtheblock.wallet.ui.components.BeforePrompt.REMOVED) onNavigateBack()
+                    if (before != app.aroundtheblock.wallet.ui.components.BeforePrompt.GO_ON) return@launch
+                    if (spendAuth.authorizeSpend(activity, bioConfirmTitle, bioAuthSubtitle, fromRequest = viewModel.requestIdOf(approved))) {
                         viewModel.send(approved)
                     } else {
                         viewModel.cancelConfirm()
@@ -277,6 +256,7 @@ fun SendScreen(
             address = approvedDd.address,
             amountUsd = approvedDd.amountText,
             feeSats = approvedDd.feeSats,
+            askedLine = askedLine,
             onConfirm = {
                 // Synchronous re-entrancy guard: the first tap clears ddApproved
                 // immediately, so a second tap already queued on this button
@@ -286,7 +266,11 @@ fun SendScreen(
                     ddApproved = null
                     coroutineScope.launch {
                         val activity = context as? androidx.fragment.app.FragmentActivity
-                        val authed = spendAuth.authorizeSpend(activity, bioConfirmDdTitle, bioAuthSubtitle)
+                        // PR 9: as for DGB above. The view model closes the confirmation for any other answer.
+                        val before = viewModel.beforePrompt(approvedDd, requestNoticeStep)
+                        if (before == app.aroundtheblock.wallet.ui.components.BeforePrompt.REMOVED) onNavigateBack()
+                        if (before != app.aroundtheblock.wallet.ui.components.BeforePrompt.GO_ON) return@launch
+                        val authed = spendAuth.authorizeSpend(activity, bioConfirmDdTitle, bioAuthSubtitle, fromRequest = viewModel.requestIdOf(approvedDd))
                         if (!authed) {
                             // Dialog already dismissed; back to the form, and the approval with it.
                             viewModel.cancelDigiDollar()
@@ -434,7 +418,7 @@ fun SendScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             // Available DigiDollar ceiling + inline amount validation (mirrors the
-            // send button's ddAmountValid gate so the error and the disabled state agree).
+            // send button's ddAmountReviewable gate so the error and the disabled state agree).
             Text(
                 text = stringResource(R.string.send_available_dd, SendViewModel.formatDdUsd(ddBalance)),
                 style = MaterialTheme.typography.labelSmall,
@@ -444,9 +428,9 @@ fun SendScreen(
             val ddAmountError: String? = when {
                 amountFiat.isBlank()                 -> null
                 ddCents == null                      -> stringResource(R.string.send_err_invalid_amount)
-                ddBalance <= 0L                      -> stringResource(R.string.send_err_no_dd)
+                ddBalance <= 0L && !ddGateWaits      -> stringResource(R.string.send_err_no_dd)
                 ddCents < SendViewModel.DD_MIN_CENTS -> stringResource(R.string.send_err_min_usd)
-                ddCents > ddBalance                  -> stringResource(R.string.send_err_exceeds_dd)
+                ddCents > ddBalance && !ddGateWaits  -> stringResource(R.string.send_err_exceeds_dd)
                 ddCents > SendViewModel.DD_MAX_CENTS -> stringResource(R.string.send_err_exceeds_max)
                 else                                 -> null
             }
@@ -682,19 +666,13 @@ fun SendScreen(
         // ── Confirm button ────────────────────────────────────────────────
         if (effectiveDdMode) {
             val ddCents = SendViewModel.parseUsdToCents(amountFiat) ?: -1L
-            val ddValid = ddAddressValid == true && SendViewModel.ddAmountValid(ddCents, ddBalance)
+            val ddValid = ddAddressValid == true && SendViewModel.ddAmountReviewable(ddCents, ddBalance, ddGateWaits)
             Button(
                 // Gate DD sends behind the same confirm + biometric flow as DGB
                 // (finality parity) instead of broadcasting straight from the tap.
                 // The amount is read here, once, and review builds the transfer to read its fee; the
                 // dialog and the send use the approval, which carries that fee.
-                onClick = {
-                    coroutineScope.launch {
-                        ddApproved = viewModel.approveDigiDollar(onNotBuilt = {
-                            android.widget.Toast.makeText(context, ddNotBuiltMsg, android.widget.Toast.LENGTH_LONG).show()
-                        })
-                    }
-                },
+                onClick = reviewDigiDollar,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -870,6 +848,8 @@ private fun DigiDollarConfirmationDialog(
     amountUsd: String,
     /** The fee of the transfer review built: the fee signed. */
     feeSats: Long,
+    /** A waiting send's "You asked for this send on …" (TX-QUEUE PR 9); null otherwise. */
+    askedLine: String?,
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -893,6 +873,9 @@ private fun DigiDollarConfirmationDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
+                askedLine?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                }
                 ConfirmRow(label = stringResource(R.string.send_to), value = address) // FULL address — never truncated
                 ConfirmRow(label = stringResource(R.string.send_amount), value = stringResource(R.string.send_amount_dd, amountUsd))
                 // The fee of the transfer review built — its inputs minus its outputs — which is the fee

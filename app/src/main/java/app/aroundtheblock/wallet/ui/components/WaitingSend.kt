@@ -37,10 +37,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.model.AssetQuantity
+import app.aroundtheblock.wallet.core.model.UsdCents
+import app.aroundtheblock.wallet.core.send.PayeeScript
 import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.send.SendMarks
 import app.aroundtheblock.wallet.core.send.SendNotice
@@ -61,8 +65,34 @@ import java.math.BigDecimal
 
 private const val DGB = "DGB"
 
-/** What a request pays, in words: "50 DGB". */
-internal fun waitingAmount(sats: Long): String = BigDecimal.valueOf(sats, 8).stripTrailingZeros().toPlainString() + ' ' + DGB
+/** Satoshis in words: "50 DGB". */
+private fun dgbAmount(sats: Long): String = BigDecimal.valueOf(sats, 8).stripTrailingZeros().toPlainString() + ' ' + DGB
+
+/**
+ * What a request pays, in words and in its kind's own unit: "50 DGB", "$12.50 DigiDollar", "1.5 DigiAsset". The asset's
+ * name is never in this text, nor in a sentence that has it: the issuer chose it, and "000 CHANG" would make 5 read as
+ * 5 000. It has a line of its own ([assetNameLine]).
+ */
+internal fun waitingAmount(context: Context, r: WaitingSend, amount: Long = r.amount): String = when (r.kind) {
+    WaitingSend.Kind.DGB -> dgbAmount(amount)
+    WaitingSend.Kind.DIGIDOLLAR -> context.getString(R.string.send_amount_dd, UsdCents.format(amount))
+    WaitingSend.Kind.ASSET ->
+        AssetQuantity.format(amount, r.decimals) + ' ' + tokenName(SendMarks.What.ASSET)
+}
+
+/** Which asset a request moves, on a line of its own, labelled, quoted and bounded; null for DGB and DigiDollar. The start
+ *  of its id when it has no name. */
+internal fun assetNameLine(context: Context, r: WaitingSend): String? =
+    if (r.kind != WaitingSend.Kind.ASSET) null
+    else context.getString(R.string.as_asset) + ": " +
+        WaitingSend.storedName(r.assetName).let { if (it.isEmpty()) r.assetId.take(12) + '…' else '“' + it + '”' }
+
+/** What an earlier send paid an address ([WaitingSends.Notice.SameAddress]). */
+private fun paidAmount(context: Context, n: WaitingSends.Notice.SameAddress): String = when {
+    n.what == SendMarks.What.DIGIDOLLAR && n.amount > 0L -> context.getString(R.string.send_amount_dd, UsdCents.format(n.amount))
+    n.what == SendMarks.What.DGB -> dgbAmount(n.amount)
+    else -> tokenName(n.what)
+}
 
 /** When a request was asked, or a send was made, in the phone's own date and time style. */
 internal fun waitingTime(context: Context, ms: Long): String = DateUtils.formatDateTime(
@@ -71,8 +101,8 @@ internal fun waitingTime(context: Context, ms: Long): String = DateUtils.formatD
 
 /** TX-QUEUE PR 6 (design 5.4 (b)): the refusal while a send is waiting, one line and what to do. */
 internal fun waitingRefusedText(context: Context, r: WaitingSend): String =
-    context.getString(R.string.waiting_refused_line, waitingAmount(r.amountSats), shortPayee(r.payee), waitingTime(context, r.askedAtMs)) +
-        '\n' + context.getString(R.string.waiting_refused_body)
+    context.getString(R.string.waiting_refused_line, waitingAmount(context, r), shortPayee(r.payee), waitingTime(context, r.askedAtMs)) +
+        assetNameLine(context, r)?.let { '\n' + it }.orEmpty() + '\n' + context.getString(R.string.waiting_refused_body)
 
 /** The first line of the offer (design 5.4 (a)). */
 internal fun offerLineText(context: Context, line: WaitingSends.OfferLine, confirmations: Int): String = when (line) {
@@ -87,7 +117,7 @@ internal data class WaitingRow(val status: WaitingSends.Status, val readFirst: B
 
 internal fun waitingRowText(context: Context, row: WaitingRow): String {
     val r = row.status.request
-    val amount = waitingAmount(r.amountSats)
+    val amount = waitingAmount(context, r)
     val payee = shortPayee(r.payee)
     return when (row.status.phase) {
         WaitingSends.Phase.CHECKING -> context.getString(R.string.waiting_row_checking)
@@ -107,14 +137,14 @@ internal fun waitingRowText(context: Context, row: WaitingRow): String {
 /** The request's own notices (design 5.7) in the user's words. */
 internal fun requestNoticeText(context: Context, n: WaitingSends.Notice): String = when (n) {
     is WaitingSends.Notice.SameAddress ->
-        context.getString(R.string.waiting_notice_same_address, waitingAmount(n.amountSats), waitingTime(context, n.timeMs))
+        context.getString(R.string.waiting_notice_same_address, paidAmount(context, n), waitingTime(context, n.timeMs))
     WaitingSends.Notice.HistoryRebuilt -> context.getString(R.string.waiting_notice_rebuilt)
     WaitingSends.Notice.CouldNotCheck -> context.getString(R.string.waiting_notice_unchecked)
 }
 
 /** The request's notices now; reads the wallet (never on Main). Fails closed: a check that throws says it could not check. */
 internal fun requestNotices(r: WaitingSend, payee: String = r.payee, marks: SendMarks.View?): List<WaitingSends.Notice> =
-    runCatching { WaitingSends.notices(r, payee, WalletSends.Bridge, marks) { NativeBridge.addressToScriptPubKey(it) } }
+    runCatching { WaitingSends.notices(r, payee, WalletSends.Bridge, marks) { PayeeScript.of(it, NativeBridge::addressToScriptPubKey, NativeBridge::isValidDigiDollarAddress) } }
         .getOrDefault(listOf(WaitingSends.Notice.CouldNotCheck))
 
 /**
@@ -183,7 +213,7 @@ private fun rememberWaitingRow(refresh: Int): Polled? {
  * read. Draws nothing when no send is waiting.
  */
 @Composable
-fun WaitingSendCard(onReview: () -> Unit, modifier: Modifier = Modifier) {
+fun WaitingSendCard(onReview: (WaitingSend) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
@@ -212,6 +242,7 @@ fun WaitingSendCard(onReview: () -> Unit, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.fillMaxWidth().clickable { sheet = true },
             )
+            assetNameLine(context, row.status.request)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (row.status.request.notFound) {
                 Text(stringResource(R.string.waiting_row_not_found), style = MaterialTheme.typography.bodySmall)
             }
@@ -220,7 +251,7 @@ fun WaitingSendCard(onReview: () -> Unit, modifier: Modifier = Modifier) {
     if (sheet && row != null) {
         WaitingSendSheet(
             row = row,
-            onReview = { sheet = false; onReview() },
+            onReview = { sheet = false; onReview(row.status.request) },
             onChanged = { refresh++ },
             onDismiss = {
                 sheet = false
@@ -235,7 +266,7 @@ fun WaitingSendCard(onReview: () -> Unit, modifier: Modifier = Modifier) {
  * the request: the row then says to read it first. The notification is PR 10's.
  */
 @Composable
-fun WaitingSendReadyBanner(onReview: () -> Unit, modifier: Modifier = Modifier) {
+fun WaitingSendReadyBanner(onReview: (WaitingSend) -> Unit, modifier: Modifier = Modifier) {
     val row = rememberWaitingRow(0)?.row ?: return
     if (row.status.phase != WaitingSends.Phase.READY || row.readFirst) return
     Text(
@@ -244,7 +275,7 @@ fun WaitingSendReadyBanner(onReview: () -> Unit, modifier: Modifier = Modifier) 
         modifier = modifier
             .fillMaxWidth()
             .background(Color(0x3300CC66), RoundedCornerShape(8.dp))
-            .clickable(onClick = onReview)
+            .clickable { onReview(row.status.request) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
     )
 }
@@ -261,8 +292,10 @@ internal fun WaitingSendSheet(row: WaitingRow, onReview: () -> Unit, onChanged: 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.waiting_sheet_title), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-            Text(waitingAmount(r.amountSats), style = MaterialTheme.typography.titleLarge)
+            Text(waitingAmount(context, r), style = MaterialTheme.typography.titleLarge)
             Text(r.payee, style = MaterialTheme.typography.bodyMedium)   // the full address, never shortened here
+            assetNameLine(context, r)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (r.assetId.isNotEmpty()) Text(r.assetId, style = MaterialTheme.typography.bodySmall)   // the name is the issuer's; the id is not
             if (r.note.isNotEmpty()) Text(r.note, style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.waiting_sheet_asked, waitingTime(context, r.askedAtMs)), style = MaterialTheme.typography.bodySmall)
             Text(waitingRowText(context, row), style = MaterialTheme.typography.bodySmall)
@@ -341,7 +374,7 @@ internal fun SensitiveChoiceDialog(
  * opens the sheet; [onOk] leaves the screen. Reads the request again every 5 s while it is up. Draws nothing when none is waiting.
  */
 @Composable
-fun WaitingSendEntryGate(onOk: () -> Unit, onReview: () -> Unit) {
+fun WaitingSendEntryGate(onOk: () -> Unit, onReview: (WaitingSend) -> Unit) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var dismissed by remember { mutableStateOf(false) }
@@ -356,7 +389,7 @@ fun WaitingSendEntryGate(onOk: () -> Unit, onReview: () -> Unit) {
     }
     val shown = row ?: return
     if (sheet) {
-        WaitingSendSheet(shown, onReview = { sheet = false; dismissed = true; onReview() }, onChanged = { refresh++ }, onDismiss = { sheet = false })
+        WaitingSendSheet(shown, onReview = { sheet = false; dismissed = true; onReview(shown.status.request) }, onChanged = { refresh++ }, onDismiss = { sheet = false })
         return
     }
     if (dismissed) return
@@ -371,16 +404,12 @@ fun WaitingSendEntryGate(onOk: () -> Unit, onReview: () -> Unit) {
 /** Design 5.4 (a): in place of the review while the last send is confirming. */
 @Composable
 internal fun WaitingSendOfferDialog(firstLine: String, withBody: Boolean, onStore: () -> Unit, onNotNow: () -> Unit) {
-    AlertDialog(
+    SensitiveChoiceDialog(
+        title = null,
+        texts = listOfNotNull(firstLine, if (withBody) stringResource(R.string.waiting_offer_body) else null),
+        confirm = stringResource(R.string.waiting_offer_store) to onStore,
+        dismiss = stringResource(R.string.common_not_now) to onNotNow,
         onDismissRequest = onNotNow,
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(firstLine)
-                if (withBody) Text(stringResource(R.string.waiting_offer_body))
-            }
-        },
-        confirmButton = { TextButton(onClick = onStore) { Text(stringResource(R.string.waiting_offer_store)) } },
-        dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.common_not_now)) } },
     )
 }
 
@@ -397,11 +426,12 @@ internal fun WaitingSendMessageDialog(text: String, onOk: () -> Unit) {
 /** Design 5.4 (f): the request can no longer be paid. Nothing is signed. */
 @Composable
 internal fun WaitingSendCannotPayDialog(text: String, changeAmount: Boolean, onChangeAmount: () -> Unit, onRemove: () -> Unit, onClose: () -> Unit) {
-    AlertDialog(
+    SensitiveChoiceDialog(
+        title = null,
+        texts = listOf(text),
+        confirm = stringResource(R.string.waiting_remove) to onRemove,
+        dismiss = if (changeAmount) stringResource(R.string.waiting_change_amount) to onChangeAmount else stringResource(R.string.waiting_keep) to onClose,
         onDismissRequest = onClose,
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = onRemove) { Text(stringResource(R.string.waiting_remove)) } },
-        dismissButton = if (changeAmount) ({ TextButton(onClick = onChangeAmount) { Text(stringResource(R.string.waiting_change_amount)) } }) else null,
     )
 }
 

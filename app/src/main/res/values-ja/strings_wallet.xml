@@ -235,7 +235,7 @@
     <string name="send_to">宛先</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">この DigiDollar の送金を準備できませんでした。ネットワーク手数料を支払うのに十分な DGB があるか確認してください。</string>
+    <string name="send_dd_not_built">この DigiDollar の送金を準備できませんでした。ネットワーク手数料を支払うのに十分な DGB があるか、また送金後に残る DigiDollar がゼロまたは $1.00 以上になるか確認してください。</string>
     <string name="send_verify_warning">上記の完全なアドレスをよく確認してください。\n取引は取り消せません。</string>
     <string name="send_retired_title">これは DigiScope の古い入金アドレスです</string>
     <string name="send_retired_body">DigiScope はサーバーの入れ替えに伴い、このアドレスの使用をやめました。このアドレスの鍵は現在、別の誰かが持っている可能性があり、ここへの支払いは DigiScope に届かないことがあり、取り消すこともできません。送金する前に、digiscope.me で DigiScope の現在のアドレスを確認してください。</string>
@@ -724,6 +724,7 @@
     <string name="market_tor_notice_title">マーケットは Tor を経由しません</string>
     <string name="market_tor_notice_body">マーケットは Tor を経由しません。サイトにはあなたの IP アドレスが見えます。</string>
     <string name="market_tor_notice_continue">続行</string>
+    <string name="market_unavailable_try_later">マーケットは現在利用できません。しばらくしてからもう一度お試しください。</string>
     <string name="restore_pass_toggle">パスフレーズを設定した</string>
     <string name="restore_pass_body">このウォレットの作成時にパスフレーズを追加した場合のみ入力してください。パスフレーズが違うと、別の空のウォレットが開きます。エラーは表示されません。</string>
 
@@ -1027,6 +1028,10 @@
     <string name="waiting_asked_on">この送金は %1$s に依頼されました</string>
     <string name="waiting_short">この送金に必要な残高がもうありません。%1$s DGB 不足しています。</string>
     <string name="waiting_short_fee">この送金とネットワーク手数料に必要な残高がもうありません。</string>
+    <string name="waiting_short_token">この送金に必要な残高がもうありません。%1$s 不足しています。</string>
+    <string name="waiting_asset_changed">このアセットの情報が、この送金を依頼したときと異なります。何も送金されていません。この送金を削除して、もう一度やり直してください。</string>
+    <string name="waiting_asset_unread">ウォレットがこのアセットの情報をまだ読み取っていないため、この送金を待機として保存できません。何も保存されず、何も送金されていません。数分後にもう一度お試しください。</string>
+    <string name="waiting_asset_not_read">ウォレットがこのアセットの情報をまだ読み取っていないため、この送金を確認できません。何も送金されていません。数分後にもう一度お試しください。</string>
     <string name="waiting_change_amount">金額を変更</string>
     <string name="waiting_address_invalid">このアドレスは無効です。この送金を削除してください。</string>
     <string name="waiting_notice_same_address">このアドレスへの以前の %1$s の送金は %2$s に行われました。これを承認すると同じアドレスに 2 回目の支払いをします。</string>

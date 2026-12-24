@@ -235,7 +235,7 @@
     <string name="send_to">Kepada</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">Pengiriman DigiDollar ini tidak dapat disiapkan. Pastikan Anda memiliki cukup DGB untuk membayar biaya jaringan.</string>
+    <string name="send_dd_not_built">Pengiriman DigiDollar ini tidak dapat disiapkan. Pastikan Anda memiliki cukup DGB untuk membayar biaya jaringan, dan sisa DigiDollar Anda setelahnya nol atau setidaknya $1.00.</string>
     <string name="send_verify_warning">Periksa alamat lengkap di atas dengan teliti.\nTransaksi tidak dapat dibatalkan.</string>
     <string name="send_retired_title">Ini adalah alamat deposit lama DigiScope</string>
     <string name="send_retired_body">DigiScope berhenti memakai alamat ini saat servernya diganti. Kuncinya mungkin kini dipegang orang lain, jadi pembayaran ke alamat ini mungkin tidak pernah sampai ke DigiScope dan tidak dapat dibatalkan. Sebelum mengirim, dapatkan alamat DigiScope yang berlaku dari digiscope.me.</string>
@@ -724,6 +724,7 @@
     <string name="market_tor_notice_title">Pasar tidak melewati Tor</string>
     <string name="market_tor_notice_body">Pasar tidak melewati Tor; situs akan melihat alamat IP Anda.</string>
     <string name="market_tor_notice_continue">Lanjutkan</string>
+    <string name="market_unavailable_try_later">Pasar tidak tersedia saat ini. Coba lagi nanti.</string>
     <string name="restore_pass_toggle">Saya memakai frasa sandi</string>
     <string name="restore_pass_body">Hanya jika Anda menambahkannya saat membuat dompet ini. Frasa sandi yang salah membuka dompet lain yang kosong: tanpa pesan kesalahan.</string>
 
@@ -1027,6 +1028,10 @@
     <string name="waiting_asked_on">Anda meminta kiriman ini pada %1$s</string>
     <string name="waiting_short">Saldo Anda tidak lagi cukup untuk kiriman ini. Anda kurang %1$s DGB.</string>
     <string name="waiting_short_fee">Saldo Anda tidak lagi cukup untuk kiriman ini dan biaya jaringannya.</string>
+    <string name="waiting_short_token">Saldo Anda tidak lagi cukup untuk kiriman ini. Anda kurang %1$s.</string>
+    <string name="waiting_asset_changed">Rincian aset ini tidak lagi sama seperti saat Anda meminta kiriman ini. Tidak ada yang dikirim. Hapus kiriman ini dan mulai lagi.</string>
+    <string name="waiting_asset_unread">Dompet belum membaca rincian aset ini, jadi kiriman ini tidak bisa disimpan untuk menunggu. Tidak ada yang disimpan dan tidak ada yang dikirim. Coba lagi dalam beberapa menit.</string>
+    <string name="waiting_asset_not_read">Dompet belum membaca rincian aset ini, jadi kiriman ini belum bisa diperiksa. Tidak ada yang dikirim. Coba lagi dalam beberapa menit.</string>
     <string name="waiting_change_amount">Ubah jumlah</string>
     <string name="waiting_address_invalid">Alamat ini tidak valid. Hapus kiriman ini.</string>
     <string name="waiting_notice_same_address">Kiriman Anda sebelumnya sebesar %1$s ke alamat ini dibuat pada %2$s. Menyetujui ini membayar alamat yang sama untuk kedua kalinya.</string>

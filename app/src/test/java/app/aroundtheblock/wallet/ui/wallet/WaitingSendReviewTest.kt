@@ -43,7 +43,7 @@ class WaitingSendReviewTest {
         assertFalse(screen.contains("onReview = { viewModel.open(true) }"))
         val nav = File("src/main/java/app/aroundtheblock/wallet/ui/navigation/AppNavigation.kt").readText()
         val send = nav.substring(nav.indexOf("SendScreen("), nav.indexOf("// ── Receive flow"))
-        assertTrue(send.contains("navController.navigate(WAITING_REVIEW_ROUTE)"))
+        assertTrue(send.contains("navController.navigate(waitingReviewRoute(it))"))
     }
 
     /** #365 review: a request that becomes ready while the entry gate is up shows its Review without leaving Send. */
@@ -59,12 +59,16 @@ class WaitingSendReviewTest {
         val vm = File("src/main/java/app/aroundtheblock/wallet/ui/wallet/SendViewModel.kt").readText()
         val open = vm.substring(vm.indexOf("fun open(review: Boolean)"), vm.indexOf("private val opening = ReviewOpening()"))
         assertTrue(open.indexOf("if (!opening.claim(review = review, idle = _sendState.value is SendState.Idle)) return") in 0 until open.indexOf("viewModelScope.launch"))
-        assertTrue("checked again after the read", open.contains("if (!review || _sendState.value !is SendState.Idle) return@launch"))
-        assertTrue("only a ready request is reviewed", open.contains("WaitingSends.reviewOpens(status.phase)"))
+        val read = open.indexOf("val found = desk.toReview {")
+        val again = open.indexOf("if (_sendState.value !is SendState.Idle) return@launch")
+        assertTrue("checked again after the read", read >= 0 && again > read && again < open.indexOf("desk.review(r)"))
+        // PR 9: the desk, one copy for the three kinds.
+        val desk = code("ui/components/WaitingSendDesk.kt")
+        assertTrue("only a ready request is reviewed", desk.contains("if (WaitingSends.reviewOpens(status.phase)) return@withContext Opening.Review(r)"))
         // Third review: a plain open may run again on a recreation; the wallet the screen was opened for is fixed once,
         // so a form kept across a wallet switch never stores into the new wallet.
-        assertTrue("the wallet is fixed at the first open", open.contains("if (openedFor == null) openedFor ="))
-        assertEquals("openedFor is written only there", 1, Regex("""\bopenedFor\s*=(?!=)""").findAll(vm).count())
+        assertTrue("the wallet is fixed at the first open", desk.contains("if (openedFor == null) openedFor ="))
+        assertEquals("openedFor is written only there", 1, Regex("""\bopenedFor\s*=(?!=)""").findAll(desk).count())
     }
 
     @Test fun `what blocks every send is said - the owner, then the rolled-back marks (F6)`() {
@@ -102,10 +106,10 @@ class WaitingSendReviewTest {
 
     /** Without the marks, both rules of [WaitingSends.notices] about cancels are off, and no other test would say so. */
     @Test fun `the marks reach the request's notices, and a request behind a cancel is stored behind its send`() {
-        val vm = code("ui/wallet/SendViewModel.kt")
-        assertTrue(vm.contains("requestNotices(r, approved.address, app.aroundtheblock.wallet.ui.components.cancelMarks(appContext))"))
-        assertTrue(vm.contains("cancelMarks(appContext)?.cancelMadeBy(answer.txid)?.txid ?: answer.txid"))
-        assertTrue(vm.contains("WaitingSend.dgb(address, sats, behind, "))
+        val desk = code("ui/components/WaitingSendDesk.kt")
+        assertTrue(desk.contains("requestNotices(r, ask.payee, cancelMarks(appContext))"))
+        assertTrue(desk.contains("cancelMarks(appContext)?.cancelMadeBy(answer.txid)?.txid ?: answer.txid"))
+        assertTrue(desk.contains("WaitingSend.of(ask, behind, "))
         assertTrue(code("ui/components/WaitingSend.kt").contains("requestNotices(status.request, marks = cancelMarks(app))"))
     }
 
@@ -116,5 +120,44 @@ class WaitingSendReviewTest {
         val body = auth.substring(auth.indexOf("suspend fun authorizeCancel("), auth.indexOf("fun pinCanBeAsked("))
         assertTrue(body.contains("vm.showCancelWaits()"))
         assertFalse(body.contains("showSpendWaits("))
+    }
+
+    /** PR 9. No app test can build the Send view model (the bridge), so the order of its DigiDollar review is read here. */
+    @Test fun `a DigiDollar review asks the gate first, then the balance now, then builds`() {
+        val vm = code("ui/wallet/SendViewModel.kt")
+        val review = vm.substring(vm.indexOf("suspend fun approveDigiDollar("), vm.indexOf("fun cancelDigiDollar("))
+        val steps = listOf("desk.heldBack(typed.ask())", "NativeBridge.getDigiDollarBalance()", "if (!ddAmountValid(typed.cents, _ddBalance.value))", "transactionBuilder.prepareDigiDollar(").map(review::indexOf)
+        assertTrue("$steps", steps.all { it >= 0 } && steps == steps.sorted())
+        val open = vm.substring(vm.indexOf("fun open(review: Boolean)"), vm.indexOf("private val opening = ReviewOpening()"))
+        assertTrue("cents fill the dollar field, satoshis the DGB field", Regex(
+            """if \(r\.kind == WaitingSend\.Kind\.DIGIDOLLAR\) \{\s+onAmountFiatChanged\(UsdCents\.format\(r\.amount\)\)\s+_ddReviewAsked\.value = true\s+\} else \{\s+onAmountDgbChanged\(DgbAmount\.format\(r\.amount\)\)""",
+        ).containsMatchIn(open))
+        assertTrue("an asset request is not this screen's", open.contains("desk.toReview { it.kind != WaitingSend.Kind.ASSET }"))
+    }
+
+    /** A toast shows two lines: the text that names both causes is a dialog, for an ordinary send too. */
+    @Test fun `a DigiDollar transfer that cannot be built is said in a dialog that names both causes`() {
+        val vm = code("ui/wallet/SendViewModel.kt")
+        val notBuilt = vm.substring(vm.indexOf("is DigiDollarPrepareResult.Error ->"), vm.indexOf("val approved = typed.withFee("))
+        assertTrue(notBuilt.contains("R.string.send_dd_not_built") && notBuilt.contains("SendHold.Notice(text, leave = false)"))
+        assertFalse(code("ui/wallet/SendScreen.kt").contains("send_dd_not_built"))
+        val dirs = File("src/main/res").listFiles()!!.filter { File(it, "strings_wallet.xml").isFile }
+        assertEquals(13, dirs.size)
+        for (d in dirs) {
+            val text = Regex("""<string name="send_dd_not_built">(.*?)</string>""").find(File(d, "strings_wallet.xml").readText())!!.groupValues[1]
+            assertTrue("${d.name}: $text", text.contains("DGB") && text.contains("$1.00"))
+        }
+    }
+
+    /** PR 9: the three confirmations take the same steps before the prompt, and name the request to it. */
+    @Test fun `every send asks the gate and reads the request's notices before its prompt`() {
+        val screens = code("ui/wallet/SendScreen.kt") + code("ui/asset/AssetSendScreen.kt")
+        val prompts = Regex("""spendAuth\.authorizeSpend\(([^\n]*)""").findAll(screens).toList()
+        assertEquals(3, prompts.size)
+        for (p in prompts) {
+            assertTrue(p.value, Regex("""fromRequest = viewModel\.requestIdOf\(approved(Dd)?\)""").containsMatchIn(p.value))
+            val before = screens.substring(screens.lastIndexOf("onConfirm = {", p.range.first), p.range.first)
+            assertTrue(p.value, before.contains(", requestNoticeStep)") && before.contains("BeforePrompt.GO_ON) return@launch"))
+        }
     }
 }

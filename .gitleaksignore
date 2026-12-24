@@ -5,3 +5,7 @@
 # A test's list of prefs FILE NAMES that must not be read as a wallet's key record
 # ("dgb_wallet_keys.xml", "dgb_wallet_keys_legacy.xml", ...). File names, no credential.
 4a71d78990bfbd5d4a73ad6e9756d14d89492112:core/src/test/java/app/aroundtheblock/wallet/core/WipeLeavesNoWalletNamesTest.kt:generic-api-key:213
+#
+# A DigiDollar address test's output key: the x-only PUBLIC key that the fixed address beside it encodes, as in
+# base58_strict_alphabet_kat and digidollar_addr_encode_kat. It is what a payment to that address shows on chain.
+e32332d8a865e2820de29fadeca8fcc530ffbc4f:core/src/test/java/app/aroundtheblock/wallet/core/send/WaitingSendTest.kt:generic-api-key:564

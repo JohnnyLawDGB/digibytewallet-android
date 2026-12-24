@@ -189,6 +189,36 @@ class DigiDollarSendTest {
         assertFalse(native.events.any { it.startsWith("broadcast") })
     }
 
+    // ── TX-QUEUE PR 9: a waiting request's own review ──
+
+    private inner class Slot(val lands: Boolean = true) : TransactionBuilder.RequestSlot {
+        override fun signed(txid: String, payee: String, amount: Long, fee: Long): Boolean { native.events += "request signed $payee $amount $fee"; return lands }
+        override fun sent(txid: String) { native.events += "request sent" }
+        override fun notSent(txid: String) { native.events += "request plain" }
+    }
+
+    private fun steps() = native.events.filter { it.startsWith("request") || it.startsWith("broadcast") || it.startsWith("record") }
+
+    @Test fun `a request's review writes the cents and fee signed before the order, and deletes it after the record`() = runTest {
+        val send = reviewed(); native.events.clear()
+        builder().sendDigiDollar(send, Slot())
+        assertEquals(listOf("request signed $TD 4050 10030000", "broadcast ${RecordingSpendNative.DD_SIGNED_PREFIX}$TD", "record ddtxid", "request sent"), steps())
+    }
+
+    @Test fun `a request whose signed txid does not land sends nothing, and one the order stops is plain again`() = runTest {
+        val send = reviewed(); native.events.clear()
+        assertEquals(DigiDollarSendState.NotSent(DigiDollarSend.NOT_SENT), builder().sendDigiDollar(send, Slot(lands = false)))
+        assertEquals(1, steps().size)
+        native.events.clear()
+        native.orderStops = app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused
+        assertEquals(DigiDollarSendState.Refused, builder().sendDigiDollar(send, Slot()))
+        assertEquals("request plain", steps().last())
+        native.events.clear()
+        native.orderStops = app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack("ddtxid", durable = false)
+        builder().sendDigiDollar(send, Slot())
+        assertEquals("left to the restart table", 1, steps().size)
+    }
+
     @Test fun `the send runs detection before it signs`() = runTest {
         val send = reviewed()
         native.events.clear()

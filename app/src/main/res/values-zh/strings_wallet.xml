@@ -235,7 +235,7 @@
     <string name="send_to">收款方</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">无法准备此 DigiDollar 发送。请确认您持有足够的 DGB 来支付网络手续费。</string>
+    <string name="send_dd_not_built">无法准备此 DigiDollar 发送。请确认您持有足够的 DGB 来支付网络手续费，并且发送后剩余的 DigiDollar 为零或至少 $1.00。</string>
     <string name="send_verify_warning">请仔细核对上方的完整地址。\n交易不可撤销。</string>
     <string name="send_retired_title">这是 DigiScope 的旧充值地址</string>
     <string name="send_retired_body">DigiScope 更换服务器后已停用此地址。其密钥现在可能在他人手中，因此向它付款可能永远到不了 DigiScope，而且无法撤回。发送前，请先在 digiscope.me 获取 DigiScope 当前的地址。</string>
@@ -724,6 +724,7 @@
     <string name="market_tor_notice_title">市场不经过 Tor 路由</string>
     <string name="market_tor_notice_body">市场不经过 Tor 路由；该网站将看到您的 IP 地址。</string>
     <string name="market_tor_notice_continue">继续</string>
+    <string name="market_unavailable_try_later">市场暂时不可用。请稍后再试。</string>
     <string name="restore_pass_toggle">我设置过密码短语</string>
     <string name="restore_pass_body">仅当您创建此钱包时添加过密码短语才需填写。密码短语错误会打开另一个空钱包，且不会有任何错误提示。</string>
 
@@ -1027,6 +1028,10 @@
     <string name="waiting_asked_on">您于 %1$s 请求了这笔发送</string>
     <string name="waiting_short">您的余额已不足以完成这笔发送。还差 %1$s DGB。</string>
     <string name="waiting_short_fee">您的余额已不足以支付这笔发送及其网络费用。</string>
+    <string name="waiting_short_token">您的余额已不足以完成这笔发送。还差 %1$s。</string>
+    <string name="waiting_asset_changed">此资产的信息与您提出这笔发送时不同。没有发送任何内容。请移除这笔发送并重新开始。</string>
+    <string name="waiting_asset_unread">钱包尚未读取此资产的信息，因此无法保存这笔发送以等待。没有保存也没有发送任何内容。请几分钟后重试。</string>
+    <string name="waiting_asset_not_read">钱包尚未读取此资产的信息，因此无法核对这笔发送。没有发送任何内容。请几分钟后重试。</string>
     <string name="waiting_change_amount">更改金额</string>
     <string name="waiting_address_invalid">此地址无效。请移除这笔发送。</string>
     <string name="waiting_notice_same_address">您之前于 %2$s 向此地址发送了 %1$s。批准这笔将第二次向同一地址付款。</string>

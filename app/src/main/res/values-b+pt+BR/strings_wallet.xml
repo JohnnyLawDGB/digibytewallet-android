@@ -235,7 +235,7 @@
     <string name="send_to">Para</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">Não foi possível preparar este envio de DigiDollar. Verifique se você tem DGB suficiente para pagar a taxa de rede.</string>
+    <string name="send_dd_not_built">Não foi possível preparar este envio de DigiDollar. Verifique se você tem DGB suficiente para pagar a taxa de rede e se o DigiDollar que sobra depois dele é zero ou pelo menos $1.00.</string>
     <string name="send_verify_warning">Confira com atenção o endereço completo acima.\nAs transações são irreversíveis.</string>
     <string name="send_retired_title">Este é um endereço de depósito antigo da DigiScope</string>
     <string name="send_retired_body">A DigiScope deixou de usar este endereço quando seu servidor foi substituído. As chaves dele podem estar agora com outra pessoa, então um pagamento para ele pode nunca chegar à DigiScope e não pode ser desfeito. Antes de enviar, obtenha o endereço atual da DigiScope em digiscope.me.</string>
@@ -730,6 +730,7 @@
     <string name="market_tor_notice_title">O Mercado não passa pelo Tor</string>
     <string name="market_tor_notice_body">O Mercado não passa pelo Tor; o site verá seu endereço IP.</string>
     <string name="market_tor_notice_continue">Continuar</string>
+    <string name="market_unavailable_try_later">O Mercado está indisponível no momento. Tente novamente mais tarde.</string>
     <string name="restore_pass_toggle">Usei uma frase-senha</string>
     <string name="restore_pass_body">Somente se você adicionou uma ao criar esta carteira. Uma frase-senha errada abre outra carteira, vazia: sem nenhum aviso de erro.</string>
 
@@ -1049,6 +1050,10 @@
     <string name="waiting_asked_on">Você pediu este envio em %1$s</string>
     <string name="waiting_short">Você não tem mais o suficiente para este envio. Faltam %1$s DGB.</string>
     <string name="waiting_short_fee">Você não tem mais o suficiente para este envio e sua taxa de rede.</string>
+    <string name="waiting_short_token">Você não tem mais o suficiente para este envio. Faltam %1$s.</string>
+    <string name="waiting_asset_changed">Os dados deste ativo não são mais os mesmos de quando você pediu este envio. Nada foi enviado. Remova este envio e comece de novo.</string>
+    <string name="waiting_asset_unread">A carteira ainda não leu os dados deste ativo, por isso este envio não pode ser salvo para esperar. Nada foi salvo e nada foi enviado. Tente de novo em alguns minutos.</string>
+    <string name="waiting_asset_not_read">A carteira ainda não leu os dados deste ativo, por isso este envio não pode ser conferido. Nada foi enviado. Tente de novo em alguns minutos.</string>
     <string name="waiting_change_amount">Alterar valor</string>
     <string name="waiting_address_invalid">Este endereço não é válido. Remova este envio.</string>
     <string name="waiting_notice_same_address">Seu envio anterior de %1$s para este endereço foi feito em %2$s. Aprovar este paga o mesmo endereço uma segunda vez.</string>
