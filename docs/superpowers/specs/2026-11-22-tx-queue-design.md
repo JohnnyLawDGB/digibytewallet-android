@@ -27,7 +27,8 @@
 > | 4, app | merged: android #343 (2026-12-20). |
 > | 5, app | built and independently reviewed, owner-gated (2026-12-20). See "As built, PR 5" below. |
 > | 7, app | built on PR 5, not yet reviewed (2026-12-20). See "As built, PR 7" below. |
-> | 6, 8, 9, 10, app | not started. |
+> | 8, app | built on PR 7, not yet reviewed (2026-12-23). See "As built, PR 8" below. |
+> | 6, 9, 10, app | not started. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -188,6 +189,60 @@
 >   send alone; here its parents could not be checked or sent first.
 > - **"Try again" pauses for a minute after a send went out,** the same for every screen.
 > - **"Your wallet is catching up" is on one row,** that of the send the gate names. A deep rescan leaves many at 0.
+>
+> **As built, PR 8 (2026-12-23). Where this text and the code differ, the code and this note are right:**
+>
+> - **The whole write order runs in one hold of the save lock** (`CancelSend.run`): mark, native call, txid and record,
+>   save, "saved", and the first publish. Step 1 of 6.4 wrote the mark before the lock; holding it from the mark on closes
+>   the same window the lock closes for the swap.
+> - **A new cancel of a send whose earlier cancel was saved and lost** (the "one of the two" row) keeps the earlier one in
+>   its mark (`earlier`). A refusal, or a death before the new one is saved, puts the earlier one back; it never deletes the
+>   evidence of a cancel that may be on the network.
+> - **A server's answer hides Cancel exactly as it hides Try again,** for as long as it counts: at most 60 blocks at the
+>   tip per send, PR 7's cap (owner, 2026-12-23). Then Cancel can be offered for a payment that is in a block. The core
+>   cannot know and builds the cancel; its coin claim is released on every way out (`BRPeerManagerCancelSend`, step 6). The
+>   app never says anything was cancelled until a cancel, or another spend of the send's coins, has 3 confirmations by
+>   the gate's mark. When the wallet sees the payment's block, the cancel is invalid, the mark reads "lost" and the notice
+>   says the payment went through. A cancel the network refuses, on evidence that held (`RefusalHold`), is not removed and
+>   is not published again by the sweep in that session; its row says the payment may already be in a block.
+> - **"Cancelled" is a mark of its own** (`cancelled`), written when the cancel wins, with a card the user clears: the
+>   dialog promises the wallet will say which of the two confirmed. The later sends removed with the send are `later`
+>   marks until then: cancelled with it if the cancel wins, "removed, may still confirm" if the send wins.
+> - **The cancel's row offers no Rescan.** PR 7's correction stands: a rescan proves nothing about a send. The row says that
+>   "Scan for missing funds" can look for a payment that had already confirmed.
+> - **A cancel's in-flight record** (D7) is version 2 and names what it replaced; at a load those records are left out of
+>   the checkpoint first. When that cannot be done the record is not placed; the mark still keeps the send unpublished.
+>   Only unconfirmed records are left out: a replaced send the checkpoint holds in a block (the payment, or a send built
+>   on it) means the cancel lost, and the checkpoint is loaded as it is, nothing added, the record deleted
+>   (`Loaded.CANCEL_LOST`, #358 review P1). A cancel's record whose cancel the checkpoint already holds is not added
+>   again (`Loaded.IN_CHECKPOINT`; a short load of the checkpoint without the replaced sends is undone).
+> - **The save retires a replaced send's in-flight record** (#358, Codex P2). A wallet above the limit keeps the send
+>   being cancelled, or one built on it, in the record; when the cancel brings it below the limit, the record would sit
+>   beside a checkpoint that holds the cancel. So before the checkpoint is written that record is rewritten as the
+>   cancel's own, and after a checkpoint that landed it is deleted while it still holds the cancel. A record that cannot
+>   be read saves nothing. **A cancel with no bytes to hand (the call returned none and the wallet could not hand them
+>   back) is not saved while such a record is on disk**: it used to save below the limit; now the mark stays "not saved"
+>   and the roll-forward retries with the bytes fetched again. Safe, and slower only in that rare case. The roll-forward
+>   of a cancel whose own record holds it marks it saved (the record is a save) and still tries the checkpoint, so that
+>   below the limit the record is retired as soon as a checkpoint lands.
+>   The record is deleted only when the wallet held the cancel before and after that checkpoint was written (asked
+>   under the save lock); a cancel not placed yet stays in its record, its only copy on disk, and the roll-forward does
+>   not try a checkpoint for it (InFlightSend.tend places it first).
+> - **No notices before a cancel's PIN:** a cancel pays this wallet. Its prompt (`SpendAuth.authorizeCancel`) is not
+>   refused by the send gate, which is closed on the very send a cancel replaces; it is refused while the history is not
+>   complete or an account scan is owed, as the core refuses.
+> - **A cancel has its own asset preflight** (`SpendPreflight.completedForCancel`): the send gate's would never run the
+>   pass while the gate waits on the send being cancelled. The offer asks with its last answer; the reconcile screen offers
+>   a cancel only when one can be made now, and otherwise removes the stale send as before (review H1).
+> - **A cancel lost to a death before its save landed holds the send back** and asks the user: Try again or Cancel again
+>   (review M1; owner, 2026-12-23: "go with recommended"). The start table's first two rows no longer make X an ordinary
+>   stuck send. The owner decided the same day, as recommended: Cancel wherever the core's plan qualifies (asset,
+>   DigiDollar, other-device and child sends included); a refused cancel is kept and not republished for the session; no
+>   Cancel panel for swept coins.
+> - **"Cannot check yet" offers Cancel only on a send seen for 20 minutes**; a lost saved cancel may be cancelled again
+>   from there too. Clearing a "was cancelled" card keeps its mark while a frozen checkpoint could bring the send back.
+> - **A send from another device has no payee here:** no Kotlin code reads an address from a script. Its mark and notices
+>   name the amount, or say "an earlier send".
 >
 > The owner decided, all on 2026-11-22, in his words:
 >

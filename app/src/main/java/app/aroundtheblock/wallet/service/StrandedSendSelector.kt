@@ -20,6 +20,9 @@ import app.aroundtheblock.wallet.core.send.HeldTx
  *  - already marked missing: settled only once its txid is held at a height. Held again with no height, or as
  *    invalid, it is [Action.EXAMINE]d: it is not published again by itself;
  *  - the wallet cannot be asked: [Action.WAIT].
+ *  - PR 8: a send a cancel was asked for, or one cancelled with it ([cancelDecides]), is never published, marked missing
+ *    or removed by the sweep; it is settled only at a height. A cancel the wallet does not hold now is [Action.WAIT]:
+ *    its mark says what is owed ([app.aroundtheblock.wallet.core.send.CancelSend.tend]).
  */
 object StrandedSendSelector {
     /** Re-publishes of one send before the sweep holds it. */
@@ -67,11 +70,15 @@ object StrandedSendSelector {
         canTellMissing: Boolean,
         missing: Set<String> = emptySet(),
         waitsAbsent: (String) -> Boolean = { false },
+        cancelDecides: (String) -> Boolean = { false },
+        isCancel: (String) -> Boolean = { false },
     ): List<Decision> = sends.distinct().sorted().map { txid ->
         val answer = runCatching { held(txid) }.getOrDefault(HeldTx.UNKNOWN)
         val state = HeldTx.stateOf(answer)
         when {
             state == HeldTx.State.VALID && answer > 0L -> Decision(txid, Action.SETTLE_CONFIRMED, answer)
+            runCatching { cancelDecides(txid) }.getOrDefault(true) -> Decision(txid, Action.WAIT)
+            state == HeldTx.State.NOT_HELD && runCatching { isCancel(txid) }.getOrDefault(true) -> Decision(txid, Action.WAIT)
             state == HeldTx.State.UNKNOWN -> Decision(txid, Action.WAIT)
             state == HeldTx.State.INVALID -> Decision(txid, Action.EXAMINE)
             txid in missing -> Decision(txid, if (state == HeldTx.State.VALID) Action.EXAMINE else Action.WAIT)

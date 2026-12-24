@@ -15,22 +15,28 @@ enum class UnconfirmedSendState {
     /** A server gave it a height the wallet has not verified. */
     REPORTED_CONFIRMED,
     /** It has a height, and the verified tip stands below it (a rescan, or a start): it is in a block. */
-    CATCHING_UP;
+    CATCHING_UP,
+    /** PR 8: confirming as usual, and a cancel has something to say about it ([UnconfirmedSends.CancelNote]). */
+    CONFIRMING;
 
-    // PR 8 adds CANCEL, wherever TRY_AGAIN is offered.
-    enum class Action { TRY_AGAIN, RESCAN, CHECK_AGAIN }
+    /** PR 8: CANCEL wherever the design offers it (6.4): "Not confirmed yet" and "Cannot check yet". */
+    enum class Action { TRY_AGAIN, RESCAN, CHECK_AGAIN, CANCEL }
 
     /**
      * What is offered. [mayPublish] false: a republish would be refused (marked, or the marks cannot be read).
      * [reported]: a server's answer stands, so nothing is offered that acts on the send as if it were not in a block.
      * [fetching]: headers are being fetched; a rescan would throw them away and start over.
      */
-    fun actions(mayPublish: Boolean, reported: Boolean, fetching: Boolean): List<Action> = when (this) {
-        NOT_CONFIRMED -> listOf(Action.TRY_AGAIN)
-        CANNOT_CHECK -> listOf(Action.TRY_AGAIN, Action.RESCAN)
+    fun actions(mayPublish: Boolean, reported: Boolean, fetching: Boolean, mayCancel: Boolean = false): List<Action> = when (this) {
+        NOT_CONFIRMED -> listOf(Action.TRY_AGAIN, Action.CANCEL)
+        CANNOT_CHECK -> listOf(Action.TRY_AGAIN, Action.RESCAN, Action.CANCEL)
         REPORTED_CONFIRMED -> listOf(Action.CHECK_AGAIN)
-        CATCHING_UP -> emptyList()
-    }.filterNot { (it == Action.TRY_AGAIN && (!mayPublish || reported)) || (it == Action.RESCAN && fetching) }
+        CATCHING_UP, CONFIRMING -> emptyList()
+    }.filterNot {
+        (it == Action.TRY_AGAIN && (!mayPublish || reported)) || (it == Action.RESCAN && fetching) ||
+            // A server's answer hides Cancel as it hides Try again, for as long as it counts (PR 7's 60 blocks).
+            (it == Action.CANCEL && (!mayCancel || reported))
+    }
 }
 
 /**
@@ -46,7 +52,23 @@ class UnconfirmedSends(
     private val tip: () -> Tip,
     private val clocks: SendClocks = SendClocks(),
     private val climb: HeaderClimb = HeaderClimb(),
+    /** PR 8: the core's answer whether a cancel of a txid could be made now ([CancelSend.offer]); null: not asked. */
+    private val cancelOffer: (String) -> CancelSend.Why? = { null },
 ) {
+    /** PR 8: what a cancel has to say on a row. */
+    enum class CancelNote {
+        /** On the send: a cancel of it was saved and later lost from the disk. Either may confirm. */
+        ONE_OF_TWO,
+        /** On the cancel: saved, and not confirmed yet. The payment it cancels may still go through. */
+        CANCELLING,
+        /** On the cancel: not saved yet; nothing has been sent. */
+        SAVING,
+        /** On the cancel: the network refused it. The payment it cancels may already be in a block. */
+        REFUSED,
+        /** On the send: its cancel did not complete. Nothing new went out; the user chooses Try again or Cancel (M1). */
+        INTERRUPTED,
+    }
+
     /**
      * [atTip]: [app.aroundtheblock.wallet.core.sync.SyncTip]'s answer. [verified]: the highest block held and scanned.
      * [mark]: the wallet's verified mark, its header tip. [peerHeight]: what the handshaken peers report, 0 with none.
@@ -65,6 +87,11 @@ class UnconfirmedSends(
         val actions: List<UnconfirmedSendState.Action>,
         val reported: Boolean = false,
         val headersLeft: Long? = null,
+        /** PR 8. [about]: the send the cancel concerns, as the mark describes it. */
+        val cancel: CancelNote? = null,
+        val about: SendMarks.Mark? = null,
+        /** PR 8: a cancel cannot be made for this send, and why (no button is shown). */
+        val cannotCancel: CancelSend.Why? = null,
     )
 
     /** The last look's answers, for [show]. */
@@ -73,7 +100,21 @@ class UnconfirmedSends(
         val reported: Set<String> = emptySet(),
         val blocked: Set<String> = emptySet(),
         val catchingUp: String? = null,
+        val offers: Map<String, CancelSend.Why> = emptyMap(),
+        val notes: Map<String, Pair<CancelNote, SendMarks.Mark>> = emptyMap(),
+        val cancelTxids: Set<String> = emptySet(),
+        val oneOfTwo: Set<String> = emptySet(),
+        val interrupted: Set<String> = emptySet(),
     )
+
+    /** When this process first saw each send, for the age Cancel needs in "Cannot check yet" (design 6.4). */
+    private val firstSeen = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** PR 8: cancels the sweep stopped publishing because the network refused them ([CancelSend.sweepGivesUp]). */
+    private val refused = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** The sweep gave up publishing [txid], a cancel the network refuses. */
+    fun cancelRefused(txid: String) { refused += txid }
 
     private val looking = AtomicBoolean(false)
     @Volatile private var seen = Seen()
@@ -104,6 +145,21 @@ class UnconfirmedSends(
         review(::held, now?.peerHeight ?: 0L, blocks)
         val view = marks.read()
         val back = runCatching(rolledBack).getOrNull()
+        val notes = HashMap<String, Pair<CancelNote, SendMarks.Mark>>()
+        for (c in view.cancels) {
+            if (c.cancelTxid in sends) notes[c.cancelTxid] = when {
+                !c.saved -> CancelNote.SAVING
+                c.cancelTxid in refused -> CancelNote.REFUSED
+                else -> CancelNote.CANCELLING
+            } to c.send
+            if (c.txid in sends && c.saved && c.cancelTxid.isNotEmpty()) notes[c.txid] = CancelNote.ONE_OF_TWO to c.send
+            if (c.txid in sends && c.interrupted && c.cancelTxid.isEmpty()) notes[c.txid] = CancelNote.INTERRUPTED to c.send
+        }
+        sends.forEach { firstSeen.putIfAbsent(it, nowMs) }
+        firstSeen.keys.retainAll(sends)
+        val cancelTxids = view.cancels.flatMap { listOf(it.cancelTxid, it.earlier) }.filter { it.isNotEmpty() }.toSet()
+        // The core is asked only for a send that is late, and only when it is not itself a cancel.
+        val late = sends.filter { (clocks.overdue(it) || clocks.stalled() || notes[it]?.first == CancelNote.INTERRUPTED) && it !in cancelTxids }
         seen = Seen(
             sends = sends,
             reported = view.reported.filter { it.txid in sends && it.copy(hidden = it.hidden + (unsaved[it.txid] ?: 0L)).counts }.mapTo(HashSet()) { it.txid },
@@ -111,6 +167,11 @@ class UnconfirmedSends(
             // Only the send the gate names: a rescan leaves every send above its floor reading 0.
             catchingUp = (runCatching(gate).getOrNull() as? SendGate.State.Waiting)
                 ?.takeIf { it.confirmations == 0 && held(it.txid) > 0L }?.txid,
+            offers = late.mapNotNull { t -> runCatching { cancelOffer(t) }.getOrNull()?.let { t to it } }.toMap(),
+            notes = notes,
+            cancelTxids = cancelTxids,
+            oneOfTwo = notes.filterValues { it.first == CancelNote.ONE_OF_TWO }.keys,
+            interrupted = notes.filterValues { it.first == CancelNote.INTERRUPTED }.keys,
         )
         show(nowMs)
     }
@@ -155,8 +216,17 @@ class UnconfirmedSends(
         val states = LinkedHashMap<String, Shown>()
         for (txid in s.sends) {
             val reported = txid in s.reported
-            val state = stateOf(reported, clocks.stalled(), clocks.overdue(txid)) ?: continue
-            states[txid] = Shown(state, state.actions(txid !in s.blocked, reported, fetching = left != null), reported, left)
+            val note = s.notes[txid]
+            val state = stateOf(reported, clocks.stalled(), clocks.overdue(txid)) ?: if (note != null) UnconfirmedSendState.CONFIRMING else continue
+            val offer = s.offers[txid]
+            val oldEnough = nowMs - (firstSeen[txid] ?: nowMs) >= SendClocks.STALL_MS
+            val mayCancel = cancelOffered(state, offer, isCancel = txid in s.cancelTxids, blocked = txid in s.blocked,
+                oneOfTwo = txid in s.oneOfTwo, oldEnough = oldEnough)
+            val cannot = offer?.takeIf { it.cannot && txid !in s.cancelTxids && (state == UnconfirmedSendState.NOT_CONFIRMED || state == UnconfirmedSendState.CANNOT_CHECK) }
+            // M1: a send whose cancel did not complete is held back; the user chooses, whatever the clocks say.
+            val actions = if (txid in s.interrupted) interruptedActions(offer, reported)
+                else state.actions(txid !in s.blocked, reported, fetching = left != null, mayCancel)
+            states[txid] = Shown(state, actions, reported, left, cancel = note?.first, about = note?.second, cannotCancel = cannot)
         }
         s.catchingUp?.let { states[it] = Shown(UnconfirmedSendState.CATCHING_UP, emptyList(), headersLeft = left) }
         _shown.value = states
@@ -164,6 +234,27 @@ class UnconfirmedSends(
 
     companion object {
         private const val SAVE_EVERY = 5L
+
+        /**
+         * PR 8 (design 6.4): whether Cancel is offered. Only where the core would make one now ([offer] OK), never on a
+         * cancel, and not on a send the sweep must leave alone ([blocked]: rolled back, removed, a cancel asked). One
+         * exception: a send whose saved cancel was lost from the disk ([oneOfTwo]) is offered a new cancel only after 20
+         * blocks at the tip, "Not confirmed yet". A server's answer hides it in [UnconfirmedSendState.actions].
+         */
+        fun cancelOffered(
+            state: UnconfirmedSendState, offer: CancelSend.Why?, isCancel: Boolean, blocked: Boolean, oneOfTwo: Boolean,
+            /** The send was first seen at least [SendClocks.STALL_MS] ago: "Cannot check yet" is no reason to cancel a send seconds old. */
+            oldEnough: Boolean = true,
+        ): Boolean = offer == CancelSend.Why.OK && !isCancel && (state != UnconfirmedSendState.CANNOT_CHECK || oldEnough) && when {
+            // A saved cancel may be on the network: a new one only after 20 blocks at the tip, or a long stall.
+            oneOfTwo -> state == UnconfirmedSendState.NOT_CONFIRMED || state == UnconfirmedSendState.CANNOT_CHECK
+            else -> !blocked
+        }
+
+        /** M1: the user's two ways on a send whose cancel did not complete. A server's answer hides both (PR 7). */
+        fun interruptedActions(offer: CancelSend.Why?, reported: Boolean): List<UnconfirmedSendState.Action> =
+            if (reported) listOf(UnconfirmedSendState.Action.CHECK_AGAIN)
+            else listOfNotNull(UnconfirmedSendState.Action.TRY_AGAIN, UnconfirmedSendState.Action.CANCEL.takeIf { offer == CancelSend.Why.OK })
 
         /** The state of a valid send with no height; null while it is simply confirming. A wallet that sees no blocks
          *  says so first: it can check neither the send nor a server's answer about it. */

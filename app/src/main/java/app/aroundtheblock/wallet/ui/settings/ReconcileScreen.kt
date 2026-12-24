@@ -84,6 +84,9 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
     }
     val scope = rememberCoroutineScope()
     var stuckResult by remember { mutableStateOf<String?>(null) }
+    // TX-QUEUE PR 8 (design 6.5): stale sends a cancel can be made for, offered a cancel instead of a removal.
+    var cancellable by remember { mutableStateOf<List<String>>(emptyList()) }
+    app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
 
     val state by service.state.collectAsStateWithLifecycle()
     var endpoint by remember { mutableStateOf(client.endpoint()) }
@@ -537,13 +540,23 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                     scope.launch {
                         val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             // A day-old send the node has never seen is cleared too (4.1.3, review R8).
-                            walletManager.clearStuckSends(neverRelayed = { txid, inputs -> client.sendNeverRelayed(txid, inputs) })
+                            // A stale send is offered a cancel only when one can be made now (the asset pass ran, the core
+                            // would sign it, it is not itself a cancel); otherwise it is removed as before (R8).
+                            val assetsHeld = app.aroundtheblock.wallet.core.send.CancelPreflight.run()
+                            val marks = app.aroundtheblock.wallet.core.send.SendMarks(context, app.aroundtheblock.wallet.core.wallets.ActiveWallet.scope(context)).read()
+                            walletManager.clearStuckSends(
+                                neverRelayed = { txid, inputs -> client.sendNeverRelayed(txid, inputs) },
+                                cancellable = { app.aroundtheblock.wallet.core.send.CancelSend.offer(it, marks, assetsHeld) == app.aroundtheblock.wallet.core.send.CancelSend.Why.OK },
+                            )
                         }
+                        cancellable = result.cancellable
                         // One sentence from up to four parts. Each part after the first carries its own
                         // leading separator in the resource, so a language picks its own punctuation.
                         val res = context.resources
                         stuckResult = if (result.unreadable)
                             context.getString(R.string.reconcile_stuck_unreadable)
+                        else if (result.dropped == 0 && result.cancellable.isNotEmpty() && result.notRemoved == 0)
+                            null   // nothing was cleared: the sends that can be cancelled are listed below instead
                         else if (result.dropped == 0)
                             context.getString(if (result.notRemoved > 0) R.string.reconcile_stuck_not_removed else R.string.reconcile_stuck_none)
                         else buildString {
@@ -574,6 +587,16 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
             }
             stuckResult?.let {
                 Text(it, color = Color(0xFF6BE8A3), fontSize = 13.sp)
+            }
+            if (cancellable.isNotEmpty()) {
+                Text(stringResource(R.string.reconcile_stuck_can_cancel), color = Color(0xFFFFCC66), fontSize = 13.sp)
+                cancellable.forEach { txid ->
+                    OutlinedButton(
+                        onClick = { app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.cancels(context).ask(txid, cannotCheck = false) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(stringResource(R.string.send_cancel) + " · " + txid.take(10) + "…") }
+                }
             }
 
             // --- Full rebuild from chain (rescan every tx, re-stamp block heights) ---

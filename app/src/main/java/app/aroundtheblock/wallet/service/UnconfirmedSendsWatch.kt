@@ -6,6 +6,11 @@ import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.send.HeaderClimb
 import app.aroundtheblock.wallet.core.send.HeldTx
+import app.aroundtheblock.wallet.core.send.CancelPreflight
+import app.aroundtheblock.wallet.core.send.CancelSend
+import app.aroundtheblock.wallet.core.send.CancelSendFlow
+import app.aroundtheblock.wallet.ui.settings.ReconcileScreenEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import app.aroundtheblock.wallet.core.send.ReportedConfirmations
 import app.aroundtheblock.wallet.core.send.UserRescan
 import app.aroundtheblock.wallet.core.send.Rescan
@@ -32,9 +37,11 @@ import kotlinx.coroutines.launch
 object UnconfirmedSendsWatch {
 
     const val PERIOD_MS = 5_000L
+    private const val PREFLIGHT_EVERY = 12L
 
     @Volatile private var instance: UnconfirmedSends? = null
     @Volatile private var runner: SendActions? = null
+    @Volatile private var cancelFlow: CancelSendFlow? = null
 
     /** Its own scope: a look stuck on a native lock must not hold up the clock or the screen that started it. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -62,7 +69,45 @@ object UnconfirmedSendsWatch {
                     manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
                 )
             },
+            // Asked with the cancel preflight's last answer, as the call itself will be (review H1).
+            cancelOffer = { CancelSend.offer(it, SendMarks(app, wallet).read()) },
         )
+    }
+
+    /** TX-QUEUE PR 8: "Cancel this send", one for the process, so a cancel under way outlives the screen it began on. */
+    fun cancels(context: Context): CancelSendFlow = cancelFlow ?: synchronized(this) {
+        cancelFlow ?: buildCancels(context.applicationContext).also { cancelFlow = it }
+    }
+
+    private fun buildCancels(ctx: Context): CancelSendFlow {
+        val wallet = ActiveWallet.scope(ctx)
+        return CancelSendFlow(
+            scope = scope,
+            // The pre-spend pass holds every asset output out first (SpendPreflight): the core needs to be told it ran.
+            // The cancel preflight, not SpendPreflight.completed(): that one asks the send gate, which waits on the very
+            // send being cancelled, and would never run the pass (review H1).
+            prepare = { txid -> CancelSend.prepare(ctx, wallet, txid, CancelPreflight.run()) },
+            run = { plan ->
+                val outcome = CancelSend.run(ctx, wallet, plan, CancelPreflight.run())
+                clearAssetRows(ctx, outcome)
+                look(ctx)
+                outcome
+            },
+        )
+    }
+
+    /** An asset send's rows are cleaned as for a dead send (design 6.4); a re-send then reads the attempt as CONFLICTED. */
+    private suspend fun clearAssetRows(ctx: Context, outcome: CancelSend.Outcome) {
+        val gone = when (outcome) {
+            is CancelSend.Outcome.Sent -> outcome.gone
+            is CancelSend.Outcome.Saving -> outcome.gone
+            else -> return
+        }
+        runCatching {
+            val assets = EntryPointAccessors.fromApplication(ctx, ReconcileScreenEntryPoint::class.java).assetManager()
+            val owned = assets.buildOwnedScriptHexes()
+            if (owned.isNotEmpty()) gone.forEach { (txid, outputs) -> assets.clearDeadAssetSend(txid, owned, outputs) }
+        }.onFailure { android.util.Log.w("UnconfirmedSends", "asset rows not cleaned after a cancel", it) }
     }
 
     /** What the user taps on such a send, one for the process. */
@@ -121,10 +166,13 @@ object UnconfirmedSendsWatch {
     /** Runs until cancelled: the activity is started, so the app is open. */
     suspend fun whileOpen(context: Context) {
         val sends = of(context)
+        var ticks = PREFLIGHT_EVERY - 1L
         try {
             while (true) {
                 scope.launch { look(context) }
                 sends.tick(SystemClock.elapsedRealtime(), appOpen = true)
+                // The offer asks the cancel preflight's last answer: keep it current while a send needs a word.
+                if (++ticks % PREFLIGHT_EVERY == 0L && sends.shown.value.isNotEmpty()) scope.launch { runCatching { CancelPreflight.run() } }
                 delay(PERIOD_MS)
             }
         } finally {

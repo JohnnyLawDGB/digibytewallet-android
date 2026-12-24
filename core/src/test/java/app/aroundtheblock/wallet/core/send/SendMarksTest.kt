@@ -36,7 +36,8 @@ internal class FakeWalletSends(
     override fun digiDollar(txid: String) = false
     override fun asset(txid: String) = txid in assets
     val invalid = mutableSetOf<String>()
-    override fun outputs(txid: String): List<String>? = listOf("0|100000|00")
+    val outs = mutableMapOf<String, List<String>>()
+    override fun outputs(txid: String): List<String>? = outs[txid] ?: listOf("0|100000|00")
     override fun valid(txid: String) = txid !in invalid
     override fun remove(txid: String): Boolean { onRemove(); if (removes) removed += txid; return removes }
     fun row(txid: String, height: Long = InFlightSend.TX_UNCONFIRMED, sent: Long = 1_000L, received: Long = 300L, fee: String = "100") {
