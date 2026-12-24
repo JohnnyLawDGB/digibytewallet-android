@@ -47,18 +47,27 @@ class MarketTorChangeGateTest {
 
     @Test fun `the screen opens nothing until the Tor change is settled`() {
         val entry = bodyOf(screen, "DigistampScreen")
-        val settled = screen.calls("MarketTorChange.isSettledNow", entry)
-        assertEquals("DigistampScreen does not check the Tor change exactly once", 1, settled.size)
+        val asked = screen.calls("MarketTorChange.stateNow", entry)
+        assertEquals("DigistampScreen does not ask where the Tor change stands exactly once", 1, asked.size)
+        assertTrue("the screen asks the gate through another call too", screen.calls("MarketTorChange.isSettledNow", entry).isEmpty())
+        // Held whole: the remembered value is that call and nothing else (no `|| true`, no default).
+        val held = Regex("""val\s+(\w+)\s*=\s*remember\s*\{""").findAll(screen.code)
+            .mapNotNull { m -> screen.blockAt(m.range.last)?.let { m.groupValues[1] to it } }
+            .singleOrNull { (_, block) -> asked.single().range.first in block }
+            ?: error("the Tor change's state is not held in a remember of its own")
+        val (name, block) = held
+        assertEquals(
+            "the held value is not exactly the gate's answer for the setting's own change count",
+            "MarketTorChange.stateNow(tor.settingChanges.value)",
+            KotlinSourceGate.squeeze(screen.code.substring(block.first + 1, block.last)),
+        )
         val asks = screen.calls("MarketTorNotice.mustAsk", entry).single()
         assertTrue(
             "the notice's answer is read before the Tor change is checked (it may be one the change has not taken back)",
-            settled.single().range.first < asks.range.first,
+            asked.single().range.first < asks.range.first,
         )
-        val held = Regex("""val\s+(\w+)\s*=\s*remember\s*\{\s*MarketTorChange\.isSettledNow""").find(screen.code)
-            ?: error("the check's answer is not held for the screen")
-        val name = held.groupValues[1]
-        val refusing = screen.branchesOn("!$name", entry)
-        assertEquals("no branch refuses an unsettled change", 1, refusing.size)
+        val refusing = screen.branchesOn("$name != MarketTorChange.State.SETTLED", entry)
+        assertEquals("no branch refuses a change that is not settled", 1, refusing.size)
         val branch = refusing.single()
         assertTrue("the refusing branch does not leave", screen.calls("onCancel", branch).isNotEmpty())
         val notice = screen.calls("MarketTorNoticeDialog", entry).single()
@@ -67,21 +76,35 @@ class MarketTorChangeGateTest {
         assertTrue("the web content can show before the refusal", branch.first < content.range.first)
         assertTrue("the web content is in the refusing branch", content.range.first !in branch)
         assertTrue("the notice is in the refusing branch", notice.range.first !in branch)
-    }
-
-    @Test fun `the screen asks the gate with the setting's own change count`() {
-        val entry = bodyOf(screen, "DigistampScreen")
-        val settled = screen.calls("MarketTorChange.isSettledNow", entry).single()
+        val told = screen.calls("Toast.makeText", branch)
+        assertEquals("a reset that failed is not explained", 1, told.size)
+        assertTrue(screen.written.substring(told.single().range).contains("R.string.market_unavailable_restart"))
         assertTrue(
-            "the gate is not asked with TorManager.settingChanges",
-            screen.code.substring(settled.range).contains("settingChanges"),
+            "the message is not limited to a failed reset",
+            screen.branchesOn("$name == MarketTorChange.State.FAILED", branch).any { told.single().range.first in it },
         )
     }
 
-    @Test fun `the reset ends the session through MarketSessionEnd`() {
-        val src = read("ui/digistamp/MarketTorChange.kt")
-        assertTrue("the reset does not end the Market session", src.contains("MarketSessionEnd.onDevice"))
-        assertTrue("the reset does not mark the web data for the next launch", src.contains("WebSessionIsolation.markTorChanged"))
-        assertTrue("the reset does not follow the Tor setting", src.contains("settingChanges"))
+    /** Each seam of the process's reset is wired to the call that does the job, read from code only. */
+    @Test fun `bind wires every step of the reset`() {
+        val src = KotlinSourceGate.of(read("ui/digistamp/MarketTorChange.kt"))
+        val bind = bodyOf(src, "bind")
+        val made = src.calls("MarketTorChange", bind)
+        assertEquals("bind does not build exactly one reset", 1, made.size)
+        val ctor = made.single()
+        fun wired(seam: String, callee: String) {
+            val value = ctor.valueRange(seam) ?: error("bind passes no $seam")
+            assertEquals("bind's $seam does not call $callee", 1, src.calls(callee, value).size)
+        }
+        wired("forgetNoticeAnswer", "MarketTorNotice.forget")
+        wired("markWebDataTorChanged", "WebSessionIsolation.markTorChanged")
+        wired("clearHttpCache", "DigistampWebViewHost.clearHttpCache")
+        wired("endMarketSession", "MarketSessionEnd.onDevice")
+        wired("restoreWebDataOwner", "WebSessionIsolation.restoreAfterTorChange")
+        val initial = ctor.valueRange("initialChange") ?: error("bind passes no initialChange")
+        assertEquals("torManager.settingChanges.value", KotlinSourceGate.squeeze(src.code.substring(initial)))
+        val follows = src.calls("follow", bind)
+        assertEquals("bind does not follow the setting", 1, follows.size)
+        assertEquals(listOf("torManager.settingChanges"), follows.single().arguments)
     }
 }

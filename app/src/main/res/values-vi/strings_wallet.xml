@@ -724,6 +724,7 @@
     <string name="market_tor_notice_title">Chợ không đi qua Tor</string>
     <string name="market_tor_notice_body">Chợ không đi qua Tor; trang web sẽ thấy địa chỉ IP của bạn.</string>
     <string name="market_tor_notice_continue">Tiếp tục</string>
+    <string name="market_unavailable_restart">Chợ không khả dụng cho đến khi bạn khởi động lại ứng dụng.</string>
     <string name="restore_pass_toggle">Tôi đã dùng cụm mật khẩu</string>
     <string name="restore_pass_body">Chỉ khi bạn đã thêm nó lúc tạo ví này. Cụm mật khẩu sai sẽ mở một ví khác, trống: không có thông báo lỗi nào.</string>
 

@@ -67,10 +67,25 @@ internal class WebSessionIsolation(
             app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OWNER, OWNER_WIPED).commit()
         }
 
-        /** The Tor reset's first write: the web data belongs to no wallet until the reset is confirmed. */
-        fun markTorChanged(context: Context): Boolean = synchronized(ownerLock) {
+        /**
+         * The Tor reset's first write: the web data belongs to no wallet until the reset is confirmed.
+         * Never over a wipe's mark: `wiped` already makes the next launch clear, and it must survive
+         * until that launch (the write-back below only replaces `tor-changed`, so a `tor-changed`
+         * written over `wiped` could later be turned into a wallet id). True when the owner reads a
+         * mark that makes the next launch clear.
+         */
+        internal fun markTorChanged(readOwner: () -> String?, writeOwner: (String) -> Boolean): Boolean =
+            synchronized(ownerLock) {
+                if (readOwner() == OWNER_WIPED) true else writeOwner(OWNER_TOR_CHANGED)
+            }
+
+        fun markTorChanged(context: Context): Boolean {
             val app = context.applicationContext ?: context
-            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OWNER, OWNER_TOR_CHANGED).commit()
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return markTorChanged(
+                readOwner = { prefs.getString(KEY_OWNER, null) },
+                writeOwner = { prefs.edit().putString(KEY_OWNER, it).commit() },
+            )
         }
 
         /**

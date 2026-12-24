@@ -724,6 +724,7 @@
     <string name="market_tor_notice_title">マーケットは Tor を経由しません</string>
     <string name="market_tor_notice_body">マーケットは Tor を経由しません。サイトにはあなたの IP アドレスが見えます。</string>
     <string name="market_tor_notice_continue">続行</string>
+    <string name="market_unavailable_restart">アプリを再起動するまでマーケットは利用できません。</string>
     <string name="restore_pass_toggle">パスフレーズを設定した</string>
     <string name="restore_pass_body">このウォレットの作成時にパスフレーズを追加した場合のみ入力してください。パスフレーズが違うと、別の空のウォレットが開きます。エラーは表示されません。</string>
 

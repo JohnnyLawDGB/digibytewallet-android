@@ -710,6 +710,7 @@
     <string name="market_tor_notice_title">Le Marché ne passe pas par Tor</string>
     <string name="market_tor_notice_body">Le Marché ne passe pas par Tor ; le site verra votre adresse IP.</string>
     <string name="market_tor_notice_continue">Continuer</string>
+    <string name="market_unavailable_restart">Le Marché est indisponible jusqu\'au redémarrage de l\'application.</string>
     <string name="restore_pass_toggle">J’ai utilisé une phrase secrète</string>
     <string name="restore_pass_body">Uniquement si vous en avez ajouté une en créant ce portefeuille. Une phrase secrète erronée ouvre un autre portefeuille, vide : sans aucun message d’erreur.</string>
 

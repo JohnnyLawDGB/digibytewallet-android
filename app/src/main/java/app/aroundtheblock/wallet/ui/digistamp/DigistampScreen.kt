@@ -66,7 +66,7 @@ fun DigistampScreen(
     }
     // MARKET-WEBVIEW-TOR: read BEFORE the notice is asked. A settled change has already taken back
     // any earlier Continue, so the notice's answer read next is the one for the current setting.
-    val torChangeSettled = remember { MarketTorChange.isSettledNow(tor.settingChanges.value) }
+    val torChange = remember { MarketTorChange.stateNow(tor.settingChanges.value) }
     val torEnabled = remember { tor.isEnabled }
     var asking by remember { mutableStateOf(MarketTorNotice.mustAsk(torEnabled)) }
     // Fail closed: until the launch check proved the web data belongs to this wallet, no view starts.
@@ -75,12 +75,19 @@ fun DigistampScreen(
             DigistampWebViewHost.pendingUrl = null
             onCancel()
         }
-    } else if (!torChangeSettled) {
+    } else if (torChange != MarketTorChange.State.SETTLED) {
         // MARKET-WEBVIEW-TOR, fail closed: the Tor setting changed and the Market has not been
         // started over for it yet (or that could not be confirmed). Nothing from the other mode may
         // be shown, and the notice's answer may be one the change has not yet taken back.
         androidx.compose.runtime.LaunchedEffect(Unit) {
             DigistampWebViewHost.pendingUrl = null
+            if (torChange == MarketTorChange.State.FAILED) {
+                android.widget.Toast.makeText(
+                    context,
+                    app.aroundtheblock.wallet.R.string.market_unavailable_restart,
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
             onCancel()
         }
     } else if (asking) {

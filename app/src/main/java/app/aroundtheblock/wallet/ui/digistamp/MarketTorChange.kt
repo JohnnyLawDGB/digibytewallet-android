@@ -24,14 +24,16 @@ import kotlinx.coroutines.launch
  *  1. the notice's answer is forgotten ([MarketTorNotice.forget]): first, before anything that can
  *     fail or wait;
  *  2. the web data is marked as owned by no wallet ([WebSessionIsolation.markTorChanged]), so a
- *     process that dies before step 3 is confirmed leaves it to the next launch's delete;
- *  3. the Market session is ended and read back ([MarketSessionEnd]): the retained view destroyed,
+ *     process that dies before step 4 is confirmed leaves it to the next launch's delete;
+ *  3. the WebView's HTTP disk cache is cleared ([DigistampWebViewHost.clearHttpCache]), on the
+ *     retained view while it still exists, so BEFORE step 4 destroys it;
+ *  4. the Market session is ended and read back ([MarketSessionEnd]): the retained view destroyed,
  *     every cookie removed with the store's answer awaited, the jar flushed, web storage cleared;
- *  4. only when 3 is confirmed: the owner is given back to the active wallet (over the mark of step 2
- *     only, never over a wipe's) and the change is settled.
+ *  5. only when 3 and 4 both held: the owner is given back to the active wallet (over the mark of
+ *     step 2 only, never over a wipe's) and the change is settled.
  *
- * The Market screen opens only for a settled change ([isSettledNow]); a reset that could not be
- * confirmed keeps it closed until a later change settles. A mark that did not land does not stop a
+ * The Market screen opens only for a settled change ([stateNow]); a reset that could not be
+ * confirmed keeps it closed until a later change settles, and the screen says so ([State.FAILED]). A mark that did not land does not stop a
  * confirmed reset: the in-process clear is what the invariant rests on, the mark only covers a
  * process that dies mid-reset.
  *
@@ -40,22 +42,42 @@ import kotlinx.coroutines.launch
 internal class MarketTorChange(
     private val forgetNoticeAnswer: () -> Unit,
     private val markWebDataTorChanged: () -> Boolean,
+    /** Clears the WebView's HTTP disk cache; true when the call was made. Runs on the main thread. */
+    private val clearHttpCache: () -> Boolean,
     /** Ends the Market session; true only when confirmed. Runs on the main thread. */
     private val endMarketSession: suspend () -> Boolean,
     private val restoreWebDataOwner: () -> Boolean,
     /** The setting's change count when this process bound the reset: nothing from before exists. */
     initialChange: Long,
 ) {
+    /** Where the Market stands for one change of the setting. */
+    enum class State {
+        /** The Market was started over for this change (or the process has seen no change): it may open. */
+        SETTLED,
+        /** The change's reset has not finished yet: the Market does not open. */
+        PENDING,
+        /** The change's reset ran and could not be confirmed: the Market does not open, and says so. */
+        FAILED,
+    }
+
     @Volatile private var settled: Long = initialChange
-    @Volatile private var failed: Boolean = false
+    /** The change whose reset ran and could not be confirmed, if that is the latest reset that ran. */
+    @Volatile private var failedChange: Long? = null
+
+    fun state(change: Long): State = when (change) {
+        settled -> State.SETTLED
+        failedChange -> State.FAILED
+        else -> State.PENDING
+    }
 
     /** True when [change] is the change the Market state was last reset for, and that reset held. */
-    fun isSettled(change: Long): Boolean = !failed && settled == change
+    fun isSettled(change: Long): Boolean = state(change) == State.SETTLED
 
     /** Resets the Market for [change]. See the class comment for the order. */
     suspend fun settle(change: Long) {
         attempt("notice answer") { forgetNoticeAnswer(); true }
         val marked = attempt("web data mark", markWebDataTorChanged)
+        val cacheCleared = attempt("http cache", clearHttpCache)
         val ended = try {
             endMarketSession()
         } catch (c: CancellationException) {
@@ -64,16 +86,16 @@ internal class MarketTorChange(
             Log.w(TAG, "market session: ${t.javaClass.simpleName}")
             false
         }
-        if (!ended) {
-            failed = true
-            Log.w(TAG, "Tor change $change: the Market session was not confirmed ended; the Market stays closed")
+        if (!cacheCleared || !ended) {
+            failedChange = change
+            Log.w(TAG, "Tor change $change: cache cleared=$cacheCleared, session ended=$ended; the Market stays closed")
             return
         }
         if (marked && !attempt("web data owner", restoreWebDataOwner)) {
             Log.w(TAG, "Tor change $change: owner not given back; the next launch clears the web data again")
         }
-        failed = false
         settled = change
+        failedChange = null
         Log.i(TAG, "Tor change $change: the Market starts over")
     }
 
@@ -94,8 +116,11 @@ internal class MarketTorChange(
 
         @Volatile private var bound: MarketTorChange? = null
 
-        /** The Market screen's question: is [change] (the setting's count now) settled? False while unbound. */
-        fun isSettledNow(change: Long): Boolean = bound?.isSettled(change) ?: false
+        /** The Market screen's question: where does [change] (the setting's count now) stand? PENDING while unbound. */
+        fun stateNow(change: Long): State = bound?.state(change) ?: State.PENDING
+
+        /** [stateNow] is SETTLED. */
+        fun isSettledNow(change: Long): Boolean = stateNow(change) == State.SETTLED
 
         /**
          * Binds the reset to [torManager]'s setting for this process. Called once, from
@@ -107,6 +132,7 @@ internal class MarketTorChange(
             val change = MarketTorChange(
                 forgetNoticeAnswer = { MarketTorNotice.forget() },
                 markWebDataTorChanged = { WebSessionIsolation.markTorChanged(app) },
+                clearHttpCache = { DigistampWebViewHost.clearHttpCache(app) },
                 endMarketSession = { MarketSessionEnd.onDevice(app).end() },
                 restoreWebDataOwner = { WebSessionIsolation.restoreAfterTorChange(app) },
                 initialChange = torManager.settingChanges.value,

@@ -46,12 +46,14 @@ class MarketTorChangeTest {
         var owner: String? = "legacy"
         var marks = true
         var ends = true
+        var caches = true
         var restores = true
         var endGate: CompletableDeferred<Unit>? = null
 
         fun change(initial: Long = 0) = MarketTorChange(
             forgetNoticeAnswer = { calls += "forget"; MarketTorNotice.forget() },
             markWebDataTorChanged = { calls += "mark"; if (marks) owner = TOR_CHANGED; marks },
+            clearHttpCache = { calls += "cache"; caches },
             endMarketSession = { calls += "end"; endGate?.await(); ends },
             restoreWebDataOwner = { calls += "restore"; if (restores && owner == TOR_CHANGED) owner = "legacy"; restores },
             initialChange = initial,
@@ -71,7 +73,7 @@ class MarketTorChangeTest {
         assertFalse("a change no reset has handled opened the Market", change.isSettled(1))
         change.settle(1)
         assertTrue(change.isSettled(1))
-        assertEquals(listOf("forget", "mark", "end", "restore"), w.calls)
+        assertEquals(listOf("forget", "mark", "cache", "end", "restore"), w.calls)
         assertEquals("the owner was not put back after a confirmed reset", "legacy", w.owner)
     }
 
@@ -97,11 +99,50 @@ class MarketTorChangeTest {
         assertTrue(w.calls.indexOf("mark") < w.calls.indexOf("end"))
     }
 
+    /** The cache is cleared on the retained view, which the session end destroys: so first. */
+    @Test fun `the HTTP cache is cleared before the session end releases the view`() = runTest {
+        val w = World()
+        w.change().settle(1)
+        assertTrue("the cache was not cleared", "cache" in w.calls)
+        assertTrue(w.calls.indexOf("cache") < w.calls.indexOf("end"))
+    }
+
+    @Test fun `a cache clear that failed keeps the Market closed and says so`() = runTest {
+        val w = World().apply { caches = false }
+        val change = w.change()
+        change.settle(1)
+        assertEquals(MarketTorChange.State.FAILED, change.state(1))
+        assertFalse("the owner was put back after a cache that was not cleared", "restore" in w.calls)
+        assertEquals(TOR_CHANGED, w.owner)
+    }
+
+    @Test fun `a cache clear that throws keeps the Market closed`() = runTest {
+        val change = MarketTorChange(
+            forgetNoticeAnswer = {}, markWebDataTorChanged = { true },
+            clearHttpCache = { throw IllegalStateException("no WebView") },
+            endMarketSession = { true }, restoreWebDataOwner = { true }, initialChange = 0,
+        )
+        change.settle(1)
+        assertEquals(MarketTorChange.State.FAILED, change.state(1))
+    }
+
+    @Test fun `a reset still running is pending, not failed`() = runTest(UnconfinedTestDispatcher()) {
+        val w = World().apply { endGate = CompletableDeferred() }
+        val change = w.change()
+        val job = launch { change.settle(1) }
+        assertEquals("a running reset reads as failed (the user would be told to restart)", MarketTorChange.State.PENDING, change.state(1))
+        w.endGate!!.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals(MarketTorChange.State.SETTLED, change.state(1))
+        job.cancel()
+    }
+
     @Test fun `a session end that is not confirmed keeps the Market closed and leaves the mark`() = runTest {
         val w = World().apply { ends = false }
         val change = w.change()
         change.settle(1)
         assertFalse("an unconfirmed reset opened the Market", change.isSettled(1))
+        assertEquals("the screen would not say why", MarketTorChange.State.FAILED, change.state(1))
         assertFalse("the owner was put back after an unconfirmed reset", "restore" in w.calls)
         assertEquals("the next launch would not clear the web data", TOR_CHANGED, w.owner)
     }
@@ -111,6 +152,7 @@ class MarketTorChangeTest {
         val change = MarketTorChange(
             forgetNoticeAnswer = { MarketTorNotice.forget() },
             markWebDataTorChanged = { w.owner = TOR_CHANGED; true },
+            clearHttpCache = { true },
             endMarketSession = { throw IllegalStateException("no WebView") },
             restoreWebDataOwner = { w.owner = "legacy"; true },
             initialChange = 0,
@@ -136,6 +178,7 @@ class MarketTorChangeTest {
         change.settle(1)
         assertFalse(change.isSettled(1))
         w.ends = true
+        assertEquals("a later change reads as the failed one", MarketTorChange.State.PENDING, change.state(2))
         change.settle(2)
         assertTrue(change.isSettled(2))
         assertFalse("an old change reads as settled", change.isSettled(1))
@@ -172,5 +215,6 @@ class MarketTorChangeTest {
     @Test fun `an unbound process opens no Market`() {
         MarketTorChange.unbindForTest()
         assertFalse(MarketTorChange.isSettledNow(0))
+        assertEquals(MarketTorChange.State.PENDING, MarketTorChange.stateNow(0))
     }
 }

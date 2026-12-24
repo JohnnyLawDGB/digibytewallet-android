@@ -98,6 +98,20 @@ class WebSessionIsolationTest {
         assertEquals("legacy", owner)
     }
 
+    /** F2: a Tor change after a wipe that has not reached its next launch keeps the wipe's mark. */
+    @Test fun `the Tor mark never replaces a wipe's mark`() {
+        var owner: String? = WebSessionIsolation.OWNER_WIPED
+        var writes = 0
+        assertTrue(WebSessionIsolation.markTorChanged({ owner }, { owner = it; writes++; true }))
+        assertEquals("the Tor reset replaced the wipe's mark", WebSessionIsolation.OWNER_WIPED, owner)
+        assertEquals(0, writes)
+
+        owner = "legacy"
+        assertTrue(WebSessionIsolation.markTorChanged({ owner }, { owner = it; true }))
+        assertEquals(WebSessionIsolation.OWNER_TOR_CHANGED, owner)
+        assertFalse("a write that did not land was reported", WebSessionIsolation.markTorChanged({ "legacy" }, { false }))
+    }
+
     @Test fun `the Tor reset puts back only its own mark`() {
         var owner: String? = WebSessionIsolation.OWNER_TOR_CHANGED
         assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B"))
@@ -115,7 +129,10 @@ class WebSessionIsolationTest {
         val editor = io.mockk.mockk<android.content.SharedPreferences.Editor>()
         io.mockk.every { editor.putString(any(), any()) } returns editor
         io.mockk.every { editor.commit() } returns true
-        val prefs = io.mockk.mockk<android.content.SharedPreferences> { io.mockk.every { edit() } returns editor }
+        val prefs = io.mockk.mockk<android.content.SharedPreferences> {
+            io.mockk.every { edit() } returns editor
+            io.mockk.every { getString(WebSessionIsolation.KEY_OWNER, any()) } returns "legacy"
+        }
         val ctx = io.mockk.mockk<android.content.Context>(relaxed = true)
         io.mockk.every { ctx.applicationContext } returns ctx
         io.mockk.every { ctx.getSharedPreferences(WebSessionIsolation.PREFS, any()) } returns prefs

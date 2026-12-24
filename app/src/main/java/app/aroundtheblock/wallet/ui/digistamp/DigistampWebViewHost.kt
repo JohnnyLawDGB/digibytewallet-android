@@ -131,6 +131,31 @@ object DigistampWebViewHost {
     }
 
     /**
+     * Clears the WebView's HTTP disk cache, which is the app's, not one view's (MARKET-WEBVIEW-TOR).
+     * On the retained view when there is one, so it must run BEFORE [destroy]; otherwise on a view
+     * made for this call alone, from the application context, and destroyed at once. True when the
+     * call was made; a device with no WebView implementation throws here and the caller reads false.
+     * Must be called on the main thread.
+     */
+    fun clearHttpCache(context: Context): Boolean {
+        val retained = webView
+        if (retained != null) {
+            retained.clearCache(true)
+            return true
+        }
+        // The one other WebView the app builds: it gets the same least settings as the Market's,
+        // no client and no page, and is destroyed before this returns (DigistampWebViewGateTest).
+        val shortLived = WebView(context.applicationContext)
+        try {
+            applyLeastSettings(shortLived.settings)
+            shortLived.clearCache(true)
+        } finally {
+            shortLived.destroy()
+        }
+        return true
+    }
+
+    /**
      * Signing out must not leave a live session behind in a retained view. Nothing the old view's
      * visits left is carried to the next one either: a destination asked for before, or a return
      * mark for a page that no longer exists.

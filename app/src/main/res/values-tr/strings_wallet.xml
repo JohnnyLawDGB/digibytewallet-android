@@ -727,6 +727,7 @@
     <string name="market_tor_notice_title">Pazar Tor üzerinden geçmiyor</string>
     <string name="market_tor_notice_body">Pazar Tor üzerinden geçmiyor; site IP adresinizi görecek.</string>
     <string name="market_tor_notice_continue">Devam</string>
+    <string name="market_unavailable_restart">Uygulamayı yeniden başlatana kadar Pazar kullanılamaz.</string>
     <string name="restore_pass_toggle">Parola kullandım</string>
     <string name="restore_pass_body">Yalnızca bu cüzdanı oluştururken bir parola eklediyseniz. Yanlış parola başka, boş bir cüzdan açar: hiçbir hata uyarısı gösterilmez.</string>
 

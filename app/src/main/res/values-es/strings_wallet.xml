@@ -732,6 +732,7 @@
     <string name="market_tor_notice_title">El Mercado no pasa por Tor</string>
     <string name="market_tor_notice_body">El Mercado no pasa por Tor; el sitio verá tu dirección IP.</string>
     <string name="market_tor_notice_continue">Continuar</string>
+    <string name="market_unavailable_restart">El Mercado no está disponible hasta que reinicies la app.</string>
     <string name="restore_pass_toggle">Usé una frase de contraseña</string>
     <string name="restore_pass_body">Solo si añadiste una al crear esta billetera. Una frase de contraseña incorrecta abre otra billetera, vacía, sin ningún aviso de error.</string>
 
