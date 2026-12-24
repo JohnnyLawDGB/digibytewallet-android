@@ -113,6 +113,46 @@ class CfAbandonmentStoreTest {
         assertNull(CfAbandonmentStore.unrecoveredBand(ctx))
     }
 
+    // ── BAND-RECHECK (4.1.6): a band an earlier version marked recovered ──────
+
+    /** What 4.0.31 to 4.1.5 left on disk after a scan whose history answer was empty. */
+    private fun markedByAnEarlierVersion(): Context = fakeContext().also { ctx ->
+        ctx.getSharedPreferences("dgb_cf_abandonment", Context.MODE_PRIVATE).edit()
+            .putLong("band_low", 900L).putLong("band_high", 999L)
+            .putBoolean("band_low_known", true).putBoolean("band_recovered", true).commit()
+    }
+
+    @Test fun recheck_anEarlierVersionsMark_isShownAgain_andHoldsNothingBack() {
+        val ctx = markedByAnEarlierVersion()
+        assertEquals(AbandonedBand(900L, 999L, true), CfAbandonmentStore.recheckBand(ctx))
+        // "Synced" and the send gate's "at the tip" read this one: it stays null.
+        assertNull(CfAbandonmentStore.unrecoveredBand(ctx))
+    }
+
+    @Test fun recheck_aCoveringScan_settlesItForGood() {
+        val ctx = markedByAnEarlierVersion()
+        assertTrue(CfAbandonmentStore.markRecovered(ctx))
+        assertNull(CfAbandonmentStore.recheckBand(ctx))
+        assertNull(CfAbandonmentStore.unrecoveredBand(ctx))
+        assertFalse("nothing left to write", CfAbandonmentStore.markRecovered(ctx))
+    }
+
+    @Test fun recheck_neverForAHealthyWallet_norForARecoveryThisVersionMade() {
+        val ctx = fakeContext()
+        assertNull(CfAbandonmentStore.recheckBand(ctx))
+        CfAbandonmentStore.noteAbandonment(ctx, 1_000L, 900L)
+        assertNull("still unrecovered: its own banner", CfAbandonmentStore.recheckBand(ctx))
+        CfAbandonmentStore.markRecovered(ctx)
+        assertNull(CfAbandonmentStore.recheckBand(ctx))
+    }
+
+    @Test fun recheck_aNewGap_takesOver() {
+        val ctx = markedByAnEarlierVersion()
+        assertTrue(CfAbandonmentStore.noteAbandonment(ctx, 2_000L, 1_900L))
+        assertNull(CfAbandonmentStore.recheckBand(ctx))
+        assertEquals(1_999L, CfAbandonmentStore.unrecoveredBand(ctx)!!.high)
+    }
+
     // ── recovery by the ordinary CF scan (watchdog-heal path) ────────────────
     //
     // SyncService's frozen-CF recovery (:1345), corrupt-chain heal (:1421) and
