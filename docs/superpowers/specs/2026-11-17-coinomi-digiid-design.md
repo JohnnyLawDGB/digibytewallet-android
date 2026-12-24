@@ -11,6 +11,20 @@ Amended 2026-11-17 with the owner's OK, after review of #266 and #267:
 - The URI rule is frozen as written for both roots, and Coinomi parity for unmeasured spellings is
   not claimed.
 - Also recorded: the DigiScope server check (works as is) and the core API decided for step 1.
+**Steps 2 and 3: built and merged on `develop` for 4.1.6 (2026-12-24); they ship with 4.1.6.**
+A1 #337, A2 #338, A3 #339, U3 #346, U1 #347, U2 #348; pre-publish scenario I (task T1) is built. Still
+open: the release-gate check on the Note 8 mule (quick login on DigiScope with the public test phrase
+restored as Coinomi). Where the build deviates from this design, the owner approved it in section 6 of
+`docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md` ("go with recommended", 2026-11-22 and
+2026-12-05): the properties live in the seed record (Q1); the core chooses and signs in one call, with
+choice-driven natives in place of the per-site ones (Q2); the switch is Settings → Digi-ID, behind the PIN
+(Q3, Q4); a "Site sign-in keys" row is added as the way back from a wrong restore answer (Q5); the
+approval screen's Coinomi line shows exactly for `STANDARD` + `SITE` (Q6); an unreadable value signs
+nothing (Q7); nothing is preselected in the restore question (Q8); a root change also ends the Market
+session (Q9); Android goes first, and a Coinomi phrase signs differently on iOS until iOS carries the
+properties (Q10; `docs/handoffs/2026-12-24-coinomi-steps-2-3.md`); a login whose signing address differs
+from the one shown is refused (Q14). The list below is the state on 2026-12-02 and is kept as history.
+
 **Built so far, 2026-12-02** (order and dependencies: `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`):
 - Step 1, core: merged and shipped in 4.1.5.
 - Before step 2, Q4 A on Android: merged (android #268), shipped in 4.1.5.

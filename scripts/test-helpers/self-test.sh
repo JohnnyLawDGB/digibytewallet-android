@@ -124,6 +124,19 @@ if [[ "$OUT" == "rc=0 pressed=[$T_RESTORE_SOURCE_OWN][$T_CONTINUE] err=" ]]; the
 OUT="$(run_answer restore-date-years)"
 if [[ "$OUT" == "rc=1 pressed= err=the question '$T_RESTORE_SOURCE' does not offer its four answers" ]]; then ok "the answer step FAILS on a screen that is not the question"; else bad "answer_phrase_source on another screen: $OUT"; fi
 
+OUT="$(
+    PRESSED=""; use restore-source
+    sleep() { :; }; ui_scroll_to() { :; }
+    ui_tap() { local last="${*: -1}"; ui_center "$@" > /dev/null || return 1; PRESSED+="[$last]"; }
+    answer_phrase_source coinomi; echo "rc=$? pressed=$PRESSED err=$FLOW_ERROR"
+)"
+if [[ "$OUT" == "rc=0 pressed=[$T_RESTORE_SOURCE_COINOMI][$T_CONTINUE] err=" ]]; then ok "scenario I answers the question 'Coinomi', then Continue"; else bad "answer_phrase_source coinomi: $OUT"; fi
+OUT="$(
+    sleep() { :; }; ui_scroll_to() { :; }; ui_tap() { return 0; }; use restore-source
+    answer_phrase_source holdfast; echo "rc=$? err=$FLOW_ERROR"
+)"
+if [[ "$OUT" == "rc=1 err=unknown answer 'holdfast'"* ]]; then ok "an answer the step does not know is refused, nothing pressed"; else bad "answer_phrase_source with an unknown answer: $OUT"; fi
+
 echo "E: the wallet-age screen (a year, then a quarter of it)"
 use restore-date-years
 yes "the latest year is found" screen_latest_year
@@ -184,6 +197,53 @@ variant send-refused-insufficient 's/Your balance has to cover the network fee a
                                no  "a refusal for another reason (broadcast) is NOT the insufficient-funds refusal" screen_send_refused_insufficient
 variant send-refused-insufficient 's/Transaction not sent/Confirm Transaction/'
                                no  "a confirmation dialog is NOT a refusal" screen_send_refused_insufficient
+
+echo "I: Coinomi-compatible sign-in (nothing is signed: both approval screens are denied)"
+COINOMI_ADDR="$(expected_coinomi_digiscope_address)"; SHARED_ADDR="$(expected_shared_digiscope_address)"
+prints "Coinomi's DigiScope address is read from digiid_core_kat" "DSsC7WWi7mgr4t7xEw9kmcZqgQq6YJjdri" expected_coinomi_digiscope_address
+prints "the shared identity's address is read from digiid_core_kat" "DGAf4MmtdP6D6QY1KREaznT3DZwxeAkWyn" expected_shared_digiscope_address
+use digiid-approval-coinomi
+yes "the approval screen is recognised" screen_is_digiid_approval
+prints "the approval screen's address is read from under 'Signs in as'" "$COINOMI_ADDR" screen_digiid_address
+yes "a wallet restored as Coinomi shows Coinomi's address" screen_digiid_address_is "$COINOMI_ADDR"
+no  "Coinomi's address is NOT the shared one" screen_digiid_address_is "$SHARED_ADDR"
+use digiid-approval-shared
+prints "with the switch off the shared address is read" "$SHARED_ADDR" screen_digiid_address
+no  "the shared address is NOT Coinomi's (the wrong address FAILS)" screen_digiid_address_is "$COINOMI_ADDR"
+variant digiid-approval-coinomi "s/$COINOMI_ADDR/Unlock the wallet to see the address/"
+no  "the locked placeholder is not an address" screen_digiid_address
+variant digiid-approval-coinomi "s/$COINOMI_ADDR/dgb1qcr8te4kr609gcawutmrza0j4xv80jy8zmfp6l0/"
+no  "a bech32 address is not the P2PKH sign-in address" screen_digiid_address
+variant digiid-approval-coinomi 's/text="Deny"/text=""/'
+no  "an approval screen without Deny is not the approval screen" screen_is_digiid_approval
+use wallet-home; no "the wallet screen is not the approval screen" screen_is_digiid_approval
+use digiid-settings-on;  prints "the switch reads on" "on" screen_coinomi_switch
+use digiid-settings-off; prints "the switch reads off" "off" screen_coinomi_switch
+no  "an off switch does not read as on" screen_coinomi_switch_is on
+variant digiid-settings-on 's/checkable="true"/checkable="false"/g'
+no  "a row with no switch yields no state" screen_coinomi_switch
+use wallet-home; no "the wallet screen has no Coinomi switch" screen_coinomi_switch
+# The scenario's verdict, with the device steps stubbed and the canned approval screens shown.
+run_I() (
+    FIRST="$1"; SECOND="$2"; ANSWERED=""; PRESSED=""; APK_PATH=x
+    sleep() { :; }; fresh_install() { :; }; launch_app() { :; }; app_unhealthy() { return 1; }
+    restore_wallet() { ANSWERED="$2"; return 0; }
+    open_digiid_request() { :; }; goto_wallet_home() { :; }; ui_dump() { :; }; ui_wait_gone() { :; }
+    ui_wait_for() { shift; "$@"; }
+    ui_tap() { local last="${*: -1}"; PRESSED+="[$last]"; }
+    coinomi_signin_off() { use "$SECOND"; }
+    use "$FIRST"
+    test_I; echo "answered=$ANSWERED pressed=$PRESSED result=$RESULT reason=$REASON"
+)
+OUT="$(run_I digiid-approval-coinomi digiid-approval-shared)"
+if [[ "$OUT" == "answered=coinomi pressed=[$T_DID_DENY][$T_DID_DENY] result=PASS reason=" ]]; then ok "I passes on Coinomi's address, then the shared one, pressing Deny both times and never Approve"; else bad "test_I on the right screens: $OUT"; fi
+OUT="$(run_I digiid-approval-shared digiid-approval-shared)"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'coinomi', DigiScope's request signs in as $SHARED_ADDR, expected Coinomi's $COINOMI_ADDR" ]]; then ok "I FAILS when the Coinomi-restored wallet shows the wrong address"; else bad "test_I with the wrong first address: $OUT"; fi
+OUT="$(run_I digiid-approval-coinomi digiid-approval-coinomi)"
+if [[ "$OUT" == *"result=FAIL reason=with Coinomi-compatible sign-in off, DigiScope's request signs in as $COINOMI_ADDR"* ]]; then ok "I FAILS when turning the switch off leaves Coinomi's address"; else bad "test_I with the wrong second address: $OUT"; fi
+OUT="$(PREPUB_SABOTAGE=I run_I digiid-approval-shared digiid-approval-shared)"
+if [[ "$OUT" == "answered=own "*"result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=I restores as this app's own phrase, and I then FAILS"; else bad "test_I sabotaged: $OUT"; fi
+if grep -q -E 'ui_tap[^#]*T_DID_APPROVE' "$HERE/test-scenarios.sh"; then bad "a scenario presses Approve on a Digi-ID request"; else ok "no scenario presses Approve on a Digi-ID request"; fi
 
 echo "H: after the soak"
 use wallet-home; yes "wallet screen passes the end-of-soak check" screen_is_wallet
