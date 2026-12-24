@@ -32,8 +32,10 @@ class DigiIdRefusedTest {
     @Test fun `a used-up request is closed, not offered again`() {
         assertTrue(Regex("""val usedUp = requestIsUsedUp\(currentResult\.code\)""").containsMatchIn(failure))
         assertTrue(Regex("""button\s*=\s*if\s*\(usedUp\)\s*R\.string\.did_close\s*else\s*R\.string\.did_try_again""").containsMatchIn(failure))
-        assertTrue(Regex("""if\s*\(usedUp\)\s*onNavigateBack\(\)""").containsMatchIn(failure))
+        assertTrue("Close clears the result first, so Approve flashes",
+            Regex("""onDone\s*=\s*\{\s*if\s*\(usedUp\)\s*onNavigateBack\(\)\s*else\s*viewModel\.clearResult\(\)\s*\}""").containsMatchIn(failure))
         val drawn = screen.substringAfter("private fun ResultContent(")
+        assertTrue("the result does not scroll", ".verticalScroll(rememberScrollState())" in drawn)
         assertTrue("the button passed in is not the one drawn", Regex("""text\s*=\s*stringResource\(button\)""").containsMatchIn(drawn))
     }
 

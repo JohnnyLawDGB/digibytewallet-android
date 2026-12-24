@@ -49,12 +49,17 @@ class SignInRefusedTest {
         return result to hub
     }
 
-    @Test fun `quick login's 403 is refused at either step, and no session is kept`() {
-        for (server in listOf(server(challenge = 403), server(login = 403))) {
-            val hub = hub(server)
-            assertEquals(HubLogin.REFUSED, runBlocking { hub.signIn() })
-            assertFalse(hub.isLoggedIn())
-        }
+    @Test fun `a 403 to quick login's signed login is refused, and no session is kept`() {
+        val hub = hub(server(login = 403))
+        assertEquals(HubLogin.REFUSED, runBlocking { hub.signIn() })
+        assertFalse(hub.isLoggedIn())
+    }
+
+    /** GUARD: the challenge request carries no address, so its 403 says nothing about an account. */
+    @Test fun `GUARD a 403 to the challenge is a failed login`() {
+        val server = server(challenge = 403)
+        assertEquals(HubLogin.FAILED, runBlocking { hub(server).signIn() })
+        assertEquals(1, server.seen.size)
     }
 
     @Test fun `quick login's 403 keeps a session the phone already holds`() {

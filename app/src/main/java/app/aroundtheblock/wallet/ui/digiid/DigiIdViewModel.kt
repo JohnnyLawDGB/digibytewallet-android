@@ -77,12 +77,16 @@ class DigiIdViewModel @Inject constructor(
      * [shownAddress] is the address the screen showed ([approvableAddressFor]): a login that would sign as
      * another posts nothing (question 14). After a failed login the address is derived again, so the screen shows what a second
      * approval would sign as.
+     *
+     * [onUsedUp] runs when the site has taken or refused the request ([requestIsUsedUp]). It is called from
+     * here and not from the screen, which draws nothing while the user is in the browser.
      */
-    fun authenticate(request: DigiIdRequest, shownAddress: String) {
+    fun authenticate(request: DigiIdRequest, shownAddress: String, onUsedUp: () -> Unit) {
         viewModelScope.launch {
             _isLoading.value = true
             _authResult.value = null
             val result = digiIdManager.authenticate(request, shownAddress)
+            if (requestIsUsedUp(result)) onUsedUp()
             if (result is DigiIdResult.Error) loadIdentity(request)
             _authResult.value = result
             _isLoading.value = false
@@ -131,6 +135,12 @@ internal fun failureTitleFor(code: Int): Int = when (code) {
 internal fun requestIsUsedUp(code: Int): Boolean = when (code) {
     DigiIdResult.Error.DIGISCOPE_REFUSED, DigiIdResult.Error.UNAUTHORIZED, DigiIdResult.Error.FORBIDDEN -> true
     else -> false
+}
+
+/** Whether [result] leaves nothing to approve again: the login succeeded, or the site refused it. */
+internal fun requestIsUsedUp(result: DigiIdResult): Boolean = when (result) {
+    is DigiIdResult.Success -> true
+    is DigiIdResult.Error -> requestIsUsedUp(result.code)
 }
 
 /**

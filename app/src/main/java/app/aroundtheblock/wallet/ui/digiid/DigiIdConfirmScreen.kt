@@ -52,6 +52,8 @@ import app.aroundtheblock.wallet.R
 @Composable
 fun DigiIdConfirmScreen(
     request: DigiIdRequest,
+    /** The site took or refused the request: it must not be opened again. */
+    onUsedUp: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: DigiIdViewModel = hiltViewModel()
 ) {
@@ -130,7 +132,7 @@ fun DigiIdConfirmScreen(
                                     // Denied: stay on the confirm screen — Deny remains the
                                     // explicit way out, and nothing has been signed.
                                     if (spendAuth.authorize(fragmentActivity, bioTitle, bioSubtitleFmt.format(request.domain))) {
-                                        viewModel.authenticate(request, address)
+                                        viewModel.authenticate(request, address, onUsedUp)
                                     }
                                 }
                             },
@@ -147,10 +149,7 @@ fun DigiIdConfirmScreen(
                             domain = currentResult.domain,
                             message = stringResource(R.string.did_logged_in, currentResult.domain),
                             button = R.string.common_done,
-                            onDone = {
-                                viewModel.clearResult()
-                                onNavigateBack()
-                            }
+                            onDone = onNavigateBack
                         )
                     }
                     is DigiIdResult.Error -> {
@@ -170,9 +169,9 @@ fun DigiIdConfirmScreen(
                             },
                             button = if (usedUp) R.string.did_close else R.string.did_try_again,
                             onDone = {
-                                viewModel.clearResult()
-                                // A used-up request is left; any other stays on screen, to try again or deny.
-                                if (usedUp) onNavigateBack()
+                                // A used-up request is left with its result still up, so that Approve does not
+                                // flash; the result goes with the screen. Any other stays, to try again or deny.
+                                if (usedUp) onNavigateBack() else viewModel.clearResult()
                             }
                         )
                     }
@@ -396,6 +395,8 @@ private fun ResultContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // Small screen, large text: the button below must stay reachable.
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
