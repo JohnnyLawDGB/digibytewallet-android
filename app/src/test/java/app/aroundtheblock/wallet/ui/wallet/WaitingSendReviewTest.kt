@@ -38,6 +38,15 @@ class WaitingSendReviewTest {
         assertTrue(send.contains("navController.navigate(WAITING_REVIEW_ROUTE)"))
     }
 
+    /** #365 review: a request that becomes ready while the entry gate is up shows its Review without leaving Send. */
+    @Test fun `the entry gate reads the request again while it is up`() {
+        val ui = File("src/main/java/app/aroundtheblock/wallet/ui/components/WaitingSend.kt").readText()
+        val gate = ui.substring(ui.indexOf("fun WaitingSendEntryGate("))
+        val producer = gate.substring(gate.indexOf("produceState<WaitingRow?>"), gate.indexOf("val shown = row ?: return"))
+        assertTrue("it polls", producer.contains("while (true)") && producer.contains("delay(5_000L)"))
+        assertTrue("it reads the row each time", producer.indexOf("readRow(context)") in producer.indexOf("while (true)") until producer.indexOf("delay(5_000L)"))
+    }
+
     @Test fun `open is guarded, and after the claim nothing is filled in over a send under way`() {
         val vm = File("src/main/java/app/aroundtheblock/wallet/ui/wallet/SendViewModel.kt").readText()
         val open = vm.substring(vm.indexOf("fun open(review: Boolean)"), vm.indexOf("private val opening = ReviewOpening()"))

@@ -319,7 +319,7 @@ internal fun SensitiveChoiceDialog(
 
 /**
  * Design 5.4 (b): a send screen opened while a send is waiting is refused before its form, for all three kinds. [onShow]
- * opens the sheet; [onOk] leaves the screen. Checks once, when the screen opens. Draws nothing when none is waiting.
+ * opens the sheet; [onOk] leaves the screen. Reads the request again every 5 s while it is up. Draws nothing when none is waiting.
  */
 @Composable
 fun WaitingSendEntryGate(onOk: () -> Unit, onReview: () -> Unit) {
@@ -327,8 +327,13 @@ fun WaitingSendEntryGate(onOk: () -> Unit, onReview: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var dismissed by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
+    // Read again while the gate is up, as the home card does (#365 review): a request that becomes ready while the
+    // dialog or its sheet is open must show its Review without leaving the Send screen.
     val row by produceState<WaitingRow?>(null, context, refresh) {
-        value = withContext(Dispatchers.IO) { runCatching { readRow(context).row }.getOrNull() }
+        while (true) {
+            value = withContext(Dispatchers.IO) { runCatching { readRow(context).row }.getOrNull() }
+            delay(5_000L)
+        }
     }
     val shown = row ?: return
     if (sheet) {
