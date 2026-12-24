@@ -868,7 +868,7 @@
     <string name="market_tor_notice_title">Market is not routed through Tor</string>
     <string name="market_tor_notice_body">Market is not routed through Tor; the site will see your IP address.</string>
     <string name="market_tor_notice_continue">Continue</string>
-    <string name="market_unavailable_restart">The Market is unavailable until you restart the app.</string>
+    <string name="market_unavailable_try_later">The Market is unavailable right now. Try again later.</string>
     <string name="restore_pass_toggle">I used a passphrase</string>
     <string name="restore_pass_body">Only if you added one when you created this wallet. A wrong passphrase opens a different, empty wallet: no error will warn you.</string>
 

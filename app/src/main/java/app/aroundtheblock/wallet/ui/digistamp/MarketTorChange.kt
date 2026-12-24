@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * MARKET-WEBVIEW-TOR: a change of the Tor setting, on or off, starts the Market over.
@@ -33,7 +35,8 @@ import kotlinx.coroutines.launch
  *     step 2 only, never over a wipe's) and the change is settled.
  *
  * The Market screen opens only for a settled change ([stateNow]); a reset that could not be
- * confirmed keeps it closed until a later change settles, and the screen says so ([State.FAILED]). A mark that did not land does not stop a
+ * confirmed keeps it closed: the screen, entered in [State.FAILED], tries the reset once more
+ * ([retryNow]) and says "try again later" only when that fails too. A mark that did not land does not stop a
  * confirmed reset: the in-process clear is what the invariant rests on, the mark only covers a
  * process that dies mid-reset.
  *
@@ -73,8 +76,23 @@ internal class MarketTorChange(
     /** True when [change] is the change the Market state was last reset for, and that reset held. */
     fun isSettled(change: Long): Boolean = state(change) == State.SETTLED
 
+    /** One reset at a time: the setting's follower and a retry from the screen never interleave. */
+    private val running = Mutex()
+
     /** Resets the Market for [change]. See the class comment for the order. */
-    suspend fun settle(change: Long) {
+    suspend fun settle(change: Long) = running.withLock { settleLocked(change) }
+
+    /**
+     * The Market screen was entered while [change]'s reset stands FAILED: try that reset once more,
+     * whole, from step 1. Reopening the app often returns to this same process, so "restart" is not a
+     * way out the screen can promise; a fresh attempt is. Any other state is left as it is.
+     */
+    suspend fun retry(change: Long): State {
+        if (state(change) == State.FAILED) settle(change)
+        return state(change)
+    }
+
+    private suspend fun settleLocked(change: Long) {
         attempt("notice answer") { forgetNoticeAnswer(); true }
         val marked = attempt("web data mark", markWebDataTorChanged)
         val cacheCleared = attempt("http cache", clearHttpCache)
@@ -121,6 +139,9 @@ internal class MarketTorChange(
 
         /** [stateNow] is SETTLED. */
         fun isSettledNow(change: Long): Boolean = stateNow(change) == State.SETTLED
+
+        /** [retry] on the process's reset, on the main thread. PENDING while unbound. */
+        suspend fun retryNow(change: Long): State = bound?.retry(change) ?: State.PENDING
 
         /**
          * Binds the reset to [torManager]'s setting for this process. Called once, from

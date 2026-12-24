@@ -51,14 +51,14 @@ class MarketTorChangeGateTest {
         assertEquals("DigistampScreen does not ask where the Tor change stands exactly once", 1, asked.size)
         assertTrue("the screen asks the gate through another call too", screen.calls("MarketTorChange.isSettledNow", entry).isEmpty())
         // Held whole: the remembered value is that call and nothing else (no `|| true`, no default).
-        val held = Regex("""val\s+(\w+)\s*=\s*remember\s*\{""").findAll(screen.code)
+        val held = Regex("""var\s+(\w+)\s+by\s+remember\s*\{""").findAll(screen.code)
             .mapNotNull { m -> screen.blockAt(m.range.last)?.let { m.groupValues[1] to it } }
             .singleOrNull { (_, block) -> asked.single().range.first in block }
             ?: error("the Tor change's state is not held in a remember of its own")
         val (name, block) = held
         assertEquals(
             "the held value is not exactly the gate's answer for the setting's own change count",
-            "MarketTorChange.stateNow(tor.settingChanges.value)",
+            "mutableStateOf(MarketTorChange.stateNow(tor.settingChanges.value))",
             KotlinSourceGate.squeeze(screen.code.substring(block.first + 1, block.last)),
         )
         val asks = screen.calls("MarketTorNotice.mustAsk", entry).single()
@@ -66,6 +66,10 @@ class MarketTorChangeGateTest {
             "the notice's answer is read before the Tor change is checked (it may be one the change has not taken back)",
             asked.single().range.first < asks.range.first,
         )
+        // The notice's answer is read again when the state changes (a retry that settles).
+        val keyed = Regex("""remember\s*\(\s*$name\s*\)\s*\{""").findAll(screen.code)
+            .mapNotNull { screen.blockAt(it.range.last) }.any { asks.range.first in it }
+        assertTrue("the notice's answer is not read again when the Tor change's state changes", keyed)
         val refusing = screen.branchesOn("$name != MarketTorChange.State.SETTLED", entry)
         assertEquals("no branch refuses a change that is not settled", 1, refusing.size)
         val branch = refusing.single()
@@ -76,12 +80,30 @@ class MarketTorChangeGateTest {
         assertTrue("the web content can show before the refusal", branch.first < content.range.first)
         assertTrue("the web content is in the refusing branch", content.range.first !in branch)
         assertTrue("the notice is in the refusing branch", notice.range.first !in branch)
+        // A FAILED reset is tried once more, and only a retry that also failed is explained.
+        val retried = screen.calls("MarketTorChange.retryNow", branch)
+        assertEquals("a failed reset is not tried again on entry", 1, retried.size)
+        assertEquals(listOf("tor.settingChanges.value"), retried.single().arguments)
+        assertTrue(
+            "the retry is not limited to a FAILED reset",
+            screen.branchesOn("$name == MarketTorChange.State.FAILED", branch).any { retried.single().range.first in it },
+        )
+        val outcome = Regex("""val\s+(\w+)\s*=\s*if\s*\(""").find(screen.code.substring(branch))?.groupValues?.get(1)
+            ?: error("the retry's outcome is not held")
+        val settledAfter = screen.branchesOn("$outcome == MarketTorChange.State.SETTLED", branch)
+        assertEquals(1, settledAfter.size)
+        assertTrue("a retry that settled does not open the Market", Regex("""$name\s*=\s*$outcome""").containsMatchIn(screen.code.substring(settledAfter.single())))
+        assertTrue("a retry that settled still leaves", screen.calls("onCancel", settledAfter.single()).isEmpty())
+        assertTrue(
+            "a retry that settled goes on to the screen's leaving below it",
+            KotlinSourceGate.squeeze(screen.code.substring(settledAfter.single())).endsWith("return@LaunchedEffect }"),
+        )
         val told = screen.calls("Toast.makeText", branch)
         assertEquals("a reset that failed is not explained", 1, told.size)
-        assertTrue(screen.written.substring(told.single().range).contains("R.string.market_unavailable_restart"))
+        assertTrue(screen.written.substring(told.single().range).contains("R.string.market_unavailable_try_later"))
         assertTrue(
-            "the message is not limited to a failed reset",
-            screen.branchesOn("$name == MarketTorChange.State.FAILED", branch).any { told.single().range.first in it },
+            "the message is not limited to a retry that failed too",
+            screen.branchesOn("$outcome == MarketTorChange.State.FAILED", branch).any { told.single().range.first in it },
         )
     }
 

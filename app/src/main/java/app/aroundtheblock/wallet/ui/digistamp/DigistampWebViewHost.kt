@@ -61,11 +61,12 @@ object DigistampWebViewHost {
      * in DOM storage is a theme choice, read inside a try/catch that falls back to the system theme.
      */
     @SuppressLint("SetJavaScriptEnabled")
-    internal fun applyLeastSettings(settings: WebSettings) {
-        // Kept: the site renders nothing without script. Script cannot reach the wallet: there is
-        // no JavaScript bridge (see DigistampScreen), and its only way out of the page is a
-        // navigation, which the view's client decides.
-        settings.javaScriptEnabled = true
+    internal fun applyLeastSettings(settings: WebSettings, javaScript: Boolean = true) {
+        // Kept for the Market: the site renders nothing without script. Script cannot reach the
+        // wallet: there is no JavaScript bridge (see DigistampScreen), and its only way out of the
+        // page is a navigation, which the view's client decides. Off for a view that shows no page
+        // ([clearHttpCache]).
+        settings.javaScriptEnabled = javaScript
 
         // Off: nothing on the site needs them, and each would hand page script a capability it
         // has no business having next to a wallet.
@@ -143,11 +144,12 @@ object DigistampWebViewHost {
             retained.clearCache(true)
             return true
         }
-        // The one other WebView the app builds: it gets the same least settings as the Market's,
-        // no client and no page, and is destroyed before this returns (DigistampWebViewGateTest).
+        // The one other WebView the app builds: the Market's least settings with script off as well,
+        // no client and no page, and destroyed before this returns. Nothing else is ever called on
+        // it (DigistampWebViewGateTest holds the list).
         val shortLived = WebView(context.applicationContext)
         try {
-            applyLeastSettings(shortLived.settings)
+            applyLeastSettings(shortLived.settings, javaScript = false)
             shortLived.clearCache(true)
         } finally {
             shortLived.destroy()

@@ -65,10 +65,11 @@ fun DigistampScreen(
         ).torManager()
     }
     // MARKET-WEBVIEW-TOR: read BEFORE the notice is asked. A settled change has already taken back
-    // any earlier Continue, so the notice's answer read next is the one for the current setting.
-    val torChange = remember { MarketTorChange.stateNow(tor.settingChanges.value) }
+    // any earlier Continue, so the notice's answer read next is the one for the current setting. The
+    // answer is read again whenever this state changes (a retry below that settles).
+    var torChange by remember { mutableStateOf(MarketTorChange.stateNow(tor.settingChanges.value)) }
     val torEnabled = remember { tor.isEnabled }
-    var asking by remember { mutableStateOf(MarketTorNotice.mustAsk(torEnabled)) }
+    var asking by remember(torChange) { mutableStateOf(MarketTorNotice.mustAsk(torEnabled)) }
     // Fail closed: until the launch check proved the web data belongs to this wallet, no view starts.
     if (!app.aroundtheblock.wallet.WebSessionIsolation.verified) {
         androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -78,13 +79,22 @@ fun DigistampScreen(
     } else if (torChange != MarketTorChange.State.SETTLED) {
         // MARKET-WEBVIEW-TOR, fail closed: the Tor setting changed and the Market has not been
         // started over for it yet (or that could not be confirmed). Nothing from the other mode may
-        // be shown, and the notice's answer may be one the change has not yet taken back.
+        // be shown, and the notice's answer may be one the change has not yet taken back. A reset
+        // that failed is tried once more now; only if that fails too is the user told.
+        Box(modifier = Modifier.fillMaxSize()) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.primary)
+        }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             DigistampWebViewHost.pendingUrl = null
-            if (torChange == MarketTorChange.State.FAILED) {
+            val after = if (torChange == MarketTorChange.State.FAILED) MarketTorChange.retryNow(tor.settingChanges.value) else torChange
+            if (after == MarketTorChange.State.SETTLED) {
+                torChange = after
+                return@LaunchedEffect
+            }
+            if (after == MarketTorChange.State.FAILED) {
                 android.widget.Toast.makeText(
                     context,
-                    app.aroundtheblock.wallet.R.string.market_unavailable_restart,
+                    app.aroundtheblock.wallet.R.string.market_unavailable_try_later,
                     android.widget.Toast.LENGTH_LONG,
                 ).show()
             }

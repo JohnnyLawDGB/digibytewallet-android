@@ -172,6 +172,59 @@ class MarketTorChangeTest {
         assertFalse("an owner the reset never marked was put back", "restore" in w.calls)
     }
 
+    /** N2: reopening the app often returns to the same process, so the screen retries a FAILED reset. */
+    @Test fun `a retry of a failed reset runs it whole and settles when it holds`() = runTest {
+        val w = World().apply { ends = false }
+        val change = w.change()
+        change.settle(1)
+        assertEquals(MarketTorChange.State.FAILED, change.state(1))
+        w.calls.clear()
+        w.ends = true
+        MarketTorNotice.accept()
+        assertEquals(MarketTorChange.State.SETTLED, change.retry(1))
+        assertEquals("the retry did not run the whole reset", listOf("forget", "mark", "cache", "end", "restore"), w.calls)
+        assertTrue(MarketTorNotice.mustAsk(torEnabled = true))
+    }
+
+    @Test fun `a retry that fails again stays FAILED`() = runTest {
+        val w = World().apply { ends = false }
+        val change = w.change()
+        change.settle(1)
+        assertEquals(MarketTorChange.State.FAILED, change.retry(1))
+        assertEquals(2, w.calls.count { it == "end" })
+    }
+
+    @Test fun `a retry runs nothing for a change that is settled or still pending`() = runTest {
+        val w = World()
+        val change = w.change()
+        assertEquals(MarketTorChange.State.SETTLED, change.retry(0))
+        assertEquals(MarketTorChange.State.PENDING, change.retry(1))
+        assertTrue("a retry ran a reset that was not FAILED", w.calls.isEmpty())
+    }
+
+    @Test fun `a retry and a reset never run at once`() = runTest(UnconfinedTestDispatcher()) {
+        val w = World().apply { endGate = CompletableDeferred() }
+        var inside = 0
+        var most = 0
+        val probe = MarketTorChange(
+            forgetNoticeAnswer = { inside++; most = maxOf(most, inside) },
+            markWebDataTorChanged = { true }, clearHttpCache = { true },
+            endMarketSession = { w.endGate!!.await(); inside--; true },
+            restoreWebDataOwner = { true }, initialChange = 0,
+        )
+        val a = launch { probe.settle(6) }
+        val b = launch { probe.settle(7) }
+        w.endGate!!.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertEquals("two resets ran at once", 1, most)
+        a.cancel(); b.cancel()
+    }
+
+    @Test fun `an unbound process retries nothing`() = runTest {
+        MarketTorChange.unbindForTest()
+        assertEquals(MarketTorChange.State.PENDING, MarketTorChange.retryNow(0))
+    }
+
     @Test fun `a failed reset is tried again on the next change`() = runTest {
         val w = World().apply { ends = false }
         val change = w.change()
