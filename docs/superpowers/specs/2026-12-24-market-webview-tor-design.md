@@ -56,8 +56,8 @@ thread and, for each change it has not settled, in this order:
    the store's answer, flushes, clears web storage, reads both hosts back
    (`MarketSessionEnd.onDevice(...).end()`); the host also forgets its pending destination and its
    reload-on-return mark;
-5. only when 3 was made and 4 confirmed: puts the owner back to the active wallet, and only if it
-   still reads `tor-changed` (a wipe's `wiped` mark is never overwritten; every owner write after
+5. only when 3 was made and 4 confirmed: puts the owner back to the active wallet, only if this launch
+   had verified the web data and only if the owner still reads `tor-changed` (a wipe's `wiped` mark is never overwritten; every owner write after
    launch takes the same lock), and marks the change settled.
 
 A change whose reset could not be confirmed is FAILED; one whose reset has not finished is PENDING.
@@ -80,7 +80,8 @@ The Tor reset reuses the isolation's owner mark rather than adding a second stor
 an owner no wallet id can be (like `wiped`), so a launch that finds it deletes the web data
 synchronously before any WebView exists, then writes the active wallet as owner. A wipe's mark and
 the Tor reset's writes share one lock: the reset's mark is not written over `wiped`, and its
-write-back only replaces its own mark. No new
+write-back only replaces its own mark. After a launch that could not delete the data (the Market is
+closed for that process) there is no write-back at all: the mark stays for the next launch. No new
 prefs file; `dgb_web_session_owner` is already on the list a verified wipe may leave.
 
 ### Interaction with the Market sign-in on id.digistamp.co

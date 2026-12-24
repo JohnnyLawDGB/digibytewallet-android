@@ -53,7 +53,7 @@ internal class WebSessionIsolation(
          * The owner a Tor change leaves while its reset of the Market runs (MARKET-WEBVIEW-TOR,
          * `MarketTorChange`). Like [OWNER_WIPED] it is no wallet id, so a process that dies before
          * the reset is confirmed leaves the web data to the next launch's delete. A confirmed reset
-         * puts the active wallet back ([restoreAfterTorChange]).
+         * puts the active wallet back, if this launch had verified the web data ([restoreAfterTorChange]).
          */
         const val OWNER_TOR_CHANGED = "tor-changed"
 
