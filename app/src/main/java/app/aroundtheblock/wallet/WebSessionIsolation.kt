@@ -90,12 +90,19 @@ internal class WebSessionIsolation(
 
         /**
          * A confirmed Tor reset gives the web data back to [activeId], but only over its own mark:
-         * any other owner (a wipe's `wiped` above all) was written after it and stands. True when the
-         * owner no longer reads [OWNER_TOR_CHANGED] or the write landed.
+         * any other owner (a wipe's `wiped` above all) was written after it and stands. [verified]: this
+         * launch knew the web data to be [activeId]'s. When it did not, the mark stays, so the next launch
+         * deletes the data itself: the reset is no proof for files the launch could not remove. False only
+         * when the owner had to be written and the write did not land.
          */
-        internal fun restoreAfterTorChange(readOwner: () -> String?, writeOwner: (String) -> Boolean, activeId: String): Boolean =
+        internal fun restoreAfterTorChange(
+            readOwner: () -> String?,
+            writeOwner: (String) -> Boolean,
+            activeId: String,
+            verified: Boolean,
+        ): Boolean =
             synchronized(ownerLock) {
-                if (readOwner() != OWNER_TOR_CHANGED) true else writeOwner(activeId)
+                if (!verified || readOwner() != OWNER_TOR_CHANGED) true else writeOwner(activeId)
             }
 
         fun restoreAfterTorChange(context: Context): Boolean {
@@ -105,6 +112,7 @@ internal class WebSessionIsolation(
                 readOwner = { prefs.getString(KEY_OWNER, null) },
                 writeOwner = { prefs.edit().putString(KEY_OWNER, it).commit() },
                 activeId = ActiveWallet.scope(app).walletId,
+                verified = verified,
             )
         }
 
