@@ -647,7 +647,8 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * by the actual operator diversity of the seeder set, which this comment
  * cannot vouch for — this is a curated multi-operator bootstrap, strictly
  * better than the single-seeder/single-peer it replaces, not a trustless one.
- * SNAPSHOT 2026-07-15, less one address removed 2026-12-20 — re-pull from the seeder when operators rotate. */
+ * SNAPSHOT 2026-07-15, less one address removed 2026-12-20, plus two added 2026-12-24
+ * (162.141.142.246 and 216.36.5.43) — re-pull from the seeder when operators rotate. */
 #define MAINNET_PRIORITY_PEER_SERVICES (SERVICES_NODE_NETWORK | SERVICES_NODE_COMPACT_FILTERS)
 #define MAINNET_PRIORITY_PEER_PORT  12024
 static const char *MAINNET_PRIORITY_PEER_IPS[] = {
@@ -665,6 +666,8 @@ static const char *MAINNET_PRIORITY_PEER_IPS[] = {
     "84.30.137.73",
     "109.123.231.205",
     "147.93.171.46",
+    "162.141.142.246",
+    "216.36.5.43",
 };
 #define MAINNET_PRIORITY_PEER_COUNT \
     (sizeof(MAINNET_PRIORITY_PEER_IPS) / sizeof(MAINNET_PRIORITY_PEER_IPS[0]))

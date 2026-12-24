@@ -21,7 +21,7 @@
  *              reports syncStopped(ENETUNREACH) once (the retry signal the Kotlin poll loop reads).
  *   crowd      120 banned filter peers ahead of 4 un-penalized plain ones. Shipped: no banned peer
  *              is dialed and a plain one is (banned peers do not crowd it out of the 100-entry list).
- *   canon      15 filter peers (the priority set's size) each under a 30-second redial cooldown, as
+ *   canon      16 filter peers (the priority set's size) each under a 30-second redial cooldown, as
  *              after a mass disconnect, beside 8 un-penalized plain peers. Shipped: the FIRST dial is
  *              a canon peer (filter peers that merely dropped come back ahead of the non-filter pool).
  *   expired    20 banned filter peers and 2 plain peers whose bans lapsed 100 s ago. Shipped: a
@@ -145,7 +145,7 @@ int main(int argc, char **argv)
         int pinned = 0, exclusive = 0;
         if (strcmp(kase, "penalized") == 0) nBan = 40;
         else if (strcmp(kase, "crowd") == 0) { nBan = 120; nFree = 4; }
-        else if (strcmp(kase, "canon") == 0) { nCanon = 15; nFree = 8; }
+        else if (strcmp(kase, "canon") == 0) { nCanon = 16; nFree = 8; }
         else if (strcmp(kase, "expired") == 0) { nBan = 20; nLapsed = 2; }
         else if (strcmp(kase, "pinned") == 0) { nBan = 20; pinned = 1; }
         else if (strcmp(kase, "exclusive") == 0) { nBan = 20; nFree = 4; pinned = 1; exclusive = 1; }
