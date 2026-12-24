@@ -13,8 +13,8 @@ import io.mockk.mockk
 
 /**
  * The onboarding ViewModel as its first-run tests need it: the add-mode collaborators are relaxed
- * mocks, and the registry reports no wallet record (so a first-run restore clears a stale PIN, as
- * it always has). The PIN reaches the ViewModel as production hands it over: the real
+ * mocks, the registry reports no wallet record, and (unless [pinHeld] is false) the flow holds the
+ * app PIN, as a restore's write needs since RESTORE-PIN-FIRST. The PIN reaches the ViewModel as production hands it over: the real
  * [OnboardingPin] over [pinManager] and [registry].
  */
 /**
@@ -36,8 +36,14 @@ internal fun onboardingViewModel(
     quickStartScans: QuickStartScans = mockk(relaxed = true),
     context: Context = mockk(relaxed = true),
     foregroundVisits: app.aroundtheblock.wallet.ForegroundVisits = app.aroundtheblock.wallet.ForegroundVisits(),
+    /**
+     * RESTORE-PIN-FIRST: a first-run flow that holds the app PIN, as PIN setup leaves it before the
+     * restore's write (it stored the first PIN, or the current one was entered). A first-run restore
+     * writes nothing without it. False for a test whose subject is the PIN itself.
+     */
+    pinHeld: Boolean = true,
 ): OnboardingViewModel = OnboardingViewModel(
     walletManager, OnboardingPin(pinManager, registry, mockk(relaxed = true)), scanService,
     SavedStateHandle(mapOf("mode" to if (mode == OnboardingMode.ADD) "add" else "first_run")),
     provisioner, switcher, registry, context, quickStartScans, foregroundVisits,
-)
+).also { if (pinHeld && mode == OnboardingMode.FIRST_RUN) it.onCurrentPinVerified() }

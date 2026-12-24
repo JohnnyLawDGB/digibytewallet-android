@@ -67,8 +67,9 @@ class SeedKeyBindAtCreationWiringTest {
     @Test fun `KS-BIND PIN setup hands the seed-key prompt to the create`() =
         assertHandsThePromptToTheWrite("ui/onboarding/PinSetupScreen.kt", "viewModel.createWallet")
 
+    /** RESTORE-PIN-FIRST: the restore's write, and so its prompt, moved from the date screen to PIN setup. */
     @Test fun `KS-BIND the restore hands the seed-key prompt to the restore`() =
-        assertHandsThePromptToTheWrite("ui/onboarding/RecoveryDateScreen.kt", "viewModel.recoverWallet")
+        assertHandsThePromptToTheWrite("ui/onboarding/PinSetupScreen.kt", "viewModel.recoverWallet")
 
     @Test fun `KS-BIND the ViewModel prepares the seed key before each record write, in its own scope`() {
         assertViewModelPreparesBefore("walletManager.createWallet(")
