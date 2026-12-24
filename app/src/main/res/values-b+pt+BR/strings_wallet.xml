@@ -730,6 +730,7 @@
     <string name="market_tor_notice_title">O Mercado não passa pelo Tor</string>
     <string name="market_tor_notice_body">O Mercado não passa pelo Tor; o site verá seu endereço IP.</string>
     <string name="market_tor_notice_continue">Continuar</string>
+    <string name="market_unavailable_try_later">O Mercado está indisponível no momento. Tente novamente mais tarde.</string>
     <string name="restore_pass_toggle">Usei uma frase-senha</string>
     <string name="restore_pass_body">Somente se você adicionou uma ao criar esta carteira. Uma frase-senha errada abre outra carteira, vazia: sem nenhum aviso de erro.</string>
 

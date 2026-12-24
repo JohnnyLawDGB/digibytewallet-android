@@ -21,6 +21,13 @@ class MarketTorNoticeTest {
         assertFalse("Continue holds for the session", MarketTorNotice.mustAsk(torEnabled = true))
     }
 
+    /** MARKET-WEBVIEW-TOR: a Tor change forgets the answer, so the next visit with Tor on asks again. */
+    @Test fun `a forgotten answer asks again`() {
+        MarketTorNotice.accept()
+        MarketTorNotice.forget()
+        assertTrue("a Continue outlived a Tor change", MarketTorNotice.mustAsk(torEnabled = true))
+    }
+
     @Test fun `the notice says what the site sees`() {
         val english = java.io.File("src/main/res/values/strings_wallet.xml").readText()
         val body = Regex("""<string name="market_tor_notice_body">(.*?)</string>""").find(english)?.groupValues?.get(1)

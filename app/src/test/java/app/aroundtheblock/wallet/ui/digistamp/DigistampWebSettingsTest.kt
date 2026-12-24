@@ -24,6 +24,16 @@ class DigistampWebSettingsTest {
         verify(exactly = 1) { settings.javaScriptEnabled = true }
     }
 
+    /** MARKET-WEBVIEW-TOR: the view that only clears the cache shows no page, so it gets no script either. */
+    @Test fun `a view that shows no page gets script off and the same least settings`() {
+        val bare = mockk<WebSettings>(relaxed = true).also { DigistampWebViewHost.applyLeastSettings(it, javaScript = false) }
+        verify(exactly = 1) { bare.javaScriptEnabled = false }
+        verify(exactly = 0) { bare.javaScriptEnabled = true }
+        verify(exactly = 1) { bare.domStorageEnabled = false }
+        verify(exactly = 1) { bare.allowFileAccess = false }
+        verify(exactly = 1) { bare.allowContentAccess = false }
+    }
+
     @Test fun `DOM storage is off`() {
         verify(exactly = 1) { settings.domStorageEnabled = false }
     }

@@ -114,6 +114,8 @@ class OnboardingHardcodedStringTest {
         "ui/components/SendNotices.kt",
         // TX-QUEUE PR 7: what is said of a send that has not confirmed, and its actions.
         "ui/components/UnconfirmedSend.kt",
+        // MARKET-WEBVIEW-TOR: the Market's entry, its Tor notice and the message when a Tor change could not be confirmed.
+        "ui/digistamp/DigistampScreen.kt",
         // TX-QUEUE PR 6: the waiting send: the offer, the refusal, the row, the banner, the sheet and its notices.
         "ui/components/WaitingSend.kt",
         // TX-QUEUE PR 8: "Cancel this send": the figures, the warnings and what was done.

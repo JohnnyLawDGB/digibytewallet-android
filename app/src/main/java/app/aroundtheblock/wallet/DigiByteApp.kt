@@ -59,6 +59,11 @@ class DigiByteApp : Application(), Configuration.Provider, ImageLoaderFactory {
         // is deleted here, whether or not the switch's own clear finished before the process ended.
         runCatching { WebSessionIsolation.isolateAtLaunch(this) }
             .onFailure { android.util.Log.w("WebSessionIsolation", "launch isolation failed; web entry refused", it) }
+        // MARKET-WEBVIEW-TOR: from here on, a change of the Tor setting, either way, starts the Market
+        // over (no page, session or notice answer from the other mode). After the isolation, which
+        // must see the web data before anything in this process touches it; before any screen.
+        runCatching { app.aroundtheblock.wallet.ui.digistamp.MarketTorChange.bind(this, torManager) }
+            .onFailure { android.util.Log.w("MarketTorChange", "Tor reset not bound; the Market stays closed", it) }
         // This install's key for transaction log tags, before any log line names a transaction (4.1.3, review R7).
         runCatching { app.aroundtheblock.wallet.core.LogTag.init(this) { NativeBridge.setLogTagKey(it) } }
         // Before any service or worker can dial a peer: with Tor on, the core reaches peers

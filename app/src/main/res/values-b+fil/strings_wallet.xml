@@ -727,6 +727,7 @@
     <string name="market_tor_notice_title">Hindi dumadaan sa Tor ang Market</string>
     <string name="market_tor_notice_body">Hindi dumadaan sa Tor ang Market; makikita ng site ang iyong IP address.</string>
     <string name="market_tor_notice_continue">Magpatuloy</string>
+    <string name="market_unavailable_try_later">Hindi available ang Market ngayon. Subukang muli mamaya.</string>
     <string name="restore_pass_toggle">Gumamit ako ng passphrase</string>
     <string name="restore_pass_body">Kung nagdagdag ka lang ng isa noong ginawa mo ang wallet na ito. Ang maling passphrase ay magbubukas ng ibang wallet na walang laman: walang lalabas na error.</string>
 

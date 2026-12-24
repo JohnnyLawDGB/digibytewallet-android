@@ -49,10 +49,63 @@ internal class WebSessionIsolation(
          */
         const val OWNER_WIPED = "wiped"
 
+        /**
+         * The owner a Tor change leaves while its reset of the Market runs (MARKET-WEBVIEW-TOR,
+         * `MarketTorChange`). Like [OWNER_WIPED] it is no wallet id, so a process that dies before
+         * the reset is confirmed leaves the web data to the next launch's delete. A confirmed reset
+         * puts the active wallet back ([restoreAfterTorChange]).
+         */
+        const val OWNER_TOR_CHANGED = "tor-changed"
+
+        /** One lock for every owner write that can run after launch: a wipe's mark and the Tor
+         *  reset's write-back must not interleave, or the write-back could replace `wiped`. */
+        private val ownerLock = Any()
+
         /** The full wipe's part: the web data now belongs to no wallet. True only when the write landed. */
-        fun markWiped(context: Context): Boolean {
+        fun markWiped(context: Context): Boolean = synchronized(ownerLock) {
             val app = context.applicationContext ?: context
-            return app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OWNER, OWNER_WIPED).commit()
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OWNER, OWNER_WIPED).commit()
+        }
+
+        /**
+         * The Tor reset's first write: the web data belongs to no wallet until the reset is confirmed.
+         * Never over a wipe's mark: `wiped` already makes the next launch clear, and it must survive
+         * until that launch (the write-back below only replaces `tor-changed`, so a `tor-changed`
+         * written over `wiped` could later be turned into a wallet id). True when the owner reads a
+         * mark that makes the next launch clear.
+         */
+        internal fun markTorChanged(readOwner: () -> String?, writeOwner: (String) -> Boolean): Boolean =
+            synchronized(ownerLock) {
+                if (readOwner() == OWNER_WIPED) true else writeOwner(OWNER_TOR_CHANGED)
+            }
+
+        fun markTorChanged(context: Context): Boolean {
+            val app = context.applicationContext ?: context
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return markTorChanged(
+                readOwner = { prefs.getString(KEY_OWNER, null) },
+                writeOwner = { prefs.edit().putString(KEY_OWNER, it).commit() },
+            )
+        }
+
+        /**
+         * A confirmed Tor reset gives the web data back to [activeId], but only over its own mark:
+         * any other owner (a wipe's `wiped` above all) was written after it and stands. True when the
+         * owner no longer reads [OWNER_TOR_CHANGED] or the write landed.
+         */
+        internal fun restoreAfterTorChange(readOwner: () -> String?, writeOwner: (String) -> Boolean, activeId: String): Boolean =
+            synchronized(ownerLock) {
+                if (readOwner() != OWNER_TOR_CHANGED) true else writeOwner(activeId)
+            }
+
+        fun restoreAfterTorChange(context: Context): Boolean {
+            val app = context.applicationContext ?: context
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return restoreAfterTorChange(
+                readOwner = { prefs.getString(KEY_OWNER, null) },
+                writeOwner = { prefs.edit().putString(KEY_OWNER, it).commit() },
+                activeId = ActiveWallet.scope(app).walletId,
+            )
         }
 
         @Volatile
