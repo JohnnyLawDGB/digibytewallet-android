@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/test-helpers/test-scenarios.sh
 #
-# The ten pre-publish scenarios. Each one drives the real UI through device.sh and ends by
+# The eleven pre-publish scenarios. Each one drives the real UI through device.sh and ends by
 # calling exactly one of pass / fail "<reason>" / skip "<reason>". A scenario passes only on
 # an assertion that is true when its subject works; "no crash in logcat" alone is never a pass.
 #
@@ -30,7 +30,7 @@ DIGIID_VECTOR_FILE="native/src/test/host/digiid_core_kat/digiid_core_kat_main.c"
 DIGIID_TEST_URI="digiid://api.digiscope.me/api/auth/digiid/callback?x=prepub416t1nonce"
 
 APP_PIN="${PREPUB_APP_PIN:-135790}"        # the wallet PIN every scenario sets
-DEVICE_PIN="${PREPUB_DEVICE_PIN:-1357}"    # the emulator screen-lock PIN scenario B sets
+DEVICE_PIN="${PREPUB_DEVICE_PIN:-1357}"    # the emulator screen-lock PIN scenarios B and K set
 SYNC_TIMEOUT="${PREPUB_SYNC_TIMEOUT:-1500}" # G: seconds a new wallet may take to finish syncing
 SOAK_SECONDS="${PREPUB_SOAK_SECONDS:-60}"
 
@@ -49,8 +49,13 @@ T_PIN_SET="Set Your PIN"                            # pin_set_title
 T_PIN_CONFIRM="Confirm Your PIN"                    # pin_confirm_title
 T_UNLOCK_TITLE="Enter PIN"                          # unlock_title
 T_UNLOCK_SUB="Enter your 6-digit PIN to unlock"     # unlock_subtitle
-T_NOLOCK_TITLE="This phone has no screen lock"      # ksb_notice_title
-T_NOLOCK_OK="I understand"                          # ksb_notice_ok
+T_NOLOCK_WARN_TITLE="No screen lock: your wallet is less protected" # ksb_warn_title
+T_NOLOCK_WARN_SET="Set a screen lock"               # ksb_warn_set_lock (never pressed)
+T_NOLOCK_WARN_LATER="Not now"                       # ksb_warn_later
+# The once-per-install notice the warning replaced. No longer in this app's resources: a build from
+# before KS-LOCK-WARN still shows it (scenario C's previous release).
+T_NOLOCK_OLD_TITLE="This phone has no screen lock"  # ksb_notice_title
+T_NOLOCK_OLD_OK="I understand"                      # ksb_notice_ok
 T_BIO_ASK="Enable Biometric Unlock?"                # pin_biometric_ask
 T_BIO_SKIP="Skip for now"                           # pin_biometric_skip
 T_BATTERY_TITLE="Keep sync running in the background" # battery_title
@@ -127,6 +132,7 @@ test_name() {
         H) echo "60-second stability soak" ;;
         I) echo "Coinomi-compatible sign-in" ;;
         J) echo "Coins from another wallet app" ;;
+        K) echo "Restore, with lock screen" ;;
     esac
 }
 
@@ -139,6 +145,12 @@ screen_is_wallet() {
     ui_has "$T_WALLET_ACTIVITY" && ui_has "$T_WALLET_SEND" && ui_has "$T_WALLET_RECEIVE" && ui_has "$T_NAV_SETTINGS"
 }
 screen_is_wallet_or_unlock() { screen_is_wallet || screen_is_unlock; }
+# The no-screen-lock warning, whole: its title and both buttons.
+screen_is_lock_warning() {
+    ui_has "$T_NOLOCK_WARN_TITLE" && ui_has "$T_NOLOCK_WARN_SET" && ui_has "$T_NOLOCK_WARN_LATER"
+}
+# The notice it replaced, as an older build shows it.
+screen_is_old_lock_notice() { ui_has "$T_NOLOCK_OLD_TITLE" && ui_has "$T_NOLOCK_OLD_OK"; }
 screen_verify_passed() { ui_has "$T_VERIFY_OK" && ui_has "$T_VERIFY_SETUP_PIN"; }
 
 # Prints the receive address on the Receive screen; fails unless it is a DigiByte bech32 address.
@@ -265,10 +277,33 @@ uninstall_app() {
     WALLET_STATE="none"
 }
 
+# Whether the installed build warns at every cold start on a phone with no lock (KS-LOCK-WARN), or
+# is an older one with the once-per-install notice. Read from the APK that was installed, because
+# scenario C runs both in one go.
+APP_WARNS_NO_LOCK=1
+# apk_warns_no_lock <apk> — the APK's string table holds the warning's title. An APK that cannot be
+# read counts as one that warns: the suite then waits for the warning, and A fails without it.
+apk_warns_no_lock() {
+    python3 - "$1" "$T_NOLOCK_WARN_TITLE" <<'PY'
+import sys, zipfile
+try:
+    with zipfile.ZipFile(sys.argv[1]) as z:
+        table = z.read("resources.arsc")
+except (OSError, KeyError, zipfile.BadZipFile):
+    sys.exit(0)
+sys.exit(0 if any(sys.argv[2].encode(e) in table for e in ("utf-8", "utf-16-le")) else 1)
+PY
+}
+note_installed_build() {
+    if apk_warns_no_lock "$1"; then APP_WARNS_NO_LOCK=1; else APP_WARNS_NO_LOCK=0; fi
+    log "installed $1: no-screen-lock warning at every cold start: $APP_WARNS_NO_LOCK"
+}
+
 # fresh_install <apk> — remove any install, put <apk> on, clear the logs. No launch.
 fresh_install() {
     uninstall_app
     adb_install "$1" || return 1
+    note_installed_build "$1"
     clear_logs
 }
 
@@ -295,7 +330,7 @@ relaunch_app() {
     launch_app
 }
 
-# ── Device screen lock (scenario B) ───────────────────────────────────────────
+# ── Device screen lock (scenarios B and K) ───────────────────────────────────────────
 
 DEVICE_LOCK_SET=0
 LAST_DEVICE_AUTH=0   # when the device credential was last given (set, or typed into a prompt)
@@ -341,8 +376,21 @@ credential_prompt_answer() {
 # ── Flow pieces ───────────────────────────────────────────────────────────────
 
 FLOW_ERROR=""
-SEEN_NO_LOCK_NOTICE=0
+SEEN_NO_LOCK_WARNING=0      # the no-screen-lock warning was shown and answered "Not now"
+SEEN_OLD_LOCK_NOTICE=0      # an older build's once-per-install notice was shown and answered
 SEEN_CREDENTIAL_PROMPTS=0
+# How long the wallet home may be up before the warning comes. Only a build that owes it and does
+# not show it uses all of this.
+NO_LOCK_WARNING_WAIT="${PREPUB_NO_LOCK_WARNING_WAIT:-30}"
+NO_LOCK_WARNING_DONE_PID="" # the app process whose warning was answered (or never came)
+
+# The warning is still to come in this process: no screen lock set, a build that warns, and a
+# process that has not had it. "Not now" lasts one process, so every new one owes it again.
+no_lock_warning_due() {
+    [[ "$DEVICE_LOCK_SET" != 1 && "$APP_WARNS_NO_LOCK" == 1 ]] || return 1
+    local pid; pid="$(app_pid)"
+    [[ -z "$pid" || "$pid" != "$NO_LOCK_WARNING_DONE_PID" ]]
+}
 
 # (Captured before grep: a `grep -q` that exits early on a pipe reads as "no match" under pipefail.)
 keyboard_shown() {
@@ -353,17 +401,36 @@ hide_keyboard() { if keyboard_shown; then ui_key KEYCODE_BACK; sleep 1; fi; }
 
 # advance_to_wallet <seconds> — answer whatever stands between a finished PIN (or an unlock)
 # and the wallet home: the system permission dialog, the device-credential prompt, the
-# no-screen-lock notice, the biometric offer, the battery and Tor prompts, quick start, and the
+# no-screen-lock warning (or an older build's notice), the biometric offer, the battery and Tor prompts, quick start, and the
 # account-tree search's notice on the wallet home (a restore answered "Coinomi" or "Another wallet":
 # it pushes the home's activity list below the fold until dismissed).
+# With no screen lock the warning comes a moment AFTER the home is up, at every cold start. While it
+# is due, the home alone is not the end: this waits for the warning and answers it, so the caller's
+# next press cannot land on it. If it does not come within NO_LOCK_WARNING_WAIT this returns with
+# SEEN_NO_LOCK_WARNING still 0, which scenario A fails on.
 advance_to_wallet() {
-    local deadline=$(( $(date +%s) + $1 )) focus
-    while [[ $(date +%s) -lt $deadline ]]; do
+    local deadline=$(( $(date +%s) + $1 )) focus home_since=0
+    while [[ $(date +%s) -lt $deadline ]] \
+        || [[ $home_since -gt 0 && $(date +%s) -le $((home_since + NO_LOCK_WARNING_WAIT + 15)) ]]; do
         focus="$(focused_window)"
         if [[ "$focus" == "$PACKAGE/"* ]]; then
             ui_dump || { sleep 1; continue; }
-            if screen_is_wallet; then return 0; fi
-            if ui_has "$T_NOLOCK_TITLE"; then SEEN_NO_LOCK_NOTICE=1; ui_tap "$T_NOLOCK_OK"
+            if screen_is_wallet; then
+                no_lock_warning_due || return 0
+                [[ $home_since -gt 0 ]] || home_since=$(date +%s)
+                if [[ $(( $(date +%s) - home_since )) -ge $NO_LOCK_WARNING_WAIT ]]; then
+                    log "the no-screen-lock warning did not come within ${NO_LOCK_WARNING_WAIT}s of the wallet home"
+                    NO_LOCK_WARNING_DONE_PID="$(app_pid)"
+                    return 0
+                fi
+                sleep 0.5
+                continue
+            fi
+            home_since=0
+            # (Before the prompts below: the warning's "Not now" is their button's text too.)
+            if screen_is_lock_warning; then
+                ui_tap "$T_NOLOCK_WARN_LATER" && { SEEN_NO_LOCK_WARNING=1; NO_LOCK_WARNING_DONE_PID="$(app_pid)"; }
+            elif screen_is_old_lock_notice; then SEEN_OLD_LOCK_NOTICE=1; ui_tap "$T_NOLOCK_OLD_OK"
             elif ui_has "$T_BIO_ASK"; then ui_tap "$T_BIO_SKIP"
             elif ui_has "$T_BATTERY_TITLE"; then ui_tap "$T_NOT_NOW"
             elif ui_has "$T_TOR_TITLE"; then ui_tap "$T_NOT_NOW"
@@ -607,7 +674,10 @@ goto_wallet_home() {
     app_has_focus || launch_app
     for i in 1 2 3 4 5 6 7 8; do
         ui_dump || { sleep 1; continue; }
-        if screen_is_wallet; then return 0; fi
+        if screen_is_wallet; then
+            no_lock_warning_due || return 0
+            advance_to_wallet 30; return $?
+        fi
         if screen_is_unlock; then unlock_app; return $?; fi
         if keyboard_shown; then hide_keyboard
         elif ui_has "Back"; then ui_tap "Back"     # a sub-screen's own back arrow (common_back)
@@ -682,6 +752,18 @@ seed_key_auth_window() {
     printf '%s\n' "${v//_/}"
 }
 
+# wait_auth_window_lapsed <scenario> — wait until the seed key's auth window has lapsed, and 20 s
+# more. It runs from the LAST device authentication: setting the lock, or a prompt answered since
+# (API 28 asks once at setup; a window counted from the lock being set would still be open there).
+# The window's length goes in AUTH_WINDOW.
+AUTH_WINDOW=""
+wait_auth_window_lapsed() {
+    AUTH_WINDOW="$(seed_key_auth_window)"
+    [[ -n "$AUTH_WINDOW" ]] || { FLOW_ERROR="could not read SEED_KEY_AUTH_WINDOW_SECS from $AUTH_WINDOW_FILE"; return 1; }
+    log "$1: waiting $(( LAST_DEVICE_AUTH + AUTH_WINDOW + 20 - $(date +%s) ))s for the ${AUTH_WINDOW}s auth window to lapse"
+    while [[ $(( LAST_DEVICE_AUTH + AUTH_WINDOW + 20 - $(date +%s) )) -gt 0 ]]; do sleep 5; done
+}
+
 # digiid_vector <NAME> — the address a `static const char *NAME = "D…";` line pins in the KAT.
 digiid_vector() {
     sed -n "s/^static const char \*$1 *= *\"\(D[1-9A-HJ-NP-Za-km-z]*\)\";.*/\1/p" "$PROJECT_DIR/$DIGIID_VECTOR_FILE" 2>/dev/null | head -1
@@ -700,8 +782,24 @@ network_reachable() {
 
 # ── A: Fresh install, no lock screen ──────────────────────────────────────────
 # The app, newly installed on a device with no screen lock, opens on the first onboarding
-# screen; a wallet can be set up; the one-time "no screen lock" notice appears, is dismissed
-# and does not block; Security then reports the key as not tied for lack of a lock.
+# screen; a wallet can be set up; the "no screen lock" warning appears, "Not now" dismisses it and
+# it does not block; Security then reports the key as not tied for lack of a lock. "Not now" lasts
+# one process, so after a cold restart and an unlock the warning must come again (KS-LOCK-WARN).
+# An APK from before that change has only the once-per-install notice: A then asserts that notice at
+# setup and nothing at the restart, and its result line says so.
+
+# lock_warning_shown <when> — the warning (or, at setup on an older build, its notice) was seen.
+lock_warning_shown() {
+    if [[ "$APP_WARNS_NO_LOCK" == 1 ]]; then
+        [[ "$SEEN_NO_LOCK_WARNING" == 1 ]] && return 0
+        FLOW_ERROR="the no-screen-lock warning ('$T_NOLOCK_WARN_TITLE') was not shown $1 on a device with no lock"
+    else
+        [[ "$SEEN_OLD_LOCK_NOTICE" == 1 ]] && return 0
+        FLOW_ERROR="this build has no '$T_NOLOCK_WARN_TITLE' and its older notice ('$T_NOLOCK_OLD_TITLE') was not shown $1 on a device with no lock"
+    fi
+    return 1
+}
+
 test_A() {
     local status
     fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
@@ -713,12 +811,24 @@ test_A() {
         return
     fi
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
-    SEEN_NO_LOCK_NOTICE=0
+    SEEN_NO_LOCK_WARNING=0; SEEN_OLD_LOCK_NOTICE=0
     create_wallet || { fail "wallet setup with no screen lock: $FLOW_ERROR"; return; }
-    [[ "$SEEN_NO_LOCK_NOTICE" == 1 ]] || { fail "the no-screen-lock notice ('$T_NOLOCK_TITLE') was never shown on a device with no lock"; return; }
+    lock_warning_shown "at setup" || { fail "$FLOW_ERROR"; return; }
     status="$(read_wallet_key_status)" || { fail "Security screen has no '$T_SEC_KEY' line"; return; }
     [[ "$status" == "$T_SEC_KEY_NO_LOCK"* ]] || { fail "'$T_SEC_KEY' reads '$status' on a device with no screen lock"; return; }
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    if [[ "$APP_WARNS_NO_LOCK" != 1 ]]; then
+        A_NOTE="an older build: its once-per-install notice was shown; no warning to check at a restart"
+        pass; return
+    fi
+    SEEN_NO_LOCK_WARNING=0
+    relaunch_app
+    unlock_app || {
+        app_unhealthy && { fail "unlocking after a cold restart: $HEALTH_REASON"; return; }
+        fail "unlocking after a cold restart: $FLOW_ERROR"; return; }
+    lock_warning_shown "after a cold restart" || { fail "$FLOW_ERROR"; return; }
+    app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    A_NOTE="warned at setup and again after a cold restart"
     pass
 }
 
@@ -729,7 +839,7 @@ test_A() {
 # key's auth window has lapsed the app is restarted and unlocked, the device-credential prompt
 # must come up exactly once, and answering it in the system UI must open the wallet.
 test_B() {
-    local status window wait_left
+    local status window
     if ! sabotaged B; then
         device_lock_set || { fail "could not set the emulator's screen-lock PIN"; return; }
     fi
@@ -743,14 +853,8 @@ test_B() {
     [[ "${status//’/\'}" == "$T_SEC_KEY_BOUND" ]] || { fail "'$T_SEC_KEY' reads '$status', expected '$T_SEC_KEY_BOUND'"; return; }
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
 
-    window="$(seed_key_auth_window)"
-    [[ -n "$window" ]] || { fail "could not read SEED_KEY_AUTH_WINDOW_SECS from $AUTH_WINDOW_FILE"; return; }
-    # The window runs from the LAST device authentication: setting the lock, or a prompt
-    # answered during setup (API 28 asks once at setup; a window counted from the lock being
-    # set would still be open here).
-    wait_left=$(( LAST_DEVICE_AUTH + window + 20 - $(date +%s) ))
-    log "B: waiting ${wait_left}s for the ${window}s auth window to lapse"
-    while [[ $(( LAST_DEVICE_AUTH + window + 20 - $(date +%s) )) -gt 0 ]]; do sleep 5; done
+    wait_auth_window_lapsed B || { fail "$FLOW_ERROR"; return; }
+    window="$AUTH_WINDOW"
     relaunch_app
     SEEN_CREDENTIAL_PROMPTS=0
     unlock_app || {
@@ -788,6 +892,7 @@ test_C() {
     if sabotaged C; then adbt 60 uninstall "$PACKAGE" > /dev/null 2>&1; fi
     clear_logs
     adb_install -r "$APK_PATH" || { fail "installing the new APK over the previous release failed: ${INSTALL_ERROR:-timeout}"; return; }
+    note_installed_build "$APK_PATH"
     launch_app
     seen="$(ui_wait_any 60 "$T_UNLOCK_SUB" "$T_ONB_CREATE")" || {
         app_unhealthy && { fail "after the upgrade: $HEALTH_REASON"; return; }
@@ -1184,22 +1289,57 @@ test_J() {
     pass
 }
 
+# ── K: Restore, with lock screen ──────────────────────────────────────────────
+# A first-run restore on a phone WITH a screen lock (RESTORE-PIN-FIRST). The lock is set and the
+# seed key's auth window has lapsed before the app is even started, so the write that seals the
+# record cannot go ahead on the authentication that set the lock: it has to ask. The PIN screen must
+# come before that device-credential prompt (restore_wallet fails on a prompt that comes first), the
+# prompt must come exactly once, the wallet must open at the address the core's KAT pins, and
+# Security must report the wallet key as tied to the screen lock.
+test_K() {
+    local expected got status
+    expected="$(expected_restore_address)"
+    [[ -n "$expected" ]] || { fail "no pinned address found in $ADDRESS_VECTOR_FILE (PINNED_BIP84_0_0)"; return; }
+    if ! sabotaged K; then
+        device_lock_set || { fail "could not set the emulator's screen-lock PIN"; return; }
+    fi
+    fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
+    if ! sabotaged K; then
+        wait_auth_window_lapsed K || { fail "$FLOW_ERROR"; return; }
+    fi
+    launch_app
+    SEEN_CREDENTIAL_PROMPTS=0
+    restore_wallet "$TEST_MNEMONIC" || {
+        app_unhealthy && { fail "restoring with a screen lock: $HEALTH_REASON"; return; }
+        fail "restoring with a screen lock (prompts answered: $SEEN_CREDENTIAL_PROMPTS): $FLOW_ERROR"; return; }
+    [[ "$SEEN_CREDENTIAL_PROMPTS" -eq 1 ]] || { fail "the restore showed $SEEN_CREDENTIAL_PROMPTS device-credential prompts after the PIN, expected exactly 1 (a screen lock set, its auth window lapsed)"; return; }
+    got="$(read_receive_address)" || { fail "the Receive screen shows no DigiByte address after the restore"; return; }
+    [[ "$got" == "$expected" ]] || { fail "restored wallet's receive address is $got, the KAT pins $expected"; return; }
+    ui_wait_for 15 screen_is_wallet || { fail "not back on the wallet screen after Receive"; return; }
+    status="$(read_wallet_key_status)" || { fail "Security screen has no '$T_SEC_KEY' line"; return; }
+    [[ "${status//’/\'}" == "$T_SEC_KEY_BOUND" ]] || { fail "'$T_SEC_KEY' reads '$status', expected '$T_SEC_KEY_BOUND'"; return; }
+    if credential_prompt_showing; then fail "a second device-credential prompt came up after the wallet opened"; return; fi
+    app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    K_NOTE="PIN first, then 1 prompt (the ${AUTH_WINDOW}s window had lapsed); opens at the pinned address"
+    pass
+}
+
 # ── Dispatcher ────────────────────────────────────────────────────────────────
 
 # run_scenario <id> — sets RESULT / REASON / NOTE. Always clears a screen lock it set.
 run_scenario() {
     local id="$1"
     RESULT=""; REASON=""; NOTE=""; FLOW_ERROR=""; HEALTH_REASON=""
-    B_NOTE=""; F_NOTE=""; G_NOTE=""; I_NOTE=""; J_NOTE=""
+    A_NOTE=""; B_NOTE=""; F_NOTE=""; G_NOTE=""; I_NOTE=""; J_NOTE=""; K_NOTE=""
     clear_logs
     case "$id" in
         A) test_A ;; B) test_B ;; C) test_C ;; D) test_D ;;
         E) test_E ;; F) test_F ;; G) test_G ;; H) test_H ;;
-        I) test_I ;; J) test_J ;;
+        I) test_I ;; J) test_J ;; K) test_K ;;
         *) skip "unknown test" ;;
     esac
     [[ -n "$RESULT" ]] || fail "the scenario ended without a verdict"
-    case "$id" in B) NOTE="$B_NOTE" ;; F) NOTE="$F_NOTE" ;; G) NOTE="$G_NOTE" ;; I) NOTE="$I_NOTE" ;; J) NOTE="$J_NOTE" ;; esac
+    case "$id" in A) NOTE="$A_NOTE" ;; B) NOTE="$B_NOTE" ;; F) NOTE="$F_NOTE" ;; G) NOTE="$G_NOTE" ;; I) NOTE="$I_NOTE" ;; J) NOTE="$J_NOTE" ;; K) NOTE="$K_NOTE" ;; esac
     if [[ "$RESULT" == "FAIL" ]]; then save_failure_artifacts "$id"; fi
     if [[ "$DEVICE_LOCK_SET" == 1 ]]; then
         # The key tied to the lock dies with it, so the wallet goes too.

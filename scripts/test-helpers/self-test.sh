@@ -2,8 +2,9 @@
 # scripts/test-helpers/self-test.sh  (run as: ./scripts/pre-publish-test.sh --self-test)
 #
 # The suite's own red arm. No emulator, no adb server: the assertion helpers are fed canned
-# UI dumps (self-test-dumps/, captured from the app and redacted; the two restore-date-*.xml and
-# restore-source.xml are written by hand from the screen's source, not captured) and a stub `adb`.
+# UI dumps (self-test-dumps/, captured from the app and redacted; the two restore-date-*.xml,
+# restore-source.xml and no-lock-notice-old.xml are written by hand from the screen's source, not
+# captured) and a stub `adb`.
 #
 # Every helper is checked in BOTH directions: true on the screen it names, and false on a
 # screen where the scenario's subject has failed. A helper that cannot say "no" would let its
@@ -60,6 +61,83 @@ use security-tied;     no  "tied key does NOT read as no-lock" screen_wallet_key
 use wallet-home;       no  "a screen with no 'Wallet key' line fails" screen_wallet_key_bound
 variant security-tied 's/Tied to this phone’s screen lock/Not tied yet: it will be tied to your screen lock the next time the app starts and opens the wallet/'
                        no  "'Not tied yet' does NOT read as bound" screen_wallet_key_bound
+
+echo "A: the no-screen-lock warning, and the notice an older build shows"
+use no-lock-warning;    yes "the warning is recognised" screen_is_lock_warning
+                        no  "the warning is not the older notice" screen_is_old_lock_notice
+                        no  "the warning over the home is not the wallet screen" screen_is_wallet
+use no-lock-notice-old; yes "the older notice is recognised" screen_is_old_lock_notice
+                        no  "the older notice is NOT the warning" screen_is_lock_warning
+use wallet-home;        no  "the wallet screen is not the warning" screen_is_lock_warning
+variant no-lock-warning 's/text="Set a screen lock"/text=""/'
+                        no  "the warning without its 'Set a screen lock' button fails" screen_is_lock_warning
+variant no-lock-warning 's/text="Not now"/text=""/'
+                        no  "the warning without its 'Not now' button fails" screen_is_lock_warning
+# Which build is installed is read from its APK.
+python3 - "$WORK" "$T_NOLOCK_WARN_TITLE" "$T_NOLOCK_OLD_TITLE" <<'PY'
+import sys, zipfile
+work, new, old = sys.argv[1:]
+for name, table in (("warns.apk", (old + new).encode()), ("warns16.apk", new.encode("utf-16-le")), ("older.apk", old.encode())):
+    with zipfile.ZipFile(f"{work}/{name}", "w") as z:
+        z.writestr("resources.arsc", b"\x02\x00\x0c\x00" + table)
+PY
+yes "an APK with the warning's title is a build that warns" apk_warns_no_lock "$WORK/warns.apk"
+yes "the same with a UTF-16 string table" apk_warns_no_lock "$WORK/warns16.apk"
+no  "an APK with only the older notice is not" apk_warns_no_lock "$WORK/older.apk"
+yes "an APK that cannot be read counts as one that warns (A then fails without it)" apk_warns_no_lock "$WORK/absent.apk"
+
+# advance_to_wallet against a scripted device. Each argument is one dump, the last repeats; the
+# presses are the texts on the controls pressed. $PID is the app's process.
+run_advance() (
+    SEQ=("$@"); N=-1; PRESSED=""; : "${PID:=100}"
+    sleep() { command sleep 0.05; }; focused_window() { echo "$PACKAGE/x"; }; app_pid() { echo "$PID"; }
+    ui_dump() { [[ $((N + 1)) -lt ${#SEQ[@]} ]] && N=$((N + 1)); use "${SEQ[$N]}"; }
+    ui_tap() { local last="${*: -1}"; ui_center "$@" > /dev/null || return 1; PRESSED+="[$last]"; }
+    SEEN_NO_LOCK_WARNING=0; SEEN_OLD_LOCK_NOTICE=0
+    "${STEP:-advance_to_wallet}" 5; rc=$?
+    echo "rc=$rc pressed=$PRESSED warned=$SEEN_NO_LOCK_WARNING old=$SEEN_OLD_LOCK_NOTICE dumps=$((N + 1))"
+)
+advance_is() { local d="$1" want="$2" got; shift 2; got="$(run_advance "$@")"; if [[ "$got" == $want ]]; then ok "$d"; else bad "$d (got '$got')"; fi; }
+DEVICE_LOCK_SET=0; NO_LOCK_WARNING_WAIT=2; NO_LOCK_WARNING_DONE_PID=""; APP_WARNS_NO_LOCK=1
+advance_is "a home that shows before the warning is waited on; the warning gets 'Not now'" \
+    "rc=0 pressed=\[Not now\] warned=1 old=0 dumps=5" wallet-home wallet-home wallet-home no-lock-warning wallet-home
+advance_is "the warning at setup, before the home, is answered once and not waited for again" \
+    "rc=0 pressed=\[Not now\] warned=1 old=0 dumps=2" no-lock-warning wallet-home
+advance_is "a warning that never comes: the home is reached, and 'warned' stays 0" \
+    "rc=0 pressed= warned=0 old=0 dumps=1" wallet-home
+NO_LOCK_WARNING_DONE_PID=100
+advance_is "a process already warned is not waited on" "rc=0 pressed= warned=0 old=0 dumps=1" wallet-home no-lock-warning
+PID=200 advance_is "a new process owes the warning again" \
+    "rc=0 pressed=\[Not now\] warned=1 old=0 dumps=3" wallet-home no-lock-warning wallet-home
+PID=200 STEP=goto_wallet_home advance_is "goto_wallet_home does not return under a warning about to come" \
+    "rc=0 pressed=\[Not now\] warned=1 *" wallet-home no-lock-warning wallet-home
+NO_LOCK_WARNING_DONE_PID=""; DEVICE_LOCK_SET=1
+advance_is "with a screen lock set the home is enough" "rc=0 pressed= warned=0 old=0 dumps=1" wallet-home no-lock-warning
+DEVICE_LOCK_SET=0; APP_WARNS_NO_LOCK=0
+advance_is "an older build's notice gets 'I understand', and nothing is waited for after it" \
+    "rc=0 pressed=\[I understand\] warned=0 old=1 dumps=2" no-lock-notice-old wallet-home no-lock-warning
+APP_WARNS_NO_LOCK=1; NO_LOCK_WARNING_WAIT=30
+
+# The scenario's verdict, with the device steps stubbed. $1: seen at setup; $2: seen at the restart;
+# $3: the build warns (1) or is an older one (0), whose notice is then what $1 stands for.
+run_A() (
+    SETUP="$1"; RESTART="$2"; WARNS="$3"; RELAUNCHED=0; APK_PATH=x
+    fresh_install() { APP_WARNS_NO_LOCK="$WARNS"; }; launch_app() { :; }; app_unhealthy() { return 1; }
+    ui_wait_for() { return 0; }; read_wallet_key_status() { echo "$T_SEC_KEY_NO_LOCK."; }
+    create_wallet() { if [[ "$WARNS" == 1 ]]; then SEEN_NO_LOCK_WARNING="$SETUP"; else SEEN_OLD_LOCK_NOTICE="$SETUP"; fi; }
+    relaunch_app() { RELAUNCHED=1; }; unlock_app() { [[ "$RESTART" == 1 ]] && SEEN_NO_LOCK_WARNING=1; return 0; }
+    test_A; echo "restarted=$RELAUNCHED result=$RESULT reason=$REASON"
+)
+OUT="$(run_A 1 1 1)"
+if [[ "$OUT" == "restarted=1 result=PASS reason=" ]]; then ok "A passes when the warning comes at setup and again after a cold restart"; else bad "test_A warned twice: $OUT"; fi
+OUT="$(run_A 0 1 1)"
+if [[ "$OUT" == *"result=FAIL reason=the no-screen-lock warning ('$T_NOLOCK_WARN_TITLE') was not shown at setup"* ]]; then ok "A FAILS when the warning is not shown at setup"; else bad "test_A not warned at setup: $OUT"; fi
+OUT="$(run_A 1 0 1)"
+if [[ "$OUT" == "restarted=1 result=FAIL reason="*"was not shown after a cold restart"* ]]; then ok "A FAILS when a cold restart does not warn again (a notice shown once)"; else bad "test_A not warned at the restart: $OUT"; fi
+OUT="$(run_A 1 0 0)"
+if [[ "$OUT" == "restarted=0 result=PASS reason=" ]]; then ok "on an older build A asserts its notice at setup and no restart"; else bad "test_A on an older build: $OUT"; fi
+OUT="$(run_A 0 0 0)"
+if [[ "$OUT" == *"result=FAIL reason=this build has no '$T_NOLOCK_WARN_TITLE'"* ]]; then ok "A FAILS on a build that shows neither"; else bad "test_A on a build showing neither: $OUT"; fi
 
 echo "C: after an upgrade"
 use unlock;      yes "unlock screen is recognised" screen_is_unlock
@@ -311,6 +389,54 @@ if [[ "$OUT" == "answered=own result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=J resto
 
 OUT="$(run_J "$ON_ROW" "use receive")"
 if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows '$ADDR', not the pinned $EXPECTED" ]]; then ok "J FAILS when Receive shows another wallet's dgb1 address (not the pinned one)"; else bad "test_J with another dgb1 address: $OUT"; fi
+
+echo "K: a restore with a screen lock"
+# The scenario's verdict, with the device steps stubbed. $1: device-credential prompts answered
+# during the restore; $2: the Receive screen; $3: the Security screen; $4: the restore's own error.
+run_K() (
+    PROMPTS="$1"; RECV="$2"; SEC="$3"; ERR="${4:-}"; ORDER=""; APK_PATH=x; DEVICE_LOCK_SET=0
+    sleep() { :; }; log() { :; }; fresh_install() { :; }; launch_app() { ORDER+=" launch"; }; app_unhealthy() { return 1; }
+    device_lock_set() { DEVICE_LOCK_SET=1; ORDER+=" lock"; }
+    wait_auth_window_lapsed() { ORDER+=" lapse"; AUTH_WINDOW=300; }
+    restore_wallet() {
+        ORDER+=" restore"; [[ "$1" == "$TEST_MNEMONIC" ]] || ORDER+="(another phrase)"
+        [[ -z "$ERR" ]] || { FLOW_ERROR="$ERR"; return 1; }
+        [[ "$DEVICE_LOCK_SET" == 1 ]] && SEEN_CREDENTIAL_PROMPTS="$PROMPTS"; return 0
+    }
+    ui_wait_for() { return 0; }; credential_prompt_showing() { return 1; }
+    read_receive_address() { eval "$RECV"; screen_receive_address; }
+    read_wallet_key_status() { use "$SEC"; screen_wallet_key_status; }
+    test_K; echo "order=$ORDER result=$RESULT reason=$REASON"
+)
+OUT="$(run_K 1 "$PINNED_RECV" security-tied)"
+if [[ "$OUT" == "order= lock lapse launch restore result=PASS reason=" ]]; then ok "K passes on one prompt, the pinned address and a tied key, the window lapsed before the launch"; else bad "test_K on the right screens: $OUT"; fi
+OUT="$(run_K 0 "$PINNED_RECV" security-tied)"
+if [[ "$OUT" == *"result=FAIL reason=the restore showed 0 device-credential prompts"* ]]; then ok "K FAILS when no prompt came"; else bad "test_K with no prompt: $OUT"; fi
+OUT="$(run_K 2 "$PINNED_RECV" security-tied)"
+if [[ "$OUT" == *"result=FAIL reason=the restore showed 2 device-credential prompts"* ]]; then ok "K FAILS when the prompt came twice"; else bad "test_K with two prompts: $OUT"; fi
+OUT="$(run_K 1 "use receive" security-tied)"
+if [[ "$OUT" == *"result=FAIL reason=restored wallet's receive address is $ADDR, the KAT pins $EXPECTED" ]]; then ok "K FAILS when the wallet opens at another address"; else bad "test_K at another address: $OUT"; fi
+OUT="$(run_K 1 "$PINNED_RECV" security-not-tied)"
+if [[ "$OUT" == *"result=FAIL reason='$T_SEC_KEY' reads '$T_SEC_KEY_NO_LOCK"* ]]; then ok "K FAILS when Security says the key is not tied"; else bad "test_K with an untied key: $OUT"; fi
+OUT="$(run_K 1 "$PINNED_RECV" security-tied "the device-credential prompt came before PIN setup")"
+if [[ "$OUT" == *"result=FAIL reason="*"the device-credential prompt came before PIN setup" ]]; then ok "K FAILS when the restore itself fails"; else bad "test_K with a failed restore: $OUT"; fi
+OUT="$(PREPUB_SABOTAGE=K run_K 1 "$PINNED_RECV" security-not-tied)"
+if [[ "$OUT" == "order= launch restore result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=K sets no screen lock, and K then FAILS"; else bad "test_K sabotaged: $OUT"; fi
+# The order itself is restore_wallet's to see: after Start, a credential window before the PIN screen.
+run_pin_order() (
+    LOCKED="$1"; WINDOW="$2"; PINSCREEN="$3"; DEVICE_LOCK_SET="$LOCKED"
+    sleep() { :; }; enter_phrase() { :; }; ui_wait() { :; }; ui_scroll_to() { :; }; ui_dump() { :; }; ui_tap() { :; }
+    ui_wait_any() { case "$*" in *"$T_RESTORE_SOURCE"*) echo "$T_RESTORE_SOURCE" ;; *) echo "$T_RESTORE_DATE" ;; esac; }
+    answer_phrase_source() { :; }; screen_latest_year() { echo 2026; }; screen_latest_quarter() { echo q; }; ui_wait_for() { :; }
+    focused_window() { echo "$WINDOW"; }
+    ui_has() { [[ "$*" == "$T_PIN_SET" && "$PINSCREEN" == 1 ]]; }
+    set_app_pin() { echo -n "pin "; }; advance_to_wallet() { :; }
+    restore_wallet x; echo "rc=$? err=$FLOW_ERROR"
+)
+OUT="$(run_pin_order 1 com.android.systemui/BiometricPrompt 0)"
+if [[ "$OUT" == "rc=1 err=the device-credential prompt came before PIN setup"* ]]; then ok "a device-credential prompt before the PIN screen FAILS the restore"; else bad "restore_wallet with the prompt first: $OUT"; fi
+OUT="$(run_pin_order 1 "$PACKAGE/x" 1)"
+if [[ "$OUT" == "pin rc=0 err=" ]]; then ok "the PIN screen first is accepted"; else bad "restore_wallet with the PIN first: $OUT"; fi
 echo "H: after the soak"
 use wallet-home; yes "wallet screen passes the end-of-soak check" screen_is_wallet
 use onboarding
