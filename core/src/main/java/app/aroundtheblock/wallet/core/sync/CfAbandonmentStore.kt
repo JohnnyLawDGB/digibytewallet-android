@@ -128,7 +128,8 @@ object CfAbandonmentStore {
         )
     }
 
-    /** True once a recovery covered the recorded band. Meaningless without a band. */
+    /** True once the recorded band was marked recovered. By a version before 4.1.6 that may have been on an answer that
+     *  had not looked: [recheckBand]. Meaningless without a band. */
     fun isRecovered(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): Boolean = prefs(ctx, scope).getBoolean(KEY_RECOVERED, false)
 
     /**
@@ -145,10 +146,12 @@ object CfAbandonmentStore {
      *
      * **A reminder only, on purpose.** It is not [unrecoveredBand]: "Synced", the send gate's "at the tip" and a waiting
      * send do not read it, because most such wallets are fine and none may be stopped from sending by it. Cleared by
-     * [markRecovered] (a covering reconcile, or [coverageIsProven]), and with the band by [clear].
+     * [markRecovered] (a covering reconcile, or [coverageIsProven] for a band whose low edge is known), and with the
+     * band by [clear]. Never on testnet: the default server does not answer for testnet addresses, so a tap could not
+     * clear it.
      */
     fun recheckBand(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): AbandonedBand? =
-        band(ctx, scope)?.takeIf { isRecovered(ctx, scope) && !prefs(ctx, scope).getBoolean(KEY_RECOVERED_CHECKED, false) }
+        band(ctx, scope)?.takeIf { !scope.testnet && isRecovered(ctx, scope) && !prefs(ctx, scope).getBoolean(KEY_RECOVERED_CHECKED, false) }
 
     /**
      * Fold a freshly-polled `abandonedBelow` into the record. `lowHint` is the CF
@@ -308,6 +311,9 @@ object CfAbandonmentStore {
         // warning. An abandoned range cannot extend below the ledger's own start (heights
         // below it were never in scope to abandon), so for an unknown low the effective low
         // IS the start. The strict check still applies to a band that KNOWS its low edge.
+        // That holds only while the start is at or below the band's top: a ledger started above the whole band never
+        // looked at it, whatever its low edge is.
+        if (ledgerStart > bandHigh) return false
         val effectiveLow = if (lowKnown) bandLow else ledgerStart
         if (ledgerStart > effectiveLow) return false                  // band predates this ledger
         return scannedThrough >= bandHigh

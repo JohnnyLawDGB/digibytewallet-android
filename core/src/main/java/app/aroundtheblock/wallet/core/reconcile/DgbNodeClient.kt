@@ -674,10 +674,9 @@ internal fun parseAddressHistory(root: JSONObject): List<AddressTx>? {
  * kept, but it does not cover the chunk. An answer without the field (an older server, an own node)
  * MATCHES; one with a value that is not a whole number is UNREADABLE, no answer.
  *
- * What this cannot see: the server swallows each address's Electrum failure and still counts the
- * address (controllers/rpc.js, getAddressHistoryBatch), so with Electrum down it answers
- * `{"transactions":[], "addressCount": n}` that reads as a complete, empty history. Only the
- * server can tell that apart (a failed count, or an error status); recorded as a backend follow-up.
+ * What this cannot see: a server that counts an address it could not look up. DigiScope's did until 2026-12-23
+ * (it now answers 503); another endpoint may still. [historyPassCovered] asks the answer for a transaction the
+ * wallet already has.
  */
 internal enum class HistoryBatchCount { MATCHES, SHORT, UNREADABLE }
 
@@ -700,11 +699,14 @@ data class HistoryBatch(val transactions: List<AddressTx>, val complete: Boolean
 
 /**
  * Whether a history pass covered the owned set: every planned import landed ([importCovered])
- * AND the server's answer covered every address sent ([HistoryBatch.complete]). The one
- * predicate `ChainReconciliationService` assigns `lastHistoryPassCovered` from.
+ * AND the server's answer covered every address sent ([HistoryBatch.complete]) AND the answer is one of a server that
+ * looked: when the wallet has confirmed transactions ([confirmedTxids]), it names at least one of them. One, not all:
+ * the wallet may hold a transaction at an address the server does not index. The one predicate
+ * `ChainReconciliationService` assigns `lastHistoryPassCovered` from.
  */
-internal fun historyPassCovered(importCovered: Boolean, batch: HistoryBatch): Boolean =
-    importCovered && batch.complete
+internal fun historyPassCovered(importCovered: Boolean, batch: HistoryBatch, confirmedTxids: Set<String>): Boolean =
+    importCovered && batch.complete &&
+        (confirmedTxids.isEmpty() || batch.transactions.any { it.txid in confirmedTxids })
 
 /** Pure: pack a `/explorer/tx/:txid` body (hex + block time) with the height
  *  the caller learned from address-history. Null if hex absent. */

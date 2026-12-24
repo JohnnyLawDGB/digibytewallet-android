@@ -14,7 +14,7 @@ class BandRecheckWiringTest {
         assertTrue(File(main, "ui/wallet/WalletScreen.kt").readText().contains("(syncProgressInfo.abandonedBand ?: recheckBand)?.let"))
         val vm = File(main, "ui/wallet/WalletViewModel.kt").readText()
         assertTrue(vm.contains("_recheckBand.value = CfAbandonmentStore.recheckBand(application)"))
-        assertTrue(vm.contains("?: CfAbandonmentStore.recheckBand(application)"))
+        assertTrue(vm.contains("?: CfAbandonmentStore.recheckBand(application)?.takeIf { it.lowKnown }"))
     }
 
     /** Most of these wallets are fine: nothing that decides "Synced" or whether a send may start asks for it. */

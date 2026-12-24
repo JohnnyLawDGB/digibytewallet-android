@@ -951,9 +951,10 @@ class WalletViewModel @Inject constructor(
                         // heights, never past an outstanding or given-up hole. Qualified by
                         // the ledger's START, because contiguity is measured from there and a
                         // ledger re-initialised above the band proves nothing about it.
-                        // A band to be checked again (BAND-RECHECK) is settled by the same proof.
+                        // A band to be checked again (BAND-RECHECK) is settled by the same proof, when its low
+                        // edge is known: with an unknown one only a covering scan or a rebuild settles it.
                         val band = CfAbandonmentStore.unrecoveredBand(application)
-                            ?: CfAbandonmentStore.recheckBand(application)
+                            ?: CfAbandonmentStore.recheckBand(application)?.takeIf { it.lowKnown }
                         val counts = runCatching { NativeBridge.getCfScanLedgerCounts() }
                             .getOrDefault(LongArray(0))
                         val ledgerStart = runCatching { NativeBridge.getScanLedgerStart() }

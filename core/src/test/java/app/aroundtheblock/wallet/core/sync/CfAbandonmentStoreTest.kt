@@ -146,6 +146,25 @@ class CfAbandonmentStoreTest {
         assertNull(CfAbandonmentStore.recheckBand(ctx))
     }
 
+    @Test fun recheck_neverOnTestnet_andGoesWithTheBand() {
+        val ctx = markedByAnEarlierVersion()
+        ctx.getSharedPreferences("dgb_cf_abandonment_testnet", Context.MODE_PRIVATE).edit()
+            .putLong("band_low", 900L).putLong("band_high", 999L).putBoolean("band_recovered", true).commit()
+        val testnet = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(testnet = true)
+        assertNotNull(CfAbandonmentStore.band(ctx, testnet))
+        assertNull(CfAbandonmentStore.recheckBand(ctx, testnet))
+        assertTrue(CfAbandonmentStore.clear(ctx))
+        assertNull(CfAbandonmentStore.recheckBand(ctx))
+    }
+
+    /** The two-phase witness is for an unrecovered band: it neither settles nor disturbs this one. */
+    @Test fun recheck_theScanWitness_leavesItAlone() {
+        val ctx = markedByAnEarlierVersion()
+        assertFalse(CfAbandonmentStore.noteScanCoverage(ctx, abandonedBelow = 0L, scanFrontier = 950L))
+        assertFalse(CfAbandonmentStore.noteScanCoverage(ctx, abandonedBelow = 0L, scanFrontier = 2_000L))
+        assertNotNull(CfAbandonmentStore.recheckBand(ctx))
+    }
+
     @Test fun recheck_aNewGap_takesOver() {
         val ctx = markedByAnEarlierVersion()
         assertTrue(CfAbandonmentStore.noteAbandonment(ctx, 2_000L, 1_900L))
