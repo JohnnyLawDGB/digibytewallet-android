@@ -9,6 +9,9 @@
 > That file is the one copy of the plan. The table here is the state on 2026-12-02 only, and it
 > is the one list of what has merged for 4.1.6.
 >
+> **The table below is out of date.** The state on 2026-12-24, and what is left in order, is the
+> first section of that plan.
+>
 > **Scope decisions since the last banner:**
 >
 > - 2026-11-30: SECURUS-MIGRATION accepted (help for people moving from Securus Wallet, whose
