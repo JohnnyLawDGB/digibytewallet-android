@@ -36,6 +36,10 @@ import javax.crypto.KeyGenerator
  * Without the migration lock that leaves "A"'s v2 on disk under a key that no longer exists, with
  * the legacy key deleted: the seed is gone. With it, the second migration finds the finished state.
  * Every wait is bounded, so the locked run, where those meetings never happen, ends too.
+ *
+ * Each manager has its own [KeyStoreManager] (as in production), so nothing but the migration lock
+ * can serialise them; and exactly one seal under the bound key is allowed, so a second migration that
+ * does not re-check for the first's v2 inside the lock is caught too.
  */
 class SeedKeyMigrationConcurrencyTest {
 
@@ -124,7 +128,10 @@ class SeedKeyMigrationConcurrencyTest {
 
     @Test fun `two migrations at once - one bound key, the seed reads back, legacy removed only after a verified v2`() {
         val install = LegacyInstall({ synchronized(tmp) { tmp.newFolder() } }, ksm = ::racingKeystore, seedView = ::orderedSeedStore)
-        val managers = listOf(install.walletManager(), install.walletManager())
+        // Each manager has its OWN Keystore manager over the one Keystore, as production builds them
+        // (a fresh KeyStoreManager per WalletManager). One shared mock would serialise the race on
+        // createAuthBoundKey's own @Synchronized monitor, and this test would see nothing.
+        val managers = listOf(install.walletManager(racingKeystore(install.vault)), install.walletManager(racingKeystore(install.vault)))
         val start = CountDownLatch(1)
         val failures = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
         val threads = listOf("A", "B").mapIndexed { i, name ->
@@ -151,6 +158,8 @@ class SeedKeyMigrationConcurrencyTest {
         assertTrue("the seed on disk no longer reads back under the bound key: it is lost (${back.exceptionOrNull()})", back.isSuccess)
         assertArrayEquals(LEGACY_INSTALL_MNEMONIC, back.getOrThrow())
         assertEquals("the auth-bound key was generated more than once", 1, generated)
+        assertEquals("more than one migration sealed the seed (the second did not find the first's v2)",
+            1, install.vault.events.count { it == "encrypt:$BOUND_ALIAS" })
 
         val events = install.vault.events.toList()
         val deletedAt = events.indexOf("delete:$LEGACY_ALIAS")

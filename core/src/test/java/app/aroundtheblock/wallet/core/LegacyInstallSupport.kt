@@ -55,9 +55,11 @@ internal class LegacyInstall(
         vault.events.clear()
     }
 
-    fun walletManager() = WalletManager(
+    /** A wallet manager over this install. [keyStoreManager]: its own Keystore manager, as production
+     *  builds a fresh one per WalletManager (AppModule's WalletManagerFactory); [ksm] by default. */
+    fun walletManager(keyStoreManager: KeyStoreManager = ksm) = WalletManager(
         context = keyTestContext(prefs, newFolder(), seedView?.invoke(seedStore)),
-        keyStoreManager = ksm,
+        keyStoreManager = keyStoreManager,
         utxoManager = mockk(relaxed = true),
         dataEraser = mockk(relaxed = true),
         quiesceNative = { },
