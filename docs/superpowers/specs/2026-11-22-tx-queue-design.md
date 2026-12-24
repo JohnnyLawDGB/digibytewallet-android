@@ -996,22 +996,28 @@ feature (History, option C).
 >   waiting send could not be read. So no build reads cents or asset units as satoshis. Each kind is read from its own
 >   version only.
 > - **The amount is in the kind's own unit** (satoshis, cents, whole asset units; `WaitingSend.amount`). An asset request
->   also holds the decimals it was asked at and the name shown then, which is the issuer's text and display only. An
->   asset's amount always ends in "(DigiAsset)", so an asset named "DGB" does not read as DGB; the sheet shows its id.
+>   also holds the decimals it was asked at and the name shown then. The name is the issuer's text: it is in no sentence with
+>   the amount or the payee ("1.5 DigiAsset to dgb1q…"), but on a line of its own, labelled, quoted and at most 24
+>   characters. The sheet also shows the asset's id.
+> - **An asset request is sent at its own decimals or not at all.** The desk refuses any other at the gate question, before
+>   the prompt and at the slot, and the asset layer refuses it again at the send, against the decimals the issuance fixes
+>   (`AssetManager.provenDecimals`), read then. The words are "details changed", with Remove and Keep. It is asked before the
+>   shortage. A request is not offered while the decimals shown are not the issuance's: a metadata row not read yet shows 0.
+> - **The address is checked before anything about waiting is said**, for all three kinds.
 > - **One desk for the three kinds** (`WaitingSendDesk`): the question before a review, the offer, the steps before the
 >   prompt, the order's slot. A screen's request counts as its own review only for a send of the same kind, and for an
 >   asset of the same asset: an address changed to another kind's makes a new send, which D4 refuses.
 > - **An asset request is reviewed on the asset send screen**, the other two on the Send screen. Its review reads the
 >   holding and the transfer rules first; anything but `NONE` is refused as today and the request stays. It is planned
->   from the stored units. If the wallet now reads the asset at other decimals, it is not sent: the user removes it.
+>   from the stored units. When none of the asset is held any more, only Remove and Keep are offered.
 > - **The DigiDollar form is not held to the balance while the last send confirms.** That send's change is not in the
 >   balance until then (1.3), so the form would refuse the very send the offer is for. The balance is read at its turn.
 >   An asset whose every coin is in the last send has no row to open, so it cannot be asked for until that confirms.
 > - **The same-address notice** finds a DigiDollar payment, whose output holds no satoshis, and derives a DigiDollar
 >   address's script itself (`PayeeScript`). It names an earlier asset send "DigiAsset", with no amount.
 > - **The restart table's record** names the kind: a token send is never recorded as DGB sent.
-> - **When the DigiDollar transfer cannot be built** the core gives no reason. The review says what the form says today,
->   with "Change amount" and "Remove". An asset transfer that cannot be planned reads as it does today.
+> - **When the DigiDollar transfer cannot be built** the core gives no reason. The text names both causes: DGB for the
+>   fee, and DigiDollar left over that is nothing or at least $1.00. It is a dialog for an ordinary send too, no longer a toast. An asset transfer that cannot be planned reads as it does today.
 > - **The gate closing during the prompt** gives an asset send the offer, as the other two (it said "build/sign failed").
 > - The offer and "can no longer be paid" are the sensitive dialog too, for all three kinds.
 
