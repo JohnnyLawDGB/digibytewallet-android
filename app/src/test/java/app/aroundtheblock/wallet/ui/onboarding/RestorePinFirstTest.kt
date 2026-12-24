@@ -235,10 +235,70 @@ class RestorePinFirstTest {
         verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
     }
 
+    /** By name, not only as a call followed by a bracket: a trailing lambda or a reference counts too (F5). */
     @Test fun `the date screen writes nothing and prompts for nothing`() {
-        val date = source("RecoveryDateScreen.kt")
-        assertEquals("Start writes the wallet before its PIN", emptyList<String>(), date.calls("viewModel.recoverWallet").map { it.text })
-        assertEquals("the date screen raises the seed-key prompt", emptyList<String>(), date.calls("seedKeyPromptFor").map { it.text })
+        val date = source("RecoveryDateScreen.kt").code
+        for (name in listOf("recoverWallet", "createWallet", "seedKeyPromptFor", "prepareSeedKeyThenPrompt")) {
+            val found = Regex("""(?<!\w)$name(?!\w)""").findAll(date).map { it.range.first }.toList()
+            assertEquals("the date screen names $name (at $found)", emptyList<Int>(), found)
+        }
+    }
+
+    // ── PIN setup's write is the restore for an entered phrase (F1) ──────────────────────────
+
+    /** [OnboardingViewModel.generateMnemonic], waited for: it generates off the main thread. */
+    private fun generated(vm: OnboardingViewModel) {
+        vm.generateMnemonic()
+        val until = System.currentTimeMillis() + 5_000
+        while (vm.uiState.value != OnboardingUiState.MnemonicReady) {
+            assertTrue("no phrase was generated", System.currentTimeMillis() < until)
+            Thread.sleep(10)
+        }
+    }
+
+    @Test fun `an entered phrase is written as a restore, a generated one as a create`() {
+        val vm = vm()
+        assertTrue("an entered phrase is not written as a restore", vm.writesRestore())
+        vm.mnemonicGenerator = { phrase }
+        generated(vm)
+        assertFalse("a generated phrase is written as a restore", vm.writesRestore())
+        vm.setRecoveryMnemonic(phrase)
+        assertTrue("an entered phrase after a generated one is not written as a restore", vm.writesRestore())
+    }
+
+    @Test fun `PIN setup restores exactly when the ViewModel says the phrase was entered`() {
+        val screen = source("PinSetupScreen.kt")
+        assertTrue(
+            "restoring is not bound to the ViewModel's answer",
+            Regex("""val\s+restoring\s*=\s*remember\s*\{\s*viewModel\.writesRestore\(\)\s*\}""").containsMatchIn(screen.code),
+        )
+        assertEquals("restoring is assigned elsewhere", 1, Regex("""(?<!\w)restoring\s*=(?!=)""").findAll(screen.code).count())
+        val branch = screen.branchesOn("restoring").singleOrNull() ?: error("PIN setup has no branch on restoring alone")
+        val restore = screen.calls("viewModel.recoverWallet").single()
+        val create = screen.calls("viewModel.createWallet").single()
+        assertTrue("the restore runs outside the restoring branch", restore.range.first in branch)
+        assertFalse("the create runs inside the restoring branch", create.range.first in branch)
+        val rest = screen.code.substring(branch.last + 1)
+        val elseAt = Regex("""^\s*else\s*\{""").find(rest) ?: error("the restoring branch has no else")
+        val otherwise = screen.blockAt(branch.last + 1 + elseAt.range.last) ?: error("unbalanced else")
+        assertTrue("the create is not the restoring branch's else", create.range.first in otherwise)
+    }
+
+    // ── Q4: the create stands behind the PIN too ──────────────────────────────────────────────
+
+    @Test fun `a create asked for before the PIN writes nothing and prompts for nothing`() {
+        val vm = vm()
+        vm.mnemonicGenerator = { phrase }
+        generated(vm)
+        assertFalse("a create went through with no PIN", await { vm.createWallet(prompt, it) })
+        verify(exactly = 0) { walletManager.createWallet(any(), any()) }
+        verify(exactly = 0) { walletManager.prepareSeedKeyForNewRecord() }
+        assertEquals(0, prompts)
+
+        assertTrue(await { vm.setPin(pin, it) })
+        every { walletManager.createWallet(any(), any()) } returns true
+        assertTrue("the create after its PIN was refused", await { vm.createWallet(prompt, it) })
+        verify(exactly = 1) { walletManager.createWallet(phrase, any()) }
     }
 
     @Test fun `the restore clears no PIN`() {

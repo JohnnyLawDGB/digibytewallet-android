@@ -161,12 +161,15 @@ class OnboardingViewModel @Inject constructor(
     /** Returns the current in-memory mnemonic words. */
     fun getMnemonicWords(): List<String> = _mnemonic
 
+    /** The phrase generator, by entropy bits; the natives in production. A JVM test replaces it. */
+    internal var mnemonicGenerator: (Int) -> String? = { bits -> NativeBridge.generateMnemonic(bits) }
+
     /** Generate a fresh mnemonic with the chosen word count. */
     fun generateMnemonic() {
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
             val result = withContext(Dispatchers.Default) {
-                NativeBridge.generateMnemonic(if (_wordCount == 24) 256 else 128)
+                mnemonicGenerator(if (_wordCount == 24) 256 else 128)
             }
             if (result != null) {
                 holdPhrase(result.trim().split(" "))
@@ -456,11 +459,19 @@ class OnboardingViewModel @Inject constructor(
             waiters.toList().forEach { it(created) }
         }
         val phrase = _mnemonic.joinToString(" ")
+        // Read as the write is asked for: the seed-key prompt below may take the app out of the foreground.
+        val holdsPin = holdsPin()
+        // As the restore (RESTORE-PIN-FIRST, Q4): the record is written only once this flow holds the
+        // app PIN. PIN setup stores it first; any other caller writes nothing and prompts for nothing.
+        if (!holdsPin) {
+            runCatching { android.util.Log.w("OnboardingVM", "the create was asked for before the app PIN; nothing written") }
+            _uiState.value = OnboardingUiState.Error("Wallet creation failed")
+            answer(false)
+            return
+        }
         // This create's own copy: clearing the screen's copy (onCleared) never changes the bytes a
         // create in progress is using, and this one is zeroed however the create ends.
         val pass = _passphrase?.copyOf()
-        // Read as the write is asked for: the seed-key prompt below may take the app out of the foreground.
-        val holdsPin = holdsPin()
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
             if (refusedWithoutCurrentPin(holdsPin, "Wallet creation failed", answer)) {

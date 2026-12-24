@@ -185,6 +185,23 @@ class OnboardingPinTest {
         assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
     }
 
+    /**
+     * RESTORE-PIN-FIRST review (F2): over a stored record (the lost-PIN mark's branch) the first PIN is
+     * stored as before; the store's wipe-after-N setting stays.
+     */
+    @Test fun `a PIN set over a proved record keeps wipe-after-N`() {
+        legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-legacy"
+        pinManager.setWipeAfterN(true)
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false), "id-legacy")
+        assertFalse(pinManager.hasPin())
+
+        onboardingPin.setFirstPin(chosen)
+
+        assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
+        assertTrue("a PIN set over a stored wallet turned wipe-after-N off", pinManager.isWipeAfterNEnabled())
+    }
+
     /** A guard: Settings' change of a verified PIN keeps the owner's wipe-after-N choice. */
     @Test fun `changing the PIN in Settings keeps wipe-after-N`() {
         pinManager.setPin(current)

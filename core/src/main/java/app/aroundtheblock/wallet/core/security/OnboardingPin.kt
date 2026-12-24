@@ -44,8 +44,10 @@ class OnboardingPin(
      * Stores the PIN a setup flow chose. Refused with [PinKeptException], nothing written, while
      * [mustKeepPin]. With no wallet record it is the first PIN (or replaces a stale one).
      *
-     * With no wallet record a PIN an earlier install left is replaced here: a restore stores its PIN
-     * before its record (RESTORE-PIN-FIRST), as a create does, so no setup clears a PIN first.
+     * With no wallet record a PIN an earlier install left is replaced here, with its owed wipe and its
+     * wipe-after-N setting: a restore stores its PIN before its record (RESTORE-PIN-FIRST), as a create
+     * does, so no setup clears a PIN first. Over a stored record (the lost-PIN mark) the PIN is stored
+     * as Settings stores one, and the wipe-after-N setting stays.
      *
      * LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN it is refused with [PhraseOwedException],
      * nothing written, unless this process holds the mark ([LostPinMark]) for a record that still has
@@ -54,10 +56,17 @@ class OnboardingPin(
      */
     fun setFirstPin(pin: String) {
         if (mustKeepPin()) throw PinKeptException()
-        if (anyWalletRecordExists() && !LostPinMark.honoured { recordIdentityOf(managerFactory, it) }) throw PhraseOwedException()
-        // With no record to guard, nothing of an earlier install's PIN store carries over: no owed
-        // wipe, no wipe-after-N (PinManager.setFirstPin, one write).
-        pinManager.setFirstPin(pin)
+        val recordStored = anyWalletRecordExists()
+        if (recordStored && !LostPinMark.honoured { recordIdentityOf(managerFactory, it) }) throw PhraseOwedException()
+        if (recordStored) {
+            // The lost-PIN mark's branch: a wallet is stored, and what the PIN store still holds of it
+            // (the wipe-after-N choice) stays. A wipe that is owed never gets here (LostPinRecovery).
+            pinManager.setPin(pin)
+        } else {
+            // No record to guard: nothing of an earlier install's PIN store carries over to the wallet
+            // about to be written, no owed wipe and no wipe-after-N (PinManager.setFirstPin, one write).
+            pinManager.setFirstPin(pin)
+        }
         LostPinMark.clear()
     }
 }

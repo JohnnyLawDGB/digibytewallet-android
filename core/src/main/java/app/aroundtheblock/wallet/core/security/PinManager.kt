@@ -357,16 +357,17 @@ class PinManager internal constructor(
     // ── PIN storage ───────────────────────────────────────────────────────────
 
     /**
-     * Stores [pin] over whatever is stored. Visible inside `core` only (INT-2026-11-19-B): the app
-     * reaches it through [changePin] (Security settings) or [OnboardingPin.setFirstPin] (setup,
-     * refused while the stored PIN guards a wallet), never directly.
+     * Stores [pin] over whatever is stored, keeping the wipe-after-N setting. Visible inside `core`
+     * only (INT-2026-11-19-B): the app reaches it through [changePin] (Security settings) or
+     * [OnboardingPin.setFirstPin] over a proved record (the lost-PIN mark), never directly.
      */
     internal fun setPin(pin: String) {
         store.commit(pinRecord(pin))
     }
 
     /**
-     * Stores the FIRST PIN of a setup with no wallet record ([OnboardingPin.setFirstPin] only). As
+     * Stores the FIRST PIN of a setup with NO wallet record on the device ([OnboardingPin.setFirstPin]
+     * only, and only on that branch; over a stored record it uses [setPin]). As
      * [setPin], and in the same one write it drops an owed wipe and the wipe-after-N setting an earlier
      * install or wallet left in the store: the wallet about to be written starts with neither
      * (RESTORE-PIN-FIRST review). [setPin] keeps them, so a change in Settings keeps the owner's choice.

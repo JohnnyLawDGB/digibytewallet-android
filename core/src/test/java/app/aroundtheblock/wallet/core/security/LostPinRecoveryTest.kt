@@ -518,21 +518,23 @@ class LostPinRecoveryTest {
     // ── Source gate ─────────────────────────────────────────────────────────────────────────────
 
     /**
-     * No PIN write is reachable around the phrase: PinManager.setFirstPin is called only by
-     * OnboardingPin (behind the phrase check), PinManager.setPin only by changePin (which refuses with
-     * no PIN stored).
+     * No PIN write is reachable around the phrase: PinManager.setFirstPin and setPin are called by
+     * OnboardingPin only behind the phrase check, and setPin otherwise only by changePin (which refuses
+     * with no PIN stored).
      */
     @Test fun `setPin has no caller in core but the two guarded ones`() {
         val root = File("src/main/java")
         fun callersOf(name: String) = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { f ->
             Regex("""(?<!fun )\b$name\(""").findAll(f.readText()).map { f.name }
         }.toList()
-        assertEquals(listOf("PinManager.kt"), callersOf("setPin"))
+        assertEquals(listOf("OnboardingPin.kt", "PinManager.kt"), callersOf("setPin").sorted())
         assertEquals(listOf("OnboardingPin.kt"), callersOf("pinManager\\.setFirstPin"))
         val onboarding = File(root, "app/aroundtheblock/wallet/core/security/OnboardingPin.kt").readText()
         val body = onboarding.substringAfter("fun setFirstPin(")
-        assertTrue("setFirstPin stores a PIN before the phrase check",
-            body.indexOf("PhraseOwedException") in 0 until body.indexOf("pinManager.setFirstPin("))
+        for (write in listOf("pinManager.setPin(", "pinManager.setFirstPin(")) {
+            assertTrue("setFirstPin stores a PIN ($write) before the phrase check",
+                body.indexOf("PhraseOwedException") in 0 until body.indexOf(write))
+        }
         val pm = File(root, "app/aroundtheblock/wallet/core/security/PinManager.kt").readText()
         val change = pm.substringAfter("fun changePin(")
         assertTrue("changePin sets a first PIN", change.indexOf("hasPin()") in 0 until change.indexOf("setPin("))

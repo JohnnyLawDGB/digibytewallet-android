@@ -105,6 +105,12 @@ fun PinSetupScreen(
     // ViewModel, and a restore that lands under a screen already left would leave its PIN typed
     // for nothing (RESTORE-PIN-FIRST: the restore's write runs here now).
     androidx.activity.compose.BackHandler(enabled = isPinSaving) {}
+    // Once the wallet is written, Back leaves the app, as it did when the restore's PIN setup was the
+    // only entry left: the screens below (the date screen, the phrase) belong to a setup that is over,
+    // and their ViewModel still holds nothing to restore. The onboarding entry stays on the stack only
+    // because this screen's ViewModel lives in it.
+    var walletWritten by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = walletWritten && !isPinSaving) { activity?.finish() }
 
     // INT-2026-11-19-B: no onboarding path sets or replaces the app PIN while any wallet record
     // exists. A flow that keeps the stored PIN (it took that PIN on its first screen) shows no
@@ -143,6 +149,7 @@ fun PinSetupScreen(
         // from the seed display/verify flow.
         val afterWalletReady: (Boolean) -> Unit = { success ->
             if (success) {
+                walletWritten = true
                 // Kick off sync on the IO dispatcher — BRPeerManagerConnect
                 // opens sockets and can block for seconds on a cold start,
                 // which will ANR this callback chain if it runs on Main.
