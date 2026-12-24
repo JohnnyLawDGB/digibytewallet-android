@@ -89,6 +89,43 @@ class WebSessionIsolationTest {
         assertFalse(app.aroundtheblock.wallet.core.wallets.WalletIds.isValid(WebSessionIsolation.OWNER_WIPED))
     }
 
+    /** MARKET-WEBVIEW-TOR: the Tor reset's mark is an owner no wallet can be, so a launch clears. */
+    @Test fun `the Tor change mark is no wallet id and makes the next launch clear`() {
+        assertFalse(app.aroundtheblock.wallet.core.wallets.WalletIds.isValid(WebSessionIsolation.OWNER_TOR_CHANGED))
+        val dir = webDir(); var owner: String? = WebSessionIsolation.OWNER_TOR_CHANGED
+        assertTrue(WebSessionIsolation({ owner }, { owner = it; true }, { listOf(dir) }, "legacy", { true }).run())
+        assertFalse("web data from before a Tor change survived the next launch", dir.exists())
+        assertEquals("legacy", owner)
+    }
+
+    @Test fun `the Tor reset puts back only its own mark`() {
+        var owner: String? = WebSessionIsolation.OWNER_TOR_CHANGED
+        assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B"))
+        assertEquals("B", owner)
+
+        owner = WebSessionIsolation.OWNER_WIPED
+        assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B"))
+        assertEquals("a wipe's mark was overwritten by the Tor reset", WebSessionIsolation.OWNER_WIPED, owner)
+
+        owner = WebSessionIsolation.OWNER_TOR_CHANGED
+        assertFalse("a write that did not land was reported", WebSessionIsolation.restoreAfterTorChange({ owner }, { false }, "B"))
+    }
+
+    @Test fun `marking a Tor change writes the mark with a checked commit`() {
+        val editor = io.mockk.mockk<android.content.SharedPreferences.Editor>()
+        io.mockk.every { editor.putString(any(), any()) } returns editor
+        io.mockk.every { editor.commit() } returns true
+        val prefs = io.mockk.mockk<android.content.SharedPreferences> { io.mockk.every { edit() } returns editor }
+        val ctx = io.mockk.mockk<android.content.Context>(relaxed = true)
+        io.mockk.every { ctx.applicationContext } returns ctx
+        io.mockk.every { ctx.getSharedPreferences(WebSessionIsolation.PREFS, any()) } returns prefs
+
+        assertTrue(WebSessionIsolation.markTorChanged(ctx))
+        io.mockk.verify { editor.putString(WebSessionIsolation.KEY_OWNER, WebSessionIsolation.OWNER_TOR_CHANGED) }
+        io.mockk.every { editor.commit() } returns false
+        assertFalse(WebSessionIsolation.markTorChanged(ctx))
+    }
+
     @Test fun `marking the web data wiped writes the sentinel with a checked commit`() {
         val editor = io.mockk.mockk<android.content.SharedPreferences.Editor>()
         io.mockk.every { editor.putString(any(), any()) } returns editor

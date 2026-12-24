@@ -130,8 +130,14 @@ object DigistampWebViewHost {
         (webView?.parent as? android.view.ViewGroup)?.removeView(webView)
     }
 
-    /** Signing out must not leave a live session behind in a retained view. */
+    /**
+     * Signing out must not leave a live session behind in a retained view. Nothing the old view's
+     * visits left is carried to the next one either: a destination asked for before, or a return
+     * mark for a page that no longer exists.
+     */
     fun destroy() {
+        pendingUrl = null
+        reloadOnReturn = false
         detach()
         webView?.destroy()
         webView = null
