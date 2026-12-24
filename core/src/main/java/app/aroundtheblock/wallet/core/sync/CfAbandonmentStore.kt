@@ -106,6 +106,13 @@ object CfAbandonmentStore {
      */
     private const val KEY_SAW_IN_BAND = "band_saw_frontier_in_band"
 
+    /**
+     * Written with every "recovered" since 4.1.6 (BAND-RECHECK). Without it, a recovered band was marked by an earlier
+     * version, and the address-history answer it may have been marked on could be empty because the server had not
+     * looked ([recheckBand]).
+     */
+    private const val KEY_RECOVERED_CHECKED = "band_recovered_checked"
+
     private fun prefs(ctx: Context, scope: WalletScope) =
         ctx.getSharedPreferences(WalletStores.prefsName(PREFS_BASE, scope), Context.MODE_PRIVATE)
 
@@ -121,7 +128,8 @@ object CfAbandonmentStore {
         )
     }
 
-    /** True once a recovery covered the recorded band. Meaningless without a band. */
+    /** True once the recorded band was marked recovered. By a version before 4.1.6 that may have been on an answer that
+     *  had not looked: [recheckBand]. Meaningless without a band. */
     fun isRecovered(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): Boolean = prefs(ctx, scope).getBoolean(KEY_RECOVERED, false)
 
     /**
@@ -130,6 +138,20 @@ object CfAbandonmentStore {
      */
     fun unrecoveredBand(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): AbandonedBand? =
         band(ctx, scope)?.takeIf { !isRecovered(ctx, scope) }
+
+    /**
+     * BAND-RECHECK (4.1.6): a band an earlier version marked recovered, to be shown again until a scan by this version
+     * covers it. Until 2026-12-23 the default server answered the batch address-history request with an empty list,
+     * whatever the addresses held, and "Scan for missing funds" took that as covering the band.
+     *
+     * **A reminder only, on purpose.** It is not [unrecoveredBand]: "Synced", the send gate's "at the tip" and a waiting
+     * send do not read it, because most such wallets are fine and none may be stopped from sending by it. Cleared by
+     * [markRecovered] (a covering reconcile, or [coverageIsProven] for a band whose low edge is known), and with the
+     * band by [clear]. Never on testnet: the default server does not answer for testnet addresses, so a tap could not
+     * clear it.
+     */
+    fun recheckBand(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): AbandonedBand? =
+        band(ctx, scope)?.takeIf { !scope.testnet && isRecovered(ctx, scope) && !prefs(ctx, scope).getBoolean(KEY_RECOVERED_CHECKED, false) }
 
     /**
      * Fold a freshly-polled `abandonedBelow` into the record. `lowHint` is the CF
@@ -156,6 +178,7 @@ object CfAbandonmentStore {
             .putLong(KEY_HIGH, next.high)
             .putBoolean(KEY_LOW_KNOWN, next.lowKnown)
             .putBoolean(KEY_RECOVERED, false)     // a new gap is not recovered
+            .remove(KEY_RECOVERED_CHECKED)
             .putBoolean(KEY_SAW_IN_BAND, false)   // ...and nothing has been observed about it yet
             .apply()
         return true
@@ -172,12 +195,12 @@ object CfAbandonmentStore {
      * Record that a recovery covered the abandoned band — the `abandonedBandRecovered`
      * signal. The banner clears and Synced may proceed. No-op (returns false) when
      * there is no band to recover, so a routine reconcile on a healthy wallet writes
-     * nothing.
+     * nothing. Also settles [recheckBand].
      */
     fun markRecovered(ctx: Context, scope: WalletScope = ActiveWallet.scope(ctx)): Boolean {
         if (band(ctx, scope) == null) return false
-        if (isRecovered(ctx, scope)) return false
-        prefs(ctx, scope).edit().putBoolean(KEY_RECOVERED, true).apply()
+        if (isRecovered(ctx, scope) && recheckBand(ctx, scope) == null) return false
+        prefs(ctx, scope).edit().putBoolean(KEY_RECOVERED, true).putBoolean(KEY_RECOVERED_CHECKED, true).apply()
         return true
     }
 
@@ -288,6 +311,9 @@ object CfAbandonmentStore {
         // warning. An abandoned range cannot extend below the ledger's own start (heights
         // below it were never in scope to abandon), so for an unknown low the effective low
         // IS the start. The strict check still applies to a band that KNOWS its low edge.
+        // That holds only while the start is at or below the band's top: a ledger started above the whole band never
+        // looked at it, whatever its low edge is.
+        if (ledgerStart > bandHigh) return false
         val effectiveLow = if (lowKnown) bandLow else ledgerStart
         if (ledgerStart > effectiveLow) return false                  // band predates this ledger
         return scannedThrough >= bandHigh

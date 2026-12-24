@@ -96,6 +96,7 @@ fun WalletScreen(
     val displayCurrency by viewModel.displayCurrency.collectAsStateWithLifecycle()
     var showCurrencyPicker by remember { mutableStateOf(false) }
     val syncProgressInfo by viewModel.syncProgressInfo.collectAsStateWithLifecycle()
+    val recheckBand by viewModel.recheckBand.collectAsStateWithLifecycle()
     val reconcileFailed by viewModel.postUpgradeReconcileFailed.collectAsStateWithLifecycle()
     val torFailure by viewModel.torFailureActive.collectAsStateWithLifecycle()
     val ownNodeHealth by viewModel.ownNodeHealth.collectAsStateWithLifecycle()
@@ -291,7 +292,9 @@ fun WalletScreen(
         // SURVIVE the flip to Synced. It clears only on the recovered signal
         // (a reconcile that covered the owned set, or a full rescan), never on
         // the monotonic abandonedBelow watermark, which no recovery clears.
-        syncProgressInfo.abandonedBand?.let { band ->
+        // BAND-RECHECK: the same banner for a band an earlier version cleared on an answer that may have been empty. It
+        // says nothing about sync and holds nothing back.
+        (syncProgressInfo.abandonedBand ?: recheckBand)?.let { band ->
             item {
                 AbandonedBandBanner(band = band, onScan = onNavigateReconcile)
             }

@@ -439,11 +439,11 @@ class ChainReconciliationService(
         // tx we planned to import actually landed in the wallet. Anything less and we
         // cannot claim an abandoned band was re-covered.
         // A short server answer (HistoryBatch.complete false) imports what it returned and covers nothing.
-        lastHistoryPassCovered = historyPassCovered(outcome.covered, history)
+        lastHistoryPassCovered = historyPassCovered(outcome.covered, history, confirmedTxids(details))
         if (!lastHistoryPassCovered) {
             android.util.Log.w("ChainReconciliation",
                 "address-history pass did NOT cover the owned set " +
-                    "(${outcome.unrecovered}/${toImport.size} tx unrecovered) — " +
+                    "(${outcome.unrecovered}/${toImport.size} tx unrecovered, ${history.transactions.size} named) — " +
                     "an abandoned CF band must stay surfaced")
         }
         return outcome.imported
@@ -641,6 +641,15 @@ internal fun isCappedKnownSetFallback(allHashes: Array<out String?>?, details: S
 internal fun extractKnownTxids(details: String): Set<String> =
     details.trim().lines().mapNotNull { line ->
         line.split("|").getOrNull(0)?.trim()?.takeIf { it.isNotBlank() }
+    }.toSet()
+
+/** The wallet's newest transactions that have a height (field 3; unconfirmed is Int.MAX_VALUE), from the same lines as
+ *  [extractKnownTxids] and with its cap. */
+internal fun confirmedTxids(details: String): Set<String> =
+    details.trim().lines().mapNotNull { line ->
+        val f = line.split("|")
+        val height = f.getOrNull(3)?.trim()?.toLongOrNull() ?: 0L
+        if (height in 1L until Int.MAX_VALUE.toLong()) f[0].trim().lowercase().takeIf { it.isNotBlank() } else null
     }.toSet()
 
 /** Flatten per-address histories, drop txids already in the wallet, dedup by
