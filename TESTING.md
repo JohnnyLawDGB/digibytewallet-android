@@ -14,7 +14,7 @@ This document says what tests exist and how to run them. It is not a pass/fail r
 | Security subset of the above | `core/src/test/.../core/security` | 20 | 223 | Host JVM; CI |
 | Instrumented tests | `core/src/androidTest`, `native/src/androidTest` | 32 | 151 | Device or emulator. **No CI job runs these** (CI only compiles `core`'s) |
 | Native host KATs | `native/src/test/host` | 253 suites | C, exit 0 or 1 | Host with clang; CI in 8 shards |
-| Pre-publish suite | `scripts/pre-publish-test.sh` | 10 scenarios (A to J) | UI on an emulator | Emulators, API 28/33/34/35 |
+| Pre-publish suite | `scripts/pre-publish-test.sh` | 11 scenarios (A to K) | UI on an emulator | Emulators, API 28/33/34/35 |
 
 ## JVM unit tests (host, no device)
 
@@ -103,10 +103,13 @@ Results are written to `test-results/<timestamp>.txt`. Each scenario ends PASS, 
 | F | Sync without ANR (compact-filter sync) |
 | G | Send transaction: no coins are sent; an empty, synced wallet is refused |
 | H | 60-second soak: same process, still the foreground window |
+| I | Coinomi-compatible sign-in: nothing is signed |
+| J | Coins from another wallet app: nothing is sent |
+| K | Restore, with lock screen: the PIN first, then one device-credential prompt |
 
 What each scenario asserts is in the header of `scripts/pre-publish-test.sh`. That header is the one description.
 
-The suite must pass before any release. It runs the debug build on emulators and sends no coins. The funded upgrade test and the release-signed build are separate gates ([RELEASING.md](RELEASING.md) §4). I (Coinomi-compatible sign-in) and J (coins from another wallet app: a restore with the older key trees on) were added for 4.1.6. J waits for the restore's scan to reach the tip (`PREPUB_ACCOUNTS_TIMEOUT`, 5400 s; it took 42 minutes on API 33 on 2026-12-24), so it needs network and is the slowest scenario.
+The suite must pass before any release. It runs the debug build on emulators and sends no coins. The funded upgrade test and the release-signed build are separate gates ([RELEASING.md](RELEASING.md) §4). I (Coinomi-compatible sign-in) and J (coins from another wallet app: a restore with the older key trees on) were added for 4.1.6. J waits for the restore's scan to reach the tip (`PREPUB_ACCOUNTS_TIMEOUT`, 5400 s; it took 42 minutes on API 33 on 2026-12-24), so it needs network and is the slowest scenario. K (a first-run restore with a screen lock) waits out the 300 s Keystore window, as B does.
 
 ## Static analysis (MobSF)
 

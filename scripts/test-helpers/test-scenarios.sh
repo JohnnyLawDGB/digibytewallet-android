@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/test-helpers/test-scenarios.sh
 #
-# The ten pre-publish scenarios. Each one drives the real UI through device.sh and ends by
+# The eleven pre-publish scenarios. Each one drives the real UI through device.sh and ends by
 # calling exactly one of pass / fail "<reason>" / skip "<reason>". A scenario passes only on
 # an assertion that is true when its subject works; "no crash in logcat" alone is never a pass.
 #
@@ -30,7 +30,7 @@ DIGIID_VECTOR_FILE="native/src/test/host/digiid_core_kat/digiid_core_kat_main.c"
 DIGIID_TEST_URI="digiid://api.digiscope.me/api/auth/digiid/callback?x=prepub416t1nonce"
 
 APP_PIN="${PREPUB_APP_PIN:-135790}"        # the wallet PIN every scenario sets
-DEVICE_PIN="${PREPUB_DEVICE_PIN:-1357}"    # the emulator screen-lock PIN scenario B sets
+DEVICE_PIN="${PREPUB_DEVICE_PIN:-1357}"    # the emulator screen-lock PIN scenarios B and K set
 SYNC_TIMEOUT="${PREPUB_SYNC_TIMEOUT:-1500}" # G: seconds a new wallet may take to finish syncing
 SOAK_SECONDS="${PREPUB_SOAK_SECONDS:-60}"
 
@@ -132,6 +132,7 @@ test_name() {
         H) echo "60-second stability soak" ;;
         I) echo "Coinomi-compatible sign-in" ;;
         J) echo "Coins from another wallet app" ;;
+        K) echo "Restore, with lock screen" ;;
     esac
 }
 
@@ -329,7 +330,7 @@ relaunch_app() {
     launch_app
 }
 
-# ── Device screen lock (scenario B) ───────────────────────────────────────────
+# ── Device screen lock (scenarios B and K) ───────────────────────────────────────────
 
 DEVICE_LOCK_SET=0
 LAST_DEVICE_AUTH=0   # when the device credential was last given (set, or typed into a prompt)
@@ -751,6 +752,18 @@ seed_key_auth_window() {
     printf '%s\n' "${v//_/}"
 }
 
+# wait_auth_window_lapsed <scenario> — wait until the seed key's auth window has lapsed, and 20 s
+# more. It runs from the LAST device authentication: setting the lock, or a prompt answered since
+# (API 28 asks once at setup; a window counted from the lock being set would still be open there).
+# The window's length goes in AUTH_WINDOW.
+AUTH_WINDOW=""
+wait_auth_window_lapsed() {
+    AUTH_WINDOW="$(seed_key_auth_window)"
+    [[ -n "$AUTH_WINDOW" ]] || { FLOW_ERROR="could not read SEED_KEY_AUTH_WINDOW_SECS from $AUTH_WINDOW_FILE"; return 1; }
+    log "$1: waiting $(( LAST_DEVICE_AUTH + AUTH_WINDOW + 20 - $(date +%s) ))s for the ${AUTH_WINDOW}s auth window to lapse"
+    while [[ $(( LAST_DEVICE_AUTH + AUTH_WINDOW + 20 - $(date +%s) )) -gt 0 ]]; do sleep 5; done
+}
+
 # digiid_vector <NAME> — the address a `static const char *NAME = "D…";` line pins in the KAT.
 digiid_vector() {
     sed -n "s/^static const char \*$1 *= *\"\(D[1-9A-HJ-NP-Za-km-z]*\)\";.*/\1/p" "$PROJECT_DIR/$DIGIID_VECTOR_FILE" 2>/dev/null | head -1
@@ -817,7 +830,7 @@ test_A() {
 # key's auth window has lapsed the app is restarted and unlocked, the device-credential prompt
 # must come up exactly once, and answering it in the system UI must open the wallet.
 test_B() {
-    local status window wait_left
+    local status window
     if ! sabotaged B; then
         device_lock_set || { fail "could not set the emulator's screen-lock PIN"; return; }
     fi
@@ -831,14 +844,8 @@ test_B() {
     [[ "${status//’/\'}" == "$T_SEC_KEY_BOUND" ]] || { fail "'$T_SEC_KEY' reads '$status', expected '$T_SEC_KEY_BOUND'"; return; }
     app_unhealthy && { fail "$HEALTH_REASON"; return; }
 
-    window="$(seed_key_auth_window)"
-    [[ -n "$window" ]] || { fail "could not read SEED_KEY_AUTH_WINDOW_SECS from $AUTH_WINDOW_FILE"; return; }
-    # The window runs from the LAST device authentication: setting the lock, or a prompt
-    # answered during setup (API 28 asks once at setup; a window counted from the lock being
-    # set would still be open here).
-    wait_left=$(( LAST_DEVICE_AUTH + window + 20 - $(date +%s) ))
-    log "B: waiting ${wait_left}s for the ${window}s auth window to lapse"
-    while [[ $(( LAST_DEVICE_AUTH + window + 20 - $(date +%s) )) -gt 0 ]]; do sleep 5; done
+    wait_auth_window_lapsed B || { fail "$FLOW_ERROR"; return; }
+    window="$AUTH_WINDOW"
     relaunch_app
     SEEN_CREDENTIAL_PROMPTS=0
     unlock_app || {
@@ -1273,22 +1280,57 @@ test_J() {
     pass
 }
 
+# ── K: Restore, with lock screen ──────────────────────────────────────────────
+# A first-run restore on a phone WITH a screen lock (RESTORE-PIN-FIRST). The lock is set and the
+# seed key's auth window has lapsed before the app is even started, so the write that seals the
+# record cannot go ahead on the authentication that set the lock: it has to ask. The PIN screen must
+# come before that device-credential prompt (restore_wallet fails on a prompt that comes first), the
+# prompt must come exactly once, the wallet must open at the address the core's KAT pins, and
+# Security must report the wallet key as tied to the screen lock.
+test_K() {
+    local expected got status
+    expected="$(expected_restore_address)"
+    [[ -n "$expected" ]] || { fail "no pinned address found in $ADDRESS_VECTOR_FILE (PINNED_BIP84_0_0)"; return; }
+    if ! sabotaged K; then
+        device_lock_set || { fail "could not set the emulator's screen-lock PIN"; return; }
+    fi
+    fresh_install "$APK_PATH" || { fail "install failed: ${INSTALL_ERROR:-timeout}"; return; }
+    if ! sabotaged K; then
+        wait_auth_window_lapsed K || { fail "$FLOW_ERROR"; return; }
+    fi
+    launch_app
+    SEEN_CREDENTIAL_PROMPTS=0
+    restore_wallet "$TEST_MNEMONIC" || {
+        app_unhealthy && { fail "restoring with a screen lock: $HEALTH_REASON"; return; }
+        fail "restoring with a screen lock (prompts answered: $SEEN_CREDENTIAL_PROMPTS): $FLOW_ERROR"; return; }
+    [[ "$SEEN_CREDENTIAL_PROMPTS" -eq 1 ]] || { fail "the restore showed $SEEN_CREDENTIAL_PROMPTS device-credential prompts after the PIN, expected exactly 1 (a screen lock set, its auth window lapsed)"; return; }
+    got="$(read_receive_address)" || { fail "the Receive screen shows no DigiByte address after the restore"; return; }
+    [[ "$got" == "$expected" ]] || { fail "restored wallet's receive address is $got, the KAT pins $expected"; return; }
+    ui_wait_for 15 screen_is_wallet || { fail "not back on the wallet screen after Receive"; return; }
+    status="$(read_wallet_key_status)" || { fail "Security screen has no '$T_SEC_KEY' line"; return; }
+    [[ "${status//’/\'}" == "$T_SEC_KEY_BOUND" ]] || { fail "'$T_SEC_KEY' reads '$status', expected '$T_SEC_KEY_BOUND'"; return; }
+    if credential_prompt_showing; then fail "a second device-credential prompt came up after the wallet opened"; return; fi
+    app_unhealthy && { fail "$HEALTH_REASON"; return; }
+    K_NOTE="PIN first, then 1 prompt (the ${AUTH_WINDOW}s window had lapsed); opens at the pinned address"
+    pass
+}
+
 # ── Dispatcher ────────────────────────────────────────────────────────────────
 
 # run_scenario <id> — sets RESULT / REASON / NOTE. Always clears a screen lock it set.
 run_scenario() {
     local id="$1"
     RESULT=""; REASON=""; NOTE=""; FLOW_ERROR=""; HEALTH_REASON=""
-    A_NOTE=""; B_NOTE=""; F_NOTE=""; G_NOTE=""; I_NOTE=""; J_NOTE=""
+    A_NOTE=""; B_NOTE=""; F_NOTE=""; G_NOTE=""; I_NOTE=""; J_NOTE=""; K_NOTE=""
     clear_logs
     case "$id" in
         A) test_A ;; B) test_B ;; C) test_C ;; D) test_D ;;
         E) test_E ;; F) test_F ;; G) test_G ;; H) test_H ;;
-        I) test_I ;; J) test_J ;;
+        I) test_I ;; J) test_J ;; K) test_K ;;
         *) skip "unknown test" ;;
     esac
     [[ -n "$RESULT" ]] || fail "the scenario ended without a verdict"
-    case "$id" in A) NOTE="$A_NOTE" ;; B) NOTE="$B_NOTE" ;; F) NOTE="$F_NOTE" ;; G) NOTE="$G_NOTE" ;; I) NOTE="$I_NOTE" ;; J) NOTE="$J_NOTE" ;; esac
+    case "$id" in A) NOTE="$A_NOTE" ;; B) NOTE="$B_NOTE" ;; F) NOTE="$F_NOTE" ;; G) NOTE="$G_NOTE" ;; I) NOTE="$I_NOTE" ;; J) NOTE="$J_NOTE" ;; K) NOTE="$K_NOTE" ;; esac
     if [[ "$RESULT" == "FAIL" ]]; then save_failure_artifacts "$id"; fi
     if [[ "$DEVICE_LOCK_SET" == 1 ]]; then
         # The key tied to the lock dies with it, so the wallet goes too.
