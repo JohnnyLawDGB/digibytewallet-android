@@ -1001,8 +1001,11 @@ feature (History, option C).
 >   characters. The sheet also shows the asset's id.
 > - **An asset request is sent at its own decimals or not at all.** The desk refuses any other at the gate question, before
 >   the prompt and at the slot, and the asset layer refuses it again at the send, against the decimals the issuance fixes
->   (`AssetManager.provenDecimals`), read then. The words are "details changed", with Remove and Keep. It is asked before the
->   shortage. A request is not offered while the decimals shown are not the issuance's: a metadata row not read yet shows 0.
+>   (`AssetManager.provenDecimals`), read then. The screen asks the same question at the review's opening, before planning
+>   and before the PIN, never of the metadata row, which reads 0 until it is written. The words are "details changed", with
+>   Remove and Keep, only when the issuance fixes other decimals. While no issuance has been reached, or the form does not
+>   show its decimals yet, they are "not read yet, try again in a few minutes", and Keep is the way out. It is asked before
+>   the shortage. A request is not offered while the decimals shown are not the issuance's.
 > - **The address is checked before anything about waiting is said**, for all three kinds.
 > - **One desk for the three kinds** (`WaitingSendDesk`): the question before a review, the offer, the steps before the
 >   prompt, the order's slot. A screen's request counts as its own review only for a send of the same kind, and for an

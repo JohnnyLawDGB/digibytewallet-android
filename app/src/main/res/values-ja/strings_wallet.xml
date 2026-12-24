@@ -1028,6 +1028,7 @@
     <string name="waiting_short_token">この送金に必要な残高がもうありません。%1$s 不足しています。</string>
     <string name="waiting_asset_changed">このアセットの情報が、この送金を依頼したときと異なります。何も送金されていません。この送金を削除して、もう一度やり直してください。</string>
     <string name="waiting_asset_unread">ウォレットがこのアセットの情報をまだ読み取っていないため、この送金を待機として保存できません。何も保存されず、何も送金されていません。数分後にもう一度お試しください。</string>
+    <string name="waiting_asset_not_read">ウォレットがこのアセットの情報をまだ読み取っていないため、この送金を確認できません。何も送金されていません。数分後にもう一度お試しください。</string>
     <string name="waiting_change_amount">金額を変更</string>
     <string name="waiting_address_invalid">このアドレスは無効です。この送金を削除してください。</string>
     <string name="waiting_notice_same_address">このアドレスへの以前の %1$s の送金は %2$s に行われました。これを承認すると同じアドレスに 2 回目の支払いをします。</string>

@@ -540,6 +540,7 @@ fun AssetSendScreen(
             CostPreviewCard(
                 units = typedUnits,
                 ownedAsset = ownedAsset,
+                decimals = decimals,
                 feeSats = estimatedFeeSat,
                 cost = null,
             )
@@ -663,6 +664,7 @@ private fun AssetSendConfirmDialog(
                 CostPreviewCard(
                     units = quantityUnits,
                     ownedAsset = asset,
+                    decimals = quantityDivisibility,
                     feeSats = feeSats,
                     cost = plannedCost,
                 )
@@ -815,11 +817,11 @@ private fun AssetConfirmRow(label: String, value: String, maxLines: Int = Int.MA
 private fun CostPreviewCard(
     units: Long?,
     ownedAsset: app.aroundtheblock.wallet.core.model.OwnedAsset,
+    /** The scale quantities are written at: the approval's in the confirmation, the form's on the form. */
+    decimals: Int,
     feeSats: Long,
     cost: AssetSendCost?,
 ) {
-    val decimals = ownedAsset.metadata?.decimals ?: 0
-
     val shown = cost ?: AssetSendCost.beforePlan(feeSats)
     val recipientMarkerSats = shown.recipientMarkerSats
     val changeMarkerSats = shown.changeMarkerSats

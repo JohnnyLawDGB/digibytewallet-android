@@ -1039,6 +1039,7 @@
     <string name="waiting_short_token">Bu gönderim için artık yeterli bakiyeniz yok. Eksik miktar: %1$s.</string>
     <string name="waiting_asset_changed">Bu varlığın bilgileri, bu gönderimi istediğiniz zamankiyle aynı değil. Hiçbir şey gönderilmedi. Bu gönderimi kaldırın ve yeniden başlayın.</string>
     <string name="waiting_asset_unread">Cüzdan bu varlığın bilgilerini henüz okumadı, bu yüzden bu gönderim beklemek üzere kaydedilemez. Hiçbir şey kaydedilmedi ve gönderilmedi. Birkaç dakika sonra yeniden deneyin.</string>
+    <string name="waiting_asset_not_read">Cüzdan bu varlığın bilgilerini henüz okumadı, bu yüzden bu gönderim denetlenemiyor. Hiçbir şey gönderilmedi. Birkaç dakika sonra yeniden deneyin.</string>
     <string name="waiting_change_amount">Tutarı değiştir</string>
     <string name="waiting_address_invalid">Bu adres geçerli değil. Bu gönderimi kaldırın.</string>
     <string name="waiting_notice_same_address">Bu adrese %1$s tutarındaki önceki gönderiminiz %2$s tarihinde yapıldı. Bunu onaylamak aynı adrese ikinci kez ödeme yapar.</string>

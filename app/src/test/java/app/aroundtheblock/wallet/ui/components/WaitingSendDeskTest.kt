@@ -41,6 +41,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -225,6 +226,9 @@ class WaitingSendDeskTest {
         owned.value = listOf(OwnedAsset("La5x", units, AssetMetadata("La5x", "Chang", "CHANG", null, decimals, 0, null, null), 1))
     }
 
+    /** What the issuance fixes; the metadata row's own decimals unless a test tells them apart. */
+    private var proven: () -> Int? = { owned.value.firstOrNull()?.metadata?.decimals }
+
     private fun screen(rules: TransferRuleState = TransferRuleState.NONE): AssetViewModel {
         every { manager.getOwnedAssets() } returns owned
         coEvery { manager.transferRuleState(any()) } returns rules
@@ -232,7 +236,7 @@ class WaitingSendDeskTest {
         val coin = UtxoEntity(txid = last, vout = 0, scriptPubKey = ByteArray(0), satoshis = 70_000L, blockHeight = 1L)
         coEvery { manager.previewAssetTransferFee(any(), any(), any(), any()) } returns
             AssetManager.AssetTransferPlanning.Planned(AssetTransferPlan(listOf(coin), emptyList(), emptyList(), ByteArray(0), 70_000L, ByteArray(0)))
-        coEvery { manager.provenDecimals(any()) } answers { owned.value.firstOrNull()?.metadata?.decimals }
+        coEvery { manager.provenDecimals(any()) } answers { proven() }
         return main.track(AssetViewModel(manager, mockk(relaxed = true), mockk(relaxed = true), context)).also { it.desk.validPayee = { _, _ -> true } }
     }
 
@@ -329,7 +333,7 @@ class WaitingSendDeskTest {
 
     @Test fun `the asset layer's refusal of the scale is said in the same words`() {
         held = asset; holds(200L)
-        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any()) } returns TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
+        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any()) } answers { proven = { 0 }; TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED) }
         val vm = screen()
         vm.open("La5x", review = true)
         until("confirmed") { vm.approval.value != null }
@@ -337,6 +341,71 @@ class WaitingSendDeskTest {
         until("said") { vm.hold.value != null }
         assertEquals(changed, vm.hold.value)
         coVerify { manager.sendAsset(any(), any(), any(), any(), any(), match { it.decimals == 2 }) }
+    }
+
+    private val unread = SendHold.CannotPay("${R.string.waiting_asset_not_read}", changeAmount = false)
+
+    @Test fun `details not read yet are said as that, before any prompt, and the request stays`() {
+        proven = { null }
+        for (row in listOf(0, 2)) {   // the row not written yet, and a row nothing has proven
+            held = asset; holds(100L, decimals = row)
+            val vm = screen(TransferRuleState.UNKNOWN)
+            vm.open("La5x", review = true)
+            until("said") { vm.hold.value != null }
+            assertEquals("row at $row", unread, vm.hold.value)
+            vm.viewModelScope.launch { vm.selectedAsset.collect {} }
+            until("the asset is shown") { vm.selectedAsset.value != null }
+            tap { vm.closeHold(); assertTrue(vm.requestConfirm("dgb1qpayee", "150")) }   // Keep, then Review on the form
+            until("said again") { vm.hold.value != null }
+            assertEquals("row at $row", unread, vm.hold.value)
+            assertNull(vm.approval.value)
+            assertEquals(asset, held)
+        }
+        coVerify(exactly = 0) { manager.previewAssetTransferFee(any(), any(), any(), any()) }
+    }
+
+    @Test fun `a request is confirmed and sent at the issuance's decimals while the row still reads 0`() {
+        proven = { 2 }
+        held = asset; holds(200L, decimals = 0)
+        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any()) } returns TxResult.Success("t")
+        val vm = screen()
+        vm.open("La5x", review = true)
+        until("confirmed") { vm.approval.value != null }
+        assertEquals(listOf(150L, "1.5"), vm.approval.value!!.let { listOf(it.units, it.amountText) })
+        tap { vm.sendAssetTransfer(vm.approval.value!!) }
+        until("sent") { vm.sendState.value is AssetViewModel.SendState.Success }
+        // Back on the form, which still reads at 0: not a change of the asset, and not reviewed at that scale either.
+        vm.viewModelScope.launch { vm.selectedAsset.collect {} }
+        tap { vm.resetSendState(); assertTrue(vm.requestConfirm("dgb1qpayee", "150")) }
+        until("said") { vm.hold.value != null }
+        assertEquals(unread, vm.hold.value)
+    }
+
+    @Test fun `the review waits for the check that reaches the issuance`() {
+        var reached: Int? = null
+        proven = { reached }
+        held = asset; holds(200L, decimals = 0)
+        val vm = screen()
+        coEvery { manager.transferRuleState(any()) } returns TransferRuleState.UNKNOWN
+        coEvery { manager.verifyTransferRules(any()) } answers { reached = 2; TransferRuleState.NONE }
+        vm.open("La5x", review = true)
+        until("confirmed") { vm.approval.value != null }
+        assertEquals("1.5", vm.approval.value!!.amountText)
+    }
+
+    @Test fun `the scale is asked again before the PIN`() = runBlocking {
+        for ((now, said) in listOf(null to unread, 0 to changed)) {
+            proven = { 2 }
+            held = asset; holds(200L)
+            val vm = screen()
+            vm.open("La5x", review = true)
+            until("confirmed") { vm.approval.value != null }
+            proven = { now }
+            // Not asked, the request's notices would be waited on.
+            assertEquals(BeforePrompt.HELD, withTimeoutOrNull(5_000L) { vm.beforePrompt(vm.approval.value!!, RequestNoticeStep()) })
+            assertEquals(said, vm.hold.value)
+            assertNull(vm.approval.value)
+        }
     }
 
     /** The form with the asset on it, as a user has it. */
@@ -369,7 +438,7 @@ class WaitingSendDeskTest {
         for ((shown, proven) in listOf(0 to 2, 2 to null)) {
             holds(200L, decimals = shown)
             val vm = form()
-            coEvery { manager.provenDecimals("La5x") } returns proven
+            this.proven = { proven }
             tap { assertTrue(vm.requestConfirm("dgb1qpayee", "1")) }
             until("held back") { vm.hold.value != null }
             assertEquals(SendHold.Notice("${R.string.waiting_asset_unread}", leave = false), vm.hold.value)

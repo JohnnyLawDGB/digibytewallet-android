@@ -1028,6 +1028,7 @@
     <string name="waiting_short_token">Saldo Anda tidak lagi cukup untuk kiriman ini. Anda kurang %1$s.</string>
     <string name="waiting_asset_changed">Rincian aset ini tidak lagi sama seperti saat Anda meminta kiriman ini. Tidak ada yang dikirim. Hapus kiriman ini dan mulai lagi.</string>
     <string name="waiting_asset_unread">Dompet belum membaca rincian aset ini, jadi kiriman ini tidak bisa disimpan untuk menunggu. Tidak ada yang disimpan dan tidak ada yang dikirim. Coba lagi dalam beberapa menit.</string>
+    <string name="waiting_asset_not_read">Dompet belum membaca rincian aset ini, jadi kiriman ini belum bisa diperiksa. Tidak ada yang dikirim. Coba lagi dalam beberapa menit.</string>
     <string name="waiting_change_amount">Ubah jumlah</string>
     <string name="waiting_address_invalid">Alamat ini tidak valid. Hapus kiriman ini.</string>
     <string name="waiting_notice_same_address">Kiriman Anda sebelumnya sebesar %1$s ke alamat ini dibuat pada %2$s. Menyetujui ini membayar alamat yang sama untuk kedua kalinya.</string>

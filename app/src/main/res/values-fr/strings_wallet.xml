@@ -1030,6 +1030,7 @@
     <string name="waiting_short_token">Vous n\'avez plus assez pour cet envoi. Il vous manque %1$s.</string>
     <string name="waiting_asset_changed">Les informations de cet actif ne sont plus celles du moment où vous avez demandé cet envoi. Rien n\'a été envoyé. Supprimez cet envoi et recommencez.</string>
     <string name="waiting_asset_unread">Le portefeuille n\'a pas encore lu les informations de cet actif, cet envoi ne peut donc pas être enregistré pour attendre. Rien n\'a été enregistré ni envoyé. Réessayez dans quelques minutes.</string>
+    <string name="waiting_asset_not_read">Le portefeuille n\'a pas encore lu les informations de cet actif, cet envoi ne peut donc pas être vérifié. Rien n\'a été envoyé. Réessayez dans quelques minutes.</string>
     <string name="waiting_change_amount">Modifier le montant</string>
     <string name="waiting_address_invalid">Cette adresse n\'est pas valide. Supprimez cet envoi.</string>
     <string name="waiting_notice_same_address">Votre envoi précédent de %1$s à cette adresse a été fait le %2$s. Approuver celui-ci paie la même adresse une deuxième fois.</string>

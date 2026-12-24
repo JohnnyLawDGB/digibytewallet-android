@@ -121,6 +121,7 @@ class AssetSendBindingWiringTest {
         val costRows = screenGate.calls("CostPreviewCard", within = declared)
         assertEquals("the dialog works its cost rows out ${costRows.size} times — the gate reads exactly one", 1, costRows.size)
         assertEquals("the dialog's cost rows are not worked out from the approved units", "quantityUnits", costRows.single().named["units"])
+        assertEquals("the dialog's cost rows are not written at the approved scale", "quantityDivisibility", costRows.single().named["decimals"])
     }
 
     @Test fun `the asset send takes the approved object and reads no field`() {

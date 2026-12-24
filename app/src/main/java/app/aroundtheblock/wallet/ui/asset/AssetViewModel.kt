@@ -227,15 +227,17 @@ class AssetViewModel @Inject constructor(
             desk.review(r)
             selectAsset(assetId)
             val held = assetManager.getOwnedAssets().first().find { it.assetId == assetId }
-            val divisibility = held?.let(::divisibilityOf)
-            when {
-                // None left: this screen has no form to change the amount on.
-                held == null -> { _hold.value = desk.shortOf(r, r.amount, changeAmount = false); return@launch }
-                // Before the shortage, whose figure and "Change amount" mean nothing at another scale. The rule itself is
-                // the desk's ([WaitingSendDesk.scaleChanged]) and the asset layer's, not this message.
-                divisibility != r.decimals -> { _hold.value = desk.detailsChanged(); return@launch }
-                r.amount > held.quantity -> { _hold.value = desk.shortOf(r, r.amount - held.quantity); return@launch }
+            // None left: this screen has no form to change the amount on.
+            if (held == null) { _hold.value = desk.shortOf(r, r.amount, changeAmount = false); return@launch }
+            // The scale the issuance fixes, never the metadata row's, which reads 0 until it is written. Not reached yet: the
+            // rule check that selecting the asset began walks to it.
+            if (assetManager.provenDecimals(assetId) == null) {
+                ruleCheck.first { it != RuleCheckState.CHECKING }
+                if (!idle()) return@launch
             }
+            // Before the shortage, whose figure and "Change amount" mean nothing at another scale.
+            requestScaleHold(r, r.decimals)?.let { _hold.value = it; return@launch }
+            if (r.amount > held.quantity) { _hold.value = desk.shortOf(r, r.amount - held.quantity); return@launch }
             // The review reads the selected asset, and only a finished rule check that allows a send opens it.
             selectedAsset.first { it?.assetId == assetId }
             val rules = ruleCheck.first { it != RuleCheckState.CHECKING }
@@ -262,6 +264,8 @@ class AssetViewModel @Inject constructor(
     /** What stands between the confirmation and the prompt ([WaitingSendDesk.beforePrompt]). Anything but
      *  [BeforePrompt.GO_ON]: the confirmation is closed. */
     internal suspend fun beforePrompt(approved: ApprovedSend.Asset, step: RequestNoticeStep): BeforePrompt {
+        // The asset layer refuses another scale than the issuance's: asked before the PIN, not found out after it.
+        scaleHold(approved)?.let { cancelConfirm(); _hold.value = it; return BeforePrompt.HELD }
         val answer = desk.beforePrompt(askOf(approved), step) { _hold.value = it }
         if (answer != BeforePrompt.GO_ON) cancelConfirm()
         return answer
@@ -276,8 +280,24 @@ class AssetViewModel @Inject constructor(
         return approved.ask(shown?.symbol?.takeIf { it.isNotBlank() } ?: shown?.name.orEmpty())
     }
 
+    /** Why [approved] cannot be the reviewed request's send at its decimals; null when it can, or is no request's. */
+    private suspend fun scaleHold(approved: ApprovedSend.Asset): SendHold? =
+        desk.reviewed.value?.takeIf { it.isOf(approved.ask()) }?.let { requestScaleHold(it, approved.divisibility) }
+
+    /** The same for [r], read at [readAt]. The issuance fixing other decimals than [r] was asked at is a change; an
+     *  issuance not reached yet, or a form that does not show its decimals yet, is only details not read. */
+    private suspend fun requestScaleHold(r: WaitingSend, readAt: Int): SendHold? {
+        val proven = assetManager.provenDecimals(r.assetId)
+        return when {
+            proven != null && proven != r.decimals -> desk.detailsChanged()
+            proven == null || readAt != proven -> desk.detailsUnread()
+            else -> null
+        }
+    }
+
     /** The send gate refused it: the offer, or why not. False when it reads open by now: the caller says what it said. */
     private suspend fun heldBack(approved: ApprovedSend.Asset): Boolean {
+        scaleHold(approved)?.let { holdInstead(it); return true }
         var held = withContext(Dispatchers.IO) { desk.heldBack(askOf(approved)) } ?: return false
         // Never stored at a scale the wallet has not read from the issuance: a row not read yet shows 0 decimals.
         if (held is SendHold.Offer && assetManager.provenDecimals(approved.assetId) != approved.divisibility) {
@@ -467,7 +487,7 @@ class AssetViewModel @Inject constructor(
     /** [result] sent nothing. The send gate's refusal is the offer; anything else reads as it always has, for a waiting
      *  send too (design 5.4 (f)). */
     private suspend fun notSent(approved: ApprovedSend.Asset, result: TxResult) {
-        if ((result as? TxResult.Refused)?.reason == SendRefusal.ASSET_SCALE_CHANGED) { holdInstead(desk.detailsChanged()); return }
+        if ((result as? TxResult.Refused)?.reason == SendRefusal.ASSET_SCALE_CHANGED) { holdInstead(scaleHold(approved) ?: desk.detailsUnread()); return }
         if ((result as? TxResult.Refused)?.reason == SendRefusal.SEND_GATE && heldBack(approved)) return
         finish(result.toSendState())
     }
@@ -535,14 +555,14 @@ class AssetViewModel @Inject constructor(
             return
         }
 
-        // A waiting send whose asset now reads at another scale: its own words, before the general check below.
-        desk.scaleChanged(approved.ask().copy(decimals = divisibilityOf(asset)))?.let { holdInstead(it); return }
-
         // The approval was read, and is shown, at one divisibility. If that is no longer the
         // asset's, the text on screen and the units held here are not one quantity: nothing is sent.
-        if (divisibilityOf(asset) != approved.divisibility) {
-            finish(SendState.Failure("Invalid quantity"))
-            return
+        // A waiting send's scale is asked of the issuance below, not of the metadata row.
+        if (desk.ownFor(approved.ask()) == null) {
+            if (divisibilityOf(asset) != approved.divisibility) {
+                finish(SendState.Failure("Invalid quantity"))
+                return
+            }
         }
 
         if (approved.units > asset.quantity) {
@@ -559,6 +579,7 @@ class AssetViewModel @Inject constructor(
 
         _sendState.value = SendState.Sending
         viewModelScope.launch {
+            scaleHold(approved)?.let { holdInstead(it); return@launch }
             val result = assetManager.sendAsset(
                 assetId = approved.assetId,
                 quantity = approved.units,

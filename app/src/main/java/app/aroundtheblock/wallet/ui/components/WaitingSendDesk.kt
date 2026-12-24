@@ -111,6 +111,9 @@ internal class WaitingSendDesk(
 
     fun detailsChanged(): SendHold = SendHold.CannotPay(localized().getString(R.string.waiting_asset_changed), changeAmount = false)
 
+    /** The asset's issuance has not been read yet: nothing says the request is wrong, so Keep and a later try. */
+    fun detailsUnread(): SendHold = SendHold.CannotPay(localized().getString(R.string.waiting_asset_not_read), changeAmount = false)
+
     /** An address that is not one of the kind's is said before anything about waiting (design 5.4 (f) for the request's own). */
     private fun invalidPayee(ask: WaitingSend.Ask): SendHold? = when {
         validPayee(ask.kind, ask.payee) -> null

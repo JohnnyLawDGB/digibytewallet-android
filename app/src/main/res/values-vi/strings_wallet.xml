@@ -1028,6 +1028,7 @@
     <string name="waiting_short_token">Bạn không còn đủ cho lần gửi này. Bạn còn thiếu %1$s.</string>
     <string name="waiting_asset_changed">Thông tin của tài sản này không còn như khi bạn yêu cầu lần gửi này. Chưa có gì được gửi. Hãy xóa lần gửi này và bắt đầu lại.</string>
     <string name="waiting_asset_unread">Ví chưa đọc được thông tin của tài sản này, nên không thể lưu lần gửi này để chờ. Không có gì được lưu và không có gì được gửi. Hãy thử lại sau vài phút.</string>
+    <string name="waiting_asset_not_read">Ví chưa đọc được thông tin của tài sản này, nên không thể kiểm tra lần gửi này. Chưa có gì được gửi. Hãy thử lại sau vài phút.</string>
     <string name="waiting_change_amount">Đổi số tiền</string>
     <string name="waiting_address_invalid">Địa chỉ này không hợp lệ. Hãy xóa lần gửi này.</string>
     <string name="waiting_notice_same_address">Lần gửi trước của bạn %1$s tới địa chỉ này đã được thực hiện vào %2$s. Phê duyệt lần này sẽ trả cho cùng địa chỉ lần thứ hai.</string>
