@@ -105,6 +105,29 @@ class SeedKeyBindAtCreationWiringTest {
         assertTrue("the bind is not gated on having been sent to the lock settings", consumeAt in (effect + 1) until bindAt)
     }
 
+    /**
+     * Found on the API 28 emulator (2026-12-24): during a create, MainActivity's effect runs as the
+     * wallet unlocks, and its last check can come before PIN setup puts its own copy up. It then held
+     * a second copy behind the battery prompt and showed it right after "Not now". So MainActivity
+     * decides at the moment it draws, from flags Compose observes: its copy yields to setup's, never
+     * outlives a "Not now", and never draws over a locked wallet.
+     */
+    @Test fun `KS-LOCK-WARN MainActivity's copy yields to setup's and never outlives a Not now`() {
+        val main = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/MainActivity.kt").readText()).code
+        val drawAt = main.indexOf("app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNotice(")
+        assertTrue("MainActivity never shows the warning", drawAt >= 0)
+        val guard = main.substring(main.lastIndexOf("if (showNoLockNotice", drawAt).coerceAtLeast(0), drawAt)
+        assertTrue("MainActivity draws its copy without a showNoLockNotice guard", guard.startsWith("if (showNoLockNotice"))
+        for (term in listOf("NoScreenLockNoticeFlags.dismissedThisProcess", "NoScreenLockNoticeFlags.onScreen", "WalletState.Unlocked")) {
+            assertTrue("MainActivity draws its copy without checking $term at that moment", guard.contains(term))
+        }
+        val flags = code("ui/onboarding/SeedKeyBindingStep.kt")
+        for (flag in listOf("onScreen", "dismissedThisProcess")) {
+            assertTrue("$flag is not state Compose observes, so a drawn copy never re-checks it",
+                Regex("""var $flag(: Boolean)? by mutableStateOf\(false\)""").containsMatchIn(flags))
+        }
+    }
+
     @Test fun `KS-LOCK-WARN the warning is owed only with no lock, not put aside, not already up`() {
         for (secure in listOf(true, false)) for (dismissed in listOf(true, false)) for (up in listOf(true, false)) {
             assertEquals("secure=$secure dismissed=$dismissed up=$up", !secure && !dismissed && !up,

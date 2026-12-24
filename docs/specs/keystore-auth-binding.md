@@ -214,6 +214,14 @@ install notice was easy to wave away and never reached wallets set up on earlier
   zeroes the bytes. Best effort: if the auth-bound key's 300 s window is not open, it changes nothing and
   the unchanged migration runs at the next cold start (the status line reads `PENDING` meanwhile).
   It covers the wallet that is open; other wallets move when they are next opened, as before.
+  Measured on emulators (2026-12-24): on API 35 setting the lock opens the window, so the bind on
+  return lands; on API 28 (validity-duration key) it does not, so the bind defers (status `PENDING`,
+  `KeystoreUserAuthRequiredException`, no crash) and the seed moves at the first cold start that
+  follows an unlock of the phone itself. A cold start with no phone unlock in between still defers.
+- **One copy at a time.** A create runs MainActivity's check and PIN setup's together, and
+  MainActivity's could decide before setup's copy was up, then show a second copy after "Not now"
+  (seen on the API 28 emulator). The flags are snapshot state and MainActivity decides again as it
+  draws: its copy yields to setup's, never outlives a "Not now", and never draws over a locked wallet.
 - The once-per-install flags (`ksb_no_lock_notice_due` / `_ack` in `dgb_settings`) are no longer read
   or written. Values left on disk by earlier builds are ignored.
 

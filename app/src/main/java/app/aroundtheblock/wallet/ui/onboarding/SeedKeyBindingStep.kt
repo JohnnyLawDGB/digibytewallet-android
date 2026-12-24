@@ -10,6 +10,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import android.content.Context
 import androidx.compose.ui.res.stringResource
@@ -61,11 +64,15 @@ fun seedKeyPromptFor(
  * docs/specs/keystore-auth-binding.md, KS-LOCK-WARN).
  */
 object NoScreenLockNoticeFlags {
+    // Both are snapshot state, so a copy MainActivity has already drawn re-checks them: PIN setup's
+    // copy going up, or a "Not now" on it, takes MainActivity's copy down (a create runs both checks
+    // at once, and MainActivity's could otherwise decide before setup's copy is up). Thread-safe.
+
     /** True while PIN setup has the warning up, so MainActivity does not stack a second copy on it. */
-    @Volatile var onScreen: Boolean = false
+    var onScreen: Boolean by mutableStateOf(false)
 
     /** "Not now" (or "Set a screen lock") was pressed in this process. Never persisted. */
-    @Volatile var dismissedThisProcess: Boolean = false
+    var dismissedThisProcess: Boolean by mutableStateOf(false)
 
     /** The user was sent to Android's screen-lock settings; MainActivity binds the key on return. */
     @Volatile private var sentToSettings: Boolean = false

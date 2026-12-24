@@ -429,7 +429,15 @@ class MainActivity : FragmentActivity() {
                         showNoLockNotice = true
                     }
                 }
-                if (showNoLockNotice && !showBatteryPrompt) {
+                // Decided again as it is drawn (the flags are snapshot state): a create runs this
+                // effect and PIN setup's check together, and this one can decide before setup's copy
+                // is up. It yields to that copy, never outlives a "Not now", and never draws over a
+                // locked wallet.
+                if (showNoLockNotice && !showBatteryPrompt &&
+                    walletState is app.aroundtheblock.wallet.core.WalletState.Unlocked &&
+                    !app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.onScreen &&
+                    !app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.dismissedThisProcess
+                ) {
                     app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNotice(
                         onSetLock = {
                             app.aroundtheblock.wallet.ui.onboarding.NoScreenLockNoticeFlags.markSentToSettings()
