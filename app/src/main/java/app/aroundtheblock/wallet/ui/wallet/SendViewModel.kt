@@ -155,7 +155,10 @@ class SendViewModel @Inject constructor(
                 } else null
             is app.aroundtheblock.wallet.core.send.SendAdmission.Answer.Wait -> {
                 val request = if (_fromRequest.value == null) {
-                    app.aroundtheblock.wallet.core.send.WaitingSend.dgb(address, sats, answer.txid, System.currentTimeMillis()) {
+                    // Behind a cancel: the send it cancels is the one that may have paid this payee. Told now, while the
+                    // cancel's mark is certainly there; the same-address notice then needs no mark later.
+                    val behind = app.aroundtheblock.wallet.ui.components.cancelMarks(appContext)?.cancelMadeBy(answer.txid)?.txid ?: answer.txid
+                    app.aroundtheblock.wallet.core.send.WaitingSend.dgb(address, sats, behind, System.currentTimeMillis()) {
                         NativeBridge.isValidAddress(it)
                     }
                 } else null
@@ -216,7 +219,7 @@ class SendViewModel @Inject constructor(
     /** The waiting send's own notices (design 5.7) for this review's payee. */
     suspend fun requestNotices(approved: ApprovedSend.Dgb): List<app.aroundtheblock.wallet.core.send.WaitingSends.Notice> {
         val r = _fromRequest.value ?: return emptyList()
-        return kotlinx.coroutines.withContext(Dispatchers.IO) { app.aroundtheblock.wallet.ui.components.requestNotices(r, approved.address) }
+        return kotlinx.coroutines.withContext(Dispatchers.IO) { app.aroundtheblock.wallet.ui.components.requestNotices(r, approved.address, app.aroundtheblock.wallet.ui.components.cancelMarks(appContext)) }
     }
 
     /** "Remove" at review (design 5.4 (f), 5.7): the waiting send goes. True when it did. */

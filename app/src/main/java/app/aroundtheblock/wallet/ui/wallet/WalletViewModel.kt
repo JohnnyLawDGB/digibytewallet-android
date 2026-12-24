@@ -225,6 +225,12 @@ class WalletViewModel @Inject constructor(
     }
 
     fun onSendAction(txid: String, action: app.aroundtheblock.wallet.core.send.UnconfirmedSendState.Action) {
+        // TX-QUEUE PR 8: Cancel opens its dialog (CancelSendDialogs); it asks for the PIN before anything is made.
+        if (action == app.aroundtheblock.wallet.core.send.UnconfirmedSendState.Action.CANCEL) {
+            val cannotCheck = unconfirmedSends.value[txid]?.state == app.aroundtheblock.wallet.core.send.UnconfirmedSendState.CANNOT_CHECK
+            app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.cancels(application).ask(txid, cannotCheck)
+            return
+        }
         app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.actions(application).run(txid, action)
     }
 

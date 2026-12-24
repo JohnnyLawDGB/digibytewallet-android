@@ -1,7 +1,13 @@
 package app.aroundtheblock.wallet.ui.wallet
 
 import app.aroundtheblock.wallet.R
+import app.aroundtheblock.wallet.core.send.SendAdmission
+import app.aroundtheblock.wallet.core.send.SendMarks
+import app.aroundtheblock.wallet.core.send.SendNotice
+import app.aroundtheblock.wallet.core.send.WaitingSends
 import app.aroundtheblock.wallet.ui.components.blockedReason
+import app.aroundtheblock.wallet.ui.components.cancelRefusal
+import app.aroundtheblock.wallet.ui.components.readsFirst
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,6 +17,8 @@ import java.io.File
 
 /** TX-QUEUE PR 6 review: the Send screen opens a waiting send's review once (F2), and says what blocks sending (F6). */
 class WaitingSendReviewTest {
+
+    private fun code(rel: String): String = File("src/main/java/app/aroundtheblock/wallet/$rel").readText()
 
     @Test fun `the review opens once per view model, and only from Idle (F2)`() {
         val once = ReviewOpening()
@@ -76,5 +84,37 @@ class WaitingSendReviewTest {
                 assertFalse("$name", body.contains("AlertDialog("))
             }
         }
+        // #365 merge review: Cancel is a send's decision too.
+        val cancel = code("ui/components/CancelSend.kt")
+        val ask = cancel.substring(cancel.indexOf("is CancelSendFlow.Step.Ask ->"), cancel.indexOf("is CancelSendFlow.Step.Refused ->"))
+        assertTrue(ask.contains("SensitiveChoiceDialog("))
+        assertFalse(ask.contains("AlertDialog("))
+    }
+
+    @Test fun `a cancelled send's card does not hold back the ready banner (#365 merge review)`() {
+        val mark = SendMarks.Mark(SendMarks.Kind.CANCELLED, "a".repeat(64))
+        assertFalse(readsFirst(emptyList(), listOf(SendNotice.Cancelled(mark), SendNotice.Later(mark), SendNotice.Interrupted(mark))))
+        assertFalse(readsFirst(emptyList(), emptyList()))
+        assertTrue(readsFirst(emptyList(), listOf(SendNotice.Cancelled(mark), SendNotice.Lost(mark))))
+        assertTrue("could not be read", readsFirst(emptyList(), null))
+        assertTrue(readsFirst(listOf(WaitingSends.Notice.CouldNotCheck), emptyList()))
+    }
+
+    /** Without the marks, both rules of [WaitingSends.notices] about cancels are off, and no other test would say so. */
+    @Test fun `the marks reach the request's notices, and a request behind a cancel is stored behind its send`() {
+        val vm = code("ui/wallet/SendViewModel.kt")
+        assertTrue(vm.contains("requestNotices(r, approved.address, app.aroundtheblock.wallet.ui.components.cancelMarks(appContext))"))
+        assertTrue(vm.contains("cancelMarks(appContext)?.cancelMadeBy(answer.txid)?.txid ?: answer.txid"))
+        assertTrue(vm.contains("WaitingSend.dgb(address, sats, behind, "))
+        assertTrue(code("ui/components/WaitingSend.kt").contains("requestNotices(status.request, marks = cancelMarks(app))"))
+    }
+
+    @Test fun `a refused cancel never names the waiting send (#365 merge review)`() {
+        assertEquals(SendAdmission.Answer.HistoryIncomplete, cancelRefusal(accountScanAllows = true))
+        assertEquals(SendAdmission.Answer.AccountScan, cancelRefusal(accountScanAllows = false))
+        val auth = code("ui/components/SpendAuth.kt")
+        val body = auth.substring(auth.indexOf("suspend fun authorizeCancel("), auth.indexOf("fun pinCanBeAsked("))
+        assertTrue(body.contains("vm.showCancelWaits()"))
+        assertFalse(body.contains("showSpendWaits("))
     }
 }

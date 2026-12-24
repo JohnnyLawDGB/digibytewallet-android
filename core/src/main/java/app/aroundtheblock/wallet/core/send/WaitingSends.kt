@@ -224,20 +224,35 @@ object WaitingSends {
      * or what the user changed it to). The address is read from the wallet's transactions, not from a record, so it
      * also finds a send made on another device. [script]: an address's output script, null when it is not one.
      * Only the wallet's newest transactions are listed ([WalletSends.LIST_LIMIT]); a request waits behind the newest.
+     * [marks] (PR 8): the cancels. A request stored behind a cancel waited behind the send it cancels too, and a send
+     * a cancel stopped for good paid nobody. With marks that cannot be read neither is known here; [SendNotice.Unreadable]
+     * is then said before the PIN.
      */
-    fun notices(request: WaitingSend, payee: String, wallet: WalletSends, script: (String) -> ByteArray?): List<Notice> = buildList {
+    fun notices(
+        request: WaitingSend,
+        payee: String,
+        wallet: WalletSends,
+        marks: SendMarks.View? = null,
+        script: (String) -> ByteArray?,
+    ): List<Notice> = buildList {
         // Fails closed: anything that cannot be read says the wallet could not check, never "nothing to say".
-        sameAddress(request, payee, wallet, script)?.let { addAll(it) } ?: add(Notice.CouldNotCheck)
+        sameAddress(request, payee, wallet, marks, script)?.let { addAll(it) } ?: add(Notice.CouldNotCheck)
         if (request.historyRebuilt) add(Notice.HistoryRebuilt)
     }
 
     /** The same-address notices, or null when the address, the list, a row of it or a send's outputs cannot be read. */
-    private fun sameAddress(request: WaitingSend, payee: String, wallet: WalletSends, script: (String) -> ByteArray?): List<Notice>? {
+    private fun sameAddress(
+        request: WaitingSend, payee: String, wallet: WalletSends, marks: SendMarks.View?, script: (String) -> ByteArray?,
+    ): List<Notice>? {
         val target = runCatching { script(payee) }.getOrNull()?.let(::toHex) ?: return null
         val rows = sendRows(runCatching { wallet.details() }.getOrNull()) ?: return null
+        val behind = setOfNotNull(request.behindTxid, marks?.cancelMadeBy(request.behindTxid)?.txid)
         val found = ArrayList<Notice>()
         for (row in rows) {
-            if (row.txid != request.behindTxid && row.timeMs < request.askedAtMs) continue
+            if (row.txid !in behind && row.timeMs < request.askedAtMs) continue
+            // Stopped for good (its cancel has 3 confirmations), though a peer may have relayed it back. Not a send whose
+            // cancel is undecided, and never one the chain has.
+            if (!row.confirmed && marks?.has(SendMarks.Kind.CANCELLED, row.txid) == true) continue
             val outputs = runCatching { wallet.outputs(row.txid) }.getOrNull() ?: return null
             var paid = 0L
             for (line in outputs) {
@@ -251,8 +266,8 @@ object WaitingSends {
         return found
     }
 
-    /** A send of this wallet, as the list gives it: its txid and the time the wallet has for it. */
-    internal data class SendRow(val txid: String, val timeMs: Long)
+    /** A send of this wallet, as the list gives it: its txid, the time the wallet has for it, and whether it has a height. */
+    internal data class SendRow(val txid: String, val timeMs: Long, val confirmed: Boolean)
 
     /** The rows of [details] that spend this wallet's coins (`sent` above 0); null when the list or a row of it cannot
      *  be read. */
@@ -265,7 +280,8 @@ object WaitingSends {
             if (p.size < 7 || !WaitingSend.isTxid(p[0])) return null
             val sent = p[5].toLongOrNull() ?: return null
             val time = p[4].toLongOrNull() ?: return null
-            if (sent > 0L) rows += SendRow(p[0], time * 1000L)
+            val height = p[3].toLongOrNull() ?: return null
+            if (sent > 0L) rows += SendRow(p[0], time * 1000L, confirmed = height in 1L until Int.MAX_VALUE.toLong())
         }
         return rows
     }

@@ -76,6 +76,9 @@ data class StuckSendResult(
      *  released their coins (4.1.3, review R8). Every unconfirmed DigiDollar send is held pending, so one
      *  that never relayed kept its coins for good. */
     val staleCleared: Int = 0,
+    /** TX-QUEUE PR 8 (design 6.5): stale sends a cancel can be made for. They are not removed: the screen offers
+     *  "Cancel this send", because a removal does not stop a send and a cancel that confirms does. */
+    val cancellable: List<String> = emptyList(),
     /** Of [kept], the stuck sends this pass meant to remove and did not, or not for good. Never "nothing to clear". */
     val notRemoved: Int = 0,
     /** The wallet could not give its list of sends: this pass looked at nothing. */
@@ -907,6 +910,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             rolledBack = RolledBackSends(context, scope).all(),
             load = loadTxNative,
             deleteRecord = { app.aroundtheblock.wallet.core.send.InFlightSend.delete(context, scope) },
+            txidOf = { NativeBridge.rawTransactionId(it) },
         )
         if (did != app.aroundtheblock.wallet.core.send.InFlightSend.Loaded.NO_RECORD) {
             android.util.Log.i("WalletManager", "in-flight record at load: $did")
@@ -1030,6 +1034,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
          *  the default cannot tell, so no send is cleared as stale. */
         neverRelayed: suspend (txid: String, inputs: List<Pair<String, Int>>) -> Boolean = { _, _ -> false },
         nowS: Long = System.currentTimeMillis() / 1000L,
+        /** PR 8: whether a cancel of a txid can be made now ([app.aroundtheblock.wallet.core.send.CancelSend.offer]). */
+        cancellable: (txid: String) -> Boolean = { false },
     ): StuckSendResult {
         val store = OutgoingTxStore(context, scope)
 
@@ -1059,6 +1065,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         var kept = 0
         var notRemoved = 0
         val notSaved = ArrayList<Set<String>>()
+        val cancelOffered = ArrayList<String>()
         var assetRowsCleared = 0
         var orphansCleared = 0
         var staleCleared = 0
@@ -1123,6 +1130,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
                         "clearStuckSends: ${LogTag.tx(txid)} is STALE — a day unconfirmed, unknown to the node, inputs unspent; clearing")
                 }
                 if (!dead && !orphan && !stale) { kept++; return@runCatching } // slow but still valid — spare it
+                // TX-QUEUE PR 8 (design 6.5): a stale send a cancel can be made for is offered a cancel, not removed.
+                if (stale && runCatching { cancellable(txid) }.getOrDefault(false)) { cancelOffered += txid; return@runCatching }   // not "kept": offered a cancel
 
                 // Ordering is load-bearing (see dead-asset-send-clear design doc):
                 // remove the transaction from the wallet FIRST. Only once native
@@ -1173,6 +1182,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             assetRowsCleared = assetRowsCleared,
             orphansCleared = orphansCleared,
             staleCleared = staleCleared,
+            cancellable = cancelOffered,
             notRemoved = notRemoved,
         )
     }
@@ -2695,6 +2705,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 app.aroundtheblock.wallet.core.send.SendRemoval.resolveAtLoad(
                     walletSends, app.aroundtheblock.wallet.core.send.SendMarks(context, scope), overLimit,
                 )
+                // TX-QUEUE PR 8 (design 6.4, the start table): each "cancel requested" mark against the wallet just loaded.
+                // Nothing is saved or published here; the sync loop rolls a cancel forward.
+                app.aroundtheblock.wallet.core.send.CancelSend.tend(context, scope, atLoad = true, wallet = walletSends, saver = sendSaver())
             }
         }.onFailure { android.util.Log.w("WalletManager", "unfinished removals not resolved", it) }
     }

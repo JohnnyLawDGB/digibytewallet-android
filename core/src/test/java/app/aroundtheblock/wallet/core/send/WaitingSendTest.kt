@@ -406,6 +406,26 @@ class WaitingSendTest {
         assertEquals(listOf(b), WaitingSends.notices(request, "dgb1qpayee", w) { payeeScript }.map { (it as WaitingSends.Notice.SameAddress).txid })
     }
 
+    /** #365 merge review: Cancel (PR 8) and the waiting send in one build. */
+    private fun cancelled(txid: String, by: String) = SendMarks.View(cancels = listOf(SendMarks.Cancel(SendMarks.Mark(SendMarks.Kind.CANCELLED, txid), cancelTxid = by, saved = true)))
+
+    @Test fun `a request behind a cancel - the cancelled send that confirmed after all gets the notice, whatever its block's time`() {
+        val behindCancel = request.copy(behindTxid = c)
+        val w = walletWith(Triple(a, 1_600_000_000L, payeeHex))
+        assertEquals(listOf(a), WaitingSends.notices(behindCancel, "dgb1qpayee", w, cancelled(a, by = c)) { payeeScript }.map { (it as WaitingSends.Notice.SameAddress).txid })
+        assertEquals("another send's cancel says nothing", emptyList<WaitingSends.Notice>(), WaitingSends.notices(behindCancel, "dgb1qpayee", w, cancelled(a, by = b)) { payeeScript })
+    }
+
+    @Test fun `a send stopped for good paid nobody, an undecided or a confirmed one is still said`() {
+        val relayedBack = ListedWallet("$a|-1|100|${Int.MAX_VALUE}|1600000000|1000|0", mapOf(a to listOf("0|700|$payeeHex")))
+        val stopped = SendMarks.View(marks = listOf(SendMarks.Mark(SendMarks.Kind.CANCELLED, a)))
+        fun said(w: WalletSends, v: SendMarks.View?) = WaitingSends.notices(request, "dgb1qpayee", w, v) { payeeScript }.size
+        assertEquals(0, said(relayedBack, stopped))
+        assertEquals("its cancel is undecided", 1, said(relayedBack, cancelled(a, by = c)))
+        assertEquals("marks not read", 1, said(relayedBack, null))
+        assertEquals("the chain has it", 1, said(walletWith(Triple(a, 1_600_000_000L, payeeHex)), stopped))
+    }
+
     @Test fun `a check that cannot be made says so - no address script, no list, an unreadable row, unreadable outputs`() {
         val w = walletWith(Triple(a, 1_600_000_000L, payeeHex))
         val unchecked = WaitingSends.Notice.CouldNotCheck

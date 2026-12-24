@@ -31,7 +31,10 @@ class StrandedSweepSettlesConfirmedGateTest {
         val selects = sync.calls("StrandedSendSelector.select", sweep)
         assertEquals("the sweep must ask the selector exactly once", 1, selects.size)
         assertEquals(
-            listOf("sends", "{ NativeBridge.heldTransactionHeight(it) }", "store::sweepAttempts", "now", "canTellMissing", "store.missingTxids()", "waitsAbsent"),
+            listOf("sends", "{ NativeBridge.heldTransactionHeight(it) }", "store::sweepAttempts", "now", "canTellMissing", "store.missingTxids()", "waitsAbsent",
+                // PR 8: what a cancel says decides a send; a marks file that cannot be read decides nothing.
+                "cancelDecides = { cancels == null || cancels.cancelOf(it) != null || cancels.has(app.aroundtheblock.wallet.core.send.SendMarks.Kind.LATER, it) }",
+                "isCancel = { cancels == null || cancels.cancelMadeBy(it) != null }"),
             selects.single().arguments,
         )
         assertEquals("the sweep asks for its sends once", 1, sync.calls("strandedSweepSends", sweep).size)

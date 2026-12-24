@@ -125,6 +125,18 @@ object SendOrder {
         /** D7: whether the in-flight record may now hold [txid] ([InFlightSend.mayReplace]). */
         fun inFlightMayReplace(txid: String): Boolean
 
+        /** PR 8: [saveInFlight] of a cancel, which names the sends it [replaced]. */
+        fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean = saveInFlight(txid, signedTx)
+
+        /** PR 8: whether a cancel of [replaced] could be saved, above the checkpoint limit too. */
+        fun mayHoldCancel(replaced: Set<String>): Boolean = true
+
+        /** PR 8 (#358, Codex P2): the txid of the in-flight record, null when there is none; throws when it cannot be read. */
+        fun inFlightTxid(): String? = null
+
+        /** PR 8: deletes the in-flight record only while it holds [txid] ([InFlightSend.deleteIf]). True when none of it is left. */
+        fun clearInFlightOf(txid: String): Boolean = false
+
         /** Step 3: the send's intent, durably ([app.aroundtheblock.wallet.core.OutgoingTxStore.noteIntent]). */
         fun noteIntent(txid: String): Boolean
 
@@ -135,7 +147,8 @@ object SendOrder {
          *  nothing of it is left. */
         fun forgetSendMarks(txid: String): Boolean = true
 
-        /** PR 5: the wallet let [txid] go and said so ([SendMarks.blocksRepublish]): the sweep must not publish it. */
+        /** PR 5: the wallet let [txid] go and said so ([SendMarks.blocksRepublish]): the sweep must not publish it. PR 8:
+         *  nor a send a cancel was asked for, nor a cancel that is not saved yet. */
         fun letGo(txid: String): Boolean = false
 
         /** PR 6, D4: whether a send of [txid] may start while the wallet holds a waiting request
@@ -144,6 +157,11 @@ object SendOrder {
 
         class Of(private val persister: WalletTxPersister) : Saver {
             override fun inFlightMayReplace(txid: String): Boolean = persister.inFlightMayReplace(txid)
+            override fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean =
+                persister.saveInFlight(txid, signedTx, replaced)
+            override fun mayHoldCancel(replaced: Set<String>): Boolean = persister.inFlightMayHoldCancel(replaced)
+            override fun inFlightTxid(): String? = persister.inFlightTxid()
+            override fun clearInFlightOf(txid: String): Boolean = persister.clearInFlightOf(txid)
             override fun noteIntent(txid: String): Boolean = persister.noteSendIntent(txid)
             override fun dropIntent(txid: String): Boolean = persister.dropSendIntent(txid)
             override fun forgetSendMarks(txid: String): Boolean = persister.sendMarks().forget(txid)
@@ -368,7 +386,7 @@ object SendOrder {
         /** It is still in [send] (being saved, taken back, or not yet handed to its
          *  publisher), or stemmed and under its embargo. */
         IN_PROGRESS,
-        /** It is marked "rolled back" or "removed", the marks cannot be read, or the caller does not let it out. */
+        /** It is marked "rolled back" or "removed", a cancel was asked for it, it is a cancel not saved yet, the marks cannot be read, or the caller does not let it out. */
         MARKED,
         /** The wallet does not hold it as its own, valid and unconfirmed (or its bytes cannot be read). */
         NOT_HELD,
@@ -441,6 +459,28 @@ object SendOrder {
             if (txid in members) Republish.PUBLISHED else Republish.ANCESTORS_ONLY
         }
     }
+
+    /**
+     * PR 8 (design 6.4, step 5): the first publish of a cancel, by the user's Dandelion setting. Under the save lock, and
+     * only while the wallet holds the cancel as valid and its mark says it is saved ([Saver.letGo]). False: it did not go
+     * out now; the stranded-send sweep publishes it as it does any send of the wallet.
+     */
+    fun publishCancel(
+        txid: String,
+        saver: Saver,
+        native: Native = Native.Bridge,
+        fetch: (String) -> ByteArray? = { NativeBridge.getSerializedTransactionForHash(it) },
+        publish: (ByteArray) -> String? = PUBLISH,
+    ): Boolean = saver.withSaveLock {
+        if (app.aroundtheblock.wallet.core.WipeGuard.wiping || inProgress(txid) || stemPending(txid)) return@withSaveLock false
+        if (runCatching { saver.letGo(txid) }.getOrDefault(true)) return@withSaveLock false
+        if (!runCatching { native.holdsValid(txid) }.getOrDefault(false)) return@withSaveLock false
+        val raw = runCatching { fetch(txid) }.getOrNull() ?: return@withSaveLock false
+        runCatching { publish(raw) }.getOrNull() != null
+    }
+
+    /** Whether an order or a stem of [txid] is still running in this process. */
+    fun busyWith(txid: String): Boolean = inProgress(txid) || stemPending(txid)
 
     /** Stemmed by this process and not yet released: a flood would undo the stem. */
     private fun stemPending(txid: String): Boolean = !app.aroundtheblock.wallet.core.dandelion.shouldSweepRepublish(

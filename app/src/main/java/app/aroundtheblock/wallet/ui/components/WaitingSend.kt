@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +42,8 @@ import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.RolledBackSends
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.send.SendMarks
+import app.aroundtheblock.wallet.core.send.SendNotice
 import app.aroundtheblock.wallet.core.send.SendNotices
 import app.aroundtheblock.wallet.core.send.UnconfirmedSendState
 import app.aroundtheblock.wallet.core.send.WaitingSend
@@ -109,8 +113,8 @@ internal fun requestNoticeText(context: Context, n: WaitingSends.Notice): String
 }
 
 /** The request's notices now; reads the wallet (never on Main). Fails closed: a check that throws says it could not check. */
-internal fun requestNotices(r: WaitingSend, payee: String = r.payee): List<WaitingSends.Notice> =
-    runCatching { WaitingSends.notices(r, payee, WalletSends.Bridge) { NativeBridge.addressToScriptPubKey(it) } }
+internal fun requestNotices(r: WaitingSend, payee: String = r.payee, marks: SendMarks.View?): List<WaitingSends.Notice> =
+    runCatching { WaitingSends.notices(r, payee, WalletSends.Bridge, marks) { NativeBridge.addressToScriptPubKey(it) } }
         .getOrDefault(listOf(WaitingSends.Notice.CouldNotCheck))
 
 /**
@@ -128,6 +132,18 @@ internal fun blockedReason(ownerReadable: Boolean, marksReadable: Boolean): Int?
     else -> null
 }
 
+/** The marks [requestNotices] asks about cancels. Null when they cannot be read: [SendNotice.Unreadable] is owed then. Never on Main. */
+internal fun cancelMarks(context: Context): SendMarks.View? =
+    runCatching { SendMarks(context.applicationContext, ActiveWallet.scope(context.applicationContext)).read() }.getOrNull()
+
+/**
+ * Whether the review has something to read first: the request's own notices, or one said before every send. A card-only
+ * notice (PR 8: "was cancelled") is not in the review, so it does not hold back the ready banner. [owed] null: they
+ * could not be read.
+ */
+internal fun readsFirst(own: List<WaitingSends.Notice>, owed: List<SendNotice>?): Boolean =
+    own.isNotEmpty() || owed == null || owed.any { it.beforeSend }
+
 /** One poll of everything the row and the banner draw. Never on Main. */
 private fun readRow(context: Context): Polled {
     val app = context.applicationContext
@@ -136,10 +152,10 @@ private fun readRow(context: Context): Polled {
     val blocked = blockedReason(view.readable, marksReadable)
     val unreadable = view.unreadableRemoved
     val status = WaitingSendWatch.now(app) ?: return Polled(null, unreadable, blocked)
-    val readFirst = status.phase == WaitingSends.Phase.READY && (
-        requestNotices(status.request).isNotEmpty() ||
-            runCatching { SendNotices.read(app, ActiveWallet.scope(app)).isNotEmpty() }.getOrDefault(true)
-        )
+    val readFirst = status.phase == WaitingSends.Phase.READY && readsFirst(
+        requestNotices(status.request, marks = cancelMarks(app)),
+        runCatching { SendNotices.read(app, ActiveWallet.scope(app)) }.getOrNull(),
+    )
     val gate = status.gate
     val lastNotConfirmed = gate is SendGate.State.Waiting && runCatching {
         UnconfirmedSendsWatch.of(app).shown.value[gate.txid]?.state.let {
@@ -292,6 +308,7 @@ internal fun RemoveWaitingSendDialog(onRemove: () -> Unit, onKeep: () -> Unit) {
  * The one form of a dialog a send's decision is taken in (PR 6 security review): its own window, obscured touches
  * refused, no screenshots ([SensitiveDialog]). The notices before a send, the waiting send's notices and its removal.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SensitiveChoiceDialog(
     title: String?,
@@ -305,10 +322,12 @@ internal fun SensitiveChoiceDialog(
             Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 title?.let { Text(it, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
                 Column(
-                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    // The buttons are measured first: a short window scrolls the text, it never loses a button.
+                    modifier = Modifier.weight(1f, fill = false).heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) { texts.forEach { Text(it) } }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                // Two long labels go on two lines, as in the platform's dialog.
+                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = dismiss.second) { Text(dismiss.first) }
                     TextButton(onClick = confirm.second) { Text(confirm.first) }
                 }

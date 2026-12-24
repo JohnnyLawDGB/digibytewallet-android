@@ -105,13 +105,23 @@ object SpendPreflight {
 
     internal fun installSendGate(gate: () -> Boolean) { sendGate = gate }
 
+    /**
+     * TX-QUEUE PR 8: what a cancel asks instead of [sendGate]. A cancel is offered only while the send gate waits on the
+     * send it replaces, so the send gate would refuse every cancel; the account scan's rule still holds for it.
+     */
+    @Volatile private var cancelGate: (() -> Boolean)? = null
+
+    internal fun installCancelGate(gate: () -> Boolean) { cancelGate = gate }
+
     internal fun clearSendGate() { sendGate = null }
 
-    internal fun clear() { pass = null; sendGate = null }
+    internal fun clear() { pass = null; sendGate = null; cancelGate = null }
 
     /** True unless the installed gate refuses. A gate that throws refuses. */
-    private fun sendGateAllows(): Boolean {
-        val gate = sendGate ?: return true
+    private fun sendGateAllows(): Boolean = allows(sendGate)
+
+    private fun allows(installed: (() -> Boolean)?): Boolean {
+        val gate = installed ?: return true
         return try {
             gate()
         } catch (e: Exception) {
@@ -146,6 +156,22 @@ object SpendPreflight {
         } catch (e: Exception) {
             notFinished(e)
         } catch (e: LinkageError) {   // a native library that is missing or did not initialise
+            notFinished(e)
+        }
+
+    /**
+     * TX-QUEUE PR 8: [completed] for a cancel. The same pass, to completion, so the core may be told asset detection
+     * ran (`BR_CANCEL_ASSETS_NOT_DETECTED` otherwise), behind the account scan's rule alone ([installCancelGate]), never
+     * the send gate: that gate waits on the very send the cancel replaces.
+     */
+    suspend fun completedForCancel(pass: suspend () -> Unit = { run() }): Boolean =
+        try {
+            if (!allows(cancelGate)) false else { pass(); true }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notFinished(e)
+        } catch (e: LinkageError) {
             notFinished(e)
         }
 
