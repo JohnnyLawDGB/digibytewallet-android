@@ -3,10 +3,14 @@
 # BR_PEER_LIST_MAX_PEERS (BRPeerListCap.h), whichever way a peer comes in; at the limit a newer peer replaces the
 # oldest one that is neither pinned nor in the canon, and an older one is refused. Compiles the REAL, live submodule
 # BRPeer.c + BRPeerManager.c and the bridge's saved_peers_deserialize.h into the test (same link line as
-# rescan_pinned_peer_kat), under ASan, twice:
-#   shipped                  must pass every case;
-#   -DPEER_LIST_CAP_UNFIXED  the add with no limit and no trim of a saved list (BRPeerManager.c's seam): must fail
-#                            every [cap] section, and nothing else.
+# rescan_pinned_peer_kat), under ASan, four times:
+#   shipped                           must pass every case;
+#   -DPEER_LIST_CAP_UNFIXED           the add with no limit and no trim of a saved list (BRPeerManager.c): must fail
+#                                     every [cap] section, and nothing else;
+#   -DPEER_LIST_CANON_ANY_PORT_RED    the canon protected by address on any port (BRPeerListCap.h; core #119 at
+#                                     37a0067): must fail every [port] section, and nothing else;
+#   -DPEER_LIST_TRIM_UNPROTECTED_RED  the trims cut the pin and the canon like any old peer (BRPeerManager.c): must
+#                                     fail every [trim] section, and nothing else.
 #
 # Compiler: clang, NOT gcc, and `-include stdint.h` -- same crypto/odocrypt.h reasons as bip340_kat.
 set -uo pipefail
@@ -17,10 +21,14 @@ CORE_DIR="$REPO_ROOT/native/src/main/jni/digibytewallet-core"
 BUILD_DIR="$(mktemp -d)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
 
-if ! grep -q "PEER_LIST_CAP_UNFIXED" "$CORE_DIR/BRPeerManager.c" 2>/dev/null; then
-    echo "GATE FAILED: $CORE_DIR/BRPeerManager.c has no PEER_LIST_CAP_UNFIXED seam; the red arm would be inert"
-    exit 1
-fi
+for seam in "BRPeerManager.c PEER_LIST_CAP_UNFIXED" "BRPeerListCap.h PEER_LIST_CANON_ANY_PORT_RED" \
+            "BRPeerManager.c PEER_LIST_TRIM_UNPROTECTED_RED"; do
+    set -- $seam
+    if ! grep -q "$2" "$CORE_DIR/$1" 2>/dev/null; then
+        echo "GATE FAILED: $CORE_DIR/$1 has no $2 seam; its red arm would be inert"
+        exit 1
+    fi
+done
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -62,7 +70,9 @@ build() {   # $1 out, rest: -D flags
 }
 
 build "$BUILD_DIR/shipped" || { echo "GATE FAILED: the shipped build did not compile"; exit 1; }
-build "$BUILD_DIR/red" -DPEER_LIST_CAP_UNFIXED || { echo "GATE FAILED: the red arm did not compile"; exit 1; }
+build "$BUILD_DIR/red_cap" -DPEER_LIST_CAP_UNFIXED || { echo "GATE FAILED: the [cap] red arm did not compile"; exit 1; }
+build "$BUILD_DIR/red_port" -DPEER_LIST_CANON_ANY_PORT_RED || { echo "GATE FAILED: the [port] red arm did not compile"; exit 1; }
+build "$BUILD_DIR/red_trim" -DPEER_LIST_TRIM_UNPROTECTED_RED || { echo "GATE FAILED: the [trim] red arm did not compile"; exit 1; }
 
 echo "== shipped (must pass) =="
 timeout 120 "$BUILD_DIR/shipped"
@@ -90,7 +100,9 @@ red_arm() {
     if [ "$stray" -ne 0 ]; then echo "GATE FAILED: $name failed $stray check(s) outside the $tag sections"; exit 1; fi
 }
 
-red_arm "$BUILD_DIR/red" "[cap]" "-DPEER_LIST_CAP_UNFIXED"
+red_arm "$BUILD_DIR/red_cap" "[cap]" "-DPEER_LIST_CAP_UNFIXED"
+red_arm "$BUILD_DIR/red_port" "[port]" "-DPEER_LIST_CANON_ANY_PORT_RED"
+red_arm "$BUILD_DIR/red_trim" "[trim]" "-DPEER_LIST_TRIM_UNPROTECTED_RED"
 
 echo
-echo "GATE PASSED: the shipped build holds the list at the limit and keeps the pinned and canon peers; the uncapped add fails every [cap] section"
+echo "GATE PASSED: the shipped build holds the list at the limit, protects the canon only on its port, and no trim drops the pin or the canon; each red arm fails exactly its sections"

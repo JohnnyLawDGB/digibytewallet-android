@@ -12,8 +12,18 @@
  * (BRPeerIsPinned) and the canon peers (BRPeerCanon.h, by address) are never replaced, and a new peer of either kind
  * is never refused for its age.
  *
- * Sections tagged [cap] must fail under -DPEER_LIST_CAP_UNFIXED (the add with no limit, and no trim of the saved
- * list: BRPeerManager.c's seam), and only they; every other section is a guard that must pass in both builds.
+ * The canon is protected only on the network's standard port (params->standardPort): matched by address alone, a
+ * peer relaying the canon addresses on other ports filled the list with entries nothing could replace, and the own
+ * node and every fresh seeder peer were then refused (review of core #119, F1). The trims (the relayed handler's limit
+ * and 3-hour cut, BRPeerManagerNew's limit) never remove a protected peer (F2).
+ *
+ * Three red arms, each judged by section tag: every section carrying the arm's tag must fail at least one check, and
+ * no check outside those sections may fail.
+ *   [cap]   -DPEER_LIST_CAP_UNFIXED          the add with no limit and no trim of the saved list (BRPeerManager.c);
+ *   [port]  -DPEER_LIST_CANON_ANY_PORT_RED   the canon matched by address alone, any port (BRPeerListCap.h): the
+ *                                            shape of core #119 at 37a0067;
+ *   [trim]  -DPEER_LIST_TRIM_UNPROTECTED_RED the trims cut whatever sits at the end (BRPeerManager.c).
+ * Untagged sections are guards that must pass in every build.
  *
  * #includes BRPeer.c and BRPeerManager.c (as rescan_pinned_peer_kat) and drives the real add on a real manager that
  * dials nobody, plus the bridge's saved_peers_deserialize.h for the one-value check.
@@ -75,6 +85,8 @@ static int holds(BRPeerManager *m, UInt128 addr, uint16_t port)
         if (UInt128Eq(m->peers[i].address, addr) && m->peers[i].port == port) return 1;
     return 0;
 }
+
+static uint16_t m_canonPortOf(BRPeerManager *m) { return m->params->standardPort; }
 
 static BRPeerManager *newManager(BRWallet *w, const BRPeer peers[], size_t count)
 {
@@ -171,7 +183,7 @@ int main(void)
         fill(m, base);
         BRPeerManagerSetPinnedPeer(m, addrOf(0), 12025, 0);
         BRPeer p = peerOf(900003, now);
-        size_t slot = BRPeerListCapSlot(m->peers, array_count(m->peers), &p, m->pinnedAddr, m->pinnedPort, NULL, 0);
+        size_t slot = BRPeerListCapSlot(m->peers, array_count(m->peers), &p, m->pinnedAddr, m->pinnedPort, NULL, 0, 12024);
         check(slot < array_count(m->peers) && UInt128Eq(m->peers[slot].address, addrOf(0)),
               "the slot chosen is the oldest peer, whose port is not the pin's");
         BRPeerManagerFree(m);
@@ -238,19 +250,116 @@ int main(void)
         BRPeerManagerFree(m);
     }
 
-    printf("-- guard: a list of nothing but protected peers refuses --\n");
+    printf("-- [port] a canon address on another port is an ordinary peer --\n");
     {
         BRPeer *full = calloc(BR_PEER_LIST_MAX_PEERS, sizeof(BRPeer));
         UInt128 canon[BR_PEER_CANON_MAX_COUNT];
         size_t canonCount = BRPeerCanonAddrs(0, canon, BR_PEER_CANON_MAX_COUNT);
         if (! full) { printf("FIXTURE: no memory\n"); return 1; }
         for (size_t i = 0; i < BR_PEER_LIST_MAX_PEERS; i++)
-            full[i] = (BRPeer){ canon[i % canonCount], (uint16_t)(1000 + i), BR_PEER_CANON_SERVICES, base, 0 };
-        BRPeer p = { canon[0], 12024, BR_PEER_CANON_SERVICES, now, 0 };
-        check(BRPeerListCapSlot(full, BR_PEER_LIST_MAX_PEERS, &p, UINT128_ZERO, 0, canon, canonCount) == BR_PEER_LIST_REFUSE,
-              "no slot: every peer is a canon peer");
-        check(BRPeerListCapSlot(full, 10, &p, UINT128_ZERO, 0, canon, canonCount) == 10, "under the limit: append");
+            full[i] = (BRPeer){ canon[i % canonCount], (uint16_t)(20000 + i), BR_PEER_CANON_SERVICES, base + i, 0 };
+        BRPeer p = { addrOf(5), 12024, BR_PEER_CANON_SERVICES, now, 0 };
+        check(BRPeerListCapSlot(full, BR_PEER_LIST_MAX_PEERS, &p, UINT128_ZERO, 0, canon, canonCount, 12024) == 0,
+              "a full list of canon addresses on other ports gives up its oldest to a newer peer");
+        check(! BRPeerListIsProtected(&full[0], UINT128_ZERO, 0, canon, canonCount, 12024),
+              "canon address, port 20000: not protected");
         free(full);
+    }
+
+    printf("-- [port] the canon is protected on its network's standard port, and only there --\n");
+    {
+        BRPeer *full = calloc(BR_PEER_LIST_MAX_PEERS, sizeof(BRPeer));
+        UInt128 canon[BR_PEER_CANON_MAX_COUNT];
+        size_t canonCount = BRPeerCanonAddrs(0, canon, BR_PEER_CANON_MAX_COUNT);
+        if (! full) { printf("FIXTURE: no memory\n"); return 1; }
+        for (size_t i = 0; i < BR_PEER_LIST_MAX_PEERS; i++)   /* a pure-function list: repeats are allowed here */
+            full[i] = (BRPeer){ canon[i % canonCount], 12024, BR_PEER_CANON_SERVICES, base, 0 };
+        BRPeer p = { addrOf(5), 12024, BR_PEER_CANON_SERVICES, now, 0 };
+        check(BRPeerListCapSlot(full, BR_PEER_LIST_MAX_PEERS, &p, UINT128_ZERO, 0, canon, canonCount, 12024) == BR_PEER_LIST_REFUSE,
+              "no slot: every entry is a canon address on the standard port");
+        check(BRPeerListCapSlot(full, 10, &p, UINT128_ZERO, 0, canon, canonCount, 12024) == 10, "under the limit: append");
+        check(BRPeerListCapSlot(full, BR_PEER_LIST_MAX_PEERS, &p, UINT128_ZERO, 0, canon, canonCount, 12033) == 0,
+              "on testnet26's port (12033) the same entries are ordinary peers");
+        {
+            BRPeerManager *t = BRPeerManagerNew(&BRTestNetParams, w, (uint32_t)time(NULL), NULL, 0, NULL, 0);
+            UInt128 tc = UINT128_ZERO;
+            BRPeerCanonParseIPv4(BRPeerCanonIPAt(1, 1), &tc);   /* a testnet26-only canon address */
+            check(t->listCanonCount == BR_PEER_CANON_TESTNET_COUNT && UInt128Eq(t->listCanon[1], tc),
+                  "a testnet manager protects the testnet canon (from its params)");
+            check(m_canonPortOf(t) == 12033, "...on testnet26's standard port");
+            BRPeerManagerFree(t);
+        }
+        free(full);
+    }
+
+    printf("-- [cap][port] canon addresses relayed on other ports cannot lock out the pin or the seeder --\n");
+    {
+        BRPeerManager *m = newManager(w, NULL, 0);
+        uint64_t relayMax = now + 10*60 - 2*60*60;   /* the newest stamp BRPeer.c's addr clamp lets through */
+        UInt128 canon[BR_PEER_CANON_MAX_COUNT];
+        size_t cc = BRPeerCanonAddrs(0, canon, BR_PEER_CANON_MAX_COUNT);
+        BRPeer *relayer = BRPeerNew(BRMainNetParams.magicNumber);
+        BRPeerCallbackInfo info; memset(&info, 0, sizeof(info));
+        info.peer = relayer; info.manager = m;
+        for (size_t i = 0; i < cc; i++) BRPeerManagerAddPeer(m, canon[i], 12024, BR_PEER_CANON_SERVICES);
+        for (int b = 0; b < 3; b++) {
+            BRPeer junk[1000];
+            for (int i = 0; i < 1000; i++) {
+                int k = b * 1000 + i;
+                junk[i] = (BRPeer){ canon[k % cc], (uint16_t)(20000 + k), BR_PEER_CANON_SERVICES, relayMax, 0 };
+            }
+            _peerRelayedPeers(&info, junk, 1000);   /* the real handler: add, sort, trims */
+        }
+        BRPeerManagerSetPinnedPeer(m, addrOf(600000), 12024, 0);
+        int r1 = BRPeerManagerAddPeer(m, addrOf(600000), 12024, BR_PEER_CANON_SERVICES);
+        int r2 = BRPeerManagerAddPeer(m, addrOf(600001), 12024, BR_PEER_CANON_SERVICES);
+        int realCanon = 1;
+        for (size_t i = 0; i < cc; i++) realCanon &= holds(m, canon[i], 12024);
+        check(r1 == 1 && holds(m, addrOf(600000), 12024), "the own node (pinned) is added after the flood");
+        check(r2 == 1 && holds(m, addrOf(600001), 12024), "a fresh seeder peer (stamp now) is added after the flood");
+        check(realCanon, "every canon peer on the standard port is still there");
+        check(array_count(m->peers) == BR_PEER_LIST_MAX_PEERS, "the list holds the limit");
+        BRPeerFree(relayer);
+        BRPeerManagerFree(m);
+    }
+
+    printf("-- [trim] the relayed handler's 3-hour trim keeps the pin and the canon --\n");
+    {
+        BRPeerManager *m = newManager(w, NULL, 0);
+        BRPeer *relayer = BRPeerNew(BRMainNetParams.magicNumber);
+        BRPeerCallbackInfo info; memset(&info, 0, sizeof(info));
+        info.peer = relayer; info.manager = m;
+        BRPeer canon = { canonAddr(2), 12024, BR_PEER_CANON_SERVICES, now - 6*60*60, 0 };
+        BRPeer pinned = peerOf(500000, now - 6*60*60);
+        _BRPeerManagerAddPeer(m, &canon);
+        _BRPeerManagerAddPeer(m, &pinned);
+        BRPeerManagerSetPinnedPeer(m, pinned.address, pinned.port, 1);
+        for (uint32_t n = 0; n < 1500; n++) { BRPeer p = peerOf(n, now - 5*60*60 + n); _BRPeerManagerAddPeer(m, &p); }
+        BRPeer fresh[10];
+        for (uint32_t i = 0; i < 10; i++) fresh[i] = peerOf(510000 + i, now - i);
+        _peerRelayedPeers(&info, fresh, 10);
+        snprintf(what, sizeof(what), "the trim ran: the list holds %zu (1000 expected)", array_count(m->peers));
+        check(array_count(m->peers) == 1000, what);
+        check(holds(m, pinned.address, pinned.port), "the pinned peer (the oldest) survived the trim");
+        check(holds(m, canon.address, 12024), "the canon peer (as old) survived the trim");
+        BRPeerFree(relayer);
+        BRPeerManagerFree(m);
+    }
+
+    printf("-- [cap][trim] a saved list longer than the limit keeps its canon peers --\n");
+    {
+        size_t n = BR_PEER_LIST_MAX_PEERS + 300;
+        BRPeer *saved = calloc(n, sizeof(BRPeer));
+        if (! saved) { printf("FIXTURE: no memory\n"); return 1; }
+        for (size_t i = 0; i + 1 < n; i++) saved[i] = peerOf((uint32_t)i, base + 10 + i);
+        saved[n - 1] = (BRPeer){ canonAddr(3), 12024, BR_PEER_CANON_SERVICES, base, 0 };   /* the oldest of all */
+        BRPeerManager *m = newManager(w, saved, n);
+        check(array_count(m->peers) == BR_PEER_LIST_MAX_PEERS, "BRPeerManagerNew holds the limit");
+        check(holds(m, canonAddr(3), 12024), "the canon peer, the oldest, was kept");
+        check(! holds(m, addrOf(0), 12024) && holds(m, addrOf((uint32_t)n - 2), 12024),
+              "the oldest others were left out, the newest kept");
+        BRPeerManagerFree(m);
+        free(saved);
     }
 
     BRWalletFree(w);
