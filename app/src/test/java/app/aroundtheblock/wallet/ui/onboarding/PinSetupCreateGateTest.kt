@@ -9,9 +9,9 @@ import java.io.File
 /**
  * Source gate for PIN setup's create-or-skip decision.
  *
- * PIN setup creates the wallet from the words onboarding holds, unless a wallet is already stored:
- * the restore path stores it before PIN setup, and a recomposition finds the one this screen just
- * made. What is loaded in memory is not the question — a wipe earlier in this process leaves that
+ * PIN setup writes the wallet from the words onboarding holds (creates it, or since RESTORE-PIN-FIRST
+ * restores it), unless a wallet is already stored: a recomposition finds the one this screen just
+ * wrote, and the lost-PIN path opens the one on disk. What is loaded in memory is not the question — a wipe earlier in this process leaves that
  * answer about a wallet that is no longer on the device. The decision itself, over a real wipe, is
  * covered by `WalletSessionAfterWipeTest` in `core`; this pins that the screen asks it.
  */
@@ -24,17 +24,16 @@ class PinSetupCreateGateTest {
         assertEquals("PIN setup decides from the in-memory wallet: $asked", emptyList<String>(), asked)
     }
 
-    @Test fun `the wallet is created only under the stored-wallet answer`() {
-        val creates = screen.calls("viewModel.createWallet")
-        assertEquals("scanner is blind: PIN setup no longer creates the wallet at all", 1, creates.size)
+    @Test fun `the wallet is created or restored only under the stored-wallet answer`() {
         val asks = screen.calls("walletManager.pinSetupCreatesWallet")
-        assertEquals("PIN setup does not ask whether it must create the wallet", 1, asks.size)
+        assertEquals("PIN setup does not ask whether it must write the wallet", 1, asks.size)
         val guarded = screen.guardedBy(asks.single())
         assertTrue("the answer is not, by itself, the condition of what follows it", guarded != null)
-        assertTrue(
-            "the wallet is created outside the branch the stored-wallet answer opens",
-            creates.single().range.first in guarded!!,
-        )
+        for (write in listOf("viewModel.createWallet", "viewModel.recoverWallet")) {
+            val calls = screen.calls(write)
+            assertEquals("scanner is blind: PIN setup has no $write", 1, calls.size)
+            assertTrue("$write runs outside the branch the stored-wallet answer opens", calls.single().range.first in guarded!!)
+        }
     }
 
     /**

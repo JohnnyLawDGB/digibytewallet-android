@@ -13,8 +13,9 @@ Amended 2026-11-17 with the owner's OK, after review of #266 and #267:
 - Also recorded: the DigiScope server check (works as is) and the core API decided for step 1.
 **Steps 2 and 3: built and merged on `develop` for 4.1.6 (2026-12-24); they ship with 4.1.6.**
 A1 #337, A2 #338, A3 #339, U3 #346, U1 #347, U2 #348; pre-publish scenario I (task T1) is built. Still
-open: the release-gate check on the Note 8 mule (quick login on DigiScope with the public test phrase
-restored as Coinomi). Where the build deviates from this design, the owner approved it in section 6 of
+open: the release-gate check on the Note 8 mule (sign-in on DigiScope with the public test phrase
+restored as Coinomi; that phrase has no DigiScope account, so the plan's "Release gate beside it" says what
+passes). Accounts are not made automatically while DigiScope is being restored (2026-12-24). Where the build deviates from this design, the owner approved it in section 6 of
 `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md` ("go with recommended", 2026-11-22 and
 2026-12-05): the properties live in the seed record (Q1); the core chooses and signs in one call, with
 choice-driven natives in place of the per-site ones (Q2); the switch is Settings → Digi-ID, behind the PIN

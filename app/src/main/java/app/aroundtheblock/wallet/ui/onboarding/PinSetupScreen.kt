@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
@@ -79,7 +78,8 @@ fun PinSetupScreen(
             .walletManager()
     }
 
-    val pendingLegacyRecovery by viewModel.pendingLegacyRecovery.collectAsStateWithLifecycle()
+    // RESTORE-PIN-FIRST: the phrase held was entered, so this step's write is the restore.
+    val restoring = remember { viewModel.writesRestore() }
 
     var step by remember { mutableStateOf(PinStep.ENTER) }
     var firstPin by remember { mutableStateOf("") }
@@ -100,6 +100,17 @@ fun PinSetupScreen(
     LaunchedEffect(Unit) {
         biometricAvailable = activity?.let { biometricAuth.canAuthenticate(it) } ?: false
     }
+
+    // While the PIN is saved and the wallet written, Back does nothing: the write goes on in the
+    // ViewModel, and a restore that lands under a screen already left would leave its PIN typed
+    // for nothing (RESTORE-PIN-FIRST: the restore's write runs here now).
+    androidx.activity.compose.BackHandler(enabled = isPinSaving) {}
+    // Once the wallet is written, Back leaves the app, as it did when the restore's PIN setup was the
+    // only entry left: the screens below (the date screen, the phrase) belong to a setup that is over,
+    // and their ViewModel still holds nothing to restore. The onboarding entry stays on the stack only
+    // because this screen's ViewModel lives in it.
+    var walletWritten by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = walletWritten && !isPinSaving) { activity?.finish() }
 
     // INT-2026-11-19-B: no onboarding path sets or replaces the app PIN while any wallet record
     // exists. A flow that keeps the stored PIN (it took that PIN on its first screen) shows no
@@ -138,6 +149,7 @@ fun PinSetupScreen(
         // from the seed display/verify flow.
         val afterWalletReady: (Boolean) -> Unit = { success ->
             if (success) {
+                walletWritten = true
                 // Kick off sync on the IO dispatcher — BRPeerManagerConnect
                 // opens sockets and can block for seconds on a cold start,
                 // which will ANR this callback chain if it runs on Main.
@@ -153,7 +165,8 @@ fun PinSetupScreen(
                         if (keepsPin != true && biometricAvailable && activity != null) {
                             step = PinStep.BIOMETRIC
                         } else {
-                            val dest = if (pendingLegacyRecovery) "recover_funds" else "wallet"
+                            // Read now, not as composed: the restore that has just ended set it.
+                            val dest = if (viewModel.pendingLegacyRecovery.value) "recover_funds" else "wallet"
                             // Pops pin_setup itself and all below it: the start destination may
                             // already be gone (the lost-PIN phrase screen replaced itself with this one).
                             navController.navigate(dest) {
@@ -181,6 +194,12 @@ fun PinSetupScreen(
                         proceed()
                     }
                 }
+            } else if (restoring && navController.popBackStack("recovery_date", inclusive = false)) {
+                // RESTORE-PIN-FIRST: a restore that did not land goes back to the date screen, which
+                // says why, as it did when the restore ran there. The PIN stays stored with no record
+                // (as after a failed create): with no record it guards nothing, and the next setup
+                // replaces it.
+                isPinSaving = false
             } else {
                 isPinSaving = false
                 errorMessage = walletFailedMsg
@@ -189,27 +208,36 @@ fun PinSetupScreen(
                 firstPin = ""
             }
         }
-        // Create the wallet unless one is already STORED:
-        // the recovery flow stores it before PIN setup, and a
-        // recomposition finds the one made here. Never
-        // decided by what is loaded in memory — after a wipe
-        // in this process that can be the wiped wallet.
+        // Write the wallet unless one is already STORED: a
+        // recomposition finds the one written here, and the lost-PIN
+        // path opens the one on disk. Never decided by what is loaded
+        // in memory — after a wipe in this process that can be the
+        // wiped wallet.
         if (walletManager.pinSetupCreatesWallet()) {
-            // KS-BIND: the record is written by this create, so this is
-            // where the seed key must be usable. Usually the device unlock
+            // KS-BIND: the record is written by this create or restore, so this
+            // is where the seed key must be usable. Usually the device unlock
             // still covers it and nothing shows; otherwise ONE device-
-            // credential prompt, then the create (whatever its outcome),
+            // credential prompt, then the write (whatever its outcome),
             // both in the ViewModel's scope so leaving this screen while
-            // the prompt is up cannot orphan the create.
+            // the prompt is up cannot orphan the write.
             // No wallet is open yet, so the prompt's onStop locks nothing.
             // INT-2026-11-19-B: a flow that keeps the stored PIN took it on the first screen; it
             // is asked for again here, at the write, only if the app has left the foreground
             // since. A flow that has just set its own PIN holds it and is asked nothing.
             afterCurrentPin {
-                viewModel.createWallet(
-                    seedKeyPromptFor(biometricAuth, activity, ksbPromptTitle, ksbPromptSubtitle),
-                    afterWalletReady,
-                )
+                if (restoring) {
+                    // RESTORE-PIN-FIRST: the restore writes its record here, after the PIN, as
+                    // the create does. The date screen only chose the date.
+                    viewModel.recoverWallet(
+                        seedKeyPromptFor(biometricAuth, activity, ksbPromptTitle, ksbPromptSubtitle),
+                        afterWalletReady,
+                    )
+                } else {
+                    viewModel.createWallet(
+                        seedKeyPromptFor(biometricAuth, activity, ksbPromptTitle, ksbPromptSubtitle),
+                        afterWalletReady,
+                    )
+                }
             }
         } else {
             afterWalletReady(walletManager.isWalletReady())
@@ -318,7 +346,7 @@ fun PinSetupScreen(
                                 // Wallet already created before reaching biometric step.
                                 // Route to RecoverFundsScreen if the recovery scan found
                                 // funds on non-native paths; otherwise go straight to wallet.
-                                val dest = if (pendingLegacyRecovery) "recover_funds" else "wallet"
+                                val dest = if (viewModel.pendingLegacyRecovery.value) "recover_funds" else "wallet"
                                 navController.navigate(dest) {
                                     popUpTo(0) { inclusive = true }
                                 }
@@ -326,7 +354,7 @@ fun PinSetupScreen(
                         },
                         onSkip = {
                             // Same routing logic as onEnable.
-                            val dest = if (pendingLegacyRecovery) "recover_funds" else "wallet"
+                            val dest = if (viewModel.pendingLegacyRecovery.value) "recover_funds" else "wallet"
                             navController.navigate(dest) {
                                 popUpTo(0) { inclusive = true }
                             }

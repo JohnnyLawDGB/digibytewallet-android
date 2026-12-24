@@ -13,12 +13,12 @@ import app.aroundtheblock.wallet.core.wallets.fingerprintVerdict
 /**
  * LOST-PIN-PHRASE-FIRST, the process-only mark (design §3, "Onboarding interrupted").
  *
- * Set only from inside `core`: by a first-run restore that has just written its record from the
- * phrase typed in this process ([app.aroundtheblock.wallet.core.WalletManager.recoverWallet]), and by
- * [LostPinRecovery.accept] after a phrase matched and the wallet opened. It names one record and its
- * identity and is honoured only while that record still holds that identity. Cleared when a PIN lands
- * ([OnboardingPin.setFirstPin]) and by any wipe. Memory only: a cold start always asks for the phrase.
- * No time bound (the owner's answer to Q5, until RESTORE-PIN-FIRST removes the case).
+ * Set only from inside `core`, by [LostPinRecovery.accept] after a phrase matched and the wallet
+ * opened. It names one record and its identity and is honoured only while that record still holds that
+ * identity. Cleared when a PIN lands ([OnboardingPin.setFirstPin]) and by any wipe. Memory only: a cold
+ * start always asks for the phrase. A first-run restore used to set it too, so the PIN that followed
+ * its record could be set; since RESTORE-PIN-FIRST the restore stores its PIN first and sets none,
+ * which closes the window the owner accepted under Q5.
  */
 internal object LostPinMark {
     data class Held(val scope: WalletScope, val identity: String)

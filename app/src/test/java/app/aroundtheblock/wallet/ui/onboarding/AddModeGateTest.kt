@@ -99,17 +99,16 @@ class AddModeGateTest {
      * record exists. The rule is `OnboardingPin`'s (core, `OnboardingPinTest`); this pins that the
      * ViewModel has no way to the PIN but that, so no caller can clear or set around it.
      */
-    @Test fun `a restore clears the PIN only through the guard that knows whether a wallet exists`() {
+    @Test fun `the onboarding ViewModel reaches the PIN only through the guard, and clears none`() {
         val vm = gate("ui/onboarding/OnboardingViewModel.kt")
         assertTrue("the onboarding ViewModel holds the PIN manager itself", !Regex("""(?<!\w)[pP]inManager(?!\w)""").containsMatchIn(vm.code))
-        val clears = vm.calls("onboardingPin.clearStalePin")
-        assertEquals("scanner is blind: first-run restore no longer clears a stale PIN", 1, clears.size)
+        // RESTORE-PIN-FIRST: the restore stores its PIN before its record, so it clears no stale one.
+        assertEquals("the restore clears a PIN", emptyList<String>(), vm.calls("onboardingPin.clearStalePin").map { it.text })
         val body = vm.bodyOf("recoverWallet", "fun recoverWallet(seedKeyPrompt")
-        assertTrue("the PIN is cleared outside recoverWallet", clears.single().range.first in body)
         assertTrue("recoverWallet does not refuse ADD mode", vm.calls("check", body).any { it.arguments == listOf("mode == OnboardingMode.FIRST_RUN") })
         // Every use of the guard, by name: nothing else of it is reachable from here.
         val uses = Regex("""onboardingPin\s*\.\s*(\w+)""").findAll(vm.code).map { it.groupValues[1] }.toSet()
-        assertEquals(setOf("mustKeepPin", "setFirstPin", "clearStalePin"), uses)
+        assertEquals(setOf("mustKeepPin", "setFirstPin"), uses)
     }
 
     /** INT-2026-11-19-B: the only PIN replace the app can reach outside onboarding is Settings' change of a verified PIN. */
@@ -183,21 +182,15 @@ class AddModeGateTest {
 
     /** The PIN is asked for again at each first-run write when it is no longer held, through the same step. */
     @Test fun `each first-run write stands behind the current-PIN step`() {
-        val restore = gate("ui/onboarding/RecoveryDateScreen.kt")
-        val gated = Regex("""(?<!\w)afterCurrentPin\s*\{""").findAll(restore.code).mapNotNull { restore.blockAt(it.range.last) }.toList()
-        val restores = restore.calls("viewModel.recoverWallet")
-        assertEquals("scanner is blind: the birth-date screen starts no restore", 1, restores.size)
-        assertTrue("the restore starts outside the current-PIN step", gated.any { restores.single().range.first in it })
-        assertTrue(
-            "the restore's current-PIN step is not the shared one",
-            Regex("""val\s+afterCurrentPin\s*=\s*rememberCurrentPinStep\s*\(\s*viewModel\s*,\s*navController\s*\)""").containsMatchIn(restore.code),
-        )
-
+        // RESTORE-PIN-FIRST: both writes are PIN setup's; the date screen writes nothing.
+        assertTrue("the birth-date screen starts a restore", gate("ui/onboarding/RecoveryDateScreen.kt").calls("viewModel.recoverWallet").isEmpty())
         val setup = gate("ui/onboarding/PinSetupScreen.kt")
         val setupGated = Regex("""(?<!\w)afterCurrentPin\s*\{""").findAll(setup.code).mapNotNull { setup.blockAt(it.range.last) }.toList()
-        val creates = setup.calls("viewModel.createWallet")
-        assertEquals("scanner is blind: PIN setup creates no wallet", 1, creates.size)
-        assertTrue("the create starts outside the current-PIN step", setupGated.any { creates.single().range.first in it })
+        for (write in listOf("viewModel.createWallet", "viewModel.recoverWallet")) {
+            val calls = setup.calls(write)
+            assertEquals("scanner is blind: PIN setup has no $write", 1, calls.size)
+            assertTrue("$write starts outside the current-PIN step", setupGated.any { calls.single().range.first in it })
+        }
         assertTrue(
             "PIN setup's current-PIN step is not the shared one",
             Regex("""val\s+afterCurrentPin\s*=\s*rememberCurrentPinStep\s*\(\s*viewModel\s*,\s*navController\s*,""").containsMatchIn(setup.code),
@@ -271,9 +264,14 @@ class AddModeGateTest {
         val arguments = shown.single().arguments
         assertTrue("a failed create offers no way back: $arguments", "onStartOver = startOver.takeIf { firstScreenBelow }" in arguments)
         assertTrue("a PIN that was not entered is not asked again: $arguments", "onContinue = start.takeIf { pinDeclined }" in arguments)
-        val back = src.calls("navController.popBackStack")
+        val pops = src.calls("navController.popBackStack")
+        // RESTORE-PIN-FIRST: a restore that did not land goes back to the date screen, which says why.
+        assertEquals(
+            "PIN setup pops somewhere other than the first screen and the restore's date screen",
+            setOf("ONBOARDING_ROUTE", "\"recovery_date\""), pops.map { it.arguments.first() }.toSet(),
+        )
+        val back = pops.filter { it.arguments.first() == "ONBOARDING_ROUTE" }
         assertEquals("scanner is blind: PIN setup pops to nothing", 1, back.size)
-        assertEquals("the way back is not to the first screen", "ONBOARDING_ROUTE", back.single().arguments.first())
         val startOver = Regex("""val\s+startOver\s*:\s*\(\)\s*->\s*Unit\s*=\s*\{""").find(src.code) ?: error("no startOver")
         assertTrue("startOver does not pop to the first screen", back.single().range.first in src.blockAt(startOver.range.last)!!)
 

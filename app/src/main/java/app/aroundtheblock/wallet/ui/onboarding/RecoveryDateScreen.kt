@@ -55,19 +55,10 @@ fun RecoveryDateScreen(
     val shown by viewModel.restoreAnswer.collectAsStateWithLifecycle()
     val choice = shown.choice
     val selectedOption = choice.selected
-    // KS-BIND: the restore writes the wallet record, so its start is where the seed key must be
-    // usable (see seedKeyPromptFor). No wallet is open yet, so a prompt locks nothing.
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val biometricAuth = remember { app.aroundtheblock.wallet.core.security.BiometricAuth() }
-    val ksbPromptTitle = stringResource(R.string.app_name_display)
-    val ksbPromptSubtitle = stringResource(R.string.ksb_prompt_subtitle)
-    // One restore per tap: the prompt opens a gap in which a second tap would start a second one.
-    var restoreStarting by remember { mutableStateOf(false) }
+    // RESTORE-PIN-FIRST: this screen writes nothing. Start chooses the date and goes to PIN setup,
+    // which stores the PIN (or, beside another wallet, takes the current one) and only then writes
+    // the record, with KS-BIND's seed-key step: a stop at any point leaves no record without a PIN.
     val nowSecs = remember { System.currentTimeMillis() / 1000 }
-    // INT-2026-11-19-B: whether the stored PIN is kept is read again as this screen opens, so the
-    // step before the write asks on what the device holds now.
-    LaunchedEffect(Unit) { viewModel.keepsStoredPin() }
-    val afterCurrentPin = rememberCurrentPinStep(viewModel, navController)
 
     Box(
         modifier = Modifier
@@ -156,29 +147,11 @@ fun RecoveryDateScreen(
                     // (PhraseSourceScreen) and is the ViewModel's to hand over.
                     viewModel.setRecoveryTimestamp(selectedOption?.timestamp ?: fullRescanOption.timestamp)
                     if (viewModel.mode == OnboardingMode.FIRST_RUN) {
-                        if (restoreStarting) return@Button
-                        // INT-2026-11-19-B: a flow that keeps the stored PIN took it on the first
-                        // screen; it is asked for again here, at the write, only if the app has
-                        // left the foreground since.
-                        afterCurrentPin {
-                            restoreStarting = true
-                            // KS-BIND: the probe, the one prompt if needed, and the restore run in the
-                            // ViewModel's scope, in one coroutine, so leaving this screen cannot orphan them.
-                            viewModel.recoverWallet(
-                                seedKeyPromptFor(
-                                    biometricAuth,
-                                    context as? androidx.fragment.app.FragmentActivity,
-                                    ksbPromptTitle, ksbPromptSubtitle,
-                                ),
-                            ) { success ->
-                                restoreStarting = false
-                                if (success) {
-                                    navController.navigate("pin_setup") {
-                                        popUpTo(ONBOARDING_ROUTE) { inclusive = true }
-                                    }
-                                }
-                            }
-                        }
+                        // A failed restore has wiped its phrase: nothing is left to restore, so no
+                        // PIN is asked for; the error it left stays on screen.
+                        if (!viewModel.restorePhraseHeld.value) return@Button
+                        // The onboarding entry stays below: it holds the phrase PIN setup restores.
+                        navController.navigate("pin_setup") { launchSingleTop = true }
                     } else {
                         // ADD mode: no restore of the running wallet and no PIN setup. The optional
                         // quick start comes first (skipping is its default); then the commit step

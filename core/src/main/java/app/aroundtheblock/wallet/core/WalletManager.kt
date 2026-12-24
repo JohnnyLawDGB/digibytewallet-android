@@ -309,13 +309,14 @@ class WalletManager @Suppress("LongParameterList") constructor(
     }
 
     /**
-     * Whether PIN setup creates the wallet from the words onboarding holds.
+     * Whether PIN setup writes the wallet (creates it, or restores it: RESTORE-PIN-FIRST) from the
+     * words onboarding holds.
      *
      * Decided by the wallet STORED on this device, never by what is loaded in memory: a wallet a
      * wipe removed may still be the one this process last loaded, and the words the user has just
-     * written down must then become the wallet. A stored wallet is never created a second time —
-     * the restore path stores it before PIN setup, and a recomposition finds the one PIN setup
-     * has just made.
+     * written down must then become the wallet. A stored wallet is never written a second time — a
+     * recomposition finds the one PIN setup has just written, and the lost-PIN path opens the one
+     * on disk.
      */
     fun pinSetupCreatesWallet(): Boolean = !hasSavedWallet()
 
@@ -429,10 +430,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
             }
             if (recovered) {
                 _walletState.value = WalletState.Unlocked
-                // LOST-PIN-PHRASE-FIRST: the user typed this wallet's phrase in this process, so the PIN
-                // that follows may be set without asking for it again. Memory only, bound to this
-                // record's identity; cleared when the PIN lands and by any wipe.
-                recordIdentity()?.let { app.aroundtheblock.wallet.core.security.LostPinMark.set(scope, it) }
+                // RESTORE-PIN-FIRST: no lost-PIN mark is set here. The app PIN was stored before this
+                // record (PIN setup runs the restore after it), so the PIN needs no pass to follow it.
                 // Where the account scan starts is this restore's own, written before the open: it stays.
                 // The same wallet restored over itself keeps its send marks and records: they are the only evidence
                 // of a payment that has not confirmed. Any other wallet's go, and the user is told once what a
@@ -1837,8 +1836,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private class SealedRecord(val authBound: Boolean, val seed: EncryptedData, val passphrase: EncryptedData?)
 
     /**
-     * KS-BIND. Asked by the step that is about to write a NEW wallet record (PIN setup for a create,
-     * the restore's start for a restore): can the record be sealed under the auth-bound key right
+     * KS-BIND. Asked by the step that is about to write a NEW wallet record (PIN setup, after the
+     * PIN, for a create and for a first-run restore): can the record be sealed under the auth-bound key right
      * now, and if not, would one device-credential prompt make it possible?
      *
      * Invariant: on a device with a secure lock screen the new record is wrapped under the

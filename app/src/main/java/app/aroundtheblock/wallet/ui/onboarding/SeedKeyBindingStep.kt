@@ -21,7 +21,7 @@ import app.aroundtheblock.wallet.core.security.BiometricAuth
 
 /**
  * KS-BIND. The device-credential prompt for the step that is about to write a NEW wallet record —
- * PIN setup for a create, the restore's start for a restore. The step hands it to
+ * PIN setup, after the PIN, for a create and for a first-run restore. The step hands it to
  * [OnboardingViewModel.createWallet] / [OnboardingViewModel.recoverWallet], which run
  * [app.aroundtheblock.wallet.core.prepareSeedKeyThenPrompt] and then the write in ONE coroutine in
  * the ViewModel's scope, so the screen leaving composition while the prompt is up cannot orphan
