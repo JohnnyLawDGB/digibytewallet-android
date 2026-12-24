@@ -728,6 +728,7 @@
     <string name="market_tor_notice_title">Hindi dumadaan sa Tor ang Market</string>
     <string name="market_tor_notice_body">Hindi dumadaan sa Tor ang Market; makikita ng site ang iyong IP address.</string>
     <string name="market_tor_notice_continue">Magpatuloy</string>
+    <string name="market_unavailable_try_later">Hindi available ang Market ngayon. Subukang muli mamaya.</string>
     <string name="restore_pass_toggle">Gumamit ako ng passphrase</string>
     <string name="restore_pass_body">Kung nagdagdag ka lang ng isa noong ginawa mo ang wallet na ito. Ang maling passphrase ay magbubukas ng ibang wallet na walang laman: walang lalabas na error.</string>
 
@@ -814,12 +815,14 @@
     <string name="reconcile_stuck_stale_cleared">, %1$d sa mga ito ang hindi kailanman na-relay (pagkalipas ng isang araw, wala sa network ang mga ito o anumang gumagastos sa kanilang coin). Kung naabot ng isa sa mga bayad na iyon ang tatanggap, maaari pa rin itong makumpirma: kumpirmahin muna sa kanila bago magbayad ulit</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Kumpirmahin nang isang beses ang screen lock mo para maitali rito ang susi ng wallet</string>
-    <string name="ksb_notice_title">Walang screen lock ang teleponong ito</string>
-    <string name="ksb_notice_body">Naka-encrypt ang wallet mo sa teleponong ito, pero hindi maitatali ang susi nito sa screen lock dahil wala nito ang teleponong ito. Kaya ang wallet PIN lang ang nasa pagitan ng app at ng pondo mo. Magtakda ng PIN, pattern o password sa mga setting ng Android: itatali ng wallet ang susi nito roon sa susunod na pagbukas ng app at ng wallet. Makikita sa mga setting ng seguridad kung nakatali na ang susi.</string>
-    <string name="ksb_notice_ok">Naiintindihan ko</string>
+    <string name="ksb_warn_title">Walang screen lock: hindi gaanong protektado ang iyong wallet</string>
+    <string name="ksb_warn_body">Walang PIN, pattern o password ang lock screen ng teleponong ito. Kung wala nito, hindi maitatali ang susing nag-e-encrypt sa iyong wallet sa lock ng telepono, kaya ang PIN lang ng wallet ang humaharang sa sinumang may hawak ng teleponong ito at sa iyong pondo. Mag-set ng screen lock ngayon: itatali ng wallet ang susi nito rito pagbalik mo, o sa susunod na pagbukas mo ng app ilang sandali matapos i-unlock ang telepono mo. Babalik ang babalang ito tuwing magsisimula ang app hanggang magkaroon ng lock ang telepono.</string>
+    <string name="ksb_warn_set_lock">Mag-set ng screen lock</string>
+    <string name="ksb_warn_later">Hindi muna</string>
+    <string name="ksb_warn_no_settings">Buksan ang Settings → Security para mag-set ng screen lock.</string>
     <string name="sec_seed_key">Susi ng wallet</string>
     <string name="sec_seed_key_bound">Nakatali sa screen lock ng teleponong ito</string>
-    <string name="sec_seed_key_pending">Hindi pa nakatali: itatali ito sa screen lock mo sa susunod na pagbukas ng app at ng wallet</string>
+    <string name="sec_seed_key_pending">Hindi pa nakatali: itatali ito sa susunod na pagbukas mo ng app ilang sandali matapos i-unlock ang telepono mo</string>
     <string name="sec_seed_key_no_lock">Hindi nakatali: walang screen lock ang teleponong ito. Magtakda nito sa mga setting ng Android.</string>
     <string name="sec_seed_key_lock_removed">Inalis ang screen lock matapos i-set up ang wallet na ito, kaya hindi na bumubukas ang susi nito, kahit may bagong lock. Habang bukas pa ang wallet, tiyaking nakasulat ang recovery phrase mo, o ilipat na ngayon ang pondo mo: sa susunod na pagbukas ng app, kakailanganin ng wallet ang recovery phrase nito.</string>
     <string name="sec_seed_key_cannot_bind">Hindi nakatali: hindi na gumagana ang susing naiwan mula sa dating screen lock, kaya hindi maitatali ang susi ng wallet na ito sa install na ito. Natatali ito kapag binura ang wallet at ibinalik mula sa recovery phrase nito.</string>

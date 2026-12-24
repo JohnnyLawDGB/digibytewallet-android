@@ -869,6 +869,7 @@
     <string name="market_tor_notice_title">Market is not routed through Tor</string>
     <string name="market_tor_notice_body">Market is not routed through Tor; the site will see your IP address.</string>
     <string name="market_tor_notice_continue">Continue</string>
+    <string name="market_unavailable_try_later">The Market is unavailable right now. Try again later.</string>
     <string name="restore_pass_toggle">I used a passphrase</string>
     <string name="restore_pass_body">Only if you added one when you created this wallet. A wrong passphrase opens a different, empty wallet: no error will warn you.</string>
 
@@ -961,12 +962,14 @@
     <string name="reconcile_stuck_stale_cleared">, %1$d of them never relayed (after a day the network had neither them nor anything spending their coins). If one of those payments did reach its recipient it can still confirm: check with them before paying again</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Confirm your screen lock once so your wallet key can be tied to it</string>
-    <string name="ksb_notice_title">This phone has no screen lock</string>
-    <string name="ksb_notice_body">Your wallet is encrypted on this phone, but its key cannot be tied to a screen lock, because this phone has none. Only the wallet PIN then stands between the app and your funds. Set a PIN, pattern or password in Android settings: the wallet ties its key to it the next time the app starts and opens the wallet. Security settings shows whether the key is tied.</string>
-    <string name="ksb_notice_ok">I understand</string>
+    <string name="ksb_warn_title">No screen lock: your wallet is less protected</string>
+    <string name="ksb_warn_body">This phone has no PIN, pattern or password on its lock screen. Without one, the key that encrypts your wallet cannot be tied to the phone’s lock, so only the wallet PIN stands between someone holding this phone and your funds. Set a screen lock now: the wallet ties its key to it when you come back, or the next time you open the app soon after unlocking your phone. This warning returns each time the app starts until the phone has a lock.</string>
+    <string name="ksb_warn_set_lock">Set a screen lock</string>
+    <string name="ksb_warn_later">Not now</string>
+    <string name="ksb_warn_no_settings">Open Settings → Security to set a screen lock.</string>
     <string name="sec_seed_key">Wallet key</string>
     <string name="sec_seed_key_bound">Tied to this phone’s screen lock</string>
-    <string name="sec_seed_key_pending">Not tied yet: it will be tied to your screen lock the next time the app starts and opens the wallet</string>
+    <string name="sec_seed_key_pending">Not tied yet: it will be tied the next time you open the app soon after unlocking your phone</string>
     <string name="sec_seed_key_no_lock">Not tied: this phone has no screen lock. Set one in Android settings.</string>
     <string name="sec_seed_key_lock_removed">The screen lock was removed after this wallet was set up, so its key no longer opens, even with a new lock. While the wallet is still open, check that your recovery phrase is written down, or move your funds now: the next time the app starts, the wallet will need its recovery phrase.</string>
     <string name="sec_seed_key_cannot_bind">Not tied: a key left from an earlier screen lock no longer works, so this wallet’s key cannot be tied on this install. Wiping the wallet and restoring it from its recovery phrase ties it.</string>

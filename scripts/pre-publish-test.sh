@@ -13,8 +13,9 @@
 #
 # What each scenario asserts (scripts/test-helpers/test-scenarios.sh has the detail):
 #   A Fresh install, no lock screen    first onboarding screen; a wallet can be set up; the
-#                                      "no screen lock" notice shows once and does not block;
-#                                      Security says the wallet key is not tied (no lock).
+#                                      "no screen lock" warning shows at setup, "Not now" puts it
+#                                      aside and it does not block; Security says the wallet key
+#                                      is not tied (no lock); a cold restart warns again.
 #   B Fresh install, with lock screen  with an emulator PIN set, a wallet is created, the
 #                                      device-credential prompt (at most one) is answered, and
 #                                      Security says the wallet key is tied to the screen lock.
@@ -84,7 +85,9 @@
 #
 # Tunables: PREPUB_ALLOW_SKIP, PREPUB_EMULATOR_PORT, PREPUB_BOOT_TIMEOUT (300 s), PREPUB_SYNC_TIMEOUT (1500 s, the
 # wait in G for a new wallet to finish syncing), PREPUB_ACCOUNTS_TIMEOUT (5400 s, the wait in
-# J for the restore's scan to reach the tip), ADB_TIMEOUT (30 s), ADB_INSTALL_TIMEOUT (180 s).
+# J for the restore's scan to reach the tip), PREPUB_NO_LOCK_WARNING_WAIT (30 s, how long
+# the no-screen-lock warning may take to follow the wallet home at a cold start), ADB_TIMEOUT (30 s),
+# ADB_INSTALL_TIMEOUT (180 s).
 
 # No `set -e`: a failed step is a FAIL line, not an abort. No pipefail: see keyboard_shown.
 set -u

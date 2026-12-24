@@ -725,6 +725,7 @@
     <string name="market_tor_notice_title">市场不经过 Tor 路由</string>
     <string name="market_tor_notice_body">市场不经过 Tor 路由；该网站将看到您的 IP 地址。</string>
     <string name="market_tor_notice_continue">继续</string>
+    <string name="market_unavailable_try_later">市场暂时不可用。请稍后再试。</string>
     <string name="restore_pass_toggle">我设置过密码短语</string>
     <string name="restore_pass_body">仅当您创建此钱包时添加过密码短语才需填写。密码短语错误会打开另一个空钱包，且不会有任何错误提示。</string>
 
@@ -809,12 +810,14 @@
     <string name="reconcile_stuck_stale_cleared">，其中 %1$d 笔从未被转发（一天后网络中既没有它们，也没有花费其币的交易）。如果其中某笔付款其实已到达收款方，它仍可能被确认：再次付款前请先与对方核实</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">请确认一次屏幕锁定，以便将钱包密钥与其绑定</string>
-    <string name="ksb_notice_title">此手机未设置屏幕锁定</string>
-    <string name="ksb_notice_body">您的钱包在此手机上已加密，但由于此手机未设置屏幕锁定，其密钥无法与屏幕锁定绑定。此时，应用与您的资金之间只有钱包 PIN 码。请在 Android 设置中设置 PIN 码、图案或密码：下次应用启动并打开钱包时，钱包会将密钥与其绑定。安全设置会显示密钥是否已绑定。</string>
-    <string name="ksb_notice_ok">我知道了</string>
+    <string name="ksb_warn_title">未设置屏幕锁：您的钱包保护较弱</string>
+    <string name="ksb_warn_body">此手机的锁屏没有设置 PIN 码、图案或密码。没有锁屏，加密您钱包的密钥就无法与手机锁绑定，拿到这部手机的人与您的资金之间只隔着钱包 PIN 码。请立即设置屏幕锁：您返回后，或在解锁手机后不久下次打开应用时，钱包会把密钥绑定到它。在手机设置锁屏之前，每次启动应用都会再次显示此警告。</string>
+    <string name="ksb_warn_set_lock">设置屏幕锁</string>
+    <string name="ksb_warn_later">暂不</string>
+    <string name="ksb_warn_no_settings">请打开 设置 → 安全 来设置屏幕锁。</string>
     <string name="sec_seed_key">钱包密钥</string>
     <string name="sec_seed_key_bound">已与此手机的屏幕锁定绑定</string>
-    <string name="sec_seed_key_pending">尚未绑定：下次应用启动并打开钱包时将与您的屏幕锁定绑定</string>
+    <string name="sec_seed_key_pending">尚未绑定：在解锁手机后不久下次打开应用时将完成绑定</string>
     <string name="sec_seed_key_no_lock">未绑定：此手机未设置屏幕锁定。请在 Android 设置中设置。</string>
     <string name="sec_seed_key_lock_removed">此钱包设置后屏幕锁定被移除，因此即使设置了新的锁定，其密钥也无法再打开。趁钱包仍处于打开状态，请确认已记下恢复短语，或立即转移您的资金：下次应用启动时，钱包将需要其恢复短语。</string>
     <string name="sec_seed_key_cannot_bind">未绑定：以前屏幕锁定留下的密钥已失效，因此此钱包的密钥无法在本次安装中绑定。清除钱包并用恢复短语恢复即可绑定。</string>

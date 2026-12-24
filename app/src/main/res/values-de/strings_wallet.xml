@@ -736,6 +736,7 @@
     <string name="market_tor_notice_title">Markt wird nicht über Tor geleitet</string>
     <string name="market_tor_notice_body">Markt wird nicht über Tor geleitet; die Website sieht Ihre IP-Adresse.</string>
     <string name="market_tor_notice_continue">Weiter</string>
+    <string name="market_unavailable_try_later">Der Markt ist gerade nicht verfügbar. Versuchen Sie es später erneut.</string>
     <string name="restore_pass_toggle">Ich habe eine Passphrase verwendet</string>
     <string name="restore_pass_body">Nur wenn Sie beim Erstellen dieser Wallet eine hinzugefügt haben. Eine falsche Passphrase öffnet eine andere, leere Wallet: ohne Fehlermeldung.</string>
 
@@ -822,12 +823,14 @@
     <string name="reconcile_stuck_stale_cleared">, davon %1$d nie weitergeleitet (nach einem Tag kannte das Netzwerk weder sie noch etwas, das ihre Coins ausgibt). Falls eine dieser Zahlungen den Empfänger doch erreicht hat, kann sie noch bestätigt werden: Frage beim Empfänger nach, bevor du erneut zahlst</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Bestätigen Sie Ihre Displaysperre einmal, damit der Wallet-Schlüssel daran gebunden werden kann</string>
-    <string name="ksb_notice_title">Dieses Telefon hat keine Displaysperre</string>
-    <string name="ksb_notice_body">Ihre Wallet ist auf diesem Telefon verschlüsselt, ihr Schlüssel kann aber nicht an eine Displaysperre gebunden werden, weil dieses Telefon keine hat. Dann steht nur die Wallet-PIN zwischen der App und Ihrem Guthaben. Legen Sie in den Android-Einstellungen eine PIN, ein Muster oder ein Passwort fest: Die Wallet bindet ihren Schlüssel daran, wenn die App das nächste Mal startet und die Wallet öffnet. Die Sicherheitseinstellungen zeigen, ob der Schlüssel gebunden ist.</string>
-    <string name="ksb_notice_ok">Verstanden</string>
+    <string name="ksb_warn_title">Keine Displaysperre: Ihr Wallet ist schlechter geschützt</string>
+    <string name="ksb_warn_body">Dieses Telefon hat keine PIN, kein Muster und kein Passwort für die Displaysperre. Ohne sie kann der Schlüssel, der Ihr Wallet verschlüsselt, nicht an die Sperre des Telefons gebunden werden, und nur die Wallet-PIN steht zwischen jemandem mit diesem Telefon und Ihrem Guthaben. Richten Sie jetzt eine Displaysperre ein: Das Wallet bindet seinen Schlüssel daran, wenn Sie zurückkommen oder die App das nächste Mal kurz nach dem Entsperren des Telefons öffnen. Diese Warnung erscheint bei jedem Start der App, bis das Telefon eine Sperre hat.</string>
+    <string name="ksb_warn_set_lock">Displaysperre einrichten</string>
+    <string name="ksb_warn_later">Nicht jetzt</string>
+    <string name="ksb_warn_no_settings">Öffnen Sie Einstellungen → Sicherheit, um eine Displaysperre einzurichten.</string>
     <string name="sec_seed_key">Wallet-Schlüssel</string>
     <string name="sec_seed_key_bound">An die Displaysperre dieses Telefons gebunden</string>
-    <string name="sec_seed_key_pending">Noch nicht gebunden: wird an Ihre Displaysperre gebunden, wenn die App das nächste Mal startet und die Wallet öffnet</string>
+    <string name="sec_seed_key_pending">Noch nicht gebunden: wird gebunden, wenn Sie die App das nächste Mal kurz nach dem Entsperren Ihres Telefons öffnen</string>
     <string name="sec_seed_key_no_lock">Nicht gebunden: Dieses Telefon hat keine Displaysperre. Legen Sie in den Android-Einstellungen eine fest.</string>
     <string name="sec_seed_key_lock_removed">Die Displaysperre wurde entfernt, nachdem diese Wallet eingerichtet wurde, daher öffnet ihr Schlüssel nicht mehr, auch nicht mit einer neuen Sperre. Solange die Wallet noch offen ist: Prüfen Sie, ob Ihre Wiederherstellungsphrase notiert ist, oder verschieben Sie Ihr Guthaben jetzt. Beim nächsten Start der App braucht die Wallet ihre Wiederherstellungsphrase.</string>
     <string name="sec_seed_key_cannot_bind">Nicht gebunden: Ein Schlüssel aus einer früheren Displaysperre funktioniert nicht mehr, daher kann der Schlüssel dieser Wallet in dieser Installation nicht gebunden werden. Wenn Sie die Wallet löschen und mit ihrer Wiederherstellungsphrase wiederherstellen, wird er gebunden.</string>

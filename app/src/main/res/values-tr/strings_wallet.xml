@@ -728,6 +728,7 @@
     <string name="market_tor_notice_title">Pazar Tor üzerinden geçmiyor</string>
     <string name="market_tor_notice_body">Pazar Tor üzerinden geçmiyor; site IP adresinizi görecek.</string>
     <string name="market_tor_notice_continue">Devam</string>
+    <string name="market_unavailable_try_later">Pazar şu anda kullanılamıyor. Daha sonra tekrar deneyin.</string>
     <string name="restore_pass_toggle">Parola kullandım</string>
     <string name="restore_pass_body">Yalnızca bu cüzdanı oluştururken bir parola eklediyseniz. Yanlış parola başka, boş bir cüzdan açar: hiçbir hata uyarısı gösterilmez.</string>
 
@@ -814,12 +815,14 @@
     <string name="reconcile_stuck_stale_cleared">, bunlardan %1$d tanesi hiç iletilmedi (bir gün sonra ağda ne bunlar ne de coin\'lerini harcayan bir işlem vardı). Bu ödemelerden biri alıcısına ulaştıysa yine de onaylanabilir: yeniden ödemeden önce alıcıya danışın</string>
     <!-- KS-BIND: seed key bound to the device lock -->
     <string name="ksb_prompt_subtitle">Cüzdan anahtarının ekran kilidine bağlanabilmesi için ekran kilidinizi bir kez onaylayın</string>
-    <string name="ksb_notice_title">Bu telefonda ekran kilidi yok</string>
-    <string name="ksb_notice_body">Cüzdanınız bu telefonda şifreli, ancak bu telefonda ekran kilidi olmadığı için anahtarı bir ekran kilidine bağlanamıyor. Bu durumda uygulama ile fonlarınız arasında yalnızca cüzdan PIN’i durur. Android ayarlarında bir PIN, desen veya şifre belirleyin: uygulama bir sonraki başlayışında cüzdanı açtığında cüzdan anahtarı ona bağlar. Anahtarın bağlı olup olmadığını güvenlik ayarları gösterir.</string>
-    <string name="ksb_notice_ok">Anladım</string>
+    <string name="ksb_warn_title">Ekran kilidi yok: cüzdanınız daha az korunuyor</string>
+    <string name="ksb_warn_body">Bu telefonun kilit ekranında PIN, desen veya şifre yok. Bunlar olmadan cüzdanınızı şifreleyen anahtar telefonun kilidine bağlanamaz ve bu telefonu elinde tutan biriyle fonlarınız arasında yalnızca cüzdan PIN’i kalır. Şimdi bir ekran kilidi ayarlayın: geri döndüğünüzde ya da telefonun kilidini açtıktan kısa süre sonra uygulamayı bir sonraki açışınızda cüzdan anahtarını ona bağlar. Telefonda bir kilit olana kadar bu uyarı uygulama her açıldığında yeniden çıkar.</string>
+    <string name="ksb_warn_set_lock">Ekran kilidi ayarla</string>
+    <string name="ksb_warn_later">Şimdi değil</string>
+    <string name="ksb_warn_no_settings">Ekran kilidi ayarlamak için Ayarlar → Güvenlik’i açın.</string>
     <string name="sec_seed_key">Cüzdan anahtarı</string>
     <string name="sec_seed_key_bound">Bu telefonun ekran kilidine bağlı</string>
-    <string name="sec_seed_key_pending">Henüz bağlı değil: uygulama bir sonraki başlayışında cüzdanı açtığında ekran kilidinize bağlanacak</string>
+    <string name="sec_seed_key_pending">Henüz bağlı değil: telefonun kilidini açtıktan kısa süre sonra uygulamayı bir sonraki açışınızda bağlanacak</string>
     <string name="sec_seed_key_no_lock">Bağlı değil: bu telefonda ekran kilidi yok. Android ayarlarından bir tane belirleyin.</string>
     <string name="sec_seed_key_lock_removed">Bu cüzdan kurulduktan sonra ekran kilidi kaldırıldı, bu yüzden anahtarı yeni bir kilitle bile artık açılmıyor. Cüzdan hâlâ açıkken kurtarma ifadenizin yazılı olduğunu kontrol edin veya fonlarınızı şimdi taşıyın: uygulama bir sonraki başlayışında cüzdanın kurtarma ifadesine ihtiyacı olacak.</string>
     <string name="sec_seed_key_cannot_bind">Bağlı değil: önceki bir ekran kilidinden kalan anahtar artık çalışmıyor, bu yüzden bu cüzdanın anahtarı bu kurulumda bağlanamıyor. Cüzdanı silip kurtarma ifadesinden geri yüklemek onu bağlar.</string>

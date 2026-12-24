@@ -5,7 +5,6 @@ import app.aroundtheblock.wallet.core.db.DatabaseKeyProvisioner
 import app.aroundtheblock.wallet.core.db.DatabaseKeyState
 import app.aroundtheblock.wallet.core.security.EncryptedData
 import io.mockk.every
-import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import org.junit.After
@@ -50,61 +49,13 @@ class DatabaseKeyMigrationTest {
 
     @After fun restoreLog() = unmockkStatic(Log::class)
 
-    private val mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-        .toByteArray(Charsets.UTF_8)
-    private val dbPassword = ByteArray(32) { (it * 7 + 3).toByte() }
+    private val dbPassword = LEGACY_INSTALL_DB_PASSWORD
 
     /** An install from before this change: seed and database password both under the legacy key. */
-    private inner class LegacyInstall(passphrase: ByteArray? = null) {
-        val vault = FakeVault()
-        val prefs = InMemoryPrefsFactory()
-        val seedStore = prefs.prefsFor("dgb_wallet_seed")
-        val dbRecords = prefs.prefsFor(DatabaseKeyProvisioner.RECORDS)
-        val provisioner = DatabaseKeyProvisioner(dbRecords, vault)
-        val ksm = keyStoreManagerOver(vault)
-        val dbRecordCiphertext: ByteArray
-        val passCiphertext: ByteArray?
-
-        init {
-            vault.createUnboundKey(LEGACY_ALIAS)
-            val seed = vault.encrypt(LEGACY_ALIAS, mnemonic)
-            seedStore.seed("encrypted_seed", hex(seed.ciphertext))
-            seedStore.seed("encrypted_seed_iv", hex(seed.iv))
-            seedStore.seed("wallet_creation_time", 1_767_225_600L)
-            passCiphertext = passphrase?.let { p ->
-                val enc = vault.encrypt(LEGACY_ALIAS, p)
-                seedStore.seed("encrypted_pass", hex(enc.ciphertext))
-                seedStore.seed("encrypted_pass_iv", hex(enc.iv))
-                enc.ciphertext
-            }
-            val wrapped = vault.encrypt(LEGACY_ALIAS, dbPassword)
-            dbRecordCiphertext = wrapped.ciphertext
-            dbRecords.seed("encrypted_key", "${hex(wrapped.ciphertext)}:${hex(wrapped.iv)}")
-            vault.events.clear()
-        }
-
-        fun walletManager() = WalletManager(
-            context = keyTestContext(prefs, tmp.newFolder()),
-            keyStoreManager = ksm,
-            utxoManager = mockk(relaxed = true),
-            dataEraser = mockk(relaxed = true),
-            quiesceNative = { },
-            releaseDatabaseKey = { provisioner.releaseLegacyWrap() },
-        )
-
-        /** The seed's key migration runs on the legacy decrypt path, as at an unlock. */
-        fun migrateSeed() {
-            val decrypted = walletManager().decryptStoredMnemonic()
-            assertNotNull("precondition: the stored seed decrypts", decrypted)
-        }
-
-        /** What the next process reads: the record on disk, through a fresh provisioner. */
-        fun databasePasswordOnNextStart(): DatabaseKeyState =
-            DatabaseKeyProvisioner(reopened(dbRecords), vault).resolve()
-    }
+    private fun legacyInstall(passphrase: ByteArray? = null) = LegacyInstall({ tmp.newFolder() }, passphrase)
 
     @Test fun `the database password is re-wrapped under its own key, read back and verified, before any key is deleted`() {
-        val install = LegacyInstall()
+        val install = legacyInstall()
         install.migrateSeed()
 
         assertTrue("precondition: the seed moved onto the auth-bound key", install.seedStore.contains("encrypted_seed_v2"))
@@ -154,7 +105,7 @@ class DatabaseKeyMigrationTest {
 
     @Test fun `an injected failure at any step of the re-wrap leaves the old key in place`() {
         for (step in rewrapSteps) {
-            val install = LegacyInstall()
+            val install = legacyInstall()
             step.inject(install)
             install.migrateSeed()
 
@@ -171,7 +122,7 @@ class DatabaseKeyMigrationTest {
 
     // GUARD: nothing touched the beta cohort's record before this change either; this keeps it so.
     @Test fun `a record that already carries the dedicated key (the beta cohort) is left alone`() {
-        val install = LegacyInstall()
+        val install = legacyInstall()
         install.vault.createUnboundKey(DB_ALIAS)
         val wrapped = install.vault.encrypt(DB_ALIAS, dbPassword)
         val record = "${hex(wrapped.ciphertext)}:${hex(wrapped.iv)}"
@@ -197,7 +148,7 @@ class DatabaseKeyMigrationTest {
      */
     @Test fun `an injected failure reading the passphrase envelope leaves the old key and the envelope in place`() {
         val passphrase = Bip39Passphrase.prepare("correct horse")!!
-        val install = LegacyInstall(passphrase)
+        val install = legacyInstall(passphrase)
         install.vault.failure = { op, alias, data ->
             if (op == "decrypt" && alias == LEGACY_ALIAS && data.contentEquals(install.passCiphertext)) KeystoreHiccup() else null
         }
