@@ -291,22 +291,26 @@ run_J() (
     test_J; echo "answered=$ANSWERED result=$RESULT reason=$REASON"
 )
 # (%q: the line under the row holds an apostrophe.)
+# The receive screen with the address the KAT pins for the test phrase (#366 review: J compares it, as E does).
+PINNED_RECV="variant receive 's/$ADDR/$EXPECTED/'"
 ON_ROW="watch_variant $(printf '%q %q' "$T_WATCH_ON" "$T_WATCH_ON_SUB_EXAMPLE")"
-OUT="$(run_J "$ON_ROW" "use receive")"
+OUT="$(run_J "$ON_ROW" "$PINNED_RECV")"
 if [[ "$OUT" == "answered=other result=PASS reason=" ]]; then ok "J passes on 'Another wallet', a dgb1 receive address and the row on"; else bad "test_J on the right screens: $OUT"; fi
 OUT="$(run_J "$ON_ROW" "variant receive 's/$ADDR/DsvYFDAyGDMbhs7ZVtvFSHwmRGAoyZLYPo/'")"
 if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows 'DsvYFDAyGDMbhs7ZVtvFSHwmRGAoyZLYPo', not the wallet's own dgb1… address" ]]; then ok "J FAILS when Receive shows a D… address"; else bad "test_J with a D… receive address: $OUT"; fi
 OUT="$(run_J "$ON_ROW" "variant receive 's/$ADDR/SXbRMLqLgu9vFLh3zrLzC6bpKfiwXXyVnB/'")"
 if [[ "$OUT" == *"result=FAIL reason="*"shows 'SXbRMLqLgu9vFLh3zrLzC6bpKfiwXXyVnB'"* ]]; then ok "J FAILS when Receive shows an S… address"; else bad "test_J with an S… receive address: $OUT"; fi
-OUT="$(run_J "variant settings-watch-offer 's|text=\"$T_WATCH_OFFER\"|text=\"\"|'" "use receive")"
+OUT="$(run_J "variant settings-watch-offer 's|text=\"$T_WATCH_OFFER\"|text=\"\"|'" "$PINNED_RECV")"
 if [[ "$OUT" == *"result=FAIL reason=restored as 'other', Settings has no row about coins from another wallet app (no '$T_WATCH_ON')" ]]; then ok "J FAILS when the Settings row is absent"; else bad "test_J with no row: $OUT"; fi
-OUT="$(run_J "use settings-watch-offer" "use receive")"
+OUT="$(run_J "use settings-watch-offer" "$PINNED_RECV")"
 if [[ "$OUT" == *"result=FAIL reason=restored as 'other', Settings offers '$T_WATCH_OFFER': the account trees are off" ]]; then ok "J FAILS when the row offers the trees (they are off)"; else bad "test_J with the offer row: $OUT"; fi
-OUT="$(run_J "watch_variant $(printf '%q %q' "$T_ACCOUNTS_SEARCH" "$T_WATCH_LOOKING_SUB")" "use receive" 0)"
+OUT="$(run_J "watch_variant $(printf '%q %q' "$T_ACCOUNTS_SEARCH" "$T_WATCH_LOOKING_SUB")" "$PINNED_RECV" 0)"
 if [[ "$OUT" == *"result=FAIL reason=the row did not read '$T_WATCH_ON' within 0 s of the restore (last: 'looking')" ]]; then ok "J FAILS when the search never reaches the tip in time"; else bad "test_J with the search still running: $OUT"; fi
-OUT="$(PREPUB_SABOTAGE=J run_J "use settings-watch-offer" "use receive")"
+OUT="$(PREPUB_SABOTAGE=J run_J "use settings-watch-offer" "$PINNED_RECV")"
 if [[ "$OUT" == "answered=own result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=J restores as this app's own phrase, and J then FAILS"; else bad "test_J sabotaged: $OUT"; fi
 
+OUT="$(run_J "$ON_ROW" "use receive")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows '$ADDR', not the pinned $EXPECTED" ]]; then ok "J FAILS when Receive shows another wallet's dgb1 address (not the pinned one)"; else bad "test_J with another dgb1 address: $OUT"; fi
 echo "H: after the soak"
 use wallet-home; yes "wallet screen passes the end-of-soak check" screen_is_wallet
 use onboarding

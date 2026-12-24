@@ -1148,6 +1148,10 @@ test_J() {
     # The shape screen_receive_address takes: bech32, dgb1 then the data part.
     [[ "$J_RECEIVE" =~ ^dgb1[02-9ac-hj-np-z]{38,}$ ]] || {
         fail "restored as '$answer', the Receive screen shows '$J_RECEIVE', not the wallet's own dgb1… address"; return; }
+    # And it is exactly the address the core's KAT pins for this phrase, as scenario E asserts (#366 review).
+    local j_expected; j_expected="$(expected_restore_address)"
+    [[ -n "$j_expected" && "$J_RECEIVE" == "$j_expected" ]] || {
+        fail "restored as '$answer', the Receive screen shows '$J_RECEIVE', not the pinned $j_expected"; return; }
 
     # The row: wait while the restore's scan runs (or a warning that can clear with it), never on
     # a row that says the trees are off, nor on no row at all.
