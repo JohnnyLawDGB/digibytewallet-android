@@ -114,15 +114,42 @@ class WebSessionIsolationTest {
 
     @Test fun `the Tor reset puts back only its own mark`() {
         var owner: String? = WebSessionIsolation.OWNER_TOR_CHANGED
-        assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B"))
+        assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B", verified = true))
         assertEquals("B", owner)
 
         owner = WebSessionIsolation.OWNER_WIPED
-        assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B"))
+        assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B", verified = true))
         assertEquals("a wipe's mark was overwritten by the Tor reset", WebSessionIsolation.OWNER_WIPED, owner)
 
         owner = WebSessionIsolation.OWNER_TOR_CHANGED
-        assertFalse("a write that did not land was reported", WebSessionIsolation.restoreAfterTorChange({ owner }, { false }, "B"))
+        assertFalse("a write that did not land was reported", WebSessionIsolation.restoreAfterTorChange({ owner }, { false }, "B", verified = true))
+    }
+
+    /** A launch that could not delete the web data has not verified it; a Tor reset must not make up for that. */
+    @Test fun `a Tor change after a launch that could not clear leaves the clearing to the next launch`() {
+        var owner: String? = "A"
+        val dir = webDir()
+        val stuck = object : File(dir.path) {
+            override fun exists() = true
+        }
+        fun launch(data: File) = WebSessionIsolation({ owner }, { owner = it; true }, { listOf(data) }, "B").run()
+        val verified = launch(stuck)
+        assertFalse(verified)
+
+        assertTrue(WebSessionIsolation.markTorChanged({ owner }, { owner = it; true }))
+        assertTrue(WebSessionIsolation.restoreAfterTorChange({ owner }, { owner = it; true }, "B", verified))
+        assertEquals("the data was handed to a wallet it was never cleared for", WebSessionIsolation.OWNER_TOR_CHANGED, owner)
+
+        File(dir, "Cookies").also { it.parentFile!!.mkdirs() }.writeText("A")
+        assertTrue(launch(dir))
+        assertFalse("the next launch did not clear", dir.exists())
+        assertEquals("B", owner)
+    }
+
+    @Test fun `the reset asks what this launch verified`() {
+        val src = File("src/main/java/app/aroundtheblock/wallet/WebSessionIsolation.kt").readText()
+        val body = src.substring(src.indexOf("fun restoreAfterTorChange(context: Context)"), src.indexOf("@Volatile"))
+        assertTrue(body.contains("verified = verified,"))
     }
 
     @Test fun `marking a Tor change writes the mark with a checked commit`() {

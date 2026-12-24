@@ -32,7 +32,8 @@ import kotlinx.coroutines.sync.withLock
  *  4. the Market session is ended and read back ([MarketSessionEnd]): the retained view destroyed,
  *     every cookie removed with the store's answer awaited, the jar flushed, web storage cleared;
  *  5. only when 3 and 4 both held: the owner is given back to the active wallet (over the mark of
- *     step 2 only, never over a wipe's) and the change is settled.
+ *     step 2 only, never over a wipe's, and only if this launch had verified the web data) and the
+ *     change is settled.
  *
  * The Market screen opens only for a settled change ([stateNow]); a reset that could not be
  * confirmed keeps it closed: the screen, entered in [State.FAILED], tries the reset once more
