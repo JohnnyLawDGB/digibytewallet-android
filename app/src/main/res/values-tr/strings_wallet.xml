@@ -235,7 +235,7 @@
     <string name="send_to">Alıcı</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">Bu DigiDollar gönderimi hazırlanamadı. Ağ ücretini ödemek için yeterli DGB\'niz olduğunu kontrol edin.</string>
+    <string name="send_dd_not_built">Bu DigiDollar gönderimi hazırlanamadı. Ağ ücretini ödemek için yeterli DGB\'niz olduğunu ve gönderimden sonra kalan DigiDollar\'ınızın sıfır ya da en az $1.00 olduğunu kontrol edin.</string>
     <string name="send_verify_warning">Yukarıdaki tam adresi dikkatle doğrulayın.\nİşlemler geri alınamaz.</string>
     <string name="send_retired_title">Bu, DigiScope\'un eski bir yatırma adresi</string>
     <string name="send_retired_body">DigiScope, sunucusu değiştirildiğinde bu adresi kullanmayı bıraktı. Anahtarları artık başka birinin elinde olabilir; bu adrese yapılan bir ödeme DigiScope\'a hiç ulaşmayabilir ve geri alınamaz. Göndermeden önce DigiScope\'un güncel adresini digiscope.me adresinden alın.</string>
@@ -1039,6 +1039,10 @@
     <string name="waiting_asked_on">Bu gönderimi %1$s tarihinde istediniz</string>
     <string name="waiting_short">Bu gönderim için artık yeterli bakiyeniz yok. %1$s DGB eksiğiniz var.</string>
     <string name="waiting_short_fee">Bu gönderim ve ağ ücreti için artık yeterli bakiyeniz yok.</string>
+    <string name="waiting_short_token">Bu gönderim için artık yeterli bakiyeniz yok. Eksik miktar: %1$s.</string>
+    <string name="waiting_asset_changed">Bu varlığın bilgileri, bu gönderimi istediğiniz zamankiyle aynı değil. Hiçbir şey gönderilmedi. Bu gönderimi kaldırın ve yeniden başlayın.</string>
+    <string name="waiting_asset_unread">Cüzdan bu varlığın bilgilerini henüz okumadı, bu yüzden bu gönderim beklemek üzere kaydedilemez. Hiçbir şey kaydedilmedi ve gönderilmedi. Birkaç dakika sonra yeniden deneyin.</string>
+    <string name="waiting_asset_not_read">Cüzdan bu varlığın bilgilerini henüz okumadı, bu yüzden bu gönderim denetlenemiyor. Hiçbir şey gönderilmedi. Birkaç dakika sonra yeniden deneyin.</string>
     <string name="waiting_change_amount">Tutarı değiştir</string>
     <string name="waiting_address_invalid">Bu adres geçerli değil. Bu gönderimi kaldırın.</string>
     <string name="waiting_notice_same_address">Bu adrese %1$s tutarındaki önceki gönderiminiz %2$s tarihinde yapıldı. Bunu onaylamak aynı adrese ikinci kez ödeme yapar.</string>

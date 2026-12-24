@@ -243,7 +243,7 @@
     <string name="send_to">An</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">Diese DigiDollar-Sendung konnte nicht vorbereitet werden. Prüfen Sie, ob Sie genug DGB für die Netzwerkgebühr haben.</string>
+    <string name="send_dd_not_built">Diese DigiDollar-Sendung konnte nicht vorbereitet werden. Prüfen Sie, ob Sie genug DGB für die Netzwerkgebühr haben und ob danach entweder kein DigiDollar oder mindestens $1.00 übrig bleibt.</string>
     <string name="send_verify_warning">Prüfen Sie die vollständige Adresse oben sorgfältig.\nTransaktionen sind unwiderruflich.</string>
     <string name="send_retired_title">Das ist eine alte Einzahlungsadresse von DigiScope</string>
     <string name="send_retired_body">DigiScope verwendet diese Adresse nicht mehr, seit der Server ersetzt wurde. Die Schlüssel dieser Adresse könnten jetzt bei jemand anderem liegen. Eine Zahlung an sie erreicht DigiScope möglicherweise nie und lässt sich nicht rückgängig machen. Holen Sie sich vor dem Senden die aktuelle Adresse von digiscope.me.</string>
@@ -1047,6 +1047,10 @@
     <string name="waiting_asked_on">Sie haben diese Sendung am %1$s angefragt</string>
     <string name="waiting_short">Sie haben nicht mehr genug für diese Sendung. Es fehlen %1$s DGB.</string>
     <string name="waiting_short_fee">Sie haben nicht mehr genug für diese Sendung und ihre Netzwerkgebühr.</string>
+    <string name="waiting_short_token">Sie haben nicht mehr genug für diese Sendung. Es fehlen %1$s.</string>
+    <string name="waiting_asset_changed">Die Angaben zu diesem Asset sind nicht mehr dieselben wie bei Ihrer Anfrage. Es wurde nichts gesendet. Entfernen Sie diese Sendung und beginnen Sie neu.</string>
+    <string name="waiting_asset_unread">Die Wallet hat die Angaben zu diesem Asset noch nicht gelesen, daher kann diese Sendung nicht zum Warten gespeichert werden. Es wurde nichts gespeichert und nichts gesendet. Versuchen Sie es in ein paar Minuten erneut.</string>
+    <string name="waiting_asset_not_read">Die Wallet hat die Angaben zu diesem Asset noch nicht gelesen, daher kann diese Sendung nicht geprüft werden. Es wurde nichts gesendet. Versuchen Sie es in ein paar Minuten erneut.</string>
     <string name="waiting_change_amount">Betrag ändern</string>
     <string name="waiting_address_invalid">Diese Adresse ist nicht gültig. Entfernen Sie diese Sendung.</string>
     <string name="waiting_notice_same_address">Ihre frühere Sendung von %1$s an diese Adresse wurde am %2$s gemacht. Wenn Sie dies freigeben, zahlen Sie ein zweites Mal an dieselbe Adresse.</string>

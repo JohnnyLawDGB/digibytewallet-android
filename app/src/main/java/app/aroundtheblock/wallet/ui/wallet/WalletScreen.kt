@@ -48,7 +48,7 @@ import app.aroundtheblock.wallet.R
 fun WalletScreen(
     onNavigateSend: () -> Unit,
     /** TX-QUEUE PR 6: the waiting send's Review (design 5.4 (c), (d)). */
-    onReviewWaitingSend: () -> Unit = {},
+    onReviewWaitingSend: (app.aroundtheblock.wallet.core.send.WaitingSend) -> Unit = {},
     onNavigateReceive: () -> Unit,
     onNavigateReceiveDigiDollar: () -> Unit = onNavigateReceive,
     onNavigateScan: () -> Unit,

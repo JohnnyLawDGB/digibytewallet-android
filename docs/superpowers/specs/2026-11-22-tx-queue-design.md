@@ -14,7 +14,7 @@
 > section 9.2.**
 >
 > **Status 2026-12-24. Built and on develop: the three core changes, and app PRs 4, 5, 7 and 8. The
-> gate and Cancel are live. App PR 6 is #365. Not built: app PRs 9 and 10.** Where this work sits in the release:
+> gate, Cancel and the waiting send (app PR 6) are live. App PR 9 is built, not merged. Not built: app PR 10.** Where this work sits in the release:
 > `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
 >
 > | PR of section 8.3 | State on 2026-12-24 |
@@ -27,8 +27,9 @@
 > | 5, app | merged: android #350 (2026-12-23). See "As built, PR 5" below. |
 > | 7, app | merged: android #356 (2026-12-23). See "As built, PR 7" below. |
 > | 8, app | merged: android #358 (2026-12-24). See "As built, PR 8" below. |
-> | 6, app | android #365, on PR 8. See "As built, PR 6" below. |
-> | 9, 10, app | not started. |
+> | 6, app | merged: android #365 (2026-12-24). See "As built, PR 6" below. |
+> | 9, app | built on `feat/tx-queue-pr9`, not merged. See "As built, PR 9" below. |
+> | 10, app | not started. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -987,6 +988,42 @@ feature (History, option C).
 > - **A waiting send whose owner cannot be read, or "rolled back" marks that cannot be read, block every send;** the
 >   home card says so, and that restoring the wallet from its phrase fixes it.
 
+> **As built, PR 9 (2026-12-24): DigiDollar and DigiAsset requests. Where sections 5.3 to 5.7 and the code differ, the
+> code and this note are right:**
+>
+> - **One slot, one store, two layouts.** A DGB request is written exactly as PR 6 wrote it (version 2). A DigiDollar or
+>   DigiAsset request is version 3, which a build before PR 9 does not know: it removes the request and says once that a
+>   waiting send could not be read. So no build reads cents or asset units as satoshis. Each kind is read from its own
+>   version only.
+> - **The amount is in the kind's own unit** (satoshis, cents, whole asset units; `WaitingSend.amount`). An asset request
+>   also holds the decimals it was asked at and the name shown then. The name is the issuer's text: it is in no sentence with
+>   the amount or the payee ("1.5 DigiAsset to dgb1q…"), but on a line of its own, labelled, quoted and at most 24
+>   characters. The sheet also shows the asset's id.
+> - **An asset request is sent at its own decimals or not at all.** The desk refuses any other at the gate question, before
+>   the prompt and at the slot, and the asset layer refuses it again at the send, against the decimals the issuance fixes
+>   (`AssetManager.provenDecimals`), read then. The screen asks the same question at the review's opening, before planning
+>   and before the PIN, never of the metadata row, which reads 0 until it is written. The words are "details changed", with
+>   Remove and Keep, only when the issuance fixes other decimals. While no issuance has been reached, or the form does not
+>   show its decimals yet, they are "not read yet, try again in a few minutes", and Keep is the way out. It is asked before
+>   the shortage. A request is not offered while the decimals shown are not the issuance's.
+> - **The address is checked before anything about waiting is said**, for all three kinds.
+> - **One desk for the three kinds** (`WaitingSendDesk`): the question before a review, the offer, the steps before the
+>   prompt, the order's slot. A screen's request counts as its own review only for a send of the same kind, and for an
+>   asset of the same asset: an address changed to another kind's makes a new send, which D4 refuses.
+> - **An asset request is reviewed on the asset send screen**, the other two on the Send screen. Its review reads the
+>   holding and the transfer rules first; anything but `NONE` is refused as today and the request stays. It is planned
+>   from the stored units. When none of the asset is held any more, only Remove and Keep are offered.
+> - **The DigiDollar form is not held to the balance while the last send confirms.** That send's change is not in the
+>   balance until then (1.3), so the form would refuse the very send the offer is for. The balance is read at its turn.
+>   An asset whose every coin is in the last send has no row to open, so it cannot be asked for until that confirms.
+> - **The same-address notice** finds a DigiDollar payment, whose output holds no satoshis, and derives a DigiDollar
+>   address's script itself (`PayeeScript`). It names an earlier asset send "DigiAsset", with no amount.
+> - **The restart table's record** names the kind: a token send is never recorded as DGB sent.
+> - **When the DigiDollar transfer cannot be built** the core gives no reason. The text names both causes: DGB for the
+>   fee, and DigiDollar left over that is nothing or at least $1.00. It is a dialog for an ordinary send too, no longer a toast. An asset transfer that cannot be planned reads as it does today.
+> - **The gate closing during the prompt** gives an asset send the offer, as the other two (it said "build/sign failed").
+> - The offer and "can no longer be paid" are the sensitive dialog too, for all three kinds.
+
 **What it is.** A stored request. It holds:
 
 - the kind: DGB, DigiDollar or DigiAsset;
@@ -1154,7 +1191,7 @@ already on the network still confirms."
   worked out when the send is built, at its turn.
 - **Their DGB change.** A DigiDollar or asset send is "pending" in the core, so its DGB change
   is not credited until it confirms (sections 1.3, 1.4). That lasts about one block, as today.
-- **Until the app PR for these two kinds lands** (PR 9), a DigiDollar or asset send while the
+- **Until the app PR for these two kinds landed** (PR 9; see its "As built" note in 5.3), a DigiDollar or asset send while the
   gate is closed gets the plain message "Wait for your last send to confirm (1 of 3)." with no
   offer to store it. It is never sent early. If a DGB request is waiting, they are refused with
   message (b).

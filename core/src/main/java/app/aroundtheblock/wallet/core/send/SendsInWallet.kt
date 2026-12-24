@@ -4,6 +4,7 @@ import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.WalletTxPersister
 import app.aroundtheblock.wallet.core.WipeGuard
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.model.DigiDollarEvent
 
 /**
  * The wallet's own unconfirmed sends, as [SendRemoval] and the rebuild's note step read them. An interface, so a
@@ -29,6 +30,9 @@ interface WalletSends {
     fun digiDollar(txid: String): Boolean
     fun asset(txid: String): Boolean
 
+    /** The DigiDollar cents [txid] sent; null when it cannot be told. */
+    fun digiDollarCents(txid: String): Long? = null
+
     /** Removes [txid] and everything the wallet built on it. False when nothing was removed. */
     fun remove(txid: String): Boolean
 
@@ -42,6 +46,8 @@ interface WalletSends {
         override fun inputs(txid: String): List<String>? = NativeBridge.getTransactionInputsForHash(txid)?.toList()
         override fun heldHeight(txid: String): Long = NativeBridge.heldTransactionHeight(txid)
         override fun digiDollar(txid: String): Boolean = NativeBridge.digiDollarTxType(txid) != 0
+        override fun digiDollarCents(txid: String): Long? =
+            DigiDollarEvent.of(NativeBridge.digiDollarEvent(txid))?.cents?.takeIf { it > 0L }
         override fun asset(txid: String): Boolean =
             NativeBridge.getSerializedTransactionForHash(txid)?.let { NativeBridge.isAssetTransaction(it) } ?: false
         override fun remove(txid: String): Boolean = NativeBridge.removeTransaction(txid)

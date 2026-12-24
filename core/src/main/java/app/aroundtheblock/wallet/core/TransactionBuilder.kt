@@ -25,6 +25,8 @@ enum class SendRefusal {
     ASSET_HOLDING_UNCONFIRMED,
     /** The amount needs coins held at more than one address; one send moves up to [TxResult.Refused.limit]. */
     ASSET_SPANS_ADDRESSES,
+    /** TX-QUEUE PR 9: a waiting asset request was asked at other decimals than its issuance fixes, or those are not known. */
+    ASSET_SCALE_CHANGED,
     /** TX-QUEUE: the wallet's send gate refused it (the last send has fewer than 3 confirmations, or the
      *  history is not complete). Nothing was held or published; the screen says why with the gate's wording. */
     SEND_GATE,
@@ -386,15 +388,18 @@ class TransactionBuilder(
      */
     /**
      * TX-QUEUE PR 6 (design 5.3): the waiting request a review came from. [signed] is step 2 of its order, the signed
-     * txid written into it (`commit()`) before the send is registered, with the payee, amount and fee signed: without
-     * it nothing is sent. [sent] is step 7, the
+     * txid written into it (`commit()`) before the send is registered, with the payee, amount (in the request's own
+     * unit) and fee signed: without it nothing is sent. [sent] is step 7, the
      * request deleted once the send is saved and handed to the publisher. [notSent]: the send is not held and will not
      * be from this try (refused, or taken back with the disk proven free of it): a plain request again.
      */
     interface RequestSlot {
-        fun signed(txid: String, payee: String, sats: Long, fee: Long): Boolean
+        fun signed(txid: String, payee: String, amount: Long, fee: Long): Boolean
         fun sent(txid: String)
         fun notSent(txid: String)
+
+        /** An asset request's own decimals (PR 9): its send is refused at any other ([app.aroundtheblock.wallet.core.asset.AssetManager.sendAsset]). */
+        val decimals: Int get() = 0
     }
 
     suspend fun sendPrepared(prepared: PreparedSend, fromRequest: RequestSlot? = null): TxResult {
@@ -421,12 +426,8 @@ class TransactionBuilder(
             // TX-QUEUE PR 6 (design 5.3, step 2): a waiting request's own review writes the signed txid into it first.
             // That txid is also what lets the order's D4 question pass this one send. Not written: nothing is sent.
             val requestTxid = fromRequest?.let { slot ->
-                val txid = runCatching { native.txidOf(signedTx) }.getOrNull()
-                if (txid == null || !runCatching { slot.signed(txid, prepared.toAddress, prepared.amountSats, prepared.quote.feeSats) }.getOrDefault(false)) {
-                    android.util.Log.w(TAG, "the waiting send's txid was not written; nothing was sent")
-                    return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
-                }
-                txid
+                slot.write({ native.txidOf(signedTx) }, prepared.toAddress, prepared.amountSats, prepared.quote.feeSats)
+                    ?: return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
             }
 
             // TX-QUEUE (design 5.6): registered and saved before it is published, so a force-stop or crash at
@@ -441,27 +442,12 @@ class TransactionBuilder(
                     toAddress = prepared.toAddress,
                 )
             }
-            if (fromRequest != null && requestTxid != null) settleRequest(fromRequest, requestTxid, outcome)
+            if (requestTxid != null) fromRequest.settle(requestTxid, outcome)
             outcome.asTxResult()
         }
         if (sent !is TxResult.Success || sent.delivery == Delivery.NOT_YET_RELAYED) return sent
         // The send is recorded and persisted before the wait, so leaving the screen loses nothing.
         return sent.copy(delivery = awaitDelivery(sent.txid))
-    }
-
-    /**
-     * Step 7 of a request's order, or the request made plain again (design 5.3). A take-back the disk is not proven free
-     * of, and a send the wallet held already, leave the txid: the restart table decides those by what the wallet holds.
-     */
-    private fun settleRequest(slot: RequestSlot, txid: String, outcome: SendOrder.Outcome) {
-        runCatching {
-            when (outcome) {
-                is SendOrder.Outcome.Sent -> slot.sent(txid)
-                SendOrder.Outcome.GateRefused, SendOrder.Outcome.NotSent -> slot.notSent(txid)
-                is SendOrder.Outcome.TakenBack -> if (outcome.durable) slot.notSent(txid)
-                is SendOrder.Outcome.KeptHeld -> Unit
-            }
-        }
     }
 
     /**
@@ -504,7 +490,7 @@ class TransactionBuilder(
      * The record says no DGB went to the payee ([OutgoingTxStore.Record.isDigiDollar]); the activity list
      * reads the transfer's DGB movement from the core's row (BRTxRows.h), never from the record.
      */
-    suspend fun sendDigiDollar(prepared: PreparedDigiDollar): DigiDollarSendState =
+    suspend fun sendDigiDollar(prepared: PreparedDigiDollar, fromRequest: RequestSlot? = null): DigiDollarSendState =
         DigiDollarSend<PreparedDigiDollar>(
             sign = { p ->
                 withContext(Dispatchers.IO) {
@@ -514,11 +500,17 @@ class TransactionBuilder(
             },
             send = { signedTx, p ->
                 withContext(Dispatchers.IO) {
-                    native.send(signedTx, walletTxPersister) { txid ->
+                    // PR 9: a waiting request's own review, as in [sendPrepared]; its amount is cents.
+                    val requestTxid = fromRequest?.let { slot ->
+                        slot.write({ native.txidOf(signedTx) }, p.address, p.cents, p.feeSats) ?: return@withContext SendOrder.Outcome.NotSent
+                    }
+                    val outcome = native.send(signedTx, walletTxPersister) { txid ->
                         outgoingTxStore.record(
                             txid = txid, sentSats = 0L, feeSats = p.feeSats, toAddress = p.address, isDigiDollar = true,
                         )
                     }
+                    if (requestTxid != null) fromRequest.settle(requestTxid, outcome)
+                    outcome
                 }
             },
             awaitVerdict = { txid -> awaitDelivery(txid) },
@@ -589,6 +581,32 @@ class TransactionBuilder(
                 out[i] = ((hi shl 4) or lo).toByte()
             }
             return out
+        }
+    }
+}
+
+/**
+ * Step 2 of a request's order (design 5.3), the same for every kind: the signed txid and what was signed, written into
+ * the request before the send is registered. The txid, or null when it was not written: then nothing may be sent.
+ */
+internal fun TransactionBuilder.RequestSlot.write(txidOf: () -> String?, payee: String, amount: Long, fee: Long): String? {
+    val txid = runCatching(txidOf).getOrNull()
+    if (txid != null && runCatching { signed(txid, payee, amount, fee) }.getOrDefault(false)) return txid
+    android.util.Log.w("DGB-Send", "the waiting send's txid was not written; nothing was sent")
+    return null
+}
+
+/**
+ * Step 7 of a request's order, or the request made plain again (design 5.3). A take-back the disk is not proven free
+ * of, and a send the wallet held already, leave the txid: the restart table decides those by what the wallet holds.
+ */
+internal fun TransactionBuilder.RequestSlot.settle(txid: String, outcome: SendOrder.Outcome) {
+    runCatching {
+        when (outcome) {
+            is SendOrder.Outcome.Sent -> sent(txid)
+            SendOrder.Outcome.GateRefused, SendOrder.Outcome.NotSent -> notSent(txid)
+            is SendOrder.Outcome.TakenBack -> if (outcome.durable) notSent(txid)
+            is SendOrder.Outcome.KeptHeld -> Unit
         }
     }
 }

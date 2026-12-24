@@ -235,7 +235,7 @@
     <string name="send_to">Đến</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">Không thể chuẩn bị lần gửi DigiDollar này. Hãy kiểm tra bạn có đủ DGB để trả phí mạng.</string>
+    <string name="send_dd_not_built">Không thể chuẩn bị lần gửi DigiDollar này. Hãy kiểm tra bạn có đủ DGB để trả phí mạng, và số DigiDollar còn lại sau đó bằng không hoặc ít nhất là $1.00.</string>
     <string name="send_verify_warning">Hãy kiểm tra kỹ địa chỉ đầy đủ ở trên.\nGiao dịch không thể hoàn tác.</string>
     <string name="send_retired_title">Đây là địa chỉ nạp cũ của DigiScope</string>
     <string name="send_retired_body">DigiScope đã ngừng dùng địa chỉ này khi thay máy chủ. Khóa của nó có thể đang nằm trong tay người khác, nên khoản thanh toán tới địa chỉ này có thể không bao giờ đến được DigiScope và không thể hoàn tác. Trước khi gửi, hãy lấy địa chỉ hiện tại của DigiScope tại digiscope.me.</string>
@@ -1028,6 +1028,10 @@
     <string name="waiting_asked_on">Bạn đã yêu cầu lần gửi này vào %1$s</string>
     <string name="waiting_short">Bạn không còn đủ cho lần gửi này. Bạn còn thiếu %1$s DGB.</string>
     <string name="waiting_short_fee">Bạn không còn đủ cho lần gửi này và phí mạng của nó.</string>
+    <string name="waiting_short_token">Bạn không còn đủ cho lần gửi này. Bạn còn thiếu %1$s.</string>
+    <string name="waiting_asset_changed">Thông tin của tài sản này không còn như khi bạn yêu cầu lần gửi này. Chưa có gì được gửi. Hãy xóa lần gửi này và bắt đầu lại.</string>
+    <string name="waiting_asset_unread">Ví chưa đọc được thông tin của tài sản này, nên không thể lưu lần gửi này để chờ. Không có gì được lưu và không có gì được gửi. Hãy thử lại sau vài phút.</string>
+    <string name="waiting_asset_not_read">Ví chưa đọc được thông tin của tài sản này, nên không thể kiểm tra lần gửi này. Chưa có gì được gửi. Hãy thử lại sau vài phút.</string>
     <string name="waiting_change_amount">Đổi số tiền</string>
     <string name="waiting_address_invalid">Địa chỉ này không hợp lệ. Hãy xóa lần gửi này.</string>
     <string name="waiting_notice_same_address">Lần gửi trước của bạn %1$s tới địa chỉ này đã được thực hiện vào %2$s. Phê duyệt lần này sẽ trả cho cùng địa chỉ lần thứ hai.</string>

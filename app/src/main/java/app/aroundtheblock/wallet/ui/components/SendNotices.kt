@@ -48,10 +48,12 @@ private const val DIGIASSET_NAME = "DigiAsset"
 internal fun sentWhat(m: SendMarks.Mark): String? = when (m.what) {
     SendMarks.What.DGB -> m.amountSats.takeIf { it > 0L }
         ?.let { BigDecimal.valueOf(it, 8).stripTrailingZeros().toPlainString() + ' ' + DGB_UNIT }
-    SendMarks.What.DIGIDOLLAR -> DIGIDOLLAR_NAME
-    SendMarks.What.ASSET -> DIGIASSET_NAME
+    SendMarks.What.DIGIDOLLAR, SendMarks.What.ASSET -> tokenName(m.what)
     SendMarks.What.UNKNOWN -> null
 }
+
+/** The name of a token kind, for a send whose amount is not told. */
+internal fun tokenName(what: SendMarks.What): String = if (what == SendMarks.What.DIGIDOLLAR) DIGIDOLLAR_NAME else DIGIASSET_NAME
 
 /** Enough of an address to recognise the payee by. */
 internal fun shortPayee(address: String): String =

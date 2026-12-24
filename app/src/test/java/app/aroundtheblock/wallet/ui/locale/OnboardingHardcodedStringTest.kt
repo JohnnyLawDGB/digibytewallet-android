@@ -118,6 +118,8 @@ class OnboardingHardcodedStringTest {
         "ui/digistamp/DigistampScreen.kt",
         // TX-QUEUE PR 6: the waiting send: the offer, the refusal, the row, the banner, the sheet and its notices.
         "ui/components/WaitingSend.kt",
+        // PR 9: what a send screen shows in place of a review, for all three kinds.
+        "ui/components/WaitingSendDesk.kt",
         // TX-QUEUE PR 8: "Cancel this send": the figures, the warnings and what was done.
         "ui/components/CancelSend.kt",
         // AppNavigation is deliberately NOT here. It is a router: ~100 of its literals are route

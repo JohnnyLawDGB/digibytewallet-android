@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.send
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.aroundtheblock.wallet.core.model.AssetQuantity
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
 
@@ -19,12 +20,13 @@ import app.aroundtheblock.wallet.core.wallets.WalletStores
 data class WaitingSend(
     val kind: Kind,
     val payee: String,
-    val amountSats: Long,
+    /** In the [kind]'s own unit, and never another's: satoshis, DigiDollar cents, or whole units of the asset. */
+    val amount: Long,
     val askedAtMs: Long,
     /** The send it was stored behind: the one the gate waited for. */
     val behindTxid: String,
     val note: String = "",
-    /** For a DigiAsset request (PR 9): its id. Empty otherwise. */
+    /** For a DigiAsset request: its id. Empty otherwise. */
     val assetId: String = "",
     val signedTxid: String = "",
     val historyRebuilt: Boolean = false,
@@ -32,30 +34,70 @@ data class WaitingSend(
     /** What was approved and signed under [signedTxid] (step 2, the same commit): the payee, amount and fee the
      *  restart table writes the record from. The user may have changed the request's payee or amount at review. */
     val signedPayee: String = "",
-    val signedSats: Long = 0L,
+    /** In the [kind]'s own unit, as [amount]. */
+    val signedAmount: Long = 0L,
+    /** The network fee, always in satoshis. */
     val signedFee: Long = 0L,
+    /** For a DigiAsset request: the decimals its quantity was asked at. A review at any other scale is refused. */
+    val decimals: Int = 0,
+    /** For a DigiAsset request: the name the user saw. The issuer wrote it: display only. */
+    val assetName: String = "",
 ) {
     enum class Kind { DGB, DIGIDOLLAR, ASSET }
 
-    /** Which request this is: a screen acts only on the one it opened ([WaitingSendStore.setSigned], [WaitingSendStore.remove]).
-     *  With the stored payee and amount, so two requests asked in the same millisecond behind the same send still differ. */
-    data class Id(val askedAtMs: Long, val behindTxid: String, val payee: String, val amountSats: Long)
+    /** What a send screen asks to pay: one kind, and [amount] in that kind's unit (PR 9). */
+    data class Ask(
+        val kind: Kind,
+        val payee: String,
+        val amount: Long,
+        val assetId: String = "",
+        val decimals: Int = 0,
+        val assetName: String = "",
+    )
 
-    val id: Id get() = Id(askedAtMs, behindTxid, payee, amountSats)
+    /** Whether [ask] is of this request's kind, and for an asset of its asset: only then can it be its review. */
+    fun isOf(ask: Ask): Boolean = kind == ask.kind && assetId == ask.assetId
+
+    /** Which request this is: a screen acts only on the one it opened ([WaitingSendStore.setSigned], [WaitingSendStore.remove]).
+     *  With what was stored to pay, so two requests asked in the same millisecond behind the same send still differ. */
+    data class Id(
+        val askedAtMs: Long, val behindTxid: String, val payee: String, val amount: Long,
+        val kind: Kind = Kind.DGB, val assetId: String = "",
+    )
+
+    val id: Id get() = Id(askedAtMs, behindTxid, payee, amount, kind, assetId)
 
     val signed: Boolean get() = signedTxid.isNotEmpty()
 
     companion object {
         /**
-         * A plain DGB request, checked lightly (design 5.3): a valid address and an amount above zero. It is checked
-         * fully at its turn. Null when either fails.
+         * The request for [ask], checked lightly (design 5.3): an address valid for its kind ([validAddress]), an amount
+         * above zero, and for an asset an id and a scale. It is checked fully at its turn. Null when one fails.
          */
-        fun dgb(payee: String, amountSats: Long, behindTxid: String, askedAtMs: Long, validAddress: (String) -> Boolean): WaitingSend? {
-            val to = payee.trim()
-            if (to.isEmpty() || amountSats <= 0L || !isTxid(behindTxid)) return null
-            if (!runCatching { validAddress(to) }.getOrDefault(false)) return null
-            return WaitingSend(Kind.DGB, to, amountSats, askedAtMs, behindTxid)
+        fun of(ask: Ask, behindTxid: String, askedAtMs: Long, validAddress: (Kind, String) -> Boolean): WaitingSend? {
+            val to = ask.payee.trim()
+            if (to.isEmpty() || ask.amount <= 0L || !isTxid(behindTxid)) return null
+            if (!runCatching { validAddress(ask.kind, to) }.getOrDefault(false)) return null
+            if (ask.kind != Kind.ASSET) return WaitingSend(ask.kind, to, ask.amount, askedAtMs, behindTxid)
+            if (!isAssetId(ask.assetId) || ask.decimals !in 0..AssetQuantity.MAX_DIVISIBILITY) return null
+            return WaitingSend(
+                ask.kind, to, ask.amount, askedAtMs, behindTxid,
+                assetId = ask.assetId, decimals = ask.decimals, assetName = storedName(ask.assetName),
+            )
         }
+
+        private const val MAX_NAME = 24
+
+        /** An issuer's name as the store holds it and a line shows it: no separator, no control or text-direction
+         *  character, one line, bounded. */
+        fun storedName(name: String): String = name
+            .filter { it != '|' && !it.isISOControl() && it.category !in UNSAFE }
+            .trim().take(MAX_NAME).trimEnd { it.isHighSurrogate() || it.isWhitespace() }
+
+        private val UNSAFE = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
+
+        /** Letters and digits only. A holding the wallet has not named yet (`unresolved:…`) is not one. */
+        internal fun isAssetId(s: String) = s.isNotEmpty() && s.all { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' }
 
         internal fun isTxid(s: String) = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
     }
@@ -142,7 +184,7 @@ class WaitingSendStore internal constructor(
             when {
                 !now.readable -> result = Stored.NOT_WRITTEN
                 now.request != null -> result = Stored.ONE_IS_WAITING
-                else -> result = if (writeLocked { it.putString(REQUEST, encode(request.copy(signedTxid = "", signedPayee = "", signedSats = 0L, signedFee = 0L))) }) Stored.STORED else Stored.NOT_WRITTEN
+                else -> result = if (writeLocked { it.putString(REQUEST, encode(request.copy(signedTxid = "", signedPayee = "", signedAmount = 0L, signedFee = 0L))) }) Stored.STORED else Stored.NOT_WRITTEN
             }
             true
         }
@@ -151,18 +193,18 @@ class WaitingSendStore internal constructor(
 
     /**
      * Step 2 of the order (design 5.3): the request's signed txid, before the send is registered, with what was approved
-     * ([payee], [sats], [fee]) in the same commit. Only on the request [expected] (the one the screen reviews): another
+     * ([payee], [amount] in the request's own unit, [fee] in satoshis) in the same commit. Only on the request [expected] (the one the screen reviews): another
      * request stored since is never written over, and the send then does not go.
      */
-    fun setSigned(expected: WaitingSend.Id, txid: String, payee: String, sats: Long, fee: Long): Boolean = update { r ->
-        if (r.id != expected || !WaitingSend.isTxid(txid) || r.signed || payee.isBlank() || payee.any(Char::isWhitespace) || sats <= 0L || fee < 0L) null
-        else r.copy(signedTxid = txid, signedPayee = payee, signedSats = sats, signedFee = fee)
+    fun setSigned(expected: WaitingSend.Id, txid: String, payee: String, amount: Long, fee: Long): Boolean = update { r ->
+        if (r.id != expected || !WaitingSend.isTxid(txid) || r.signed || payee.isBlank() || payee.any(Char::isWhitespace) || amount <= 0L || fee < 0L) null
+        else r.copy(signedTxid = txid, signedPayee = payee, signedAmount = amount, signedFee = fee)
     }
 
     /** The send of [txid] is not in the wallet and never will be from this try: a plain request again. [notFound]: say
      *  once that an earlier try could not be found. */
     fun clearSigned(txid: String, notFound: Boolean = false): Boolean =
-        update { r -> if (r.signedTxid != txid) null else r.copy(signedTxid = "", signedPayee = "", signedSats = 0L, signedFee = 0L, notFound = r.notFound || notFound) }
+        update { r -> if (r.signedTxid != txid) null else r.copy(signedTxid = "", signedPayee = "", signedAmount = 0L, signedFee = 0L, notFound = r.notFound || notFound) }
 
     /** Step 7 (design 5.3), and the restart row whose txid the wallet holds: the request is done. */
     fun sent(txid: String): Boolean = locked {
@@ -261,50 +303,76 @@ class WaitingSendStore internal constructor(
         private const val OWNER = "owner"
         private const val REQUEST = "request"
         private const val UNREADABLE = "unreadable_removed"
-        /** 2: the 13-field layout (what was signed beside the txid). No build wrote 1 to a user's phone. */
-        private const val VERSION = "2"
+        /** A DGB request: the 13-field layout of PR 6, unchanged, so a build before PR 9 and this one read each other's. */
+        private const val VERSION_DGB = "2"
+        /** A DigiDollar or DigiAsset request (PR 9). A build before it does not know the version, so it reads the request
+         *  as unreadable and says so once: it never shows or reviews cents or asset units as satoshis. */
+        private const val VERSION_TOKEN = "3"
         private const val REBUILT = "r"
         private const val NOT_FOUND = "n"
 
         private fun prefsOf(context: Context, scope: WalletScope): SharedPreferences =
             context.getSharedPreferences(WalletStores.prefsName(BASE, scope), Context.MODE_PRIVATE)
 
-        // "1|kind|sats|askedAt|flags|behind|signed|signedSats|signedFee|assetId|payee|signedPayee|note": the note last,
-        // so whatever it holds cannot shift a field.
-        internal fun encode(r: WaitingSend): String = listOf(
-            VERSION, r.kind.name, r.amountSats, r.askedAtMs,
-            (if (r.historyRebuilt) REBUILT else "") + (if (r.notFound) NOT_FOUND else ""),
-            r.behindTxid, r.signedTxid, if (r.signed) r.signedSats else "", if (r.signed) r.signedFee else "",
-            r.assetId, r.payee, if (r.signed) r.signedPayee else "", r.note,
-        ).joinToString("|")
+        // 2: "2|DGB|sats|askedAt|flags|behind|signed|signedAmount|signedFee|assetId (empty)|payee|signedPayee|note"
+        // 3: "3|kind|amount|askedAt|flags|behind|signed|signedAmount|signedFee|assetId|decimals|assetName|payee|signedPayee|note"
+        // The note last, so whatever it holds cannot shift a field; the name holds no separator (storedName).
+        internal fun encode(r: WaitingSend): String {
+            val token = r.kind != WaitingSend.Kind.DGB
+            val asset = r.kind == WaitingSend.Kind.ASSET
+            return (
+                listOf(
+                    if (token) VERSION_TOKEN else VERSION_DGB, r.kind.name, r.amount, r.askedAtMs,
+                    (if (r.historyRebuilt) REBUILT else "") + (if (r.notFound) NOT_FOUND else ""),
+                    r.behindTxid, r.signedTxid, if (r.signed) r.signedAmount else "", if (r.signed) r.signedFee else "",
+                    r.assetId,
+                ) + (if (token) listOf(if (asset) r.decimals else "", if (asset) WaitingSend.storedName(r.assetName) else "") else emptyList()) +
+                    listOf(r.payee, if (r.signed) r.signedPayee else "", r.note)
+            ).joinToString("|")
+        }
 
         /** Null for anything that is not a request this build can stand behind: its own checks (5.3, 7.1). */
         internal fun decode(value: Any?): WaitingSend? {
-            val p = (value as? String)?.split('|', limit = 13)?.takeIf { it.size == 13 && it[0] == VERSION } ?: return null
+            val raw = value as? String ?: return null
+            val token = raw.startsWith("$VERSION_TOKEN|")
+            val p = when {
+                token -> raw.split('|', limit = 15).takeIf { it.size == 15 }
+                raw.startsWith("$VERSION_DGB|") -> raw.split('|', limit = 13).takeIf { it.size == 13 }?.let { it.take(10) + listOf("", "") + it.drop(10) }
+                else -> null
+            } ?: return null
             val kind = WaitingSend.Kind.entries.firstOrNull { it.name == p[1] } ?: return null
-            val sats = p[2].toLongOrNull()?.takeIf { it > 0L } ?: return null
+            // Each kind has its one version: an amount is never read in another kind's unit.
+            if (token != (kind != WaitingSend.Kind.DGB)) return null
+            val amount = p[2].toLongOrNull()?.takeIf { it > 0L } ?: return null
             val asked = p[3].toLongOrNull()?.takeIf { it > 0L } ?: return null
             if (p[4].any { it.toString() != REBUILT && it.toString() != NOT_FOUND }) return null
             val behind = p[5].takeIf(WaitingSend::isTxid) ?: return null
             val signed = p[6].takeIf { it.isEmpty() || WaitingSend.isTxid(it) } ?: return null
-            fun address(s: String) = s.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
-            val payee = address(p[10]) ?: return null
-            if (kind == WaitingSend.Kind.ASSET && p[9].isEmpty()) return null
-            // A signed txid comes with what was approved under it, and none without one.
-            val signedSats: Long; val signedFee: Long; val signedPayee: String
-            if (signed.isEmpty()) {
-                if (p[7].isNotEmpty() || p[8].isNotEmpty() || p[11].isNotEmpty()) return null
-                signedSats = 0L; signedFee = 0L; signedPayee = ""
+            val decimals = if (kind == WaitingSend.Kind.ASSET) {
+                if (!WaitingSend.isAssetId(p[9])) return null
+                p[10].toIntOrNull()?.takeIf { it in 0..AssetQuantity.MAX_DIVISIBILITY } ?: return null
             } else {
-                signedSats = p[7].toLongOrNull()?.takeIf { it > 0L } ?: return null
+                if (p[9].isNotEmpty() || p[10].isNotEmpty() || p[11].isNotEmpty()) return null
+                0
+            }
+            fun address(s: String) = s.takeIf { it.isNotBlank() && it.none(Char::isWhitespace) }
+            val payee = address(p[12]) ?: return null
+            // A signed txid comes with what was approved under it, and none without one.
+            val signedAmount: Long; val signedFee: Long; val signedPayee: String
+            if (signed.isEmpty()) {
+                if (p[7].isNotEmpty() || p[8].isNotEmpty() || p[13].isNotEmpty()) return null
+                signedAmount = 0L; signedFee = 0L; signedPayee = ""
+            } else {
+                signedAmount = p[7].toLongOrNull()?.takeIf { it > 0L } ?: return null
                 signedFee = p[8].toLongOrNull()?.takeIf { it >= 0L } ?: return null
-                signedPayee = address(p[11]) ?: return null
+                signedPayee = address(p[13]) ?: return null
             }
             return WaitingSend(
-                kind = kind, payee = payee, amountSats = sats, askedAtMs = asked, behindTxid = behind,
-                note = p[12], assetId = p[9], signedTxid = signed,
+                kind = kind, payee = payee, amount = amount, askedAtMs = asked, behindTxid = behind,
+                note = p[14], assetId = p[9], signedTxid = signed,
                 historyRebuilt = REBUILT in p[4], notFound = NOT_FOUND in p[4],
-                signedPayee = signedPayee, signedSats = signedSats, signedFee = signedFee,
+                signedPayee = signedPayee, signedAmount = signedAmount, signedFee = signedFee,
+                decimals = decimals, assetName = p[11],
             )
         }
     }
