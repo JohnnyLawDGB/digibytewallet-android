@@ -106,7 +106,6 @@ class SendNotificationsTest {
             { lookReady(view(), status(Phase.SENDING)) },
             { lookReady(view(), status(Phase.CHECKING)) },
             { lookReady(view(), status(Phase.WAITING, waiting)) },
-            { lookReady(view(), status(Phase.WAITING, SendGate.State.HistoryIncomplete)) },
             { lookReady(view(), status(Phase.WAITING, scan = AccountScan.SendWait.SCAN_OWED)) },
             { lookReady(view(), status(Phase.WAITING, scan = AccountScan.SendWait.SEARCHING)) },
         )
@@ -126,13 +125,31 @@ class SendNotificationsTest {
         told = true; shade.up += Kind.READY
         lookReady(view(), status(Phase.READY))
         lookReady(view(), status(Phase.WAITING))                              // behind the tip, the gate still open
-        lookReady(view(), status(Phase.WAITING, SendGate.State.Unknown))
         lookReady(view(), status(Phase.WAITING, scan = AccountScan.SendWait.UNREADABLE))
         lookReady(view(), null)
         told = false; lookReady(view(r = null, readable = false), null)
         assertEquals(setOf(Kind.READY), shade.up)
         assertTrue(shade.shows.isEmpty())
         assertEquals("and the mark stays", 0, untold)
+    }
+
+    @Test fun `a start says nothing again of a send that was ready all along`() {
+        lookReady(view(), status(Phase.READY))
+        val start = listOf(
+            status(Phase.WAITING, SendGate.State.Unknown),
+            status(Phase.WAITING, SendGate.State.HistoryIncomplete, AccountScan.SendWait.RESTART),
+            status(Phase.WAITING, SendGate.State.HistoryIncomplete),
+            status(Phase.WAITING, scan = AccountScan.SendWait.RESTART),
+        )
+        for ((i, s) in start.withIndex()) {
+            shade.up += Kind.READY
+            lookReady(view(), s)
+            assertTrue("step $i: not said while it cannot be reviewed", shade.up.isEmpty())
+        }
+        lookReady(view(), status(Phase.WAITING))        // behind the tip
+        repeat(3) { lookReady(view(), status(Phase.READY)) }
+        assertEquals(listOf(Kind.READY), shade.shows)
+        assertEquals(0, untold)
     }
 
     // ── not confirmed yet ──
@@ -153,10 +170,11 @@ class SendNotificationsTest {
     private fun untellLost(txids: Collection<String>) = true.also { saidOf = saidOf + txids.map { "told.lost.$it" to -1 } }
     private fun cancel(txid: String, by: String) { cancels = cancels + SendMarks.Cancel(SendMarks.Mark(SendMarks.Kind.NOTE, txid), cancelTxid = by, saved = true) }
     private val held = mutableMapOf<String, Long>()
+    private val placing = mutableSetOf<String>()
     private fun heldOf(txid: String) = held[txid] ?: HeldTx.NOT_HELD
     private fun shown(vararg s: Pair<String, UnconfirmedSendState>) = s.associate { (t, st) -> t to UnconfirmedSends.Shown(st, emptyList()) }
     private fun lookLate(shown: Map<String, UnconfirmedSends.Shown>) =
-        settle(Kind.LATE, SendNotifications.late(marks(), shown, ::heldOf, ::tellLate, ::untellLate))
+        settle(Kind.LATE, SendNotifications.late(marks(), shown, ::heldOf, ::tellLate, ::untellLate, placing = { it in placing }))
 
     @Test fun `not confirmed is said once per send, only in the state the screens call so`() {
         held[a] = 0L; held[b] = 0L
@@ -197,6 +215,17 @@ class SendNotificationsTest {
         lookLate(shown(a to UnconfirmedSendState.CANNOT_CHECK))
         assertEquals(setOf(Kind.LATE), shade.up)
         assertTrue(shade.shows.isEmpty())
+    }
+
+    @Test fun `a send its in-flight record still names is not gone`() {
+        held[a] = 0L; lookLate(shown(a to UnconfirmedSendState.NOT_CONFIRMED))
+        held[a] = HeldTx.NOT_HELD; placing += a; lookLate(emptyMap())           // a start, above the checkpoint limit
+        assertEquals(setOf(a), marks().lateTold)
+        held[a] = 0L; placing.clear(); lookLate(shown(a to UnconfirmedSendState.NOT_CONFIRMED))
+        assertEquals(listOf(Kind.LATE), shade.shows)
+        held[a] = HeldTx.NOT_HELD; lookLate(emptyMap())
+        assertTrue(marks().lateNoted.isEmpty())
+        assertTrue(flat("service/SendNotifications.kt").contains("placing = { txid -> InFlightSend.sweepWaits(inFlight, txid) { false } }"))
     }
 
     // ── a cancel that lost ──

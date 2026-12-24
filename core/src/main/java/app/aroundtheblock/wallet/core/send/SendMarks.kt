@@ -260,8 +260,8 @@ class SendMarks internal constructor(
 
     /**
      * PR 10: a notification is about to say that [txids] have not confirmed. Asked again here, under the save lock a
-     * cancel holds from its mark to its save: [unconfirmed], and that it is no cancel. False: none is left, or it was not
-     * written, so nothing is shown.
+     * cancel holds from its mark to its save: [unconfirmed], that it is no cancel, and that it was not said meanwhile.
+     * False: none is left, or it was not written, so nothing is shown.
      */
     fun tellLate(txids: Collection<String>, unconfirmed: (String) -> Boolean): Boolean = locked {
         val view = read()
@@ -269,12 +269,14 @@ class SendMarks internal constructor(
         view.readable && still.isNotEmpty() && tell(TOLD_LATE, still)
     }
 
-    /** PR 10: a notification is about to say that the cancelled sends [txids] were paid. False: not written. */
+    /** PR 10: a notification is about to say that the cancelled sends [txids] were paid. False: all said already, or not written. */
     fun tellLost(txids: Collection<String>): Boolean = locked { tell(TOLD_LOST, txids) }
 
     private fun tell(prefix: String, txids: Collection<String>): Boolean {
         val held = held() ?: return false
-        return writeLocked { e -> txids.forEach { e.putInt("$prefix$it", Told.said(held["$prefix$it"])) } }
+        // Another look may have said it since this one read the file: one saying, counted once and shown once.
+        val unsaid = txids.filterNot { Told.stands(held["$prefix$it"]) }
+        return unsaid.isNotEmpty() && writeLocked { e -> unsaid.forEach { e.putInt("$prefix$it", Told.said(held["$prefix$it"])) } }
     }
 
     /** PR 10: what was said of [notSo] is known to be so no more, and may be said again ([Told]); [gone]: sends the

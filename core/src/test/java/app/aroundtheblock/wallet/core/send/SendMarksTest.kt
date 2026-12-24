@@ -850,7 +850,8 @@ class SendMarksTest {
     @Test fun `what is known to be so no more may be said again, three times in all`() {
         identity("me")
         repeat(5) {
-            assertTrue(marks().tellLate(listOf(a)) { true } && marks().tellLost(listOf(b)))
+            assertEquals("time ${it + 1}", it < 3, marks().tellLate(listOf(a)) { true })
+            assertEquals(it < 3, marks().tellLost(listOf(b)))
             assertTrue(marks().untellLate(listOf(a), emptyList()) && marks().untellLost(listOf(b)))
             val v = SendMarks(ctx, scope).read()
             assertEquals("time ${it + 1}", if (it < 2) emptySet<String>() else setOf(a), v.lateTold)
@@ -877,6 +878,14 @@ class SendMarksTest {
         assertEquals(setOf(c), marks().read().lateTold)
     }
     private var locks = 0
+
+    @Test fun `two looks at once are one saying`() {
+        identity("me")
+        assertTrue(marks().tellLate(listOf(a)) { true } && marks().tellLost(listOf(b)))
+        assertFalse(marks().tellLate(listOf(a)) { true } || marks().tellLost(listOf(b)))
+        assertTrue("another send is", marks().tellLate(listOf(a, c)) { true })
+        assertEquals(mapOf("owner" to "me", "told.late.$a" to 1, "told.late.$c" to 1, "told.lost.$b" to 1), prefs("dgb_send_marks").all)
+    }
 
     @Test fun `what was said goes with a send whose cancel won, and stays with one whose cancel was not made`() {
         identity("me")

@@ -621,6 +621,7 @@ class WaitingSendTest {
         assertFalse(store().tellReady(request.copy(askedAtMs = 5L).id))
         assertFalse(store().read().readyTold)
         assertTrue(store().tellReady(request.id))
+        assertFalse("a second look at once", store().tellReady(request.id))
         val v = WaitingSendStore(ctx, scope).read()
         assertTrue(v.readyTold)
         assertEquals("the request itself is unchanged", request, v.request)

@@ -266,8 +266,12 @@
 >   `told.lost.<txid>` in `dgb_send_marks`. They follow the rows of 7.2 for those two files. With notifications switched off
 >   nothing is marked, so it is said if they are switched on while it is still so.
 > - **What is known to be so no more loses its mark,** with the notification still up or not, and with the app open: a
->   payment whose block was reorganised away, a gate that closed again, a server's answer. If it becomes so again it is said
->   again. That the app took the notification away changes no mark, nor does an answer that cannot be read. **The bound:**
+>   payment whose block was reorganised away, a send of the wallet confirming again, an account scan owed or running, a
+>   server's answer. If it becomes so again it is said again. That the app took the notification away changes no mark, nor
+>   does an answer that cannot be read. A history not complete, a gate that gives no answer and a wallet opened without
+>   its account trees take the "ready" notification away and keep its mark: that is also what every start looks like
+>   before it is done. A send the in-flight record still names is not gone. **The bound:** the owner's "one, once each"
+>   (9.2 A) is now: once per cause, at most three times if the cause ends and returns;
 >   the mark is a count (`Told`), and after the third time it stays for good. So one cause is said three times at most, over
 >   every restart, whoever makes it come and go. The count goes only with the cause: `ready_told` when another request is
 >   stored; `told.lost` with the cancel's entry, or a new cancel; `told.late` at 3 confirmations, when a cancel won, with
@@ -2800,7 +2804,7 @@ Each can be vetoed in one line, by its letter.
 
 - **A. Notifications.** One, once each, with no amount and no payee: "A send is ready for your
   approval", "A send has not confirmed yet", "A send you cancelled was paid after all". (Was
-  question 2.)
+  question 2. As built, PR 10: once per cause, at most three times if the cause ends and returns.)
 - **B. The waiting send does not expire.** It cannot send itself. It always shows when it was
   asked. (Was question 3.)
 - **C. No PIN to store or to remove the waiting send.** Nothing is signed by either. The

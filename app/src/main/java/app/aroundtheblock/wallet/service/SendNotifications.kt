@@ -12,6 +12,7 @@ import app.aroundtheblock.wallet.MainActivity
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.WipeGuard
 import app.aroundtheblock.wallet.core.send.HeldTx
+import app.aroundtheblock.wallet.core.send.InFlightSend
 import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.send.SendMarks
 import app.aroundtheblock.wallet.core.send.SendNotices
@@ -104,7 +105,9 @@ object SendNotifications {
 
         val marks = SendMarks(app, scope)
         val view = marks.read()
-        settle(Kind.LATE, late(view, UnconfirmedSendsWatch.of(app).shown.value, HeldTx::read, marks::tellLate, marks::untellLate), shade, nowMs, maySay)
+        val inFlight by lazy { runCatching { InFlightSend.load(app, scope) } }
+        settle(Kind.LATE, late(view, UnconfirmedSendsWatch.of(app).shown.value, HeldTx::read, marks::tellLate, marks::untellLate,
+            placing = { txid -> InFlightSend.sweepWaits(inFlight, txid) { false } }), shade, nowMs, maySay)
         settle(Kind.LOST, lost(view, HeldTx::read, marks::tellLost, marks::untellLost), shade, nowMs, maySay)
     }
 
@@ -122,9 +125,11 @@ object SendNotifications {
 
     /**
      * The request is [WaitingSends.Phase.READY], the phase in which its review opens: "A send is ready for your approval"
-     * where the banner says so, "A waiting send needs your review" when there is something to read first. It stands until
-     * the request goes, is being sent, the gate closes again or an account scan is owed. A phone that wakes up behind
-     * the tip for a moment does not make it untrue.
+     * where the banner says so, "A waiting send needs your review" when there is something to read first. It is known to be
+     * so no more when the request is being sent, a send of the wallet is confirming again, or an account scan is owed or
+     * running. A history not complete, a gate that gives no answer and a wallet opened without its trees are also what a
+     * start looks like before it is done: the notification goes, and the mark stays, or each start would say it again.
+     * A phone that wakes up behind the tip for a moment changes neither.
      */
     internal fun ready(
         view: WaitingSendStore.View,
@@ -136,13 +141,14 @@ object SendNotifications {
         val held = view.request?.id
         val now = status?.takeIf { it.request.id == held }
         val notSo = now != null && (now.phase == WaitingSends.Phase.SENDING || now.phase == WaitingSends.Phase.CHECKING ||
-            SendGate.holdsBack(now.gate) || (now.scan != null && now.scan != AccountScan.SendWait.UNREADABLE))
+            now.gate is SendGate.State.Waiting || now.scan == AccountScan.SendWait.SCAN_OWED || now.scan == AccountScan.SendWait.SEARCHING)
+        val notNow = notSo || (now != null && (now.gate !is SendGate.State.Open || now.scan == AccountScan.SendWait.RESTART))
         return Word(
             say = {
                 if (now?.phase != WaitingSends.Phase.READY || view.readyTold) null
                 else if (readFirst(now)) R.string.notif_send_review else R.string.notif_send_ready
             },
-            stands = !view.readable || (held != null && view.readyTold && !notSo),
+            stands = !view.readable || (held != null && view.readyTold && !notNow),
             tell = { held != null && tell(held) },
             untell = if (held != null && view.readyTold && notSo) ({ untell(held) }) else null,
         )
@@ -152,7 +158,8 @@ object SendNotifications {
      * "A send has not confirmed yet": the state the screens show ([UnconfirmedSendState.NOT_CONFIRMED]), of a send the
      * wallet still holds with no height. Not of a cancel: it pays this wallet, and the send it cancels was told of. It
      * stands while a send that was told of has no confirmation and no server reports one: the 20 blocks start again after
-     * a pause, and that does not make it untrue.
+     * a pause, and that does not make it untrue. [placing]: the in-flight record names the send, or cannot be read: the
+     * wallet does not hold it yet, and it is not gone.
      */
     internal fun late(
         view: SendMarks.View,
@@ -160,6 +167,7 @@ object SendNotifications {
         held: (String) -> Long,
         tell: (Collection<String>, (String) -> Boolean) -> Boolean,
         untell: (notSo: Collection<String>, gone: Collection<String>) -> Boolean,
+        placing: (String) -> Boolean,
     ): Word {
         val unconfirmed = { txid: String -> held(txid) == 0L }
         val due by lazy {
@@ -168,10 +176,10 @@ object SendNotifications {
             }.keys
         }
         val answers = view.lateNoted.associateWith(held)
-        val gone = answers.filterValues(HeldTx::provenAbsent).keys
+        val gone = answers.filter { (txid, h) -> HeldTx.provenAbsent(h) && !placing(txid) }.keys
         val notSo = view.lateTold.filterTo(HashSet()) { txid ->
             val h = answers.getValue(txid)
-            HeldTx.stateOf(h) != HeldTx.State.UNKNOWN && (h != 0L || shown[txid]?.state == UnconfirmedSendState.REPORTED_CONFIRMED)
+            txid in gone || h > 0L || HeldTx.stateOf(h) == HeldTx.State.INVALID || (h == 0L && shown[txid]?.state == UnconfirmedSendState.REPORTED_CONFIRMED)
         }
         return Word(
             say = { if (view.readable && due.isNotEmpty()) R.string.notif_send_late else null },

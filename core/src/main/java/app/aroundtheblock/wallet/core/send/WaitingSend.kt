@@ -222,10 +222,11 @@ class WaitingSendStore internal constructor(
         now.readable && (r == null || (r.id == expected && !r.signed && writeLocked { it.remove(REQUEST) }))
     }
 
-    /** PR 10: a notification is about to say that the request [expected] is ready. False: not written, or another
-     *  request is held now, so nothing is shown. */
+    /** PR 10: a notification is about to say that the request [expected] is ready. False: not written, said already,
+     *  or another request is held now, so nothing is shown. */
     fun tellReady(expected: WaitingSend.Id): Boolean = locked {
-        read().request?.id == expected && writeLocked { it.putInt(READY_TOLD, Told.said(held()?.get(READY_TOLD))) }
+        val now = read()
+        now.request?.id == expected && !now.readyTold && writeLocked { it.putInt(READY_TOLD, Told.said(held()?.get(READY_TOLD))) }
     }
 
     /** PR 10: the request [expected] is known not to be ready any more, so it may be said again ([Told]). True when there
