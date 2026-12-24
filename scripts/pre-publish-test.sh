@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/pre-publish-test.sh
 #
-# Pre-publish test suite: ten scenarios, each driving the real UI of the DEBUG build on an
+# Pre-publish test suite: eleven scenarios, each driving the real UI of the DEBUG build on an
 # EMULATOR, on API 28 / 33 / 34 / 35.
 #
 # Usage:
@@ -41,6 +41,13 @@
 #                                      m/49'/20'/0' on); Receive still shows a dgb1… address;
 #                                      once the restore has synced, Settings shows the row
 #                                      "Counting coins from another wallet app". Needs network.
+#   K Restore, with lock screen        an emulator PIN is set and the wallet key's 300 s
+#                                      authentication window has lapsed; the public BIP39 test
+#                                      phrase is restored. The app PIN is asked for BEFORE any
+#                                      device-credential prompt, that prompt then comes exactly
+#                                      once and is answered; the receive address is the one
+#                                      wallet_open_kat pins; Security says the wallet key is tied
+#                                      to the screen lock.
 # Every scenario also fails on a crash or an ANR of the app.
 #
 # What it does NOT check: the release-signed build, a physical device, a real spend, a real
@@ -77,11 +84,11 @@
 #      <this repo>/test-fixtures/previous-release.apk
 # Without it, or with an APK of another package, C reports SKIP with the reason.
 #
-# The red arm: PREPUB_SABOTAGE=<A..J> breaks that scenario's SUBJECT (a crash at launch, no
+# The red arm: PREPUB_SABOTAGE=<A..K> breaks that scenario's SUBJECT (a crash at launch, no
 # screen lock, the old install removed before the upgrade, wrong verification answers, a
 # different phrase, the app's network cut, an invalid address, the app sent to the background,
 # the phrase restored as this app's own instead of Coinomi's, and for J instead of another
-# wallet's, so the account trees stay off) and the scenario must then report FAIL. Run it with --test <letter> on one API level.
+# wallet's, so the account trees stay off, and for K no screen lock, as for B) and the scenario must then report FAIL. Run it with --test <letter> on one API level.
 #
 # Tunables: PREPUB_ALLOW_SKIP, PREPUB_EMULATOR_PORT, PREPUB_BOOT_TIMEOUT (300 s), PREPUB_SYNC_TIMEOUT (1500 s, the
 # wait in G for a new wallet to finish syncing), PREPUB_ACCOUNTS_TIMEOUT (5400 s, the wait in
@@ -107,8 +114,9 @@ ACTIVITY="$PACKAGE/app.aroundtheblock.wallet.MainActivity"
 ALL_API_LEVELS=(28 33 34 35)
 # The order the scenarios RUN in. E and F share the restored wallet; D, H and G share the
 # created one, so G's wait for a finished sync overlaps the soak. I and J each install afresh and
-# restore their own wallet, so they run last. Results are listed A to J.
-RUN_ORDER=(A B C E F D H G I J)
+# restore their own wallet, so they run last. K does too, and removes it with its screen lock, as B
+# does, so it runs beside B. Results are listed A to K.
+RUN_ORDER=(A B K C E F D H G I J)
 
 SKIP_BUILD=false
 SELF_TEST=false
@@ -120,7 +128,7 @@ while [[ $# -gt 0 ]]; do
         --skip-build) SKIP_BUILD=true; shift ;;
         --self-test) SELF_TEST=true; shift ;;
         # `shift 2` with one argument left shifts nothing, and this loop would never end.
-        --test) [[ $# -ge 2 ]] || { echo "--test needs a letter (A to J)"; exit 1; }
+        --test) [[ $# -ge 2 ]] || { echo "--test needs a letter (A to K)"; exit 1; }
                 ONLY_TEST="$2"; shift 2 ;;
         [0-9]*) ONLY_API="$1"; shift ;;
         *) echo "Unknown arg: $1"; exit 1 ;;
@@ -131,12 +139,12 @@ done
 if [[ -n "$ONLY_API" && " ${ALL_API_LEVELS[*]} " != *" $ONLY_API "* ]]; then
     echo "Unknown API level: $ONLY_API (one of: ${ALL_API_LEVELS[*]})"; exit 1
 fi
-if [[ -n "${PREPUB_ALLOW_SKIP:-}" && ! "$PREPUB_ALLOW_SKIP" =~ ^[A-J]([\ ,]+[A-J])*$ ]]; then
-    echo "PREPUB_ALLOW_SKIP must be scenario letters (A to J) separated by commas or spaces, got '$PREPUB_ALLOW_SKIP'"; exit 1
+if [[ -n "${PREPUB_ALLOW_SKIP:-}" && ! "$PREPUB_ALLOW_SKIP" =~ ^[A-K]([\ ,]+[A-K])*$ ]]; then
+    echo "PREPUB_ALLOW_SKIP must be scenario letters (A to K) separated by commas or spaces, got '$PREPUB_ALLOW_SKIP'"; exit 1
 fi
 
-if [[ -n "$ONLY_TEST" && ! "$ONLY_TEST" =~ ^[A-J]$ ]]; then
-    echo "Unknown test: $ONLY_TEST (A to J)"; exit 1
+if [[ -n "$ONLY_TEST" && ! "$ONLY_TEST" =~ ^[A-K]$ ]]; then
+    echo "Unknown test: $ONLY_TEST (A to K)"; exit 1
 fi
 
 source "$SCRIPT_DIR/test-helpers/device.sh"
@@ -260,13 +268,13 @@ for api in "${API_LEVELS[@]}"; do
         echo "  ... ${LINES[$test_id]#  }"
     done
 
-    for test_id in A B C D E F G H I J; do
+    for test_id in A B C D E F G H I J K; do
         [[ -n "${LINES[$test_id]:-}" ]] && echo "${LINES[$test_id]}" | tee -a "$RESULT_FILE"
     done
     echo "  Result: $PASS/$TOTAL PASS, $FAIL FAIL, $SKIP SKIP" | tee -a "$RESULT_FILE"
     echo "" | tee -a "$RESULT_FILE"
 
-    # Listed A to J, like the result lines.
+    # Listed A to K, like the result lines.
     SKIPPED_IDS="$(tr ' ' '\n' <<< "$SKIPPED_IDS" | sort | tr '\n' ' ')"; SKIPPED_IDS="${SKIPPED_IDS% }"
     SUMMARY[$api]="$(level_summary "$PASS" "$TOTAL" "$FAIL" "$SKIPPED_IDS" "${PREPUB_ALLOW_SKIP:-}")"
 

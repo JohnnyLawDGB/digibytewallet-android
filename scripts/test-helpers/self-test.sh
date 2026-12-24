@@ -387,6 +387,54 @@ if [[ "$OUT" == "answered=own result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=J resto
 
 OUT="$(run_J "$ON_ROW" "use receive")"
 if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows '$ADDR', not the pinned $EXPECTED" ]]; then ok "J FAILS when Receive shows another wallet's dgb1 address (not the pinned one)"; else bad "test_J with another dgb1 address: $OUT"; fi
+
+echo "K: a restore with a screen lock"
+# The scenario's verdict, with the device steps stubbed. $1: device-credential prompts answered
+# during the restore; $2: the Receive screen; $3: the Security screen; $4: the restore's own error.
+run_K() (
+    PROMPTS="$1"; RECV="$2"; SEC="$3"; ERR="${4:-}"; ORDER=""; APK_PATH=x; DEVICE_LOCK_SET=0
+    sleep() { :; }; log() { :; }; fresh_install() { :; }; launch_app() { ORDER+=" launch"; }; app_unhealthy() { return 1; }
+    device_lock_set() { DEVICE_LOCK_SET=1; ORDER+=" lock"; }
+    wait_auth_window_lapsed() { ORDER+=" lapse"; AUTH_WINDOW=300; }
+    restore_wallet() {
+        ORDER+=" restore"; [[ "$1" == "$TEST_MNEMONIC" ]] || ORDER+="(another phrase)"
+        [[ -z "$ERR" ]] || { FLOW_ERROR="$ERR"; return 1; }
+        [[ "$DEVICE_LOCK_SET" == 1 ]] && SEEN_CREDENTIAL_PROMPTS="$PROMPTS"; return 0
+    }
+    ui_wait_for() { return 0; }; credential_prompt_showing() { return 1; }
+    read_receive_address() { eval "$RECV"; screen_receive_address; }
+    read_wallet_key_status() { use "$SEC"; screen_wallet_key_status; }
+    test_K; echo "order=$ORDER result=$RESULT reason=$REASON"
+)
+OUT="$(run_K 1 "$PINNED_RECV" security-tied)"
+if [[ "$OUT" == "order= lock lapse launch restore result=PASS reason=" ]]; then ok "K passes on one prompt, the pinned address and a tied key, the window lapsed before the launch"; else bad "test_K on the right screens: $OUT"; fi
+OUT="$(run_K 0 "$PINNED_RECV" security-tied)"
+if [[ "$OUT" == *"result=FAIL reason=the restore showed 0 device-credential prompts"* ]]; then ok "K FAILS when no prompt came"; else bad "test_K with no prompt: $OUT"; fi
+OUT="$(run_K 2 "$PINNED_RECV" security-tied)"
+if [[ "$OUT" == *"result=FAIL reason=the restore showed 2 device-credential prompts"* ]]; then ok "K FAILS when the prompt came twice"; else bad "test_K with two prompts: $OUT"; fi
+OUT="$(run_K 1 "use receive" security-tied)"
+if [[ "$OUT" == *"result=FAIL reason=restored wallet's receive address is $ADDR, the KAT pins $EXPECTED" ]]; then ok "K FAILS when the wallet opens at another address"; else bad "test_K at another address: $OUT"; fi
+OUT="$(run_K 1 "$PINNED_RECV" security-not-tied)"
+if [[ "$OUT" == *"result=FAIL reason='$T_SEC_KEY' reads '$T_SEC_KEY_NO_LOCK"* ]]; then ok "K FAILS when Security says the key is not tied"; else bad "test_K with an untied key: $OUT"; fi
+OUT="$(run_K 1 "$PINNED_RECV" security-tied "the device-credential prompt came before PIN setup")"
+if [[ "$OUT" == *"result=FAIL reason="*"the device-credential prompt came before PIN setup" ]]; then ok "K FAILS when the restore itself fails"; else bad "test_K with a failed restore: $OUT"; fi
+OUT="$(PREPUB_SABOTAGE=K run_K 1 "$PINNED_RECV" security-not-tied)"
+if [[ "$OUT" == "order= launch restore result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=K sets no screen lock, and K then FAILS"; else bad "test_K sabotaged: $OUT"; fi
+# The order itself is restore_wallet's to see: after Start, a credential window before the PIN screen.
+run_pin_order() (
+    LOCKED="$1"; WINDOW="$2"; PINSCREEN="$3"; DEVICE_LOCK_SET="$LOCKED"
+    sleep() { :; }; enter_phrase() { :; }; ui_wait() { :; }; ui_scroll_to() { :; }; ui_dump() { :; }; ui_tap() { :; }
+    ui_wait_any() { case "$*" in *"$T_RESTORE_SOURCE"*) echo "$T_RESTORE_SOURCE" ;; *) echo "$T_RESTORE_DATE" ;; esac; }
+    answer_phrase_source() { :; }; screen_latest_year() { echo 2026; }; screen_latest_quarter() { echo q; }; ui_wait_for() { :; }
+    focused_window() { echo "$WINDOW"; }
+    ui_has() { [[ "$*" == "$T_PIN_SET" && "$PINSCREEN" == 1 ]]; }
+    set_app_pin() { echo -n "pin "; }; advance_to_wallet() { :; }
+    restore_wallet x; echo "rc=$? err=$FLOW_ERROR"
+)
+OUT="$(run_pin_order 1 com.android.systemui/BiometricPrompt 0)"
+if [[ "$OUT" == "rc=1 err=the device-credential prompt came before PIN setup"* ]]; then ok "a device-credential prompt before the PIN screen FAILS the restore"; else bad "restore_wallet with the prompt first: $OUT"; fi
+OUT="$(run_pin_order 1 "$PACKAGE/x" 1)"
+if [[ "$OUT" == "pin rc=0 err=" ]]; then ok "the PIN screen first is accepted"; else bad "restore_wallet with the PIN first: $OUT"; fi
 echo "H: after the soak"
 use wallet-home; yes "wallet screen passes the end-of-soak check" screen_is_wallet
 use onboarding
