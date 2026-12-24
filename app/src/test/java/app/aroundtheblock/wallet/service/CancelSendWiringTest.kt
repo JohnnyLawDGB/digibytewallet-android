@@ -88,7 +88,7 @@ class CancelSendWiringTest {
             val vm = mockk<app.aroundtheblock.wallet.ui.components.AuthGateViewModel>()
             every { vm.cancelMayStart() } returns true
             every { vm.hasPin() } answers { prompts++; false }
-            every { vm.showSpendWaits(any()) } returns Unit
+            every { vm.showCancelWaits() } returns Unit   // strict: naming the waiting send (showSpendWaits) fails here
             assertFalse(app.aroundtheblock.wallet.ui.components.SpendAuth(vm).authorizeCancel(null, "t", "s"))
             assertEquals("the prompt was asked", 1, prompts)
             every { vm.cancelMayStart() } returns false

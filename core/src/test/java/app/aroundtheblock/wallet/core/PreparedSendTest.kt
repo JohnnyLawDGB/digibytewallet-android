@@ -50,6 +50,50 @@ class PreparedSendTest {
         return (r as PrepareResult.Ready).send
     }
 
+    // ── TX-QUEUE PR 6 (design 5.3): a waiting request's own review ──
+
+    private inner class Slot(var lands: Boolean = true) : TransactionBuilder.RequestSlot {
+        override fun signed(txid: String, payee: String, sats: Long, fee: Long): Boolean {
+            native.events += "request signed $txid"
+            signedWith = Triple(payee, sats, fee)
+            return lands
+        }
+        var signedWith: Triple<String, Long, Long>? = null
+        override fun sent(txid: String) { native.events += "request sent $txid" }
+        override fun notSent(txid: String) { native.events += "request plain $txid" }
+    }
+
+    @Test fun `a request's review writes its signed txid before the order, and deletes it after the publish`() = runTest {
+        val send = prepared(); native.events.clear()
+        val slot = Slot()
+        val result = builder().sendPrepared(send, slot)
+        assertTrue("$result", result is TxResult.Success)
+        assertEquals("what was signed is written with the txid", Triple(ADDR, 150_000_000L, 23_200L), slot.signedWith)
+        val e = native.events.filter { it.startsWith("sign") || it.startsWith("request") || it.startsWith("broadcast") }
+        assertEquals(listOf("sign tx@100000 to=$ADDR amount=150000000 fee=23200", "request signed txid", "broadcast signed:tx@100000", "request sent txid"), e)
+    }
+
+    @Test fun `a request whose signed txid does not land sends nothing`() = runTest {
+        val send = prepared(); native.events.clear()
+        val result = builder().sendPrepared(send, Slot(lands = false))
+        assertTrue("$result", result is TxResult.Error)
+        assertFalse(native.events.toString(), native.events.any { it.startsWith("broadcast") || it.startsWith("order") })
+    }
+
+    @Test fun `a request refused by the gate, or taken back with the disk proven free, is plain again - an unsure one is left to the start table`() = runTest {
+        for ((stop, expected) in listOf(
+            app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused to "request plain txid",
+            app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent to "request plain txid",
+            app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack("txid", durable = true) to "request plain txid",
+            app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack("txid", durable = false) to null,
+            app.aroundtheblock.wallet.core.send.SendOrder.Outcome.KeptHeld("txid") to null,
+        )) {
+            val send = prepared(); native.events.clear(); native.orderStops = stop
+            builder().sendPrepared(send, Slot())
+            assertEquals("$stop", listOfNotNull(expected), native.events.filter { it.startsWith("request") && !it.startsWith("request signed") })
+        }
+    }
+
     @Test fun `the bytes built at review are the bytes signed, at the approved fee`() = runTest {
         val send = prepared()
         native.events.clear()   // everything below happens after the prompt

@@ -116,23 +116,16 @@ internal class SendNoticeStep {
     }
 }
 
-/** The notices owed before a send. */
+/** The notices owed before a send, in the one form a send's decision is taken in ([SensitiveChoiceDialog]). */
 @Composable
 internal fun SendNoticesDialog(request: NoticeRequest) {
     val context = LocalContext.current
-    AlertDialog(
+    SensitiveChoiceDialog(
+        title = stringResource(R.string.send_notice_title),
+        texts = request.texts(context),
+        confirm = stringResource(R.string.send_notice_understood) to request::understood,
+        dismiss = stringResource(R.string.common_cancel) to request::dismiss,
         onDismissRequest = request::dismiss,
-        title = { Text(stringResource(R.string.send_notice_title)) },
-        text = {
-            Column(
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                request.texts(context).forEach { Text(it) }
-            }
-        },
-        confirmButton = { TextButton(onClick = request::understood) { Text(stringResource(R.string.send_notice_understood)) } },
-        dismissButton = { TextButton(onClick = request::dismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

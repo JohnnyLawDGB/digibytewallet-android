@@ -148,7 +148,9 @@ class SendNoticesTest {
         val code = KotlinSourceGate.of(File(ui, "components/SendNotices.kt").readText()).code
         assertTrue("onDismissRequest = request::dismiss," in code)
         assertEquals("only the one button says understood", 1, code.split("request::understood").size - 1)
-        assertTrue("request.texts(context).forEach { Text(it) }" in code)
+        assertTrue("texts = request.texts(context)," in code)
+        // PR 6 review: the notices are taken in the sensitive dialog (own window, no screenshots, obscured touches refused).
+        assertTrue("SensitiveChoiceDialog(" in code)
         val auth = KotlinSourceGate.of(File(ui, "components/SpendAuth.kt").readText()).code
         assertTrue("noticeStep.pending?.let { SendNoticesDialog(it) }" in auth)
         // The card is cleared by its own button, never by "I understand" before a send.

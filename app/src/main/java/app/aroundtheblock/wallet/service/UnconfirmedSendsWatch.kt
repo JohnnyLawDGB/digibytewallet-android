@@ -156,6 +156,7 @@ object UnconfirmedSendsWatch {
     fun look(context: Context) {
         try {
             of(context).look(SystemClock.elapsedRealtime())
+            WaitingSendWatch.look(context, SystemClock.elapsedRealtime())   // TX-QUEUE PR 6: the waiting send's count
         } catch (e: Exception) {
             android.util.Log.w("UnconfirmedSends", "look failed", e)
         } catch (e: LinkageError) {

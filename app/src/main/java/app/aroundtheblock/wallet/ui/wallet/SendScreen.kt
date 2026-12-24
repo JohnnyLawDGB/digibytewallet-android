@@ -48,9 +48,18 @@ fun SendScreen(
     /** Satoshis as text, from a scanned payment request. Blank when the QR carried no amount. */
     prefillAmountSats: String = "",
     onScanQr: ((String) -> Unit) -> Unit = {},
+    /** TX-QUEUE PR 6: opened from the waiting send's Review (design 5.4 (e)). */
+    reviewWaiting: Boolean = false,
+    /** TX-QUEUE PR 6 (G1): Review in the entry dialog's sheet opens the one review path, a Send screen of its own. */
+    onReviewWaitingSend: () -> Unit = {},
     viewModel: SendViewModel = hiltViewModel(),
     walletViewModel: WalletViewModel = hiltViewModel()
 ) {
+    // TX-QUEUE PR 6: the waiting send this screen reviews, if any, and the step for its own notices (design 5.7).
+    LaunchedEffect(reviewWaiting) { viewModel.open(reviewWaiting) }
+    val fromRequest by viewModel.fromRequest.collectAsStateWithLifecycle()
+    val requestNoticeStep = remember { app.aroundtheblock.wallet.ui.components.RequestNoticeStep() }
+    requestNoticeStep.pending?.let { app.aroundtheblock.wallet.ui.components.RequestNoticesDialog(it) }
     // Pre-fill address from QR scan
     LaunchedEffect(prefillAddress) {
         if (prefillAddress.isNotBlank()) {
@@ -141,6 +150,36 @@ fun SendScreen(
         if (!inputIsDgb && pricesShown) viewModel.checkPrice()
     }
 
+    // ── The waiting send (TX-QUEUE PR 6, design 5.4) ──────────────────────
+    // (b): a send is already waiting: refused before the form, for every kind.
+    if (!reviewWaiting && fromRequest == null) {
+        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
+    }
+    (sendState as? SendState.Offer)?.let { offer ->
+        app.aroundtheblock.wallet.ui.components.WaitingSendOfferDialog(
+            firstLine = offer.text,
+            withBody = offer.withBody,
+            onStore = { viewModel.storeOffered() },
+            // "Not now": back to the form as it was.
+            onNotNow = { viewModel.resetState() },
+        )
+    }
+    (sendState as? SendState.Notice)?.let { notice ->
+        app.aroundtheblock.wallet.ui.components.WaitingSendMessageDialog(notice.text) {
+            viewModel.resetState()
+            if (notice.leave) onNavigateBack()
+        }
+    }
+    (sendState as? SendState.CannotPay)?.let { cannot ->
+        app.aroundtheblock.wallet.ui.components.WaitingSendCannotPayDialog(
+            text = cannot.text,
+            changeAmount = cannot.changeAmount,
+            onChangeAmount = { viewModel.changeAmount() },
+            onRemove = { coroutineScope.launch { if (viewModel.removeRequest()) onNavigateBack() } },
+            onClose = { viewModel.resetState() },
+        )
+    }
+
     // ── Failure overlay ───────────────────────────────────────────────────
     // Given the SAME weight as success, deliberately. This used to be one line of bodySmall red
     // text at the bottom of the form, below the button and below the fold if the form happened to
@@ -198,10 +237,28 @@ fun SendScreen(
             amountFiat = approved.approxUsdText,
             feeEstimate = approved.feeEstimateSats,
             raisedFromSats = confirming.prepared.quote.requestedSats?.takeIf { confirming.prepared.quote.raised },
+            // Design 5.4 (e), (h): always shown on a waiting send's review.
+            askedLine = fromRequest?.let { stringResource(R.string.waiting_asked_on, app.aroundtheblock.wallet.ui.components.waitingTime(context, it.askedAtMs)) },
             onConfirm = {
                 coroutineScope.launch {
                     val activity = context as? androidx.fragment.app.FragmentActivity
-                    if (spendAuth.authorizeSpend(activity, bioConfirmTitle, bioAuthSubtitle)) {
+                    // PR 6: the gate closed since Review: the offer, not an error (design 8.4).
+                    if (viewModel.heldBackBeforePrompt(approved)) return@launch
+                    // A waiting send's own notices, acknowledged before the PIN prompt (design 5.7).
+                    if (fromRequest != null) {
+                        when (requestNoticeStep.pass(viewModel.requestNotices(approved))) {
+                            app.aroundtheblock.wallet.ui.components.RequestNoticeChoice.GO_ON -> Unit
+                            app.aroundtheblock.wallet.ui.components.RequestNoticeChoice.REMOVE -> {
+                                if (viewModel.removeRequest()) onNavigateBack() else viewModel.cancelConfirm()
+                                return@launch
+                            }
+                            app.aroundtheblock.wallet.ui.components.RequestNoticeChoice.CANCEL -> {
+                                viewModel.cancelConfirm()
+                                return@launch
+                            }
+                        }
+                    }
+                    if (spendAuth.authorizeSpend(activity, bioConfirmTitle, bioAuthSubtitle, fromRequest = fromRequest?.id)) {
                         viewModel.send(approved)
                     } else {
                         viewModel.cancelConfirm()
@@ -709,6 +766,8 @@ private fun SendConfirmationDialog(
     feeEstimate: Long,
     /** The custom total typed, when the transaction pays more than it; null otherwise. */
     raisedFromSats: Long?,
+    /** A waiting send's "You asked for this send on …" (TX-QUEUE PR 6); null otherwise. */
+    askedLine: String? = null,
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -732,6 +791,9 @@ private fun SendConfirmationDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
+                askedLine?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                }
                 ConfirmRow(label = stringResource(R.string.send_to), value = address) // FULL address — never truncated
                 ConfirmRow(label = stringResource(R.string.send_amount), value = "$amountDgb DGB")
                 if (amountFiat.isNotBlank()) {

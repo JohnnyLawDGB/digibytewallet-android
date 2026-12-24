@@ -8,6 +8,10 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
  * TX-QUEUE (design 5.6): the order of every send that hands signed bytes to the network. Every send is in
  * the wallet's saved set before it goes on the network:
  *
+ *  0. still before anything is held, under the save lock: **D4** (PR 6). While this wallet holds a waiting request,
+ *     no send starts but that request's own review, whose signed txid the review wrote into it first (design 5.3,
+ *     step 2). Asked here, on every path, whatever the screen asked ([Saver.requestAllows]); a refusal is
+ *     [Outcome.GateRefused], and nothing is held or published;
  *  3. take the save lock, then **register** the send ([NativeBridge.registerSend], the core's verdict, G2).
  *     Refused by the gate: release the lock, stop. Nothing is held and nothing is published. Held: its
  *     **intent** is written ([Saver.noteIntent], `commit()`), so a death after the save and before the publish
@@ -147,6 +151,10 @@ object SendOrder {
          *  nor a send a cancel was asked for, nor a cancel that is not saved yet. */
         fun letGo(txid: String): Boolean = false
 
+        /** PR 6, D4: whether a send of [txid] may start while the wallet holds a waiting request
+         *  ([WaitingSendStore.allows]): only that request's own review. */
+        fun requestAllows(txid: String): Boolean = true
+
         class Of(private val persister: WalletTxPersister) : Saver {
             override fun inFlightMayReplace(txid: String): Boolean = persister.inFlightMayReplace(txid)
             override fun saveCancelInFlight(txid: String, signedTx: ByteArray, replaced: Set<String>): Boolean =
@@ -158,6 +166,7 @@ object SendOrder {
             override fun dropIntent(txid: String): Boolean = persister.dropSendIntent(txid)
             override fun forgetSendMarks(txid: String): Boolean = persister.sendMarks().forget(txid)
             override fun letGo(txid: String): Boolean = persister.sendMarks().blocksRepublish(txid)
+            override fun requestAllows(txid: String): Boolean = persister.waitingSend().allows(txid)
             override fun <T> withSaveLock(block: () -> T): T = persister.withSaveLock(block)
             override fun save(): WalletTxPersister.Result = persister.persistCheckpoint()
             override fun save(stop: () -> Boolean): WalletTxPersister.Result = persister.persistCheckpoint(stop)
@@ -171,7 +180,8 @@ object SendOrder {
          *  [published] false: the publish call answered null; the wallet holds the send and keeps publishing it. */
         data class Sent(val txid: String, val published: Boolean) : Outcome
 
-        /** The send gate refused it: another send has fewer than 3 confirmations, or the history is not complete. */
+        /** The send gate refused it: another send has fewer than 3 confirmations, or the history is not complete; or a
+         *  waiting request holds every other send back (D4). */
         data object GateRefused : Outcome
 
         /** Nothing was done: no wallet or peer manager, bytes that are not one signed transaction, or a send of
@@ -224,6 +234,9 @@ object SendOrder {
         publish: (ByteArray) -> String?,
     ): Outcome {
         val stopped: Outcome? = saver.withSaveLock {
+            // D4 (design 5.6, step 0): a waiting request lets no other send start. Under the lock the request is stored
+            // under, so a request stored now cannot slip between this question and the registration.
+            if (!runCatching { saver.requestAllows(txid) }.getOrDefault(false)) return@withSaveLock Outcome.GateRefused
             val answer = runCatching { native.registerSend(signedTx) }.getOrDefault(NOT_DONE)
             when (answer) {
                 HELD, HELD_ALREADY -> {

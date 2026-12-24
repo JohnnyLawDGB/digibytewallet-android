@@ -106,24 +106,24 @@ fun CancelSendDialogs() {
             text = { CircularProgressIndicator() },
             confirmButton = {},
         )
-        is CancelSendFlow.Step.Ask -> if (!authorising) AlertDialog(
-            onDismissRequest = flow::dismiss,
-            title = { Text(title) },
-            text = { Lines(cancelAskTexts(context, s)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    authorising = true
-                    scope.launch {
-                        try {
-                            val subtitle = context.getString(R.string.send_cancel_auth)
-                            if (spendAuth.authorizeCancel(context as? FragmentActivity, title, subtitle)) flow.approve(s.plan)
-                        } finally {
-                            authorising = false
-                        }
+        // The one place the figures stand with a biometric prompt: the sensitive dialog, as for every send's decision.
+        is CancelSendFlow.Step.Ask -> if (!authorising) SensitiveChoiceDialog(
+            title = title,
+            texts = cancelAskTexts(context, s),
+            confirm = title to {
+                authorising = true
+                scope.launch {
+                    try {
+                        val subtitle = context.getString(R.string.send_cancel_auth)
+                        if (spendAuth.authorizeCancel(context as? FragmentActivity, title, subtitle)) flow.approve(s.plan)
+                    } finally {
+                        authorising = false
                     }
-                }) { Text(stringResource(R.string.send_cancel)) }
+                }
+                Unit
             },
-            dismissButton = { TextButton(onClick = flow::dismiss) { Text(stringResource(R.string.send_cancel_keep)) } },
+            dismiss = stringResource(R.string.send_cancel_keep) to flow::dismiss,
+            onDismissRequest = flow::dismiss,
         )
         is CancelSendFlow.Step.Refused -> Result(title, listOf(stringResource(cancelWhyText(s.why)), stringResource(R.string.send_cancel_nothing_changed)), flow::dismiss)
         is CancelSendFlow.Step.Done -> Result(title, cancelOutcomeTexts(context, s.outcome), flow::dismiss)

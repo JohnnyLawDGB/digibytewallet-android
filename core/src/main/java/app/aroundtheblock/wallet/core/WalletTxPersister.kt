@@ -190,6 +190,10 @@ class WalletTxPersister(
     fun sendMarks(): app.aroundtheblock.wallet.core.send.SendMarks =
         app.aroundtheblock.wallet.core.send.SendMarks(context, scope)
 
+    /** This wallet's waiting send (design 5.3, PR 6). */
+    fun waitingSend(): app.aroundtheblock.wallet.core.send.WaitingSendStore =
+        app.aroundtheblock.wallet.core.send.WaitingSendStore(context, scope)
+
     /** This wallet's "rolled back" marks (design 5.6). */
     fun rolledBackSends(): RolledBackSends = RolledBackSends(context, scope)
 

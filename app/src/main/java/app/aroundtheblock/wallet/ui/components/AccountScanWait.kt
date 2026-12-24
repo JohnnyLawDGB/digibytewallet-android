@@ -40,6 +40,8 @@ internal fun sendWaitMessage(
             context.getString(R.string.send_gate_wait_confirming, answer.confirmations)
         }
         SendAdmission.Answer.HistoryIncomplete -> context.getString(R.string.send_gate_wait_history)
+        // D4 (PR 6, design 5.4 (b)): a send is already waiting.
+        is SendAdmission.Answer.OneWaiting -> waitingRefusedText(context, answer.request)
         else -> context.getString(sendWaitText(scanWait) ?: R.string.send_wait_for_sync)
     }
 
@@ -49,8 +51,15 @@ internal fun sendWaitMessage(
  * refusal came while it read open) says the send was held back and may be tried again: never the sync text,
  * which is false for a synced wallet (PR 343 review 10). One that cannot be read keeps the refusing wording.
  */
-internal fun sendGateRefusedMessage(context: android.content.Context, gate: SendGate.State = SendGate.read()): String =
-    when (val answer = SendAdmission.answer(accountScanAllows = true, gate = gate)) {
+internal fun sendGateRefusedMessage(
+    context: android.content.Context,
+    gate: SendGate.State = SendGate.read(),
+    // PR 6: the send order refuses every send but a waiting request's own review (D4), with the gate's refusal.
+    waiting: app.aroundtheblock.wallet.core.send.WaitingSend? = runCatching {
+        app.aroundtheblock.wallet.service.WaitingSendWatch.store(context).read().request
+    }.getOrNull(),
+): String =
+    when (val answer = SendAdmission.answer(accountScanAllows = true, gate = gate, waiting = waiting)) {
         SendAdmission.Answer.Start -> context.getString(R.string.send_gate_refused_open)
         else -> sendWaitMessage(context, answer, scanWait = null)
     }

@@ -13,22 +13,22 @@
 > **Closed for build, subject to the one question in section 9.1 and any veto of the list in
 > section 9.2.**
 >
-> **Status 2026-12-02. Built so far: the three core changes (the gate, republish, Cancel). The
-> first two are pinned by the wallet. Not built: anything in the bridge, in Kotlin or on a
-> screen.** Where this work sits in the release:
+> **Status 2026-12-24. Built and on develop: the three core changes, and app PRs 4, 5, 7 and 8. The
+> gate and Cancel are live. App PR 6 is #365. Not built: app PRs 9 and 10.** Where this work sits in the release:
 > `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
 >
-> | PR of section 8.3 | State on 2026-12-02 |
+> | PR of section 8.3 | State on 2026-12-24 |
 > |---|---|
-> | 1, core: the gate | merged: core #105 (2026-11-29); pinned with `send_gate_kat` by android #316. **Inert**: no platform code states a wallet's history, so no wallet enforces it. |
+> | 1, core: the gate | merged: core #105 (2026-11-29); pinned with `send_gate_kat` by android #316. **Live** since app PR 4, which states a wallet's history. |
 > | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) is called by the bridge since PR 7 (`strandedSendGroup`); the bridge already used the header's refusal hold (`jni_stranded_refusal.c`). |
-> | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Inert, no bridge. **Not in the wallet's pin** (`98040bc7c`). Its KAT, `cancel_send_kat`, is on android branch `feat/cancel-send-kats`, not merged. That branch pins core `c8befcbe1`, behind `develop`'s pin, so it needs a rebase and a pin move before its PR can open. |
-> | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | not built. The completion roadmap calls it TX-CORE-4. It merges in the core only when PR 4 is ready, so no earlier pin closes the gate on an unwired app. |
+> | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Pinned with its KAT, `cancel_send_kat`; called by the bridge since app PR 4, and by a screen since app PR 8. |
+> | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | merged: core #113 (2026-12-19), pinned by app PR 4. The completion roadmap calls it TX-CORE-4. |
 > | 4, app | merged: android #343 (2026-12-20). |
-> | 5, app | built and independently reviewed, owner-gated (2026-12-20). See "As built, PR 5" below. |
-> | 7, app | built on PR 5, not yet reviewed (2026-12-20). See "As built, PR 7" below. |
-> | 8, app | built on PR 7, not yet reviewed (2026-12-23). See "As built, PR 8" below. |
-> | 6, 9, 10, app | not started. |
+> | 5, app | merged: android #350 (2026-12-23). See "As built, PR 5" below. |
+> | 7, app | merged: android #356 (2026-12-23). See "As built, PR 7" below. |
+> | 8, app | merged: android #358 (2026-12-24). See "As built, PR 8" below. |
+> | 6, app | android #365, on PR 8. See "As built, PR 6" below. |
+> | 9, 10, app | not started. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -944,6 +944,48 @@ takes twenty waits. The real answer to that is one transaction with many payees,
 feature (History, option C).
 
 ### 5.3 The waiting send
+
+> **As built, PR 6 (2026-12-24). Where this section and 5.4 and the code differ, the code and this
+> note are right:**
+>
+> - **D4 is asked by the send order itself** (`SendOrder.Saver.requestAllows`, under the save lock the request is
+>   stored under, before the registration), on every path: the DGB, DigiDollar and asset sends, the sweep and the
+>   recovery moves. The one send that passes is the request's own review, recognised by the signed txid step 2
+>   wrote into it. A refusal is the gate's outcome (`Outcome.GateRefused`); the screens read the request and say
+>   message (b). A store whose owner cannot be told now refuses.
+> - **"Ready" is never stored** (`WaitingSends.phase`): the gate open and `SyncService.atSendTip`. The restart table
+>   is `WaitingSends.signedState`, applied at every read; "checking" counts with `SendClocks` (in memory, fed by
+>   the process's look). A request's send whose order is running is left to the order.
+> - **The two notices that need a request** (same address, history rebuilt) stand where PR 5's do: after the review,
+>   before the PIN, in their own dialog. Nothing is stored as "acknowledged": they are said at every review of the
+>   request. The same-address notice reads the wallet's newest 100 transactions.
+> - **"History was rebuilt"** is a flag on the request, set before each clear: the rebuild from chain (it stops when
+>   the flag does not land, as the notes of 6.6 do), the one-time rebuild after an update, the crash-loop breaker
+>   and the same-wallet restore (those three log and go on).
+> - **The offer** has four first lines (`WaitingSends.OfferLine`); "rescanning, 2 of 3" is said only for a send
+>   whose count a rescan kept (below its floor). The request keeps no custom fee: its review is built at the default.
+> - **(f)**: the shortfall is the amount less the balance; when only the fee does not fit, the line has no count.
+> - **(b)** is a dialog over the Send and asset forms when they open, not a refusal before navigation.
+>
+> **Review of PR 6 (2026-12-24), fixed:**
+>
+> - **A screen acts only on the request it reviews.** Step 2 (`setSigned`) and Remove carry the request's identity
+>   (asked-at time and the txid it waits behind) and refuse another request stored since; the own-review exception of D4
+>   is by that identity (`WaitingSends.ownReview`), never "some request is held".
+> - **Step 2 stores what was signed** (payee, amount, fee) beside the txid, in the same commit; the restart table's record
+>   is built from those, not from the request.
+> - **The request's notices fail closed:** an address, list, row or outputs that cannot be read is the notice "Could not
+>   check for an earlier payment to this address" (Go on / Cancel) before the PIN, and the banner stays down.
+> - **Every dialog a send's decision is taken in is the sensitive one**, PR 5's notices and PR 8's cancel included
+>   (`SensitiveChoiceDialog`).
+> - **With Cancel (merge review, 2026-12-24):** a card-only notice ("was cancelled") does not hold back the ready banner;
+>   a request offered while a cancel confirms is stored behind the send it cancels, for the same-address notice; a send
+>   stopped for good is not said to have paid the address; a refused cancel never says "one is waiting".
+> - **A review opens once per screen, only from Idle, and only on a ready request;** a request's own review also needs
+>   the wallet at the tip, and says why when it is not.
+> - **The shortfall of (f) includes the fee** (an upper bound: every spendable coin spent at the default rate).
+> - **A waiting send whose owner cannot be read, or "rolled back" marks that cannot be read, block every send;** the
+>   home card says so, and that restoring the wallet from its phrase fixes it.
 
 **What it is.** A stored request. It holds:
 
