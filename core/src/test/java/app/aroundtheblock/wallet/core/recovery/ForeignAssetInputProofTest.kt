@@ -82,7 +82,7 @@ class ForeignAssetInputProofTest {
         parents = book.binding,
         parseOutputs = { markerOutputs },
         sign = { plan, _, _, _ -> signed += plan; "00ff" },
-        broadcast = { broadcasts++; "moved-txid" },
+        broadcast = { broadcasts++; relay("moved-txid") },
         log = { _, _ -> },
         recordOutgoing = { _, _, _, _, _ -> },
     )

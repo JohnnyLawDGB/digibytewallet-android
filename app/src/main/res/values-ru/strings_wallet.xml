@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Не удалось подготовить эту отправку DigiDollar. Убедитесь, что у вас достаточно DGB для оплаты комиссии сети.</string>
     <string name="send_verify_warning">Внимательно проверьте полный адрес выше.\nТранзакции необратимы.</string>
+    <string name="send_retired_title">Это старый адрес пополнения DigiScope</string>
+    <string name="send_retired_body">DigiScope перестал использовать этот адрес после замены сервера. Его ключи теперь могут быть у кого-то другого, поэтому платёж на этот адрес может так и не дойти до DigiScope, и отменить его нельзя. Перед отправкой узнайте текущий адрес DigiScope на digiscope.me.</string>
+    <string name="send_retired_confirm">Я понимаю и всё равно хочу отправить на этот адрес</string>
     <string name="send_send">Отправить</string>
     <string name="send_success">Успешно</string>
     <string name="send_sent_title">Транзакция отправлена!</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">Безопасность и конфиденциальность</string>
     <string name="set_security">Безопасность</string>
     <string name="set_security_sub">PIN-код, биометрия, фраза восстановления, автоблокировка</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Как этот кошелёк входит на сайты</string>
+    <string name="digiid_settings_wallet">Для %1$s</string>
+    <string name="digiid_coinomi_signin">Вход, совместимый с Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Входить на сайты, включая DigiScope, так же, как Coinomi с этой фразой</string>
+    <string name="digiid_coinomi_on_title">Включить вход, совместимый с Coinomi?</string>
+    <string name="digiid_coinomi_off_title">Выключить вход, совместимый с Coinomi?</string>
+    <string name="digiid_change_scope_only">Вы будете входить в DigiScope под другой учётной записью, и сейчас вы выйдете из Хаба. Другие сайты не затрагиваются.</string>
+    <string name="digiid_change_all_sites">Вы будете входить на все сайты, включая DigiScope, под другой учётной записью, и сейчас вы выйдете из Хаба. Входы, которые этот кошелёк выполнял другим способом, перестанут работать, пока вы не переключите обратно.</string>
+    <string name="digiid_change_market_note">Сейчас вы также выйдете из Маркета.</string>
+    <string name="digiid_change_confirm">Изменить вход</string>
+    <string name="digiid_change_failed">Настройка не изменена. Вы вышли из Хаба.</string>
+    <string name="digiid_change_failed_hub">Настройка не изменена, потому что вход этого кошелька в Хаб не удалось удалить с этого телефона. Повторите попытку.</string>
+    <string name="digiid_change_failed_market">Настройка не изменена, потому что вход в Маркет не удалось очистить. Вы вышли из Хаба. Повторите попытку.</string>
+    <string name="digiid_settings_unreadable">Не удалось прочитать настройку входа этого кошелька, поэтому изменить её здесь нельзя. Ничего не изменено.</string>
+    <string name="digiid_auth_subtitle">Подтвердите, чтобы изменить способ входа для %1$s</string>
+    <string name="digiid_site_keys">Ключи входа на сайты</string>
+    <string name="digiid_site_keys_sub">Ключи, с которыми этот кошелёк входит на сайты, кроме DigiScope</string>
+    <string name="digiid_site_keys_standard">Стандартные</string>
+    <string name="digiid_site_keys_title">Изменить ключи входа на сайты?</string>
+    <string name="digiid_site_keys_body">Вы будете входить на все сайты, кроме DigiScope, под другой учётной записью, и сейчас вы выйдете из Маркета. Ваша учётная запись DigiScope и Хаб не затрагиваются. Входы, которые этот кошелёк выполнял с другими ключами, перестанут работать, пока вы не переключите обратно.</string>
+    <string name="digiid_site_keys_locked">Чтобы изменить это, выключите вход, совместимый с Coinomi. Пока он включён, используются стандартные ключи.</string>
+    <string name="digiid_change_failed_both">Настройка не изменена. Вы вышли из Хаба и Маркета.</string>
+    <string name="digiid_change_unknown">Изменение не завершено. Этот экран показывает действующую сейчас настройку. Возможно, вы вышли из Хаба и Маркета.</string>
+    <string name="digiid_change_failed_chat">Настройка не изменена. Вы вышли из Хаба, но сохранённые сообщения чата не удалось удалить с этого телефона. Повторите попытку.</string>
+    <string name="digiid_change_failed_market_only">Настройка не изменена, потому что вход в Маркет не удалось очистить. Повторите попытку.</string>
+    <string name="digiid_change_failed_market_out">Настройка не изменена. Вы вышли из Маркета.</string>
+    <string name="digiid_site_keys_unsupported">Ключи сайтов нельзя изменить, пока этот кошелёк входит в DigiScope с собственным ключом. Чтобы изменить их, включите, а затем выключите вход, совместимый с Coinomi.</string>
     <string name="set_cat_network">Сеть</string>
     <string name="set_network_info">Сведения о сети</string>
     <string name="set_network_info_sub">Узлы, статус синхронизации, высота блока</string>
@@ -357,6 +389,9 @@
     <string name="al_count">Найдено активов: %1$d</string>
     <string name="al_artifacts"> · артефактов: %1$d</string>
     <string name="al_index_catching_up">Индекс DigiAsset ещё догоняет сеть. Здесь показаны последние известные активы; недавно полученные появятся, когда он закончит.</string>
+    <string name="al_index_unreachable">Не удалось связаться с индексом DigiAsset. Здесь показаны последние известные активы; недавно полученные появятся, когда он ответит.</string>
+    <string name="al_none_unchecked">Не удалось проверить DigiAssets</string>
+    <string name="al_none_catching_up">Пока DigiAssets не показаны</string>
 
     <string name="rf_title">Восстановить средства из другого кошелька</string>
     <string name="rf_checking_paths">Проверяются старые пути деривации…</string>
@@ -519,6 +554,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Войдите через Digi-ID, чтобы присоединиться к разговору.</string>
     <string name="hub_signin_button">Войти через Digi-ID</string>
+    <string name="hub_sign_refused">Ничего не подписано: разблокируйте кошелёк и попробуйте снова. Если это повторяется, настройку Digi-ID этого кошелька не удаётся прочитать.</string>
     <string name="hub_handle_prompt">Выберите ник, чтобы другие могли упоминать вас и отправлять чаевые.</string>
     <string name="hub_handle_button">Выбрать ник</string>
     <string name="hub_menu_more">Другие действия</string>
@@ -566,6 +602,14 @@
     <string name="sec_pins_mismatch">PIN-коды не совпадают</string>
     <string name="sec_biometric_required">Требуется биометрическая аутентификация</string>
     <string name="did_logged_in">Вы вошли на %1$s</string>
+    <string name="did_identity_unreadable">Не удаётся прочитать настройку Digi-ID этого кошелька, поэтому ничего не подписано. Ваши средства не затронуты.</string>
+    <string name="did_signs_in_as">Вход с адресом</string>
+    <string name="did_address_locked">Разблокируйте кошелёк, чтобы увидеть адрес</string>
+    <string name="did_coinomi_signin_on">Для этого кошелька включён вход, совместимый с Coinomi</string>
+    <string name="did_address_changed">Адрес входа изменился после показа, поэтому ничего не отправлено. Проверьте адрес и подтвердите ещё раз.</string>
+    <string name="signin_unavailable_title">Временно недоступно</string>
+    <string name="signin_unavailable">Вход в %1$s временно недоступен. С вашим кошельком и его ключами всё в порядке. Повторите попытку позже.</string>
+    <string name="hub_signin_failed">Войти не удалось. Проверьте подключение и попробуйте снова.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Иерархический детерминированный кошелёк, созданный из сид-фразы. Может генерировать множество адресов из одной резервной копии: как неограниченное число номеров счетов из одного мастер-ключа.</string>
     <string name="ab_path_desc">Путь деривации, по которому создаются ваши адреса. 84 = стандарт BIP84, 20 = тип монеты DigiByte (SLIP44), 0 = первый аккаунт. Благодаря этому любой BIP84-совместимый кошелёк восстановит ваши адреса из той же сид-фразы. Совместимо с инструментом BIP39 Иана Коулмана.</string>
@@ -629,6 +673,9 @@
     <string name="send_fail_address">Этот адрес получателя недействителен. Проверьте его и повторите.</string>
     <string name="send_fail_amount">Введите сумму больше нуля.</string>
     <string name="send_fail_unknown">Не удалось отправить транзакцию.</string>
+    <string name="send_fail_unsure_title">Отправка не подтверждена</string>
+    <string name="send_fail_unsure">Эта отправка остановлена, но кошелёк не смог подтвердить, что её сохранённая копия удалена. Она ещё может уйти в сеть. Проверьте историю, прежде чем отправлять снова.</string>
+    <string name="send_fail_held_already">Эта отправка уже была в вашем кошельке после предыдущей попытки, и сохранить её ещё раз не удалось. Возможно, она уже в сети. Проверьте историю, прежде чем отправлять снова.</string>
     <string name="send_fail_try_again">Повторить</string>
     <string name="rf_splitting_for_assets">Подготовка к перемещению %1$d DigiAssets: ваши DGB делятся, чтобы каждый актив мог оплатить свой перевод. Ожидание одного подтверждения, обычно меньше минуты.</string>
     <string name="rf_fanout_short">Ваши DigiAssets остались в старом кошельке: для их перемещения там нужно %1$s на комиссии. Ваши DGB перемещены. Чтобы переместить активы, отправьте %1$s на старый кошелёк одной транзакцией и снова запустите восстановление средств.</string>
@@ -722,6 +769,7 @@
     </plurals>
     <string name="restore_unreachable_body">Проверку не удалось выполнить. После продолжения синхронизация всё равно найдёт собственные форматы этого кошелька; повторите попытку или позже воспользуйтесь разделом Настройки → Восстановить средства из другого кошелька для форматов других приложений.</string>
     <string name="restore_none_body">На проверенных форматах нет неизрасходованных средств. После продолжения синхронизация всё равно найдёт собственные транзакции этого кошелька.</string>
+    <string name="restore_profile_unchecked">Не удалось проверить</string>
     <string name="restore_nonnative_note">%1$s DGB находятся на формате адресов другого приложения. После восстановления вы перейдёте в «Восстановить средства из другого кошелька», чтобы перевести их в этот кошелёк: ничего не будет перемещено, пока вы не подтвердите там.</string>
     <string name="restore_pass_nothing_found">С введённой парольной фразой ничего не найдено. У парольной фразы нет контрольной суммы: неверная фраза без всякой ошибки открывает другой, пустой кошелёк. Проверьте её на опечатки, или, если вы не задавали её при создании кошелька, вернитесь назад и закройте поле парольной фразы.</string>
     <plurals name="restore_addresses_scanned">
@@ -892,7 +940,7 @@
     <string name="reconcile_endpoint_reset">Сбросить по умолчанию</string>
     <string name="reconcile_scanning">Сканирование…</string>
     <string name="reconcile_stuck_title">Зависшие неподтверждённые отправки</string>
-    <string name="reconcile_stuck_body">Если отправки не подтверждаются, возможно, они тратят сдачу от более ранней отправки, которая так и не попала в блокчейн, — поэтому их невозможно включить в блок. Это действие удаляет такие транзакции и освобождает занятые ими монеты. Подтверждённые отправки не затрагиваются.</string>
+    <string name="reconcile_stuck_body">Если отправка не подтверждается, возможно, она тратит сдачу от более ранней отправки, которой нет в истории вашего кошелька. Это действие удаляет отправки, подтверждения которых кошелёк не ожидает, и возвращает в этом кошельке занятые ими монеты. Подтверждённые отправки не затрагиваются.</string>
     <string name="reconcile_stuck_none">Зависших отправок нет.</string>
     <string name="reconcile_stuck_button">Удалить зависшие отправки</string>
     <string name="reconcile_rebuild_title">Полная перестройка из цепочки</string>
@@ -938,8 +986,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Эта фраза из другого приложения-кошелька</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus и другие хранят монеты на адресах старых типов. Включите это, и этот кошелёк тоже будет их учитывать и тратить. Поиск идёт на этом телефоне и ничего не отправляет на сервер. Отключить это потом нельзя. Больше не используйте фразу в другом приложении.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Откуда эта фраза?</string>
+    <string name="restore_source_body">От этого зависит, в какие учётные записи вы входите через Digi-ID и будет ли этот кошелёк искать монеты, которые другие приложения-кошельки хранят на адресах старых типов.</string>
+    <string name="restore_source_holdfast">%1$s или приложение DigiByte</string>
+    <string name="restore_source_holdfast_sub">Входит на сайты так, как это приложение делало всегда.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Входит на сайты, включая DigiScope, так же, как Coinomi. Также учитывает монеты, которые Coinomi хранил на адресах старых типов.</string>
+    <string name="restore_source_other">Другой кошелёк</string>
+    <string name="restore_source_other_sub">Входит на сайты со стандартным ключом Digi-ID. Также учитывает монеты на адресах старых типов.</string>
+    <string name="restore_source_unsure">Не уверен(а)</string>
+    <string name="restore_source_unsure_sub">Входит так, как это приложение делало всегда. Вход, совместимый с Coinomi, можно включить позже в Настройках. Если монет не хватает, откройте «%1$s» в Настройках.</string>
+    <string name="restore_source_continue">Продолжить</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus и другие хранят монеты на адресах старых типов. Этот кошелёк будет искать и эти монеты, учитывать их и тратить. Этот поиск потом нельзя отключить. Он идёт на этом телефоне и ничего не отправляет на сервер. Больше не используйте фразу в другом приложении.</string>
+    <string name="restore_source_unanswered">Кошелёк не восстановлен. Вернитесь назад, укажите, откуда эта фраза, и попробуйте ещё раз.</string>
     <string name="restore_other_app_failed">Кошелёк не восстановлен. Вернитесь назад, введите фразу снова и попробуйте ещё раз. Ваши монеты в безопасности.</string>
     <string name="set_watch_accounts">Искать также монеты из другого приложения-кошелька</string>
     <string name="set_watch_accounts_sub">Для фразы, которая сначала использовалась в Coinomi, Ledger, Trezor или Securus</string>
@@ -961,4 +1021,60 @@
     <string name="watch_accounts_scan_again">Искать снова</string>
     <string name="accounts_search_notice_body">Кошелёк проверяет старые блоки на этом телефоне. Баланс пополняется по ходу проверки. Отправлять можно будет после её завершения.</string>
     <string name="send_wait_accounts_scan">Пока отправлять нельзя. Поиск монет из другого приложения-кошелька ещё не выполнен. Откройте «Настройки», «Восстановление», чтобы запустить его.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Ваша последняя отправка ещё подтверждается (%1$d из 3). Вы сможете отправить снова, когда у неё будет 3 подтверждения. Обычно это занимает около минуты, иногда несколько.</string>
+    <string name="send_gate_wait_history">Кошелёк восстанавливает историю. Вы сможете отправлять, когда это завершится.</string>
+    <string name="send_gate_wait_catching_up">Кошелёк догоняет сеть. Вы сможете отправлять, когда это завершится.</string>
+    <string name="send_gate_refused_open">Кошелёк задержал эту отправку, пока проверял предыдущую отправку или свою историю. Ничего не отправлено. Теперь можно попробовать снова.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Введите фразу восстановления</string>
+    <string name="lost_pin_body">В приложении не задан PIN-код, но на этом телефоне хранится кошелёк. Чтобы задать новый PIN-код, введите фразу восстановления одного из кошельков на этом телефоне. Если у кошелька есть кодовая фраза (passphrase), введите и её.</string>
+    <string name="lost_pin_mismatch">Эти слова не являются фразой восстановления ни одного кошелька на этом телефоне. Если у кошелька есть passphrase, проверьте и её. Ничего не изменено.</string>
+    <string name="lost_pin_unchecked">Не удалось проверить фразу. Ничего не изменено. Попробуйте ещё раз.</string>
+    <string name="lost_pin_unreadable">Не удалось прочитать кошелёк на этом телефоне. Ваши средства в безопасности, пока у вас есть фраза восстановления: очистите хранилище этого приложения в настройках телефона, затем восстановите кошелёк по фразе.</string>
+    <string name="lost_pin_active_unreadable">Слова верные, но кошелёк, который приложение открывает в этой сети, прочитать не удалось. Ничего не изменено.</string>
+    <string name="lost_pin_no_phrase">Без фразы восстановления этот кошелёк нельзя открыть в приложении. Очистка хранилища приложения или его удаление стирает с этого телефона все кошельки приложения, и вернуть средства каждого кошелька сможет только его собственная фраза восстановления.</string>
+    <string name="lost_pin_prompt_subtitle">Подтвердите блокировку экрана, чтобы открыть ключ кошелька</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Перед отправкой</string>
+    <string name="send_notice_understood">Понятно</string>
+    <string name="send_notice_removed">Платёж (%1$s на %2$s) удалён из вашего кошелька. Удаление его не остановило. Он ещё может подтвердиться. Уточните у получателя, прежде чем платить снова.</string>
+    <string name="send_notice_removed_unnamed">Один из прежних платежей удалён из вашего кошелька. Удаление его не остановило. Он ещё может подтвердиться. Уточните у получателя, прежде чем платить ему снова.</string>
+    <string name="send_notice_missing">Платежа (%1$s на %2$s) нет в истории вашего кошелька. Он ещё может подтвердиться. Уточните у получателя, прежде чем платить снова.</string>
+    <string name="send_notice_missing_unnamed">Одного из прежних платежей нет в истории вашего кошелька. Он ещё может подтвердиться. Уточните у получателя, прежде чем платить ему снова.</string>
+    <string name="send_notice_looking">Отправлено: %1$s на %2$s. Кошелёк восстанавливает историю и ещё не нашёл этот платёж.</string>
+    <string name="send_notice_looking_unnamed">Кошелёк восстанавливает историю и ещё не нашёл один из ваших прежних платежей.</string>
+    <string name="send_notice_restored">Этот кошелёк восстановлен по фразе восстановления. Он не может показать платёж, отправленный до этого, если тот ещё не подтверждён. Если вы недавно что-то отправляли, уточните у получателя, прежде чем платить снова.</string>
+    <string name="send_notice_unreadable">Некоторые заметки о прежних платежах не удалось прочитать. Проверьте историю операций, прежде чем снова кому-то платить.</string>
+    <string name="restore_unconfirmed_notice">Если за последние минуты вы отправили платёж из этого кошелька, дождитесь его подтверждения, прежде чем отправлять снова. Восстановленный кошелёк не видит неподтверждённый платёж.</string>
+    <string name="reconcile_stuck_not_stopped">Удаление платежа его не останавливает. Он ещё может подтвердиться позже.</string>
+    <string name="send_notice_removed_self">Ваш перевод в этот кошелёк удалён из него. Удаление его не остановило. Он ещё может подтвердиться. Проверьте историю операций, прежде чем повторять его.</string>
+    <string name="send_notice_missing_self">Вашего перевода в этот кошелёк нет в его истории. Он ещё может подтвердиться. Проверьте историю операций, прежде чем повторять его.</string>
+    <string name="send_notice_clear">Убрать это уведомление</string>
+    <string name="reconcile_stuck_not_removed">Кошелёк нашёл зависшие отправки, но не смог их удалить. Повторите попытку позже.</string>
+    <string name="reconcile_stuck_unreadable">Кошелёк не смог прочитать список отправок. Ничего не изменено. Повторите попытку позже.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Этот платёж ещё не подтверждён. Возможно, он не дошёл до сети.</string>
+    <string name="send_state_cannot_check">Кошелёк не может проверить этот платёж уже 20 минут. Возможно, он подтверждён. Кошелёк пока не может этого определить.</string>
+    <string name="send_state_reported">Один из серверов сообщает, что этот платёж подтверждён. Кошелёк ещё не проверил это.</string>
+    <string name="send_rescan">Пересканировать</string>
+    <string name="send_rescan_warning">При повторном сканировании кошелёк заново загружает заголовки блоков, начиная с даты до его создания. Это может занять много времени. Пока оно не завершится, вы не сможете отправить ни одного платежа.</string>
+    <string name="send_rescan_wait">Подождать</string>
+    <string name="send_rescan_now">Пересканировать сейчас</string>
+    <string name="send_again_done">Кошелёк снова предложил этот платёж всем узлам, к которым подключён. Подтверждение всё ещё может занять несколько минут.</string>
+    <string name="send_again_earlier">Этот платёж зависит от прежних платежей, которые не подтверждены. Кошелёк снова предложил сети самые старые из них. Повторите этот, когда они подтвердятся.</string>
+    <string name="send_again_no_peer">Сейчас кошелёк не подключён к сети. Ничего не было отправлено повторно. Повторите, когда он подключится.</string>
+    <string name="send_again_not_now">Сейчас не удалось отправить этот платёж повторно. Проверьте историю операций.</string>
+    <string name="send_rescan_started">Повторное сканирование началось. Кошелёк заново загружает блоки.</string>
+    <string name="send_rescan_not_started">Повторное сканирование не началось. Возможно, кошелёк не подключён к сети. Повторите через минуту.</string>
+    <string name="send_headers_left">Осталось загрузить заголовков блоков: около %1$s.</string>
+    <string name="send_again_parent">Этот платёж зависит от прежнего платежа, который кошелёк сейчас не может отправить повторно, поэтому и этот не был отправлен повторно.</string>
+    <string name="send_check_again">Проверить снова</string>
+    <string name="send_check_asked">Кошелёк снова запросит этот блок у своих узлов. Это может занять несколько минут.</string>
+    <string name="send_check_not_reached">Кошелёк ещё не дошёл до этого блока. Он проверит его, когда дойдёт.</string>
+    <string name="send_check_no_peer">Сейчас кошелёк не подключён к сети. Повторите, когда он подключится.</string>
+    <string name="send_action_failed">Не получилось. Повторите через минуту.</string>
+    <string name="send_check_not_on_chain">Кошелёк не может проверить этот блок: его нет в цепочке, которой следует кошелёк. Возможно, сервер ошибается.</string>
+    <string name="send_check_unprovable">У кошелька нет копии этой части цепочки, поэтому он не может проверить этот блок.</string>
+    <string name="send_action_no_answer">Кошелёк не ответил вовремя. Повторите через минуту.</string>
 </resources>

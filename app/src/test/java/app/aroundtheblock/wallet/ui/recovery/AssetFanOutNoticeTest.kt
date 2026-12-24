@@ -74,6 +74,8 @@ class AssetFanOutNoticeTest {
     @Test
     fun `a failed split is reported, a needless or broadcast one is not`() {
         assertEquals(AssetFanOutNotice.Kind.FAILED, assetFanOutNotice(FanOut.Failed("r"))?.kind)
+        // PR 343 review 10: the reason travels, so a gate refusal or an unsure take-back is told as such.
+        assertEquals("r", assetFanOutNotice(FanOut.Failed("r"))?.reason)
         assertNull(assetFanOutNotice(FanOut.NotNeeded))
         assertNull(assetFanOutNotice(FanOut.Broadcast("t", 3)))
         assertNull(assetFanOutNotice(null))

@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">यह DigiDollar भेजना तैयार नहीं हो सका। जाँचें कि नेटवर्क शुल्क चुकाने के लिए आपके पास पर्याप्त DGB है।</string>
     <string name="send_verify_warning">ऊपर दिए पूरे पते को ध्यान से जाँचें।\nलेनदेन अपरिवर्तनीय हैं।</string>
+    <string name="send_retired_title">यह DigiScope का पुराना जमा पता है</string>
+    <string name="send_retired_body">सर्वर बदले जाने के बाद DigiScope ने यह पता इस्तेमाल करना बंद कर दिया। इसकी कुंजियाँ अब किसी और के पास हो सकती हैं, इसलिए इस पते पर भेजा गया भुगतान शायद कभी DigiScope तक न पहुँचे और उसे वापस नहीं लिया जा सकता। भेजने से पहले digiscope.me से DigiScope का मौजूदा पता लें।</string>
+    <string name="send_retired_confirm">मैं समझता/समझती हूँ और फिर भी इस पते पर भेजना चाहता/चाहती हूँ</string>
     <string name="send_send">भेजें</string>
     <string name="send_success">सफल</string>
     <string name="send_sent_title">लेनदेन भेजा गया!</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">सुरक्षा और गोपनीयता</string>
     <string name="set_security">सुरक्षा</string>
     <string name="set_security_sub">PIN, बायोमेट्रिक, रिकवरी वाक्यांश, ऑटो-लॉक</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">यह वॉलेट साइटों में कैसे साइन इन करता है</string>
+    <string name="digiid_settings_wallet">%1$s के लिए</string>
+    <string name="digiid_coinomi_signin">Coinomi-संगत साइन-इन</string>
+    <string name="digiid_coinomi_signin_sub">साइटों में, DigiScope सहित, वैसे ही साइन इन करें जैसे Coinomi इस वाक्यांश से करता था</string>
+    <string name="digiid_coinomi_on_title">Coinomi-संगत साइन-इन चालू करें?</string>
+    <string name="digiid_coinomi_off_title">Coinomi-संगत साइन-इन बंद करें?</string>
+    <string name="digiid_change_scope_only">आप DigiScope में एक अलग खाते के रूप में साइन इन करेंगे, और आप अभी हब से साइन आउट हो जाएँगे। अन्य साइटें प्रभावित नहीं होंगी।</string>
+    <string name="digiid_change_all_sites">आप हर साइट में, DigiScope सहित, एक अलग खाते के रूप में साइन इन करेंगे, और आप अभी हब से साइन आउट हो जाएँगे। इस वॉलेट ने दूसरे तरीके से जो साइन-इन किए थे, वे तब तक काम नहीं करेंगे जब तक आप वापस नहीं बदलते।</string>
+    <string name="digiid_change_market_note">आप अभी मार्केट से भी साइन आउट हो जाएँगे।</string>
+    <string name="digiid_change_confirm">साइन-इन बदलें</string>
+    <string name="digiid_change_failed">सेटिंग नहीं बदली गई। आप हब से साइन आउट हो गए।</string>
+    <string name="digiid_change_failed_hub">सेटिंग नहीं बदली गई, क्योंकि इस वॉलेट का हब साइन-इन इस फ़ोन से हटाया नहीं जा सका। फिर से प्रयास करें।</string>
+    <string name="digiid_change_failed_market">सेटिंग नहीं बदली गई, क्योंकि मार्केट का साइन-इन साफ़ नहीं किया जा सका। आप हब से साइन आउट हो गए। फिर से प्रयास करें।</string>
+    <string name="digiid_settings_unreadable">इस वॉलेट की साइन-इन सेटिंग पढ़ी नहीं जा सकी, इसलिए इसे यहाँ बदला नहीं जा सकता। कुछ भी नहीं बदला गया।</string>
+    <string name="digiid_auth_subtitle">%1$s के साइन इन करने का तरीका बदलने के लिए पुष्टि करें</string>
+    <string name="digiid_site_keys">साइट साइन-इन कुंजियाँ</string>
+    <string name="digiid_site_keys_sub">वे कुंजियाँ जिनसे यह वॉलेट DigiScope के अलावा अन्य साइटों में साइन इन करता है</string>
+    <string name="digiid_site_keys_standard">मानक</string>
+    <string name="digiid_site_keys_title">साइट साइन-इन कुंजियाँ बदलें?</string>
+    <string name="digiid_site_keys_body">आप DigiScope को छोड़कर हर साइट में एक अलग खाते के रूप में साइन इन करेंगे, और आप अभी मार्केट से साइन आउट हो जाएँगे। आपका DigiScope खाता और हब प्रभावित नहीं होंगे। इस वॉलेट ने दूसरी कुंजियों से जो साइन-इन किए थे, वे तब तक काम नहीं करेंगे जब तक आप वापस नहीं बदलते।</string>
+    <string name="digiid_site_keys_locked">इसे बदलने के लिए Coinomi-संगत साइन-इन बंद करें। जब तक वह चालू है, कुंजियाँ मानक रहती हैं।</string>
+    <string name="digiid_change_failed_both">सेटिंग नहीं बदली गई। आप हब और मार्केट से साइन आउट हो गए।</string>
+    <string name="digiid_change_unknown">बदलाव पूरा नहीं हुआ। यह स्क्रीन अभी लागू सेटिंग दिखाती है। हो सकता है कि आप हब और मार्केट से साइन आउट हो गए हों।</string>
+    <string name="digiid_change_failed_chat">सेटिंग नहीं बदली गई। आप हब से साइन आउट हो गए, लेकिन उसके सहेजे गए चैट संदेश इस फ़ोन से साफ़ नहीं किए जा सके। फिर से प्रयास करें।</string>
+    <string name="digiid_change_failed_market_only">सेटिंग नहीं बदली गई, क्योंकि मार्केट का साइन-इन साफ़ नहीं किया जा सका। फिर से प्रयास करें।</string>
+    <string name="digiid_change_failed_market_out">सेटिंग नहीं बदली गई। आप मार्केट से साइन आउट हो गए।</string>
+    <string name="digiid_site_keys_unsupported">जब तक यह वॉलेट DigiScope में अपनी अलग कुंजी से साइन इन करता है, साइट कुंजियाँ बदली नहीं जा सकतीं। उन्हें बदलने के लिए Coinomi-संगत साइन-इन चालू करें और फिर बंद करें।</string>
     <string name="set_cat_network">नेटवर्क</string>
     <string name="set_network_info">नेटवर्क जानकारी</string>
     <string name="set_network_info_sub">पीयर, सिंक स्थिति, ब्लॉक ऊँचाई</string>
@@ -351,6 +383,9 @@
     <string name="al_count">%1$d एसेट मिले</string>
     <string name="al_artifacts"> · %1$d आर्टिफ़ैक्ट</string>
     <string name="al_index_catching_up">DigiAsset इंडेक्स अभी अपडेट हो रहा है। यहाँ दिखाए गए एसेट आख़िरी ज्ञात स्थिति के हैं; हाल में मिले एसेट इसके पूरा होने पर दिखेंगे।</string>
+    <string name="al_index_unreachable">DigiAsset इंडेक्स तक नहीं पहुँचा जा सका। यहाँ दिखाए गए एसेट आख़िरी ज्ञात स्थिति हैं; नए प्राप्त एसेट इसके जवाब देने पर दिखेंगे।</string>
+    <string name="al_none_unchecked">DigiAssets की जाँच नहीं हो सकी</string>
+    <string name="al_none_catching_up">अभी कोई DigiAsset नहीं दिखाया गया</string>
 
     <string name="rf_title">दूसरे वॉलेट से फंड पुनर्प्राप्त करें</string>
     <string name="rf_checking_paths">पुराने डेरिवेशन पाथ जाँचे जा रहे हैं…</string>
@@ -513,6 +548,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">बातचीत में शामिल होने के लिए Digi-ID से साइन इन करें।</string>
     <string name="hub_signin_button">Digi-ID से साइन इन करें</string>
+    <string name="hub_sign_refused">कुछ भी हस्ताक्षरित नहीं हुआ: वॉलेट अनलॉक करें और फिर से कोशिश करें। अगर ऐसा होता रहे, तो इस वॉलेट की Digi-ID सेटिंग पढ़ी नहीं जा सकती।</string>
     <string name="hub_handle_prompt">एक हैंडल चुनें ताकि दूसरे आपका उल्लेख कर सकें और आपको टिप भेज सकें।</string>
     <string name="hub_handle_button">हैंडल चुनें</string>
     <string name="hub_menu_more">और विकल्प</string>
@@ -560,6 +596,14 @@
     <string name="sec_pins_mismatch">PIN मेल नहीं खाते</string>
     <string name="sec_biometric_required">बायोमेट्रिक प्रमाणीकरण आवश्यक</string>
     <string name="did_logged_in">आप अब %1$s में लॉग इन हैं</string>
+    <string name="did_identity_unreadable">इस वॉलेट की Digi-ID सेटिंग पढ़ी नहीं जा सकती, इसलिए कुछ भी हस्ताक्षरित नहीं किया गया। आपके फ़ंड प्रभावित नहीं हैं।</string>
+    <string name="did_signs_in_as">इस पते से साइन इन होगा</string>
+    <string name="did_address_locked">पता देखने के लिए वॉलेट अनलॉक करें</string>
+    <string name="did_coinomi_signin_on">इस वॉलेट के लिए Coinomi-संगत साइन-इन चालू है</string>
+    <string name="did_address_changed">दिखाए जाने के बाद साइन-इन पता बदल गया, इसलिए कुछ नहीं भेजा गया। पता जाँचें और फिर से स्वीकृति दें।</string>
+    <string name="signin_unavailable_title">अस्थायी रूप से उपलब्ध नहीं</string>
+    <string name="signin_unavailable">%1$s साइन-इन अभी अस्थायी रूप से उपलब्ध नहीं है। आपके वॉलेट या उसकी कुंजियों में कोई समस्या नहीं है। बाद में फिर से कोशिश करें।</string>
+    <string name="hub_signin_failed">साइन-इन नहीं हो पाया। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">सीड वाक्यांश से बनाया गया हायरार्किकल डिटर्मिनिस्टिक वॉलेट। एक ही बैकअप से कई पते बना सकता है: जैसे एक मास्टर कुंजी से असीमित खाता संख्याएँ।</string>
     <string name="ab_path_desc">आपके पते बनाने के लिए उपयोग किया गया डेरिवेशन पाथ। 84 = BIP84 मानक, 20 = DigiByte कॉइन प्रकार (SLIP44), 0 = पहला खाता। इससे कोई भी BIP84-संगत वॉलेट उसी सीड वाक्यांश से आपके पते पुनर्स्थापित कर सकता है। Ian Coleman के BIP39 टूल के साथ संगत।</string>
@@ -623,6 +667,9 @@
     <string name="send_fail_address">वह प्राप्तकर्ता पता मान्य नहीं है। जाँचें और पुनः प्रयास करें।</string>
     <string name="send_fail_amount">शून्य से अधिक राशि दर्ज करें।</string>
     <string name="send_fail_unknown">लेनदेन नहीं भेजा जा सका।</string>
+    <string name="send_fail_unsure_title">भेजना पुष्ट नहीं हुआ</string>
+    <string name="send_fail_unsure">यह भेजना रोक दिया गया, लेकिन वॉलेट पुष्टि नहीं कर सका कि इसकी सहेजी गई प्रति हटा दी गई है। यह अब भी भेजा जा सकता है। दोबारा भेजने से पहले अपनी गतिविधि जाँचें।</string>
+    <string name="send_fail_held_already">यह भेजना पिछली कोशिश से पहले ही आपके वॉलेट में था, और इसे दोबारा सहेजा नहीं जा सका। हो सकता है कि यह पहले ही नेटवर्क पर हो। दोबारा भेजने से पहले अपनी गतिविधि जाँचें।</string>
     <string name="send_fail_try_again">पुनः प्रयास करें</string>
     <string name="rf_splitting_for_assets">%1$d DigiAssets भेजने की तैयारी: आपके DGB को बाँटा जा रहा है ताकि हर एक अपना स्थानांतरण शुल्क चुका सके। एक पुष्टि की प्रतीक्षा, आमतौर पर एक मिनट से कम।</string>
     <string name="rf_fanout_short">आपके DigiAssets पुराने वॉलेट में ही रहे: उन्हें भेजने के लिए वहाँ शुल्क हेतु %1$s चाहिए। आपके DGB भेज दिए गए। एसेट भेजने के लिए पुराने वॉलेट में %1$s एक ही ट्रांज़ैक्शन में भेजें और फ़ंड रिकवर करें फिर से चलाएँ।</string>
@@ -714,6 +761,7 @@
     </plurals>
     <string name="restore_unreachable_body">जाँच नहीं चल सकी। आगे बढ़ने के बाद सिंक फिर भी इस वॉलेट के अपने फ़ॉर्मैट ढूँढ लेगा; फिर से कोशिश करें, या दूसरे ऐप्स के फ़ॉर्मैट के लिए बाद में सेटिंग्स → दूसरे वॉलेट से फंड पुनर्प्राप्त करें का उपयोग करें।</string>
     <string name="restore_none_body">जाँचे गए फ़ॉर्मैट पर कुछ भी अनखर्चा नहीं है। आगे बढ़ने के बाद सिंक फिर भी इस वॉलेट के अपने लेन-देन ढूँढ लेगा।</string>
+    <string name="restore_profile_unchecked">जाँच नहीं हो सकी</string>
     <string name="restore_nonnative_note">%1$s DGB किसी दूसरे ऐप के पता फ़ॉर्मैट पर है। पुनर्स्थापना के बाद आपको इसे इस वॉलेट में लाने के लिए \"दूसरे वॉलेट से फंड पुनर्प्राप्त करें\" पर ले जाया जाएगा: जब तक आप वहाँ पुष्टि नहीं करते, कुछ भी नहीं ले जाया जाता।</string>
     <string name="restore_pass_nothing_found">आपके दर्ज किए गए पासफ़्रेज़ से कुछ नहीं मिला। पासफ़्रेज़ में कोई चेकसम नहीं होता: गलत पासफ़्रेज़ बिना किसी त्रुटि के एक अलग, खाली वॉलेट खोलता है। टाइपिंग की गलती जाँचें: या, अगर आपने वॉलेट बनाते समय पासफ़्रेज़ सेट नहीं किया था, तो वापस जाकर पासफ़्रेज़ फ़ील्ड बंद करें।</string>
     <plurals name="restore_addresses_scanned">
@@ -878,7 +926,7 @@
     <string name="reconcile_endpoint_reset">डिफ़ॉल्ट पर रीसेट करें</string>
     <string name="reconcile_scanning">स्कैन हो रहा है…</string>
     <string name="reconcile_stuck_title">अटके हुए अपुष्ट भेजे गए लेनदेन</string>
-    <string name="reconcile_stuck_body">अगर भेजे गए लेनदेन कभी पुष्ट नहीं होते, तो हो सकता है कि वे किसी ऐसे पुराने भेजे गए लेनदेन का चेंज खर्च कर रहे हों जो कभी चेन पर पहुँचा ही नहीं — इसलिए वे कभी माइन नहीं हो सकते। यह उन माइन न हो सकने वाले लेनदेन को हटा देता है और उनके द्वारा रोके गए कॉइन वापस कर देता है। पुष्ट हो चुके लेनदेन को कभी नहीं छुआ जाता।</string>
+    <string name="reconcile_stuck_body">अगर किसी भेजे गए लेनदेन की पुष्टि नहीं होती, तो हो सकता है कि वह किसी ऐसे पुराने लेनदेन का चेंज खर्च कर रहा हो जो आपके वॉलेट के इतिहास में नहीं है। यह उन लेनदेन को हटाता है जिनकी पुष्टि की आपके वॉलेट को उम्मीद नहीं है, और उनमें लगे कॉइन इस वॉलेट में वापस कर देता है। पुष्ट हो चुके लेनदेन को कभी नहीं छुआ जाता।</string>
     <string name="reconcile_stuck_none">हटाने के लिए कोई अटका हुआ लेनदेन नहीं है।</string>
     <string name="reconcile_stuck_button">अटके हुए लेनदेन हटाएँ</string>
     <string name="reconcile_rebuild_title">चेन से पूरा पुनर्निर्माण</string>
@@ -916,8 +964,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">यह वाक्यांश किसी दूसरे वॉलेट ऐप का है</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus और अन्य ऐप सिक्के पुराने प्रकार के पतों पर रखते हैं। इसे चालू करें तो यह वॉलेट उन्हें भी गिनेगा और खर्च करेगा। खोज इसी फ़ोन पर चलती है और सर्वर को कुछ नहीं भेजती। इसे बाद में बंद नहीं किया जा सकता। दूसरे ऐप में इस वाक्यांश का उपयोग बंद करें।</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">यह वाक्यांश कहाँ का है?</string>
+    <string name="restore_source_body">इससे तय होता है कि आप Digi-ID से किन खातों में साइन इन करते हैं, और क्या यह वॉलेट उन सिक्कों को भी खोजता है जिन्हें दूसरे वॉलेट ऐप पुराने प्रकार के पतों पर रखते हैं।</string>
+    <string name="restore_source_holdfast">%1$s या DigiByte ऐप</string>
+    <string name="restore_source_holdfast_sub">साइटों में वैसे ही साइन इन करता है जैसे यह ऐप हमेशा करता आया है।</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">साइटों में, DigiScope सहित, वैसे ही साइन इन करता है जैसे Coinomi करता था। उन सिक्कों को भी गिनता है जिन्हें Coinomi पुराने प्रकार के पतों पर रखता था।</string>
+    <string name="restore_source_other">कोई दूसरा वॉलेट</string>
+    <string name="restore_source_other_sub">साइटों में मानक Digi-ID कुंजी से साइन इन करता है। पुराने प्रकार के पतों पर रखे सिक्कों को भी गिनता है।</string>
+    <string name="restore_source_unsure">पक्का नहीं</string>
+    <string name="restore_source_unsure_sub">वैसे ही साइन इन करता है जैसे यह ऐप हमेशा करता आया है। आप बाद में सेटिंग्स में Coinomi-संगत साइन-इन चालू कर सकते हैं। अगर सिक्के कम दिखें, तो सेटिंग्स में “%1$s” खोलें।</string>
+    <string name="restore_source_continue">जारी रखें</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus और अन्य ऐप सिक्के पुराने प्रकार के पतों पर रखते हैं। यह वॉलेट उन सिक्कों को भी खोजेगा, और उन्हें गिनेगा और खर्च करेगा। यह खोज बाद में बंद नहीं की जा सकती। यह इसी फ़ोन पर चलती है और सर्वर को कुछ नहीं भेजती। दूसरे ऐप में इस वाक्यांश का उपयोग बंद करें।</string>
+    <string name="restore_source_unanswered">वॉलेट पुनर्स्थापित नहीं हुआ। वापस जाएँ, बताएँ कि यह वाक्यांश कहाँ का है, फिर दोबारा कोशिश करें।</string>
     <string name="restore_other_app_failed">वॉलेट पुनर्स्थापित नहीं हुआ। वापस जाएँ, अपना वाक्यांश फिर से दर्ज करें और एक बार फिर कोशिश करें। आपके सिक्के सुरक्षित हैं।</string>
     <string name="set_watch_accounts">दूसरे वॉलेट ऐप के सिक्के भी खोजें</string>
     <string name="set_watch_accounts_sub">ऐसे वाक्यांश के लिए जो पहले Coinomi, Ledger, Trezor या Securus में इस्तेमाल हुआ</string>
@@ -939,4 +999,60 @@
     <string name="watch_accounts_scan_again">फिर से खोजें</string>
     <string name="accounts_search_notice_body">वॉलेट इसी फ़ोन पर पुराने ब्लॉक जाँच रहा है। जाँच के साथ आपका बैलेंस भरता जाता है। पूरा होने पर आप भेज सकेंगे।</string>
     <string name="send_wait_accounts_scan">आप अभी भेज नहीं सकते। दूसरे वॉलेट ऐप के सिक्कों की खोज नहीं चली है। उसे चलाने के लिए सेटिंग्स, पुनर्प्राप्ति खोलें।</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">आपका पिछला भेजा गया लेन-देन अभी पुष्ट हो रहा है (3 में से %1$d)। 3 पुष्टियाँ होने पर आप फिर से भेज सकते हैं। इसमें आमतौर पर लगभग एक मिनट लगता है, कभी-कभी कुछ मिनट।</string>
+    <string name="send_gate_wait_history">आपका वॉलेट अपना इतिहास फिर से बना रहा है। यह पूरा होने पर आप भेज सकते हैं।</string>
+    <string name="send_gate_wait_catching_up">आपका वॉलेट नेटवर्क के साथ तालमेल बिठा रहा है। यह पूरा होने पर आप भेज सकते हैं।</string>
+    <string name="send_gate_refused_open">आपके वॉलेट ने यह भेजना तब तक रोक दिया जब तक वह किसी पिछले भेजे गए लेनदेन या अपने इतिहास की जाँच कर रहा था। कुछ नहीं भेजा गया। अब आप फिर से कोशिश कर सकते हैं।</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">अपना रिकवरी फ़्रेज़ दर्ज करें</string>
+    <string name="lost_pin_body">इस ऐप में कोई PIN नहीं है, लेकिन इस फ़ोन पर एक वॉलेट रखा है। नया PIN सेट करने के लिए इस फ़ोन के किसी वॉलेट का रिकवरी फ़्रेज़ दर्ज करें। अगर उस वॉलेट का पासफ़्रेज़ है, तो वह भी दर्ज करें।</string>
+    <string name="lost_pin_mismatch">ये शब्द इस फ़ोन के किसी वॉलेट का रिकवरी फ़्रेज़ नहीं हैं। अगर वॉलेट का पासफ़्रेज़ है, तो उसे भी जाँचें। कुछ नहीं बदला गया।</string>
+    <string name="lost_pin_unchecked">फ़्रेज़ की जाँच नहीं हो सकी। कुछ नहीं बदला गया। फिर से कोशिश करें।</string>
+    <string name="lost_pin_unreadable">इस फ़ोन का वॉलेट पढ़ा नहीं जा सका। आपके फ़ंड आपके रिकवरी फ़्रेज़ के साथ सुरक्षित हैं: फ़ोन की सेटिंग्स में इस ऐप का स्टोरेज साफ़ करें, फिर फ़्रेज़ से वॉलेट रिस्टोर करें।</string>
+    <string name="lost_pin_active_unreadable">ये शब्द सही हैं, लेकिन यह ऐप इस नेटवर्क पर जो वॉलेट खोलता है वह पढ़ा नहीं जा सका। कुछ नहीं बदला गया।</string>
+    <string name="lost_pin_no_phrase">रिकवरी फ़्रेज़ के बिना यह वॉलेट इस ऐप में नहीं खुल सकता। ऐप का स्टोरेज साफ़ करने या उसे अनइंस्टॉल करने से इस ऐप का हर वॉलेट इस फ़ोन से मिट जाता है, और हर वॉलेट का अपना रिकवरी फ़्रेज़ ही उसके फ़ंड वापस ला सकता है।</string>
+    <string name="lost_pin_prompt_subtitle">वॉलेट की कुंजी खोलने के लिए अपना स्क्रीन लॉक पुष्टि करें</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">भेजने से पहले</string>
+    <string name="send_notice_understood">मैं समझता/समझती हूँ</string>
+    <string name="send_notice_removed">%2$s को %1$s का भुगतान आपके वॉलेट से हटा दिया गया। हटाने से वह रुका नहीं है। उसकी पुष्टि अब भी हो सकती है। दोबारा भुगतान करने से पहले उस व्यक्ति से पूछ लें।</string>
+    <string name="send_notice_removed_unnamed">पहले भेजा गया एक भुगतान आपके वॉलेट से हटा दिया गया। हटाने से वह रुका नहीं है। उसकी पुष्टि अब भी हो सकती है। जिसे आपने भुगतान किया था, उसे दोबारा भुगतान करने से पहले उससे पूछ लें।</string>
+    <string name="send_notice_missing">%2$s को %1$s का भुगतान आपके वॉलेट के इतिहास में नहीं है। उसकी पुष्टि अब भी हो सकती है। दोबारा भुगतान करने से पहले उस व्यक्ति से पूछ लें।</string>
+    <string name="send_notice_missing_unnamed">पहले भेजा गया एक भुगतान आपके वॉलेट के इतिहास में नहीं है। उसकी पुष्टि अब भी हो सकती है। जिसे आपने भुगतान किया था, उसे दोबारा भुगतान करने से पहले उससे पूछ लें।</string>
+    <string name="send_notice_looking">%2$s को %1$s भेजा गया। आपका वॉलेट अपना इतिहास फिर से बना रहा है और उसे यह भुगतान अभी नहीं मिला है।</string>
+    <string name="send_notice_looking_unnamed">आपका वॉलेट अपना इतिहास फिर से बना रहा है और उसे आपका पहले का एक भुगतान अभी नहीं मिला है।</string>
+    <string name="send_notice_restored">यह वॉलेट अपने रिकवरी वाक्यांश से पुनर्स्थापित किया गया था। उससे पहले भेजा गया भुगतान यह नहीं दिखा सकता, अगर उसकी पुष्टि अभी नहीं हुई है। अगर आपने हाल ही में कुछ भेजा था, तो दोबारा भुगतान करने से पहले उस व्यक्ति से पूछ लें।</string>
+    <string name="send_notice_unreadable">पहले के भुगतानों के कुछ नोट पढ़े नहीं जा सके। किसी को दोबारा भुगतान करने से पहले अपनी गतिविधि जाँच लें।</string>
+    <string name="restore_unconfirmed_notice">अगर आपने पिछले कुछ मिनटों में इस वॉलेट से भुगतान भेजा है, तो दोबारा भेजने से पहले उसकी पुष्टि होने दें। पुनर्स्थापित वॉलेट बिना पुष्टि वाला भुगतान नहीं देख सकता।</string>
+    <string name="reconcile_stuck_not_stopped">किसी भुगतान को हटाने से वह रुकता नहीं है। उसकी पुष्टि बाद में भी हो सकती है।</string>
+    <string name="send_notice_removed_self">इस वॉलेट में आपका किया गया एक ट्रांसफ़र इससे हटा दिया गया। हटाने से वह रुका नहीं है। उसकी पुष्टि अब भी हो सकती है। उसे दोहराने से पहले अपनी गतिविधि जाँच लें।</string>
+    <string name="send_notice_missing_self">इस वॉलेट में आपका किया गया एक ट्रांसफ़र इसके इतिहास में नहीं है। उसकी पुष्टि अब भी हो सकती है। उसे दोहराने से पहले अपनी गतिविधि जाँच लें।</string>
+    <string name="send_notice_clear">यह सूचना हटाएँ</string>
+    <string name="reconcile_stuck_not_removed">आपके वॉलेट को अटके हुए लेनदेन मिले जिन्हें वह हटा नहीं सका। बाद में फिर से कोशिश करें।</string>
+    <string name="reconcile_stuck_unreadable">आपका वॉलेट अपने भेजे गए लेनदेन की सूची नहीं पढ़ सका। कुछ भी नहीं बदला गया। बाद में फिर से कोशिश करें।</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">इस भुगतान की पुष्टि अभी नहीं हुई है। हो सकता है यह नेटवर्क तक न पहुँचा हो।</string>
+    <string name="send_state_cannot_check">आपका वॉलेट 20 मिनट से इस भुगतान की जाँच नहीं कर पाया है। हो सकता है इसकी पुष्टि हो गई हो। आपका वॉलेट अभी बता नहीं सकता।</string>
+    <string name="send_state_reported">एक सर्वर के अनुसार इस भुगतान की पुष्टि हो गई है। आपके वॉलेट ने अभी इसे सत्यापित नहीं किया है।</string>
+    <string name="send_rescan">फिर से स्कैन करें</string>
+    <string name="send_rescan_warning">फिर से स्कैन करने पर ब्लॉक हेडर इस वॉलेट के बनने से पहले के समय से फिर लाए जाते हैं। इसमें बहुत समय लग सकता है। इसके पूरा होने तक आप कोई भुगतान नहीं भेज सकते।</string>
+    <string name="send_rescan_wait">प्रतीक्षा करें</string>
+    <string name="send_rescan_now">अभी फिर से स्कैन करें</string>
+    <string name="send_again_done">आपके वॉलेट ने यह भुगतान उन सभी पीयर को फिर से दिया है जिनसे वह जुड़ा है। पुष्टि होने में अब भी कुछ मिनट लग सकते हैं।</string>
+    <string name="send_again_earlier">यह भुगतान पहले के ऐसे भुगतानों पर निर्भर है जिनकी पुष्टि नहीं हुई है। आपके वॉलेट ने उनमें से सबसे पुराने नेटवर्क को फिर से दिए हैं। उनकी पुष्टि होने के बाद इसे फिर से आज़माएँ।</string>
+    <string name="send_again_no_peer">आपका वॉलेट अभी नेटवर्क से जुड़ा नहीं है। कुछ भी फिर से नहीं भेजा गया। जुड़ने पर पुनः प्रयास करें।</string>
+    <string name="send_again_not_now">यह भुगतान अभी फिर से नहीं भेजा जा सका। अपनी गतिविधि देखें।</string>
+    <string name="send_rescan_started">फिर से स्कैन शुरू हो गया है। आपका वॉलेट ब्लॉक फिर से ला रहा है।</string>
+    <string name="send_rescan_not_started">फिर से स्कैन शुरू नहीं हुआ। हो सकता है आपका वॉलेट नेटवर्क से जुड़ा न हो। एक मिनट बाद पुनः प्रयास करें।</string>
+    <string name="send_headers_left">लाए जाने वाले ब्लॉक हेडर: लगभग %1$s।</string>
+    <string name="send_again_parent">यह भुगतान पहले के एक ऐसे भुगतान पर निर्भर है जिसे आपका वॉलेट अभी फिर से नहीं भेज सकता, इसलिए यह भी फिर से नहीं भेजा गया।</string>
+    <string name="send_check_again">फिर से जाँचें</string>
+    <string name="send_check_asked">आपका वॉलेट अपने पीयर से वह ब्लॉक फिर से माँगेगा। इसमें कुछ मिनट लग सकते हैं।</string>
+    <string name="send_check_not_reached">आपका वॉलेट अभी उस ब्लॉक तक नहीं पहुँचा है। वहाँ पहुँचने पर वह उसकी जाँच करेगा।</string>
+    <string name="send_check_no_peer">आपका वॉलेट अभी नेटवर्क से जुड़ा नहीं है। जुड़ने पर पुनः प्रयास करें।</string>
+    <string name="send_action_failed">यह काम नहीं किया। एक मिनट बाद पुनः प्रयास करें।</string>
+    <string name="send_check_not_on_chain">आपका वॉलेट उस ब्लॉक की जाँच नहीं कर सकता: वह उस चेन पर नहीं है जिसे आपका वॉलेट मानता है। हो सकता है सर्वर गलत हो।</string>
+    <string name="send_check_unprovable">आपके वॉलेट के पास चेन के उस हिस्से की कोई प्रति नहीं है, इसलिए वह उस ब्लॉक की जाँच नहीं कर सकता।</string>
+    <string name="send_action_no_answer">आपके वॉलेट ने समय पर उत्तर नहीं दिया। एक मिनट बाद पुनः प्रयास करें।</string>
 </resources>

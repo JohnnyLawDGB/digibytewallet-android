@@ -18,6 +18,8 @@
 #include "BRPeerPenalty.h"
 #include "dandelion_state.h"
 #include "checkpoint_time.h"
+#include "rescan_pin_policy.h"
+#include "bridge_pin_state.h"
 
 static void _applyDandelionState(void);   /* defined with the Dandelion JNI setters */
 
@@ -74,12 +76,48 @@ static int64_t _nowMonotonicMs(void) {
  * freed. The timestamp is stamped unconditionally (even at m==NULL) so the idle
  * heartbeat keepAlivePeers keeps the "fresh" signal alive whether or not a
  * manager currently exists. */
+/* The manager's tip as its lock-free cache has it, corrected after a rescan. BRPeerManagerRescan moves the tip
+ * back but leaves the cache at the old one until a peer next connects or relays a block; with no peer that is never.
+ * Read as it is, the wallet looked synced to every reader of getLastBlockHeight (SyncTip, the sync screen, the
+ * watchdogs) while its tip was far below. g_tipStale: the cached value a rescan left behind, 0 for none. While the
+ * cache still reads that, the answer is the wallet's verified mark, which the rescan lowered and every header the
+ * manager takes raises (no higher than g_tipStale), so the headers' return to exactly that height reads right too;
+ * g_tipReal stands in with no wallet. Any other cached value is news, and ends it. */
+static _Atomic uint32_t g_tipStale, g_tipReal;
+
+static uint32_t _managerTip(BRPeerManager *m) {
+    uint32_t h = BRPeerManagerLastBlockHeight(m), stale = atomic_load_explicit(&g_tipStale, memory_order_acquire);
+    if (stale && h == stale) {
+        /* A peer thread holds no wallet guard: the wallet is read only under a read lock tried without waiting,
+         * which a create or restore holds for writing while it frees and swaps g_wallet. Not had: the tip the rescan
+         * went back to, until the next refresh. */
+        uint32_t mark = atomic_load_explicit(&g_tipReal, memory_order_relaxed);
+        if (WALLET_TRY_READ()) {
+            if (g_wallet) mark = BRWalletVerifiedMark(g_wallet);
+            pthread_rwlock_unlock(&g_walletRwLock);
+        }
+        return mark < stale ? mark : stale;
+    }
+    if (stale) atomic_store_explicit(&g_tipStale, 0, memory_order_relaxed);
+    return h;
+}
+
+/* BRPeerManagerRescan, and the tip it moved to. Takes the manager lock (as the rescan does): never under it. */
+static void _rescanAndNoteTip(BRPeerManager *m) {
+    BRPeerManagerRescan(m);
+    uint32_t real = BRPeerManagerLastBlockInfo(m, NULL), cached = BRPeerManagerLastBlockHeight(m);
+    if (real < cached) {
+        atomic_store_explicit(&g_tipReal, real, memory_order_relaxed);
+        atomic_store_explicit(&g_tipStale, cached, memory_order_release);
+    }
+}
+
 static void _refreshBridgeStatusMirror(void) {
     BRPeerManager *m = g_peerManager;
     if (m) {
         atomic_store_explicit(&g_mirrorPeerCount,       (int)BRPeerManagerPeerCount(m),           memory_order_relaxed);
         atomic_store_explicit(&g_mirrorHandshakedPeerCount, (int)BRPeerManagerHandshakedPeerCount(m), memory_order_relaxed);
-        atomic_store_explicit(&g_mirrorLastHeight,      BRPeerManagerLastBlockHeight(m),          memory_order_relaxed);
+        atomic_store_explicit(&g_mirrorLastHeight,      _managerTip(m),          memory_order_relaxed);
         atomic_store_explicit(&g_mirrorEstimatedHeight, BRPeerManagerEstimatedBlockHeight(m),     memory_order_relaxed);
         atomic_store_explicit(&g_mirrorCFTip,           BRPeerManagerCFChainTipHeight(m),         memory_order_relaxed);
         atomic_store_explicit(&g_mirrorSyncMode,        (int)BRPeerManagerGetSyncMode(m),         memory_order_relaxed);
@@ -132,19 +170,38 @@ static int g_initialSyncDone = 0;
 static int g_isRescanning = 0;
 
 
-/* Own-node exclusive-pairing flag — set by setPinnedPeer/clearPinnedPeer. When
- * set, startSync suppresses the digiscope.me (mainnet) / testnet26 priority-
- * peer prepend so the wallet dials ONLY the pinned own-node. */
-static int g_ownNodeExclusive = 0;
+/* The pin, remembered at the bridge level so it survives peer-manager recreation (mirrors the
+ * _applyPendingBip158State defer-and-apply pattern): the address and port (port 0 is "no pin"), whether it is
+ * exclusive (startSync then suppresses the mainnet canon / testnet26 priority-peer prepend and injectPeerByIp drops
+ * every other peer, so the wallet dials ONLY the own node), and who set it (ownNode: 1 for setOwnNodePinnedPeer, 0
+ * for setPinnedPeer, the tip-stall and BIP158 watchdogs' pick from the seeder's pool). setPinnedPeer stores it
+ * UNCONDITIONALLY, even when g_peerManager==NULL (cold start) or is about to be freed (immediate-apply
+ * forceReconnect), and startSync re-applies it after every manager creation.
+ *
+ * Read and written only through bridge_pin_state.h, under g_pinMutex: the release before the first-sync rescan runs
+ * in bridge_syncStopped without PEER_GUARD. g_pinMutex is a leaf: held, it takes only manager->lock (inside
+ * _applyPinToManager), and no path takes it while holding manager->lock. The header has the whole lock order. */
+static BridgePin g_pin = { .addr = { .u64 = {0, 0} }, .port = 0, .exclusive = 0, .ownNode = 0 };
+static pthread_mutex_t g_pinMutex = PTHREAD_MUTEX_INITIALIZER;
 
-/* Own-node pin, remembered at the bridge level so it survives peer-manager
- * recreation (mirrors the _applyPendingBip158State defer-and-apply pattern).
- * setPinnedPeer stores the parsed pin here UNCONDITIONALLY — even when
- * g_peerManager==NULL (cold start) or is about to be freed (immediate-apply
- * forceReconnect) — and startSync re-applies it after every manager creation.
- * g_pinnedPort==0 means "no pin" (inert: the re-apply is a no-op). */
-static UInt128  g_pinnedAddr = { .u64 = {0, 0} };
-static uint16_t g_pinnedPort = 0;
+/* BridgePinApply for the live manager (ctx), under g_pinMutex. */
+static void _applyPinToManager(void *ctx, const BridgePin *pin) {
+    BRPeerManager *manager = (BRPeerManager *)ctx;
+    if (! manager) return;
+    if (pin->port != 0) BRPeerManagerSetPinnedPeer(manager, pin->addr, pin->port, pin->exclusive);
+    else BRPeerManagerClearPinnedPeer(manager);
+}
+
+/* Before a rescan: release the pin unless it is the own node's (rescan_pin_policy.h), deciding and clearing under
+ * g_pinMutex, so a setOwnNodePinnedPeer cannot land between the two. Since core #118 a rescan keeps a pinned download
+ * peer, and the core cannot tell the own node from a watchdog's stranger. bridge_syncStopped calls this from a core
+ * callback without PEER_GUARD (it reads g_peerManager there as it already does); NativeBridge_rescan under it. Neither
+ * holds manager->lock (BRPeerManagerRescan takes it next). */
+static void _clearWatchdogPinBeforeRescan(void) {
+    if (! g_peerManager) return;
+    if (bridge_pin_release_for_rescan(&g_pinMutex, &g_pin, _applyPinToManager, g_peerManager))
+        LOGI("rescan: released the watchdog's pinned peer (not the own node) so a new download peer is chosen");
+}
 
 /* ---------- The callback handler (JNI-CB-HANDLER) ----------
  *
@@ -269,7 +326,7 @@ static void bridge_syncStarted(void *info) {
     if (!cb_acquire(env, &cb)) return;
     if (!cb.onSyncProgress) { cb_release(env, &cb); return; }
 
-    jlong height = g_peerManager ? (jlong)BRPeerManagerLastBlockHeight(g_peerManager) : 0;
+    jlong height = g_peerManager ? (jlong)_managerTip(g_peerManager) : 0;
 
     if (g_isRescanning) {
         /* Signal Kotlin that a rescan is in progress — use progress=-1 as marker */
@@ -320,12 +377,12 @@ static void bridge_syncStopped(void *info, int error) {
             LOGI("bridge_syncStopped: first sync done, triggering rescan for missed transactions");
 
             /* Rescan re-downloads blocks with the bloom filter active to find
-             * transactions matching wallet addresses. The priority peer
-             * (digiscope.me) is already at the top of the peer list from
-             * _injectPriorityPeer, so it will be tried first on reconnect.
+             * transactions matching wallet addresses. The priority peers are
+             * already in the peer list (startSync prepends them).
              * Don't use SetFixedPeer — it disconnects everything and clears
              * the peer array, causing reconnection failures. */
-            BRPeerManagerRescan(g_peerManager);
+            _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
+            _rescanAndNoteTip(g_peerManager);
             /* Don't fire onSyncComplete yet — wait for rescan to finish */
         } else {
             g_isRescanning = 0;
@@ -358,7 +415,7 @@ static void bridge_txStatusUpdate(void *info) {
     if (cb.onSyncProgress && g_peerManager && !g_isRescanning) {
         double progress = BRPeerManagerSyncProgress(g_peerManager, 0);
         if (progress < 1.0) {
-            jlong height = (jlong)BRPeerManagerLastBlockHeight(g_peerManager);
+            jlong height = (jlong)_managerTip(g_peerManager);
             (*env)->CallVoidMethod(env, CB_OBJ(cb), cb.onSyncProgress,
                                    (jfloat)progress, height);
         }
@@ -521,14 +578,13 @@ static size_t g_savedPeersCount = 0;
 
 /* testnet26 has no mainnet-shaped seeder infra (api.digiscope.me only knows
  * mainnet peers), so on testnet these two hardcoded public testnet26 nodes
- * stand in for the digiscope.me priority peer below — same mechanism, same
+ * stand in for the mainnet priority peers below — same mechanism, same
  * reliability guarantee (always in the pool even if DNS seeds are sparse).
  * testnet26 nodes serve BIP157/158 compact filters (NODE_COMPACT_FILTERS)
  * rather than bloom — bloom is deprecated/off by default on modern Core, so
  * the SPV core only keeps a testnet peer that serves compact filters (see the
  * relaxed accept gate in BRPeerManager.c). 95.111.238.51 is a verified
- * compact-filter testnet26 node (the testnet analog of the mainnet digiscope
- * filter peer); it is listed first. The other two are kept as connectivity
+ * compact-filter testnet26 node; it is listed first. The other two are kept as connectivity
  * fallbacks. They are tagged compact-filter-capable so filter-first selection
  * dials them; the real service bits from each peer's version message govern
  * retention. */
@@ -549,9 +605,9 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * peerblockfilters on. Hardcoding them makes the wallet self-bootstrapping: a
  * reliable, diverse set of BIP157/158 filter nodes is ALWAYS in the pool even
  * if the seeder is unreachable or churns — so a fresh install is never stranded
- * on one seeder or one peer. This DEMOTES digiscope.me from THE single priority
- * peer to just one-of-N (134.199.198.90, listed first), removing the author's
- * node as a single point of dependence on the data path.
+ * on one seeder or one peer. The author's own server was one of the set until
+ * 2026-12; it was replaced and its address went back to the hosting provider, so
+ * it was removed, and nothing was put in its place. No entry is special.
  *
  * Raw IP literals (not hostnames) match TESTNET_PRIORITY_PEER_IPS and avoid a
  * DNS dependency on the sovereignty-critical bootstrap path. The live seeder
@@ -560,11 +616,11 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * to "stranded".
  *
  * The set is MIXED: some serve bloom+CF (services 0x44d), some are CF-only
- * (0x449, bloom off by default on modern Core). All 15 are tagged
+ * (0x449, bloom off by default on modern Core). All of them are tagged
  * compact-filter-capable (no bloom) so BRPeerManager's filter-first selection
  * dials them and the sync-mode-gated mainnet accept gate (admits CF-only,
  * BRPeerManager.c) keeps them; the real service bits from each peer's version
- * message govern retention afterward. The 15 span distinct /16 subnets, but
+ * message govern retention afterward. They span distinct /16 subnets, but
  * that is only a ROUGH diversity signal — NOT a guarantee of operator/ASN
  * independence (several fall in shared-hosting ranges, e.g. DigitalOcean /
  * Linode, and some may be co-located or author-run). So the cfheaders
@@ -572,11 +628,10 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * by the actual operator diversity of the seeder set, which this comment
  * cannot vouch for — this is a curated multi-operator bootstrap, strictly
  * better than the single-seeder/single-peer it replaces, not a trustless one.
- * SNAPSHOT 2026-07-15 — re-pull from the seeder when operators rotate. */
+ * SNAPSHOT 2026-07-15, less one address removed 2026-12-20 — re-pull from the seeder when operators rotate. */
 #define MAINNET_PRIORITY_PEER_SERVICES (SERVICES_NODE_NETWORK | SERVICES_NODE_COMPACT_FILTERS)
 #define MAINNET_PRIORITY_PEER_PORT  12024
 static const char *MAINNET_PRIORITY_PEER_IPS[] = {
-    "134.199.198.90",   /* digiscope.me (author node — now one-of-N, not THE peer) */
     "129.212.182.152",
     "134.56.44.241",
     "174.131.163.123",
@@ -735,8 +790,9 @@ NativeBridge_injectPeerByIp(JNIEnv *env, jobject thiz,
      * racing chain views were what wedged the CF scan on the rig. The own-node
      * is itself injected through this same path (see setPinnedPeer's contract),
      * so it MUST be allowed through — the guard drops only NON-pin peers. */
-    if (g_ownNodeExclusive) {
-        int isPin = UInt128Eq(addr, g_pinnedAddr) && (uint16_t)port == g_pinnedPort;
+    BridgePin pin = bridge_pin_snapshot(&g_pinMutex, &g_pin);
+    if (pin.exclusive) {
+        int isPin = UInt128Eq(addr, pin.addr) && (uint16_t)port == pin.port;
         if (! isPin) {
             LOGD("injectPeerByIp: exclusive mode — dropping non-pin peer %s", ip);
             (*env)->ReleaseStringUTFChars(env, ipStr, ip);
@@ -768,40 +824,48 @@ NativeBridge_injectPeerByIp(JNIEnv *env, jobject thiz,
 
 /* Pin the peer manager to a single own-node (IP literal only — no DNS under
  * the lock, modeled on addDandelionPeer). `exclusive` also flips
- * g_ownNodeExclusive so startSync() suppresses the digiscope.me / testnet26
+ * the pin's exclusive flag so startSync() suppresses the mainnet canon / testnet26
  * priority-peer prepend; the caller (Kotlin injectCustomNode) is responsible
  * for ALSO adding this peer to the live pool via injectPeerByIp — this
  * function only pins + sets the exclusivity flag. */
+static void _setPinnedPeerLocked(JNIEnv *env, jstring ipStr, jint port, jboolean exclusive, int ownNode);
+
+/* A peer the wallet chose (the watchdogs' pick from the seeder's pool): cleared before a rescan. */
 void JNICALL
 NativeBridge_setPinnedPeer(JNIEnv *env, jobject thiz,
                                                         jstring ipStr, jint port, jboolean exclusive) {
     (void)thiz;
     PEER_GUARD();
-    /* INVARIANT: exclusivity must never be live without a matching pin. Default
-     * it OFF and arm it only once a valid IPv4 pin is actually stored below.
-     * Otherwise a malformed IP with exclusive=true would leave
-     * g_ownNodeExclusive=1 against a stale/zero pin, and injectPeerByIp's
-     * exclusive guard would then drop EVERY peer (incl. the own-node's own
-     * re-injection) → 0 peers → sync never starts. (Near-zero in practice — the
-     * only caller passes a validated IPv4 — but the guard makes the failure
-     * total, so close the invariant at the source.) */
-    g_ownNodeExclusive = 0;
-    /* Parse and REMEMBER the pin unconditionally — before the null-check — so a
-     * pin set pre-sync (cold start, or against a manager forceReconnect is about
-     * to free) survives into the next manager via startSync's re-apply. */
+    _setPinnedPeerLocked(env, ipStr, port, exclusive, 0);
+}
+
+/* The user's own node (SyncService.injectCustomNode): kept through a rescan. */
+void JNICALL
+NativeBridge_setOwnNodePinnedPeer(JNIEnv *env, jobject thiz,
+                                                               jstring ipStr, jint port, jboolean exclusive) {
+    (void)thiz;
+    PEER_GUARD();
+    _setPinnedPeerLocked(env, ipStr, port, exclusive, 1);
+}
+
+/* Caller holds PEER_GUARD. */
+static void _setPinnedPeerLocked(JNIEnv *env, jstring ipStr, jint port, jboolean exclusive, int ownNode) {
+    /* INVARIANT: exclusivity must never be live without a matching pin. bridge_pin_store turns it OFF first and
+     * arms it only together with a valid IPv4 pin. Otherwise a malformed IP with exclusive=true would leave
+     * exclusive=1 against a stale/zero pin, and injectPeerByIp's exclusive guard would then drop EVERY peer (incl. the
+     * own-node's own re-injection) → 0 peers → sync never starts. (Near-zero in practice — the only caller passes a
+     * validated IPv4 — but the guard makes the failure total, so close the invariant at the source.)
+     * The pin is remembered unconditionally — before the null-check — so a pin set pre-sync (cold start, or against
+     * a manager forceReconnect is about to free) survives into the next manager via startSync's re-apply; the live
+     * manager, if one exists, is pinned at once. The string is parsed before g_pinMutex is taken. */
     const char *ip = (*env)->GetStringUTFChars(env, ipStr, NULL);
     struct in_addr ip4;
-    if (ip && inet_pton(AF_INET, ip, &ip4) == 1) {
-        UInt128 addr = UINT128_ZERO; addr.u16[5] = 0xffff; addr.u32[3] = ip4.s_addr;
-        g_pinnedAddr = addr;
-        g_pinnedPort = (uint16_t)port;
-        g_ownNodeExclusive = exclusive ? 1 : 0;  /* armed only WITH a valid pin */
-        /* Also pin the live manager immediately, if one exists. */
-        if (g_peerManager) {
-            BRPeerManagerSetPinnedPeer(g_peerManager, addr, (uint16_t)port, exclusive ? 1 : 0);
-        }
-    }
+    int valid = (ip && inet_pton(AF_INET, ip, &ip4) == 1);
+    UInt128 addr = UINT128_ZERO;
+    if (valid) { addr.u16[5] = 0xffff; addr.u32[3] = ip4.s_addr; }
     if (ip) (*env)->ReleaseStringUTFChars(env, ipStr, ip);
+    bridge_pin_store(&g_pinMutex, &g_pin, valid, addr, (uint16_t)port, exclusive ? 1 : 0, ownNode,
+                     _applyPinToManager, g_peerManager);
     _refreshBridgeStatusMirror();
 }
 
@@ -809,12 +873,9 @@ void JNICALL
 NativeBridge_clearPinnedPeer(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
     PEER_GUARD();
-    g_ownNodeExclusive = 0;
     /* Forget the remembered pin unconditionally so it is NOT re-applied to any
      * future manager by startSync; also clear the live manager if present. */
-    g_pinnedAddr = UINT128_ZERO;
-    g_pinnedPort = 0;
-    if (g_peerManager) BRPeerManagerClearPinnedPeer(g_peerManager);
+    bridge_pin_forget(&g_pinMutex, &g_pin, _applyPinToManager, g_peerManager);
 }
 
 /* 0=UNKNOWN, 1=CONNECTING, 2=CONNECTED_NOT_SERVING, 3=SERVING. */
@@ -857,7 +918,7 @@ NativeBridge_peerManagerGeneration(JNIEnv *env, jobject thiz) {
  * stuck manager (silent mass-disconnect after long Doze idle, where the dead peers
  * still occupy the connection slots so BRPeerManagerConnect won't dial fresh ones).
  * The caller must follow with startSync(), which tears the manager down and rebuilds
- * a fresh one that re-dials from g_savedPeers + the digiscope.me priority peer. */
+ * a fresh one that re-dials from g_savedPeers + the priority peers. */
 void JNICALL
 NativeBridge_forceReconnect(JNIEnv *env, jobject thiz) {
     (void)env; (void)thiz;
@@ -992,12 +1053,11 @@ NativeBridge_startSync(JNIEnv *env, jobject thiz) {
         /* Prepend the priority peer(s) (resolved above, before the lock) so a
          * reliable node is always in the pool, even if DNS seeds aren't
          * re-queried.
-         * Mainnet: the DigiDollar oracle set (15 filter nodes incl. digiscope.me,
-         * now one-of-N) — all tagged compact-filter-capable so filter-first
+         * Mainnet: the DigiDollar oracle set (MAINNET_PRIORITY_PEER_IPS) — all tagged compact-filter-capable so filter-first
          * selection dials them and the wallet always holds several filter peers,
          * never stranded on one seeder or one peer.
          * Testnet: the hardcoded testnet26 peers in place of the oracle set. */
-        if (! g_ownNodeExclusive) {
+        if (! bridge_pin_snapshot(&g_pinMutex, &g_pin).exclusive) {
             if (BRNetworkIsTestnet()) {
                 for (size_t i = 0; i < TESTNET_PRIORITY_PEER_COUNT; i++) {
                     if (haveTestnetPrio[i]) {
@@ -1034,6 +1094,7 @@ NativeBridge_startSync(JNIEnv *env, jobject thiz) {
             LOGE("startSync: peer manager creation failed (testnet=%d)", BRNetworkIsTestnet());
             return;
         }
+        atomic_store_explicit(&g_tipStale, 0, memory_order_relaxed);   /* of the manager that is gone */
         s_peerManagerGeneration++;   /* a new manager, with no relay or rejection records yet */
 
         /* OWNERSHIP TRANSFER. BRPeerManagerNewEx adopts the BRMerkleBlock pointers — it inserts
@@ -1101,13 +1162,10 @@ NativeBridge_startSync(JNIEnv *env, jobject thiz) {
          * (re)creation in every flow (cold start: g_peerManager==NULL; immediate-
          * apply: forceReconnect frees it here). Without this the live manager's
          * pinnedPort stays 0 and exclusive mode silently dials public peers.
-         * Inert for unpinned users (g_pinnedPort==0). Runs under PEER_GUARD;
+         * Inert for unpinned users (port 0). Runs under PEER_GUARD and g_pinMutex;
          * BRPeerManagerSetPinnedPeer takes manager->lock itself. */
-        if (g_pinnedPort != 0) {
-            BRPeerManagerSetPinnedPeer(g_peerManager, g_pinnedAddr, g_pinnedPort, g_ownNodeExclusive);
-            LOGI("startSync: re-applied own-node pin (port=%u, exclusive=%d) to fresh manager",
-                 g_pinnedPort, g_ownNodeExclusive);
-        }
+        if (bridge_pin_reapply(&g_pinMutex, &g_pin, _applyPinToManager, g_peerManager))
+            LOGI("startSync: re-applied the remembered pin to fresh manager");
     }
 
     BRPeerManagerConnect(g_peerManager);
@@ -1140,7 +1198,8 @@ NativeBridge_rescan(JNIEnv *env, jobject thiz) {
 
     if (g_peerManager) {
         LOGI("rescan: triggering BRPeerManagerRescan");
-        BRPeerManagerRescan(g_peerManager);
+        _clearWatchdogPinBeforeRescan();   /* the rescan keeps only the own node's pin */
+        _rescanAndNoteTip(g_peerManager);
     } else {
         LOGW("rescan: peer manager not initialized");
     }
@@ -2139,4 +2198,37 @@ NativeBridge_getAutoFetchCFiltersThrough(JNIEnv *env, jobject thiz) {
     PEER_GUARD();
     if (!g_peerManager) return 0;
     return (jlong)BRPeerManagerGetAutoFetchCFiltersThrough(g_peerManager);
+}
+
+/* ---------- TX-QUEUE (PR 4): "history complete" and the bridge's rescan ----------
+ *
+ * The send gate (BRSendGate.h) is closed in a new wallet object until the platform says the wallet's
+ * history is complete (TX-CORE-4). Kotlin says so only behind SyncTip.atTip() and with no account scan
+ * owed (SendHistory.kt); these two are its native half. */
+
+/* 1 while the bridge runs the rescan it starts after a first sync (condition 4 of SyncTip.atTip()). */
+jboolean JNICALL
+NativeBridge_isBridgeRescanning(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    return g_isRescanning ? JNI_TRUE : JNI_FALSE;
+}
+
+/* Sets "history complete" on the wallet in memory. Refused (JNI_FALSE, nothing changed) with no wallet,
+ * and while the bridge is in its rescan with the flag still off: a second lock behind SyncTip.atTip()
+ * (design 5.2). JNI_TRUE when the flag is on after the call. */
+jboolean JNICALL
+NativeBridge_setSendHistoryComplete(JNIEnv *env, jobject thiz)
+{
+    (void)env; (void)thiz;
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    if (!g_wallet) return JNI_FALSE;
+    if (BRWalletHistoryComplete(g_wallet)) return JNI_TRUE;
+    if (g_isRescanning) {
+        LOGW("setSendHistoryComplete: the bridge is in its rescan; history complete stays off");
+        return JNI_FALSE;
+    }
+    BRWalletSetHistoryComplete(g_wallet);
+    LOGI("setSendHistoryComplete: history complete; the send gate may open");
+    return JNI_TRUE;
 }

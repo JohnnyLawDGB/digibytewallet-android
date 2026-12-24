@@ -2,8 +2,8 @@
 # scripts/test-helpers/self-test.sh  (run as: ./scripts/pre-publish-test.sh --self-test)
 #
 # The suite's own red arm. No emulator, no adb server: the assertion helpers are fed canned
-# UI dumps (self-test-dumps/, captured from the app and redacted; the two restore-date-*.xml are
-# written by hand from the screen's source, not captured) and a stub `adb`.
+# UI dumps (self-test-dumps/, captured from the app and redacted; the two restore-date-*.xml and
+# restore-source.xml are written by hand from the screen's source, not captured) and a stub `adb`.
 #
 # Every helper is checked in BOTH directions: true on the screen it names, and false on a
 # screen where the scenario's subject has failed. A helper that cannot say "no" would let its
@@ -99,6 +99,44 @@ no  "field 12 is below the fold and is NOT reported as on screen" phrase_field_x
 if [[ "$(phrase_field_xy 2)" != "$(phrase_field_xy 1)" && "$(phrase_field_xy 3)" != "$(phrase_field_xy 1)" ]]; then ok "fields 1, 2 and 3 are different places"; else bad "two different fields were reported at one place"; fi
 use wallet-home; no "the wallet screen has no word field 1" phrase_field_xy 1
 
+echo "E: the restore's question (Where is this phrase from?)"
+use restore-source
+yes "the question and its four answers are recognised" screen_is_phrase_source
+yes "the app's own answer is found after the app's name" ui_center --contains "$T_RESTORE_SOURCE_OWN"
+no  "the app's own answer is not the whole label" ui_center "$T_RESTORE_SOURCE_OWN"
+variant restore-source 's/text="Where is this phrase from?"/text=""/'
+no  "the four answers without the question's title are not the question" screen_is_phrase_source
+variant restore-source 's/text="Not sure"/text=""/'
+no  "a question with an answer missing fails" screen_is_phrase_source
+variant restore-source 's/ or the DigiByte app//'
+no  "a question without the app's own answer fails" screen_is_phrase_source
+use restore-phrase-entry; no "the phrase-entry screen is not the question" screen_is_phrase_source
+use restore-date-years;   no "the wallet-age screen is not the question" screen_is_phrase_source
+# The answer step presses the app's own answer, then Continue; it refuses a screen that is not the question.
+run_answer() (
+    PRESSED=""; use "$1"
+    sleep() { :; }; ui_scroll_to() { :; }
+    ui_tap() { local last="${*: -1}"; ui_center "$@" > /dev/null || return 1; PRESSED+="[$last]"; }
+    answer_phrase_source; echo "rc=$? pressed=$PRESSED err=$FLOW_ERROR"
+)
+OUT="$(run_answer restore-source)"
+if [[ "$OUT" == "rc=0 pressed=[$T_RESTORE_SOURCE_OWN][$T_CONTINUE] err=" ]]; then ok "the question is answered as the app's own phrase, then Continue"; else bad "answer_phrase_source: $OUT"; fi
+OUT="$(run_answer restore-date-years)"
+if [[ "$OUT" == "rc=1 pressed= err=the question '$T_RESTORE_SOURCE' does not offer its four answers" ]]; then ok "the answer step FAILS on a screen that is not the question"; else bad "answer_phrase_source on another screen: $OUT"; fi
+
+OUT="$(
+    PRESSED=""; use restore-source
+    sleep() { :; }; ui_scroll_to() { :; }
+    ui_tap() { local last="${*: -1}"; ui_center "$@" > /dev/null || return 1; PRESSED+="[$last]"; }
+    answer_phrase_source coinomi; echo "rc=$? pressed=$PRESSED err=$FLOW_ERROR"
+)"
+if [[ "$OUT" == "rc=0 pressed=[$T_RESTORE_SOURCE_COINOMI][$T_CONTINUE] err=" ]]; then ok "scenario I answers the question 'Coinomi', then Continue"; else bad "answer_phrase_source coinomi: $OUT"; fi
+OUT="$(
+    sleep() { :; }; ui_scroll_to() { :; }; ui_tap() { return 0; }; use restore-source
+    answer_phrase_source holdfast; echo "rc=$? err=$FLOW_ERROR"
+)"
+if [[ "$OUT" == "rc=1 err=unknown answer 'holdfast'"* ]]; then ok "an answer the step does not know is refused, nothing pressed"; else bad "answer_phrase_source with an unknown answer: $OUT"; fi
+
 echo "E: the wallet-age screen (a year, then a quarter of it)"
 use restore-date-years
 yes "the latest year is found" screen_latest_year
@@ -120,15 +158,24 @@ no  "the phrase-entry screen offers no year" screen_latest_year
 run_restore() (
     PRESSED=""; SHOWN="${1:-restore-date-quarters}"
     sleep() { :; }; enter_phrase() { :; }; ui_wait() { :; }; ui_scroll_to() { :; }; ui_dump() { :; }
-    ui_wait_any() { use restore-date-years; printf '%s\n' "$T_RESTORE_DATE"; }
+    # The wait for the question shows it; the one after its answer shows the wallet-age screen.
+    QUESTION="${2:-restore-source}"
+    ui_wait_any() {
+        case "$*" in
+            *"$T_RESTORE_SOURCE"*) use "$QUESTION"; printf '%s\n' "$T_RESTORE_SOURCE" ;;
+            *) use restore-date-years; printf '%s\n' "$T_RESTORE_DATE" ;;
+        esac
+    }
     ui_wait_for() { shift; "$@"; }
-    ui_tap() { PRESSED+="[$1]"; [[ "$1" == 2026 ]] && use "$SHOWN"; return 0; }
+    ui_tap() { local last="${*: -1}"; PRESSED+="[$last]"; [[ "$last" == 2026 ]] && use "$SHOWN"; return 0; }
     app_has_focus() { :; }; ui_has() { case "$*" in *"$T_PIN_SET"*) return 0;; *"$T_RESTORE_BAD_PHRASE"*) return 1;; esac; python3 "$UIDUMP" has "$UI_DUMP_FILE" "$@"; }
     set_app_pin() { :; }; advance_to_wallet() { :; }
     restore_wallet "x"; echo "rc=$? pressed=$PRESSED err=$FLOW_ERROR"
 )
 OUT="$(run_restore)"
-if [[ "$OUT" == "rc=0 pressed="*"[2026][Oct – Dec 2026][$T_RESTORE_START] err=" ]]; then ok "restore_wallet presses the year, its latest quarter, then Start"; else bad "restore_wallet: $OUT"; fi
+if [[ "$OUT" == "rc=0 pressed="*"[$T_RESTORE_SOURCE_OWN][$T_CONTINUE][2026][Oct – Dec 2026][$T_RESTORE_START] err=" ]]; then ok "restore_wallet answers the question, then presses the year, its latest quarter, then Start"; else bad "restore_wallet: $OUT"; fi
+OUT="$(run_restore restore-date-quarters restore-phrase-entry)"
+if [[ "$OUT" == "rc=1 "*"err=the question '$T_RESTORE_SOURCE' does not offer its four answers" && "$OUT" != *"[2026]"* ]]; then ok "restore_wallet FAILS, pressing no date, when the question does not show its answers"; else bad "restore_wallet with no question: $OUT"; fi
 OUT="$(run_restore restore-date-years)"
 if [[ "$OUT" == "rc=1 "*"err=pressing 2026 offered no quarter of it" ]]; then ok "restore_wallet FAILS when the year opens no quarters"; else bad "restore_wallet with no quarters: $OUT"; fi
 
@@ -151,6 +198,119 @@ variant send-refused-insufficient 's/Your balance has to cover the network fee a
 variant send-refused-insufficient 's/Transaction not sent/Confirm Transaction/'
                                no  "a confirmation dialog is NOT a refusal" screen_send_refused_insufficient
 
+echo "I: Coinomi-compatible sign-in (nothing is signed: both approval screens are denied)"
+COINOMI_ADDR="$(expected_coinomi_digiscope_address)"; SHARED_ADDR="$(expected_shared_digiscope_address)"
+prints "Coinomi's DigiScope address is read from digiid_core_kat" "DSsC7WWi7mgr4t7xEw9kmcZqgQq6YJjdri" expected_coinomi_digiscope_address
+prints "the shared identity's address is read from digiid_core_kat" "DGAf4MmtdP6D6QY1KREaznT3DZwxeAkWyn" expected_shared_digiscope_address
+use digiid-approval-coinomi
+yes "the approval screen is recognised" screen_is_digiid_approval
+prints "the approval screen's address is read from under 'Signs in as'" "$COINOMI_ADDR" screen_digiid_address
+yes "a wallet restored as Coinomi shows Coinomi's address" screen_digiid_address_is "$COINOMI_ADDR"
+no  "Coinomi's address is NOT the shared one" screen_digiid_address_is "$SHARED_ADDR"
+use digiid-approval-shared
+prints "with the switch off the shared address is read" "$SHARED_ADDR" screen_digiid_address
+no  "the shared address is NOT Coinomi's (the wrong address FAILS)" screen_digiid_address_is "$COINOMI_ADDR"
+variant digiid-approval-coinomi "s/$COINOMI_ADDR/Unlock the wallet to see the address/"
+no  "the locked placeholder is not an address" screen_digiid_address
+variant digiid-approval-coinomi "s/$COINOMI_ADDR/dgb1qcr8te4kr609gcawutmrza0j4xv80jy8zmfp6l0/"
+no  "a bech32 address is not the P2PKH sign-in address" screen_digiid_address
+variant digiid-approval-coinomi 's/text="Deny"/text=""/'
+no  "an approval screen without Deny is not the approval screen" screen_is_digiid_approval
+use wallet-home; no "the wallet screen is not the approval screen" screen_is_digiid_approval
+use digiid-settings-on;  prints "the switch reads on" "on" screen_coinomi_switch
+use digiid-settings-off; prints "the switch reads off" "off" screen_coinomi_switch
+no  "an off switch does not read as on" screen_coinomi_switch_is on
+variant digiid-settings-on 's/checkable="true"/checkable="false"/g'
+no  "a row with no switch yields no state" screen_coinomi_switch
+use wallet-home; no "the wallet screen has no Coinomi switch" screen_coinomi_switch
+# The scenario's verdict, with the device steps stubbed and the canned approval screens shown.
+run_I() (
+    FIRST="$1"; SECOND="$2"; ANSWERED=""; PRESSED=""; APK_PATH=x
+    sleep() { :; }; fresh_install() { :; }; launch_app() { :; }; app_unhealthy() { return 1; }
+    restore_wallet() { ANSWERED="$2"; return 0; }
+    open_digiid_request() { :; }; goto_wallet_home() { :; }; ui_dump() { :; }; ui_wait_gone() { :; }
+    ui_wait_for() { shift; "$@"; }
+    ui_tap() { local last="${*: -1}"; PRESSED+="[$last]"; }
+    coinomi_signin_off() { use "$SECOND"; }
+    use "$FIRST"
+    test_I; echo "answered=$ANSWERED pressed=$PRESSED result=$RESULT reason=$REASON"
+)
+OUT="$(run_I digiid-approval-coinomi digiid-approval-shared)"
+if [[ "$OUT" == "answered=coinomi pressed=[$T_DID_DENY][$T_DID_DENY] result=PASS reason=" ]]; then ok "I passes on Coinomi's address, then the shared one, pressing Deny both times and never Approve"; else bad "test_I on the right screens: $OUT"; fi
+OUT="$(run_I digiid-approval-shared digiid-approval-shared)"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'coinomi', DigiScope's request signs in as $SHARED_ADDR, expected Coinomi's $COINOMI_ADDR" ]]; then ok "I FAILS when the Coinomi-restored wallet shows the wrong address"; else bad "test_I with the wrong first address: $OUT"; fi
+OUT="$(run_I digiid-approval-coinomi digiid-approval-coinomi)"
+if [[ "$OUT" == *"result=FAIL reason=with Coinomi-compatible sign-in off, DigiScope's request signs in as $COINOMI_ADDR"* ]]; then ok "I FAILS when turning the switch off leaves Coinomi's address"; else bad "test_I with the wrong second address: $OUT"; fi
+OUT="$(PREPUB_SABOTAGE=I run_I digiid-approval-shared digiid-approval-shared)"
+if [[ "$OUT" == "answered=own "*"result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=I restores as this app's own phrase, and I then FAILS"; else bad "test_I sabotaged: $OUT"; fi
+# Any tap or press that names Approve, by its variable or its text, in any helper form (#361 review).
+if grep -v -E '^[[:space:]]*#' "$HERE/test-scenarios.sh" | grep -q -E '(ui_tap|ui_press[a-z_]*|input (tap|swipe))[^#]*(T_DID_APPROVE|[Aa]pprove)'; then bad "a scenario presses Approve on a Digi-ID request"; else ok "no scenario presses Approve on a Digi-ID request"; fi
+
+echo "J: coins from another wallet app (the account trees; nothing is sent)"
+T_WATCH_ON_SUB_EXAMPLE="0 DGB still on older addresses. Coins there move to this wallet's own addresses as you spend."
+T_WATCH_LOOKING_SUB="The search is running. You can send when it finishes."
+T_WATCH_OWED_SUB="The search for older coins has not run on this network. You cannot send until it has. Tap to run it."
+# The canned screen is Settings scrolled to its Recovery rows, captured from a wallet restored as
+# this app's own (the trees off: the row offers them). The other states are that screen with the
+# row's two lines changed, as WatchAccountsSettingsRow draws them.
+watch_variant() { variant settings-watch-offer "s|text=\"$T_WATCH_OFFER\"|text=\"$1\"|; s|text=\"$T_WATCH_OFFER_SUB\"|text=\"$2\"|"; }
+use settings-watch-offer
+prints "trees off: the row offers them" "offer" screen_watch_accounts_row
+watch_variant "$T_WATCH_ON" "$T_WATCH_ON_SUB_EXAMPLE"
+prints "trees on and searched: the row reads on" "on" screen_watch_accounts_row
+watch_variant "$T_ACCOUNTS_SEARCH" "$T_WATCH_LOOKING_SUB"
+prints "trees on, the search running: the row reads looking" "looking" screen_watch_accounts_row
+watch_variant "$T_WATCH_OFFER" "$T_WATCH_OWED_SUB"
+prints "the offer title over a warning is a warning, not the offer" "warn: $T_WATCH_OWED_SUB" screen_watch_accounts_row
+variant settings-watch-offer "s|text=\"$T_WATCH_OFFER\"|text=\"\"|"
+no  "Settings without the row (a created wallet) yields no row" screen_watch_accounts_row
+yes "and that screen shows the '$T_SET_CAT_INFO' section, where the search for the row stops" ui_has "$T_SET_CAT_INFO"
+use settings-watch-offer; yes "Settings scrolled to its Recovery rows is still Settings" screen_is_settings
+use wallet-home; no "the wallet home is not Settings" screen_is_settings
+use receive; no "the Receive screen is not Settings" screen_is_settings
+use wallet-home; no "the wallet home is not the Settings row" screen_watch_accounts_row
+variant wallet-home "s|text=\"DGB / USD\"|text=\"$T_ACCOUNTS_SEARCH\"|"
+yes "(the wallet home with the search notice is still the wallet home)" screen_is_wallet
+no  "the wallet home's search notice is NOT read as the Settings row" screen_watch_accounts_row
+use receive
+prints "Receive yields its address, whatever its type" "$ADDR" screen_receive_any_address
+# The scenario's verdict, with the device steps stubbed: Receive and Settings are the canned screens.
+run_J() (
+    ROW="$1"; RECV="$2"; ANSWERED=""; APK_PATH=x; ACCOUNTS_TIMEOUT="${3:-$ACCOUNTS_TIMEOUT}"
+    sleep() { :; }; fresh_install() { :; }; launch_app() { :; }; app_unhealthy() { return 1; }
+    network_reachable() { return 0; }; goto_wallet_home() { :; }; ui_dump() { :; }; ui_key() { :; }
+    ui_scroll_down() { :; }; ui_scroll_up() { :; }; ui_wait() { return 0; }; ui_wait_for() { shift; "$@"; }; log() { :; }
+    restore_wallet() { ANSWERED="$2"; return 0; }
+    ui_tap() {
+        case "${*: -1}" in
+            "$T_WALLET_RECEIVE") eval "$RECV" ;;
+            "$T_NAV_SETTINGS") eval "$ROW" ;;
+        esac
+    }
+    use wallet-home
+    test_J; echo "answered=$ANSWERED result=$RESULT reason=$REASON"
+)
+# (%q: the line under the row holds an apostrophe.)
+# The receive screen with the address the KAT pins for the test phrase (#366 review: J compares it, as E does).
+PINNED_RECV="variant receive 's/$ADDR/$EXPECTED/'"
+ON_ROW="watch_variant $(printf '%q %q' "$T_WATCH_ON" "$T_WATCH_ON_SUB_EXAMPLE")"
+OUT="$(run_J "$ON_ROW" "$PINNED_RECV")"
+if [[ "$OUT" == "answered=other result=PASS reason=" ]]; then ok "J passes on 'Another wallet', a dgb1 receive address and the row on"; else bad "test_J on the right screens: $OUT"; fi
+OUT="$(run_J "$ON_ROW" "variant receive 's/$ADDR/DsvYFDAyGDMbhs7ZVtvFSHwmRGAoyZLYPo/'")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows 'DsvYFDAyGDMbhs7ZVtvFSHwmRGAoyZLYPo', not the wallet's own dgb1… address" ]]; then ok "J FAILS when Receive shows a D… address"; else bad "test_J with a D… receive address: $OUT"; fi
+OUT="$(run_J "$ON_ROW" "variant receive 's/$ADDR/SXbRMLqLgu9vFLh3zrLzC6bpKfiwXXyVnB/'")"
+if [[ "$OUT" == *"result=FAIL reason="*"shows 'SXbRMLqLgu9vFLh3zrLzC6bpKfiwXXyVnB'"* ]]; then ok "J FAILS when Receive shows an S… address"; else bad "test_J with an S… receive address: $OUT"; fi
+OUT="$(run_J "variant settings-watch-offer 's|text=\"$T_WATCH_OFFER\"|text=\"\"|'" "$PINNED_RECV")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', Settings has no row about coins from another wallet app (no '$T_WATCH_ON')" ]]; then ok "J FAILS when the Settings row is absent"; else bad "test_J with no row: $OUT"; fi
+OUT="$(run_J "use settings-watch-offer" "$PINNED_RECV")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', Settings offers '$T_WATCH_OFFER': the account trees are off" ]]; then ok "J FAILS when the row offers the trees (they are off)"; else bad "test_J with the offer row: $OUT"; fi
+OUT="$(run_J "watch_variant $(printf '%q %q' "$T_ACCOUNTS_SEARCH" "$T_WATCH_LOOKING_SUB")" "$PINNED_RECV" 0)"
+if [[ "$OUT" == *"result=FAIL reason=the row did not read '$T_WATCH_ON' within 0 s of the restore (last: 'looking')" ]]; then ok "J FAILS when the search never reaches the tip in time"; else bad "test_J with the search still running: $OUT"; fi
+OUT="$(PREPUB_SABOTAGE=J run_J "use settings-watch-offer" "$PINNED_RECV")"
+if [[ "$OUT" == "answered=own result=FAIL"* ]]; then ok "PREPUB_SABOTAGE=J restores as this app's own phrase, and J then FAILS"; else bad "test_J sabotaged: $OUT"; fi
+
+OUT="$(run_J "$ON_ROW" "use receive")"
+if [[ "$OUT" == *"result=FAIL reason=restored as 'other', the Receive screen shows '$ADDR', not the pinned $EXPECTED" ]]; then ok "J FAILS when Receive shows another wallet's dgb1 address (not the pinned one)"; else bad "test_J with another dgb1 address: $OUT"; fi
 echo "H: after the soak"
 use wallet-home; yes "wallet screen passes the end-of-soak check" screen_is_wallet
 use onboarding

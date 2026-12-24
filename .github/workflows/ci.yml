@@ -116,6 +116,10 @@ jobs:
       - name: No signing material in the repo
         run: ./scripts/check-no-keystore-tracked.sh
 
+      # The daily job runs this against the live hosts; here only its rules, on canned chains.
+      - name: The pin check's own rules
+        run: ./scripts/check-pins-live.sh --self-test
+
       # README and CLAUDE.md both drifted more than ten releases behind the app while each
       # claimed to be current. A version recorded where it cannot update is wrong by default.
       - name: Docs state the shipped version

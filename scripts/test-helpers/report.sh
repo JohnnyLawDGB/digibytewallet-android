@@ -101,12 +101,12 @@ save_failure_artifacts() {
             adbx logcat -b crash -d -t 300 2>/dev/null
             adbx logcat -d 2>/dev/null | grep -F "$PACKAGE" | tail -300
         fi
-    } | python3 "$UIDUMP" redact-log 3 3< <(printf '%s' "${GENERATED_WORDS:-}") > "$base-logcat.txt" 2>/dev/null
+    } | python3 "$UIDUMP" redact-log 3 3< <(printf '%s %s' "${GENERATED_WORDS:-}" "${RESTORED_WORDS:-}") > "$base-logcat.txt" 2>/dev/null
     # The native core's peer chatter (tag "bread") fills 300 lines in seconds; the same window
     # without it is where the app's own story is.
     if [[ -n "$pid" ]]; then
         adbx logcat -d --pid="$pid" 2>/dev/null | grep -v ' bread *: ' | tail -300 \
-            | python3 "$UIDUMP" redact-log 3 3< <(printf '%s' "${GENERATED_WORDS:-}") > "$base-logcat-app.txt" 2>/dev/null
+            | python3 "$UIDUMP" redact-log 3 3< <(printf '%s %s' "${GENERATED_WORDS:-}" "${RESTORED_WORDS:-}") > "$base-logcat-app.txt" 2>/dev/null
     fi
     log "saved failure evidence: $base-*"
 }

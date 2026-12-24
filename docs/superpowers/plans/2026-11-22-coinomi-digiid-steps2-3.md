@@ -1,6 +1,18 @@
 # Coinomi-compatible Digi-ID, app steps 2 and 3: build plan for 4.1.6
 
-> **Status 2026-12-02: A0 MERGED; every other piece not started.** P0 (4.1.5 merged back into
+> **Status 2026-12-05: A0 MERGED; A1 in review (gated); every other piece not started.**
+> A1 as built: the properties' writer owns three keys (`digiid_*`); `watched_accounts` stays
+> NATIVE-FOREIGN-FAMILIES' (`WatchedAccounts`), read into the row and written by the record's
+> writer from the same value. `createWallet` takes no identity (a create is always the created
+> row); `recoverWallet`, `storeRecordOnly` and `WalletProvisioner.add` take one with no default,
+> in place of the families' `watchedAccounts` argument. Until U1 the app passes
+> `forRestoredUnasked(watched)`: the upgrade row plus the families' choice.
+>
+> **Owner's answers recorded 2026-12-05** (every remaining question, as recommended): Q2
+> choice-driven natives; Q3 Settings → Security → Digi-ID row; Q4 PIN for the toggle; Q6 the
+> Coinomi line exactly for `STANDARD`+`SITE`; Q7 an unreadable value signs nothing; Q9 the
+> Market session ends when the root changes; Q14 refuse when the signing address differs;
+> Q12 M-A = A1 + A2 + A3, gated. P0 (4.1.5 merged back into
 > `develop`) is done: android #298, 2026-11-22. A0 is android #305 (2026-11-22, test only):
 > `slip13_model.py` and `bridge_golden.txt` are in `native/src/test/host/digiid_core_kat/`.
 > Not started: A1, A2, A3, U3, U1, U2, T1, C-doc, D1. They are in the 4.1.6 scope; the order
@@ -272,6 +284,13 @@ the adoption's own characterization (question 15).
 
 ### Task A2: the bridge on `BRDigiId.h` [gated · registry PR · bridge cluster]
 
+> **Status 2026-12-05: built, in review (gated), branch `feat/coinomi-a2-natives`.** As below, with
+> Q2 and Q11 as recommended. Built as: the Kotlin wire numbers are `core/…/digiid/DigiIdWire.kt`
+> (A1's enums store names only; A3 maps them to these); the arms' seam is
+> `DIGIID_BRIDGE_UNFIXED` in `jni_bridge.h`; the tests are `digiid_core_kat`'s NATIVES leg
+> (`digiid_core_bridge natives <case>`, seven cases; host and callback must be one request's) and `IdentityWireValuesTest`. A2 does not need
+> A1. The golden file and the MODEL leg are unchanged.
+
 **Recommended shape (question 2).** The natives take the request's host and callback and the
 wallet's two properties, and the C side makes the choice and signs in one call. The app then cannot
 sign with a key the choice did not name.
@@ -329,6 +348,18 @@ external fun isDigiScopeHost(host: String): Boolean                             
   in the pinned `BRDigiId.h`; it fails, not skips, when it cannot find them.
 
 ### Task A3: one signer, one DigiScope identity [gated · registry PR · G8 cluster]
+
+> **Status 2026-12-05: built, in review (gated), branch `feat/coinomi-a3-wiring`, stacked on A1 (#337) and A2
+> (#338).** As below, with these decisions: signing reads only the two Digi-ID keys
+> (`WalletIdentityStore.readSignIn`), so an unreadable `watched_accounts` or saved previous root does not stop it
+> (review note (a) on A1); an unreadable Digi-ID key signs nothing and the approval screen says so in 13 languages
+> (`did_identity_unreadable`, question 7); quick login signs through `DigiScopeIdentity` with no request, the core
+> choosing DigiScope's login URL for a SITE wallet (question 11: SHARED stays on `sign_with_key`). The golden sweep
+> was re-derived first in a test-only commit, from the 4.1.5 natives, as `bridge_golden.txt`'s rule requires; seven
+> lines no native can answer any more were retired, none changed, and every remaining line held through the
+> removal. `slip13.c`/`slip13.h` are frozen beside `digiid_core_kat` for its model of the old bridge. The chat's
+> own-message address is aligned with the signing identity, not reproduced on a device (question 16). Questions 6,
+> 9 and 14 are U3's and U2's.
 
 **Files**
 - Create `core/src/main/java/app/aroundtheblock/wallet/core/digiid/DigiIdSigner.kt`: the only Kotlin
@@ -424,47 +455,144 @@ It is an address, not a signature.
 
 ### Task U1: the restore question [gated · strings cluster · `AppNavigation.kt` cluster]
 
+> **Status 2026-12-19: built, draft PR (gated), branch `feat/coinomi-u1-restore-question`, stacked on
+> LOST-PIN-PHRASE-FIRST (#342).** As built, where it differs from the text first written here:
+> - **The question replaced the date screen's tick** (roadmap conflict C1's fallback: families P4a
+>   merged first with "This phrase came from another wallet app", and U1 replaces it). One answer
+>   now gives the whole row: `forRestored(answer)`, account trees included. `RecoveryDateScreen` has
+>   no tick, `setRecoveryAnswer` and `_watchedAccounts` are gone, and `restore_other_app_title` /
+>   `restore_other_app_body` are deleted in all 13 languages. A wallet restored as "HoldFast" or
+>   "Not sure" turns the account trees on later in Settings ("Also look for coins from another
+>   wallet app"), as before.
+> - **The strings were rewritten** (owner, 2026-12-01): the body no longer says the coins are the
+>   same either way, the "Coinomi" and "Another wallet" lines say coins on older address types are
+>   counted, and a twelfth key, `restore_source_watch_note`, carries what the tick's body said (it
+>   counts and spends them, the search stays on the phone, it cannot be turned off, stop using the
+>   phrase in the other app). It shows as soon as one of those two answers is chosen.
+> - **The answer is held in `RestoreAnswer.source`**, beside the date, so it is cleared wherever the
+>   date is (a new phrase, a generated phrase, the wipe). No answer: `recoverWallet` answers false
+>   and `commitAdd` answers `AddResult.Failed`, with nothing reserved or written.
+> - **`createWallet` takes no identity** (A1 as built), so "a create passes `forCreated()`" is the
+>   ADD commit's create arm only.
+> - The first run continues from the question to `recovery_scan` and ADD to `recovery_date`, as
+>   planned; the branch between the two moved from `MnemonicInputScreen` to `PhraseSourceScreen`,
+>   and `AddModeGateTest` reads it there.
+> - `restore_source_unsure_sub` promises the Settings toggle, which is task U2. U1 must not ship
+>   in a release without U2.
+> - **Review round 1 (2026-12-19):** which answers show the coin-search note is one tested function
+>   (`showsCoinSearchNote`); a restore refused for want of an answer says so in the user's language
+>   (`restore_source_unanswered`); the question with no phrase held goes back to phrase entry; the
+>   note says it is the coin search that cannot be turned off; "HoldFast" and "Not sure" name the
+>   Settings row for missing coins. The wording of the note and of those two lines is the
+>   reviewer's recommendation and awaits the owner.
+> - **Review round 2 (2026-12-19):** the note names the wallets it is known to fit and says "older
+>   address types" (the wallet watches exactly m/44'/20'/0' and m/49'/20'/0', so it does not promise
+>   "the address types that wallet used"); only "Not sure" points to the Settings search; the question
+>   also goes back to phrase entry when a restore fails while it is showing.
+> - The pre-publish suite's restore answers the question as the app's own phrase
+>   (`answer_phrase_source`); the other answers are T1's.
+
 **Files**
 - Create `app/…/ui/onboarding/PhraseSourceScreen.kt`.
 - `app/…/ui/onboarding/OnboardingRoutes.kt` (`RESTORE_SOURCE_ROUTE = "restore_source"`),
-  `app/…/ui/navigation/AppNavigation.kt` (the composable; the setup-route list at `:75-83`).
-- `app/…/ui/onboarding/MnemonicInputScreen.kt:260-278`: both modes go to `restore_source`; from
+  `app/…/ui/navigation/AppNavigation.kt` (the composable; the full-screen route list),
+  `app/…/ui/navigation/LockGatePolicy.kt` (the setup-route list).
+- `app/…/ui/onboarding/MnemonicInputScreen.kt`: both modes go to `restore_source`; from
   there the first run continues to `recovery_scan` and ADD to `recovery_date`.
+- `app/…/ui/onboarding/RecoveryDateScreen.kt`: the tick is removed; the screen hands over the date.
 - `app/…/ui/onboarding/OnboardingViewModel.kt`: holds the answer; clears it when the phrase changes
   and in `wipeMnemonicFromMemory`; `recoverWallet` and `commitAdd` pass `forRestored(answer)`; a
   create passes `forCreated()`. A restore with no answer is refused, not defaulted.
 - `strings_wallet.xml` ×13; `OnboardingHardcodedStringTest.COVERED` gains the new screen.
+- `scripts/test-helpers/test-scenarios.sh`, `self-test.sh`, `self-test-dumps/restore-source.xml`.
 
 | Key | English |
 |---|---|
 | `restore_source_title` | `Where is this phrase from?` |
-| `restore_source_body` | `This decides which accounts you sign in to with Digi-ID. Your coins are the same either way.` |
+| `restore_source_body` | `This decides which accounts you sign in to with Digi-ID, and whether this wallet also looks for coins that other wallet apps keep on older address types.` |
 | `restore_source_holdfast` | `%1$s or the DigiByte app` (the argument is `app_name_display`) |
 | `restore_source_holdfast_sub` | `Signs in to sites as this app always has.` |
 | `restore_source_coinomi` | `Coinomi` |
-| `restore_source_coinomi_sub` | `Signs in to sites, DigiScope included, as Coinomi did.` |
+| `restore_source_coinomi_sub` | `Signs in to sites, DigiScope included, as Coinomi did. Also counts the coins Coinomi kept on older address types.` |
 | `restore_source_other` | `Another wallet` |
-| `restore_source_other_sub` | `Signs in to sites with the standard Digi-ID key.` |
+| `restore_source_other_sub` | `Signs in to sites with the standard Digi-ID key. Also counts coins kept on older address types.` |
 | `restore_source_unsure` | `Not sure` |
-| `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings.` |
+| `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.` (the argument is `set_watch_accounts`) |
 | `restore_source_continue` | `Continue` |
+| `restore_source_watch_note` | `Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.` |
+| `restore_source_unanswered` | `The wallet was not restored. Go back and say where this phrase is from, then try again.` |
 
-No option says funds will be watched: nothing watches `watchedAccounts` until step 4. The existing
-"Phrase from a different wallet app?" card on `recovery_scan` stays as the way a first-run restore
-finds Coinomi's coins.
+The existing "Phrase from a different wallet app?" card on `recovery_scan` stays as the way a
+first-run restore finds coins on paths this wallet does not watch.
 
 **Tests first**
-- `app/…/ui/onboarding/OnboardingPhraseSourceTest.kt`: first run, each of the four answers gives the
-  table's row in the record that `recoverWallet` writes; a "Coinomi" answer writes
-  `watched_accounts` = both; no answer, no restore.
-- Extend `OnboardingCommitAddTest.kt`: ADD mode writes the answer's row into the new wallet's record
-  only. Extend `AddModeGateTest.kt` for the new route.
-- Changing the phrase after answering clears the answer. A create never shows the screen and writes
-  the created row.
-- Navigation: the route is in the setup list, so the lock gate treats it as the other restore steps.
+- `app/…/ui/onboarding/OnboardingPhraseSourceTest.kt`: first run and ADD mode, each of the four
+  answers hands the writer the table's row (written out value for value); no answer, no restore and
+  nothing reserved; a created wallet is written unasked and never takes a restore's answer; a new
+  phrase clears the answer; source gates for the screen, the navigation and the text.
+- `OnboardingWatchedAccountsTest.kt` now reads the account trees off the answer. `AddModeGateTest.kt`
+  reads the mode branch in `PhraseSourceScreen`.
+- Navigation: the route is in the setup list, so the lock gate treats it as the other restore steps
+  (`LockGatePolicyTest`).
 - The two locale gates.
 
 ### Task U2: Settings → Digi-ID, the toggle [gated · strings cluster]
+
+> **Status 2026-12-19: built, draft PR (gated), branch `feat/coinomi-u2-settings-toggle`, stacked on U1
+> (#347).** As built, where it differs from the text below:
+> - **The action is a class in the core**, `core/digiid/CoinomiSignInChange` (read, Hub sign-out,
+>   Market sign-out when the root changes, one commit), so it is tested over a real seed record and
+>   real token stores (`core/…/digiid/CoinomiSignInChangeTest`). The view-model
+>   (`app/…/ui/settings/CoinomiSignInToggleTest`) holds the switch's states and the texts.
+> - **`DigiScopeClient.logoutConfirmed()`** is new: `logout()` does not say whether the token store
+>   was erased. It erases, reads back and sends the server logout. The client also counts sign-outs,
+>   and a login that started before one stores no token and revokes the session the server made: a
+>   login signed with the old identity cannot put its session back after the sign-out.
+> - **`MarketSessionEnd`** is new (app): the wipe's `WebSessionEnd` does not read the jar back. This
+>   one waits for the cookie store's answer and then checks that neither DigiStamp host has a cookie.
+> - **Four strings beyond the table:** `digiid_change_market_note` (the dialog says the Market
+>   sign-out, question 9), `digiid_change_failed_hub`, `digiid_change_failed_market` (a failed step
+>   says which one, since "You were signed out of the Hub" is not true of the first), and
+>   `digiid_settings_unreadable` (the disabled switch's reason, question 7).
+> - **Asking for what is already set does nothing** (no sign-out, no write).
+> - **After the commit the Hub session is ended once more.** It cannot stop the change, which has
+>   landed. Since review round 1 it is a second line only (logins are held, below).
+> - **The chat's own address is re-derived on every resume** (`ChatViewModel.refreshMyAddress`): it
+>   was derived once per view-model, so it would have kept the old identity's address after the switch.
+> - **Review round 1 (2026-12-19), all in the same PR:**
+>   - **Question 5's row is built**: "Site sign-in keys: DigiByte app / Standard" on the same screen,
+>     through the same action (it always moves the root, so the Hub and the Market are both signed
+>     out first). `WalletIdentityProperties.withSiteKeyRoot`, `WalletManager.setSiteKeyRoot`. It can
+>     be changed only while DigiScope is signed with the shared identity (the switch off); it leaves
+>     no previous root. While the switch is on it shows "Standard" and says the switch must be off.
+>     `DIGIBYTE` + `SITE` is in no table of the design and no control makes it. **For the owner:**
+>     whether a wallet with the switch on should be able to change what Off goes back to.
+>   - **The token erase reports only a write that landed** (`HubTokenStore.eraseLanded`): a refused
+>     write is put back into the process's view and the erase stays owed until one lands, so "try
+>     again" can no longer change the setting beside the old account's token. The wipe's
+>     `clearConfirmed` is unchanged.
+>   - **Logins are held** from the first sign-out until the change has landed or stopped, so no
+>     login signed with the old key reaches the store; the second sign-out is belt and braces.
+>   - Nine more strings (the row's seven, `digiid_change_failed_both`, `digiid_change_unknown`), and
+>     `digiid_settings_unreadable` reworded so it is true with no record too.
+>   - The Hub sign-out also deletes the cached chat messages. The failure texts say which sessions
+>     were ended; a notice survives a lock (`settings_digiid` resumes after the unlock).
+> - **Review round 2 (2026-12-19):**
+>   - **The token erase no longer takes the store's in-memory view for the file.** Whenever a
+>     store's file is on the device, `eraseLanded` writes a mark and then removes the token and the
+>     mark: two real changes, each of which must land. So a removal that an ordinary logout, a 401 or
+>     another instance of the store left only in the view is still taken out of the file. Not shown
+>     on a real `SharedPreferences` (the repo has no Robolectric or instrumented harness); shown on a
+>     model store that skips a no-change commit and writes the whole map.
+>   - **The row no longer signs the user out of the Hub** (it runs only while DigiScope is signed
+>     with the shared identity, which no root moves): dialog, gate, Market end, one commit.
+>   - **The row names the app's own keys as the restore question does** (`restore_source_holdfast`
+>     with the app's name); `digiid_site_keys_digibyte` is gone.
+>   - A failed delete of the cached chat messages has its own text; the notice is dropped by the
+>     navigation as soon as anything but the lock's way back to the screen is shown; a record that
+>     holds `DIGIBYTE` + `SITE` gets a locked reason that is true for it.
+>   - **Owner decisions recorded in PR #348:** the row stays locked while the switch is on (two
+>     steps for a wallet restored as Coinomi); the row without a Hub sign-out; the label.
 
 **Files**
 - Create `app/…/ui/settings/DigiIdSettingsScreen.kt`, `DigiIdSettingsViewModel.kt`; route

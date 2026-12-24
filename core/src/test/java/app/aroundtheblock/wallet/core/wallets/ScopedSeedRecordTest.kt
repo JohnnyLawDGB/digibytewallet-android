@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
 import app.aroundtheblock.wallet.core.RecordingPrefs
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.asKeystoreAliases
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.keyStoreManagerOver
 import app.aroundtheblock.wallet.core.keyTestContext
 import io.mockk.every
@@ -96,7 +97,7 @@ class ScopedSeedRecordTest {
     }
 
     private fun store(wm: WalletManager) =
-        wm.storeRecordOnly(phrase, null, 1_704_067_200L, WalletOrigin.RESTORED)
+        wm.storeRecordOnly(phrase, null, 1_704_067_200L, WalletOrigin.RESTORED, WalletIdentityProperties.UPGRADE_ROW)
 
     @Test fun `a new wallet's record lands in its own prefs under its own aliases`() {
         val h = Harness()
@@ -113,14 +114,17 @@ class ScopedSeedRecordTest {
         assertTrue("the record write must be a checked commit()", h.seedStoreB.writes.single().checked)
     }
 
-    @Test fun `storing a record touches no native wallet and no other store`() {
+    @Test fun `storing a record touches no native wallet and no other wallet's store`() {
         val h = Harness()
         val wm = h.walletManager()
         val before = h.prefs.names().associateWith { h.prefs.prefsFor(it).all }
 
         assertTrue(store(wm))
 
-        for (name in h.prefs.names() - seedPrefsB) {
+        // TX-QUEUE PR 5: a restored record gets its own wallet's "restored" mark beside it, and nothing else.
+        val marksB = WalletStores.prefsName("dgb_send_marks", scopeB)
+        assertEquals(setOf("owner", "restored"), h.prefs.prefsFor(marksB).all.keys)
+        for (name in h.prefs.names() - seedPrefsB - marksB) {
             assertEquals("store $name changed", before[name] ?: emptyMap<String, Any?>(), h.prefs.prefsFor(name).all)
         }
     }

@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.onboarding
 
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.WalletState
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
@@ -47,7 +48,7 @@ class OnboardingKeepsPinTest {
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { walletManager.createWallet(any(), any()) } returns true
-        every { walletManager.recoverWallet(any(), any(), any()) } returns true
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
         every { walletManager.prepareSeedKeyForNewRecord() } returns SeedKeyReadiness.READY
     }
 
@@ -61,7 +62,7 @@ class OnboardingKeepsPinTest {
 
     private fun vm(mode: OnboardingMode = OnboardingMode.FIRST_RUN) =
         onboardingViewModel(walletManager, pinManager, mockk<RecoveryScanService>(relaxed = true), mode = mode, registry = registry, foregroundVisits = foregroundVisits)
-            .also { it.setRecoveryMnemonic(phrase) }
+            .also { it.setRecoveryMnemonic(phrase) }.answeredOwnPhrase()
 
     private fun await(start: ((Boolean) -> Unit) -> Unit): Boolean {
         val done = CountDownLatch(1)
@@ -112,12 +113,12 @@ class OnboardingKeepsPinTest {
         anotherWalletWithItsPin()
         val vm = vm()
         assertFalse(await { vm.recoverWallet(it) })
-        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any()) }
+        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
         verify(exactly = 0) { walletManager.prepareSeedKeyForNewRecord() }
 
         val entered = vm().also { it.onCurrentPinVerified() }
         assertTrue(await { entered.recoverWallet(seedKeyPrompt = {}, onResult = it) })
-        verify(exactly = 1) { walletManager.recoverWallet(phrase, any(), any()) }
+        verify(exactly = 1) { walletManager.recoverWallet(phrase, any(), any(), any()) }
     }
 
     @Test fun `a PIN store that cannot be read beside a wallet is treated as guarding it`() = runBlocking {
@@ -146,7 +147,7 @@ class OnboardingKeepsPinTest {
         assertFalse("a create went through on a PIN entered before the app was left", await { vm.createWallet(it) })
         assertFalse("a restore went through on a PIN entered before the app was left", await { vm.recoverWallet(it) })
         verify(exactly = 0) { walletManager.createWallet(any(), any()) }
-        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any()) }
+        verify(exactly = 0) { walletManager.recoverWallet(any(), any(), any(), any()) }
 
         // Entered again, at the write: it goes through.
         vm.onCurrentPinVerified()
@@ -214,38 +215,35 @@ class OnboardingKeepsPinTest {
      * restore pops the onboarding entry). With that record and no PIN stored, it shows the keypad
      * and stores the first PIN; a flow that has stored its own PIN is not then asked for it.
      */
-    @Test fun `a clean device's restore sets its PIN after its own record`() = runBlocking {
+    /**
+     * LOST-PIN-PHRASE-FIRST: a record written by anything but this process's own restore (here the
+     * wallet manager is a stand-in, so no restore marked its record) gets no PIN without its phrase.
+     * The restore itself still sets its PIN: `LostPinRecoveryTest` in `core`, over a real recoverWallet.
+     */
+    @Test fun `a record with no PIN that this process did not restore gets no PIN from setup`() = runBlocking {
         every { registry.anyRecordExists() } returns false
         every { pinManager.hasPin() } returns false
         val restore = vm()
         assertFalse(restore.keepsStoredPin())
         assertTrue(await { restore.recoverWallet(it) })
-        // The restore's record is on the device now, and still no PIN.
+        // A record is on the device now, and still no PIN.
         every { registry.anyRecordExists() } returns true
 
         val pinSetup = vm()
         assertFalse("PIN setup after a restore shows no keypad", pinSetup.keepsStoredPin())
-        assertTrue("PIN setup after a restore stored no PIN", await { pinSetup.setPin("999999", it) })
-        // The PIN is stored now. Read again, the flow keeps it, and holds it: nothing is asked.
-        every { pinManager.hasPin() } returns true
-        assertTrue(pinSetup.keepsStoredPin())
-        assertFalse("the flow is asked for the PIN it has just set", pinSetup.currentPinOwed())
+        assertFalse("PIN setup stored a PIN over a record without its phrase", await { pinSetup.setPin("999999", it) })
     }
 
     /**
-     * A wallet record with no PIN stored (the app still starts on the first run): PIN setup stores
-     * the first PIN, and the create that follows it lands. It is not refused for want of the PIN
-     * this flow has just set.
+     * LOST-PIN-PHRASE-FIRST: a wallet record with no PIN stored starts on the phrase screen, not the
+     * first run; were a setup flow reached anyway, its PIN is refused and nothing is created.
      */
-    @Test fun `a first run beside a record with no PIN sets its PIN and then creates`() = runBlocking {
+    @Test fun `a first run beside a record with no PIN sets no PIN and creates nothing`() = runBlocking {
         every { registry.anyRecordExists() } returns true
         every { pinManager.hasPin() } returns false
         val vm = vm()
         assertFalse(vm.keepsStoredPin())
-        assertTrue(await { vm.setPin("999999", it) })
-        every { pinManager.hasPin() } returns true
-        assertTrue("the create was refused after this flow set its own PIN", await { vm.createWallet(it) })
-        verify(exactly = 1) { walletManager.createWallet(phrase, any()) }
+        assertFalse("a PIN was set beside a record without its phrase", await { vm.setPin("999999", it) })
     }
 
     @Test fun `adding a wallet asks nothing here and sets no PIN`() = runBlocking {

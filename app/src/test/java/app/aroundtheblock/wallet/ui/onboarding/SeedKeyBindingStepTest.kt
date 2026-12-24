@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.onboarding
 
 import androidx.fragment.app.FragmentActivity
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
@@ -62,7 +63,7 @@ class SeedKeyBindingStepTest {
     private fun walletManager(readiness: () -> SeedKeyReadiness): WalletManager = mockk<WalletManager>().also { wm ->
         every { wm.prepareSeedKeyForNewRecord() } answers { order += "prepare"; readiness() }
         every { wm.createWallet(any(), any()) } answers { order += "create"; true }
-        every { wm.recoverWallet(any(), any(), any()) } answers { order += "recover"; true }
+        every { wm.recoverWallet(any(), any(), any(), any()) } answers { order += "recover"; true }
     }
 
     private fun bio(onPrompt: suspend () -> Unit = {}): BiometricAuth = mockk<BiometricAuth>().also { b ->
@@ -77,7 +78,7 @@ class SeedKeyBindingStepTest {
 
     private fun vm(wm: WalletManager) =
         onboardingViewModel(wm, mockk<PinManager>(relaxed = true), mockk<RecoveryScanService>(relaxed = true))
-            .also { it.setRecoveryMnemonic(phrase) }
+            .also { it.setRecoveryMnemonic(phrase) }.answeredOwnPhrase()
 
     private fun create(vm: OnboardingViewModel, prompt: (suspend () -> Unit)?): Boolean? {
         val done = CountDownLatch(1)

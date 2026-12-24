@@ -46,6 +46,8 @@ class OnboardingHardcodedStringTest {
         "ui/onboarding/SeedDisplayScreen.kt",
         "ui/onboarding/SeedVerifyScreen.kt",
         "ui/onboarding/PinSetupScreen.kt",
+        // LOST-PIN-PHRASE-FIRST: a wallet record with no PIN starts here, before anything else.
+        "ui/onboarding/LostPinPhraseScreen.kt",
         // KS-BIND: the no-screen-lock notice shown at setup.
         "ui/onboarding/SeedKeyBindingStep.kt",
         "ui/onboarding/UnlockScreen.kt",
@@ -72,6 +74,8 @@ class OnboardingHardcodedStringTest {
         "ui/settings/SeedViewScreen.kt",
         "ui/settings/AboutScreen.kt",
         "ui/settings/SecuritySettingsScreen.kt",
+        // COINOMI-DIGIID-APP U2: the switch decides which account a user reaches at every site.
+        "ui/settings/DigiIdSettingsScreen.kt",
         "ui/settings/DisplaySettingsScreen.kt",
         "ui/digiid/DigiIdConfirmScreen.kt",
         // The activity row: the most-read component in the app, and the one the source scan
@@ -85,6 +89,8 @@ class OnboardingHardcodedStringTest {
         // wallet-birth date. Forced for anyone restoring, and the opt-in is a privacy disclosure
         // (what is sent to api.digiscope.me) that has to be readable in the user's language.
         "ui/onboarding/MnemonicInputScreen.kt",
+        // "Where is this phrase from?": the answer decides the wallet's Digi-ID identity for good.
+        "ui/onboarding/PhraseSourceScreen.kt",
         "ui/onboarding/RecoveryScanScreen.kt",
         "ui/onboarding/RecoveryDateScreen.kt",
         // Adding a wallet (onboarding in ADD mode): its last step, the one screen of its own.
@@ -104,6 +110,10 @@ class OnboardingHardcodedStringTest {
         // The search for coins from another wallet app, and the line that says why sending waits for it.
         "ui/settings/WatchAccountsScreen.kt",
         "ui/components/AccountScanWait.kt",
+        // TX-QUEUE PR 5: what a user must read before a send (the payee may already have been paid).
+        "ui/components/SendNotices.kt",
+        // TX-QUEUE PR 7: what is said of a send that has not confirmed, and its actions.
+        "ui/components/UnconfirmedSend.kt",
         // AppNavigation is deliberately NOT here. It is a router: ~100 of its literals are route
         // names and argument keys, so an every-literal scan would need an allow-list longer than
         // the file and would stop meaning anything. Its user-visible text is three toast/label
@@ -116,7 +126,7 @@ class OnboardingHardcodedStringTest {
         "recover_funds", "mnemonic_input", "recovery_scan", "recovery_date",
         "seed_display/{wordCount}", "seed_display/\$selectedWordCount",
         "settings_security", "settings_network", "settings_display", "settings_reconcile",
-        "settings_about", "watch_accounts",
+        "settings_about", "watch_accounts", "settings_digiid",
         // Onboarding's mode argument and the add flow's routes (OnboardingRoutes.kt).
         "onboarding?mode={mode}", "onboarding?mode=", "first_run", "add",
         "add_wallet_commit", "restore_quick_start",

@@ -81,6 +81,18 @@ class HubReconnectBackoffTest {
         assertEquals(ConnectionState.DISCONNECTED, hub.connectionState.value)
     }
 
+    /** GUARD: a 503 to the upgrade is a refusal like any other, so the socket is not retried in a tight loop. */
+    @Test fun `GUARD a server that answers 503 is asked less and less often`() {
+        val waits = (1..7).map {
+            hub.connect()
+            listener.onFailure(socket, java.net.ProtocolException("Expected HTTP 101 response but was '503'"),
+                Response.Builder().request(socket.request()).protocol(Protocol.HTTP_1_1).code(503).message("").build())
+            hub.reconnectDelayMs()
+        }
+        assertEquals(listOf(10_000L, 20_000L, 40_000L, 80_000L, 160_000L, 300_000L, 300_000L), waits)
+        assertEquals(7, sockets.size)
+    }
+
     @Test fun `a connection the server closes soon after opening is a refusal, and its close is answered at once`() {
         hub.connect()
         open()

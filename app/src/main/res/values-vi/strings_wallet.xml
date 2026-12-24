@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Không thể chuẩn bị lần gửi DigiDollar này. Hãy kiểm tra bạn có đủ DGB để trả phí mạng.</string>
     <string name="send_verify_warning">Hãy kiểm tra kỹ địa chỉ đầy đủ ở trên.\nGiao dịch không thể hoàn tác.</string>
+    <string name="send_retired_title">Đây là địa chỉ nạp cũ của DigiScope</string>
+    <string name="send_retired_body">DigiScope đã ngừng dùng địa chỉ này khi thay máy chủ. Khóa của nó có thể đang nằm trong tay người khác, nên khoản thanh toán tới địa chỉ này có thể không bao giờ đến được DigiScope và không thể hoàn tác. Trước khi gửi, hãy lấy địa chỉ hiện tại của DigiScope tại digiscope.me.</string>
+    <string name="send_retired_confirm">Tôi hiểu và vẫn muốn gửi tới địa chỉ này</string>
     <string name="send_send">Gửi</string>
     <string name="send_success">Thành công</string>
     <string name="send_sent_title">Đã gửi giao dịch!</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">Bảo mật &amp; Quyền riêng tư</string>
     <string name="set_security">Bảo mật</string>
     <string name="set_security_sub">Mã PIN, sinh trắc học, cụm từ khôi phục, tự khóa</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Cách ví này đăng nhập vào các trang</string>
+    <string name="digiid_settings_wallet">Cho %1$s</string>
+    <string name="digiid_coinomi_signin">Đăng nhập tương thích Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Đăng nhập vào các trang, kể cả DigiScope, như Coinomi đã làm với cụm từ này</string>
+    <string name="digiid_coinomi_on_title">Bật đăng nhập tương thích Coinomi?</string>
+    <string name="digiid_coinomi_off_title">Tắt đăng nhập tương thích Coinomi?</string>
+    <string name="digiid_change_scope_only">Bạn sẽ đăng nhập vào DigiScope bằng một tài khoản khác, và bạn sẽ bị đăng xuất khỏi Hub ngay bây giờ. Các trang khác không bị ảnh hưởng.</string>
+    <string name="digiid_change_all_sites">Bạn sẽ đăng nhập vào mọi trang, kể cả DigiScope, bằng một tài khoản khác, và bạn sẽ bị đăng xuất khỏi Hub ngay bây giờ. Các lần đăng nhập mà ví này đã thực hiện theo cách kia sẽ không hoạt động cho đến khi bạn chuyển lại.</string>
+    <string name="digiid_change_market_note">Bạn cũng sẽ bị đăng xuất khỏi Chợ ngay bây giờ.</string>
+    <string name="digiid_change_confirm">Đổi cách đăng nhập</string>
+    <string name="digiid_change_failed">Cài đặt chưa được thay đổi. Bạn đã bị đăng xuất khỏi Hub.</string>
+    <string name="digiid_change_failed_hub">Cài đặt chưa được thay đổi vì không thể xóa đăng nhập Hub của ví này khỏi điện thoại này. Hãy thử lại.</string>
+    <string name="digiid_change_failed_market">Cài đặt chưa được thay đổi vì không thể xóa đăng nhập Chợ. Bạn đã bị đăng xuất khỏi Hub. Hãy thử lại.</string>
+    <string name="digiid_settings_unreadable">Không đọc được cài đặt đăng nhập của ví này, nên không thể đổi ở đây. Không có gì bị thay đổi.</string>
+    <string name="digiid_auth_subtitle">Xác nhận để đổi cách %1$s đăng nhập</string>
+    <string name="digiid_site_keys">Khóa đăng nhập trang</string>
+    <string name="digiid_site_keys_sub">Các khóa mà ví này dùng để đăng nhập vào các trang khác ngoài DigiScope</string>
+    <string name="digiid_site_keys_standard">Tiêu chuẩn</string>
+    <string name="digiid_site_keys_title">Đổi khóa đăng nhập trang?</string>
+    <string name="digiid_site_keys_body">Bạn sẽ đăng nhập vào mọi trang trừ DigiScope bằng một tài khoản khác, và bạn sẽ bị đăng xuất khỏi Chợ ngay bây giờ. Tài khoản DigiScope của bạn và Hub không bị ảnh hưởng. Các lần đăng nhập mà ví này đã thực hiện bằng các khóa kia sẽ không hoạt động cho đến khi bạn chuyển lại.</string>
+    <string name="digiid_site_keys_locked">Hãy tắt đăng nhập tương thích Coinomi để đổi mục này. Khi đang bật, các khóa là Tiêu chuẩn.</string>
+    <string name="digiid_change_failed_both">Cài đặt chưa được thay đổi. Bạn đã bị đăng xuất khỏi Hub và Chợ.</string>
+    <string name="digiid_change_unknown">Thay đổi chưa hoàn tất. Màn hình này hiển thị cài đặt đang có hiệu lực. Có thể bạn đã bị đăng xuất khỏi Hub và Chợ.</string>
+    <string name="digiid_change_failed_chat">Cài đặt chưa được thay đổi. Bạn đã bị đăng xuất khỏi Hub, nhưng không thể xóa các tin nhắn trò chuyện đã lưu khỏi điện thoại này. Hãy thử lại.</string>
+    <string name="digiid_change_failed_market_only">Cài đặt chưa được thay đổi vì không thể xóa đăng nhập Chợ. Hãy thử lại.</string>
+    <string name="digiid_change_failed_market_out">Cài đặt chưa được thay đổi. Bạn đã bị đăng xuất khỏi Chợ.</string>
+    <string name="digiid_site_keys_unsupported">Không thể đổi khóa trang khi ví này đăng nhập vào DigiScope bằng khóa riêng. Hãy bật rồi tắt đăng nhập tương thích Coinomi để đổi.</string>
     <string name="set_cat_network">Mạng</string>
     <string name="set_network_info">Thông tin mạng</string>
     <string name="set_network_info_sub">Peer, trạng thái đồng bộ, độ cao khối</string>
@@ -348,6 +380,9 @@
     <string name="al_count">Tìm thấy %1$d tài sản</string>
     <string name="al_artifacts"> · %1$d hiện vật</string>
     <string name="al_index_catching_up">Chỉ mục DigiAsset đang cập nhật cho kịp. Các tài sản hiển thị ở đây là dữ liệu đã biết gần nhất; tài sản mới nhận sẽ xuất hiện khi hoàn tất.</string>
+    <string name="al_index_unreachable">Không thể kết nối tới chỉ mục DigiAsset. Các tài sản hiển thị ở đây là dữ liệu đã biết gần nhất; tài sản mới nhận sẽ xuất hiện khi chỉ mục phản hồi.</string>
+    <string name="al_none_unchecked">Không thể kiểm tra DigiAsset</string>
+    <string name="al_none_catching_up">Chưa có DigiAsset nào được hiển thị</string>
 
     <string name="rf_title">Khôi phục tiền từ ví khác</string>
     <string name="rf_checking_paths">Đang kiểm tra các đường dẫn dẫn xuất cũ…</string>
@@ -510,6 +545,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Đăng nhập bằng Digi-ID để tham gia cuộc trò chuyện.</string>
     <string name="hub_signin_button">Đăng nhập bằng Digi-ID</string>
+    <string name="hub_sign_refused">Không có gì được ký: hãy mở khóa ví và thử lại. Nếu vẫn xảy ra, không đọc được cài đặt Digi-ID của ví này.</string>
     <string name="hub_handle_prompt">Chọn một tên định danh để người khác có thể nhắc đến và gửi tiền tip cho bạn.</string>
     <string name="hub_handle_button">Chọn tên định danh</string>
     <string name="hub_menu_more">Tùy chọn khác</string>
@@ -557,6 +593,14 @@
     <string name="sec_pins_mismatch">Mã PIN không khớp</string>
     <string name="sec_biometric_required">Cần xác thực sinh trắc học</string>
     <string name="did_logged_in">Bạn đã đăng nhập vào %1$s</string>
+    <string name="did_identity_unreadable">Không đọc được cài đặt Digi-ID của ví này nên không có gì được ký. Tiền của bạn không bị ảnh hưởng.</string>
+    <string name="did_signs_in_as">Đăng nhập bằng địa chỉ</string>
+    <string name="did_address_locked">Mở khóa ví để xem địa chỉ</string>
+    <string name="did_coinomi_signin_on">Đăng nhập tương thích Coinomi đang bật cho ví này</string>
+    <string name="did_address_changed">Địa chỉ đăng nhập đã thay đổi sau khi hiển thị nên không có gì được gửi. Hãy kiểm tra địa chỉ và phê duyệt lại.</string>
+    <string name="signin_unavailable_title">Tạm thời không khả dụng</string>
+    <string name="signin_unavailable">Tính năng đăng nhập %1$s tạm thời không khả dụng. Ví của bạn và các khóa của ví không gặp vấn đề gì. Hãy thử lại sau.</string>
+    <string name="hub_signin_failed">Đăng nhập không thành công. Hãy kiểm tra kết nối và thử lại.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Ví Hierarchical Deterministic được tạo từ cụm từ gốc. Có thể tạo nhiều địa chỉ từ một bản sao lưu: như có vô số số tài khoản từ một khóa chính.</string>
     <string name="ab_path_desc">Đường dẫn dẫn xuất dùng để tạo địa chỉ của bạn. 84 = chuẩn BIP84, 20 = loại tiền DigiByte (SLIP44), 0 = tài khoản đầu tiên. Điều này đảm bảo mọi ví tương thích BIP84 đều khôi phục được địa chỉ của bạn từ cùng cụm từ gốc. Tương thích với công cụ BIP39 của Ian Coleman.</string>
@@ -620,6 +664,9 @@
     <string name="send_fail_address">Địa chỉ người nhận không hợp lệ. Hãy kiểm tra và thử lại.</string>
     <string name="send_fail_amount">Hãy nhập số tiền lớn hơn không.</string>
     <string name="send_fail_unknown">Không thể gửi giao dịch.</string>
+    <string name="send_fail_unsure_title">Chưa xác nhận lần gửi</string>
+    <string name="send_fail_unsure">Lần gửi này đã bị dừng, nhưng ví không thể xác nhận bản sao đã lưu của nó đã bị xóa. Nó vẫn có thể được gửi đi. Hãy kiểm tra hoạt động của bạn trước khi gửi lại.</string>
+    <string name="send_fail_held_already">Lần gửi này đã có trong ví của bạn từ một lần thử trước, và không thể lưu lại lần nữa. Có thể nó đã ở trên mạng. Hãy kiểm tra hoạt động của bạn trước khi gửi lại.</string>
     <string name="send_fail_try_again">Thử lại</string>
     <string name="rf_splitting_for_assets">Đang chuẩn bị chuyển %1$d DigiAssets: chia nhỏ số DGB của bạn để mỗi tài sản tự trả phí chuyển. Chờ một xác nhận, thường dưới một phút.</string>
     <string name="rf_fanout_short">DigiAssets của bạn vẫn ở ví cũ: để chuyển chúng cần có %1$s ở đó để trả phí. DGB của bạn đã được chuyển. Để chuyển tài sản, hãy gửi %1$s vào ví cũ trong một giao dịch duy nhất rồi chạy lại Khôi phục tiền.</string>
@@ -710,6 +757,7 @@
     </plurals>
     <string name="restore_unreachable_body">Không thể chạy kiểm tra. Sau khi bạn tiếp tục, đồng bộ vẫn sẽ tìm thấy các định dạng riêng của ví này; hãy thử lại, hoặc sau này dùng Cài đặt → Khôi phục tiền từ ví khác cho định dạng của các ứng dụng khác.</string>
     <string name="restore_none_body">Không có khoản chưa chi tiêu nào trên các định dạng đã kiểm tra. Sau khi bạn tiếp tục, đồng bộ vẫn sẽ tìm thấy các giao dịch riêng của ví này.</string>
+    <string name="restore_profile_unchecked">Không thể kiểm tra</string>
     <string name="restore_nonnative_note">%1$s DGB đang nằm trên định dạng địa chỉ của một ứng dụng khác. Sau khi khôi phục, bạn sẽ được đưa đến Khôi phục tiền từ ví khác để chuyển số tiền này vào ví này: không có gì được chuyển cho đến khi bạn xác nhận ở đó.</string>
     <string name="restore_pass_nothing_found">Không tìm thấy gì với cụm mật khẩu bạn đã nhập. Cụm mật khẩu không có mã kiểm tra: nhập sai sẽ mở một ví khác, trống, mà không báo lỗi. Hãy kiểm tra lỗi gõ, hoặc, nếu bạn không đặt cụm mật khẩu khi tạo ví, hãy quay lại và đóng ô cụm mật khẩu.</string>
     <plurals name="restore_addresses_scanned">
@@ -871,7 +919,7 @@
     <string name="reconcile_endpoint_reset">Đặt lại về mặc định</string>
     <string name="reconcile_scanning">Đang quét…</string>
     <string name="reconcile_stuck_title">Giao dịch gửi chưa xác nhận bị kẹt</string>
-    <string name="reconcile_stuck_body">Nếu các giao dịch gửi không bao giờ được xác nhận, có thể chúng đang tiêu tiền thối từ một giao dịch gửi trước đó chưa từng lên chuỗi — nên chúng không bao giờ có thể được đào. Thao tác này loại bỏ các giao dịch không thể đào đó và trả lại số coin mà chúng đang giữ. Các giao dịch gửi đã xác nhận không bao giờ bị động đến.</string>
+    <string name="reconcile_stuck_body">Nếu một giao dịch gửi không được xác nhận, có thể nó đang tiêu tiền thối từ một giao dịch gửi trước đó không có trong lịch sử ví của bạn. Thao tác này xóa các giao dịch gửi mà ví của bạn không cho là sẽ được xác nhận, và trả lại số coin chúng dùng trong ví này. Các giao dịch gửi đã xác nhận không bao giờ bị động đến.</string>
     <string name="reconcile_stuck_none">Không có giao dịch gửi bị kẹt nào để xóa.</string>
     <string name="reconcile_stuck_button">Xóa giao dịch gửi bị kẹt</string>
     <string name="reconcile_rebuild_title">Dựng lại toàn bộ từ chuỗi</string>
@@ -905,8 +953,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Cụm từ này đến từ một ứng dụng ví khác</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Bật mục này thì ví này cũng tính và chi tiêu chúng. Việc tìm kiếm chạy trên điện thoại này và không gửi gì đến máy chủ. Sau này không thể tắt. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Cụm từ này đến từ đâu?</string>
+    <string name="restore_source_body">Câu trả lời quyết định bạn đăng nhập vào tài khoản nào bằng Digi-ID, và ví này có tìm thêm coin mà các ứng dụng ví khác giữ ở các loại địa chỉ cũ hay không.</string>
+    <string name="restore_source_holdfast">%1$s hoặc ứng dụng DigiByte</string>
+    <string name="restore_source_holdfast_sub">Đăng nhập vào các trang như ứng dụng này vẫn luôn làm.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Đăng nhập vào các trang, kể cả DigiScope, như Coinomi đã làm. Cũng tính cả coin mà Coinomi giữ ở các loại địa chỉ cũ.</string>
+    <string name="restore_source_other">Ví khác</string>
+    <string name="restore_source_other_sub">Đăng nhập vào các trang bằng khóa Digi-ID tiêu chuẩn. Cũng tính cả coin được giữ ở các loại địa chỉ cũ.</string>
+    <string name="restore_source_unsure">Không chắc</string>
+    <string name="restore_source_unsure_sub">Đăng nhập như ứng dụng này vẫn luôn làm. Bạn có thể bật đăng nhập tương thích Coinomi sau trong Cài đặt. Nếu thiếu coin, hãy mở “%1$s” trong Cài đặt.</string>
+    <string name="restore_source_continue">Tiếp tục</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Ví này cũng sẽ tìm các coin đó, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này và không gửi gì đến máy chủ. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <string name="restore_source_unanswered">Ví chưa được khôi phục. Hãy quay lại, cho biết cụm từ này đến từ đâu rồi thử lại.</string>
     <string name="restore_other_app_failed">Ví chưa được khôi phục. Hãy quay lại, nhập lại cụm từ và thử một lần nữa. Coin của bạn vẫn an toàn.</string>
     <string name="set_watch_accounts">Tìm cả coin từ một ứng dụng ví khác</string>
     <string name="set_watch_accounts_sub">Dành cho cụm từ dùng lần đầu trong Coinomi, Ledger, Trezor hoặc Securus</string>
@@ -928,4 +988,60 @@
     <string name="watch_accounts_scan_again">Tìm lại</string>
     <string name="accounts_search_notice_body">Ví đang kiểm tra các khối cũ trên điện thoại này. Số dư sẽ được cập nhật dần. Bạn có thể gửi khi việc này xong.</string>
     <string name="send_wait_accounts_scan">Bạn chưa thể gửi. Việc tìm coin từ một ứng dụng ví khác chưa chạy. Mở Cài đặt, Khôi phục để chạy.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Lần gửi trước của bạn vẫn đang được xác nhận (%1$d/3). Bạn có thể gửi lại khi có 3 xác nhận. Thường mất khoảng một phút, đôi khi vài phút.</string>
+    <string name="send_gate_wait_history">Ví của bạn đang xây dựng lại lịch sử. Bạn có thể gửi khi quá trình này hoàn tất.</string>
+    <string name="send_gate_wait_catching_up">Ví của bạn đang bắt kịp mạng lưới. Bạn có thể gửi khi quá trình này hoàn tất.</string>
+    <string name="send_gate_refused_open">Ví của bạn đã tạm giữ lần gửi này trong khi kiểm tra một lần gửi trước hoặc lịch sử của ví. Chưa có gì được gửi. Bạn có thể thử lại ngay bây giờ.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Nhập cụm từ khôi phục của bạn</string>
+    <string name="lost_pin_body">Ứng dụng này chưa có mã PIN, nhưng có một ví được lưu trên điện thoại này. Để đặt mã PIN mới, hãy nhập cụm từ khôi phục của một ví trên điện thoại này. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó.</string>
+    <string name="lost_pin_mismatch">Những từ này không phải là cụm từ khôi phục của ví nào trên điện thoại này. Nếu ví có passphrase, hãy kiểm tra cả passphrase. Không có gì bị thay đổi.</string>
+    <string name="lost_pin_unchecked">Không thể kiểm tra cụm từ. Không có gì bị thay đổi. Hãy thử lại.</string>
+    <string name="lost_pin_unreadable">Không thể đọc ví trên điện thoại này. Tiền của bạn vẫn an toàn với cụm từ khôi phục: hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục ví bằng cụm từ đó.</string>
+    <string name="lost_pin_active_unreadable">Những từ này đúng, nhưng không thể đọc ví mà ứng dụng mở trên mạng này. Không có gì bị thay đổi.</string>
+    <string name="lost_pin_no_phrase">Không có cụm từ khôi phục thì không thể mở ví này trong ứng dụng. Xóa bộ nhớ ứng dụng hoặc gỡ cài đặt sẽ xóa mọi ví của ứng dụng khỏi điện thoại này, và chỉ cụm từ khôi phục của từng ví mới lấy lại được tiền của ví đó.</string>
+    <string name="lost_pin_prompt_subtitle">Xác nhận khóa màn hình để mở khóa ví</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Trước khi bạn gửi</string>
+    <string name="send_notice_understood">Tôi hiểu</string>
+    <string name="send_notice_removed">Khoản gửi %1$s đến %2$s đã bị xóa khỏi ví của bạn. Việc xóa không dừng được khoản gửi đó. Nó vẫn có thể được xác nhận. Hãy hỏi lại người nhận trước khi trả lần nữa.</string>
+    <string name="send_notice_removed_unnamed">Một khoản gửi trước đó đã bị xóa khỏi ví của bạn. Việc xóa không dừng được khoản gửi đó. Nó vẫn có thể được xác nhận. Hãy hỏi lại người bạn đã trả trước khi trả họ lần nữa.</string>
+    <string name="send_notice_missing">Khoản gửi %1$s đến %2$s không có trong lịch sử ví của bạn. Nó vẫn có thể được xác nhận. Hãy hỏi lại người nhận trước khi trả lần nữa.</string>
+    <string name="send_notice_missing_unnamed">Một khoản gửi trước đó không có trong lịch sử ví của bạn. Nó vẫn có thể được xác nhận. Hãy hỏi lại người bạn đã trả trước khi trả họ lần nữa.</string>
+    <string name="send_notice_looking">Đã gửi %1$s đến %2$s. Ví của bạn đang xây dựng lại lịch sử và chưa tìm thấy khoản gửi này.</string>
+    <string name="send_notice_looking_unnamed">Ví của bạn đang xây dựng lại lịch sử và chưa tìm thấy một khoản gửi trước đó của bạn.</string>
+    <string name="send_notice_restored">Ví này được khôi phục từ cụm từ khôi phục. Ví không thể hiển thị khoản thanh toán bạn đã gửi trước đó nếu khoản đó chưa được xác nhận. Nếu bạn vừa gửi gần đây, hãy hỏi lại người nhận trước khi trả lần nữa.</string>
+    <string name="send_notice_unreadable">Không đọc được một số ghi chú về các khoản gửi trước đó. Hãy kiểm tra hoạt động của bạn trước khi trả ai đó lần nữa.</string>
+    <string name="restore_unconfirmed_notice">Nếu bạn đã gửi một khoản thanh toán từ ví này trong vài phút qua, hãy đợi khoản đó được xác nhận trước khi gửi lần nữa. Ví được khôi phục không thấy được khoản thanh toán chưa được xác nhận.</string>
+    <string name="reconcile_stuck_not_stopped">Xóa một khoản gửi không dừng được nó. Nó vẫn có thể được xác nhận sau đó.</string>
+    <string name="send_notice_removed_self">Một khoản chuyển bạn thực hiện vào ví này đã bị xóa khỏi ví. Việc xóa không dừng được khoản đó. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
+    <string name="send_notice_missing_self">Một khoản chuyển bạn thực hiện vào ví này không có trong lịch sử của ví. Nó vẫn có thể được xác nhận. Hãy kiểm tra hoạt động của bạn trước khi thực hiện lại.</string>
+    <string name="send_notice_clear">Xóa thông báo này</string>
+    <string name="reconcile_stuck_not_removed">Ví của bạn tìm thấy các giao dịch gửi bị kẹt nhưng không xóa được. Hãy thử lại sau.</string>
+    <string name="reconcile_stuck_unreadable">Ví của bạn không đọc được danh sách giao dịch gửi. Không có gì bị thay đổi. Hãy thử lại sau.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Khoản gửi này chưa được xác nhận. Có thể nó chưa đến được mạng lưới.</string>
+    <string name="send_state_cannot_check">Ví của bạn không kiểm tra được khoản gửi này trong 20 phút. Có thể nó đã được xác nhận. Ví của bạn chưa thể biết.</string>
+    <string name="send_state_reported">Một máy chủ báo khoản gửi này đã được xác nhận. Ví của bạn chưa kiểm chứng điều đó.</string>
+    <string name="send_rescan">Quét lại</string>
+    <string name="send_rescan_warning">Quét lại sẽ tải lại các tiêu đề khối, từ trước khi ví này được tạo. Việc này có thể mất nhiều thời gian. Bạn không thể gửi bất kỳ khoản thanh toán nào cho đến khi quét xong.</string>
+    <string name="send_rescan_wait">Đợi</string>
+    <string name="send_rescan_now">Quét lại ngay</string>
+    <string name="send_again_done">Ví của bạn đã đưa lại khoản gửi này cho mọi peer mà ví đang kết nối. Có thể vẫn cần vài phút để được xác nhận.</string>
+    <string name="send_again_earlier">Khoản gửi này dựa trên các khoản gửi trước chưa được xác nhận. Ví của bạn đã đưa các khoản cũ nhất lên mạng lưới một lần nữa. Hãy thử lại khoản này sau khi chúng được xác nhận.</string>
+    <string name="send_again_no_peer">Ví của bạn hiện không kết nối với mạng lưới. Không có gì được gửi lại. Hãy thử lại khi ví đã kết nối.</string>
+    <string name="send_again_not_now">Hiện không thể gửi lại khoản này. Hãy kiểm tra hoạt động của bạn.</string>
+    <string name="send_rescan_started">Đã bắt đầu quét lại. Ví của bạn đang tải lại các khối.</string>
+    <string name="send_rescan_not_started">Việc quét lại chưa bắt đầu. Có thể ví của bạn không kết nối với mạng lưới. Hãy thử lại sau một phút.</string>
+    <string name="send_headers_left">Số tiêu đề khối cần tải: khoảng %1$s.</string>
+    <string name="send_again_parent">Khoản gửi này dựa trên một khoản gửi trước mà ví của bạn hiện không thể gửi lại, nên khoản này cũng không được gửi lại.</string>
+    <string name="send_check_again">Kiểm tra lại</string>
+    <string name="send_check_asked">Ví của bạn sẽ hỏi lại các peer về khối đó. Việc này có thể mất vài phút.</string>
+    <string name="send_check_not_reached">Ví của bạn chưa đến khối đó. Ví sẽ kiểm tra khi đến nơi.</string>
+    <string name="send_check_no_peer">Ví của bạn hiện không kết nối với mạng lưới. Hãy thử lại khi ví đã kết nối.</string>
+    <string name="send_action_failed">Không thành công. Hãy thử lại sau một phút.</string>
+    <string name="send_check_not_on_chain">Ví của bạn không thể kiểm tra khối đó: khối đó không nằm trên chuỗi mà ví của bạn theo. Máy chủ có thể sai.</string>
+    <string name="send_check_unprovable">Ví của bạn không có bản sao của phần chuỗi đó nên không thể kiểm tra khối đó.</string>
+    <string name="send_action_no_answer">Ví của bạn không trả lời kịp. Hãy thử lại sau một phút.</string>
 </resources>

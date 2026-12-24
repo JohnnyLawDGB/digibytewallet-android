@@ -33,8 +33,8 @@ r8 = "9.1.57"
 # Kotlin 2.4.20 is the first stable release with the fix for GHSA-r937-wjx7-w2jp
 # (kotlin-gradle-plugin). The Compose compiler plugin ships in the Kotlin release.
 kotlin = "2.4.20"
-# KGP 2.4.20 warns that Gradle 8.11.1 is deprecated: Kotlin 2.5.0 requires
-# Gradle 8.14.4+, so the next Kotlin minor must bump the wrapper too.
+# KGP 2.4.20 warned that Gradle 8.11.1 is deprecated; the wrapper is 8.14.4
+# since 4.1.6 (also the fix for Dependabot #68/#69), which Kotlin 2.5.0 needs.
 # Since KSP 2.3.0 the version is NO LONGER Kotlin-derived (<kotlin>-<ksp>):
 # KSP2 carries its own Analysis API and works across Kotlin releases. It must
 # still be re-checked on every Kotlin bump. 2.3.10+ is required for Kotlin 2.4

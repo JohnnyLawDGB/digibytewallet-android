@@ -231,6 +231,9 @@
     <string name="send_amount_dd">%1$s $ DigiDollar</string>
     <string name="send_dd_not_built">Cet envoi de DigiDollar n\'a pas pu être préparé. Vérifiez que vous détenez assez de DGB pour payer les frais de réseau.</string>
     <string name="send_verify_warning">Vérifiez attentivement l\'adresse complète ci-dessus.\nLes transactions sont irréversibles.</string>
+    <string name="send_retired_title">C\'est une ancienne adresse de dépôt de DigiScope</string>
+    <string name="send_retired_body">DigiScope n\'utilise plus cette adresse depuis le remplacement de son serveur. Ses clés sont peut-être désormais entre les mains de quelqu\'un d\'autre : un paiement vers elle pourrait ne jamais arriver chez DigiScope et ne peut pas être annulé. Avant d\'envoyer, obtenez l\'adresse actuelle de DigiScope sur digiscope.me.</string>
+    <string name="send_retired_confirm">Je comprends et je veux quand même envoyer à cette adresse</string>
     <string name="send_send">Envoyer</string>
     <string name="send_success">Réussi</string>
     <string name="send_sent_title">Transaction envoyée !</string>
@@ -246,6 +249,35 @@
     <string name="set_cat_security">Sécurité et confidentialité</string>
     <string name="set_security">Sécurité</string>
     <string name="set_security_sub">Code PIN, authentification biométrique, phrase de récupération, verrouillage auto</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Comment ce portefeuille se connecte aux sites</string>
+    <string name="digiid_settings_wallet">Pour %1$s</string>
+    <string name="digiid_coinomi_signin">Connexion compatible Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Se connecter aux sites, DigiScope compris, comme le faisait Coinomi avec cette phrase</string>
+    <string name="digiid_coinomi_on_title">Activer la connexion compatible Coinomi ?</string>
+    <string name="digiid_coinomi_off_title">Désactiver la connexion compatible Coinomi ?</string>
+    <string name="digiid_change_scope_only">Vous vous connecterez à DigiScope avec un autre compte, et vous serez déconnecté du Hub maintenant. Les autres sites ne sont pas concernés.</string>
+    <string name="digiid_change_all_sites">Vous vous connecterez à tous les sites, DigiScope compris, avec un autre compte, et vous serez déconnecté du Hub maintenant. Les connexions que ce portefeuille a faites de l’autre façon ne fonctionneront plus tant que vous ne serez pas revenu en arrière.</string>
+    <string name="digiid_change_market_note">Vous serez aussi déconnecté du Marché maintenant.</string>
+    <string name="digiid_change_confirm">Changer la connexion</string>
+    <string name="digiid_change_failed">Le réglage n’a pas été modifié. Vous avez été déconnecté du Hub.</string>
+    <string name="digiid_change_failed_hub">Le réglage n’a pas été modifié, car la connexion au Hub de ce portefeuille n’a pas pu être retirée de ce téléphone. Réessayez.</string>
+    <string name="digiid_change_failed_market">Le réglage n’a pas été modifié, car la connexion au Marché n’a pas pu être effacée. Vous avez été déconnecté du Hub. Réessayez.</string>
+    <string name="digiid_settings_unreadable">Le réglage de connexion de ce portefeuille n’a pas pu être lu, il ne peut donc pas être modifié ici. Rien n’a été modifié.</string>
+    <string name="digiid_auth_subtitle">Confirmez pour changer la façon dont %1$s se connecte</string>
+    <string name="digiid_site_keys">Clés de connexion aux sites</string>
+    <string name="digiid_site_keys_sub">Les clés avec lesquelles ce portefeuille se connecte aux sites autres que DigiScope</string>
+    <string name="digiid_site_keys_standard">Standard</string>
+    <string name="digiid_site_keys_title">Changer les clés de connexion aux sites ?</string>
+    <string name="digiid_site_keys_body">Vous vous connecterez à tous les sites sauf DigiScope avec un autre compte, et vous serez déconnecté du Marché maintenant. Votre compte DigiScope et le Hub ne sont pas concernés. Les connexions que ce portefeuille a faites avec les autres clés ne fonctionneront plus tant que vous ne serez pas revenu en arrière.</string>
+    <string name="digiid_site_keys_locked">Désactivez la connexion compatible Coinomi pour changer ceci. Tant qu’elle est activée, les clés sont les clés Standard.</string>
+    <string name="digiid_change_failed_both">Le réglage n’a pas été modifié. Vous avez été déconnecté du Hub et du Marché.</string>
+    <string name="digiid_change_unknown">Le changement ne s’est pas terminé. Cet écran montre le réglage en vigueur maintenant. Vous avez peut-être été déconnecté du Hub et du Marché.</string>
+    <string name="digiid_change_failed_chat">Le réglage n’a pas été modifié. Vous avez été déconnecté du Hub, mais ses messages de discussion enregistrés n’ont pas pu être effacés de ce téléphone. Réessayez.</string>
+    <string name="digiid_change_failed_market_only">Le réglage n’a pas été modifié, car la connexion au Marché n’a pas pu être effacée. Réessayez.</string>
+    <string name="digiid_change_failed_market_out">Le réglage n’a pas été modifié. Vous avez été déconnecté du Marché.</string>
+    <string name="digiid_site_keys_unsupported">Les clés des sites ne peuvent pas être changées tant que ce portefeuille se connecte à DigiScope avec une clé qui lui est propre. Activez puis désactivez la connexion compatible Coinomi pour les changer.</string>
     <string name="set_cat_network">Réseau</string>
     <string name="set_network_info">Infos réseau</string>
     <string name="set_network_info_sub">Pairs, état de la synchronisation, hauteur de bloc</string>
@@ -344,6 +376,9 @@
     <string name="al_count">%1$d actifs trouvés</string>
     <string name="al_artifacts"> · %1$d artefacts</string>
     <string name="al_index_catching_up">L\'index DigiAsset est en cours de rattrapage. Les actifs affichés ici sont les derniers connus ; ceux reçus récemment apparaîtront une fois qu\'il aura terminé.</string>
+    <string name="al_index_unreachable">L\'index DigiAsset est injoignable. Les actifs affichés ici sont les derniers connus ; ceux reçus récemment apparaîtront dès qu\'il répondra.</string>
+    <string name="al_none_unchecked">Impossible de vérifier les DigiAssets</string>
+    <string name="al_none_catching_up">Aucun DigiAsset affiché pour l\'instant</string>
     <string name="rf_title">Récupérer les fonds d\'un autre portefeuille</string>
     <string name="rf_checking_paths">Vérification des anciens chemins de dérivation…</string>
     <string name="rf_scanning_phrase">Analyse de la phrase saisie…</string>
@@ -503,6 +538,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Connectez-vous avec Digi-ID pour participer à la conversation.</string>
     <string name="hub_signin_button">Se connecter avec Digi-ID</string>
+    <string name="hub_sign_refused">Rien n\'a été signé : déverrouillez le portefeuille et réessayez. Si cela se répète, le réglage Digi-ID de ce portefeuille est illisible.</string>
     <string name="hub_handle_prompt">Choisissez un pseudo pour que les autres puissent vous mentionner et vous envoyer des pourboires.</string>
     <string name="hub_handle_button">Choisir un pseudo</string>
     <string name="hub_menu_more">Plus d\'options</string>
@@ -549,6 +585,14 @@
     <string name="sec_pins_mismatch">Les codes PIN ne correspondent pas</string>
     <string name="sec_biometric_required">Authentification biométrique requise</string>
     <string name="did_logged_in">Vous êtes maintenant connecté à %1$s</string>
+    <string name="did_identity_unreadable">Le réglage Digi-ID de ce portefeuille est illisible, donc rien n\'a été signé. Vos fonds ne sont pas concernés.</string>
+    <string name="did_signs_in_as">Se connecte en tant que</string>
+    <string name="did_address_locked">Déverrouillez le portefeuille pour voir l\'adresse</string>
+    <string name="did_coinomi_signin_on">La connexion compatible Coinomi est activée pour ce portefeuille</string>
+    <string name="did_address_changed">L\'adresse de connexion a changé depuis son affichage, donc rien n\'a été envoyé. Vérifiez l\'adresse et approuvez de nouveau.</string>
+    <string name="signin_unavailable_title">Temporairement indisponible</string>
+    <string name="signin_unavailable">La connexion à %1$s est temporairement indisponible. Votre portefeuille et ses clés ne sont pas en cause. Réessayez plus tard.</string>
+    <string name="hub_signin_failed">La connexion n\'a pas abouti. Vérifiez votre connexion Internet et réessayez.</string>
     <string name="ab_type_value">Portefeuille HD (BIP84)</string>
     <string name="ab_type_desc">Portefeuille déterministe hiérarchique créé à partir d\'une phrase de récupération. Il peut générer de nombreuses adresses à partir d\'une seule sauvegarde : comme disposer d\'un nombre illimité de numéros de compte à partir d\'une clé maîtresse unique.</string>
     <string name="ab_path_desc">Le chemin de dérivation utilisé pour générer vos adresses. 84 = norme BIP84, 20 = type de pièce DigiByte (SLIP44), 0 = premier compte. Cela garantit que tout portefeuille compatible BIP84 peut restaurer vos adresses à partir de la même phrase de récupération. Compatible avec l\'outil BIP39 d\'Ian Coleman.</string>
@@ -606,6 +650,9 @@
     <string name="send_fail_address">Cette adresse de destinataire n\'est pas valide. Vérifiez-la et réessayez.</string>
     <string name="send_fail_amount">Saisissez un montant supérieur à zéro.</string>
     <string name="send_fail_unknown">La transaction n\'a pas pu être envoyée.</string>
+    <string name="send_fail_unsure_title">Envoi non confirmé</string>
+    <string name="send_fail_unsure">Cet envoi a été arrêté, mais le portefeuille n\'a pas pu confirmer que sa copie enregistrée a été supprimée. Il pourrait encore partir. Vérifiez votre activité avant d\'envoyer à nouveau.</string>
+    <string name="send_fail_held_already">Cet envoi était déjà dans votre portefeuille après une tentative précédente, et il n\'a pas pu être enregistré à nouveau. Il est peut-être déjà sur le réseau. Vérifiez votre activité avant d\'envoyer à nouveau.</string>
     <string name="send_fail_try_again">Réessayer</string>
     <string name="rf_splitting_for_assets">Préparation du déplacement de %1$d DigiAssets : vos DGB sont répartis pour que chacun puisse payer ses propres frais de transfert. Attente d\'une confirmation, généralement moins d\'une minute.</string>
     <string name="rf_fanout_short">Vos DigiAssets sont restés dans l\'ancien portefeuille : les déplacer demande %1$s sur celui-ci pour les frais. Vos DGB ont été déplacés. Pour déplacer les actifs, envoyez %1$s à l\'ancien portefeuille en une seule transaction et relancez Récupérer des fonds.</string>
@@ -698,6 +745,7 @@
     </plurals>
     <string name="restore_unreachable_body">La vérification n’a pas pu s’exécuter. La synchronisation trouvera tout de même les formats propres à ce portefeuille une fois que vous continuez ; réessayez, ou utilisez plus tard Paramètres → Récupérer les fonds d’un autre portefeuille pour les formats d’autres applications.</string>
     <string name="restore_none_body">Rien de non dépensé sur les formats vérifiés. La synchronisation trouvera tout de même les transactions propres à ce portefeuille une fois que vous continuez.</string>
+    <string name="restore_profile_unchecked">Vérification impossible</string>
     <string name="restore_nonnative_note">%1$s DGB se trouvent sur le format d’adresse d’une autre application. Après la restauration, vous serez dirigé vers Récupérer les fonds d’un autre portefeuille pour les transférer dans ce portefeuille : rien n’est déplacé tant que vous n’avez pas confirmé là-bas.</string>
     <string name="restore_pass_nothing_found">Rien n’a été trouvé avec la phrase secrète saisie. Une phrase secrète n’a pas de somme de contrôle : une phrase erronée ouvre un autre portefeuille, vide, sans aucune erreur. Vérifiez qu’elle ne contient pas de faute de frappe, ou, si vous n’en avez pas défini à la création du portefeuille, revenez en arrière et fermez le champ de la phrase secrète.</string>
     <plurals name="restore_addresses_scanned">
@@ -865,7 +913,7 @@
     <string name="reconcile_endpoint_reset">Rétablir la valeur par défaut</string>
     <string name="reconcile_scanning">Analyse en cours…</string>
     <string name="reconcile_stuck_title">Envois non confirmés bloqués</string>
-    <string name="reconcile_stuck_body">Si des envois ne sont jamais confirmés, ils dépensent peut-être la monnaie rendue d’un envoi antérieur qui n’a jamais atteint la chaîne — ils ne pourront donc jamais être minés. Cette action supprime ces transactions impossibles à miner et libère les pièces qu’elles immobilisaient. Les envois confirmés ne sont jamais touchés.</string>
+    <string name="reconcile_stuck_body">Si un envoi n’est pas confirmé, il dépense peut-être la monnaie rendue d’un envoi antérieur absent de l’historique de votre portefeuille. Cette action retire les envois dont votre portefeuille n’attend pas la confirmation et rend, dans ce portefeuille, les pièces qu’ils utilisent. Les envois confirmés ne sont jamais touchés.</string>
     <string name="reconcile_stuck_none">Aucun envoi bloqué à supprimer.</string>
     <string name="reconcile_stuck_button">Supprimer les envois bloqués</string>
     <string name="reconcile_rebuild_title">Reconstruction complète depuis la chaîne</string>
@@ -907,8 +955,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Cette phrase vient d’une autre application de portefeuille</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Activez ceci et ce portefeuille les comptera et les dépensera aussi. La recherche se fait sur ce téléphone et n’envoie rien à un serveur. Ce choix ne peut pas être désactivé ensuite. N’utilisez plus la phrase dans l’autre application.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">D’où vient cette phrase ?</string>
+    <string name="restore_source_body">Cela décide des comptes auxquels vous vous connectez avec Digi-ID, et si ce portefeuille cherche aussi les pièces que d’autres applications de portefeuille gardent sur d’anciens types d’adresse.</string>
+    <string name="restore_source_holdfast">%1$s ou l’application DigiByte</string>
+    <string name="restore_source_holdfast_sub">Se connecte aux sites comme cette application l’a toujours fait.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Se connecte aux sites, DigiScope compris, comme le faisait Coinomi. Compte aussi les pièces que Coinomi gardait sur d’anciens types d’adresse.</string>
+    <string name="restore_source_other">Un autre portefeuille</string>
+    <string name="restore_source_other_sub">Se connecte aux sites avec la clé Digi-ID standard. Compte aussi les pièces gardées sur d’anciens types d’adresse.</string>
+    <string name="restore_source_unsure">Je ne sais pas</string>
+    <string name="restore_source_unsure_sub">Se connecte comme cette application l’a toujours fait. Vous pourrez activer la connexion compatible Coinomi plus tard dans les Paramètres. S’il manque des pièces, ouvrez « %1$s » dans les Paramètres.</string>
+    <string name="restore_source_continue">Continuer</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Ce portefeuille cherchera aussi ces pièces, les comptera et les dépensera. Cette recherche ne peut pas être désactivée ensuite. Elle se fait sur ce téléphone et n’envoie rien à un serveur. N’utilisez plus la phrase dans l’autre application.</string>
+    <string name="restore_source_unanswered">Le portefeuille n’a pas été restauré. Revenez en arrière, indiquez d’où vient cette phrase, puis réessayez.</string>
     <string name="restore_other_app_failed">Le portefeuille n’a pas été restauré. Revenez en arrière, saisissez à nouveau votre phrase et réessayez. Vos pièces sont en sécurité.</string>
     <string name="set_watch_accounts">Chercher aussi les pièces d’une autre application de portefeuille</string>
     <string name="set_watch_accounts_sub">Pour une phrase d’abord utilisée dans Coinomi, Ledger, Trezor ou Securus</string>
@@ -930,4 +990,60 @@
     <string name="watch_accounts_scan_again">Chercher à nouveau</string>
     <string name="accounts_search_notice_body">Le portefeuille vérifie d’anciens blocs sur ce téléphone. Votre solde se complète au fur et à mesure. Vous pourrez envoyer quand ce sera terminé.</string>
     <string name="send_wait_accounts_scan">Vous ne pouvez pas encore envoyer. La recherche de pièces d’une autre application de portefeuille n’a pas eu lieu. Ouvrez Paramètres, Récupération, pour la lancer.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Votre dernier envoi est encore en cours de confirmation (%1$d sur 3). Vous pourrez envoyer à nouveau quand il aura 3 confirmations. Cela prend généralement environ une minute, parfois quelques-unes.</string>
+    <string name="send_gate_wait_history">Votre portefeuille reconstruit son historique. Vous pourrez envoyer une fois terminé.</string>
+    <string name="send_gate_wait_catching_up">Votre portefeuille rattrape le réseau. Vous pourrez envoyer une fois terminé.</string>
+    <string name="send_gate_refused_open">Votre portefeuille a retenu cet envoi pendant qu\'il vérifiait un envoi précédent ou son historique. Rien n\'a été envoyé. Vous pouvez réessayer maintenant.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Saisissez votre phrase de récupération</string>
+    <string name="lost_pin_body">Cette appli n\'a pas de code PIN, mais un portefeuille est enregistré sur ce téléphone. Pour définir un nouveau code PIN, saisissez la phrase de récupération d\'un portefeuille de ce téléphone. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi.</string>
+    <string name="lost_pin_mismatch">Ces mots ne sont la phrase de récupération d\'aucun portefeuille de ce téléphone. Si le portefeuille a une passphrase, vérifiez-la aussi. Rien n\'a été modifié.</string>
+    <string name="lost_pin_unchecked">La phrase n\'a pas pu être vérifiée. Rien n\'a été modifié. Réessayez.</string>
+    <string name="lost_pin_unreadable">Le portefeuille de ce téléphone n\'a pas pu être lu. Vos fonds sont en sécurité avec votre phrase de récupération : effacez le stockage de cette appli dans les paramètres du téléphone, puis restaurez le portefeuille avec la phrase.</string>
+    <string name="lost_pin_active_unreadable">Ces mots sont corrects, mais le portefeuille que cette appli ouvre sur ce réseau n\'a pas pu être lu. Rien n\'a été modifié.</string>
+    <string name="lost_pin_no_phrase">Sans phrase de récupération, ce portefeuille ne peut pas être ouvert dans cette appli. Effacer le stockage de l\'appli ou la désinstaller supprime de ce téléphone tous les portefeuilles de cette appli, et seule la phrase de récupération de chaque portefeuille peut récupérer ses fonds.</string>
+    <string name="lost_pin_prompt_subtitle">Confirmez le verrouillage de l\'écran pour ouvrir la clé du portefeuille</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Avant d’envoyer</string>
+    <string name="send_notice_understood">J’ai compris</string>
+    <string name="send_notice_removed">Un envoi de %1$s à %2$s a été retiré de votre portefeuille. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez auprès de la personne avant de payer à nouveau.</string>
+    <string name="send_notice_removed_unnamed">Un envoi précédent a été retiré de votre portefeuille. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez auprès de la personne que vous avez payée avant de la payer à nouveau.</string>
+    <string name="send_notice_missing">Un envoi de %1$s à %2$s ne figure pas dans l’historique de votre portefeuille. Il peut encore être confirmé. Vérifiez auprès de la personne avant de payer à nouveau.</string>
+    <string name="send_notice_missing_unnamed">Un envoi précédent ne figure pas dans l’historique de votre portefeuille. Il peut encore être confirmé. Vérifiez auprès de la personne que vous avez payée avant de la payer à nouveau.</string>
+    <string name="send_notice_looking">Envoyé : %1$s à %2$s. Votre portefeuille reconstruit son historique et n’a pas encore trouvé cet envoi.</string>
+    <string name="send_notice_looking_unnamed">Votre portefeuille reconstruit son historique et n’a pas encore trouvé l’un de vos envois précédents.</string>
+    <string name="send_notice_restored">Ce portefeuille a été restauré à partir de sa phrase de récupération. Il ne peut pas afficher un paiement envoyé avant cela s’il n’est pas encore confirmé. Si vous en avez envoyé un récemment, vérifiez auprès de la personne avant de payer à nouveau.</string>
+    <string name="send_notice_unreadable">Certaines notes sur des envois précédents n’ont pas pu être lues. Vérifiez votre activité avant de payer quelqu’un à nouveau.</string>
+    <string name="restore_unconfirmed_notice">Si vous avez envoyé un paiement depuis ce portefeuille ces dernières minutes, attendez sa confirmation avant d’envoyer à nouveau. Un portefeuille restauré ne voit pas un paiement non confirmé.</string>
+    <string name="reconcile_stuck_not_stopped">Retirer un envoi ne l’arrête pas. Il pourrait encore être confirmé plus tard.</string>
+    <string name="send_notice_removed_self">Un transfert que vous avez fait vers ce portefeuille en a été retiré. Le retirer ne l’a pas arrêté. Il pourrait encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
+    <string name="send_notice_missing_self">Un transfert que vous avez fait vers ce portefeuille ne figure pas dans son historique. Il peut encore être confirmé. Vérifiez votre activité avant de le refaire.</string>
+    <string name="send_notice_clear">Effacer cet avis</string>
+    <string name="reconcile_stuck_not_removed">Votre portefeuille a trouvé des envois bloqués qu’il n’a pas pu retirer. Réessayez plus tard.</string>
+    <string name="reconcile_stuck_unreadable">Votre portefeuille n’a pas pu lire sa liste d’envois. Rien n’a été modifié. Réessayez plus tard.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Cet envoi n\'est pas encore confirmé. Il n\'a peut-être pas atteint le réseau.</string>
+    <string name="send_state_cannot_check">Votre portefeuille n\'a pas pu vérifier cet envoi depuis 20 minutes. Il est peut-être confirmé. Votre portefeuille ne peut pas encore le dire.</string>
+    <string name="send_state_reported">Un serveur signale cet envoi comme confirmé. Votre portefeuille ne l\'a pas encore vérifié.</string>
+    <string name="send_rescan">Réanalyser</string>
+    <string name="send_rescan_warning">Une réanalyse récupère à nouveau les en-têtes de blocs, depuis une date antérieure à la création de ce portefeuille. Cela peut prendre beaucoup de temps. Vous ne pourrez envoyer aucun paiement avant la fin.</string>
+    <string name="send_rescan_wait">Attendre</string>
+    <string name="send_rescan_now">Réanalyser maintenant</string>
+    <string name="send_again_done">Votre portefeuille a proposé à nouveau cet envoi à tous les pairs auxquels il est connecté. La confirmation peut encore prendre quelques minutes.</string>
+    <string name="send_again_earlier">Cet envoi dépend d\'envois antérieurs qui ne sont pas confirmés. Votre portefeuille a proposé à nouveau les plus anciens au réseau. Réessayez celui-ci une fois ceux-là confirmés.</string>
+    <string name="send_again_no_peer">Votre portefeuille n\'est pas connecté au réseau pour le moment. Rien n\'a été renvoyé. Réessayez quand il sera connecté.</string>
+    <string name="send_again_not_now">Cet envoi n\'a pas pu être renvoyé pour le moment. Vérifiez votre activité.</string>
+    <string name="send_rescan_started">La réanalyse a commencé. Votre portefeuille récupère à nouveau les blocs.</string>
+    <string name="send_rescan_not_started">La réanalyse n\'a pas commencé. Votre portefeuille n\'est peut-être pas connecté au réseau. Réessayez dans une minute.</string>
+    <string name="send_headers_left">En-têtes de blocs à récupérer : environ %1$s.</string>
+    <string name="send_again_parent">Cet envoi dépend d\'un envoi antérieur que votre portefeuille ne peut pas renvoyer pour le moment. Celui-ci n\'a donc pas été renvoyé non plus.</string>
+    <string name="send_check_again">Vérifier à nouveau</string>
+    <string name="send_check_asked">Votre portefeuille va redemander ce bloc à ses pairs. Cela peut prendre quelques minutes.</string>
+    <string name="send_check_not_reached">Votre portefeuille n\'a pas encore atteint ce bloc. Il le vérifiera quand il y sera.</string>
+    <string name="send_check_no_peer">Votre portefeuille n\'est pas connecté au réseau pour le moment. Réessayez quand il sera connecté.</string>
+    <string name="send_action_failed">Cela n\'a pas fonctionné. Réessayez dans une minute.</string>
+    <string name="send_check_not_on_chain">Votre portefeuille ne peut pas vérifier ce bloc : il ne fait pas partie de la chaîne que suit votre portefeuille. Le serveur se trompe peut-être.</string>
+    <string name="send_check_unprovable">Votre portefeuille n\'a pas de copie de cette partie de la chaîne et ne peut donc pas vérifier ce bloc.</string>
+    <string name="send_action_no_answer">Votre portefeuille n\'a pas répondu à temps. Réessayez dans une minute.</string>
 </resources>

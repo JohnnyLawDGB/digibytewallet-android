@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">この DigiDollar の送金を準備できませんでした。ネットワーク手数料を支払うのに十分な DGB があるか確認してください。</string>
     <string name="send_verify_warning">上記の完全なアドレスをよく確認してください。\n取引は取り消せません。</string>
+    <string name="send_retired_title">これは DigiScope の古い入金アドレスです</string>
+    <string name="send_retired_body">DigiScope はサーバーの入れ替えに伴い、このアドレスの使用をやめました。このアドレスの鍵は現在、別の誰かが持っている可能性があり、ここへの支払いは DigiScope に届かないことがあり、取り消すこともできません。送金する前に、digiscope.me で DigiScope の現在のアドレスを確認してください。</string>
+    <string name="send_retired_confirm">理解したうえで、このアドレスに送金します</string>
     <string name="send_send">送金</string>
     <string name="send_success">成功</string>
     <string name="send_sent_title">取引を送信しました</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">セキュリティとプライバシー</string>
     <string name="set_security">セキュリティ</string>
     <string name="set_security_sub">PIN、生体認証、リカバリーフレーズ、自動ロック</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">このウォレットがサイトにサインインする方法</string>
+    <string name="digiid_settings_wallet">対象: %1$s</string>
+    <string name="digiid_coinomi_signin">Coinomi 互換のサインイン</string>
+    <string name="digiid_coinomi_signin_sub">DigiScope を含むサイトに、Coinomi がこのフレーズで行っていたのと同じ方法でサインインします</string>
+    <string name="digiid_coinomi_on_title">Coinomi 互換のサインインをオンにしますか？</string>
+    <string name="digiid_coinomi_off_title">Coinomi 互換のサインインをオフにしますか？</string>
+    <string name="digiid_change_scope_only">DigiScope には別のアカウントとしてサインインするようになり、今すぐハブからサインアウトされます。他のサイトには影響しません。</string>
+    <string name="digiid_change_all_sites">DigiScope を含むすべてのサイトに別のアカウントとしてサインインするようになり、今すぐハブからサインアウトされます。このウォレットがもう一方の方法で行ったサインインは、元に戻すまで使えなくなります。</string>
+    <string name="digiid_change_market_note">マーケットからも今すぐサインアウトされます。</string>
+    <string name="digiid_change_confirm">サインインを変更</string>
+    <string name="digiid_change_failed">設定は変更されませんでした。ハブからサインアウトされました。</string>
+    <string name="digiid_change_failed_hub">このウォレットのハブへのサインイン情報をこの端末から削除できなかったため、設定は変更されませんでした。もう一度お試しください。</string>
+    <string name="digiid_change_failed_market">マーケットのサインイン情報を消去できなかったため、設定は変更されませんでした。ハブからサインアウトされました。もう一度お試しください。</string>
+    <string name="digiid_settings_unreadable">このウォレットのサインイン設定を読み取れなかったため、ここでは変更できません。何も変更されていません。</string>
+    <string name="digiid_auth_subtitle">%1$s のサインイン方法を変更するには確認してください</string>
+    <string name="digiid_site_keys">サイトのサインイン用キー</string>
+    <string name="digiid_site_keys_sub">このウォレットが DigiScope 以外のサイトにサインインするときに使うキー</string>
+    <string name="digiid_site_keys_standard">標準</string>
+    <string name="digiid_site_keys_title">サイトのサインイン用キーを変更しますか？</string>
+    <string name="digiid_site_keys_body">DigiScope を除くすべてのサイトに別のアカウントとしてサインインするようになり、今すぐマーケットからサインアウトされます。DigiScope のアカウントとハブには影響しません。このウォレットがもう一方のキーで行ったサインインは、元に戻すまで使えなくなります。</string>
+    <string name="digiid_site_keys_locked">変更するには Coinomi 互換のサインインをオフにしてください。オンの間、キーは標準です。</string>
+    <string name="digiid_change_failed_both">設定は変更されませんでした。ハブとマーケットからサインアウトされました。</string>
+    <string name="digiid_change_unknown">変更は完了しませんでした。この画面には現在有効な設定が表示されています。ハブとマーケットからサインアウトされた可能性があります。</string>
+    <string name="digiid_change_failed_chat">設定は変更されませんでした。ハブからサインアウトされましたが、保存されたチャットメッセージをこの端末から消去できませんでした。もう一度お試しください。</string>
+    <string name="digiid_change_failed_market_only">マーケットのサインイン情報を消去できなかったため、設定は変更されませんでした。もう一度お試しください。</string>
+    <string name="digiid_change_failed_market_out">設定は変更されませんでした。マーケットからサインアウトされました。</string>
+    <string name="digiid_site_keys_unsupported">このウォレットが DigiScope に専用のキーでサインインしている間は、サイトのキーを変更できません。変更するには、Coinomi 互換のサインインをオンにしてからオフにしてください。</string>
     <string name="set_cat_network">ネットワーク</string>
     <string name="set_network_info">ネットワーク情報</string>
     <string name="set_network_info_sub">ピア、同期状況、ブロック高</string>
@@ -348,6 +380,9 @@
     <string name="al_count">%1$d 件のアセットが見つかりました</string>
     <string name="al_artifacts"> · アーティファクト %1$d 件</string>
     <string name="al_index_catching_up">DigiAsset インデックスが追いついている途中です。ここに表示されているアセットは最後に確認できた内容です。新しく受け取ったアセットは完了後に表示されます。</string>
+    <string name="al_index_unreachable">DigiAsset インデックスに接続できませんでした。ここに表示されているアセットは最後に確認できた内容です。新しく受け取ったアセットは、応答があり次第表示されます。</string>
+    <string name="al_none_unchecked">DigiAsset を確認できませんでした</string>
+    <string name="al_none_catching_up">まだ DigiAsset は表示されていません</string>
 
     <string name="rf_title">別のウォレットから資金を復元</string>
     <string name="rf_checking_paths">古い導出パスを確認しています…</string>
@@ -510,6 +545,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">会話に参加するには Digi-ID でサインインしてください。</string>
     <string name="hub_signin_button">Digi-ID でサインイン</string>
+    <string name="hub_sign_refused">何も署名されていません。ウォレットのロックを解除してもう一度お試しください。繰り返す場合は、このウォレットの Digi-ID 設定を読み取れません。</string>
     <string name="hub_handle_prompt">ハンドルを選ぶと、ほかのユーザーがあなたにメンションやチップを送れます。</string>
     <string name="hub_handle_button">ハンドルを選ぶ</string>
     <string name="hub_menu_more">その他のオプション</string>
@@ -557,6 +593,14 @@
     <string name="sec_pins_mismatch">PIN が一致しません</string>
     <string name="sec_biometric_required">生体認証が必要です</string>
     <string name="did_logged_in">%1$s にログインしました</string>
+    <string name="did_identity_unreadable">このウォレットの Digi-ID 設定を読み取れないため、何も署名していません。資金には影響ありません。</string>
+    <string name="did_signs_in_as">サインインに使うアドレス</string>
+    <string name="did_address_locked">アドレスを表示するにはウォレットのロックを解除してください</string>
+    <string name="did_coinomi_signin_on">このウォレットでは Coinomi 互換サインインがオンです</string>
+    <string name="did_address_changed">表示後にサインイン用アドレスが変わったため、何も送信していません。アドレスを確認して、もう一度承認してください。</string>
+    <string name="signin_unavailable_title">一時的に利用できません</string>
+    <string name="signin_unavailable">%1$s のサインインは一時的に利用できません。ウォレットとその鍵に問題はありません。しばらくしてからもう一度お試しください。</string>
+    <string name="hub_signin_failed">サインインできませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">リカバリーフレーズから作られる階層的決定性ウォレットです。ひとつのバックアップから多数のアドレスを生成できます：1 本のマスターキーから無制限の口座番号を得るようなものです。</string>
     <string name="ab_path_desc">アドレスの生成に使われる導出パスです。84 = BIP84 標準、20 = DigiByte のコインタイプ（SLIP44）、0 = 最初のアカウント。これにより BIP84 対応のどのウォレットでも、同じリカバリーフレーズからアドレスを復元できます。Ian Coleman 氏の BIP39 ツールとも互換です。</string>
@@ -620,6 +664,9 @@
     <string name="send_fail_address">その宛先アドレスは無効です。ご確認のうえ再度お試しください。</string>
     <string name="send_fail_amount">0 より大きい金額を入力してください。</string>
     <string name="send_fail_unknown">取引を送信できませんでした。</string>
+    <string name="send_fail_unsure_title">送金は確認されていません</string>
+    <string name="send_fail_unsure">この送金は停止されましたが、保存されたコピーが削除されたことをウォレットで確認できませんでした。まだ送信される可能性があります。もう一度送る前にアクティビティを確認してください。</string>
+    <string name="send_fail_held_already">この送金は以前の試行ですでにウォレットにあり、再度保存できませんでした。すでにネットワーク上にある可能性があります。もう一度送る前にアクティビティを確認してください。</string>
     <string name="send_fail_try_again">再試行</string>
     <string name="rf_splitting_for_assets">%1$d 件の DigiAssets を移す準備中です。各資産が自分の送信手数料を支払えるよう DGB を分割しています。確認を 1 回待ちます（通常 1 分未満）。</string>
     <string name="rf_fanout_short">DigiAssets は古いウォレットに残りました。移すには、手数料としてそこに %1$s が必要です。DGB は移されました。資産を移すには、古いウォレットに %1$s を 1 回の送金でまとめて送ってから、もう一度資金の回収を実行してください。</string>
@@ -710,6 +757,7 @@
     </plurals>
     <string name="restore_unreachable_body">チェックを実行できませんでした。続行後も、このウォレット独自の形式は同期で見つかります。再試行するか、他のアプリの形式については後で「設定 → 別のウォレットから資金を復元」を使用してください。</string>
     <string name="restore_none_body">チェックした形式に未使用の残高はありません。続行後も、このウォレット自身の取引は同期で見つかります。</string>
+    <string name="restore_profile_unchecked">確認できませんでした</string>
     <string name="restore_nonnative_note">%1$s DGB が別のアプリのアドレス形式上にあります。復元後、このウォレットへ移すために「別のウォレットから資金を復元」に移動します。そこで確認するまで何も移動されません。</string>
     <string name="restore_pass_nothing_found">入力したパスフレーズでは何も見つかりませんでした。パスフレーズにはチェックサムがないため、間違っていてもエラーは出ず、別の空のウォレットが開きます。入力ミスがないか確認してください。ウォレット作成時にパスフレーズを設定していない場合は、戻ってパスフレーズ欄を閉じてください。</string>
     <plurals name="restore_addresses_scanned">
@@ -871,7 +919,7 @@
     <string name="reconcile_endpoint_reset">既定に戻す</string>
     <string name="reconcile_scanning">スキャン中…</string>
     <string name="reconcile_stuck_title">止まったままの未承認の送金</string>
-    <string name="reconcile_stuck_body">送金がいつまでも承認されない場合、チェーンに載らなかった以前の送金のお釣りを使っている可能性があり、そのままでは決してブロックに取り込まれません。この操作は、取り込まれることのない取引を取り除き、それらが拘束していたコインを元に戻します。承認済みの送金には一切触れません。</string>
+    <string name="reconcile_stuck_body">送金が承認されない場合、ウォレットの履歴にない以前の送金のお釣りを使っている可能性があります。この操作は、承認される見込みがないとウォレットが判断した送金を削除し、使われていたコインをこのウォレットに戻します。承認済みの送金には一切触れません。</string>
     <string name="reconcile_stuck_none">消去する止まった送金はありません。</string>
     <string name="reconcile_stuck_button">止まった送金を消去</string>
     <string name="reconcile_rebuild_title">チェーンから完全に再構築</string>
@@ -905,8 +953,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">このフレーズは別のウォレットアプリのものです</string>
-    <string name="restore_other_app_body">Coinomi、Ledger、Trezor、Securus などは、古い種類のアドレスにコインを保管します。オンにすると、このウォレットでもそれらを残高に含め、使えるようになります。検索はこのスマートフォン上で行われ、サーバーには何も送信しません。後でオフにすることはできません。別のアプリではこのフレーズを使わないでください。</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">このフレーズはどこのものですか？</string>
+    <string name="restore_source_body">この答えで、Digi-ID でサインインするアカウントと、他のウォレットアプリが古い種類のアドレスに保管しているコインをこのウォレットでも探すかどうかが決まります。</string>
+    <string name="restore_source_holdfast">%1$s または DigiByte アプリ</string>
+    <string name="restore_source_holdfast_sub">このアプリがこれまでと同じ方法でサイトにサインインします。</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">DigiScope を含むサイトに、Coinomi と同じ方法でサインインします。Coinomi が古い種類のアドレスに保管していたコインも残高に含めます。</string>
+    <string name="restore_source_other">別のウォレット</string>
+    <string name="restore_source_other_sub">標準の Digi-ID 鍵でサイトにサインインします。古い種類のアドレスにあるコインも残高に含めます。</string>
+    <string name="restore_source_unsure">わからない</string>
+    <string name="restore_source_unsure_sub">このアプリがこれまでと同じ方法でサインインします。Coinomi 互換のサインインは、後で設定からオンにできます。コインが見つからない場合は、設定の「%1$s」を開いてください。</string>
+    <string name="restore_source_continue">続ける</string>
+    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus などは、古い種類のアドレスにコインを保管します。このウォレットはそれらのコインも探し、残高に含めて使えるようにします。この検索は後でオフにすることはできません。検索はこのスマートフォン上で行われ、サーバーには何も送信しません。別のアプリではこのフレーズを使わないでください。</string>
+    <string name="restore_source_unanswered">ウォレットは復元されませんでした。前に戻り、このフレーズがどこのものかを選んでから、やり直してください。</string>
     <string name="restore_other_app_failed">ウォレットは復元されませんでした。前に戻り、フレーズをもう一度入力してやり直してください。コインは安全です。</string>
     <string name="set_watch_accounts">別のウォレットアプリのコインも探す</string>
     <string name="set_watch_accounts_sub">Coinomi、Ledger、Trezor、Securus で最初に使ったフレーズ向け</string>
@@ -928,4 +988,60 @@
     <string name="watch_accounts_scan_again">もう一度検索</string>
     <string name="accounts_search_notice_body">ウォレットはこのスマートフォン上で古いブロックを確認しています。残高は進むにつれて反映されます。終わると送金できます。</string>
     <string name="send_wait_accounts_scan">まだ送金できません。別のウォレットアプリのコインの検索が行われていません。「設定」の「復元」を開いて開始してください。</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">前回の送金はまだ承認待ちです（%1$d/3）。承認が3回になると再び送金できます。通常は1分ほど、場合によっては数分かかります。</string>
+    <string name="send_gate_wait_history">ウォレットが履歴を再構築しています。完了すると送金できます。</string>
+    <string name="send_gate_wait_catching_up">ウォレットがネットワークに追いついているところです。追いつくと送金できます。</string>
+    <string name="send_gate_refused_open">ウォレットが前の送金または履歴を確認している間、この送金は保留されました。何も送信されていません。今すぐもう一度お試しください。</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">リカバリーフレーズを入力してください</string>
+    <string name="lost_pin_body">このアプリにはPINがありませんが、この端末にはウォレットが保存されています。新しいPINを設定するには、この端末にあるウォレットのリカバリーフレーズを入力してください。そのウォレットにパスフレーズがある場合は、それも入力してください。</string>
+    <string name="lost_pin_mismatch">これらの単語は、この端末にあるウォレットのリカバリーフレーズではありません。ウォレットにパスフレーズがある場合は、それも確認してください。何も変更されていません。</string>
+    <string name="lost_pin_unchecked">フレーズを確認できませんでした。何も変更されていません。もう一度お試しください。</string>
+    <string name="lost_pin_unreadable">この端末のウォレットを読み取れませんでした。資金はリカバリーフレーズで安全です。端末の設定でこのアプリのストレージを消去し、フレーズでウォレットを復元してください。</string>
+    <string name="lost_pin_active_unreadable">単語は正しいですが、このアプリがこのネットワークで開くウォレットを読み取れませんでした。何も変更されていません。</string>
+    <string name="lost_pin_no_phrase">リカバリーフレーズがなければ、このウォレットをこのアプリで開くことはできません。アプリのストレージを消去するかアンインストールすると、このアプリのすべてのウォレットがこの端末から消え、各ウォレットの資金を取り戻せるのはそれぞれのリカバリーフレーズだけです。</string>
+    <string name="lost_pin_prompt_subtitle">ウォレットの鍵を開くために画面ロックを確認してください</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">送金する前に</string>
+    <string name="send_notice_understood">理解しました</string>
+    <string name="send_notice_removed">%2$s への %1$s の送金はウォレットから削除されました。削除しても送金は止まっていません。今後承認される可能性があります。もう一度支払う前に相手に確認してください。</string>
+    <string name="send_notice_removed_unnamed">以前の送金がウォレットから削除されました。削除しても送金は止まっていません。今後承認される可能性があります。同じ相手にもう一度支払う前に、相手に確認してください。</string>
+    <string name="send_notice_missing">%2$s への %1$s の送金がウォレットの履歴にありません。今後承認される可能性があります。もう一度支払う前に相手に確認してください。</string>
+    <string name="send_notice_missing_unnamed">以前の送金がウォレットの履歴にありません。今後承認される可能性があります。同じ相手にもう一度支払う前に、相手に確認してください。</string>
+    <string name="send_notice_looking">%2$s に %1$s を送金しました。ウォレットが履歴を再構築中で、この送金はまだ見つかっていません。</string>
+    <string name="send_notice_looking_unnamed">ウォレットが履歴を再構築中で、以前の送金の 1 つがまだ見つかっていません。</string>
+    <string name="send_notice_restored">このウォレットはリカバリーフレーズから復元されました。それ以前に送った支払いは、まだ承認されていない場合は表示できません。最近送金した場合は、もう一度支払う前に相手に確認してください。</string>
+    <string name="send_notice_unreadable">以前の送金に関する記録の一部を読み取れませんでした。もう一度支払う前にアクティビティを確認してください。</string>
+    <string name="restore_unconfirmed_notice">この数分以内にこのウォレットから支払いを送った場合は、承認されるまで待ってから次の送金をしてください。復元したウォレットは、未承認の支払いを確認できません。</string>
+    <string name="reconcile_stuck_not_stopped">送金を削除しても、送金は止まりません。後で承認される可能性があります。</string>
+    <string name="send_notice_removed_self">このウォレットへの移動の 1 つがウォレットから削除されました。削除しても移動は止まっていません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
+    <string name="send_notice_missing_self">このウォレットへの移動の 1 つが履歴にありません。今後承認される可能性があります。もう一度行う前にアクティビティを確認してください。</string>
+    <string name="send_notice_clear">この通知を消去</string>
+    <string name="reconcile_stuck_not_removed">止まっている送金が見つかりましたが、削除できませんでした。後でもう一度お試しください。</string>
+    <string name="reconcile_stuck_unreadable">ウォレットが送金の一覧を読み取れませんでした。何も変更されていません。後でもう一度お試しください。</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">この送金はまだ承認されていません。ネットワークに届いていない可能性があります。</string>
+    <string name="send_state_cannot_check">ウォレットはこの送金を20分間確認できていません。すでに承認されている可能性がありますが、ウォレットではまだ判断できません。</string>
+    <string name="send_state_reported">あるサーバーがこの送金は承認済みだと報告しています。ウォレットではまだ検証できていません。</string>
+    <string name="send_rescan">再スキャン</string>
+    <string name="send_rescan_warning">再スキャンでは、このウォレットの作成前までさかのぼってブロックヘッダーを取得し直します。長い時間がかかることがあります。完了するまで一切送金できません。</string>
+    <string name="send_rescan_wait">待つ</string>
+    <string name="send_rescan_now">今すぐ再スキャン</string>
+    <string name="send_again_done">この送金を、接続中のすべてのピアにもう一度送りました。承認まで、まだ数分かかることがあります。</string>
+    <string name="send_again_earlier">この送金は、まだ承認されていない以前の送金に依存しています。そのうち最も古いものをもう一度ネットワークに送りました。それらが承認されてから、この送金を再試行してください。</string>
+    <string name="send_again_no_peer">ウォレットは現在ネットワークに接続していません。再送信は行われていません。接続してから再試行してください。</string>
+    <string name="send_again_not_now">この送金は現在再送信できませんでした。アクティビティを確認してください。</string>
+    <string name="send_rescan_started">再スキャンを開始しました。ウォレットがブロックを取得し直しています。</string>
+    <string name="send_rescan_not_started">再スキャンは開始されませんでした。ウォレットがネットワークに接続していない可能性があります。1分ほどしてから再試行してください。</string>
+    <string name="send_headers_left">取得するブロックヘッダー：約 %1$s。</string>
+    <string name="send_again_parent">この送金は、現在ウォレットが再送信できない以前の送金に依存しているため、この送金も再送信されませんでした。</string>
+    <string name="send_check_again">もう一度確認</string>
+    <string name="send_check_asked">ウォレットがピアにそのブロックをもう一度要求します。数分かかることがあります。</string>
+    <string name="send_check_not_reached">ウォレットはまだそのブロックに到達していません。到達した時点で確認します。</string>
+    <string name="send_check_no_peer">ウォレットは現在ネットワークに接続していません。接続してから再試行してください。</string>
+    <string name="send_action_failed">うまくいきませんでした。1分ほどしてから再試行してください。</string>
+    <string name="send_check_not_on_chain">ウォレットはそのブロックを確認できません。ウォレットがたどっているチェーン上にないためです。サーバーが誤っている可能性があります。</string>
+    <string name="send_check_unprovable">ウォレットはチェーンのその部分のコピーを持っていないため、そのブロックを確認できません。</string>
+    <string name="send_action_no_answer">ウォレットが時間内に応答しませんでした。1分ほどしてから再試行してください。</string>
 </resources>

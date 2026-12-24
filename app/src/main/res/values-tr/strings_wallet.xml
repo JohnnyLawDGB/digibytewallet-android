@@ -237,6 +237,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Bu DigiDollar gönderimi hazırlanamadı. Ağ ücretini ödemek için yeterli DGB\'niz olduğunu kontrol edin.</string>
     <string name="send_verify_warning">Yukarıdaki tam adresi dikkatle doğrulayın.\nİşlemler geri alınamaz.</string>
+    <string name="send_retired_title">Bu, DigiScope\'un eski bir yatırma adresi</string>
+    <string name="send_retired_body">DigiScope, sunucusu değiştirildiğinde bu adresi kullanmayı bıraktı. Anahtarları artık başka birinin elinde olabilir; bu adrese yapılan bir ödeme DigiScope\'a hiç ulaşmayabilir ve geri alınamaz. Göndermeden önce DigiScope\'un güncel adresini digiscope.me adresinden alın.</string>
+    <string name="send_retired_confirm">Anladım ve yine de bu adrese göndermek istiyorum</string>
     <string name="send_send">Gönder</string>
     <string name="send_success">Başarılı</string>
     <string name="send_sent_title">İşlem gönderildi!</string>
@@ -254,6 +257,35 @@
     <string name="set_cat_security">Güvenlik ve Gizlilik</string>
     <string name="set_security">Güvenlik</string>
     <string name="set_security_sub">PIN, biyometrik doğrulama, kurtarma ifadesi, otomatik kilit</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Bu cüzdan sitelere nasıl giriş yapar</string>
+    <string name="digiid_settings_wallet">%1$s için</string>
+    <string name="digiid_coinomi_signin">Coinomi uyumlu giriş</string>
+    <string name="digiid_coinomi_signin_sub">DigiScope dahil sitelere, Coinomi\'nin bu ifadeyle yaptığı gibi giriş yap</string>
+    <string name="digiid_coinomi_on_title">Coinomi uyumlu giriş açılsın mı?</string>
+    <string name="digiid_coinomi_off_title">Coinomi uyumlu giriş kapatılsın mı?</string>
+    <string name="digiid_change_scope_only">DigiScope\'a farklı bir hesapla giriş yapacaksınız ve şimdi Merkez oturumunuz kapatılacak. Diğer siteler etkilenmez.</string>
+    <string name="digiid_change_all_sites">DigiScope dahil her siteye farklı bir hesapla giriş yapacaksınız ve şimdi Merkez oturumunuz kapatılacak. Bu cüzdanın diğer yöntemle yaptığı girişler, geri değiştirene kadar çalışmayacak.</string>
+    <string name="digiid_change_market_note">Şimdi Pazar oturumunuz da kapatılacak.</string>
+    <string name="digiid_change_confirm">Girişi değiştir</string>
+    <string name="digiid_change_failed">Ayar değiştirilmedi. Merkez oturumunuz kapatıldı.</string>
+    <string name="digiid_change_failed_hub">Bu cüzdanın Merkez girişi bu telefondan kaldırılamadığı için ayar değiştirilmedi. Tekrar deneyin.</string>
+    <string name="digiid_change_failed_market">Pazar girişi temizlenemediği için ayar değiştirilmedi. Merkez oturumunuz kapatıldı. Tekrar deneyin.</string>
+    <string name="digiid_settings_unreadable">Bu cüzdanın giriş ayarı okunamadı, bu yüzden burada değiştirilemez. Hiçbir şey değiştirilmedi.</string>
+    <string name="digiid_auth_subtitle">%1$s için giriş şeklini değiştirmeyi onaylayın</string>
+    <string name="digiid_site_keys">Site giriş anahtarları</string>
+    <string name="digiid_site_keys_sub">Bu cüzdanın DigiScope dışındaki sitelere giriş yaparken kullandığı anahtarlar</string>
+    <string name="digiid_site_keys_standard">Standart</string>
+    <string name="digiid_site_keys_title">Site giriş anahtarları değiştirilsin mi?</string>
+    <string name="digiid_site_keys_body">DigiScope dışındaki her siteye farklı bir hesapla giriş yapacaksınız ve şimdi Pazar oturumunuz kapatılacak. DigiScope hesabınız ve Merkez etkilenmez. Bu cüzdanın diğer anahtarlarla yaptığı girişler, geri değiştirene kadar çalışmayacak.</string>
+    <string name="digiid_site_keys_locked">Bunu değiştirmek için Coinomi uyumlu girişi kapatın. Açıkken anahtarlar Standart olur.</string>
+    <string name="digiid_change_failed_both">Ayar değiştirilmedi. Merkez ve Pazar oturumlarınız kapatıldı.</string>
+    <string name="digiid_change_unknown">Değişiklik tamamlanmadı. Bu ekran şu anda geçerli olan ayarı gösteriyor. Merkez ve Pazar oturumlarınız kapatılmış olabilir.</string>
+    <string name="digiid_change_failed_chat">Ayar değiştirilmedi. Merkez oturumunuz kapatıldı, ancak kayıtlı sohbet mesajları bu telefondan silinemedi. Tekrar deneyin.</string>
+    <string name="digiid_change_failed_market_only">Pazar girişi temizlenemediği için ayar değiştirilmedi. Tekrar deneyin.</string>
+    <string name="digiid_change_failed_market_out">Ayar değiştirilmedi. Pazar oturumunuz kapatıldı.</string>
+    <string name="digiid_site_keys_unsupported">Bu cüzdan DigiScope\'a kendine ait bir anahtarla giriş yaptığı sürece site anahtarları değiştirilemez. Değiştirmek için Coinomi uyumlu girişi açıp sonra kapatın.</string>
     <string name="set_cat_network">Ağ</string>
     <string name="set_network_info">Ağ bilgisi</string>
     <string name="set_network_info_sub">Eşler, eşitleme durumu, blok yüksekliği</string>
@@ -351,6 +383,9 @@
     <string name="al_count">%1$d varlık bulundu</string>
     <string name="al_artifacts"> · %1$d yapıt</string>
     <string name="al_index_catching_up">DigiAsset dizini güncel duruma yetişiyor. Burada gösterilen varlıklar bilinen son durumdur; yeni alınanlar işlem bitince görünür.</string>
+    <string name="al_index_unreachable">DigiAsset dizinine ulaşılamadı. Burada gösterilen varlıklar bilinen son durumdur; yeni alınanlar dizin yanıt verince görünür.</string>
+    <string name="al_none_unchecked">DigiAsset\'ler kontrol edilemedi</string>
+    <string name="al_none_catching_up">Henüz DigiAsset gösterilmiyor</string>
 
     <string name="rf_title">Başka bir cüzdandan bakiye kurtar</string>
     <string name="rf_checking_paths">Eski türetme yolları kontrol ediliyor…</string>
@@ -513,6 +548,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Sohbete katılmak için Digi-ID ile oturum açın.</string>
     <string name="hub_signin_button">Digi-ID ile oturum aç</string>
+    <string name="hub_sign_refused">Hiçbir şey imzalanmadı: cüzdanın kilidini açıp tekrar deneyin. Bu tekrarlanırsa bu cüzdanın Digi-ID ayarı okunamıyor.</string>
     <string name="hub_handle_prompt">Başkalarının sizi anabilmesi ve bahşiş gönderebilmesi için bir kullanıcı adı seçin.</string>
     <string name="hub_handle_button">Kullanıcı adı seç</string>
     <string name="hub_menu_more">Diğer seçenekler</string>
@@ -560,6 +596,14 @@
     <string name="sec_pins_mismatch">PIN\'ler eşleşmiyor</string>
     <string name="sec_biometric_required">Biyometrik kimlik doğrulama gerekli</string>
     <string name="did_logged_in">Artık %1$s hesabına giriş yaptınız</string>
+    <string name="did_identity_unreadable">Bu cüzdanın Digi-ID ayarı okunamıyor, bu yüzden hiçbir şey imzalanmadı. Paranız etkilenmez.</string>
+    <string name="did_signs_in_as">Şu adresle oturum açar</string>
+    <string name="did_address_locked">Adresi görmek için cüzdanın kilidini açın</string>
+    <string name="did_coinomi_signin_on">Bu cüzdan için Coinomi uyumlu oturum açma açık</string>
+    <string name="did_address_changed">Oturum açma adresi gösterildikten sonra değişti, bu yüzden hiçbir şey gönderilmedi. Adresi kontrol edip yeniden onaylayın.</string>
+    <string name="signin_unavailable_title">Geçici olarak kullanılamıyor</string>
+    <string name="signin_unavailable">%1$s oturum açma hizmeti geçici olarak kullanılamıyor. Cüzdanınızda veya anahtarlarında bir sorun yok. Daha sonra tekrar deneyin.</string>
+    <string name="hub_signin_failed">Oturum açılamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Bir kurtarma ifadesinden oluşturulan Hiyerarşik Deterministik cüzdan. Tek bir yedekten birçok adres üretebilir: tek bir ana anahtardan sınırsız hesap numarası almak gibi.</string>
     <string name="ab_path_desc">Adreslerinizi üretmek için kullanılan türetme yolu. 84 = BIP84 standardı, 20 = DigiByte coin türü (SLIP44), 0 = ilk hesap. Böylece BIP84 uyumlu her cüzdan adreslerinizi aynı kurtarma ifadesinden geri getirebilir. Ian Coleman\'ın BIP39 aracıyla uyumludur.</string>
@@ -623,6 +667,9 @@
     <string name="send_fail_address">Bu alıcı adresi geçerli değil. Kontrol edip tekrar deneyin.</string>
     <string name="send_fail_amount">Sıfırdan büyük bir tutar girin.</string>
     <string name="send_fail_unknown">İşlem gönderilemedi.</string>
+    <string name="send_fail_unsure_title">Gönderim doğrulanamadı</string>
+    <string name="send_fail_unsure">Bu gönderim durduruldu, ancak cüzdan kayıtlı kopyasının silindiğini doğrulayamadı. Yine de gönderilebilir. Tekrar göndermeden önce etkinliğinizi kontrol edin.</string>
+    <string name="send_fail_held_already">Bu gönderim önceki bir denemeden dolayı zaten cüzdanınızdaydı ve yeniden kaydedilemedi. Şu anda ağda olabilir. Tekrar göndermeden önce etkinliğinizi kontrol edin.</string>
     <string name="send_fail_try_again">Tekrar dene</string>
     <string name="rf_splitting_for_assets">%1$d DigiAssets taşınmaya hazırlanıyor: her biri kendi transfer ücretini ödeyebilsin diye DGB\'niz bölünüyor. Bir onay bekleniyor, genelde bir dakikadan kısa.</string>
     <string name="rf_fanout_short">DigiAssets\'leriniz eski cüzdanda kaldı: onları taşımak için orada ücretler için %1$s gerekiyor. DGB\'niz taşındı. Varlıkları taşımak için eski cüzdana %1$s tutarını tek bir işlemle gönderin ve Fonları kurtar\'ı yeniden çalıştırın.</string>
@@ -714,6 +761,7 @@
     </plurals>
     <string name="restore_unreachable_body">Kontrol çalıştırılamadı. Devam ettikten sonra eşitleme bu cüzdanın kendi biçimlerini yine de bulur; yeniden deneyin veya diğer uygulamaların biçimleri için daha sonra Ayarlar → Başka bir cüzdandan bakiye kurtar bölümünü kullanın.</string>
     <string name="restore_none_body">Kontrol edilen biçimlerde harcanmamış bir şey yok. Devam ettikten sonra eşitleme bu cüzdanın kendi işlemlerini yine de bulur.</string>
+    <string name="restore_profile_unchecked">Kontrol edilemedi</string>
     <string name="restore_nonnative_note">%1$s DGB başka bir uygulamanın adres biçiminde. Geri yüklemeden sonra bunu bu cüzdana taşımak için Başka bir cüzdandan bakiye kurtar ekranına yönlendirileceksiniz: orada onaylayana kadar hiçbir şey taşınmaz.</string>
     <string name="restore_pass_nothing_found">Girdiğiniz parolayla hiçbir şey bulunamadı. Parolanın sağlama toplamı yoktur: yanlış bir parola hiçbir hata vermeden başka, boş bir cüzdan açar. Yazım hatası olup olmadığını kontrol edin, ya da cüzdanı oluştururken parola belirlemediyseniz geri dönüp parola alanını kapatın.</string>
     <plurals name="restore_addresses_scanned">
@@ -878,7 +926,7 @@
     <string name="reconcile_endpoint_reset">Varsayılana sıfırla</string>
     <string name="reconcile_scanning">Taranıyor…</string>
     <string name="reconcile_stuck_title">Takılı kalan onaylanmamış gönderimler</string>
-    <string name="reconcile_stuck_body">Gönderimler hiç onaylanmıyorsa, zincire hiç ulaşmamış önceki bir gönderimin para üstünü harcıyor olabilirler — bu yüzden hiçbir zaman bloğa alınamazlar. Bu işlem, bloğa alınamayan bu işlemleri kaldırır ve bağladıkları coinleri geri verir. Onaylanmış gönderimlere asla dokunulmaz.</string>
+    <string name="reconcile_stuck_body">Bir gönderim onaylanmıyorsa, cüzdanınızın geçmişinde olmayan önceki bir gönderimin para üstünü harcıyor olabilir. Bu işlem, cüzdanınızın onaylanmasını beklemediği gönderimleri kaldırır ve kullandıkları coinleri bu cüzdanda geri verir. Onaylanmış gönderimlere asla dokunulmaz.</string>
     <string name="reconcile_stuck_none">Temizlenecek takılı gönderim yok.</string>
     <string name="reconcile_stuck_button">Takılı gönderimleri temizle</string>
     <string name="reconcile_rebuild_title">Zincirden tam yeniden oluşturma</string>
@@ -916,8 +964,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Bu ifade başka bir cüzdan uygulamasından geliyor</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus ve diğerleri coinleri eski adres türlerinde tutar. Bunu açarsanız bu cüzdan onları da sayar ve harcar. Arama bu telefonda çalışır ve bir sunucuya hiçbir şey göndermez. Daha sonra kapatılamaz. İfadeyi diğer uygulamada kullanmayı bırakın.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Bu ifade nereden geliyor?</string>
+    <string name="restore_source_body">Bu, Digi-ID ile hangi hesaplara giriş yapacağınızı ve bu cüzdanın, diğer cüzdan uygulamalarının eski adres türlerinde tuttuğu coinleri de arayıp aramayacağını belirler.</string>
+    <string name="restore_source_holdfast">%1$s veya DigiByte uygulaması</string>
+    <string name="restore_source_holdfast_sub">Sitelere bu uygulamanın her zaman yaptığı gibi giriş yapar.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">DigiScope dahil sitelere Coinomi\'nin yaptığı gibi giriş yapar. Coinomi\'nin eski adres türlerinde tuttuğu coinleri de sayar.</string>
+    <string name="restore_source_other">Başka bir cüzdan</string>
+    <string name="restore_source_other_sub">Sitelere standart Digi-ID anahtarıyla giriş yapar. Eski adres türlerinde tutulan coinleri de sayar.</string>
+    <string name="restore_source_unsure">Emin değilim</string>
+    <string name="restore_source_unsure_sub">Bu uygulamanın her zaman yaptığı gibi giriş yapar. Coinomi uyumlu girişi daha sonra Ayarlar\'dan açabilirsiniz. Coinler eksikse Ayarlar\'da “%1$s” seçeneğini açın.</string>
+    <string name="restore_source_continue">Devam</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus ve diğerleri coinleri eski adres türlerinde tutar. Bu cüzdan o coinleri de arar, sayar ve harcar. Bu arama daha sonra kapatılamaz. Bu telefonda çalışır ve bir sunucuya hiçbir şey göndermez. İfadeyi diğer uygulamada kullanmayı bırakın.</string>
+    <string name="restore_source_unanswered">Cüzdan geri yüklenmedi. Geri dönün, bu ifadenin nereden geldiğini belirtin ve yeniden deneyin.</string>
     <string name="restore_other_app_failed">Cüzdan geri yüklenmedi. Geri dönün, ifadenizi yeniden girin ve bir kez daha deneyin. Coinleriniz güvende.</string>
     <string name="set_watch_accounts">Başka bir cüzdan uygulamasındaki coinleri de ara</string>
     <string name="set_watch_accounts_sub">İlk olarak Coinomi, Ledger, Trezor veya Securus ile kullanılan bir ifade için</string>
@@ -939,4 +999,60 @@
     <string name="watch_accounts_scan_again">Yeniden ara</string>
     <string name="accounts_search_notice_body">Cüzdan bu telefonda eski blokları denetliyor. Bakiyeniz ilerledikçe dolar. Bittiğinde gönderebilirsiniz.</string>
     <string name="send_wait_accounts_scan">Henüz gönderemezsiniz. Başka bir cüzdan uygulamasındaki coinler için arama yapılmadı. Başlatmak için Ayarlar, Kurtarma bölümünü açın.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Son gönderiminiz hâlâ onaylanıyor (%1$d/3). 3 onay aldığında yeniden gönderebilirsiniz. Bu genellikle yaklaşık bir dakika, bazen birkaç dakika sürer.</string>
+    <string name="send_gate_wait_history">Cüzdanınız geçmişini yeniden oluşturuyor. Bittiğinde gönderebilirsiniz.</string>
+    <string name="send_gate_wait_catching_up">Cüzdanınız ağa yetişiyor. Bittiğinde gönderebilirsiniz.</string>
+    <string name="send_gate_refused_open">Cüzdanınız önceki bir gönderimi veya geçmişini kontrol ederken bu gönderimi bekletti. Hiçbir şey gönderilmedi. Şimdi tekrar deneyebilirsiniz.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Kurtarma ifadenizi girin</string>
+    <string name="lost_pin_body">Bu uygulamada PIN yok, ancak bu telefonda kayıtlı bir cüzdan var. Yeni bir PIN belirlemek için bu telefondaki bir cüzdanın kurtarma ifadesini girin. O cüzdanın parolası (passphrase) varsa onu da girin.</string>
+    <string name="lost_pin_mismatch">Bu kelimeler bu telefondaki hiçbir cüzdanın kurtarma ifadesi değil. Cüzdanın passphrase\'i varsa onu da kontrol edin. Hiçbir şey değiştirilmedi.</string>
+    <string name="lost_pin_unchecked">İfade kontrol edilemedi. Hiçbir şey değiştirilmedi. Tekrar deneyin.</string>
+    <string name="lost_pin_unreadable">Bu telefondaki cüzdan okunamadı. Fonlarınız kurtarma ifadenizle güvende: telefon ayarlarından bu uygulamanın depolamasını temizleyin, sonra cüzdanı ifadeyle geri yükleyin.</string>
+    <string name="lost_pin_active_unreadable">Bu kelimeler doğru, ancak uygulamanın bu ağda açtığı cüzdan okunamadı. Hiçbir şey değiştirilmedi.</string>
+    <string name="lost_pin_no_phrase">Kurtarma ifadesi olmadan bu cüzdan bu uygulamada açılamaz. Uygulamanın depolamasını temizlemek veya uygulamayı kaldırmak bu uygulamadaki her cüzdanı bu telefondan siler ve her cüzdanın fonlarını yalnızca kendi kurtarma ifadesi geri getirebilir.</string>
+    <string name="lost_pin_prompt_subtitle">Cüzdan anahtarını açmak için ekran kilidinizi onaylayın</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Göndermeden önce</string>
+    <string name="send_notice_understood">Anladım</string>
+    <string name="send_notice_removed">%2$s adresine yapılan %1$s gönderimi cüzdanınızdan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Yeniden ödemeden önce kişiye sorun.</string>
+    <string name="send_notice_removed_unnamed">Önceki bir gönderim cüzdanınızdan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Ödeme yaptığınız kişiye yeniden ödemeden önce ona sorun.</string>
+    <string name="send_notice_missing">%2$s adresine yapılan %1$s gönderimi cüzdanınızın geçmişinde yok. Hâlâ onaylanabilir. Yeniden ödemeden önce kişiye sorun.</string>
+    <string name="send_notice_missing_unnamed">Önceki bir gönderim cüzdanınızın geçmişinde yok. Hâlâ onaylanabilir. Ödeme yaptığınız kişiye yeniden ödemeden önce ona sorun.</string>
+    <string name="send_notice_looking">%2$s adresine %1$s gönderildi. Cüzdanınız geçmişini yeniden oluşturuyor ve bu gönderimi henüz bulamadı.</string>
+    <string name="send_notice_looking_unnamed">Cüzdanınız geçmişini yeniden oluşturuyor ve önceki gönderimlerinizden birini henüz bulamadı.</string>
+    <string name="send_notice_restored">Bu cüzdan kurtarma ifadesinden geri yüklendi. Bundan önce gönderdiğiniz bir ödemeyi, henüz onaylanmadıysa gösteremez. Yakın zamanda ödeme gönderdiyseniz yeniden ödemeden önce kişiye sorun.</string>
+    <string name="send_notice_unreadable">Önceki gönderimlerle ilgili bazı notlar okunamadı. Birine yeniden ödeme yapmadan önce etkinliğinizi kontrol edin.</string>
+    <string name="restore_unconfirmed_notice">Son birkaç dakika içinde bu cüzdandan ödeme gönderdiyseniz, yeniden göndermeden önce onaylanmasını bekleyin. Geri yüklenen bir cüzdan onaylanmamış ödemeyi göremez.</string>
+    <string name="reconcile_stuck_not_stopped">Bir gönderimi kaldırmak onu durdurmaz. Daha sonra yine de onaylanabilir.</string>
+    <string name="send_notice_removed_self">Bu cüzdana yaptığınız bir aktarım cüzdandan kaldırıldı. Kaldırmak onu durdurmadı. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
+    <string name="send_notice_missing_self">Bu cüzdana yaptığınız bir aktarım geçmişinde yok. Hâlâ onaylanabilir. Tekrarlamadan önce etkinliğinizi kontrol edin.</string>
+    <string name="send_notice_clear">Bu bildirimi temizle</string>
+    <string name="reconcile_stuck_not_removed">Cüzdanınız kaldıramadığı takılı gönderimler buldu. Daha sonra yeniden deneyin.</string>
+    <string name="reconcile_stuck_unreadable">Cüzdanınız gönderim listesini okuyamadı. Hiçbir şey değiştirilmedi. Daha sonra yeniden deneyin.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Bu gönderim henüz onaylanmadı. Ağa ulaşmamış olabilir.</string>
+    <string name="send_state_cannot_check">Cüzdanınız 20 dakikadır bu gönderimi kontrol edemiyor. Onaylanmış olabilir. Cüzdanınız bunu henüz bilemiyor.</string>
+    <string name="send_state_reported">Bir sunucu bu gönderimi onaylanmış olarak bildiriyor. Cüzdanınız bunu henüz doğrulamadı.</string>
+    <string name="send_rescan">Yeniden tara</string>
+    <string name="send_rescan_warning">Yeniden tarama, blok başlıklarını bu cüzdanın oluşturulmasından öncesinden başlayarak yeniden alır. Bu uzun sürebilir. Bitene kadar hiçbir ödeme gönderemezsiniz.</string>
+    <string name="send_rescan_wait">Bekle</string>
+    <string name="send_rescan_now">Şimdi yeniden tara</string>
+    <string name="send_again_done">Cüzdanınız bu gönderimi bağlı olduğu tüm eşlere yeniden sundu. Onaylanması yine de birkaç dakika sürebilir.</string>
+    <string name="send_again_earlier">Bu gönderim, onaylanmamış önceki gönderimlere dayanıyor. Cüzdanınız bunların en eskilerini ağa yeniden sundu. Onlar onaylandıktan sonra bunu tekrar deneyin.</string>
+    <string name="send_again_no_peer">Cüzdanınız şu anda ağa bağlı değil. Hiçbir şey yeniden gönderilmedi. Bağlandığında tekrar deneyin.</string>
+    <string name="send_again_not_now">Bu gönderim şu anda yeniden gönderilemedi. Etkinliğinizi kontrol edin.</string>
+    <string name="send_rescan_started">Yeniden tarama başladı. Cüzdanınız blokları yeniden alıyor.</string>
+    <string name="send_rescan_not_started">Yeniden tarama başlamadı. Cüzdanınız ağa bağlı olmayabilir. Bir dakika sonra tekrar deneyin.</string>
+    <string name="send_headers_left">Alınacak blok başlığı: yaklaşık %1$s.</string>
+    <string name="send_again_parent">Bu gönderim, cüzdanınızın şu anda yeniden gönderemediği önceki bir gönderime dayanıyor; bu yüzden bu da yeniden gönderilmedi.</string>
+    <string name="send_check_again">Yeniden kontrol et</string>
+    <string name="send_check_asked">Cüzdanınız o bloğu eşlerinden yeniden isteyecek. Bu birkaç dakika sürebilir.</string>
+    <string name="send_check_not_reached">Cüzdanınız o bloğa henüz ulaşmadı. Ulaştığında kontrol edecek.</string>
+    <string name="send_check_no_peer">Cüzdanınız şu anda ağa bağlı değil. Bağlandığında tekrar deneyin.</string>
+    <string name="send_action_failed">Bu işe yaramadı. Bir dakika sonra tekrar deneyin.</string>
+    <string name="send_check_not_on_chain">Cüzdanınız o bloğu kontrol edemiyor: cüzdanınızın izlediği zincirde değil. Sunucu yanılıyor olabilir.</string>
+    <string name="send_check_unprovable">Cüzdanınızda zincirin o kısmının bir kopyası yok, bu yüzden o bloğu kontrol edemiyor.</string>
+    <string name="send_action_no_answer">Cüzdanınız zamanında yanıt vermedi. Bir dakika sonra tekrar deneyin.</string>
 </resources>

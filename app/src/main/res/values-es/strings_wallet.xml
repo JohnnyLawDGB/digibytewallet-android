@@ -239,6 +239,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">No se pudo preparar este envío de DigiDollar. Comprueba que tienes suficiente DGB para pagar la comisión de red.</string>
     <string name="send_verify_warning">Verifica cuidadosamente la dirección completa de arriba.\nLas transacciones son irreversibles.</string>
+    <string name="send_retired_title">Esta es una antigua dirección de depósito de DigiScope</string>
+    <string name="send_retired_body">DigiScope dejó de usar esta dirección cuando sustituyó su servidor. Sus claves podrían estar ahora en manos de otra persona, así que un pago a ella podría no llegar nunca a DigiScope y no se puede deshacer. Antes de enviar, obtén la dirección actual de DigiScope en digiscope.me.</string>
+    <string name="send_retired_confirm">Lo entiendo y aun así quiero enviar a esta dirección</string>
     <string name="send_send">Enviar</string>
     <string name="send_success">Éxito</string>
     <string name="send_sent_title">¡Transacción enviada!</string>
@@ -256,6 +259,35 @@
     <string name="set_cat_security">Seguridad y privacidad</string>
     <string name="set_security">Seguridad</string>
     <string name="set_security_sub">PIN, biometría, frase de recuperación, bloqueo automático</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Cómo inicia sesión esta billetera en los sitios</string>
+    <string name="digiid_settings_wallet">Para %1$s</string>
+    <string name="digiid_coinomi_signin">Inicio de sesión compatible con Coinomi</string>
+    <string name="digiid_coinomi_signin_sub">Iniciar sesión en los sitios, incluido DigiScope, como lo hacía Coinomi con esta frase</string>
+    <string name="digiid_coinomi_on_title">¿Activar el inicio de sesión compatible con Coinomi?</string>
+    <string name="digiid_coinomi_off_title">¿Desactivar el inicio de sesión compatible con Coinomi?</string>
+    <string name="digiid_change_scope_only">Iniciarás sesión en DigiScope como una cuenta distinta y se cerrará tu sesión del Hub ahora. Los demás sitios no se ven afectados.</string>
+    <string name="digiid_change_all_sites">Iniciarás sesión en todos los sitios, incluido DigiScope, como una cuenta distinta y se cerrará tu sesión del Hub ahora. Los inicios de sesión que esta billetera hizo de la otra forma dejarán de funcionar hasta que vuelvas a cambiarlo.</string>
+    <string name="digiid_change_market_note">También se cerrará tu sesión del Mercado ahora.</string>
+    <string name="digiid_change_confirm">Cambiar inicio de sesión</string>
+    <string name="digiid_change_failed">El ajuste no se cambió. Se cerró tu sesión del Hub.</string>
+    <string name="digiid_change_failed_hub">El ajuste no se cambió porque no se pudo quitar de este teléfono la sesión del Hub de esta billetera. Inténtalo de nuevo.</string>
+    <string name="digiid_change_failed_market">El ajuste no se cambió porque no se pudo borrar la sesión del Mercado. Se cerró tu sesión del Hub. Inténtalo de nuevo.</string>
+    <string name="digiid_settings_unreadable">No se pudo leer el ajuste de inicio de sesión de esta billetera, así que no se puede cambiar aquí. No se cambió nada.</string>
+    <string name="digiid_auth_subtitle">Confirma para cambiar cómo inicia sesión %1$s</string>
+    <string name="digiid_site_keys">Claves de inicio de sesión en sitios</string>
+    <string name="digiid_site_keys_sub">Las claves con las que esta billetera inicia sesión en los sitios que no son DigiScope</string>
+    <string name="digiid_site_keys_standard">Estándar</string>
+    <string name="digiid_site_keys_title">¿Cambiar las claves de inicio de sesión en sitios?</string>
+    <string name="digiid_site_keys_body">Iniciarás sesión en todos los sitios excepto DigiScope como una cuenta distinta y se cerrará tu sesión del Mercado ahora. Tu cuenta de DigiScope y el Hub no se ven afectados. Los inicios de sesión que esta billetera hizo con las otras claves dejarán de funcionar hasta que vuelvas a cambiarlo.</string>
+    <string name="digiid_site_keys_locked">Desactiva el inicio de sesión compatible con Coinomi para cambiar esto. Mientras esté activado, las claves son las Estándar.</string>
+    <string name="digiid_change_failed_both">El ajuste no se cambió. Se cerró tu sesión del Hub y del Mercado.</string>
+    <string name="digiid_change_unknown">El cambio no terminó. Esta pantalla muestra el ajuste que está en vigor ahora. Puede que se haya cerrado tu sesión del Hub y del Mercado.</string>
+    <string name="digiid_change_failed_chat">El ajuste no se cambió. Se cerró tu sesión del Hub, pero no se pudieron borrar de este teléfono sus mensajes de chat guardados. Inténtalo de nuevo.</string>
+    <string name="digiid_change_failed_market_only">El ajuste no se cambió porque no se pudo borrar la sesión del Mercado. Inténtalo de nuevo.</string>
+    <string name="digiid_change_failed_market_out">El ajuste no se cambió. Se cerró tu sesión del Mercado.</string>
+    <string name="digiid_site_keys_unsupported">Las claves de los sitios no se pueden cambiar mientras esta billetera inicia sesión en DigiScope con una clave propia. Activa y luego desactiva el inicio de sesión compatible con Coinomi para cambiarlas.</string>
     <string name="set_cat_network">Red</string>
     <string name="set_network_info">Información de red</string>
     <string name="set_network_info_sub">Pares, estado de sincronización, altura de bloque</string>
@@ -356,6 +388,9 @@
     <string name="al_count">%1$d activos encontrados</string>
     <string name="al_artifacts"> · %1$d artefactos</string>
     <string name="al_index_catching_up">El índice de DigiAssets se está poniendo al día. Los activos que se muestran aquí son los últimos conocidos; los recibidos recientemente aparecerán cuando termine.</string>
+    <string name="al_index_unreachable">No se pudo acceder al índice de DigiAssets. Los activos que se muestran aquí son los últimos conocidos; los recibidos recientemente aparecerán cuando responda.</string>
+    <string name="al_none_unchecked">No se pudieron comprobar los DigiAssets</string>
+    <string name="al_none_catching_up">Aún no se muestran DigiAssets</string>
 
     <string name="rf_title">Recuperar fondos de otra billetera</string>
     <string name="rf_checking_paths">Comprobando rutas de derivación antiguas…</string>
@@ -518,6 +553,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Inicia sesión con Digi-ID para unirte a la conversación.</string>
     <string name="hub_signin_button">Iniciar sesión con Digi-ID</string>
+    <string name="hub_sign_refused">No se firmó nada: desbloquea la billetera e inténtalo de nuevo. Si sigue pasando, no se puede leer la configuración de Digi-ID de esta billetera.</string>
     <string name="hub_handle_prompt">Elige un alias para que otros puedan mencionarte y enviarte propinas.</string>
     <string name="hub_handle_button">Elegir un alias</string>
     <string name="hub_menu_more">Más opciones</string>
@@ -565,6 +601,14 @@
     <string name="sec_pins_mismatch">Los PIN no coinciden</string>
     <string name="sec_biometric_required">Se requiere autenticación biométrica</string>
     <string name="did_logged_in">Ahora has iniciado sesión en %1$s</string>
+    <string name="did_identity_unreadable">No se puede leer la configuración de Digi-ID de esta billetera, así que no se firmó nada. Tus fondos no se ven afectados.</string>
+    <string name="did_signs_in_as">Inicia sesión como</string>
+    <string name="did_address_locked">Desbloquea la billetera para ver la dirección</string>
+    <string name="did_coinomi_signin_on">El inicio de sesión compatible con Coinomi está activado en esta billetera</string>
+    <string name="did_address_changed">La dirección de inicio de sesión cambió después de mostrarse, así que no se envió nada. Revisa la dirección y aprueba de nuevo.</string>
+    <string name="signin_unavailable_title">No disponible temporalmente</string>
+    <string name="signin_unavailable">El inicio de sesión en %1$s no está disponible temporalmente. No hay ningún problema con tu billetera ni con sus claves. Inténtalo más tarde.</string>
+    <string name="hub_signin_failed">No se pudo iniciar sesión. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Billetera jerárquica determinista creada a partir de una frase semilla. Puede generar muchas direcciones desde una sola copia de seguridad: como tener números de cuenta ilimitados a partir de una clave maestra.</string>
     <string name="ab_path_desc">La ruta de derivación usada para generar tus direcciones. 84 = estándar BIP84, 20 = tipo de moneda DigiByte (SLIP44), 0 = primera cuenta. Esto garantiza que cualquier billetera compatible con BIP84 pueda restaurar tus direcciones desde la misma frase semilla. Compatible con la herramienta BIP39 de Ian Coleman.</string>
@@ -628,6 +672,9 @@
     <string name="send_fail_address">Esa dirección de destinatario no es válida. Compruébala e inténtalo de nuevo.</string>
     <string name="send_fail_amount">Introduce un importe mayor que cero.</string>
     <string name="send_fail_unknown">No se pudo enviar la transacción.</string>
+    <string name="send_fail_unsure_title">Envío no confirmado</string>
+    <string name="send_fail_unsure">Este envío se detuvo, pero la billetera no pudo confirmar que se eliminó su copia guardada. Aún podría salir. Revisa tu actividad antes de enviar de nuevo.</string>
+    <string name="send_fail_held_already">Este envío ya estaba en tu billetera por un intento anterior y no se pudo volver a guardar. Es posible que ya esté en la red. Revisa tu actividad antes de enviar de nuevo.</string>
     <string name="send_fail_try_again">Reintentar</string>
     <string name="rf_splitting_for_assets">Preparando el traslado de %1$d DigiAssets: se dividen tus DGB para que cada uno pueda pagar su propia comisión de transferencia. Espera una confirmación, normalmente menos de un minuto.</string>
     <string name="rf_fanout_short">Tus DigiAssets se quedaron en la billetera antigua: moverlos requiere %1$s allí para las comisiones. Tus DGB se movieron. Para mover los activos, envía %1$s a la billetera antigua en una sola transacción y vuelve a ejecutar Recuperar fondos.</string>
@@ -720,6 +767,7 @@
     </plurals>
     <string name="restore_unreachable_body">No se pudo realizar la comprobación. La sincronización seguirá encontrando los formatos propios de esta billetera cuando continúes; reinténtalo, o usa más tarde Ajustes → Recuperar fondos de otra billetera para los formatos de otras apps.</string>
     <string name="restore_none_body">No hay nada sin gastar en los formatos comprobados. La sincronización seguirá encontrando las transacciones propias de esta billetera cuando continúes.</string>
+    <string name="restore_profile_unchecked">No se pudo comprobar</string>
     <string name="restore_nonnative_note">%1$s DGB están en el formato de dirección de otra app. Tras la restauración irás a Recuperar fondos de otra billetera para moverlos a esta billetera: no se mueve nada hasta que lo confirmes allí.</string>
     <string name="restore_pass_nothing_found">No se encontró nada con la frase de contraseña que introdujiste. Una frase de contraseña no tiene suma de verificación: una incorrecta abre otra billetera, vacía, sin ningún error. Revisa si tiene un error de escritura o, si no la configuraste al crear la billetera, vuelve atrás y cierra el campo de la frase de contraseña.</string>
     <plurals name="restore_addresses_scanned">
@@ -887,7 +935,7 @@
     <string name="reconcile_endpoint_reset">Restablecer el predeterminado</string>
     <string name="reconcile_scanning">Buscando…</string>
     <string name="reconcile_stuck_title">Envíos sin confirmar atascados</string>
-    <string name="reconcile_stuck_body">Si los envíos nunca se confirman, puede que estén gastando el cambio de un envío anterior que nunca llegó a la cadena — por eso nunca podrán minarse. Esto elimina esas transacciones imposibles de minar y libera las monedas que tenían retenidas. Los envíos confirmados nunca se tocan.</string>
+    <string name="reconcile_stuck_body">Si un envío no se confirma, puede que esté gastando el cambio de un envío anterior que no está en el historial de tu billetera. Esto quita los envíos que tu billetera no espera que se confirmen y devuelve en esta billetera las monedas que usan. Los envíos confirmados nunca se tocan.</string>
     <string name="reconcile_stuck_none">No hay envíos atascados que eliminar.</string>
     <string name="reconcile_stuck_button">Eliminar envíos atascados</string>
     <string name="reconcile_rebuild_title">Reconstrucción completa desde la cadena</string>
@@ -929,8 +977,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Esta frase viene de otra aplicación de billetera</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus y otras guardan monedas en tipos de dirección más antiguos. Activa esto y esta billetera también las contará y gastará. La búsqueda se hace en este teléfono y no envía nada a un servidor. No se puede desactivar después. Deja de usar la frase en la otra aplicación.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">¿De dónde viene esta frase?</string>
+    <string name="restore_source_body">Esto decide en qué cuentas inicias sesión con Digi-ID y si esta billetera también busca monedas que otras aplicaciones de billetera guardan en tipos de dirección más antiguos.</string>
+    <string name="restore_source_holdfast">%1$s o la aplicación DigiByte</string>
+    <string name="restore_source_holdfast_sub">Inicia sesión en los sitios como siempre lo ha hecho esta aplicación.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Inicia sesión en los sitios, incluido DigiScope, como lo hacía Coinomi. También cuenta las monedas que Coinomi guardaba en tipos de dirección más antiguos.</string>
+    <string name="restore_source_other">Otra billetera</string>
+    <string name="restore_source_other_sub">Inicia sesión en los sitios con la clave estándar de Digi-ID. También cuenta las monedas guardadas en tipos de dirección más antiguos.</string>
+    <string name="restore_source_unsure">No estoy seguro</string>
+    <string name="restore_source_unsure_sub">Inicia sesión como siempre lo ha hecho esta aplicación. Puedes activar el inicio de sesión compatible con Coinomi más tarde en Ajustes. Si faltan monedas, abre «%1$s» en Ajustes.</string>
+    <string name="restore_source_continue">Continuar</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus y otras guardan monedas en tipos de dirección más antiguos. Esta billetera también buscará esas monedas, y las contará y gastará. Esa búsqueda no se puede desactivar después. Se hace en este teléfono y no envía nada a un servidor. Deja de usar la frase en la otra aplicación.</string>
+    <string name="restore_source_unanswered">La billetera no se restauró. Vuelve atrás, indica de dónde viene esta frase e inténtalo otra vez.</string>
     <string name="restore_other_app_failed">La billetera no se restauró. Vuelve atrás, escribe tu frase de nuevo e inténtalo otra vez. Tus monedas están a salvo.</string>
     <string name="set_watch_accounts">Buscar también monedas de otra aplicación de billetera</string>
     <string name="set_watch_accounts_sub">Para una frase usada primero en Coinomi, Ledger, Trezor o Securus</string>
@@ -952,4 +1012,60 @@
     <string name="watch_accounts_scan_again">Buscar de nuevo</string>
     <string name="accounts_search_notice_body">La billetera está revisando bloques antiguos en este teléfono. Tu saldo se completa a medida que avanza. Podrás enviar cuando termine.</string>
     <string name="send_wait_accounts_scan">Aún no puedes enviar. La búsqueda de monedas de otra aplicación de billetera no se ha hecho. Abre Ajustes, Recuperación, para iniciarla.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Tu último envío todavía se está confirmando (%1$d de 3). Podrás enviar de nuevo cuando tenga 3 confirmaciones. Suele tardar alrededor de un minuto, a veces unos pocos.</string>
+    <string name="send_gate_wait_history">Tu billetera está reconstruyendo su historial. Podrás enviar cuando termine.</string>
+    <string name="send_gate_wait_catching_up">Tu billetera se está poniendo al día con la red. Podrás enviar cuando termine.</string>
+    <string name="send_gate_refused_open">Tu billetera retuvo este envío mientras revisaba un envío anterior o su historial. No se envió nada. Ya puedes intentarlo de nuevo.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Introduce tu frase de recuperación</string>
+    <string name="lost_pin_body">Esta app no tiene PIN, pero hay una billetera guardada en este teléfono. Para establecer un PIN nuevo, introduce la frase de recuperación de una billetera de este teléfono. Si esa billetera tiene frase de contraseña (passphrase), introdúcela también.</string>
+    <string name="lost_pin_mismatch">Estas palabras no son la frase de recuperación de ninguna billetera de este teléfono. Si la billetera tiene passphrase, revísala también. No se cambió nada.</string>
+    <string name="lost_pin_unchecked">No se pudo comprobar la frase. No se cambió nada. Inténtalo de nuevo.</string>
+    <string name="lost_pin_unreadable">No se pudo leer la billetera de este teléfono. Tus fondos están seguros con tu frase de recuperación: borra el almacenamiento de esta app en los ajustes del teléfono y luego restaura la billetera con la frase.</string>
+    <string name="lost_pin_active_unreadable">Estas palabras son correctas, pero no se pudo leer la billetera que esta app abre en esta red. No se cambió nada.</string>
+    <string name="lost_pin_no_phrase">Sin una frase de recuperación, esta billetera no se puede abrir en esta app. Borrar el almacenamiento de la app o desinstalarla elimina todas las billeteras de esta app de este teléfono, y solo la frase de recuperación de cada billetera puede recuperar sus fondos.</string>
+    <string name="lost_pin_prompt_subtitle">Confirma el bloqueo de pantalla para abrir la clave de la billetera</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Antes de enviar</string>
+    <string name="send_notice_understood">Entiendo</string>
+    <string name="send_notice_removed">Un envío de %1$s a %2$s se quitó de tu billetera. Quitarlo no lo detuvo. Aún podría confirmarse. Consulta con la persona antes de volver a pagar.</string>
+    <string name="send_notice_removed_unnamed">Un envío anterior se quitó de tu billetera. Quitarlo no lo detuvo. Aún podría confirmarse. Consulta con la persona a la que pagaste antes de volver a pagarle.</string>
+    <string name="send_notice_missing">Un envío de %1$s a %2$s no está en el historial de tu billetera. Aún podría confirmarse. Consulta con la persona antes de volver a pagar.</string>
+    <string name="send_notice_missing_unnamed">Un envío anterior no está en el historial de tu billetera. Aún podría confirmarse. Consulta con la persona a la que pagaste antes de volver a pagarle.</string>
+    <string name="send_notice_looking">Enviaste %1$s a %2$s. Tu billetera está reconstruyendo su historial y aún no ha encontrado este envío.</string>
+    <string name="send_notice_looking_unnamed">Tu billetera está reconstruyendo su historial y aún no ha encontrado uno de tus envíos anteriores.</string>
+    <string name="send_notice_restored">Esta billetera se restauró con su frase de recuperación. No puede mostrar un pago que enviaste antes si todavía no se ha confirmado. Si enviaste uno hace poco, consulta con la persona antes de volver a pagar.</string>
+    <string name="send_notice_unreadable">No se pudieron leer algunas notas sobre envíos anteriores. Revisa tu actividad antes de volver a pagar a alguien.</string>
+    <string name="restore_unconfirmed_notice">Si enviaste un pago desde esta billetera en los últimos minutos, espera a que se confirme antes de volver a enviar. Una billetera restaurada no puede ver un pago sin confirmar.</string>
+    <string name="reconcile_stuck_not_stopped">Quitar un envío no lo detiene. Aún podría confirmarse más tarde.</string>
+    <string name="send_notice_removed_self">Una transferencia que hiciste a esta billetera se quitó de ella. Quitarla no la detuvo. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
+    <string name="send_notice_missing_self">Una transferencia que hiciste a esta billetera no está en su historial. Aún podría confirmarse. Revisa tu actividad antes de repetirla.</string>
+    <string name="send_notice_clear">Quitar este aviso</string>
+    <string name="reconcile_stuck_not_removed">Tu billetera encontró envíos atascados que no pudo quitar. Inténtalo más tarde.</string>
+    <string name="reconcile_stuck_unreadable">Tu billetera no pudo leer su lista de envíos. No se cambió nada. Inténtalo más tarde.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Este envío aún no se ha confirmado. Es posible que no haya llegado a la red.</string>
+    <string name="send_state_cannot_check">Tu billetera no ha podido comprobar este envío durante 20 minutos. Puede que se haya confirmado. Tu billetera aún no puede saberlo.</string>
+    <string name="send_state_reported">Un servidor indica que este envío está confirmado. Tu billetera aún no lo ha verificado.</string>
+    <string name="send_rescan">Reescanear</string>
+    <string name="send_rescan_warning">Un reescaneo vuelve a descargar las cabeceras de los bloques, desde antes de que se creara esta billetera. Puede tardar mucho. No podrás enviar ningún pago hasta que termine.</string>
+    <string name="send_rescan_wait">Esperar</string>
+    <string name="send_rescan_now">Reescanear ahora</string>
+    <string name="send_again_done">Tu billetera ha vuelto a ofrecer este envío a todos los pares a los que está conectada. Aún puede tardar unos minutos en confirmarse.</string>
+    <string name="send_again_earlier">Este envío depende de envíos anteriores que no se han confirmado. Tu billetera ha vuelto a ofrecer a la red los más antiguos. Reintenta este cuando aquellos se hayan confirmado.</string>
+    <string name="send_again_no_peer">Tu billetera no está conectada a la red en este momento. No se ha reenviado nada. Reinténtalo cuando esté conectada.</string>
+    <string name="send_again_not_now">Este envío no se ha podido reenviar en este momento. Revisa tu actividad.</string>
+    <string name="send_rescan_started">El reescaneo ha comenzado. Tu billetera está descargando los bloques de nuevo.</string>
+    <string name="send_rescan_not_started">El reescaneo no ha comenzado. Es posible que tu billetera no esté conectada a la red. Reinténtalo en un minuto.</string>
+    <string name="send_headers_left">Cabeceras de bloque por descargar: unas %1$s.</string>
+    <string name="send_again_parent">Este envío depende de un envío anterior que tu billetera no puede reenviar en este momento, así que este tampoco se ha reenviado.</string>
+    <string name="send_check_again">Comprobar de nuevo</string>
+    <string name="send_check_asked">Tu billetera volverá a pedir ese bloque a sus pares. Puede tardar unos minutos.</string>
+    <string name="send_check_not_reached">Tu billetera aún no ha llegado a ese bloque. Lo comprobará cuando llegue.</string>
+    <string name="send_check_no_peer">Tu billetera no está conectada a la red en este momento. Reinténtalo cuando esté conectada.</string>
+    <string name="send_action_failed">No ha funcionado. Reinténtalo en un minuto.</string>
+    <string name="send_check_not_on_chain">Tu billetera no puede comprobar ese bloque: no está en la cadena que sigue tu billetera. Puede que el servidor se equivoque.</string>
+    <string name="send_check_unprovable">Tu billetera no tiene copia de esa parte de la cadena, así que no puede comprobar ese bloque.</string>
+    <string name="send_action_no_answer">Tu billetera no respondió a tiempo. Reinténtalo en un minuto.</string>
 </resources>

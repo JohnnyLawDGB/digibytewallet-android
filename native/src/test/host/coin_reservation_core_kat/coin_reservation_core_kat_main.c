@@ -148,8 +148,14 @@ static Fixture fixture(void)
     }
     f.r = r[0]->txHash; f.r2 = r[1]->txHash;
     BRTransaction *s = spend(f.r, 0, 0x11);
-    s->blockHeight = TX_UNCONFIRMED; s->timestamp = 1700000100;
+    // S has 3 confirmations: the send gate (enforced from a wallet's creation since TX-CORE-4) would otherwise
+    // hold back every other send of this wallet while S is unconfirmed, and these scenarios are about the
+    // reservation and the spend guard, not about the gate (send_gate_kat holds that). The guard reads S as a
+    // registered spend of R:0 at any height.
+    s->blockHeight = 150; s->timestamp = 1700000100;
     BRWalletRegisterTransactionTrusted(f.w, s);
+    BRWalletSetBlockHeight(f.w, 152);
+    BRWalletSetHistoryComplete(f.w);   // the platform states the history (TX-CORE-4)
     if (BRWalletOutpointSpent(f.w, f.r, 0) != 1 || BRWalletOutpointSpent(f.w, f.r2, 0) != 0) {
         printf("FAIL: setup: the fixture wallet does not hold R:0 spent and R2:0 unspent\n"); exit(3);
     }

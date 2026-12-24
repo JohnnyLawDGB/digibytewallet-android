@@ -26,7 +26,12 @@ import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.PinVerifyResult
+import app.aroundtheblock.wallet.core.send.SendAdmission
+import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.send.SendNotice
+import app.aroundtheblock.wallet.core.send.SendNotices
 import app.aroundtheblock.wallet.core.sync.AccountScan
+import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.ui.locale.LocaleController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -115,16 +120,33 @@ class AuthGateViewModel @Inject constructor(
     fun verifyPin(pin: String): PinVerifyResult = pinManager.verifyPin(pin)
 
     /**
-     * Whether a spend-class action may start for the active wallet now (NATIVE-FOREIGN-FAMILIES: not
-     * while an account scan is owed, [AccountScan.sendAllowed]). Asked before any credential prompt.
+     * Whether a spend-class action may start for the active wallet now: not while an account scan is
+     * owed ([AccountScan.sendAllowed], NATIVE-FOREIGN-FAMILIES), and not while the wallet's send gate holds
+     * it back (TX-QUEUE, [SendAdmission]): before the history is complete, and, for a spend of this
+     * wallet's coins, while the last send has fewer than 3 confirmations. Asked before any credential prompt.
      */
-    fun spendMayStart(): Boolean = AccountScan.sendAllowed(appContext)
+    fun spendMayStart(spendsWalletCoins: Boolean = true): Boolean =
+        admission(spendsWalletCoins) is SendAdmission.Answer.Start
 
-    /** Says why a spend did not start: the account scan's own reason, or the send screen's wait wording. */
-    fun showSpendWaits() {
+    private fun admission(spendsWalletCoins: Boolean): SendAdmission.Answer =
+        SendAdmission.answer(AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins)
+
+    /** What the user must read before this send's prompt ([SendNotices]). */
+    suspend fun sendNotices(): List<SendNotice> = withContext(Dispatchers.IO) {
+        SendNotices.read(appContext, ActiveWallet.scope(appContext))
+    }
+
+    /** The user understood [notices]: this send goes on. A write that does not land only means one is shown again. */
+    suspend fun understoodSendNotices(notices: List<SendNotice>) {
+        withContext(Dispatchers.IO) { SendNotices.understood(appContext, ActiveWallet.scope(appContext), notices) }
+    }
+
+    /** Says why a spend did not start: the account scan's own reason, the send gate's, or the send screen's wait wording. */
+    fun showSpendWaits(spendsWalletCoins: Boolean = true) {
         val localized = LocaleController.wrap(appContext)
+        val text = sendWaitMessage(localized, admission(spendsWalletCoins), AccountScan.sendWait(appContext))
         Handler(Looper.getMainLooper()).post {
-            runCatching { Toast.makeText(localized, sendWaitText(AccountScan.sendWait(appContext)) ?: R.string.send_wait_for_sync, Toast.LENGTH_LONG).show() }
+            runCatching { Toast.makeText(localized, text, Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -172,6 +194,8 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
 
     private var pending by mutableStateOf<PinRequest?>(null)
 
+    internal val noticeStep = SendNoticeStep()
+
     /**
      * [authorize] for an action that spends: a DGB, DigiDollar or DigiAsset send, the sweep, a
      * recovery move. The ONE entry every spend-class action passes before its credential prompt, and
@@ -180,12 +204,19 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
      * prompt, so nothing is signed. Identity actions (Digi-ID, Hub sign-in, node pairing) spend
      * nothing and keep calling [authorize]. Must be called on Main.
      */
-    suspend fun authorizeSpend(activity: FragmentActivity?, title: String, subtitle: String): Boolean {
-        if (!spendAllowedBeforePrompt(vm::spendMayStart)) {
-            Log.w(TAG, "spend action refused before the prompt: the wallet's history is not complete")
-            vm.showSpendWaits()
+    suspend fun authorizeSpend(
+        activity: FragmentActivity?,
+        title: String,
+        subtitle: String,
+        spendsWalletCoins: Boolean = true,
+    ): Boolean {
+        if (!spendAllowedBeforePrompt { vm.spendMayStart(spendsWalletCoins) }) {
+            Log.w(TAG, "spend action refused before the prompt: the wallet's history is not complete or a send is confirming")
+            vm.showSpendWaits(spendsWalletCoins)
             return false
         }
+        // TX-QUEUE PR 5 (design 5.7): the payee may already have been paid. Read now, acknowledged before the prompt.
+        if (!noticeStep.pass(vm::sendNotices, vm::understoodSendNotices)) return false
         return authorize(activity, title, subtitle)
     }
 
@@ -239,9 +270,10 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
         }
     }
 
-    /** Hosts the PIN dialog; the screen places this once anywhere in its composition. */
+    /** Hosts the notices and the PIN dialog; the screen places this once anywhere in its composition. */
     @Composable
     fun Dialogs() {
+        noticeStep.pending?.let { SendNoticesDialog(it) }
         val req = pending ?: return
         var input by remember(req) { mutableStateOf("") }
         var error by remember(req) { mutableStateOf<String?>(null) }

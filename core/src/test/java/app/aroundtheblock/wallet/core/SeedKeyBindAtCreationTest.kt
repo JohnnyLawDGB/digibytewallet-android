@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core
 
 import android.util.Log
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException
 import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
 import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
@@ -124,7 +125,7 @@ class SeedKeyBindAtCreationTest {
     @Test fun `KS-BIND restore after the auth window lapsed prompts once and is bound from creation`() {
         val h = Harness(windowOpen = false)
         assertEquals(SeedKeyReadiness.NEEDS_DEVICE_CREDENTIAL, h.prepareAsTheStepDoes(h.walletManager))
-        assertTrue(h.walletManager.recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(h.walletManager.recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         assertEquals(1, h.prompts)
         assertTrue("a lapsed window left the restored record on the legacy key until a later unlock", h.recordIsBound())
     }
@@ -263,7 +264,7 @@ class SeedKeyBindAtCreationTest {
         val h = Harness(windowOpen = true)
         h.closeWindowDuringNative = true
         assertEquals(SeedKeyReadiness.READY, h.prepareAsTheStepDoes(h.walletManager))
-        assertTrue(h.walletManager.recoverWallet(phrase, 1_600_000_000L, null))
+        assertTrue(h.walletManager.recoverWallet(phrase, 1_600_000_000L, null, WalletIdentityProperties.UPGRADE_ROW))
         assertTrue("the window lapsed during the native restore and the record fell back to the legacy key", h.recordIsBound())
     }
 

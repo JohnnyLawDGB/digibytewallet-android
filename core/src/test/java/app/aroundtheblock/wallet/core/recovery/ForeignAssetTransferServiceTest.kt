@@ -4,6 +4,7 @@ import app.aroundtheblock.wallet.core.asset.DigiAssetEncoder
 import app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS
 import app.aroundtheblock.wallet.core.reconcile.UtxoEntry
 import kotlinx.coroutines.runBlocking
+import app.aroundtheblock.wallet.core.send.SendOrder.Outcome as ReviewOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -95,6 +96,7 @@ class ForeignAssetTransferServiceTest {
         sign: (ForeignAssetTransferPlan.Plan, ByteArray, DerivationProfile, Long) -> String? =
             { _, _, _, _ -> "00ff" },
         broadcast: (ByteArray) -> String? = { "txid-moved" },
+        outcome: ((ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome)? = null,
         parse: (ByteArray) -> List<ForeignAssetQuantity.Output>? = { parentOutputs },
         assetClassifier: ForeignUtxoAssetClassifier = classifier(),
         stackOf: (suspend (String, Int) -> app.aroundtheblock.wallet.core.asset.send.StackLookup)? = { txid, _ ->
@@ -110,7 +112,7 @@ class ForeignAssetTransferServiceTest {
         parents = book.binding,
         parseOutputs = parse,
         sign = sign,
-        broadcast = broadcast,
+        broadcast = outcome ?: { relay(broadcast(it)) },
         // android.util.Log is an unmocked stub on the JVM and throws when called.
         log = { _, _ -> },
         recordOutgoing = { t, s, f, to, self -> recorded += Recorded(t, s, f, to, self) },
@@ -292,6 +294,18 @@ class ForeignAssetTransferServiceTest {
         assertTrue(move.failureReason!!.contains("sign"))
     }
 
+    /** PR 343 review 10: a gate refusal and a take-back keep their own reasons; neither is a peer problem. */
+    @Test fun `a gate refusal or a take-back is not reported as a broadcast failure`() {
+        val gate = run(service(outcome = { ReviewOrder.GateRefused }), listOf(profileResult())).moves.single()
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON, gate.failureReason)
+        val unsure = run(service(outcome = { ReviewOrder.TakenBack("t", durable = false, marked = false) }),
+            listOf(profileResult())).moves.single()
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON, unsure.failureReason)
+        val back = run(service(outcome = { ReviewOrder.TakenBack("t", durable = true) }), listOf(profileResult())).moves.single()
+        assertFalse(back.failureReason!!.contains("roadcast"))
+        for (m in listOf(gate, unsure, back)) assertFalse(m.moved)
+    }
+
     @Test fun `a broadcast failure is reported against the asset`() {
         val r = run(service(broadcast = { null }), listOf(profileResult()))
         assertFalse(r.moves.single().moved)
@@ -441,7 +455,7 @@ class ForeignAssetTransferServiceTest {
             parents = book.binding,
             parseOutputs = { parentOutputs },
             sign = { _, _, _, _ -> "00ff" },
-            broadcast = { "fanout-txid" },
+            broadcast = { relay("fanout-txid") },
             log = { _, _ -> },
             recordOutgoing = { _, _, _, _, _ -> },
         )
@@ -488,7 +502,7 @@ class ForeignAssetTransferServiceTest {
             parents = book.binding,
             parseOutputs = { parentOutputs },
             sign = { _, _, _, _ -> "00ff" },
-            broadcast = { broadcasts++; "x" },
+            broadcast = { broadcasts++; relay("x") },
             log = { _, _ -> },
             recordOutgoing = { _, _, _, _, _ -> },
         )
@@ -522,7 +536,7 @@ class ForeignAssetTransferServiceTest {
         parents = book.binding,
         parseOutputs = { parentOutputs },
         sign = { plan, _, _, _ -> signed += plan; "00ff" },
-        broadcast = { "fanout-txid" },
+        broadcast = { relay("fanout-txid") },
         log = { _, _ -> },
         recordOutgoing = { _, _, _, _, _ -> },
     )

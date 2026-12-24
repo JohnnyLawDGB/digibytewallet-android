@@ -245,6 +245,9 @@
     <string name="send_amount_dd">$%1$s DigiDollar</string>
     <string name="send_dd_not_built">Diese DigiDollar-Sendung konnte nicht vorbereitet werden. Prüfen Sie, ob Sie genug DGB für die Netzwerkgebühr haben.</string>
     <string name="send_verify_warning">Prüfen Sie die vollständige Adresse oben sorgfältig.\nTransaktionen sind unwiderruflich.</string>
+    <string name="send_retired_title">Das ist eine alte Einzahlungsadresse von DigiScope</string>
+    <string name="send_retired_body">DigiScope verwendet diese Adresse nicht mehr, seit der Server ersetzt wurde. Die Schlüssel dieser Adresse könnten jetzt bei jemand anderem liegen. Eine Zahlung an sie erreicht DigiScope möglicherweise nie und lässt sich nicht rückgängig machen. Holen Sie sich vor dem Senden die aktuelle Adresse von digiscope.me.</string>
+    <string name="send_retired_confirm">Ich habe verstanden und möchte trotzdem an diese Adresse senden</string>
     <string name="send_send">Senden</string>
     <string name="send_success">Erfolg</string>
     <string name="send_sent_title">Transaktion gesendet!</string>
@@ -262,6 +265,35 @@
     <string name="set_cat_security">Sicherheit &amp; Datenschutz</string>
     <string name="set_security">Sicherheit</string>
     <string name="set_security_sub">PIN, Biometrie, Wiederherstellungsphrase, Auto-Sperre</string>
+    <!-- COINOMI-DIGIID-APP U2: Settings → Digi-ID, the Coinomi-compatible sign-in switch. -->
+    <string name="set_digiid">Digi-ID</string>
+    <string name="set_digiid_sub">Wie sich diese Wallet bei Websites anmeldet</string>
+    <string name="digiid_settings_wallet">Für %1$s</string>
+    <string name="digiid_coinomi_signin">Coinomi-kompatible Anmeldung</string>
+    <string name="digiid_coinomi_signin_sub">Bei Websites, auch bei DigiScope, so anmelden, wie Coinomi es mit dieser Phrase getan hat</string>
+    <string name="digiid_coinomi_on_title">Coinomi-kompatible Anmeldung einschalten?</string>
+    <string name="digiid_coinomi_off_title">Coinomi-kompatible Anmeldung ausschalten?</string>
+    <string name="digiid_change_scope_only">Sie melden sich bei DigiScope als ein anderes Konto an und werden jetzt vom Hub abgemeldet. Andere Websites sind nicht betroffen.</string>
+    <string name="digiid_change_all_sites">Sie melden sich bei jeder Website, auch bei DigiScope, als ein anderes Konto an und werden jetzt vom Hub abgemeldet. Anmeldungen, die diese Wallet auf die andere Art gemacht hat, funktionieren erst wieder, wenn Sie zurückschalten.</string>
+    <string name="digiid_change_market_note">Sie werden jetzt auch vom Markt abgemeldet.</string>
+    <string name="digiid_change_confirm">Anmeldung ändern</string>
+    <string name="digiid_change_failed">Die Einstellung wurde nicht geändert. Sie wurden vom Hub abgemeldet.</string>
+    <string name="digiid_change_failed_hub">Die Einstellung wurde nicht geändert, weil die Hub-Anmeldung dieser Wallet nicht von diesem Telefon entfernt werden konnte. Versuchen Sie es erneut.</string>
+    <string name="digiid_change_failed_market">Die Einstellung wurde nicht geändert, weil die Markt-Anmeldung nicht gelöscht werden konnte. Sie wurden vom Hub abgemeldet. Versuchen Sie es erneut.</string>
+    <string name="digiid_settings_unreadable">Die Anmelde-Einstellung dieser Wallet konnte nicht gelesen werden, daher lässt sie sich hier nicht ändern. Es wurde nichts geändert.</string>
+    <string name="digiid_auth_subtitle">Bestätigen, um zu ändern, wie sich %1$s anmeldet</string>
+    <string name="digiid_site_keys">Schlüssel für die Website-Anmeldung</string>
+    <string name="digiid_site_keys_sub">Die Schlüssel, mit denen sich diese Wallet bei anderen Websites als DigiScope anmeldet</string>
+    <string name="digiid_site_keys_standard">Standard</string>
+    <string name="digiid_site_keys_title">Schlüssel für die Website-Anmeldung ändern?</string>
+    <string name="digiid_site_keys_body">Sie melden sich bei jeder Website außer DigiScope als ein anderes Konto an und werden jetzt vom Markt abgemeldet. Ihr DigiScope-Konto und der Hub sind nicht betroffen. Anmeldungen, die diese Wallet mit den anderen Schlüsseln gemacht hat, funktionieren erst wieder, wenn Sie zurückschalten.</string>
+    <string name="digiid_site_keys_locked">Schalten Sie die Coinomi-kompatible Anmeldung aus, um dies zu ändern. Solange sie eingeschaltet ist, gelten die Standard-Schlüssel.</string>
+    <string name="digiid_change_failed_both">Die Einstellung wurde nicht geändert. Sie wurden vom Hub und vom Markt abgemeldet.</string>
+    <string name="digiid_change_unknown">Die Änderung wurde nicht abgeschlossen. Dieser Bildschirm zeigt die Einstellung, die jetzt gilt. Möglicherweise wurden Sie vom Hub und vom Markt abgemeldet.</string>
+    <string name="digiid_change_failed_chat">Die Einstellung wurde nicht geändert. Sie wurden vom Hub abgemeldet, aber die gespeicherten Chat-Nachrichten konnten nicht von diesem Telefon gelöscht werden. Versuchen Sie es erneut.</string>
+    <string name="digiid_change_failed_market_only">Die Einstellung wurde nicht geändert, weil die Markt-Anmeldung nicht gelöscht werden konnte. Versuchen Sie es erneut.</string>
+    <string name="digiid_change_failed_market_out">Die Einstellung wurde nicht geändert. Sie wurden vom Markt abgemeldet.</string>
+    <string name="digiid_site_keys_unsupported">Die Website-Schlüssel lassen sich nicht ändern, solange sich diese Wallet bei DigiScope mit einem eigenen Schlüssel anmeldet. Schalten Sie die Coinomi-kompatible Anmeldung ein und wieder aus, um sie zu ändern.</string>
     <string name="set_cat_network">Netzwerk</string>
     <string name="set_network_info">Netzwerkinfo</string>
     <string name="set_network_info_sub">Peers, Sync-Status, Blockhöhe</string>
@@ -359,6 +391,9 @@
     <string name="al_count">%1$d Assets gefunden</string>
     <string name="al_artifacts"> · %1$d Artefakte</string>
     <string name="al_index_catching_up">Der DigiAsset-Index holt gerade auf. Die hier gezeigten Assets sind der letzte bekannte Stand; neu empfangene erscheinen, sobald er fertig ist.</string>
+    <string name="al_index_unreachable">Der DigiAsset-Index ist nicht erreichbar. Die hier gezeigten Assets sind der letzte bekannte Stand; neu empfangene erscheinen, sobald er antwortet.</string>
+    <string name="al_none_unchecked">DigiAssets konnten nicht geprüft werden</string>
+    <string name="al_none_catching_up">Noch keine DigiAssets angezeigt</string>
 
     <string name="rf_title">Guthaben aus einer anderen Wallet wiederherstellen</string>
     <string name="rf_checking_paths">Ältere Ableitungspfade werden geprüft…</string>
@@ -521,6 +556,7 @@
     <string name="hub_tab_digirunner">DigiRunner</string>
     <string name="hub_signin_prompt">Melde dich mit Digi-ID an, um mitzuschreiben.</string>
     <string name="hub_signin_button">Mit Digi-ID anmelden</string>
+    <string name="hub_sign_refused">Es wurde nichts signiert: Entsperren Sie die Wallet und versuchen Sie es erneut. Wenn das wiederholt passiert, kann die Digi-ID-Einstellung dieser Wallet nicht gelesen werden.</string>
     <string name="hub_handle_prompt">Wähle einen Handle, damit andere dich erwähnen und dir Trinkgeld geben können.</string>
     <string name="hub_handle_button">Handle wählen</string>
     <string name="hub_menu_more">Weitere Optionen</string>
@@ -568,6 +604,14 @@
     <string name="sec_pins_mismatch">PINs stimmen nicht überein</string>
     <string name="sec_biometric_required">Biometrische Authentifizierung erforderlich</string>
     <string name="did_logged_in">Sie sind jetzt bei %1$s angemeldet</string>
+    <string name="did_identity_unreadable">Die Digi-ID-Einstellung dieser Wallet kann nicht gelesen werden, daher wurde nichts signiert. Ihr Guthaben ist nicht betroffen.</string>
+    <string name="did_signs_in_as">Meldet sich an als</string>
+    <string name="did_address_locked">Wallet entsperren, um die Adresse zu sehen</string>
+    <string name="did_coinomi_signin_on">Die Coinomi-kompatible Anmeldung ist für diese Wallet aktiviert</string>
+    <string name="did_address_changed">Die Anmeldeadresse hat sich seit der Anzeige geändert, daher wurde nichts gesendet. Prüfen Sie die Adresse und bestätigen Sie erneut.</string>
+    <string name="signin_unavailable_title">Vorübergehend nicht verfügbar</string>
+    <string name="signin_unavailable">Die Anmeldung bei %1$s ist vorübergehend nicht verfügbar. Mit Ihrer Wallet und ihren Schlüsseln ist alles in Ordnung. Versuchen Sie es später erneut.</string>
+    <string name="hub_signin_failed">Die Anmeldung hat nicht geklappt. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
     <string name="ab_type_value">HD Wallet (BIP84)</string>
     <string name="ab_type_desc">Hierarchisch deterministische Wallet, erstellt aus einer Seed-Phrase. Kann aus einem einzigen Backup viele Adressen erzeugen: wie unbegrenzt viele Kontonummern aus einem Hauptschlüssel.</string>
     <string name="ab_path_desc">Der Ableitungspfad, mit dem Ihre Adressen erzeugt werden. 84 = BIP84-Standard, 20 = DigiByte-Coin-Typ (SLIP44), 0 = erstes Konto. So kann jede BIP84-kompatible Wallet Ihre Adressen aus derselben Seed-Phrase wiederherstellen. Kompatibel mit Ian Colemans BIP39-Tool.</string>
@@ -631,6 +675,9 @@
     <string name="send_fail_address">Diese Empfängeradresse ist ungültig. Bitte prüfen Sie sie.</string>
     <string name="send_fail_amount">Geben Sie einen Betrag größer als null ein.</string>
     <string name="send_fail_unknown">Die Transaktion konnte nicht gesendet werden.</string>
+    <string name="send_fail_unsure_title">Senden nicht bestätigt</string>
+    <string name="send_fail_unsure">Diese Sendung wurde angehalten, aber die Wallet konnte nicht bestätigen, dass ihre gespeicherte Kopie entfernt wurde. Sie kann noch versendet werden. Prüfen Sie Ihre Aktivität, bevor Sie erneut senden.</string>
+    <string name="send_fail_held_already">Diese Sendung war von einem früheren Versuch bereits in Ihrer Wallet, und sie konnte nicht erneut gespeichert werden. Sie ist möglicherweise schon im Netzwerk. Prüfen Sie Ihre Aktivität, bevor Sie erneut senden.</string>
     <string name="send_fail_try_again">Erneut versuchen</string>
     <string name="rf_splitting_for_assets">Vorbereitung zum Verschieben von %1$d DigiAssets: Ihre DGB werden aufgeteilt, damit jedes seine eigene Übertragungsgebühr zahlen kann. Wartet auf eine Bestätigung, meist unter einer Minute.</string>
     <string name="rf_fanout_short">Ihre DigiAssets sind in der alten Wallet geblieben: Um sie zu verschieben, werden dort %1$s für Gebühren benötigt. Ihre DGB wurden verschoben. Um die Assets zu verschieben, senden Sie %1$s in einer einzigen Transaktion an die alte Wallet und starten Sie „Guthaben wiederherstellen“ erneut.</string>
@@ -722,6 +769,7 @@
     </plurals>
     <string name="restore_unreachable_body">Die Prüfung konnte nicht ausgeführt werden. Die Synchronisierung findet die eigenen Formate dieser Wallet trotzdem, nachdem Sie fortfahren; versuchen Sie es erneut oder nutzen Sie später Einstellungen → Guthaben aus einer anderen Wallet wiederherstellen für die Formate anderer Apps.</string>
     <string name="restore_none_body">Auf den geprüften Formaten liegt nichts Unausgegebenes. Die Synchronisierung findet die eigenen Transaktionen dieser Wallet trotzdem, nachdem Sie fortfahren.</string>
+    <string name="restore_profile_unchecked">Konnte nicht geprüft werden</string>
     <string name="restore_nonnative_note">%1$s DGB liegen auf dem Adressformat einer anderen App. Nach der Wiederherstellung werden Sie zu „Guthaben aus einer anderen Wallet wiederherstellen“ weitergeleitet, um sie in diese Wallet zu übertragen: nichts wird übertragen, bevor Sie dort bestätigen.</string>
     <string name="restore_pass_nothing_found">Mit der eingegebenen Passphrase wurde nichts gefunden. Eine Passphrase hat keine Prüfsumme: Eine falsche öffnet ohne Fehlermeldung eine andere, leere Wallet. Prüfen Sie sie auf Tippfehler, oder, falls Sie beim Erstellen der Wallet keine festgelegt haben, gehen Sie zurück und schließen Sie das Passphrase-Feld.</string>
     <plurals name="restore_addresses_scanned">
@@ -886,7 +934,7 @@
     <string name="reconcile_endpoint_reset">Auf Standard zurücksetzen</string>
     <string name="reconcile_scanning">Suche läuft…</string>
     <string name="reconcile_stuck_title">Hängende unbestätigte Sendungen</string>
-    <string name="reconcile_stuck_body">Wenn Sendungen nie bestätigt werden, geben sie möglicherweise Wechselgeld aus einer früheren Sendung aus, die nie in der Blockchain angekommen ist — sie können dann nie in einen Block aufgenommen werden. Dies entfernt diese nicht bestätigbaren Transaktionen und gibt die Coins wieder frei, die sie gebunden haben. Bestätigte Sendungen werden nie angetastet.</string>
+    <string name="reconcile_stuck_body">Wenn eine Sendung nicht bestätigt wird, gibt sie möglicherweise Wechselgeld aus einer früheren Sendung aus, die nicht im Verlauf Ihrer Wallet ist. Dies entfernt die Sendungen, bei denen Ihre Wallet keine Bestätigung erwartet, und gibt die verwendeten Coins in dieser Wallet wieder frei. Bestätigte Sendungen werden nie angetastet.</string>
     <string name="reconcile_stuck_none">Keine hängenden Sendungen zu entfernen.</string>
     <string name="reconcile_stuck_button">Hängende Sendungen entfernen</string>
     <string name="reconcile_rebuild_title">Vollständiger Neuaufbau aus der Blockchain</string>
@@ -924,8 +972,20 @@
     </plurals>
 
     <!-- NATIVE-FOREIGN-FAMILIES: coins of a phrase from another wallet app (restore and Settings). -->
-    <string name="restore_other_app_title">Diese Phrase stammt aus einer anderen Wallet-App</string>
-    <string name="restore_other_app_body">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Wenn Sie dies einschalten, zählt diese Wallet sie mit und gibt sie auch aus. Die Suche läuft auf diesem Telefon und sendet nichts an einen Server. Dies kann später nicht ausgeschaltet werden. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <!-- COINOMI-DIGIID-APP U1: "Where is this phrase from?" (PhraseSourceScreen). Its answers took the place of the date screen's other-app tick. -->
+    <string name="restore_source_title">Woher stammt diese Phrase?</string>
+    <string name="restore_source_body">Das entscheidet, bei welchen Konten Sie sich mit Digi-ID anmelden und ob diese Wallet auch nach Coins sucht, die andere Wallet-Apps auf älteren Adresstypen aufbewahren.</string>
+    <string name="restore_source_holdfast">%1$s oder die DigiByte-App</string>
+    <string name="restore_source_holdfast_sub">Meldet sich bei Websites so an, wie diese App es immer getan hat.</string>
+    <string name="restore_source_coinomi">Coinomi</string>
+    <string name="restore_source_coinomi_sub">Meldet sich bei Websites, auch bei DigiScope, so an wie Coinomi. Zählt außerdem die Coins mit, die Coinomi auf älteren Adresstypen aufbewahrt hat.</string>
+    <string name="restore_source_other">Eine andere Wallet</string>
+    <string name="restore_source_other_sub">Meldet sich bei Websites mit dem Standard-Digi-ID-Schlüssel an. Zählt außerdem Coins auf älteren Adresstypen mit.</string>
+    <string name="restore_source_unsure">Nicht sicher</string>
+    <string name="restore_source_unsure_sub">Meldet sich so an, wie diese App es immer getan hat. Die Coinomi-kompatible Anmeldung können Sie später in den Einstellungen einschalten. Wenn Coins fehlen, öffnen Sie „%1$s“ in den Einstellungen.</string>
+    <string name="restore_source_continue">Weiter</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus und andere bewahren Coins auf älteren Adresstypen auf. Diese Wallet sucht dann auch nach diesen Coins, zählt sie mit und gibt sie auch aus. Diese Suche kann später nicht ausgeschaltet werden. Sie läuft auf diesem Telefon und sendet nichts an einen Server. Verwenden Sie die Phrase nicht mehr in der anderen App.</string>
+    <string name="restore_source_unanswered">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie an, woher diese Phrase stammt, und versuchen Sie es dann erneut.</string>
     <string name="restore_other_app_failed">Die Wallet wurde nicht wiederhergestellt. Gehen Sie zurück, geben Sie Ihre Phrase erneut ein und versuchen Sie es noch einmal. Ihre Coins sind sicher.</string>
     <string name="set_watch_accounts">Auch nach Coins aus einer anderen Wallet-App suchen</string>
     <string name="set_watch_accounts_sub">Für eine Phrase, die zuerst in Coinomi, Ledger, Trezor oder Securus verwendet wurde</string>
@@ -947,4 +1007,60 @@
     <string name="watch_accounts_scan_again">Erneut suchen</string>
     <string name="accounts_search_notice_body">Die Wallet prüft auf diesem Telefon ältere Blöcke. Ihr Guthaben füllt sich dabei nach und nach. Sie können senden, wenn sie fertig ist.</string>
     <string name="send_wait_accounts_scan">Sie können noch nicht senden. Die Suche nach Coins aus einer anderen Wallet-App ist noch nicht gelaufen. Öffnen Sie Einstellungen, Wiederherstellung, um sie zu starten.</string>
+    <!-- TX-QUEUE (PR 4): why a send waits for the send gate (design 5.4). -->
+    <string name="send_gate_wait_confirming">Ihre letzte Sendung wird noch bestätigt (%1$d von 3). Sie können erneut senden, sobald sie 3 Bestätigungen hat. Das dauert meist etwa eine Minute, manchmal einige.</string>
+    <string name="send_gate_wait_history">Ihre Wallet baut ihren Verlauf neu auf. Sie können senden, sobald das abgeschlossen ist.</string>
+    <string name="send_gate_wait_catching_up">Ihre Wallet holt den Stand des Netzwerks auf. Sie können senden, sobald das abgeschlossen ist.</string>
+    <string name="send_gate_refused_open">Ihre Wallet hat diese Sendung zurückgehalten, während sie eine frühere Sendung oder ihren Verlauf geprüft hat. Es wurde nichts gesendet. Sie können es jetzt erneut versuchen.</string>
+    <!-- LOST-PIN-PHRASE-FIRST: a wallet record with no PIN asks for a wallet's recovery phrase first. Machine-assisted; the no-phrase and unreadable lines are wallet-loss warnings and need a native reader. -->
+    <string name="lost_pin_title">Wiederherstellungsphrase eingeben</string>
+    <string name="lost_pin_body">Diese App hat keine PIN, aber auf diesem Telefon ist eine Wallet gespeichert. Um eine neue PIN festzulegen, gib die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein. Hat diese Wallet eine Passphrase, gib sie ebenfalls ein.</string>
+    <string name="lost_pin_mismatch">Diese Wörter sind nicht die Wiederherstellungsphrase einer Wallet auf diesem Telefon. Hat die Wallet eine Passphrase, prüfe auch diese. Es wurde nichts geändert.</string>
+    <string name="lost_pin_unchecked">Die Phrase konnte nicht geprüft werden. Es wurde nichts geändert. Versuche es erneut.</string>
+    <string name="lost_pin_unreadable">Die Wallet auf diesem Telefon konnte nicht gelesen werden. Dein Guthaben ist mit deiner Wiederherstellungsphrase sicher: Lösche den Speicher dieser App in den Telefoneinstellungen und stelle die Wallet dann mit der Phrase wieder her.</string>
+    <string name="lost_pin_active_unreadable">Diese Wörter sind richtig, aber die Wallet, die diese App in diesem Netzwerk öffnet, konnte nicht gelesen werden. Es wurde nichts geändert.</string>
+    <string name="lost_pin_no_phrase">Ohne eine Wiederherstellungsphrase lässt sich diese Wallet in dieser App nicht öffnen. Das Löschen des App-Speichers oder das Deinstallieren entfernt jede Wallet dieser App von diesem Telefon, und nur die eigene Wiederherstellungsphrase jeder Wallet kann ihr Guthaben zurückholen.</string>
+    <string name="lost_pin_prompt_subtitle">Bestätige deine Displaysperre, um den Wallet-Schlüssel zu öffnen</string>
+    <!-- TX-QUEUE PR 5: read before a send, because the payee may already have been paid (design 5.7, 7.2). Machine-assisted; they need a native reader. -->
+    <string name="send_notice_title">Bevor Sie senden</string>
+    <string name="send_notice_understood">Ich verstehe</string>
+    <string name="send_notice_removed">Eine Zahlung (%1$s an %2$s) wurde aus Ihrer Wallet entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie erneut zahlen.</string>
+    <string name="send_notice_removed_unnamed">Eine frühere Zahlung wurde aus Ihrer Wallet entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie ihn erneut bezahlen.</string>
+    <string name="send_notice_missing">Eine Zahlung (%1$s an %2$s) ist nicht im Verlauf Ihrer Wallet. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie erneut zahlen.</string>
+    <string name="send_notice_missing_unnamed">Eine frühere Zahlung ist nicht im Verlauf Ihrer Wallet. Sie könnte noch bestätigt werden. Fragen Sie beim Empfänger nach, bevor Sie ihn erneut bezahlen.</string>
+    <string name="send_notice_looking">Gesendet: %1$s an %2$s. Ihre Wallet baut ihren Verlauf neu auf und hat diese Zahlung noch nicht gefunden.</string>
+    <string name="send_notice_looking_unnamed">Ihre Wallet baut ihren Verlauf neu auf und hat eine Ihrer früheren Zahlungen noch nicht gefunden.</string>
+    <string name="send_notice_restored">Diese Wallet wurde aus ihrer Wiederherstellungsphrase wiederhergestellt. Eine davor gesendete Zahlung kann sie nicht anzeigen, solange diese nicht bestätigt ist. Wenn Sie kürzlich etwas gesendet haben, fragen Sie beim Empfänger nach, bevor Sie erneut zahlen.</string>
+    <string name="send_notice_unreadable">Einige Notizen zu früheren Zahlungen konnten nicht gelesen werden. Prüfen Sie Ihre Aktivität, bevor Sie jemanden erneut bezahlen.</string>
+    <string name="restore_unconfirmed_notice">Wenn Sie in den letzten Minuten eine Zahlung aus dieser Wallet gesendet haben, warten Sie deren Bestätigung ab, bevor Sie erneut senden. Eine wiederhergestellte Wallet kann eine unbestätigte Zahlung nicht sehen.</string>
+    <string name="reconcile_stuck_not_stopped">Das Entfernen einer Zahlung stoppt sie nicht. Sie könnte später noch bestätigt werden.</string>
+    <string name="send_notice_removed_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, wurde daraus entfernt. Das Entfernen hat sie nicht gestoppt. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
+    <string name="send_notice_missing_self">Eine Übertragung, die Sie in diese Wallet gemacht haben, ist nicht in ihrem Verlauf. Sie könnte noch bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie wiederholen.</string>
+    <string name="send_notice_clear">Hinweis entfernen</string>
+    <string name="reconcile_stuck_not_removed">Ihre Wallet hat hängende Sendungen gefunden, die sie nicht entfernen konnte. Versuchen Sie es später erneut.</string>
+    <string name="reconcile_stuck_unreadable">Ihre Wallet konnte die Liste der Sendungen nicht lesen. Es wurde nichts geändert. Versuchen Sie es später erneut.</string>
+    <!-- TX-QUEUE PR 7: a send that has not confirmed, and its actions (design 6.2, 6.6). Machine-assisted; they need a native reader. -->
+    <string name="send_state_not_confirmed">Diese Zahlung ist noch nicht bestätigt. Möglicherweise hat sie das Netzwerk nicht erreicht.</string>
+    <string name="send_state_cannot_check">Ihre Wallet konnte diese Zahlung seit 20 Minuten nicht prüfen. Sie könnte bestätigt sein. Ihre Wallet kann es noch nicht sagen.</string>
+    <string name="send_state_reported">Ein Server meldet diese Zahlung als bestätigt. Ihre Wallet hat das noch nicht überprüft.</string>
+    <string name="send_rescan">Neu scannen</string>
+    <string name="send_rescan_warning">Ein Rescan ruft die Block-Header erneut ab, beginnend vor der Erstellung dieser Wallet. Das kann lange dauern. Bis er abgeschlossen ist, können Sie keine Zahlung senden.</string>
+    <string name="send_rescan_wait">Warten</string>
+    <string name="send_rescan_now">Jetzt neu scannen</string>
+    <string name="send_again_done">Ihre Wallet hat diese Zahlung erneut angeboten, und zwar allen verbundenen Peers. Die Bestätigung kann trotzdem noch einige Minuten dauern.</string>
+    <string name="send_again_earlier">Diese Zahlung baut auf früheren Zahlungen auf, die noch nicht bestätigt sind. Ihre Wallet hat die ältesten davon dem Netzwerk erneut angeboten. Versuchen Sie es mit dieser erneut, sobald jene bestätigt sind.</string>
+    <string name="send_again_no_peer">Ihre Wallet ist gerade nicht mit dem Netzwerk verbunden. Es wurde nichts erneut gesendet. Versuchen Sie es erneut, sobald sie verbunden ist.</string>
+    <string name="send_again_not_now">Diese Zahlung konnte gerade nicht erneut gesendet werden. Prüfen Sie Ihre Aktivität.</string>
+    <string name="send_rescan_started">Der Rescan hat begonnen. Ihre Wallet ruft die Blöcke erneut ab.</string>
+    <string name="send_rescan_not_started">Der Rescan hat nicht begonnen. Ihre Wallet ist möglicherweise nicht mit dem Netzwerk verbunden. Versuchen Sie es in einer Minute erneut.</string>
+    <string name="send_headers_left">Abzurufende Block-Header: etwa %1$s.</string>
+    <string name="send_again_parent">Diese Zahlung baut auf einer früheren Zahlung auf, die Ihre Wallet gerade nicht erneut senden kann. Daher wurde auch diese nicht erneut gesendet.</string>
+    <string name="send_check_again">Erneut prüfen</string>
+    <string name="send_check_asked">Ihre Wallet fragt diesen Block erneut bei ihren Peers an. Das kann einige Minuten dauern.</string>
+    <string name="send_check_not_reached">Ihre Wallet hat diesen Block noch nicht erreicht. Sie prüft ihn, sobald sie dort ankommt.</string>
+    <string name="send_check_no_peer">Ihre Wallet ist gerade nicht mit dem Netzwerk verbunden. Versuchen Sie es erneut, sobald sie verbunden ist.</string>
+    <string name="send_action_failed">Das hat nicht funktioniert. Versuchen Sie es in einer Minute erneut.</string>
+    <string name="send_check_not_on_chain">Ihre Wallet kann diesen Block nicht prüfen: Er liegt nicht in der Kette, der Ihre Wallet folgt. Der Server könnte sich irren.</string>
+    <string name="send_check_unprovable">Ihre Wallet hat keine Kopie dieses Teils der Kette und kann diesen Block daher nicht prüfen.</string>
+    <string name="send_action_no_answer">Ihre Wallet hat nicht rechtzeitig geantwortet. Versuchen Sie es in einer Minute erneut.</string>
 </resources>

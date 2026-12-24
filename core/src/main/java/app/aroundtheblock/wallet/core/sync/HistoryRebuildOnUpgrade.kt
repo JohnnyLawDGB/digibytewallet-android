@@ -943,9 +943,13 @@ fun clearTransactionCacheForRebuild(context: Context, scope: WalletScope = Activ
         .remove("saved_blocks")         // legacy key belt-and-suspenders — file store is authoritative now
         .remove("saved_blocks_tip")
         .remove("has_synced")
+        .remove(SendHistory.KEY)        // TX-QUEUE D5: the history is re-derived, so no send starts until the tip
         .remove("last_balance")
         .remove("last_dd_balance")      // the DigiDollar balance snapshot the wallet screen starts from
         .commit()
+    // ...and off in memory now (design 5.2): the wallet object loaded at this moment keeps its flag until the
+    // reload builds a new one, and nothing may start in between.
+    SendHistory.clearInMemory()
     val txCacheGone = SavedTransactionsStore.delete(context, scope) // the tx graph — re-derived from chain (TX-CKPT-CAP file)
     FilterHeaderStore.delete(context, scope) // the file-backed CF-header chain (synchronous)
     SavedBlockStore.delete(context, scope)   // and the file-backed saved-blocks window (I2 fix)

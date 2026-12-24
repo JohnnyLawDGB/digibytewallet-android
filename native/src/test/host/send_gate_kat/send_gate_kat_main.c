@@ -207,9 +207,11 @@ static BRWallet *armedWallet(BRTransaction *coins[], size_t n)
 {
     BRWallet *w = mkWallet();
 
+    /* Stated before the coins arrive: the gate is enforced from creation (TX-CORE-4), so this is the order a
+     * platform that loads a complete history follows, and the coins' registration meets an open gate. */
+    BRWalletSetHistoryComplete(w);
     for (size_t i = 0; i < n; i++) coins[i] = addCoin(w, (uint8_t)(0x10 + i), H0 + (uint32_t)i);
     BRWalletSetBlockHeight(w, H0 + 50);
-    BRWalletSetHistoryComplete(w);
     return w;
 }
 
@@ -769,8 +771,8 @@ static void scenario_signer(void)
     BRWalletFree(w);
 }
 
-/* ---- unarmed_inert: a wallet whose platform never stated its history behaves as before ---------- */
-static void scenario_unarmed_inert(void)
+/* ---- unwired_closed: a wallet whose platform never states its history sends nothing (TX-CORE-4) -- */
+static void scenario_unwired_closed(void)
 {
     BRWallet *w = mkWallet();
     BRTransaction *c0 = addCoin(w, 0x10, H0), *c1 = addCoin(w, 0x11, H0 + 1), *c2 = addCoin(w, 0x12, H0 + 2);
@@ -780,17 +782,22 @@ static void scenario_unarmed_inert(void)
 
     BRWalletSetBlockHeight(w, H0 + 50);
     a = BRWalletSendGate(w);
-    check(a.enforced == 0 && BRWalletSendGateEnforced(w) == 0, "the gate is not enforced");
-    check(a.state == BR_SEND_GATE_HISTORY_INCOMPLETE, "its answer is still the rule's: history not complete");
+    check(a.enforced == 1 && BRWalletSendGateEnforced(w) == 1, "the gate is enforced from creation");
+    check(a.state == BR_SEND_GATE_HISTORY_INCOMPLETE, "its answer: history not complete");
     BRCoinReservationClear();
-    check(BRSignedSpendGate(w, S, 100.0), "the signer gate lets a send through, as before");
-    BRCoinReservationRelease(s);
-    check(BRWalletRegisterOwnSend(w, S) == BR_OWN_SEND_HELD && isWalletTx(w, s), "BRWalletRegisterOwnSend takes the first send, as before");
-    check(BRWalletRegisterOwnSend(w, T) == BR_OWN_SEND_HELD && isWalletTx(w, t), "and a second one right behind it, as before");
-    check(reg(w, U, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_KEPT && isWalletTx(w, u), "the own-send mode is the trusted mode");
-    check(BRWalletSendGatePublishAllows(w, S, NULL) && BRWalletSendGateSignerAllows(w, T), "the publish and signer checks allow everything");
+    check(! BRSignedSpendGate(w, S, 100.0), "the signer gate refuses a send");
+    check(BRCoinReservationClaim(u, S->inputs, S->inCount, 100.0), "and claims none of its coins");
     BRCoinReservationClear();
-    BRTransactionFree(S); BRTransactionFree(T);
+    check(BRWalletRegisterOwnSend(w, S) == BR_OWN_SEND_GATE_CLOSED && ! isWalletTx(w, s), "BRWalletRegisterOwnSend refuses it");
+    check(reg(w, T, BR_WALLET_REGISTER_OWN_SEND) == BR_WALLET_REGISTER_GATE_CLOSED && ! isWalletTx(w, t),
+          "the own-send mode refuses it");
+    check(! BRWalletSendGatePublishAllows(w, U, NULL) && ! BRWalletSendGateSignerAllows(w, U),
+          "the publish and signer checks refuse a send the wallet does not hold");
+    BRWalletSetHistoryComplete(w);   /* the platform: the scan reached the tip */
+    check(BRWalletSendGate(w).state == BR_SEND_GATE_OPEN, "once the platform states the history the gate opens");
+    check(BRWalletRegisterOwnSend(w, U) == BR_OWN_SEND_HELD && isWalletTx(w, u), "and a send is taken");
+    BRCoinReservationClear();
+    BRTransactionFree(S); BRTransactionFree(U);
     BRWalletFree(w);
 }
 
@@ -922,10 +929,10 @@ static BRPeerManager *mkManager(BRWallet **wOut, BRTransaction *coins[], size_t 
     uint32_t tip = BRPeerManagerLastBlockHeight(m);
 
     if (tip < 2000) { check(0, "setup: the manager starts at a recent checkpoint"); tip = 2000; }
+    if (armed) BRWalletSetHistoryComplete(w);   /* before the coins: see armedWallet */
     for (size_t i = 0; i < n; i++) coins[i] = addCoin(w, (uint8_t)(0x10 + i), tip - 1000 + (uint32_t)i);
     m->isConnected = 1;
     m->connectFailureCount = MAX_CONNECT_FAILURES;   /* no reconnect attempts from the fixture */
-    if (armed) BRWalletSetHistoryComplete(w);
     *wOut = w;
     return m;
 }
@@ -1115,34 +1122,33 @@ static void scenario_republish(void)
     teardown(m, w);
 }
 
-/* ---- unarmed_inert_publish: on a wallet that never stated its history the manager acts as before */
-static void scenario_unarmed_inert_publish(void)
+/* ---- unwired_closed_publish: on a wallet that never stated its history the manager publishes nothing new */
+static void scenario_unwired_closed_publish(void)
 {
     BRTransaction *c[3];
     BRWallet *w;
     BRPeerManager *m = mkManager(&w, c, 3, 0);
     BRPeer *p = addPeer(m, 0x01);
-    BRTransaction *S = mkSend(c[0], 99000000ULL), *T = mkSend(c[1], 98000000ULL), *U = mkSend(c[2], 97000000ULL), *served;
+    BRTransaction *S = mkSend(c[0], 99000000ULL), *T = mkSend(c[1], 98000000ULL), *U = mkSend(c[2], 97000000ULL);
     UInt256 s = S->txHash, t = T->txHash, u = U->txHash;
 
-    BRWalletRegisterOwnSend(w, S);
+    check(BRWalletRegisterOwnSend(w, S) == BR_OWN_SEND_GATE_CLOSED, "a send is refused at the registration");
     BRTransactionFree(S);
-    check(isWalletTx(w, s) && BRWalletSendGateEnforced(w) == 0, "a send in flight is held, as before; the gate is not enforced");
+    check(! isWalletTx(w, s) && BRWalletSendGateEnforced(w) == 1, "the wallet holds nothing of it; the gate is enforced");
 
     resetCounter();
     BRPeerManagerPublishTx(m, T, newCtx(), countingResult);   /* never registered, spends a wallet coin */
-    check(listedCount(m, t) == 1 && g_cbCount == 0, "a publish of an unregistered send is listed, as before");
-    served = serve(m, p, t);
-    check(served != NULL, "a getdata for it is served, as before");
-    if (served) BRTransactionFree(served);
-    check(isWalletTx(w, t), "and registers it, as before");
-    check(g_cbCount == 1 && g_lastError == 0, "its publish is answered 0");
+    check(listedCount(m, t) == 0, "a publish of an unregistered send is not listed");
+    check(g_cbCount == 1 && g_lastError == BR_SEND_GATE_EPUBLISH, "it is answered BR_SEND_GATE_EPUBLISH at once");
+    check(BRPublishOutcomeOf(g_lastError).kind == BRPublishKindGateRefused && ! BRPublishOutcomeOf(g_lastError).shouldRetry,
+          "which reads as a gate refusal, never retried");
+    check(! isWalletTx(w, t), "and nothing registers it");
 
     MGR_LOCK(m);
     _BRPeerManagerAddTxToPublishList(m, U, NULL, NULL);
     MGR_UNLOCK(m);
     announce(m, p, u);
-    check(isWalletTx(w, u), "an inv for a listed send registers it, as before");
+    check(! isWalletTx(w, u), "an inv for a listed send does not register it");
     teardown(m, w);
 }
 
@@ -1250,7 +1256,7 @@ static void scenario_core_never_sets_history(void)
     MGR_UNLOCK(m);
     BRWalletSetBlockHeight(w, tip + 3);
     check(BRWalletHistoryComplete(w) == 0, "headers at the tip: history complete stays off");
-    check(BRWalletSendGateEnforced(w) == 0, "and the core did not turn enforcement on either");
+    check(BRWalletSendGateEnforced(w) == 1, "the gate is enforced from creation, with the history still off");
     check(BRWalletSendGate(w).state == BR_SEND_GATE_HISTORY_INCOMPLETE, "the gate's answer: history not complete");
     teardown(m, w);
     {
@@ -1286,7 +1292,7 @@ static const Scenario kScenarios[] = {
     { "server_then_p2p", scenario_server_then_p2p },
     { "history", scenario_history },
     { "signer", scenario_signer },
-    { "unarmed_inert", scenario_unarmed_inert },
+    { "unwired_closed", scenario_unwired_closed },
     { "twenty", scenario_twenty },
     { "build_order", scenario_build_order },
     { "publish_refused", scenario_publish_refused },
@@ -1295,7 +1301,7 @@ static const Scenario kScenarios[] = {
     { "hastx_record_promoted", scenario_hastx_record_promoted },
     { "own_send_promote_refused", scenario_own_send_promote_refused },
     { "republish", scenario_republish },
-    { "unarmed_inert_publish", scenario_unarmed_inert_publish },
+    { "unwired_closed_publish", scenario_unwired_closed_publish },
     { "manager_start_lowers", scenario_manager_start_lowers },
     { "manager_rescan_lowers", scenario_manager_rescan_lowers },
     { "publish_own_record_removed", scenario_publish_own_record_removed },

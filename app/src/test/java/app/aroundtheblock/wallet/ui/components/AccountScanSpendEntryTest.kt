@@ -58,7 +58,7 @@ class AccountScanSpendEntryTest {
 
     @Test fun `authorizeSpend asks before any prompt and answers false without one`() {
         val entry = body("suspend fun authorizeSpend(", "suspend fun authorize(")
-        val asked = entry.indexOf("if (!spendAllowedBeforePrompt(vm::spendMayStart))")
+        val asked = entry.indexOf("if (!spendAllowedBeforePrompt { vm.spendMayStart(spendsWalletCoins) })")
         val refused = entry.indexOf("return false")
         val prompt = entry.indexOf("return authorize(activity, title, subtitle)")
         assertTrue("scanner is blind: $entry", asked >= 0 && refused >= 0 && prompt >= 0)
@@ -69,9 +69,12 @@ class AccountScanSpendEntryTest {
         }
     }
 
-    @Test fun `the question is the account scan policy over the active wallet`() {
-        val vm = body("fun spendMayStart()", "fun showSpendWaits()")
+    @Test fun `the question is the account scan policy over the active wallet, then the send gate`() {
+        val vm = body("fun spendMayStart(", "fun showSpendWaits(")
         assertTrue(vm.contains("AccountScan.sendAllowed(appContext)"))
+        // TX-QUEUE (PR 4): the wallet's send gate, read from the core, in the same answer.
+        assertTrue(vm.contains("SendAdmission.answer(AccountScan.sendAllowed(appContext), SendGate.read(), spendsWalletCoins)"))
+        assertTrue(vm.contains("is SendAdmission.Answer.Start"))
     }
 
     @Test fun `the plain prompt is not changed - identity actions are not refused`() {
@@ -88,6 +91,8 @@ class AccountScanSpendEntryTest {
         "ui/settings/NodePairConfirmScreen.kt", "ui/wallets/ManageWalletsScreen.kt",
         // Turns account trees on and starts their search: nothing is spent, and it must run while sends are refused.
         "ui/settings/WatchAccountsScreen.kt",
+        // COINOMI-DIGIID-APP U2: changes which key signs in to sites. Nothing is spent, so an owed scan does not refuse it.
+        "ui/settings/DigiIdSettingsScreen.kt",
     )
     private val plainPrompt = Regex("""\.\s*authorize\s*\(""")
     private val spendPrompt = Regex("""\.\s*authorizeSpend\s*\(""")

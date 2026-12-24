@@ -1,14 +1,13 @@
 package app.aroundtheblock.wallet.core.asset
 
 import app.aroundtheblock.wallet.core.LogTag
-
 import app.aroundtheblock.wallet.core.SendRefusal
 import app.aroundtheblock.wallet.core.SpendPreflight
 import app.aroundtheblock.wallet.core.TxResult
+import app.aroundtheblock.wallet.core.asTxResult
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import app.aroundtheblock.wallet.core.db.dao.AssetBalance
 import app.aroundtheblock.wallet.core.db.dao.AssetMetadataDao
 import app.aroundtheblock.wallet.core.db.dao.TransactionDao
@@ -17,6 +16,7 @@ import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
 import app.aroundtheblock.wallet.core.db.entity.UtxoEntity
 import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService
 import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService.Companion.displaySafe
+import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService.Companion.toDisplayModel
 import app.aroundtheblock.wallet.core.model.AssetData
 import app.aroundtheblock.wallet.core.model.AssetMetadata
 import app.aroundtheblock.wallet.core.model.OwnedAsset
@@ -33,6 +33,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * TX-QUEUE (design 5.6): what the asset send tells its screen for each [SendOrder] outcome. Null only for a
+ * send that was saved and handed to the publisher: the caller then records and persists it. A send taken back
+ * was never published, so it is never reported as sent (nor recorded); a gate refusal keeps the gate's wording.
+ */
+internal fun assetSendStop(o: app.aroundtheblock.wallet.core.send.SendOrder.Outcome): TxResult? = when (o) {
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent -> null
+    app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused ->
+        TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE)
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack -> o.asTxResult()
+    // Held before this order and left as it was: never "sent" by this order, and never "nothing was sent".
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.KeptHeld -> o.asTxResult()
+    app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent ->
+        TxResult.Error("Broadcast failed — check peer connection")
+}
 
 /**
  * Pure per-row parse of a [app.aroundtheblock.wallet.core.bridge.NativeBridge.getTransactionDetails]
@@ -741,10 +757,22 @@ class AssetManager(
      */
     internal suspend fun <T> indexerWaitPass(pass: suspend () -> T): T {
         waitingOnIndexer.set(0)
+        receiptLedger.startPass()
         val result = pass()
-        if (waitingOnIndexer.get() == 0) _assetIndexStatus.value = AssetIndexStatus.Current
+        if (waitingOnIndexer.get() == 0) {
+            _assetIndexStatus.value = AssetIndexStatus.Current
+            receiptLedger.clear()
+        } else if (receiptLedger.endPassHasOutstanding() && _assetIndexStatus.value !is AssetIndexStatus.CatchingUp) {
+            // The status is the pass's, not its last lookup's (#355, Codex P2): a later output's
+            // answer set it Current while an earlier one is still waiting on a lookup that got no
+            // answer ([IndexerReceiptLedger]). Catching up, the index's own answer, stands.
+            _assetIndexStatus.value = AssetIndexStatus.Unreachable
+        }
         return result
     }
+
+    /** Which waiting receipts' latest lookup got no answer, per [indexerWaitPass]. */
+    private val receiptLedger = IndexerReceiptLedger()
 
     /** Whether the wallet's copy of [txid] has an OP_RETURN output; null when it cannot be read. */
     /** [feeCoinParentMayCredit] for [txid]:[vout] as the wallet holds the transaction. */
@@ -906,20 +934,8 @@ class AssetManager(
                 OwnedAsset(
                     assetId = assetId,
                     quantity = quantity,
-                    metadata = meta?.let {
-                        AssetMetadata(
-                            assetId = it.assetId,
-                            name = it.name,
-                            symbol = it.symbol,
-                            description = it.description,
-                            decimals = it.decimals,
-                            totalSupply = it.totalSupply,
-                            issuerAddress = it.issuerAddress,
-                            imageUrl = it.imageUrl,
-                            metadataCid = it.metadataCid,
-                            media = app.aroundtheblock.wallet.core.ipfs.AssetMediaEntries.decode(it.mediaJson),
-                        )
-                    },
+                    // The one row-to-screen mapping (documentRead included); idempotent displaySafe.
+                    metadata = meta?.toDisplayModel(),
                     utxoCount = utxoCount,
                     transferRules = transferRuleState(assetId),
                 )
@@ -1935,6 +1951,7 @@ class AssetManager(
         // An output native cannot place (not yet seen, or the probe failed) is still asked.
         if (!indexerMayBeAsked(spentState(txHashHex, vout))) return null
         waitingOnIndexer.incrementAndGet()
+        receiptLedger.waiting(key)
         val last = receiptCheckAt[key]
         if (last != null && nowMs - last < RECEIPT_RECHECK_MS) return null
         receiptCheckAt[key] = nowMs
@@ -1946,6 +1963,7 @@ class AssetManager(
         } catch (e: Exception) {
             app.aroundtheblock.wallet.core.asset.send.StackLookup.Unavailable
         }
+        receiptLedger.asked(key, answered = lookup != app.aroundtheblock.wallet.core.asset.send.StackLookup.Unavailable)
         if (lookup == app.aroundtheblock.wallet.core.asset.send.StackLookup.Refused) {
             // Not an outpoint the indexer takes: the same request is not made again.
             receiptRefused.add(key)
@@ -3360,8 +3378,10 @@ class AssetManager(
         ) ?: return TxResult.Error("Native build/sign failed")
 
         val signedBytes = signedHex.hexToByteArray() ?: return TxResult.Error("Bad signed-tx hex")
-        val txid = Broadcaster.broadcast(signedBytes)
-            ?: return TxResult.Error("Broadcast failed — check peer connection")
+        // TX-QUEUE (design 5.6): registered and saved before it is published.
+        val sent = app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister)
+        assetSendStop(sent)?.let { return it }
+        val txid = (sent as app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent).txid
 
         // Decrement the balance immediately: publishTransaction (in Broadcaster)
         // already called BRWalletRegisterTransaction, so the native wallet has
@@ -3382,10 +3402,12 @@ class AssetManager(
             sentSats = app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS,
             feeSats = plan.paidFeeSats,
             toAddress = toAddress,
+            isAsset = true,
         )
         walletTxPersister?.persist()
 
-        return TxResult.Success(txid)
+        // With whether it was published, as a plain send answers: saved and not published is "not yet relayed".
+        return sent.asTxResult()
     }
 
     private fun ByteArray.toHex(): String =

@@ -72,5 +72,28 @@ data class DigiIdRequest(
 
 sealed class DigiIdResult {
     data class Success(val domain: String) : DigiIdResult()
-    data class Error(val code: Int, val message: String) : DigiIdResult()
+    data class Error(val code: Int, val message: String) : DigiIdResult() {
+        companion object {
+            /**
+             * This wallet's Digi-ID setting is stored and this build cannot read it, so nothing was
+             * signed (COINOMI-DIGIID-APP question 7). The screen says so in the user's language.
+             * Not an HTTP status (those are 100 and up), and not 1 or -1.
+             */
+            const val IDENTITY_UNREADABLE = 2
+
+            /**
+             * The wallet would sign as another address than the one the approval screen showed, so
+             * nothing was posted (COINOMI-DIGIID-APP question 14). The screen says so in the user's
+             * language and shows the address again.
+             */
+            const val ADDRESS_CHANGED = 3
+
+            /**
+             * The site answered the login with HTTP 503: its sign-in is off for now. That is what the
+             * status means at any site, so the screen says so for every one of them, in the user's
+             * language, and not that the login was rejected.
+             */
+            const val SERVICE_UNAVAILABLE = 503
+        }
+    }
 }

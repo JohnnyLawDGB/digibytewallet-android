@@ -14,7 +14,7 @@ This document says what tests exist and how to run them. It is not a pass/fail r
 | Security subset of the above | `core/src/test/.../core/security` | 20 | 223 | Host JVM; CI |
 | Instrumented tests | `core/src/androidTest`, `native/src/androidTest` | 32 | 151 | Device or emulator. **No CI job runs these** (CI only compiles `core`'s) |
 | Native host KATs | `native/src/test/host` | 253 suites | C, exit 0 or 1 | Host with clang; CI in 8 shards |
-| Pre-publish suite | `scripts/pre-publish-test.sh` | 8 scenarios (A to H) | UI on an emulator | Emulators, API 28/33/34/35 |
+| Pre-publish suite | `scripts/pre-publish-test.sh` | 10 scenarios (A to J) | UI on an emulator | Emulators, API 28/33/34/35 |
 
 ## JVM unit tests (host, no device)
 
@@ -106,7 +106,7 @@ Results are written to `test-results/<timestamp>.txt`. Each scenario ends PASS, 
 
 What each scenario asserts is in the header of `scripts/pre-publish-test.sh`. That header is the one description.
 
-The suite must pass before any release. It runs the debug build on emulators and sends no coins. The funded upgrade test and the release-signed build are separate gates ([RELEASING.md](RELEASING.md) §4). Two more scenarios are planned for 4.1.6 and not written yet: I (Coinomi-compatible sign-in) and J (the older key trees).
+The suite must pass before any release. It runs the debug build on emulators and sends no coins. The funded upgrade test and the release-signed build are separate gates ([RELEASING.md](RELEASING.md) §4). I (Coinomi-compatible sign-in) and J (coins from another wallet app: a restore with the older key trees on) were added for 4.1.6. J waits for the restore's scan to reach the tip (`PREPUB_ACCOUNTS_TIMEOUT`, 5400 s; it took 42 minutes on API 33 on 2026-12-24), so it needs network and is the slowest scenario.
 
 ## Static analysis (MobSF)
 

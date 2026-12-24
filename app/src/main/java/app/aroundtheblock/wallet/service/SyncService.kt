@@ -885,7 +885,9 @@ class SyncService : Service() {
             runCatching {
                 val now = System.currentTimeMillis()
                 if (StrandedSendSweepGate.periodicDue(now, lastStrandedRebroadcastMs, STRANDED_REBROADCAST_INTERVAL_MS, sweepPeerCounts) {
-                        OutgoingTxStore(this@SyncService).pendingTxids().isNotEmpty()
+                        // Or a mark that names a send: the sweep prunes those of confirmed sends.
+                        strandedSweepSends().isNotEmpty() ||
+                            app.aroundtheblock.wallet.core.send.SendMarks(this@SyncService, walletScope).namesSends()
                     }
                 ) {
                     lastStrandedRebroadcastMs = now
@@ -1351,14 +1353,26 @@ class SyncService : Service() {
                         NativeBridge.startSync()
                     }
                 }
+                // TX-QUEUE D7 (design 5.6): the in-flight record is tended at every poll, whatever the sync
+                // state: `hasReachedSynced` starts from the saved has_synced, so a wallet that synced before it
+                // grew past the checkpoint limit would otherwise never have its record placed or deleted.
+                tendInFlightSend()
+                // TX-QUEUE PR 7 (design 6.2): blocks at the tip are counted with the app in the background too.
+                if (!stoodDownForWipe) UnconfirmedSendsWatch.look(this@SyncService)
+                // TX-QUEUE D5/D7: a wallet synced at load (has_synced on) whose history flag is off still needs
+                // the tip check below: place 3 is the only place a wallet above the checkpoint limit gets the
+                // flag, and place 2 is asked again when the one completion came before SyncTip.atTip() held
+                // (or before an owed account scan finished). A failed read asks nothing (the flag stays off).
+                val sendHistoryOff = hasReachedSynced &&
+                    runCatching { !NativeBridge.isSendHistoryComplete() }.getOrDefault(false)
                 // If peers are connected and we have a block height but
                 // onSyncComplete never fired (new wallet at chain tip),
                 // mark as synced so the UI shows "Connected".
-                if (!hasReachedSynced) {
+                if (!hasReachedSynced || sendHistoryOff) {
                     val height = NativeBridge.getLastBlockHeight()
                     val estHeight = NativeBridge.getEstimatedBlockHeight()
                     // Push sync progress to UI
-                    if (height > 0 && estHeight > 0 && height < estHeight - 5) {
+                    if (!hasReachedSynced && height > 0 && estHeight > 0 && height < estHeight - 5) {
                         val progress = height.toFloat() / estHeight.toFloat()
                         walletManager.updateSyncState(
                             app.aroundtheblock.wallet.core.model.SyncState.Syncing(progress, height)
@@ -1421,7 +1435,10 @@ class SyncService : Service() {
                                 "($unscanned blocks unscanned) — NOT marking complete")
                         }
                     }
-                    if (height > 0 && estHeight > 0 && atRealTip) {
+                    if (sendHistoryOff) {
+                        // Already synced: only the history flag is asked again (places 2 and 3).
+                        if (height > 0 && estHeight > 0 && atRealTip) reaskSendHistoryAfterSync()
+                    } else if (height > 0 && estHeight > 0 && atRealTip) {
                         // Require TIP_GRACE_POLLS consecutive at-tip observations
                         // before declaring complete. Header height can reach the
                         // chain tip while per-block merkleblocks matching the
@@ -1437,6 +1454,7 @@ class SyncService : Service() {
                             if (syncCompletionInFlight.compareAndSet(false, true)) {
                                 try {
                                     if (persistSyncCompletionState()) {
+                                        armSendHistoryAtTip()
                                         hasReachedSynced = true
                                         // Co-located with hasReachedSynced: this poll-loop
                                         // fallback is a REAL this-session completion site.
@@ -1455,6 +1473,11 @@ class SyncService : Service() {
                                             "SyncService",
                                             "At tip but transaction checkpoint failed — keeping sync incomplete",
                                         )
+                                        // TX-QUEUE D7, place 3: above the checkpoint limit has_synced never
+                                        // commits; the history is complete in memory at the tip, never saved.
+                                        if (lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT) {
+                                            armSendHistoryOverLimitAtTip()
+                                        }
                                     }
                                 } finally {
                                     syncCompletionInFlight.set(false)
@@ -1572,6 +1595,7 @@ class SyncService : Service() {
             var lastFastMs = 0L          // fast-tier (orphan / can't-hold-filter-peer) throttle
             var pinRotation = 0          // rotate through the validated filter pool when pinning
             var pinnedThisStall = false  // did we pin a canon filter peer for this stall?
+            var rescanEndsSeen = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
             while (true) {
                 kotlinx.coroutines.delay(TIP_STALL_WATCHDOG_POLL_MS)
                 val tip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
@@ -1580,6 +1604,14 @@ class SyncService : Service() {
                 val pendingCycles = try { NativeBridge.getConvoyAbandonmentPending() } catch (_: Throwable) { 0 }
                 val nowMs = System.currentTimeMillis()
 
+                // TX-QUEUE PR 7: a rescan the user started. While it runs only the destructive tier below (the rebuild) waits;
+                // the light ones run as they always have. When it ends, however it ends, the clocks start from now, once.
+                lookAtUserRescan()
+                val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
+                if (rescanEndsNow != rescanEndsSeen) {
+                    rescanEndsSeen = rescanEndsNow
+                    state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
+                }
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)
                 if (state.progressed) {
                     // Recovered (or legitimately re-initialised at a new floor) — release
@@ -1599,7 +1631,7 @@ class SyncService : Service() {
                 val blockTipStalledMs = state.blockTipStalledMs(nowMs)
                 val windowFull = isConvoyWindowFull(tip, scan, convoyWindow)
 
-                if (shouldForceReconnectOnStall(
+                if (destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from()) && shouldForceReconnectOnStall(
                         peerCount = peers,
                         scanStalledMs = scanStalledMs,
                         blockTipStalledMs = blockTipStalledMs,
@@ -1826,8 +1858,20 @@ class SyncService : Service() {
             // would then read the whole clean re-climb as one unbounded freeze.
             var scanNetMax = try { NativeBridge.getLowestNeededHeight() } catch (_: Throwable) { 0L }
             var scanProgressMs = startedAt
+            var rescanEndsSeen = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
             while (true) {
                 kotlinx.coroutines.delay(BIP158_WATCHDOG_POLL_MS)
+                // TX-QUEUE PR 7: as in the tip-stall watchdog, a rescan the user started holds off only the destructive steps
+                // (the frozen-filter deletion, the heal, the re-anchor). When it ends, however it ends, the clocks start
+                // from now, once, so nothing destructive fires on the poll that ends it with clocks that ran during it.
+                lookAtUserRescan()
+                val rescanEndsNow = app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.ends()
+                if (rescanEndsNow != rescanEndsSeen) {
+                    rescanEndsSeen = rescanEndsNow
+                    val endedMs = System.currentTimeMillis()
+                    cfNetProgressMs = endedMs; scanProgressMs = endedMs; lastBlockProgressMs = endedMs
+                }
+                val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())
                 val cfTipNow = try { NativeBridge.getCFChainTipHeight() } catch (_: Throwable) { 0 }
                 val blockTip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
                 val gap = blockTip - cfTipNow.toLong()
@@ -1891,9 +1935,10 @@ class SyncService : Service() {
                 val scanStalledMs = nowMs - scanProgressMs
                 val pendingCycles = try { NativeBridge.getConvoyAbandonmentPending() } catch (_: Throwable) { 0 }
 
-                if (shouldRecoverFrozenCf(
+                if (destructiveOk && shouldRecoverFrozenCf(
                         blockClimbing, nowMs - cfNetProgressMs, cfNetMax, cfFrozenRecoveredThisSession,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
+                        blockTip = blockTip, cfTip = cfTipNow.toLong(),
                         suppressionMaxMs = suppressionMaxMs)) {
                     cfFrozenRecoveredThisSession = true
                     android.util.Log.w("SyncService",
@@ -1962,7 +2007,7 @@ class SyncService : Service() {
                 // this wipes ALL persisted filter state and re-fetches a CLEAN chain
                 // from a freshly-pinned canon peer, rotating the peer each attempt.
                 val peersNow = try { NativeBridge.getPeerCount() } catch (_: Throwable) { 0 }
-                if (shouldHealCorruptFilterChain(
+                if (destructiveOk && shouldHealCorruptFilterChain(
                         blocksCaughtUp = blocksCaughtUp,
                         peerCount = peersNow,
                         cfFrozenMs = nowMs - cfNetProgressMs,
@@ -2032,7 +2077,7 @@ class SyncService : Service() {
                         hasReachedSynced, reanchoredThisSession, nowMs - reanchorAtMs,
                         scanStalledMs = scanStalledMs, abandonmentPendingCycles = pendingCycles,
                         suppressionMaxMs = suppressionMaxMs,
-                    )) {
+                    ).let { if (it == PostTimeoutAction.REANCHOR && !destructiveOk) PostTimeoutAction.STAY_ON_FILTERS else it }) {
                         PostTimeoutAction.REANCHOR -> {
                             val reanchored = try {
                                 NativeBridge.reanchorCompactFilterChainAtFloor()
@@ -2319,6 +2364,37 @@ class SyncService : Service() {
             savedLedger = null
             blockBytes = null
         }
+        // TX-QUEUE D5, place 1 (design 5.2): the send gate is closed in a new wallet object until the
+        // history is said to be complete. Restored here from the saved key when the checkpoint exists and
+        // loaded whole, and no account scan is owed (C8). A short or missing checkpoint removes the key.
+        // TX-QUEUE (design 5.6): a send whose save did not land was taken back and the user told nothing was
+        // sent. Before any peer manager exists (it would publish what the wallet holds), each "rolled back"
+        // send is removed again, and its mark goes once a save lands. One still held keeps sends waiting.
+        val rolledBackHeld = runCatching {
+            !app.aroundtheblock.wallet.core.RolledBackSends(this@SyncService, walletScope).settleAtLoad(
+                holds = { app.aroundtheblock.wallet.core.send.HeldTx.mayHold(NativeBridge.heldTransactionHeight(it)) },
+                remove = { NativeBridge.removeTransaction(it) },
+                save = { WalletTxPersister(this@SyncService, scope = walletScope).persistCheckpoint { stoodDownForWipe } == WalletTxPersister.Result.WRITTEN },
+            )
+        }.getOrDefault(true)
+        // TX-QUEUE D7 (design 5.6): where the in-flight record of a wallet above the checkpoint limit stands in the
+        // wallet just built: held (appended last at the load), or waiting to be placed as the scan moves on.
+        runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.noteLoaded(this@SyncService, walletScope) }
+        // What this start found of the transaction checkpoint, for place 1: one pure function, tested on its own
+        // (a short or missing checkpoint must remove the key, or a later start mid-rebuild could arm at load).
+        val sendHistoryLoad = sendHistoryLoadInputs(shortRestoreDeclared, cfResetReason)
+        runCatching {
+            app.aroundtheblock.wallet.core.sync.SendHistory.armAtLoad(
+                context = this@SyncService,
+                prefs = prefs,
+                rolledBackHeld = rolledBackHeld,
+                overCheckpointLimit = app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit(this@SyncService, walletScope),
+                hasCheckpoint = hasTransactionCheckpoint,
+                loadedWhole = sendHistoryLoad.loadedWhole,
+                checkpointClearsHistory = sendHistoryLoad.checkpointClearsHistory,
+                scope = walletScope,
+            )
+        }.onFailure { android.util.Log.w("SyncService", "send history not restored at load; sends wait for the tip", it) }
         // Pass the POST-preflight window explicitly (see reloadSavedBlocksNearTip):
         // a preflight that set blockBytes = null must not be undone by the helper
         // re-reading the file the preflight just deleted.
@@ -2691,7 +2767,24 @@ class SyncService : Service() {
         }
     }
 
+    /**
+     * TX-QUEUE PR 7: tells a rescan the user started ([app.aroundtheblock.wallet.core.send.UserRescan]) what the wallet says
+     * now, which ends it when it is over. A read that fails ends it.
+     */
+    private fun lookAtUserRescan() {
+        runCatching {
+            app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.look(
+                nowMs = android.os.SystemClock.elapsedRealtime(),
+                mark = NativeBridge.getSendGateVerifiedMark(),
+                manager = runCatching { NativeBridge.peerManagerGeneration() }.getOrNull(),
+                atTip = atSendTip(),
+            )
+        }.onFailure { app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end() }
+    }
+
     private suspend fun recreatePeerManagerResumingNearTip(reason: String) {
+        // The manager is rebuilt near the saved tip: a rescan the user started does not go on after it.
+        app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.end()
         val result = app.aroundtheblock.wallet.core.sync.RecreateSequence.run(
             flushPersistedState = { flushLiveStateBeforeRecreate() },
             reloadBlocksNearTip = { reloadSavedBlocksNearTip() },
@@ -3092,6 +3185,7 @@ class SyncService : Service() {
                         )
                         return@launch
                     }
+                    armSendHistoryAtTip()
                     hasReachedSynced = true
                     syncedThisSession = true
                     walletManager.updateSyncState(SyncState.Complete)
@@ -3452,7 +3546,7 @@ class SyncService : Service() {
         // defeating the escape mid-session.
         val effectiveExclusive = CustomNodePrefs.isExclusive(this@SyncService) && !ownNodeAdditiveSessionOverride
         NativeBridge.injectPeerByIp(ip, node.port, 0x41L)
-        NativeBridge.setPinnedPeer(ip, node.port, effectiveExclusive)
+        NativeBridge.setOwnNodePinnedPeer(ip, node.port, effectiveExclusive)
         ownNodePinned = true; ownNodePinnedAddr = ip to node.port
         android.util.Log.i(
             "SyncService",
@@ -3719,13 +3813,18 @@ class SyncService : Service() {
      * unconfirmed. Recovers Dandelion stems stranded by a process death during
      * the embargo window. A double-spend is rejected and dropped.
      *
-     * Which sends that is, [StrandedSendSelector] decides from the wallet's own transaction
-     * list: a send the wallet holds at a confirmed height — listed at one, or aged out of the
-     * list's recent window, which only a confirmed tx does — is settled in the store and never
-     * re-published; an unconfirmed one is re-published a bounded number of times and then held.
-     * The sweep's working set is the store's pending records, so a settled send costs nothing
+     * Which sends that is, [StrandedSendSelector] decides from what the wallet answers for each
+     * txid: a send held at a confirmed height is settled in the store and never re-published; an
+     * unconfirmed one is re-published a bounded number of times and then held; one the wallet does
+     * not hold is left alone until its history is complete and it is at the tip, and is then marked
+     * missing, not settled (TX-QUEUE design 6.7). The sweep's working set is the store's pending
+     * and missing records and the in-flight record's send, so a settled send costs nothing
      * on later ticks. A re-announced confirmed tx is not harmless: every peer sees this wallet
      * announce an old send of its own, on a timer, for as long as it runs.
+     *
+     * Parents first (TX-QUEUE PR 7, design 6.1): a send goes out behind its unconfirmed ancestors, whatever their
+     * own schedule says and recorded or not, with one wait for the group; nothing goes out twice in one sweep. The
+     * order is the core's ([app.aroundtheblock.wallet.core.send.SendOrder.republishStranded]).
      *
      * One publish per sweep, with verification. Both callers wait for a handshaken
      * peer ([StrandedSendSweepGate]), but a handshaken peer is not proof of relay
@@ -3736,35 +3835,56 @@ class SyncService : Service() {
      * double-spend (its inputs were already spent), and is held rather than flooded.
      */
     private suspend fun rebroadcastStrandedSends() {
-        val store = OutgoingTxStore(this)
-        val recorded = store.pendingTxids()
-        if (recorded.isEmpty()) return
-        // The wallet's own view of every recorded send, read as StrandedSendSelector documents.
-        // A read the wallet could not produce (thrown, null, or blank) ends this sweep: nothing is
-        // tried, settled or counted against a send on the strength of a list nobody looked at. The
-        // blank check runs inside the runCatching so a null string from the bridge is caught here
-        // and never reaches the startup caller, which has no handler of its own.
-        val details = runCatching { NativeBridge.getTransactionDetails().takeIf { it.isNotBlank() } }.getOrNull()
-        if (details == null) {
-            android.util.Log.w("SyncService", "stranded-send sweep: no transaction list this tick; skipped")
-            return
-        }
+        if (stoodDownForWipe) return
+        // Marks of sends that have their 3 confirmations have nothing left to say. First, so it runs with no send to sweep.
+        runCatching { app.aroundtheblock.wallet.core.send.SendNotices.prune(this, walletScope) }
+        val store = OutgoingTxStore(this, walletScope)
         val now = System.currentTimeMillis()
-        val decisions = StrandedSendSelector.select(recorded, details, store::sweepAttempts, now)
+        // TX-QUEUE (design 5.6, review 3): a send the wallet may still come to hold is never settled or given up
+        // on absence: an intent with no record noted by this process (a take-back that could not prove the disk
+        // free of it keeps it for the next start), and the send of a D7 in-flight record not yet placed (tend
+        // places it; the sweep then publishes it). An in-flight record that cannot be read: everything waits.
+        val inFlight = runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.load(this, walletScope) }
+        val waitsAbsent: (String) -> Boolean = { txid ->
+            app.aroundtheblock.wallet.core.send.InFlightSend.sweepWaits(inFlight, txid, store::intentWaits)
+        }
+        val sends = strandedSweepSends(store, inFlight)
+        if (sends.isEmpty()) return
+        // A send marked "rolled back" was taken back (the user was told nothing was sent): no sweep publishes it,
+        // and while the marks cannot be read nothing is published.
+        val marked = runCatching { app.aroundtheblock.wallet.core.RolledBackSends(this, walletScope).all() }.getOrNull()
+        // TX-QUEUE PR 5 (design 6.7): a send the wallet does not hold is decided only with the history complete and
+        // the wallet at the tip. Either one unreadable: not now.
+        val canTellMissing = runCatching { NativeBridge.isSendHistoryComplete() }.getOrDefault(false) && atSendTip()
+        val decisions = StrandedSendSelector.select(
+            sends, { NativeBridge.heldTransactionHeight(it) }, store::sweepAttempts, now, canTellMissing, store.missingTxids(), waitsAbsent,
+        )
         var dropped = false
+        val published = mutableListOf<String>()   // by this sweep, a send or an ancestor of one
         for (decision in decisions) {
             val txid = decision.txid
             if (decision.settles) {
-                // Confirmed (listed at a height, or aged out of the wallet's recent window), or
-                // not held by the wallet after every attempt: leave the sweep's working set. The
-                // record stays for the activity list.
+                // Held at a confirmed height: leaves the sweep's working set. The record stays for
+                // the activity list.
                 store.markSettled(txid)
                 android.util.Log.i("SyncService",
                     "stranded-send sweep: settled ${LogTag.tx(txid)} (${decision.action}" +
                         (decision.height?.let { " at height $it" } ?: "") + ")")
                 continue
             }
-            if (decision.action == StrandedSendSelector.Action.HOLD) continue
+            if (decision.action == StrandedSendSelector.Action.HOLD || decision.action == StrandedSendSelector.Action.WAIT) continue
+            if (decision.action == StrandedSendSelector.Action.MARK_MISSING) {
+                // Not for a send of an order still running, nor one taken back (its mark settles it).
+                if (marked != null && txid !in marked && !app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid)) {
+                    val landed = store.markMissing(txid)
+                    android.util.Log.w("SyncService", "stranded-send sweep: ${LogTag.tx(txid)} is not in the wallet's complete history; marked missing (landed=$landed)")
+                }
+                continue
+            }
+            if (marked == null || txid in marked) {
+                android.util.Log.i("SyncService", "stranded-send sweep: ${LogTag.tx(txid)} is rolled back (or the marks are unreadable); not published")
+                continue
+            }
             // What the network actually said about the last publish. Until v4.0.42 this
             // could not be asked at all — the bridge passed a NULL callback, so a refused
             // send was indistinguishable from an accepted one and this loop re-published it
@@ -3795,15 +3915,19 @@ class SyncService : Service() {
                 refusedByPeers = refusalHold.observe(txid) { isRefusedByPeers(txid) },
             ) ?: app.aroundtheblock.wallet.core.sync.PublishOutcome.Action.KEEP
             if (action == app.aroundtheblock.wallet.core.sync.PublishOutcome.Action.REMOVE_AND_UNLOCK) {
-                if (runCatching { NativeBridge.removeTransaction(txid) }.getOrDefault(false)) {
-                    store.remove(txid)
+                // TX-QUEUE PR 5 (design 6.5): marked "removed" first: peers refused it, but it could still confirm.
+                val removed = removeSendMarked(txid)
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Done) {
+                    removed.txids.forEach(store::remove)
                     refusalHold.forget(txid)
                     dropped = true
                     android.util.Log.i("SyncService",
                         "stranded-send sweep: removed refused send ${LogTag.tx(txid)}; its coins are spendable again")
                 } else {
+                    // Not saved: gone in memory only, so its records stay and the save is tried again below.
+                    if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.NotSaved) dropped = true
                     android.util.Log.w("SyncService",
-                        "stranded-send sweep: refused send ${LogTag.tx(txid)} is still held by the wallet; kept")
+                        "stranded-send sweep: refused send ${LogTag.tx(txid)} was not removed for good ($removed); kept")
                 }
                 continue
             }
@@ -3825,8 +3949,11 @@ class SyncService : Service() {
                 // NativeBridge can no longer look it up.
                 val outputs = runCatching { NativeBridge.getTransactionOutputsForHash(txid) }
                     .getOrNull()?.toList()
-                if (runCatching { NativeBridge.removeTransaction(txid) }.getOrDefault(false)) {
-                    store.remove(txid)
+                // TX-QUEUE PR 5: marked "removed" first, unless what beat it is in a block (then it never can confirm).
+                val removed = removeSendMarked(txid)
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.NotSaved) dropped = true
+                if (removed is app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Done) {
+                    removed.txids.forEach(store::remove)
                     app.aroundtheblock.wallet.core.sync.InvalidSendRemoval.forget(refusalHold, txid)
                     dropped = true
                     if (outputs != null) {
@@ -3846,6 +3973,8 @@ class SyncService : Service() {
                 }
                 continue
             }
+            // Invalid when the sweep chose, valid again by now: the next sweep decides it afresh.
+            if (decision.action != StrandedSendSelector.Action.REPUBLISH) continue
             // Valid but unconfirmed → RE-PUBLISH to recover a stem stranded by a
             // process death. fluffTransaction only floods a tx already in the
             // peer manager's in-memory publishedTx, which a restart empties — so
@@ -3855,22 +3984,35 @@ class SyncService : Service() {
             // A stem of this process still under its embargo is not stranded: flooding it would
             // announce it from this wallet to every peer and undo the stem.
             if (!shouldSweepRepublish(Broadcaster.isEmbargoPending(txid))) continue
-            // Counted before the fetch: a send the wallet does not hold is given up after the
-            // same number of tries, instead of being looked for on every tick.
-            store.noteSweepAttempt(txid, now)
-            val raw = runCatching { NativeBridge.getSerializedTransactionForHash(txid) }.getOrNull()
-            if (raw == null) {
-                android.util.Log.w("SyncService",
-                    "Dandelion recovery: ${LogTag.tx(txid)} not in wallet tx set — can't re-publish")
-                continue
-            }
+            // A send whose order is still running in this process is that order's to publish (review 4 of PR 4).
+            if (app.aroundtheblock.wallet.core.send.SendOrder.inProgress(txid)) continue
             // One publish per sweep. The retry is the next sweep, and the store's attempt count
             // bounds it: a send that stays unconfirmed is published on three consecutive sweeps
             // and then once an hour, never three times fifteen seconds apart while an earlier
-            // publish still awaits its verdict.
+            // publish still awaits its verdict. Counted just before the publish, and only when the
+            // send's group goes out (or went out behind another send of this sweep).
+            // TX-QUEUE (review 4 of PR 4): read, decided and published under the save lock, with the marks read
+            // inside it, and never while the send's order is running: a sweep during an order's save used to publish
+            // the send the order then took back.
+            val persister = WalletTxPersister(this@SyncService, scope = walletScope)
+            val before = published.size
+            val republished = runCatching {
+                app.aroundtheblock.wallet.core.send.SendOrder.republishStranded(
+                    txid, app.aroundtheblock.wallet.core.send.SendOrder.Saver.Of(persister), persister.rolledBackSends(),
+                    planned = published,
+                    // A missing send that came back goes out only by the user's "Try again", behind another send too.
+                    mayCarry = { it !in store.missingTxids() },
+                    onTaken = { store.noteSweepAttempt(txid, now) },
+                    onPublished = { published += it },
+                )
+            }.getOrNull()
             val attempt = store.sweepAttempts(txid).count
-            runCatching { NativeBridge.publishTransaction(raw) }
-                .onFailure { android.util.Log.w("SyncService", "re-publish ${LogTag.tx(txid)} threw", it) }
+            if (republished != app.aroundtheblock.wallet.core.send.SendOrder.Republish.PUBLISHED) {
+                android.util.Log.w("SyncService",
+                    "Dandelion recovery: ${LogTag.tx(txid)} not re-published ($republished)")
+            }
+            // One wait for the group; none when it handed nothing over.
+            if (published.size == before) continue
             delay(15_000L)
             val relays = runCatching { NativeBridge.getRelayCount(txid) }.getOrDefault(0)
             if (relays > 0) {
@@ -3886,6 +4028,18 @@ class SyncService : Service() {
             runCatching { WalletTxPersister(this@SyncService).persistCheckpoint { stoodDownForWipe } }
         }
     }
+
+    /** What the sweep looks at: the pending and missing records, and the in-flight record's send, settled or not. */
+    private fun strandedSweepSends(
+        store: OutgoingTxStore = OutgoingTxStore(this, walletScope),
+        inFlight: Result<app.aroundtheblock.wallet.core.send.InFlightSend.Record?> =
+            runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.load(this, walletScope) },
+    ): Set<String> = app.aroundtheblock.wallet.core.send.InFlightSend.sweepLooksAt(store.pendingTxids() + store.missingTxids(), inFlight)
+
+    /** The sweep's one removal of a send ([app.aroundtheblock.wallet.core.send.SendRemoval]): what went, and whether it is saved. */
+    private fun removeSendMarked(txid: String): app.aroundtheblock.wallet.core.send.SendRemoval.Outcome = runCatching {
+        app.aroundtheblock.wallet.core.send.SendRemoval.remove(this, walletScope, txid, stop = { stoodDownForWipe || app.aroundtheblock.wallet.core.WipeGuard.wiping })
+    }.getOrDefault(app.aroundtheblock.wallet.core.send.SendRemoval.Outcome.Kept)
 
     /**
      * A recorded send that moves only DGB: the wallet holds it, it carries no DigiAsset transfer
@@ -4022,6 +4176,7 @@ class SyncService : Service() {
         // stores as it erased them (asked again inside, after the read).
         val persister = WalletTxPersister(this)
         val result = persister.persistCheckpoint { stoodDownForWipe }
+        lastCheckpointResult = result
         if (!checkpointGateOpen(result) || stoodDownForWipe) return@runCatching false
         // The flag and the count of the checkpoint it vouches for, in one commit, after the file landed:
         // a restore that finds the flag and the count but no file knows the file was lost (TX-CKPT-CAP).
@@ -4030,6 +4185,90 @@ class SyncService : Service() {
             .putLong(SavedTransactionsStore.KEY_COUNT, persister.lastDeclaredCount.coerceAtLeast(0L))
             .commit()
     }.getOrDefault(false)
+
+    /**
+     * TX-QUEUE (design 5.2): [app.aroundtheblock.wallet.core.sync.SyncTip.atTip], read now
+     * ([app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow]: a read that throws answers "not at the tip", and a
+     * height that reads 0 is not the tip).
+     */
+    private fun atSendTip(): Boolean = atSendTip(this, walletScope)
+
+    /** The last answer of the checkpoint gate's writer ([persistWalletTransactionsCheckpoint]); D7 reads it. */
+    @Volatile private var lastCheckpointResult: WalletTxPersister.Result? = null
+
+    /**
+     * TX-QUEUE D7, place 3 (design 5.2): a wallet above the checkpoint limit, in memory only, at the tip. Its
+     * in-flight record (design 5.6) is offered once more first; one the wallet still does not take as its own
+     * at the tip is deleted, and while one is still waiting to be placed the flag stays off. The order is one
+     * function in the core ([app.aroundtheblock.wallet.core.sync.SendHistory.armAtTipTended]).
+     */
+    private fun armSendHistoryOverLimitAtTip() =
+        armSendHistoryAtTipTended(writerRefusedOverLimit = lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT)
+
+    /**
+     * Places 2 and 3 at the tip, through the core's one copy of the order. Nothing of the decision lives here:
+     * the tip is read, the writer's last answer is passed, and the core tends the in-flight record at the tip
+     * (whatever the writer answered) before it asks either place.
+     */
+    private fun armSendHistoryAtTipTended(writerRefusedOverLimit: Boolean) {
+        if (stoodDownForWipe) return
+        runCatching {
+            app.aroundtheblock.wallet.core.sync.SendHistory.armAtTipTended(
+                context = this,
+                prefs = getSharedPreferences(WalletStores.prefsName("dgb_sync_data", walletScope), MODE_PRIVATE),
+                atTip = atSendTip(),
+                writerRefusedOverLimit = writerRefusedOverLimit,
+                scope = walletScope,
+            )
+        }.onFailure { android.util.Log.w("SyncService", "send history not set at the tip", it) }
+    }
+
+    /**
+     * TX-QUEUE D7 (design 5.6): each poll, the in-flight record of a wallet above the checkpoint limit is tended:
+     * offered to the wallet while it is not placed (the scan may have brought its coins in), and deleted once its
+     * send has 3 confirmations or is no longer held. A wallet with no record reads one absent file.
+     */
+    private fun tendInFlightSend() {
+        if (stoodDownForWipe) return
+        runCatching { app.aroundtheblock.wallet.core.send.InFlightSend.tend(this, atTip = false, scope = walletScope) }
+    }
+
+    /**
+     * TX-QUEUE D5/D7 (review 7 of PR #343): the sync loop, for a wallet already synced whose history flag is off,
+     * at the tip. Asked once per [TIP_GRACE_POLLS] polls at the tip, like a completion. A wallet above the
+     * checkpoint limit (D7) needs this session's answer of the writer for place 3, so the writer is asked here
+     * (it writes nothing while the set is above the limit). Every other answer goes to place 2, which refuses a
+     * wallet still marked over the limit (a refusal on record, or an in-flight record not yet tended away).
+     */
+    private fun reaskSendHistoryAfterSync() {
+        if (stoodDownForWipe) return
+        atTipConsecutivePolls++
+        if (atTipConsecutivePolls < TIP_GRACE_POLLS) return
+        atTipConsecutivePolls = 0
+        if (!syncCompletionInFlight.compareAndSet(false, true)) return
+        try {
+            val overLimit = runCatching {
+                app.aroundtheblock.wallet.core.sync.SendHistory.overCheckpointLimit(this, walletScope)
+            }.getOrDefault(true)
+            if (overLimit) {
+                persistWalletTransactionsCheckpoint()
+                if (lastCheckpointResult == WalletTxPersister.Result.REFUSED_OVER_LIMIT) {
+                    armSendHistoryOverLimitAtTip()
+                    return
+                }
+            }
+            armSendHistoryAtTip()
+        } finally {
+            syncCompletionInFlight.set(false)
+        }
+    }
+
+    /**
+     * TX-QUEUE D5, place 2: "history complete" once at the tip, `has_synced` committed, no account scan owed.
+     * The in-flight record of a wallet that was above the limit is tended at the tip first, so a record the
+     * wallet never takes is given up here too, not only after the writer refused (PR 343 final review).
+     */
+    private fun armSendHistoryAtTip() = armSendHistoryAtTipTended(writerRefusedOverLimit = false)
 
     private fun persistSyncCompletionState(): Boolean {
         if (!persistWalletTransactionsCheckpoint()) return false
@@ -4268,6 +4507,16 @@ class SyncService : Service() {
     }
 
     companion object {
+        /** [atSendTip]'s one wiring, for a reader outside the service too ([UnconfirmedSendsWatch]). */
+        internal fun atSendTip(context: android.content.Context, scope: WalletScope): Boolean = app.aroundtheblock.wallet.core.sync.SyncTip.atTipNow(
+            headerHeight = { NativeBridge.getLastBlockHeight() },
+            newestCheckpoint = LATEST_CHECKPOINT_HEIGHT,
+            peerHeight = { NativeBridge.getEstimatedBlockHeight() },
+            scanFrontier = { NativeBridge.getLowestNeededHeight() },
+            bridgeRescanning = { NativeBridge.isBridgeRescanning() },
+            unrecoveredBand = { app.aroundtheblock.wallet.core.sync.CfAbandonmentStore.unrecoveredBand(context, scope) != null },
+        )
+
         const val CHANNEL_ID       = "dgb_sync_channel"
         const val NOTIFICATION_ID  = 1
 
@@ -4458,7 +4707,7 @@ class SyncService : Service() {
          * Update this when a newer BRMainNetCheckpoints entry is added
          * to the submodule.
          */
-        private const val LATEST_CHECKPOINT_HEIGHT = 24_600_000L
+        private const val LATEST_CHECKPOINT_HEIGHT = 24_700_000L
 
         /** How far the compact-filter SCAN may trail the network tip and still count as
          *  caught up. The scan legitimately lags the header tip by a few blocks while the

@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.ui.onboarding
 
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.reconcile.UtxoEntry
 import app.aroundtheblock.wallet.core.recovery.DerivationProfile
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
@@ -57,12 +58,14 @@ class RecoveryScanPhraseBindingTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { walletManager.recoverWallet(any(), any(), any()) } returns true
+        every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
     }
 
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun restore(vm: OnboardingViewModel) {
+        // After the phrase, as on screen: "Where is this phrase from?" is answered before the restore.
+        vm.answeredOwnPhrase()
         val done = CountDownLatch(1)
         vm.recoverWallet { done.countDown() }
         assertTrue("recoverWallet did not finish", done.await(5, TimeUnit.SECONDS))

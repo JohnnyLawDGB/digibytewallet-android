@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.onboarding
 
 import androidx.lifecycle.ViewModelStore
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
@@ -72,6 +73,7 @@ class OnboardingCommitAddTest {
     private fun addingViewModel(): OnboardingViewModel =
         onboardingViewModel(walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner).apply {
             setRecoveryMnemonic(phrase)
+            answeredOwnPhrase()
             setPassphrase("correct horse battery staple")
         }
 
@@ -98,7 +100,7 @@ class OnboardingCommitAddTest {
 
     @Test fun `an add that throws gives the reservation back`() {
         every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any()) } throws IllegalStateException("native")
+        every { provisioner.add(any(), any(), any(), any(), any()) } throws IllegalStateException("native")
         val vm = addingViewModel()
         val bytes = held(vm)!!
 
@@ -121,7 +123,7 @@ class OnboardingCommitAddTest {
         ViewModelStore().apply { put("onboarding", vm) }.clear()
 
         verify(timeout = 5_000, exactly = 1) { provisioner.abandon(entry.id) }
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
         assertTrue(bytes.allZero())
         assertTrue("an exception escaped: $escaped", escaped.isEmpty())
     }
@@ -133,7 +135,7 @@ class OnboardingCommitAddTest {
 
         assertEquals(AddResult.CapReached, settle(vm))
 
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
         verify(exactly = 0) { provisioner.abandon(any()) }
         assertTrue(bytes.allZero())
     }
@@ -147,7 +149,7 @@ class OnboardingCommitAddTest {
         for (answer in answers) {
             every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
             val given = AtomicReference<ByteArray?>(null)
-            every { provisioner.add(any(), any(), any(), any()) } answers {
+            every { provisioner.add(any(), any(), any(), any(), any()) } answers {
                 given.set(arg<ByteArray?>(2))
                 answer
             }
