@@ -208,12 +208,15 @@ it's working. Re-run every 10 minutes to watch progress.
 ## macOS
 
 Config file at `~/Library/Application Support/DigiByte/digibyte.conf`.
-Same two lines. Restart via:
+Same two lines.
+
+**Desktop app:** quit DigiByte Core (Cmd+Q), wait for it to close, then open it
+again.
+
+**Running headless:**
 ```bash
 digibyte-cli stop
 # wait for it to stop, then:
-open -a DigiByte-Qt
-# or if running headless:
 ./digibyted -daemon
 ```
 
@@ -339,8 +342,9 @@ it was doing; filter serving is additive.
 both lines are there.
 
 **Your node is pruned (`prune=<n>` is set)**
-Either remove that line and start the node once with `-reindex`, which downloads
-the whole chain again, or don't enable filters on this node.
+Either remove that line and start the node once with `-reindex` (on the command
+line, `digibyted -reindex`, not in `digibyte.conf`), which downloads the whole
+chain again, or don't enable filters on this node.
 
 **"Permission denied" opening digibyte.conf**
 On Linux, the file is owned by whichever user runs the daemon. Use
