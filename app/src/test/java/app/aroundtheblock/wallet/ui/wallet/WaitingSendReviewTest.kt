@@ -135,6 +135,20 @@ class WaitingSendReviewTest {
         assertTrue("an asset request is not this screen's", open.contains("desk.toReview { it.kind != WaitingSend.Kind.ASSET }"))
     }
 
+    /** A toast shows two lines: the text that names both causes is a dialog, for an ordinary send too. */
+    @Test fun `a DigiDollar transfer that cannot be built is said in a dialog that names both causes`() {
+        val vm = code("ui/wallet/SendViewModel.kt")
+        val notBuilt = vm.substring(vm.indexOf("is DigiDollarPrepareResult.Error ->"), vm.indexOf("val approved = typed.withFee("))
+        assertTrue(notBuilt.contains("R.string.send_dd_not_built") && notBuilt.contains("SendHold.Notice(text, leave = false)"))
+        assertFalse(code("ui/wallet/SendScreen.kt").contains("send_dd_not_built"))
+        val dirs = File("src/main/res").listFiles()!!.filter { File(it, "strings_wallet.xml").isFile }
+        assertEquals(13, dirs.size)
+        for (d in dirs) {
+            val text = Regex("""<string name="send_dd_not_built">(.*?)</string>""").find(File(d, "strings_wallet.xml").readText())!!.groupValues[1]
+            assertTrue("${d.name}: $text", text.contains("DGB") && text.contains("$1.00"))
+        }
+    }
+
     /** PR 9: the three confirmations take the same steps before the prompt, and name the request to it. */
     @Test fun `every send asks the gate and reads the request's notices before its prompt`() {
         val screens = code("ui/wallet/SendScreen.kt") + code("ui/asset/AssetSendScreen.kt")

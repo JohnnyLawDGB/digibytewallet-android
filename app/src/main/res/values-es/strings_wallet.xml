@@ -237,7 +237,7 @@
     <string name="send_to">Para</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">No se pudo preparar este envío de DigiDollar. Comprueba que tienes suficiente DGB para pagar la comisión de red.</string>
+    <string name="send_dd_not_built">No se pudo preparar este envío de DigiDollar. Comprueba que tienes suficiente DGB para pagar la comisión de red y que el DigiDollar que te queda después es cero o al menos $1.00.</string>
     <string name="send_verify_warning">Verifica cuidadosamente la dirección completa de arriba.\nLas transacciones son irreversibles.</string>
     <string name="send_retired_title">Esta es una antigua dirección de depósito de DigiScope</string>
     <string name="send_retired_body">DigiScope dejó de usar esta dirección cuando sustituyó su servidor. Sus claves podrían estar ahora en manos de otra persona, así que un pago a ella podría no llegar nunca a DigiScope y no se puede deshacer. Antes de enviar, obtén la dirección actual de DigiScope en digiscope.me.</string>
@@ -1051,6 +1051,7 @@
     <string name="waiting_short_fee">Ya no tienes suficiente para este envío y su comisión de red.</string>
     <string name="waiting_short_token">Ya no tienes suficiente para este envío. Te faltan %1$s.</string>
     <string name="waiting_asset_changed">Los datos de este activo ya no son los mismos que cuando pediste este envío. No se envió nada. Quita este envío y empieza de nuevo.</string>
+    <string name="waiting_asset_unread">La cartera aún no ha leído los datos de este activo, así que este envío no se puede guardar para esperar. No se guardó ni se envió nada. Inténtalo de nuevo en unos minutos.</string>
     <string name="waiting_change_amount">Cambiar el importe</string>
     <string name="waiting_address_invalid">Esta dirección no es válida. Quita este envío.</string>
     <string name="waiting_notice_same_address">Tu envío anterior de %1$s a esta dirección se hizo el %2$s. Aprobar este paga la misma dirección por segunda vez.</string>

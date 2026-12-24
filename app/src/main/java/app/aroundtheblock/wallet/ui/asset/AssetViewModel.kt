@@ -195,7 +195,7 @@ class AssetViewModel @Inject constructor(
 
     // ── TX-QUEUE PR 9: the waiting send ─────────────────────────────────
 
-    private val desk = WaitingSendDesk(appContext)
+    internal val desk = WaitingSendDesk(appContext)
 
     /** The waiting asset send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
     val fromRequest: StateFlow<WaitingSend?> = desk.reviewed
@@ -229,9 +229,12 @@ class AssetViewModel @Inject constructor(
             val held = assetManager.getOwnedAssets().first().find { it.assetId == assetId }
             val divisibility = held?.let(::divisibilityOf)
             when {
-                held == null || r.amount > held.quantity -> { _hold.value = desk.shortOf(r, r.amount - (held?.quantity ?: 0L)); return@launch }
-                // The units were asked for, and are shown, at one scale. At another they are not what the user asked.
-                divisibility != r.decimals -> { _hold.value = SendHold.CannotPay(desk.localized().getString(app.aroundtheblock.wallet.R.string.waiting_asset_changed), changeAmount = false); return@launch }
+                // None left: this screen has no form to change the amount on.
+                held == null -> { _hold.value = desk.shortOf(r, r.amount, changeAmount = false); return@launch }
+                // Before the shortage, whose figure and "Change amount" mean nothing at another scale. The rule itself is
+                // the desk's ([WaitingSendDesk.scaleChanged]) and the asset layer's, not this message.
+                divisibility != r.decimals -> { _hold.value = desk.detailsChanged(); return@launch }
+                r.amount > held.quantity -> { _hold.value = desk.shortOf(r, r.amount - held.quantity); return@launch }
             }
             // The review reads the selected asset, and only a finished rule check that allows a send opens it.
             selectedAsset.first { it?.assetId == assetId }
@@ -275,10 +278,19 @@ class AssetViewModel @Inject constructor(
 
     /** The send gate refused it: the offer, or why not. False when it reads open by now: the caller says what it said. */
     private suspend fun heldBack(approved: ApprovedSend.Asset): Boolean {
-        val held = withContext(Dispatchers.IO) { desk.heldBack(askOf(approved)) } ?: return false
+        var held = withContext(Dispatchers.IO) { desk.heldBack(askOf(approved)) } ?: return false
+        // Never stored at a scale the wallet has not read from the issuance: a row not read yet shows 0 decimals.
+        if (held is SendHold.Offer && assetManager.provenDecimals(approved.assetId) != approved.divisibility) {
+            held = SendHold.Notice(desk.localized().getString(app.aroundtheblock.wallet.R.string.waiting_asset_unread), leave = false)
+        }
+        holdInstead(held)
+        return true
+    }
+
+    /** [held] in place of the confirmation. */
+    private fun holdInstead(held: SendHold) {
         finish(SendState.Idle)
         _hold.value = held
-        return true
     }
 
     private fun refusedBy(rules: RuleCheckState) = SendState.Refused(
@@ -455,6 +467,7 @@ class AssetViewModel @Inject constructor(
     /** [result] sent nothing. The send gate's refusal is the offer; anything else reads as it always has, for a waiting
      *  send too (design 5.4 (f)). */
     private suspend fun notSent(approved: ApprovedSend.Asset, result: TxResult) {
+        if ((result as? TxResult.Refused)?.reason == SendRefusal.ASSET_SCALE_CHANGED) { holdInstead(desk.detailsChanged()); return }
         if ((result as? TxResult.Refused)?.reason == SendRefusal.SEND_GATE && heldBack(approved)) return
         finish(result.toSendState())
     }
@@ -521,6 +534,9 @@ class AssetViewModel @Inject constructor(
             finish(SendState.Failure("No asset selected"))
             return
         }
+
+        // A waiting send whose asset now reads at another scale: its own words, before the general check below.
+        desk.scaleChanged(approved.ask().copy(decimals = divisibilityOf(asset)))?.let { holdInstead(it); return }
 
         // The approval was read, and is shown, at one divisibility. If that is no longer the
         // asset's, the text on screen and the units held here are not one quantity: nothing is sent.

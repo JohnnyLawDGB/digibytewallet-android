@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.RolledBackSends
@@ -68,16 +69,23 @@ private const val DGB = "DGB"
 private fun dgbAmount(sats: Long): String = BigDecimal.valueOf(sats, 8).stripTrailingZeros().toPlainString() + ' ' + DGB
 
 /**
- * What a request pays, in words and in its kind's own unit: "50 DGB", "$12.50 DigiDollar", "1.5 CHANG (DigiAsset)". An
- * issuer may name an asset anything, "DGB" included, so an asset's amount always says what it is.
+ * What a request pays, in words and in its kind's own unit: "50 DGB", "$12.50 DigiDollar", "1.5 DigiAsset". The asset's
+ * name is never in this text, nor in a sentence that has it: the issuer chose it, and "000 CHANG" would make 5 read as
+ * 5 000. It has a line of its own ([assetNameLine]).
  */
 internal fun waitingAmount(context: Context, r: WaitingSend, amount: Long = r.amount): String = when (r.kind) {
     WaitingSend.Kind.DGB -> dgbAmount(amount)
     WaitingSend.Kind.DIGIDOLLAR -> context.getString(R.string.send_amount_dd, UsdCents.format(amount))
     WaitingSend.Kind.ASSET ->
-        AssetQuantity.format(amount, r.decimals) + ' ' + r.assetName.ifEmpty { r.assetId.take(12) + '…' } +
-            " (" + tokenName(SendMarks.What.ASSET) + ')'
+        AssetQuantity.format(amount, r.decimals) + ' ' + tokenName(SendMarks.What.ASSET)
 }
+
+/** Which asset a request moves, on a line of its own, labelled, quoted and bounded; null for DGB and DigiDollar. The start
+ *  of its id when it has no name. */
+internal fun assetNameLine(context: Context, r: WaitingSend): String? =
+    if (r.kind != WaitingSend.Kind.ASSET) null
+    else context.getString(R.string.as_asset) + ": " +
+        WaitingSend.storedName(r.assetName).let { if (it.isEmpty()) r.assetId.take(12) + '…' else '“' + it + '”' }
 
 /** What an earlier send paid an address ([WaitingSends.Notice.SameAddress]). */
 private fun paidAmount(context: Context, n: WaitingSends.Notice.SameAddress): String = when {
@@ -94,7 +102,7 @@ internal fun waitingTime(context: Context, ms: Long): String = DateUtils.formatD
 /** TX-QUEUE PR 6 (design 5.4 (b)): the refusal while a send is waiting, one line and what to do. */
 internal fun waitingRefusedText(context: Context, r: WaitingSend): String =
     context.getString(R.string.waiting_refused_line, waitingAmount(context, r), shortPayee(r.payee), waitingTime(context, r.askedAtMs)) +
-        '\n' + context.getString(R.string.waiting_refused_body)
+        assetNameLine(context, r)?.let { '\n' + it }.orEmpty() + '\n' + context.getString(R.string.waiting_refused_body)
 
 /** The first line of the offer (design 5.4 (a)). */
 internal fun offerLineText(context: Context, line: WaitingSends.OfferLine, confirmations: Int): String = when (line) {
@@ -234,6 +242,7 @@ fun WaitingSendCard(onReview: (WaitingSend) -> Unit, modifier: Modifier = Modifi
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.fillMaxWidth().clickable { sheet = true },
             )
+            assetNameLine(context, row.status.request)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (row.status.request.notFound) {
                 Text(stringResource(R.string.waiting_row_not_found), style = MaterialTheme.typography.bodySmall)
             }
@@ -284,8 +293,9 @@ internal fun WaitingSendSheet(row: WaitingRow, onReview: () -> Unit, onChanged: 
         Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.waiting_sheet_title), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             Text(waitingAmount(context, r), style = MaterialTheme.typography.titleLarge)
-            if (r.assetId.isNotEmpty()) Text(r.assetId, style = MaterialTheme.typography.bodySmall)   // the name is the issuer's; the id is not
             Text(r.payee, style = MaterialTheme.typography.bodyMedium)   // the full address, never shortened here
+            assetNameLine(context, r)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (r.assetId.isNotEmpty()) Text(r.assetId, style = MaterialTheme.typography.bodySmall)   // the name is the issuer's; the id is not
             if (r.note.isNotEmpty()) Text(r.note, style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.waiting_sheet_asked, waitingTime(context, r.askedAtMs)), style = MaterialTheme.typography.bodySmall)
             Text(waitingRowText(context, row), style = MaterialTheme.typography.bodySmall)

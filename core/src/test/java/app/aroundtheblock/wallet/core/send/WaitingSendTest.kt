@@ -290,7 +290,8 @@ class WaitingSendTest {
 
     @Test fun `an issuer's name cannot shift a field`() {
         val named = WaitingSend.of(WaitingSend.Ask(WaitingSend.Kind.ASSET, "dgb1qx", 5L, "La5x", 0, "a|b\n|" + "n".repeat(99)), a, 1L) { _, _ -> true }!!
-        assertEquals("ab" + "n".repeat(38), named.assetName)
+        assertEquals("ab" + "n".repeat(22), named.assetName)
+        assertEquals("no text-direction or line separator character", "CHANG", WaitingSend.storedName(" \u202ECH\u2028ANG\u200F "))
         val stored = WaitingSendStore.decode(WaitingSendStore.encode(asset.copy(assetName = "a|b|dgb1qevil")))!!
         assertEquals("dgb1qpayee", stored.payee)
         assertEquals("abdgb1qevil", stored.assetName)
@@ -554,17 +555,23 @@ class WaitingSendTest {
         assertEquals(listOf<WaitingSends.Notice>(WaitingSends.Notice.CouldNotCheck), said(TokenWallet(dd = true, cents = 1L, sats = 0L, broken = true)))
     }
 
+    /**
+     * Fixed vectors, made by the core's own encoder. The first two are in this repository: `base58_strict_alphabet_kat`
+     * (both networks, one key) and `digidollar_addr_encode_kat`. The last two, a key that begins with zero bytes, were
+     * written by BRDigiDollarAddressEncode at core 498c988, built on the host as that KAT is, and read back by its decoder.
+     */
     @Test fun `a DigiDollar address is paid at its taproot key's script`() {
-        val key = ByteArray(32) { (it + 1).toByte() }
-        val payload = byteArrayOf(0x52, 0x85.toByte()) + key
-        fun sha(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b)
-        var n = java.math.BigInteger(1, payload + sha(sha(payload)).copyOf(4))
-        val address = buildString {
-            while (n.signum() > 0) { val (q, r) = n.divideAndRemainder(java.math.BigInteger.valueOf(58)); append("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[r.toInt()]); n = q }
-        }.reversed()
-        assertTrue(address, address.startsWith("DD"))
-        org.junit.Assert.assertArrayEquals(byteArrayOf(0x51, 0x20) + key, PayeeScript.of(address, { null }, { true }))
-        assertNull("not an address of either kind", PayeeScript.of(address, { null }, { false }))
+        val key = "dcea6096993f4781402e763c9d360979c3cf66a43818c95b9087f088cf62631b"
+        val zeros = "0000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d"
+        for ((address, output) in listOf(
+            "DD2vBgrmGBn24DJwiPdB49Wjuz9x2hpLDeVC7fCoJqwPY3aRPZkP" to key,
+            "TD2z1nkvxPfrny6TNBnukvzrK1kGGens8Ds4NNLWUrFPc6H8ZXoC" to key,
+            "DD1EthPTuJt5WGyEh65Dax1bNLWCPLnJFEaSpfQm5zE8fqXhUQSm" to zeros,
+            "TD1JioHdbWmvF2kkLtExHjVhmN6WdHkq9oxK5NYUFzY8jtEFG1v5" to zeros,
+        )) {
+            assertEquals("5120$output", PayeeScript.of(address, { null }, { true })?.joinToString("") { "%02x".format(it) })
+            assertNull("not an address of either kind", PayeeScript.of(address, { null }, { false }))
+        }
         org.junit.Assert.assertArrayEquals("the core's script first", payeeScript, PayeeScript.of("dgb1qpayee", { payeeScript }, { throw AssertionError("asked") }))
     }
 

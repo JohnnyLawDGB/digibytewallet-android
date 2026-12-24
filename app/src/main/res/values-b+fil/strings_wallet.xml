@@ -235,7 +235,7 @@
     <string name="send_to">Para kay</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">$%1$s DigiDollar</string>
-    <string name="send_dd_not_built">Hindi maihanda ang pagpapadalang ito ng DigiDollar. Tiyaking may sapat kang DGB para bayaran ang bayad sa network.</string>
+    <string name="send_dd_not_built">Hindi maihanda ang pagpapadalang ito ng DigiDollar. Tiyaking may sapat kang DGB para bayaran ang bayad sa network, at na ang matitira mong DigiDollar ay wala o hindi bababa sa $1.00.</string>
     <string name="send_verify_warning">Suriing mabuti ang buong address sa itaas.\nHindi na maibabalik ang mga transaksyon.</string>
     <string name="send_retired_title">Ito ay lumang deposit address ng DigiScope</string>
     <string name="send_retired_body">Hindi na ginagamit ng DigiScope ang address na ito mula nang palitan ang server nito. Maaaring hawak na ng iba ang mga key nito, kaya ang bayad dito ay maaaring hindi kailanman makarating sa DigiScope at hindi na maibabalik. Bago magpadala, kunin ang kasalukuyang address ng DigiScope sa digiscope.me.</string>
@@ -1038,6 +1038,7 @@
     <string name="waiting_short_fee">Hindi na sapat ang pondo mo para sa padalang ito at sa network fee nito.</string>
     <string name="waiting_short_token">Hindi na sapat ang hawak mo para sa padalang ito. Kulang ka ng %1$s.</string>
     <string name="waiting_asset_changed">Hindi na katulad ng dati ang mga detalye ng asset na ito noong hiniling mo ang padalang ito. Walang naipadala. Alisin ang padalang ito at magsimula muli.</string>
+    <string name="waiting_asset_unread">Hindi pa nababasa ng wallet ang mga detalye ng asset na ito, kaya hindi mai-save ang padalang ito para maghintay. Walang na-save at walang naipadala. Subukan ulit pagkalipas ng ilang minuto.</string>
     <string name="waiting_change_amount">Palitan ang halaga</string>
     <string name="waiting_address_invalid">Hindi valid ang address na ito. Alisin ang padalang ito.</string>
     <string name="waiting_notice_same_address">Ginawa noong %2$s ang nauna mong padala na %1$s sa address na ito. Kapag inaprubahan mo ito, mababayaran mo ang parehong address sa ikalawang pagkakataon.</string>

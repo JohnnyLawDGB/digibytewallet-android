@@ -611,9 +611,9 @@ class SendViewModel @Inject constructor(
      * (the builder runs detection first; nothing is signed). The approval returned carries that fee — the
      * fee of the transfer that will be signed — and is put on the confirmation; the confirmation and
      * [sendDigiDollar] use only it. Null when the form is not sendable, while another DigiDollar review or
-     * send is out, or when the transfer cannot be built — then [onNotBuilt] is told.
+     * send is out, or when the transfer cannot be built — then the screen says so ([SendState.Held]).
      */
-    suspend fun approveDigiDollar(onNotBuilt: () -> Unit = {}): ApprovedSend.DigiDollar? {
+    suspend fun approveDigiDollar(): ApprovedSend.DigiDollar? {
         if (_ddAddressValid.value != true) {
             if (fromRequest.value?.let { it.kind == WaitingSend.Kind.DIGIDOLLAR && it.payee == address.value } == true) _sendState.value = addressInvalid()
             return null
@@ -639,9 +639,10 @@ class SendViewModel @Inject constructor(
                 is DigiDollarPrepareResult.Ready -> result.send
                 is DigiDollarPrepareResult.Error -> {
                     android.util.Log.w(TAG, "DigiDollar review built nothing: ${LogSafe.text(result.message)}")
-                    // Design 5.4 (f): not enough DGB for the fee, or no way to leave change of $1.00 or more.
-                    if (own != null) _sendState.value = SendState.Held(SendHold.CannotPay(localized().getString(app.aroundtheblock.wallet.R.string.send_dd_not_built), changeAmount = true))
-                    else onNotBuilt()
+                    // Not enough DGB for the fee, or no way to leave change of $1.00 or more: the core gives no reason. A dialog,
+                    // for an ordinary send too: a toast shows two lines, and the text names both causes.
+                    val text = localized().getString(app.aroundtheblock.wallet.R.string.send_dd_not_built)
+                    _sendState.value = SendState.Held(if (own != null) SendHold.CannotPay(text, changeAmount = true) else SendHold.Notice(text, leave = false))
                     return null
                 }
             }

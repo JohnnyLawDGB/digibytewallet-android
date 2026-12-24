@@ -229,7 +229,7 @@
     <string name="send_to">À</string>
     <string name="send_approx_usd_label">≈ USD</string>
     <string name="send_amount_dd">%1$s $ DigiDollar</string>
-    <string name="send_dd_not_built">Cet envoi de DigiDollar n\'a pas pu être préparé. Vérifiez que vous détenez assez de DGB pour payer les frais de réseau.</string>
+    <string name="send_dd_not_built">Cet envoi de DigiDollar n\'a pas pu être préparé. Vérifiez que vous détenez assez de DGB pour payer les frais de réseau, et qu\'il vous reste ensuite soit aucun DigiDollar, soit au moins $1.00.</string>
     <string name="send_verify_warning">Vérifiez attentivement l\'adresse complète ci-dessus.\nLes transactions sont irréversibles.</string>
     <string name="send_retired_title">C\'est une ancienne adresse de dépôt de DigiScope</string>
     <string name="send_retired_body">DigiScope n\'utilise plus cette adresse depuis le remplacement de son serveur. Ses clés sont peut-être désormais entre les mains de quelqu\'un d\'autre : un paiement vers elle pourrait ne jamais arriver chez DigiScope et ne peut pas être annulé. Avant d\'envoyer, obtenez l\'adresse actuelle de DigiScope sur digiscope.me.</string>
@@ -1029,6 +1029,7 @@
     <string name="waiting_short_fee">Vous n\'avez plus assez pour cet envoi et ses frais de réseau.</string>
     <string name="waiting_short_token">Vous n\'avez plus assez pour cet envoi. Il vous manque %1$s.</string>
     <string name="waiting_asset_changed">Les informations de cet actif ne sont plus celles du moment où vous avez demandé cet envoi. Rien n\'a été envoyé. Supprimez cet envoi et recommencez.</string>
+    <string name="waiting_asset_unread">Le portefeuille n\'a pas encore lu les informations de cet actif, cet envoi ne peut donc pas être enregistré pour attendre. Rien n\'a été enregistré ni envoyé. Réessayez dans quelques minutes.</string>
     <string name="waiting_change_amount">Modifier le montant</string>
     <string name="waiting_address_invalid">Cette adresse n\'est pas valide. Supprimez cet envoi.</string>
     <string name="waiting_notice_same_address">Votre envoi précédent de %1$s à cette adresse a été fait le %2$s. Approuver celui-ci paie la même adresse une deuxième fois.</string>

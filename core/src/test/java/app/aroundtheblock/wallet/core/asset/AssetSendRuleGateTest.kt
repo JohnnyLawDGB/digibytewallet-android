@@ -66,6 +66,26 @@ class AssetSendRuleGateTest {
         assertEquals(TxResult.Refused(SendRefusal.RULE_BOUND_ASSET), r)
     }
 
+    /** TX-QUEUE PR 9: whatever a screen did, a waiting request's units are never sent at another scale than its own. */
+    @Test fun `a waiting request is refused at any decimals but the issuance's, before any UTXO is read`() = runBlocking {
+        fun slot(at: Int) = object : app.aroundtheblock.wallet.core.TransactionBuilder.RequestSlot {
+            override fun signed(txid: String, payee: String, amount: Long, fee: Long) = throw AssertionError("signed")
+            override fun sent(txid: String) = Unit
+            override fun notSent(txid: String) = Unit
+            override val decimals = at
+        }
+        suspend fun send(at: Int) = manager().sendAsset("LaRuled", 150L, "dgb1qanything", 100_000L, maxFeeSats = 100_000L, fromRequest = slot(at))
+        assertEquals("none reached: not known", TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), send(0))
+        assertEquals(null, manager().provenDecimals("LaRuled"))
+
+        store.putAssets(listOf("iss"), facts(4, true).copy(divisibility = 2))   // rule-bound, so the control stops before the bridge
+        coEvery { metaDao.rulesJsonFor("LaRuled") } returns null
+        assertEquals(2, manager().provenDecimals("LaRuled"))
+        assertEquals(TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED), send(0))
+        assertEquals("its own scale goes on to the rules", TxResult.Refused(SendRefusal.RULE_BOUND_ASSET), send(2))
+        coVerify(exactly = 0) { utxoDao.getAssetUtxosByIdNow(any()) }
+    }
+
     @Test fun `transferRuleState reads the two stores and nothing else`() = runBlocking {
         store.putAssets(listOf("iss"), facts(1, true))
         coEvery { metaDao.rulesJsonFor("LaRuled") } returns "{}"

@@ -86,10 +86,15 @@ data class WaitingSend(
             )
         }
 
-        private const val MAX_NAME = 40
+        private const val MAX_NAME = 24
 
-        /** An issuer's name as the store can hold it: no separator, no control character, bounded. */
-        internal fun storedName(name: String): String = name.filter { it != '|' && !it.isISOControl() }.trim().take(MAX_NAME)
+        /** An issuer's name as the store holds it and a line shows it: no separator, no control or text-direction
+         *  character, one line, bounded. */
+        fun storedName(name: String): String = name
+            .filter { it != '|' && !it.isISOControl() && it.category !in UNSAFE }
+            .trim().take(MAX_NAME).trimEnd { it.isHighSurrogate() || it.isWhitespace() }
+
+        private val UNSAFE = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
 
         /** Letters and digits only. A holding the wallet has not named yet (`unresolved:…`) is not one. */
         internal fun isAssetId(s: String) = s.isNotEmpty() && s.all { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' }

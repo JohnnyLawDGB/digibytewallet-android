@@ -226,6 +226,7 @@ fun AssetSendScreen(
                     app.aroundtheblock.wallet.core.SendRefusal.RULES_UNKNOWN -> refusedUnknown
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNVERIFIED -> refusedUnverified
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNCONFIRMED -> refusedUnconfirmed
+                    app.aroundtheblock.wallet.core.SendRefusal.ASSET_SCALE_CHANGED -> stringResource(R.string.waiting_asset_changed)
                     app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE -> {
                         val context = androidx.compose.ui.platform.LocalContext.current
                         androidx.compose.runtime.remember(s) {

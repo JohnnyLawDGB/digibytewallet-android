@@ -53,7 +53,7 @@ internal fun ApprovedSend.Asset.ask(name: String = "") = WaitingSend.Ask(Waiting
 internal class WaitingSendDesk(
     private val appContext: Context,
     /** Whether an address is one of the kind's; a JVM test stands in for the bridge. */
-    private val validPayee: (WaitingSend.Kind, String) -> Boolean = { kind, address ->
+    internal var validPayee: (WaitingSend.Kind, String) -> Boolean = { kind, address ->
         if (kind == WaitingSend.Kind.DIGIDOLLAR) NativeBridge.isValidDigiDollarAddress(address) else NativeBridge.isValidAddress(address)
     },
 ) {
@@ -100,9 +100,25 @@ internal class WaitingSendDesk(
 
     private fun askOf(r: WaitingSend) = WaitingSend.Ask(r.kind, r.payee, r.amount, r.assetId, r.decimals, r.assetName)
 
-    /** The request this screen reviews, when [ask] can be its review: of its kind, and for an asset its asset. A form
-     *  whose address was changed to another kind's is a new send, and D4 refuses it. */
-    fun ownFor(ask: WaitingSend.Ask): WaitingSend? = _reviewed.value?.takeIf { it.isOf(ask) }
+    /** The request this screen reviews, when [ask] can be its review: of its kind, and for an asset its asset at its
+     *  scale. A form whose address was changed to another kind's is a new send, and D4 refuses it. */
+    fun ownFor(ask: WaitingSend.Ask): WaitingSend? = _reviewed.value?.takeIf { it.isOf(ask) && it.decimals == ask.decimals }
+
+    /** The reviewed request's asset, read at other decimals than the request was asked at: its units are not what the user
+     *  asked, so it is never sent, whatever the form now holds. Null when [ask] is not that. */
+    fun scaleChanged(ask: WaitingSend.Ask): SendHold? =
+        _reviewed.value?.takeIf { it.isOf(ask) && it.decimals != ask.decimals }?.let { detailsChanged() }
+
+    fun detailsChanged(): SendHold = SendHold.CannotPay(localized().getString(R.string.waiting_asset_changed), changeAmount = false)
+
+    /** An address that is not one of the kind's is said before anything about waiting (design 5.4 (f) for the request's own). */
+    private fun invalidPayee(ask: WaitingSend.Ask): SendHold? = when {
+        validPayee(ask.kind, ask.payee) -> null
+        _reviewed.value?.let { it.isOf(ask) && it.payee == ask.payee } == true ->
+            SendHold.CannotPay(localized().getString(R.string.waiting_address_invalid), changeAmount = false)
+        ask.kind == WaitingSend.Kind.DIGIDOLLAR -> SendHold.Notice(localized().getString(R.string.send_invalid_dd), leave = false)
+        else -> SendHold.Notice(localized().getString(R.string.send_invalid_dgb), leave = false)
+    }
 
     /**
      * What the screen shows in place of the review when a send may not start (design 5.4): the offer while the last
@@ -110,7 +126,7 @@ internal class WaitingSendDesk(
      * Null when the send may start. A question that cannot be answered holds back. Never on Main.
      */
     fun heldBack(ask: WaitingSend.Ask, own: WaitingSend? = ownFor(ask)): SendHold? = try {
-        heldBackNow(ask, own)
+        scaleChanged(ask) ?: invalidPayee(ask) ?: heldBackNow(ask, own)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -199,18 +215,20 @@ internal class WaitingSendDesk(
     /** The order's request slot (design 5.3, steps 2 and 7) for [ask]'s send; null when it is no request's review. Only
      *  on the request this screen reviews: one stored since is never written over. */
     fun slot(ask: WaitingSend.Ask): TransactionBuilder.RequestSlot? {
-        val id = ownFor(ask)?.id ?: return null
+        val own = ownFor(ask) ?: return null
+        val id = own.id
         val store = store()
         return object : TransactionBuilder.RequestSlot {
             override fun signed(txid: String, payee: String, amount: Long, fee: Long): Boolean = store.setSigned(id, txid, payee, amount, fee)
             override fun sent(txid: String) { store.sent(txid) }
             override fun notSent(txid: String) { store.clearSigned(txid) }
+            override val decimals: Int = own.decimals
         }
     }
 
-    /** Design 5.4 (f): [missing] of a token request's amount is not held any more. */
-    fun shortOf(r: WaitingSend, missing: Long): SendHold = localized().let {
-        SendHold.CannotPay(it.getString(R.string.waiting_short_token, waitingAmount(it, r, missing)), changeAmount = true)
+    /** Design 5.4 (f): [missing] of a token request's amount is not held any more. [changeAmount]: there is some left. */
+    fun shortOf(r: WaitingSend, missing: Long, changeAmount: Boolean = true): SendHold = localized().let {
+        SendHold.CannotPay(it.getString(R.string.waiting_short_token, waitingAmount(it, r, missing)), changeAmount)
     }
 }
 

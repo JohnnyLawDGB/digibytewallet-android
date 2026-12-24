@@ -37,6 +37,7 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -98,9 +99,26 @@ class WaitingSendDeskTest {
     @Test fun `an amount is always said in its kind's own unit`() {
         assertEquals("0.0000015 DGB", waitingAmount(context, dgb))
         assertEquals("${R.string.send_amount_dd} 12.50", waitingAmount(context, dollars))
-        assertEquals("1.5 CHANG (DigiAsset)", waitingAmount(context, asset))
-        assertEquals("an asset an issuer named DGB is not DGB", "1.5 DGB (DigiAsset)", waitingAmount(context, asset.copy(assetName = "DGB")))
-        assertEquals("150 La5x… (DigiAsset)", waitingAmount(context, asset.copy(assetName = "", decimals = 0)))
+        assertEquals("1.5 DigiAsset", waitingAmount(context, asset))
+        assertEquals("150 DigiAsset", waitingAmount(context, asset.copy(decimals = 0)))
+    }
+
+    @Test fun `the issuer's name is on a line of its own, bounded, and in no sentence with the amount or the payee`() {
+        val label = "${R.string.as_asset}: "
+        assertNull(assetNameLine(context, dgb))
+        assertNull(assetNameLine(context, dollars))
+        assertEquals("$label“CHANG”", assetNameLine(context, asset))
+        assertEquals("${label}La5x…", assetNameLine(context, asset.copy(assetName = "")))
+        // Digits that would run into the amount, a payee's look-alike, a line break, a text-direction override.
+        for (name in listOf("000 CHANG", "X to dgb1qevilevilevilevilevil", "A\nto dgb1qevil", "\u202Ekcab")) {
+            val r = asset.copy(assetName = name)
+            val line = assetNameLine(context, r)!!
+            assertTrue(line, line.length <= label.length + 26 && line.none { it == '\n' || it == '\u202E' })
+            for (phase in listOf(WaitingSends.Phase.READY, WaitingSends.Phase.WAITING)) for (g in listOf(SendGate.State.Open, SendGate.State.Waiting(last, 1))) {
+                assertEquals("$name in the row", waitingRowText(context, WaitingRow(WaitingSends.Status(asset, phase, g), false, false)), waitingRowText(context, WaitingRow(WaitingSends.Status(r, phase, g), false, false)))
+            }
+            assertEquals("the payee before it, the name alone on its line", listOf("${R.string.waiting_refused_line} 1.5 DigiAsset dgb1qpayee then", line, "${R.string.waiting_refused_body}"), waitingRefusedText(context, r).split('\n'))
+        }
     }
 
     @Test fun `an earlier token payment is not said in DGB`() {
@@ -214,7 +232,8 @@ class WaitingSendDeskTest {
         val coin = UtxoEntity(txid = last, vout = 0, scriptPubKey = ByteArray(0), satoshis = 70_000L, blockHeight = 1L)
         coEvery { manager.previewAssetTransferFee(any(), any(), any(), any()) } returns
             AssetManager.AssetTransferPlanning.Planned(AssetTransferPlan(listOf(coin), emptyList(), emptyList(), ByteArray(0), 70_000L, ByteArray(0)))
-        return main.track(AssetViewModel(manager, mockk(relaxed = true), mockk(relaxed = true), context))
+        coEvery { manager.provenDecimals(any()) } answers { owned.value.firstOrNull()?.metadata?.decimals }
+        return main.track(AssetViewModel(manager, mockk(relaxed = true), mockk(relaxed = true), context)).also { it.desk.validPayee = { _, _ -> true } }
     }
 
     private fun until(what: String, test: () -> Boolean) {
@@ -250,24 +269,126 @@ class WaitingSendDeskTest {
     }
 
     @Test fun `an asset held too little of, or not at all, says how much is missing`() {
+        // With none left there is no form to change the amount on: Remove or Keep only.
         for ((units, missing) in listOf(100L to "0.5", null to "1.5")) {
             held = asset
             if (units == null) owned.value = emptyList() else holds(units)
             val vm = screen()
             vm.open("La5x", review = true)
             until("said") { vm.hold.value != null }
-            assertEquals(SendHold.CannotPay("${R.string.waiting_short_token} $missing CHANG (DigiAsset)", changeAmount = true), vm.hold.value)
+            assertEquals(SendHold.CannotPay("${R.string.waiting_short_token} $missing DigiAsset", changeAmount = units != null), vm.hold.value)
             assertNull(vm.approval.value)
         }
     }
+
+    private val changed = SendHold.CannotPay("${R.string.waiting_asset_changed}", changeAmount = false)
+
+    /** On the screen's own thread, as a tap is. */
+    private fun tap(act: () -> Unit) = runBlocking(main.dispatcher) { act() }
 
     @Test fun `an asset now read at other decimals is not sent on the old number`() {
         held = asset; holds(200L, decimals = 0)
         val vm = screen()
         vm.open("La5x", review = true)
         until("said") { vm.hold.value != null }
-        assertEquals(SendHold.CannotPay("${R.string.waiting_asset_changed}", changeAmount = false), vm.hold.value)
+        assertEquals(changed, vm.hold.value)
+        // "Keep", then Review on the filled form: the same answer, however the form is worded.
+        vm.viewModelScope.launch { vm.selectedAsset.collect {} }   // as the form does
+        until("the asset is shown") { vm.selectedAsset.value != null }
+        for (typed in listOf("150", "1")) {
+            tap { vm.closeHold(); assertTrue(vm.requestConfirm("dgb1qpayee", typed)) }
+            until("said again") { vm.hold.value != null }
+            assertEquals(changed, vm.hold.value)
+        }
+        assertNull(vm.approval.value)
         coVerify(exactly = 0) { manager.previewAssetTransferFee(any(), any(), any(), any()) }
+        assertNull("and it has no slot", vm.desk.slot(askOf(asset).copy(decimals = 0)))
+        assertEquals("the request stays", asset, held)
+    }
+
+    @Test fun `other decimals are said before a shortage, which would be counted at the wrong scale`() {
+        held = asset; holds(100L, decimals = 0)
+        val vm = screen()
+        vm.open("La5x", review = true)
+        until("said") { vm.hold.value != null }
+        assertEquals(changed, vm.hold.value)
+    }
+
+    @Test fun `decimals that change while the confirmation is up stop the send, in their own words`() {
+        held = asset; holds(200L)
+        val vm = screen()
+        vm.open("La5x", review = true)
+        until("confirmed") { vm.approval.value != null }
+        holds(200L, decimals = 0)
+        until("read again") { vm.selectedAsset.value?.metadata?.decimals == 0 }
+        tap { vm.sendAssetTransfer(vm.approval.value!!) }
+        until("said") { vm.hold.value != null }
+        assertEquals(changed, vm.hold.value)
+        coVerify(exactly = 0) { manager.sendAsset(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun `the asset layer's refusal of the scale is said in the same words`() {
+        held = asset; holds(200L)
+        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any()) } returns TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
+        val vm = screen()
+        vm.open("La5x", review = true)
+        until("confirmed") { vm.approval.value != null }
+        tap { vm.sendAssetTransfer(vm.approval.value!!) }
+        until("said") { vm.hold.value != null }
+        assertEquals(changed, vm.hold.value)
+        coVerify { manager.sendAsset(any(), any(), any(), any(), any(), match { it.decimals == 2 }) }
+    }
+
+    /** The form with the asset on it, as a user has it. */
+    private fun form(): AssetViewModel = screen().also { vm ->
+        vm.viewModelScope.launch { vm.selectedAsset.collect {} }
+        vm.selectAsset("La5x")
+        until("the asset is shown") { vm.selectedAsset.value != null }
+    }
+
+    @Test fun `while the last send confirms, the asset form's review is offered and stored as asked, and nothing is planned`() {
+        holds(200L)
+        gate = SendGate.State.Waiting(last, 1)
+        every { store.store(any()) } returns WaitingSendStore.Stored.STORED
+        val vm = form()
+        tap { assertTrue(vm.requestConfirm("dgb1qpayee", "1.5")) }
+        until("offered") { vm.hold.value != null }
+        val offer = vm.hold.value as SendHold.Offer
+        assertEquals(asset, offer.request.copy(askedAtMs = asset.askedAtMs))
+        vm.storeOffered(offer)
+        until("stored") { vm.hold.value is SendHold.Notice }
+        assertEquals(SendHold.Notice("${R.string.waiting_stored}", leave = true), vm.hold.value)
+        verify(exactly = 1) { store.store(offer.request) }
+        coVerify(exactly = 0) { manager.previewAssetTransferFee(any(), any(), any(), any()) }
+        assertNull(vm.approval.value)
+    }
+
+    @Test fun `a request is never offered at decimals the wallet has not read from the issuance`() {
+        gate = SendGate.State.Waiting(last, 1)
+        // The row not read yet shows 0 where the issuance says 2; or no issuance has been reached at all.
+        for ((shown, proven) in listOf(0 to 2, 2 to null)) {
+            holds(200L, decimals = shown)
+            val vm = form()
+            coEvery { manager.provenDecimals("La5x") } returns proven
+            tap { assertTrue(vm.requestConfirm("dgb1qpayee", "1")) }
+            until("held back") { vm.hold.value != null }
+            assertEquals(SendHold.Notice("${R.string.waiting_asset_unread}", leave = false), vm.hold.value)
+        }
+    }
+
+    @Test fun `an address that is not one is said first, whatever the gate says`() {
+        for (g in listOf(SendGate.State.Open, SendGate.State.Waiting(last, 1))) {
+            gate = g; holds(200L)
+            val vm = form()
+            vm.desk.validPayee = { _, address -> address != "dgb1qtypo" }
+            tap { assertTrue(vm.requestConfirm("dgb1qtypo", "1.5")) }
+            until("said") { vm.hold.value != null }
+            assertEquals(SendHold.Notice("${R.string.send_invalid_dgb}", leave = false), vm.hold.value)
+        }
+        gate = SendGate.State.Open
+        val d = desk(reviewing = dollars).also { it.validPayee = { _, _ -> false } }
+        assertEquals("the request's own address", SendHold.CannotPay("${R.string.waiting_address_invalid}", changeAmount = false), d.heldBack(askOf(dollars)))
+        assertEquals(SendHold.Notice("${R.string.send_invalid_dd}", leave = false), d.heldBack(askOf(dollars).copy(payee = "DDother")))
     }
 
     @Test fun `the asset screen reviews no other kind's request, and no other asset's`() {
@@ -279,17 +400,5 @@ class WaitingSendDeskTest {
             assertEquals(SendHold.Notice("${R.string.waiting_gone}", leave = true), vm.hold.value)
             assertNull(vm.fromRequest.value)
         }
-    }
-
-    @Test fun `an ordinary asset review while the last send confirms is the offer, and nothing is planned`() {
-        holds(200L)
-        gate = SendGate.State.Waiting(last, 1)
-        val vm = screen()
-        runBlocking(main.dispatcher) { launch { vm.selectedAsset.collect { if (it != null) throw kotlinx.coroutines.CancellationException() } }.also { vm.selectAsset("La5x") }.join() }
-        runBlocking(main.dispatcher) { assertTrue(vm.requestConfirm("dgb1qpayee", "1.5")) }
-        until("held back") { vm.hold.value != null }
-        // The bridge's address check cannot run here, so there is no request to offer; that nothing was planned is the point.
-        coVerify(exactly = 0) { manager.previewAssetTransferFee(any(), any(), any(), any()) }
-        assertNull(vm.approval.value)
     }
 }

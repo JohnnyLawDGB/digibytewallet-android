@@ -25,6 +25,8 @@ enum class SendRefusal {
     ASSET_HOLDING_UNCONFIRMED,
     /** The amount needs coins held at more than one address; one send moves up to [TxResult.Refused.limit]. */
     ASSET_SPANS_ADDRESSES,
+    /** TX-QUEUE PR 9: a waiting asset request was asked at other decimals than its issuance fixes, or those are not known. */
+    ASSET_SCALE_CHANGED,
     /** TX-QUEUE: the wallet's send gate refused it (the last send has fewer than 3 confirmations, or the
      *  history is not complete). Nothing was held or published; the screen says why with the gate's wording. */
     SEND_GATE,
@@ -395,6 +397,9 @@ class TransactionBuilder(
         fun signed(txid: String, payee: String, amount: Long, fee: Long): Boolean
         fun sent(txid: String)
         fun notSent(txid: String)
+
+        /** An asset request's own decimals (PR 9): its send is refused at any other ([app.aroundtheblock.wallet.core.asset.AssetManager.sendAsset]). */
+        val decimals: Int get() = 0
     }
 
     suspend fun sendPrepared(prepared: PreparedSend, fromRequest: RequestSlot? = null): TxResult {

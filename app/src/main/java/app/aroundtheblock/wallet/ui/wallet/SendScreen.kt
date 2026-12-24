@@ -98,7 +98,6 @@ fun SendScreen(
     val bioAuthSubtitle = stringResource(R.string.send_auth_subtitle)
     val bioConfirmDdTitle = stringResource(R.string.send_confirm_dd_title)
     val ddFailedMsg = stringResource(R.string.send_dd_failed)
-    val ddNotBuiltMsg = stringResource(R.string.send_dd_not_built)
     val hasPeers = peerCount > 0
     val isFullySynced = syncProgressInfo.stage == app.aroundtheblock.wallet.core.model.SyncStage.Synced
     val canSend = hasPeers && isFullySynced
@@ -121,11 +120,7 @@ fun SendScreen(
     // thing the send is then given.
     var ddApproved by remember { mutableStateOf<app.aroundtheblock.wallet.core.model.ApprovedSend.DigiDollar?>(null) }
     val reviewDigiDollar: () -> Unit = {
-        coroutineScope.launch {
-            ddApproved = viewModel.approveDigiDollar(onNotBuilt = {
-                android.widget.Toast.makeText(context, ddNotBuiltMsg, android.widget.Toast.LENGTH_LONG).show()
-            })
-        }
+        coroutineScope.launch { ddApproved = viewModel.approveDigiDollar() }
     }
     // PR 9: a waiting DigiDollar send's review runs once the view model has filled the form with it.
     val ddReviewAsked by viewModel.ddReviewAsked.collectAsStateWithLifecycle()

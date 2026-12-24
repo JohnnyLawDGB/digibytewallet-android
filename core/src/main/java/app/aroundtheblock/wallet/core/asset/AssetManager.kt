@@ -820,6 +820,13 @@ class AssetManager(
     }
 
     /**
+     * The decimals [assetId]'s issuance fixes, from the walk that reached it; null when none has. The metadata row's
+     * `decimals` is no proof: it reads 0 until the chain facts are merged into it, and a missing row reads 0 too. An asset
+     * whose rules are [TransferRuleState.NONE] always has them: that answer comes from the same facts.
+     */
+    suspend fun provenDecimals(assetId: String): Int? = provenanceStore.issuanceFactsFor(assetId)?.divisibility
+
+    /**
      * Establish the state for the asset created by the transaction [txid] belongs to: walk to
      * the issuance ignoring the cache (so pre-upgrade rows learn the opcode), then ask the proxy.
      * Used by the screens when [transferRuleState] is UNKNOWN and by the recovery classifier,
@@ -3317,6 +3324,9 @@ class AssetManager(
         maxFeeSats: Long,
         fromRequest: TransactionBuilder.RequestSlot? = null,
     ): TxResult {
+        // PR 9: a waiting request's units are what the user asked only at the scale they were asked at. Read now,
+        // whatever the screen read when it opened.
+        if (fromRequest != null && provenDecimals(assetId) != fromRequest.decimals) return TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
         val plan = when (val planned = planAssetTransfer(assetId, quantity, toAddress, feePerKb)) {
             is AssetTransferPlanning.NotPlanned -> return planned.result
             is AssetTransferPlanning.Planned -> planned.plan
