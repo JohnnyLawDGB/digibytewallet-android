@@ -4731,10 +4731,10 @@ class SyncService : Service() {
         private const val TOR_FALLBACK_TIMEOUT_MS = 120_000L
 
         /**
-         * Sanity floor for "we've reached the chain tip." The highest
+         * Sanity floor for "we've reached the chain tip": the highest
          * hardcoded checkpoint in
-         * native/src/main/jni/digibytewallet-core/BRChainParams.h is
-         * block 24,300,000. Any real chain tip must be at or past that;
+         * native/src/main/jni/digibytewallet-core/BRChainParams.h
+         * (checkpoint_staleness_kat compares the two). Any real chain tip must be at or past that;
          * peers claiming a lower tip are lagging or dishonest and must
          * NOT cause us to declare sync complete (which stops the bloom
          * rescan and strands user transactions in unscanned blocks).
