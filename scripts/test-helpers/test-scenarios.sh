@@ -91,6 +91,7 @@ T_SEND_HINT="dgb1q… or D…"                          # send_hint_dgb
 T_SEND_AMOUNT_HINT="0.00000000"                     # the amount field's placeholder
 T_SEND_REVIEW="Review & Send"                       # send_review
 T_SEND_WAIT_SYNC="Wait for sync to finish before sending" # send_wait_for_sync (prefix)
+T_SEND_WAIT_HISTORY="Your wallet is rebuilding its history" # send_gate_wait_history (prefix)
 T_SEND_NO_PEERS="No DigiByte peers connected"       # send_no_peers (prefix)
 T_SEND_FAIL_TITLE="Transaction not sent"            # send_fail_title
 T_SEND_FAIL_UNTOUCHED="Nothing left your wallet. Your coins are untouched." # send_fail_nothing_sent
@@ -152,6 +153,14 @@ screen_is_lock_warning() {
 # The notice it replaced, as an older build shows it.
 screen_is_old_lock_notice() { ui_has "$T_NOLOCK_OLD_TITLE" && ui_has "$T_NOLOCK_OLD_OK"; }
 screen_verify_passed() { ui_has "$T_VERIFY_OK" && ui_has "$T_VERIFY_SETUP_PIN"; }
+
+# Review can be pressed where the dump shows it: enabled, and with none of the notices above it that go away by
+# themselves. The send gate's is read again only every 5 s, so it outlives the gate's opening; when it goes, the
+# button moves up, and a press at the old place lands on nothing (API 35, 2026-12-25).
+screen_review_settled() {
+    ui_has "$T_SEND_REVIEW" && ! ui_has --prefix "$T_SEND_WAIT_SYNC" && ! ui_has --prefix "$T_SEND_NO_PEERS" \
+        && ! ui_has --prefix "$T_SEND_WAIT_HISTORY"
+}
 
 # Prints the receive address on the Receive screen; fails unless it is a DigiByte bech32 address.
 screen_receive_address() {
@@ -1039,21 +1048,23 @@ test_G() {
     ui_dump
     ui_has "$amount" || { fail "the amount field does not show the amount that was typed"; return; }
 
-    # Review is enabled only with peers and a finished sync.
+    # Review is enabled only with peers and a finished sync, and answers only once the send gate is open.
     deadline=$(( $(date +%s) + SYNC_TIMEOUT ))
     while :; do
         if ui_dump && app_has_focus; then
             if screen_is_unlock; then
                 fail "the app locked itself while the Send screen was being used"; return
             fi
-            if ui_has "$T_SEND_REVIEW" && ! ui_has --prefix "$T_SEND_WAIT_SYNC" && ! ui_has --prefix "$T_SEND_NO_PEERS"; then
-                break
-            fi
+            if ui_has "$T_SEND_REVIEW"; then log "G: '$T_SEND_REVIEW' at $(ui_center "$T_SEND_REVIEW")$(ui_has --prefix "$T_SEND_WAIT_HISTORY" && echo ", under the send gate's notice")"; fi
+            if screen_review_settled; then break; fi
             # Keep the session alive: the wallet locks after a minute without a touch.
             ui_tap "$T_SEND_TITLE" > /dev/null 2>&1
         fi
         app_unhealthy && { fail "$HEALTH_REASON"; return; }
         if [[ $(date +%s) -ge $deadline ]]; then
+            if ui_has --prefix "$T_SEND_WAIT_HISTORY"; then
+                fail "the wallet synced, but sends were still refused after ${SYNC_TIMEOUT} s ('$T_SEND_WAIT_HISTORY…')"; return
+            fi
             fail "the wallet did not finish syncing within ${SYNC_TIMEOUT} s, so Send stayed disabled ('$T_SEND_WAIT_SYNC…')"
             return
         fi

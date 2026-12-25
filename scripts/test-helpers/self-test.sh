@@ -266,6 +266,12 @@ variant wallet-home-syncing 's/Connected · 8 peers · Block 24,602,838[^"]*/Dis
 prints "0 peers is read as 0, which F fails on" "0" screen_peer_count
 use unlock; no "the lock screen yields no peer count" screen_peer_count
 
+echo "G: when Review may be pressed"
+use send-form-ready; yes "the filled form with no notice above the button is ready" screen_review_settled
+for notice in "$T_SEND_WAIT_HISTORY. You can send when it has finished." "$T_SEND_WAIT_SYNC: your full balance is still being recovered." "$T_SEND_NO_PEERS yet"; do
+    variant send-form-ready "s/text=\"Confirms in ~15 seconds\"/text=\"$notice\"/"
+    no "with '${notice%%.*}' above it the button is about to move" screen_review_settled
+done
 echo "G: the insufficient-funds refusal"
 use send-refused-insufficient; yes "the insufficient-funds refusal is recognised" screen_send_refused_insufficient
 use wallet-home;               no  "the wallet screen is not a refusal" screen_send_refused_insufficient
