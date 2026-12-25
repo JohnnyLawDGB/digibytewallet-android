@@ -9,7 +9,7 @@
 > That file is the one copy of the plan. The table here is the state on 2026-12-02 only, and it
 > is the one list of what has merged for 4.1.6.
 >
-> **The table below and the dated chore after it are out of date.** The state on 2026-12-24, and what is left in order, is the
+> **The table below and the dated chore after it are out of date.** The state on 2026-12-25, and what is left in order, is the
 > first section of that plan.
 >
 > **Scope decisions since the last banner:**

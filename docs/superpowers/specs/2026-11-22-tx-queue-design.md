@@ -13,8 +13,8 @@
 > **Closed for build, subject to the one question in section 9.1 and any veto of the list in
 > section 9.2.**
 >
-> **Status 2026-12-24. Built and on develop: the three core changes, and app PRs 4, 5, 7 and 8. The
-> gate, Cancel and the waiting send (app PR 6) are live. App PRs 9 and 10 are built, not merged.** Where this work sits in the release:
+> **Status 2026-12-24. Built and on develop: the three core changes, and app PRs 4 to 10. The
+> gate, Cancel, the waiting send and its notifications are live.** Where this work sits in the release:
 > `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
 >
 > | PR of section 8.3 | State on 2026-12-24 |
@@ -28,8 +28,8 @@
 > | 7, app | merged: android #356 (2026-12-23). See "As built, PR 7" below. |
 > | 8, app | merged: android #358 (2026-12-24). See "As built, PR 8" below. |
 > | 6, app | merged: android #365 (2026-12-24). See "As built, PR 6" below. |
-> | 9, app | built on `feat/tx-queue-pr9`, not merged. See "As built, PR 9" below. |
-> | 10, app | built on `feat/tx-queue-pr10` (on top of PR 9), not merged. See "As built, PR 10" below. |
+> | 9, app | merged: android #369 (2026-12-24). See "As built, PR 9" below. |
+> | 10, app | merged: android #372 (2026-12-24). See "As built, PR 10" below. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
