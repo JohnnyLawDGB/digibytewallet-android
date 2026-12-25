@@ -162,6 +162,12 @@ screen_review_settled() {
         && ! ui_has --prefix "$T_SEND_WAIT_HISTORY"
 }
 
+# The send gate alone keeps the send shut. A new wallet shows its notice during the whole sync too, below the sync or
+# peers banner, so the notice by itself does not say that the sync is over.
+screen_send_shut_by_gate_only() {
+    ui_has --prefix "$T_SEND_WAIT_HISTORY" && ! ui_has --prefix "$T_SEND_WAIT_SYNC" && ! ui_has --prefix "$T_SEND_NO_PEERS"
+}
+
 # Prints the receive address on the Receive screen; fails unless it is a DigiByte bech32 address.
 screen_receive_address() {
     local addr
@@ -1062,7 +1068,7 @@ test_G() {
         fi
         app_unhealthy && { fail "$HEALTH_REASON"; return; }
         if [[ $(date +%s) -ge $deadline ]]; then
-            if ui_has --prefix "$T_SEND_WAIT_HISTORY"; then
+            if screen_send_shut_by_gate_only; then
                 fail "the wallet synced, but sends were still refused after ${SYNC_TIMEOUT} s ('$T_SEND_WAIT_HISTORY…')"; return
             fi
             fail "the wallet did not finish syncing within ${SYNC_TIMEOUT} s, so Send stayed disabled ('$T_SEND_WAIT_SYNC…')"

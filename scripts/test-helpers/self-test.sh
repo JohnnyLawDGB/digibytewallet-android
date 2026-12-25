@@ -272,6 +272,15 @@ for notice in "$T_SEND_WAIT_HISTORY. You can send when it has finished." "$T_SEN
     variant send-form-ready "s/text=\"Confirms in ~15 seconds\"/text=\"$notice\"/"
     no "with '${notice%%.*}' above it the button is about to move" screen_review_settled
 done
+use wallet-home; no "a screen without the button is not ready" screen_review_settled
+echo "G: what kept the send shut"
+gate="text=\"$T_SEND_WAIT_HISTORY.\""
+variant send-form-ready "s/text=\"Confirms in ~15 seconds\"/$gate/"
+yes "the gate's notice alone: the sync is over, the gate is what refuses" screen_send_shut_by_gate_only
+for banner in "$T_SEND_WAIT_SYNC: your full balance is still being recovered." "$T_SEND_NO_PEERS yet"; do
+    variant send-form-ready "s/text=\"Confirms in ~15 seconds\"/$gate/; s/text=\"$T_SEND_TITLE\"/text=\"$banner\"/"
+    no "with '${banner%%:*}' too, the sync is not over" screen_send_shut_by_gate_only
+done
 echo "G: the insufficient-funds refusal"
 use send-refused-insufficient; yes "the insufficient-funds refusal is recognised" screen_send_refused_insufficient
 use wallet-home;               no  "the wallet screen is not a refusal" screen_send_refused_insufficient
