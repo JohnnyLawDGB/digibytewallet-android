@@ -210,6 +210,9 @@ class AssetViewModel @Inject constructor(
     /** The waiting asset send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
     val fromRequest: StateFlow<WaitingSend?> = desk.reviewed
 
+    /** The waiting send was saved from this screen ([WaitingSendDesk.savedHere]). */
+    val savedHere: StateFlow<Boolean> = desk.savedHere
+
     /** The offer, a message, or "can no longer be paid", in place of the review or the confirmation; null for none. */
     private val _hold = MutableStateFlow<SendHold?>(null)
     val hold: StateFlow<SendHold?> = _hold.asStateFlow()

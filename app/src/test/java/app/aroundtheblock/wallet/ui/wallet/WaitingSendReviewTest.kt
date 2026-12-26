@@ -5,7 +5,6 @@ import app.aroundtheblock.wallet.core.send.SendAdmission
 import app.aroundtheblock.wallet.core.send.SendMarks
 import app.aroundtheblock.wallet.core.send.SendNotice
 import app.aroundtheblock.wallet.core.send.WaitingSends
-import app.aroundtheblock.wallet.ui.components.Polled
 import app.aroundtheblock.wallet.ui.components.blockedReason
 import app.aroundtheblock.wallet.ui.components.cancelRefusal
 import app.aroundtheblock.wallet.ui.components.readsFirst
@@ -40,7 +39,7 @@ class WaitingSendReviewTest {
 
     @Test fun `the entry dialog's Review opens the one review path, a Send screen of its own (G1)`() {
         val screen = File("src/main/java/app/aroundtheblock/wallet/ui/wallet/SendScreen.kt").readText()
-        assertTrue(screen.contains("WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)"))
+        assertTrue(screen.contains("WaitingSendEntryGate(savedHere, onOk = onNavigateBack, onReview = onReviewWaitingSend)"))
         assertFalse(screen.contains("onReview = { viewModel.open(true) }"))
         val nav = File("src/main/java/app/aroundtheblock/wallet/ui/navigation/AppNavigation.kt").readText()
         val send = nav.substring(nav.indexOf("SendScreen("), nav.indexOf("// ── Receive flow"))
@@ -57,27 +56,26 @@ class WaitingSendReviewTest {
     }
 
     /** Note 8, 2026-12-26: "Saved. Nothing has been sent." was covered within 5 s by "One send is already waiting". */
-    @Test fun `the entry gate is over once nothing waits, so it never covers what its own form saved`() {
+    @Test fun `the entry gate does not speak about the request its own screen saved, on both send screens`() {
         val ui = File("src/main/java/app/aroundtheblock/wallet/ui/components/WaitingSend.kt").readText()
-        val gate = ui.substring(ui.indexOf("fun WaitingSendEntryGate(")).let { it.substring(0, it.indexOf("\n}\n")) }
-        assertTrue("kept across a recreation", gate.contains("var over by rememberSaveable { mutableStateOf(false) }"))
-        val ends = gate.indexOf("if (look?.none == true) { over = true; break }")
-        assertTrue("a look that finds none ends it", ends in 0 until gate.indexOf("value = look?.row"))
-        assertTrue("then nothing is read or drawn", gate.indexOf("if (over) return") in 0 until gate.indexOf("produceState<WaitingRow?>"))
-        assertEquals("nothing starts it again", 1, Regex("""\bover = """).findAll(gate).count())
-        // A read that failed, or a request whose row could not be made, is not "nothing waits".
-        val read = ui.substring(ui.indexOf("fun readRow("), ui.indexOf("private fun rememberWaitingRow"))
-        assertEquals("said in one place", 1, Regex("none = ").findAll(read).count())
-        assertTrue(read.contains("none = view.readable && view.request == null"))
-        assertFalse(Polled(null, unreadableRemoved = false, blocked = R.string.waiting_blocked_owner).none)
+        val gate = ui.substring(ui.indexOf("fun WaitingSendEntryGate("))
+        assertTrue("before anything is read or drawn", gate.indexOf("if (savedHere) return") in 0 until gate.indexOf("produceState<WaitingRow?>"))
+        for ((screen, vm) in listOf("wallet/SendScreen.kt" to "wallet/SendViewModel.kt", "asset/AssetSendScreen.kt" to "asset/AssetViewModel.kt")) {
+            val code = code("ui/$screen")
+            assertTrue(screen, code.contains("val savedHere by viewModel.savedHere.collectAsStateWithLifecycle()"))
+            assertTrue(screen, code.contains("WaitingSendEntryGate(savedHere, "))
+            assertTrue(vm, code("ui/$vm").contains("val savedHere: StateFlow<Boolean> = desk.savedHere"))
+        }
     }
 
-    /** What still refuses a second send from a form that is open: the review asks the store itself. */
-    @Test fun `a second send is refused at its review whatever the entry gate shows`() {
+    /** What refuses a second send from a form that is open, whatever the entry gate shows: each review asks the store. */
+    @Test fun `every kind's review asks whether a send may start`() {
+        val send = code("ui/wallet/SendViewModel.kt")
+        val dgb = send.substring(send.indexOf("fun requestConfirm("), send.indexOf("fun cancelConfirm("))
+        assertTrue("DGB", dgb.indexOf("desk.heldBack(typed.ask())") in 0 until dgb.indexOf("SendState.Confirming("))
         val desk = code("ui/components/WaitingSendDesk.kt")
         val now = desk.substring(desk.indexOf("private fun heldBackNow("), desk.indexOf("suspend fun store("))
         assertTrue(now.contains("val waiting = store().read().request") && now.contains("waiting = waiting"))
-        assertTrue(now.contains("leave = answer is SendAdmission.Answer.OneWaiting"))
     }
 
     @Test fun `open is guarded, and after the claim nothing is filled in over a send under way`() {

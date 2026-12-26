@@ -64,8 +64,9 @@ fun AssetSendScreen(
 ) {
     // TX-QUEUE PR 6 (design 5.4 (b), 5.5): while a send is waiting, an asset send is refused before its form.
     val fromRequest by viewModel.fromRequest.collectAsStateWithLifecycle()
+    val savedHere by viewModel.savedHere.collectAsStateWithLifecycle()
     if (!reviewWaiting && fromRequest == null) {
-        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
+        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(savedHere, onOk = onNavigateBack, onReview = onReviewWaitingSend)
     }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()

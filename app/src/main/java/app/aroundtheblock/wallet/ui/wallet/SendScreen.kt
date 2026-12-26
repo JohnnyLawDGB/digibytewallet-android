@@ -158,8 +158,9 @@ fun SendScreen(
 
     // ── The waiting send (TX-QUEUE PR 6, design 5.4) ──────────────────────
     // (b): a send is already waiting: refused before the form, for every kind.
+    val savedHere by viewModel.savedHere.collectAsStateWithLifecycle()
     if (!reviewWaiting && fromRequest == null) {
-        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(onOk = onNavigateBack, onReview = onReviewWaitingSend)
+        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(savedHere, onOk = onNavigateBack, onReview = onReviewWaitingSend)
     }
     app.aroundtheblock.wallet.ui.components.SendHoldDialogs(
         hold = (sendState as? SendState.Held)?.hold,

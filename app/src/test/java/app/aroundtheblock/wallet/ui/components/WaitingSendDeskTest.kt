@@ -543,6 +543,27 @@ class WaitingSendDeskTest {
         assertNull(vm.approval.value)
     }
 
+    @Test fun `a request saved from a screen is known to that screen, from before it is written, and to no other`() {
+        val saving = WaitingSendDesk(context)
+        val below = WaitingSendDesk(context)
+        var whileWriting: Boolean? = null
+        every { store.store(any()) } answers { whileWriting = saving.savedHere.value; WaitingSendStore.Stored.STORED }
+        assertFalse(saving.savedHere.value)
+        assertEquals(SendHold.Notice("${R.string.waiting_stored}", leave = true), runBlocking { saving.store(SendHold.Offer(dgb, "", false)) })
+        assertEquals("before the store holds it", true, whileWriting)
+        assertTrue(saving.savedHere.value)
+        assertFalse("a screen below it on the back stack still refuses", below.savedHere.value)
+    }
+
+    @Test fun `a request that was not saved leaves the entry gate as it was`() {
+        for (not in WaitingSendStore.Stored.entries - WaitingSendStore.Stored.STORED) {
+            every { store.store(any()) } returns not
+            val desk = WaitingSendDesk(context)
+            runBlocking { desk.store(SendHold.Offer(dgb, "", false)) }
+            assertFalse("$not", desk.savedHere.value)
+        }
+    }
+
     @Test fun `a request is never offered at decimals the wallet has not read from the issuance`() {
         gate = SendGate.State.Waiting(last, 1)
         // The row not read yet shows 0 where the issuance says 2; or no issuance has been reached at all.

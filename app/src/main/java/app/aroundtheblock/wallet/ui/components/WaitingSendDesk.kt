@@ -63,6 +63,13 @@ internal class WaitingSendDesk(
     /** The waiting send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
     val reviewed: StateFlow<WaitingSend?> = _reviewed.asStateFlow()
 
+    private val _savedHere = MutableStateFlow(false)
+
+    /** The waiting send was saved from this screen, so its entry gate (5.4 (b), for a screen opened while one waits) does
+     *  not speak: it covered "Saved" with "One send is already waiting" (Note 8, 2026-12-26). True before the store is
+     *  written, so no look of the gate falls between; for this screen only, never one below it on the back stack. */
+    val savedHere: StateFlow<Boolean> = _savedHere.asStateFlow()
+
     /** The wallet this screen was opened for (design 7.2): storing, approving and removing check it is still the one. */
     private var openedFor: String? = null
 
@@ -183,7 +190,9 @@ internal class WaitingSendDesk(
 
     /** "Send when the last one has confirmed" (design 5.4 (a)): stores the request. No PIN; nothing is signed. */
     suspend fun store(offer: SendHold.Offer): SendHold.Notice {
+        _savedHere.value = true
         val stored = withContext(Dispatchers.IO) { store().store(offer.request) }
+        if (stored != WaitingSendStore.Stored.STORED) _savedHere.value = false
         val text = localized().getString(
             when (stored) {
                 WaitingSendStore.Stored.STORED -> R.string.waiting_stored
