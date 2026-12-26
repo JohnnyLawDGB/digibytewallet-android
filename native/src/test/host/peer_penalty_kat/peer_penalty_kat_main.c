@@ -160,7 +160,7 @@ int main(void)
     }
 
     // ---- the canon fleet must never be skipped on a cold start -------------------
-    // Only the pinned own-node is exempt from being penalized, so the 16 hardcoded CF
+    // Only the pinned own-node is exempt from being penalized, so the 10 hardcoded CF
     // oracle peers CAN land in the set — and a wallet whose fleet is refusing it (44% of
     // canon closes are refused at the door) will penalize most of them. That was harmless
     // while the set died with the process: every launch got a clean slate. Persisting it

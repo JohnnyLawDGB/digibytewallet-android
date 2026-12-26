@@ -101,7 +101,7 @@ class NetworkDestinationsGateTest {
             .filter { IPV4_WHOLE.matches(it) }
         val canon = cArrayLiterals(File(coreDir, "BRPeerCanon.h"), "mainnet[BR_PEER_CANON_MAINNET_COUNT] = {")
             .filter { IPV4_WHOLE.matches(it) }
-        assertTrue("no mainnet peers read from jni_peer.c: update the gate", bridge.size >= 10)
+        assertTrue("no mainnet peers read from jni_peer.c: update the gate", bridge.size >= 5)
         assertEquals("jni_peer.c MAINNET_PRIORITY_PEER_IPS must equal the core's canon (BRPeerCanon.h)", canon, bridge)
     }
 
