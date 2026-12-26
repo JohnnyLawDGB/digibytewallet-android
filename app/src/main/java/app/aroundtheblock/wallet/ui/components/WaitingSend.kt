@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -161,7 +162,13 @@ internal fun requestNotices(r: WaitingSend, payee: String = r.payee, marks: Send
  * removed (said once). [blocked]: why no send can start that the row would otherwise not show (F6): the waiting send's
  * owner, or the "rolled back" marks, cannot be read.
  */
-internal data class Polled(val row: WaitingRow?, val unreadableRemoved: Boolean, @androidx.annotation.StringRes val blocked: Int? = null)
+internal data class Polled(
+    val row: WaitingRow?,
+    val unreadableRemoved: Boolean,
+    @androidx.annotation.StringRes val blocked: Int? = null,
+    /** The store was read and holds no request. A row that could not be made is not this. */
+    val none: Boolean = false,
+)
 
 /** F6: what blocks every send without a word on screen, or null. Never on Main. */
 @androidx.annotation.StringRes
@@ -196,7 +203,7 @@ private fun readRow(context: Context): Polled {
     val marksReadable = runCatching { RolledBackSends(app, ActiveWallet.scope(app)).all() }.isSuccess
     val blocked = blockedReason(view.readable, marksReadable)
     val unreadable = view.unreadableRemoved
-    val status = WaitingSendWatch.now(app) ?: return Polled(null, unreadable, blocked)
+    val status = WaitingSendWatch.now(app) ?: return Polled(null, unreadable, blocked, none = view.readable && view.request == null)
     val readFirst = status.phase == WaitingSends.Phase.READY && readsFirst(app, status)
     val gate = status.gate
     val lastNotConfirmed = gate is SendGate.State.Waiting && runCatching {
@@ -384,6 +391,10 @@ internal fun SensitiveChoiceDialog(
 /**
  * Design 5.4 (b): a send screen opened while a send is waiting is refused before its form, for all three kinds. [onShow]
  * opens the sheet; [onOk] leaves the screen. Reads the request again every 5 s while it is up. Draws nothing when none is waiting.
+ *
+ * It is about the opening only: once a look finds that nothing waits, the form is the user's and the gate is over. A
+ * request found later is the one saved from this form, and its "Saved" must not be covered by "One send is already
+ * waiting" (Note 8, 2026-12-26). A second send is still refused at its review (WaitingSendDesk.heldBack, D4).
  */
 @Composable
 fun WaitingSendEntryGate(onOk: () -> Unit, onReview: (WaitingSend) -> Unit) {
@@ -391,11 +402,15 @@ fun WaitingSendEntryGate(onOk: () -> Unit, onReview: (WaitingSend) -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var dismissed by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
+    var over by rememberSaveable { mutableStateOf(false) }
+    if (over) return
     // Read again while the gate is up, as the home card does (#365 review): a request that becomes ready while the
     // dialog or its sheet is open must show its Review without leaving the Send screen.
     val row by produceState<WaitingRow?>(null, context, refresh) {
         while (true) {
-            value = withContext(Dispatchers.IO) { runCatching { readRow(context).row }.getOrNull() }
+            val look = withContext(Dispatchers.IO) { runCatching { readRow(context) }.getOrNull() }
+            if (look?.none == true) { over = true; break }
+            value = look?.row
             delay(5_000L)
         }
     }
