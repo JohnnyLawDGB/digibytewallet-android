@@ -648,24 +648,18 @@ static const char *TESTNET_PRIORITY_PEER_IPS[] = {
  * cannot vouch for — this is a curated multi-operator bootstrap, strictly
  * better than the single-seeder/single-peer it replaces, not a trustless one.
  * SNAPSHOT 2026-07-15, less one address removed 2026-12-20, plus two added 2026-12-24
- * (162.141.142.246 and 216.36.5.43) — re-pull from the seeder when operators rotate. */
+ * (162.141.142.246 and 216.36.5.43), less six that did not answer from 2026-12-24 to 2026-12-26 — re-pull from the seeder when operators rotate. */
 #define MAINNET_PRIORITY_PEER_SERVICES (SERVICES_NODE_NETWORK | SERVICES_NODE_COMPACT_FILTERS)
 #define MAINNET_PRIORITY_PEER_PORT  12024
 static const char *MAINNET_PRIORITY_PEER_IPS[] = {
     "129.212.182.152",
-    "134.56.44.241",
-    "174.131.163.123",
-    "64.182.71.26",
     "66.64.43.14",
     "172.104.191.6",
     "103.230.156.247",
     "216.250.127.199",
     "112.213.39.221",
-    "101.103.12.129",
     "95.111.238.51",
     "84.30.137.73",
-    "109.123.231.205",
-    "147.93.171.46",
     "162.141.142.246",
     "216.36.5.43",
 };

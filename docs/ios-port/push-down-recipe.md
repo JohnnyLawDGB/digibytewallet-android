@@ -120,7 +120,7 @@ libc-only headers clean under `clang++ -std=c++17`; multi-TU link; and all
 
 ## Next — and a deliberate stop
 
-The **peer canon** (16 mainnet CF oracle IPs + 3 testnet, `jni_peer.c:405–464`) is the
+The **peer canon** (10 mainnet CF oracle IPs + 3 testnet, `jni_peer.c:405–464`) is the
 highest-value single move: it is the wallet's only reliable filter source and it lives in an
 Android-only compilation unit that the XCFramework will not contain.
 
