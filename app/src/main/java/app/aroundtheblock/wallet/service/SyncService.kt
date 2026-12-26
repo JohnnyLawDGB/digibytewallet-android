@@ -649,7 +649,7 @@ class SyncService : Service() {
      * back, so it sat at 0 peers until a force-stop (the polling keepalive/watchdog can
      * freeze when the blip blocks a native call and starves serviceScope's Default pool).
      * onAvailable fires exactly when a usable network appears; we then force a clean
-     * reconnect to the 16 canon CF peers from the independent [recoveryScope].
+     * reconnect to the canon CF peers from the independent [recoveryScope].
      */
     private fun registerNetworkRegainedCallback() {
         if (networkCallback != null) return
@@ -2048,7 +2048,7 @@ class SyncService : Service() {
                     runCatching { NativeBridge.reanchorCompactFilterChainAtFloor() }
                     recreatePeerManagerResumingNearTip("recovery")
                     // Prefer a fully-synced canon peer for the clean re-fetch (best-effort;
-                    // injectPeers already re-seeds the 16 canon nodes into the pool).
+                    // injectPeers already re-seeds the canon nodes into the pool).
                     // fp is null while an own node is pinned (above): the recreate re-applies its pin.
                     if (fp != null) runCatching { NativeBridge.setPinnedPeer(fp.first, fp.second, false) }
                     // Reset the frozen tracker: the clean re-fetch is a LEGITIMATE slow
