@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The built-in peer lists: the core's (BRPeerCanon.h) and the Android bridge's (jni_peer.c) are one list. The bridge's
-# is read from its source here. Four arms that must fail prove the comparison looks: a hostname in the core's list, and
-# a bridge list with an entry missing, changed or added.
+# is read from its source here, and anything in it but quoted entries (a macro, an #if) is refused, since the compiler
+# would then see another list. The arms that must fail prove the comparison looks: a hostname in the core's list, a
+# bridge list with an entry missing, changed or added, a changed testnet entry, and the two unreadable forms.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
@@ -9,18 +10,20 @@ CORE_DIR="$REPO_ROOT/native/src/main/jni/digibytewallet-core"
 BRIDGE="$REPO_ROOT/native/src/main/jni/bridge/jni_peer.c"
 BUILD_DIR="$(mktemp -d)"; trap 'rm -rf "$BUILD_DIR"' EXIT
 
-python3 - "$BRIDGE" "$BUILD_DIR" <<'PY'
+cat > "$BUILD_DIR/lists.py" <<'PY'
 import os, re, sys
 src, out = open(sys.argv[1]).read(), sys.argv[2]
-def read(name):
+def read(name, src=src):
     found = re.findall(r'static const char \*%s\[\] = \{(.*?)\};' % name, src, re.S)
     if len(found) != 1: sys.exit("FAIL: %d definitions of %s in jni_peer.c" % (len(found), name))
     body = re.sub(r'/\*.*?\*/|//[^\n]*', '', found[0], flags=re.S)
     ips = re.findall(r'"([^"]*)"', body)
     if not ips: sys.exit("FAIL: %s is empty" % name)
+    rest = re.sub(r'"[^"]*"|[,\s]', '', body)
+    if rest: sys.exit("FAIL: %s holds more than quoted entries: %s" % (name, rest))
     return ips
 main, test = read("MAINNET_PRIORITY_PEER_IPS"), read("TESTNET_PRIORITY_PEER_IPS")
-def write(arm, m):
+def write(arm, m, test=test):
     os.makedirs(os.path.join(out, arm))
     with open(os.path.join(out, arm, "bridge_lists.inc"), "w") as f:
         for n, l in (("bridgeMainnet", m), ("bridgeTestnet", test)):
@@ -29,7 +32,19 @@ write("shipped", main)
 write("missing", main[:-1])
 write("changed", main[:-1] + ["192.0.2.1"])
 write("added", main + ["192.0.2.1"])
+write("testnet", main, test[:-1] + ["192.0.2.1"])
 PY
+python3 "$BUILD_DIR/lists.py" "$BRIDGE" "$BUILD_DIR"
+# A list the compiler reads differently from this script is refused, not compared.
+for form in 's/^\(static const char \*MAINNET_PRIORITY_PEER_IPS\[\] = {\)$/\1 EXTRA_PEER,/' \
+            's/^\(static const char \*MAINNET_PRIORITY_PEER_IPS\[\] = {\)$/\1\n#if 0/'; do
+    sed "$form" "$BRIDGE" > "$BUILD_DIR/odd.c"
+    cmp -s "$BRIDGE" "$BUILD_DIR/odd.c" && { echo "FAIL: the unreadable form was not made"; exit 1; }
+    if said="$(python3 "$BUILD_DIR/lists.py" "$BUILD_DIR/odd.c" "$BUILD_DIR/odd" 2>&1)"; then
+        echo "FAIL: a list with a macro or an #if in it was read as if it were plain"; exit 1; fi
+    grep -qF "holds more than quoted entries" <<<"$said" || { echo "FAIL: refused for another reason: $said"; exit 1; }
+    echo "red as it must be: $said"
+done
 
 run() { # arm, clang flags...: prints the output, returns the suite's exit code
     local arm="$1"; shift
@@ -49,4 +64,5 @@ cat "$BUILD_DIR/shipped/out"
 must_fail "an entry missing in the bridge" "the bridge" missing
 must_fail "an entry changed in the bridge" "192.0.2.1 in the bridge" changed
 must_fail "an entry only in the bridge" "the bridge" added
+must_fail "a testnet entry changed in the bridge" "192.0.2.1 in the bridge" testnet
 must_fail "a hostname in the core" "is not an IPv4 literal" shipped -DPEER_CANON_HOSTNAME_UNFIXED

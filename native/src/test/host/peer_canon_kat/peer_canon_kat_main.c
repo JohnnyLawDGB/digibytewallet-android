@@ -1,9 +1,11 @@
 // peer_canon_kat: the built-in compact-filter peers (core BRPeerCanon.h) are what the header says they are, and the
 // Android bridge's own copy (jni_peer.c) is the same list in the same order. The lists decide what a fresh wallet
 // dials, what the penalty set exempts and what the peer list protects: two that differ do those things to different
-// peers, and nothing else in the tree compares them.
+// peers. (NetworkDestinationsGateTest compares the mainnet lists too; this suite also runs in the core's CI, covers the
+// testnet list, and checks the core's own parser against inet_pton.)
 //
 // bridge_lists.inc is written by run.sh from jni_peer.c, never by hand.
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
 #include "BRPeerCanon.h"
@@ -32,8 +34,32 @@ static void check(const char *name, int testnet, const char *const *bridge, size
     printf("%s: %zu entries\n", name, count);
 }
 
+// The core's parser takes what inet_pton takes, to the same IPv4-mapped address, and refuses what it refuses.
+static void checkParser(void)
+{
+    static const char *const said[] = {
+        "1.2.3.4", "0.0.0.0", "255.255.255.255", "10.0.200.9", "256.1.1.1", "1.2.3", "1.2.3.4.5", "1.2.3.4 ", " 1.2.3.4",
+        "01.2.3.4", "1.2.3.04", "1..2.3", "1.2.3.", ".1.2.3", "", "a.b.c.d", "1.2.3.4a", "0x1.2.3.4", "-1.2.3.4",
+        "1.2.3.1000", "::1", "digiscope.me",
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(said) / sizeof(*said); i++) {
+        struct in_addr ip4;
+        UInt128 mine = UINT128_ZERO, theirs = UINT128_ZERO;
+        int ok = BRPeerCanonParseIPv4(said[i], &mine), want = inet_pton(AF_INET, said[i], &ip4) == 1;
+        CHECK(ok == want, "parser: \"%s\" is %s here and %s by inet_pton", said[i], ok ? "taken" : "refused",
+              want ? "taken" : "refused");
+        if (! ok || ! want) continue;
+        theirs.u16[5] = 0xffff;
+        theirs.u32[3] = ip4.s_addr;
+        CHECK(UInt128Eq(mine, theirs), "parser: \"%s\" gives another address than inet_pton", said[i]);
+    }
+}
+
 int main(void)
 {
+    checkParser();
     check("mainnet", 0, bridgeMainnet, sizeof(bridgeMainnet) / sizeof(*bridgeMainnet));
     check("testnet", 1, bridgeTestnet, sizeof(bridgeTestnet) / sizeof(*bridgeTestnet));
     printf(fails ? "peer_canon_kat: FAIL (%d)\n" : "peer_canon_kat: PASS\n", fails);
