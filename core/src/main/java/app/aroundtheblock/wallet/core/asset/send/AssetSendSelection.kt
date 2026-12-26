@@ -59,7 +59,10 @@ class AssetSendSelection(
     ): Outcome {
         val source = stackSource ?: return Outcome.Unverified
         val offerable: (UtxoEntity) -> Boolean = { outpointOtherFamily(it.txid, it.vout) == false }
-        val assetUtxos = assetUtxos.filter(offerable)
+        // A row of quantity 0 is a coin known to hold nothing (AssetCreditRules labels it with the one asset its
+        // transaction moved): 4.1.5's DGB change, at the asset's own address. Kept here it is an asset coin that brings
+        // no units, and AssetCoinSelector then takes it out of the fee coins: "Not enough DGB for fee: have 0".
+        val assetUtxos = assetUtxos.filter { it.assetQuantity > 0L && offerable(it) }
         val dgbUtxos = dgbUtxos.filter(offerable)
         val total = app.aroundtheblock.wallet.core.asset.AssetSums.saturating(assetUtxos.map { it.assetQuantity })
         if (total < quantity) return Outcome.NotPlanned("Not enough asset: need $quantity, have $total")

@@ -1,5 +1,11 @@
 package app.aroundtheblock.wallet.core.asset.send
 
+import app.aroundtheblock.wallet.core.asset.AssetCreditRules
+import app.aroundtheblock.wallet.core.asset.AssetTransferAllocator
+import app.aroundtheblock.wallet.core.asset.AssetUnits
+import app.aroundtheblock.wallet.core.asset.DigiAssetCarrierRule
+import app.aroundtheblock.wallet.core.asset.DigiAssetDecoder
+import app.aroundtheblock.wallet.core.asset.OutputCredit
 import app.aroundtheblock.wallet.core.db.entity.UtxoEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -88,6 +94,76 @@ class AssetSendSelectionTest {
     }
 
     // ── AssetSendSelection ───────────────────────────────────────────────────────────────────
+
+    /**
+     * Mainnet be3120d9…1959, as the owner's 4.1.5 wallet held it on 2026-12-26: output 3 holds the 2 units left, and
+     * output 2, 345.125457 DGB of change at the same address, is its only coin that could pay. Detection had settled output 2
+     * as holding nothing, which is an asset row of quantity 0 labelled with the asset. The send answered "Not enough DGB
+     * for fee: need 71300, have 0".
+     */
+    @Test fun a_change_coin_recorded_as_holding_nothing_pays_the_fee() {
+        val change = 34_512_545_700L
+        val holding = row("be31", 2).copy(vout = 3)
+        val empty = row("be31", 0).copy(vout = 2, satoshis = change)
+        val plain = fee("be31").copy(vout = 2, satoshis = change)
+        val src = FakeSource(mapOf("be31" to found(asset to 2)))
+        for (qty in listOf(1L, 2L)) for (parentMayCredit in listOf(true, false, null)) {
+            val out = choose(src, listOf(empty, holding), qty, fees = listOf(plain), parentHasData = { _, _ -> parentMayCredit })
+            assertTrue("$qty, $parentMayCredit: $out", out is AssetSendSelection.Outcome.Planned)
+            val plan = (out as AssetSendSelection.Outcome.Planned).plan
+            assertEquals(listOf(3), plan.assetInputs.map { it.vout })
+            assertEquals(listOf(2), plan.dgbInputs.map { it.vout })
+        }
+    }
+
+    /** The same, from the transaction's own scripts: what the credit rules record of its outputs is what is chosen from. */
+    @Test fun the_real_change_output_is_recorded_as_empty_and_pays_the_fee() {
+        fun hex(h: String) = h.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val scripts = listOf(
+            "001450bac435237ae2ab9b2b9a24e1dd07ef0eafec16", "6a084441031500010302",
+            "00143a7cef5089ca734c0791b79b467cdb2bf2707963", "00143a7cef5089ca734c0791b79b467cdb2bf2707963",
+        ).map(::hex)
+        val sats = listOf(6_000L, 0L, 34_512_545_700L, 6_000L)
+        val header = (DigiAssetCarrierRule.verdict(scripts, DigiAssetDecoder(), DigiAssetCarrierRule.TxShape.UNKNOWN)
+            as DigiAssetCarrierRule.Verdict.Carrier).header
+        val moved = AssetTransferAllocator.allocate(header, listOf(listOf(AssetUnits(asset, 3)), emptyList()), 4) { true }
+        val rows = listOf(2, 3).map { vout ->
+            val credit = AssetCreditRules.forOutput(moved, header, vout, 4) as OutputCredit.Holds
+            assertEquals("output $vout is labelled with the asset", asset, credit.units?.assetId ?: credit.label)
+            row("be31", credit.units?.count ?: 0L, scripts[vout]).copy(vout = vout, satoshis = sats[vout])
+        }
+        assertEquals(listOf(0L, 2L), rows.map { it.assetQuantity })
+        val plain = fee("be31", scripts[2]).copy(vout = 2, satoshis = sats[2])
+        val out = choose(FakeSource(mapOf("be31" to found(asset to 2))), rows, 2, fees = listOf(plain))
+        assertTrue("$out", out is AssetSendSelection.Outcome.Planned)
+        assertEquals(listOf(2), (out as AssetSendSelection.Outcome.Planned).plan.dgbInputs.map { it.vout })
+    }
+
+    /** Beside an empty coin, a holding the send does not need is still never taken for the fee. */
+    @Test fun an_unpicked_holding_is_never_the_fee_coin() {
+        val big = row("a", 5)
+        val small = row("b", 1)
+        val empty = row("c", 0).copy(satoshis = 1_000_000L)
+        val offered = listOf(fee("b").copy(satoshis = 9_000_000L), fee("c"))
+        val out = choose(FakeSource(mapOf("a" to found(asset to 5), "b" to found(asset to 1))), listOf(big, small, empty), 3, fees = offered)
+        assertTrue("$out", out is AssetSendSelection.Outcome.Planned)
+        val plan = (out as AssetSendSelection.Outcome.Planned).plan
+        assertEquals(listOf("a"), plan.assetInputs.map { it.txid })
+        assertEquals(listOf("c"), plan.dgbInputs.map { it.txid })
+    }
+
+    /** The rule is about a coin known to be empty: one that holds units never pays a fee, even when it is offered as one. */
+    @Test fun a_coin_that_holds_units_never_pays_the_fee() {
+        val holding = row("a", 2)
+        val out = choose(FakeSource(mapOf("a" to found(asset to 2))), listOf(holding), 1, fees = listOf(fee("a")))
+        assertTrue("$out", out is AssetSendSelection.Outcome.NotPlanned)
+    }
+
+    /** Rows that hold nothing are no holding: a wallet with only those has none of the asset to send. */
+    @Test fun rows_that_hold_nothing_are_not_a_holding() {
+        val out = choose(FakeSource(emptyMap()), listOf(row("a", 0), row("b", 0, y)), 1)
+        assertEquals(AssetSendSelection.Outcome.NotPlanned("Not enough asset: need 1, have 0"), out)
+    }
 
     @Test fun confirmed_inputs_are_planned() {
         val src = FakeSource(mapOf("a" to found(asset to 5)))
