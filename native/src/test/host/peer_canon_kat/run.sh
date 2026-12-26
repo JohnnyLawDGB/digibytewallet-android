@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The built-in peer lists: the core's (BRPeerCanon.h) and the Android bridge's (jni_peer.c) are one list. The bridge's
-# is read from its source here, and anything in it but quoted entries (a macro, an #if) is refused, since the compiler
+# is read from its source here, and anything but a plain list (a macro, an #if, a missing comma) is refused, since the compiler
 # would then see another list. The arms that must fail prove the comparison looks: a hostname in the core's list, a
-# bridge list with an entry missing, changed or added, a changed testnet entry, and the two unreadable forms.
+# bridge list with an entry missing, changed or added, a changed testnet entry, and the three unreadable forms.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
@@ -19,8 +19,9 @@ def read(name, src=src):
     body = re.sub(r'/\*.*?\*/|//[^\n]*', '', found[0], flags=re.S)
     ips = re.findall(r'"([^"]*)"', body)
     if not ips: sys.exit("FAIL: %s is empty" % name)
-    rest = re.sub(r'"[^"]*"|[,\s]', '', body)
-    if rest: sys.exit("FAIL: %s holds more than quoted entries: %s" % (name, rest))
+    # Entry, comma, entry: two entries with no comma between them are one string to the compiler.
+    if not re.fullmatch(r'\s*("[^"]*"\s*,\s*)*("[^"]*"\s*)?', body):
+        sys.exit("FAIL: %s is not a plain list of quoted entries: %s" % (name, " ".join(body.split())))
     return ips
 main, test = read("MAINNET_PRIORITY_PEER_IPS"), read("TESTNET_PRIORITY_PEER_IPS")
 def write(arm, m, test=test):
@@ -37,13 +38,14 @@ PY
 python3 "$BUILD_DIR/lists.py" "$BRIDGE" "$BUILD_DIR"
 # A list the compiler reads differently from this script is refused, not compared.
 for form in 's/^\(static const char \*MAINNET_PRIORITY_PEER_IPS\[\] = {\)$/\1 EXTRA_PEER,/' \
-            's/^\(static const char \*MAINNET_PRIORITY_PEER_IPS\[\] = {\)$/\1\n#if 0/'; do
+            's/^\(static const char \*MAINNET_PRIORITY_PEER_IPS\[\] = {\)$/\1\n#if 0/' \
+            's/^\(    "[0-9.]*"\),$/\1/'; do
     sed "$form" "$BRIDGE" > "$BUILD_DIR/odd.c"
     cmp -s "$BRIDGE" "$BUILD_DIR/odd.c" && { echo "FAIL: the unreadable form was not made"; exit 1; }
     if said="$(python3 "$BUILD_DIR/lists.py" "$BUILD_DIR/odd.c" "$BUILD_DIR/odd" 2>&1)"; then
-        echo "FAIL: a list with a macro or an #if in it was read as if it were plain"; exit 1; fi
-    grep -qF "holds more than quoted entries" <<<"$said" || { echo "FAIL: refused for another reason: $said"; exit 1; }
-    echo "red as it must be: $said"
+        echo "FAIL: a list the compiler reads differently was read as if it were plain"; exit 1; fi
+    grep -qF "is not a plain list" <<<"$said" || { echo "FAIL: refused for another reason: $said"; exit 1; }
+    echo "red as it must be: ${said:0:110}"
 done
 
 run() { # arm, clang flags...: prints the output, returns the suite's exit code
