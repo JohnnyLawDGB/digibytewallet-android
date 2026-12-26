@@ -23,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** TX-QUEUE (design 5.4): what a send screen shows in place of the review or the confirmation. Nothing was signed. */
@@ -62,6 +64,13 @@ internal class WaitingSendDesk(
 
     /** The waiting send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
     val reviewed: StateFlow<WaitingSend?> = _reviewed.asStateFlow()
+
+    private val _savedHere = MutableStateFlow(false)
+
+    /** The waiting send was saved from this screen, so its entry gate (5.4 (b), for a screen opened while one waits) does
+     *  not speak: it covered "Saved" with "One send is already waiting" (Note 8, 2026-12-26). True before the store is
+     *  written, so no look of the gate falls between; for this screen only, never one below it on the back stack. */
+    val savedHere: StateFlow<Boolean> = _savedHere.asStateFlow()
 
     /** The wallet this screen was opened for (design 7.2): storing, approving and removing check it is still the one. */
     private var openedFor: String? = null
@@ -181,9 +190,16 @@ internal class WaitingSendDesk(
         }
     }
 
-    /** "Send when the last one has confirmed" (design 5.4 (a)): stores the request. No PIN; nothing is signed. */
-    suspend fun store(offer: SendHold.Offer): SendHold.Notice {
+    private val storing = Mutex()
+    private var saved: WaitingSend? = null
+
+    /** "Send when the last one has confirmed" (design 5.4 (a)): stores the request. No PIN; nothing is signed. A second
+     *  tap before the first is answered gets the first one's answer, never "one is already waiting" about itself. */
+    suspend fun store(offer: SendHold.Offer): SendHold.Notice = storing.withLock {
+        if (saved == offer.request) return@withLock SendHold.Notice(localized().getString(R.string.waiting_stored), leave = true)
+        _savedHere.value = true
         val stored = withContext(Dispatchers.IO) { store().store(offer.request) }
+        if (stored == WaitingSendStore.Stored.STORED) saved = offer.request else _savedHere.value = false
         val text = localized().getString(
             when (stored) {
                 WaitingSendStore.Stored.STORED -> R.string.waiting_stored
@@ -191,7 +207,7 @@ internal class WaitingSendDesk(
                 WaitingSendStore.Stored.NOT_WRITTEN -> R.string.waiting_store_failed
             },
         )
-        return SendHold.Notice(text, leave = stored == WaitingSendStore.Stored.STORED)
+        SendHold.Notice(text, leave = stored == WaitingSendStore.Stored.STORED)
     }
 
     /**

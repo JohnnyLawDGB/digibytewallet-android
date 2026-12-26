@@ -83,6 +83,9 @@ class SendViewModel @Inject constructor(
     /** The waiting send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
     val fromRequest: StateFlow<WaitingSend?> = desk.reviewed
 
+    /** The waiting send was saved from this screen ([WaitingSendDesk.savedHere]). */
+    val savedHere: StateFlow<Boolean> = desk.savedHere
+
     private fun localized(): android.content.Context = desk.localized()
 
     /**
