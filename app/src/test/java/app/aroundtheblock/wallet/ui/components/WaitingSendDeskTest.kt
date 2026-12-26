@@ -38,6 +38,8 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -553,6 +555,21 @@ class WaitingSendDeskTest {
         assertEquals("before the store holds it", true, whileWriting)
         assertTrue(saving.savedHere.value)
         assertFalse("a screen below it on the back stack still refuses", below.savedHere.value)
+    }
+
+    @Test fun `a double tap on the offer is one request, and both are told it was saved`() {
+        var taps = 0
+        // What the real store answers: the second finds the first one's request.
+        every { store.store(any()) } answers {
+            Thread.sleep(50)
+            if (++taps == 1) WaitingSendStore.Stored.STORED else WaitingSendStore.Stored.ONE_IS_WAITING
+        }
+        val desk = WaitingSendDesk(context)
+        val offer = SendHold.Offer(dgb, "", false)
+        val told = runBlocking { listOf(async { desk.store(offer) }, async { desk.store(offer) }).awaitAll() }
+        assertEquals(List(2) { SendHold.Notice("${R.string.waiting_stored}", leave = true) }, told)
+        assertTrue(desk.savedHere.value)
+        verify(exactly = 1) { store.store(any()) }
     }
 
     @Test fun `a request that was not saved leaves the entry gate as it was`() {
