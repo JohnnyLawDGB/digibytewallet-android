@@ -69,7 +69,7 @@
 >
 > | Item | What it means | State |
 > |---|---|---|
-> | **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do. Found on a phone; the same in 4.1.5; the activity list is right in both | accepted (owner, 2026-12-27) |
+> | **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do. Found on a phone; the result screen does the same in 4.1.5. The activity list shows such a send as unconfirmed | accepted (owner, 2026-12-27) |
 > | **SCAN-413-WORDS** | "Scan for missing funds" tells the owner of a very large wallet that the server will not take it, instead of "check network" | proposed |
 > | **RECOVERY-EMPTY-ASSET-CHANGE** | Recover funds also moves plain DGB that an earlier asset send left as change on the other phrase | proposed |
 > | **Host suites in CI** | One flaky red arm, and shards that a slow runner cannot push over the time limit | proposed |
