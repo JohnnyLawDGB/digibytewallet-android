@@ -75,7 +75,10 @@ out="$("$BUILD_DIR/red" 2>&1)"; rc=$?
 set -e
 echo "$out"
 if [ $rc -eq 0 ]; then echo "FAIL: red arm did not fail (a test that cannot go red proves nothing)"; exit 1; fi
-if grep -E "^FAIL:" <<<"$out" | grep -vq "FRESH"; then
+# Two steps, not a pipe: an early-exit grep -q reading a pipe under pipefail can miss a line
+# (see harness_pipe_status_kat).
+fails="$(grep -E "^FAIL:" <<<"$out" || true)"
+if [ -n "$fails" ] && grep -vq "FRESH" <<<"$fails"; then
     echo "FAIL: red arm failed a check other than FRESH, so the arm breaks more than the rule under test"; exit 1
 fi
 if ! grep -q "^FAIL: .*FRESH" <<<"$out"; then echo "FAIL: red arm did not fail a FRESH check"; exit 1; fi
