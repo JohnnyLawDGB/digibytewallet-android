@@ -1,5 +1,10 @@
 # Lost PIN: the recovery phrase first — design
 
+Update 2026-12-24: LOST-PIN-PHRASE-FIRST is merged (#342). RESTORE-PIN-FIRST (Q2) has its note,
+`docs/superpowers/specs/2026-12-24-restore-pin-first-note.md`, and is built on its branch: since it,
+a first-run restore sets no process mark (§3's "Onboarding interrupted" exception is then the lost-PIN
+screen's own match only), and `clearStalePin` is gone.
+
 Status 2026-12-02: **DESIGNED, questions answered, NOT BUILT. In the 4.1.6 scope as two rows:
 LOST-PIN-PHRASE-FIRST (this design) and RESTORE-PIN-FIRST (its Q2).** No pull request is open
 for either. Order against the other 4.1.6 work:
@@ -153,7 +158,8 @@ is ignored and the PIN is stored over a wallet that did not open (`AppNavigation
 | 4a confirms, 4b opened (or had nothing to load) | — | yes |
 | Device prompt declined or cancelled (4a or 4b) | stay on the phrase screen, words kept, retry | no |
 | Key lost with the device lock (`KeystoreKeyInvalidatedException`) | `unlock_device_lock_removed`, as today | no |
-| The active wallet's record is incomplete, has the AND-005 contradiction, or its seed does not read (`WalletManager.kt:421`, `:429-433`, `:441-446`), **and it is the record that matched or the only record on the phone** | a new message: the wallet on this phone could not be read, the funds are safe with the words, erase the app's storage and restore (iOS: `PinViews.swift:427-428`) | no |
+| The active wallet's record is incomplete, has the AND-005 contradiction, or its seed does not read (`WalletManager.kt:421`, `:429-433`, `:441-446`), **and it is the only wallet on the phone** (either network) | a new message: the wallet on this phone could not be read, the funds are safe with the words, erase the app's storage and restore (iOS: `PinViews.swift:427-428`) | no |
+| The same, **and the record that matched is the active one, but other wallets are on the phone** | no advice to clear storage: it erases every wallet, and only one phrase was proved. "The words are right, but the wallet could not be read; nothing was changed" (a sealed read that fails at 4a: "could not be checked"). Corrected after review of PR #342 | no |
 | The same, **but the record that matched (4a) is another wallet** | no advice to clear storage: that would erase every wallet on the phone on the proof of one phrase. The matched wallet becomes the active one (`setActive`), 4b runs for it, and the PIN is set over a wallet that opened. The unreadable wallet stays listed and fails as it does at any unlock today; nothing of it is erased | yes, if the matched wallet opened |
 | 4a: the sealed seed is another identity (an edited fingerprint) | the mismatch line; nothing changed | no |
 

@@ -48,11 +48,18 @@ class SeedIsolationTest {
     }
 
     @Test
-    fun `NativeBridge signMessage returns address and signature only`() {
-        // signMessage should return "address|base64signature" — never key material
-        val method = NativeBridge::class.java.getDeclaredMethod("signMessage", String::class.java, Int::class.javaPrimitiveType)
-        assertEquals("signMessage must return String (address|sig), not ByteArray",
+    fun `NativeBridge digiIdSign returns address and signature only`() {
+        // digiIdSign, the only message signer, returns "address|base64signature" — never key material
+        val method = NativeBridge::class.java.getDeclaredMethod(
+            "digiIdSign", String::class.java, String::class.java, String::class.java,
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+        )
+        assertEquals("digiIdSign must return String (address|sig), not ByteArray",
             String::class.java, method.returnType)
+        val address = NativeBridge::class.java.getDeclaredMethod(
+            "digiIdAddress", String::class.java, String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+        )
+        assertEquals("digiIdAddress must return String (an address), not ByteArray", String::class.java, address.returnType)
     }
 
     /**

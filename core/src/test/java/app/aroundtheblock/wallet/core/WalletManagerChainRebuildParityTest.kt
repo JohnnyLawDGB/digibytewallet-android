@@ -83,6 +83,7 @@ class WalletManagerChainRebuildParityTest {
         dataEraser = mockk(relaxed = true),
         quiesceNative = { },
         stopSyncForRebuild = stopSync,
+        walletSends = app.aroundtheblock.wallet.core.send.FakeWalletSends(),
     )
 
     private fun sync(c: Context) = c.getSharedPreferences("dgb_sync_data", Context.MODE_PRIVATE)
@@ -94,6 +95,8 @@ class WalletManagerChainRebuildParityTest {
         settings(c).edit().putLong("cf_birth_height", 5L).commit()
         c.getSharedPreferences(HistoryRebuildOnUpgrade.PREFS_BASE, Context.MODE_PRIVATE).edit().putBoolean("done", true).commit()
         OutgoingTxStore(c).record("ff66", 1L, 1L, "to")
+        // TX-QUEUE PR 5: an unsettled send is noted before the clears, in a store that carries the wallet's identity.
+        c.getSharedPreferences("dgb_wallet_seed", Context.MODE_PRIVATE).edit().putString("seed_fingerprint_v2", "me").commit()
     }
 
     private fun assertNothingCleared(c: Context) {

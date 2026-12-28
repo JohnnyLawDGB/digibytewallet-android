@@ -13,18 +13,23 @@
 > **Closed for build, subject to the one question in section 9.1 and any veto of the list in
 > section 9.2.**
 >
-> **Status 2026-12-02. Built so far: the three core changes (the gate, republish, Cancel). The
-> first two are pinned by the wallet. Not built: anything in the bridge, in Kotlin or on a
-> screen.** Where this work sits in the release:
+> **Status 2026-12-24. Built and on develop: the three core changes, and app PRs 4 to 10. The
+> gate, Cancel, the waiting send and its notifications are live.** Where this work sits in the release:
 > `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
 >
-> | PR of section 8.3 | State on 2026-12-02 |
+> | PR of section 8.3 | State on 2026-12-24 |
 > |---|---|
-> | 1, core: the gate | merged: core #105 (2026-11-29); pinned with `send_gate_kat` by android #316. **Inert**: no platform code states a wallet's history, so no wallet enforces it. |
-> | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) has no caller in the bridge yet; the bridge already uses the header's refusal hold (`jni_stranded_refusal.c`). |
-> | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Inert, no bridge. **Not in the wallet's pin** (`98040bc7c`). Its KAT, `cancel_send_kat`, is on android branch `feat/cancel-send-kats`, not merged. That branch pins core `c8befcbe1`, behind `develop`'s pin, so it needs a rebase and a pin move before its PR can open. |
-> | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | not built. The completion roadmap calls it TX-CORE-4. It merges in the core only when PR 4 is ready, so no earlier pin closes the gate on an unwired app. |
-> | 4 to 10, app | not started. |
+> | 1, core: the gate | merged: core #105 (2026-11-29); pinned with `send_gate_kat` by android #316. **Live** since app PR 4, which states a wallet's history. |
+> | 2, core: ancestors-first republish; 25 to 24 | merged: core #106 (`c8befcb`, 2026-11-30); pinned with its KATs by android #321. The 24-generation limit (`BR_WALLET_MAX_UNCONFIRMED_ANCESTORS`) is **live**, not inert. The ancestors-first plan of `BRStrandedSend.h` (`BRStrandedPlanAddGroup`) is called by the bridge since PR 7 (`strandedSendGroup`); the bridge already used the header's refusal hold (`jni_stranded_refusal.c`). |
+> | 3, core: Cancel | merged in the core: core #109 (2026-12-02; `BRPeerManagerCancelSend`, `BRCancelSend.h`). Pinned with its KAT, `cancel_send_kat`; called by the bridge since app PR 4, and by a screen since app PR 8. |
+> | Not in section 8.3: the core half of what the "As built" note below leaves for PR 4 (the gate closed by default once wired, and a row for `BR_SEND_GATE_EPUBLISH` in `BRPublishOutcome.h`) | merged: core #113 (2026-12-19), pinned by app PR 4. The completion roadmap calls it TX-CORE-4. |
+> | 4, app | merged: android #343 (2026-12-20). |
+> | 5, app | merged: android #350 (2026-12-23). See "As built, PR 5" below. |
+> | 7, app | merged: android #356 (2026-12-23). See "As built, PR 7" below. |
+> | 8, app | merged: android #358 (2026-12-24). See "As built, PR 8" below. |
+> | 6, app | merged: android #365 (2026-12-24). See "As built, PR 6" below. |
+> | 9, app | merged: android #369 (2026-12-24). See "As built, PR 9" below. |
+> | 10, app | merged: android #372 (2026-12-24). See "As built, PR 10" below. |
 >
 > **Corrected 2026-12-02:** three passages said that between two unconfirmed transactions the
 > position of their outputs on the wallet's legacy address chains decides the order, and two of
@@ -63,6 +68,228 @@
 > - **Still open for the wiring PR:** heights from an abandoned branch survive a rescan or a
 >   manager rebuilt from a stale saved tip (a wallet-wide question, not only the gate's); the
 >   mark trusts the heights the platform loads.
+>
+> **As built, PR 5 (2026-12-19). Where this text and the code differ, the code and this note are right:**
+>
+> - **The "rolled back" marks stay in `dgb_sync_data`,** where PR 4 put them, not in `dgb_send_marks` (7.1, 7.2).
+>   They go with the checkpoint that may hold the marked send, which is what makes them safe to clear.
+> - **The rebuild's note step exists on Android only** (`SendsInFlightNote`, between STOP_SYNC and ARM_RERUN).
+>   Core PR 2 did not add it to `BRChainRebuild.h`. Nor does `BRStrandedSend.h` have the rules of 6.7: it still
+>   settles a send a full list lacks, and one given up after three tries. Both are core changes iOS needs.
+> - **The notices stand in `SpendAuth.authorizeSpend`,** the one entry every spend passes before its credential
+>   prompt: after the review screen and before the PIN, not before the review (5.7).
+> - **The "missing" notice does not ask whether the wallet is at the tip.** No send starts before the history is
+>   complete, and from then on "not in your history" is true. Marking the record missing does ask (6.7).
+> - **A missing or removed send that cannot be described gets a notice with no payee.** An asset send has a record,
+>   which names its kind (`<txid>.asset`), so its notice says DigiAsset and not the DGB marker. It has only an
+>   intent until its publish returns; a process that dies before that leaves nothing to name. A send from another
+>   device has no payee the app knows. A transfer into this wallet has its own words: there is no one to ask.
+> - **Sends the wallet does not hold are a card above the activity list,** not rows in it. *Decided by the
+>   owner, 2026-12-20:* the card stays until the payment is found, can no longer confirm, or the user clears it;
+>   "I understand" before a send lets that send go on and nothing else, so the notice returns before every send until then.
+> - **A missing send that is held again without a height is not published again by the sweep.** The removal rules
+>   still look at it. *Decided by the owner, 2026-12-20:* it is not resent by itself; the user resends it with "Try again" (PR 7).
+>   Until it confirms no new send can start.
+> - **A removal names everything it takes, or does not happen.** The wallet drops every send built on the removed
+>   one. When the list, or the inputs of an unconfirmed transaction in it, cannot be read, nothing is marked or
+>   removed. The list is the newest 100 transactions, unconfirmed ones first: a full list with no confirmed one in
+>   it may be cut off, and is treated the same. The stuck-send screen says what it could not remove or read.
+> - **An unfinished removal keeps the send.** A removal is mark, remove, save. If the process dies or the save does
+>   not land, the next load holds the send again. It may be on the network, so the safe side is to keep it: its
+>   coins stay spent and the gate waits for it. Its "removed" mark becomes a note, in one commit, at the load and
+>   before any peer or sweep; the sweep publishes it as before, and the user is told if it is ever lost. A removal
+>   whose save did not land is never reported as done, and its records stay.
+> - **Above the checkpoint limit a finished removal is finished again at each load.** The checkpoint is frozen, so
+>   it may hold a send removed since: the loaded copy is old, not news. The mark records that the removal was
+>   finished above the limit, and only those are repeated: one finished under it was saved without the send, so a
+>   send held at a load came back. The send is removed again and nothing new is said. A send held at a height is never removed.
+> - **The records of sends name their wallet, as the marks do** (`owner` in `dgb_outgoing_tx`, the v2 fingerprint,
+>   on every write). A create or a restore names them for the wallet that was here before it stores another seed
+>   record, and stores nothing when that does not land. No reader is given records known to be another wallet's:
+>   not the notices, the card, the sweep or the activity list. So a death between the new record and the clear, or
+>   an erase the file refused, shows nothing of the old wallet.
+> - **Whose the evidence is, is asked at every unlock,** before anything reads it, whatever the seed record's
+>   fingerprints say. Records from before PR 5 name no one: the marks' owner decides, then the stored
+>   fingerprints, and "no fingerprint stored" is not "another wallet". A wallet with only a v1 fingerprint is named by
+>   it, and one with neither by the seed record it had, so a restore that died after the naming costs it nothing.
+>   Sealing that seed anew names both records first. A v1 name is the same wallet only when no passphrase opens it.
+>   When an unlock judged the records to be this wallet's and the new name did not land, the process remembers it and
+>   the next write names them. Until an unlock has judged such a name nothing is written over them, and a send is
+>   taken back unpublished. Another wallet's evidence goes, and the
+>   "restored" mark is left on every network the record serves.
+> - **A mark that has become false goes.** A mark holds the coins its send spends. Once a different transaction
+>   that spends one of them has 3 confirmations by the gate's verified mark, the send can never confirm, nor can
+>   one built on it; the marks go and the records are settled. The wallet looks for that spend in its newest 100
+>   transactions. One it cannot establish keeps the mark. The mark of a
+>   removal finished above the checkpoint limit stays and is only no longer said: it keeps the send out at each load.
+> - **Nothing about sends is written once a wipe has begun** (`WipeGuard`): the wipe says so first and waits, at
+>   most 3 s, for the holder of a save lock. Every writer of the checkpoint, the in-flight record, the marks and
+>   the records asks under that lock. It stands after a wipe that erased the seed. One process runs on after such a
+>   wipe, the launch that finishes an erasure left owed; the next wallet made in it releases the guard, as does
+>   a wallet that opens from the disk, in one step that no wipe can begin or end inside. A wipe that began since the
+>   unlock started leaves the wallet closed and its native session cleared.
+> - **A removal marks every send of the wallet that goes with it,** and a new send of the same bytes ends what was
+>   marked about the earlier one, as review 6 of PR 4 found for "rolled back".
+> - **A record of a send names its network** (`<txid>.testnet`): the legacy wallet keeps one file for both, and one
+>   network's sends must not be called missing on the other, nor cleared by its rebuild. A record from 4.1.5 whose
+>   payee does not tell the network is looked for on both, named on neither, and cleared by neither rebuild;
+>   missing on one network does not stop the other from publishing it.
+> - **An in-flight record's send is in the sweep whether settled or not** (PR 4's second final review, item 1).
+> - The "cancel lost" notice comes with Cancel (PR 8), the two that need a request with PR 6.
+>
+> **As built, PR 7 (2026-12-20). Where this text and the code differ, the code and this note are right:**
+>
+> - **Parents first is wired here, not in PR 4** (8.3). One new read-only native, `strandedSendGroup`, answers with the
+>   core's own plan for one send (`BRWalletUnconfirmedAncestry`, `BRStrandedPlanAddGroup`). The sweep and "Try again"
+>   publish that group in one hold of the save lock. Every member must be one that may go out, or none goes; the
+>   sweep's attempt is counted only when the group goes out.
+> - **A missing send that is held again is not resent by itself** (owner, 2026-12-20), so the sweep does not carry it
+>   as the parent of another send either. "Try again" does. It is offered in the states below, so after 20 blocks at the tip, with or without a record.
+> - **"Try again" asks for no PIN.** This text names none, and all it can do is publish the bytes the wallet holds. It
+>   goes to every connected peer, as the sweep's publish does, also with Dandelion on.
+> - **A block counts when it is scanned,** not when its header arrives: the lower of the header tip and the scan's
+>   frontier. A pause of more than a minute between two looks, or more than 10 blocks between them, is catching
+>   up, and the 20 start again.
+> - **"Cannot check yet" goes before the other two** when they hold as well: a wallet that sees no blocks does not say a
+>   send is late, and can check no server's answer. With an answer it offers Rescan and no "Try again".
+> - **An endpoint's answers hide "Try again" of one send for at most 60 blocks, in all** (6.2; proposed to the owner):
+>   blocks verified at the tip, counted per send over every height and every restart; in a stalled wallet, time with
+>   the app open in their place. That is about 15 minutes. Then no answer counts for that send again. It replaces "dropped
+>   once the scan has passed the height": the core asks peers for that block again at each confirmation check, so an
+>   answer dropped at once would hide nothing in a wallet at the tip. An answer is kept only when peers report a height
+>   to hold it against, is held against it again at every look, and is kept for sends only. PR 8 reads the same.
+> - **"Reported confirmed" offers "Check again", not Rescan:** the kept height goes to the core once more, which asks
+>   the peers for that block (`BRPeerManagerApplyServerHeight`). No server is asked.
+> - **Rescan is the core's `BRPeerManagerRescan`, offered for "Cannot check yet" only,** and not while a rescan runs or
+>   the headers climb: the row then shows how many are left. A tip that stands still below the peers is not
+>   climbing; that is the dead branch a rescan cures. No screen started it before. It "started" when the wallet's
+>   verified mark went down. Its dialog (6.6) comes before every rescan, with the number of headers.
+> - **A rescan left the manager's cached tip where it was** until a peer connected or relayed a block, so the wallet read
+>   as synced. The bridge corrects it. The core should refresh its cache in `BRPeerManagerRescan`; iOS has the same gap.
+> - **The sync watchdogs and a rescan the user started** (`UserRescan`; owner, 2026-12-23). A rescan leaves the scan
+>   frontier where it was, so to them it looked frozen, and their recoveries rebuilt the manager near the saved tip and
+>   threw the rescan away. The rules that stand: while it runs (`UserRescan.PROCESS.from()` is not null) no DESTRUCTIVE
+>   recovery runs (`destructiveRecoveryAllowed`, on all four: the BIP158 frozen-filter deletion, the heal, the
+>   re-anchor, the tip-stall tier-2 rebuild); the frozen-filter recovery also needs the headers above the filter headers
+>   (`blockTip > cfTip`), which during a rescan they are not. The LIGHT recoveries are not stood down: the tip-stall fast
+>   tier's header re-request and its pin (behind `ownNodeWatchdogMayPin`) and the BIP158 watchdog's other steps run as
+>   they did before PR 7. It ends when the headers are back where they stood or at the tip, on another peer manager or a
+>   rebuild, after 5 minutes without a new header, or at `MAX_RESCAN_MS`, 24 hours (provisional: no device rate has
+>   been measured); and however it ends, both loops set their clocks back once, so nothing destructive fires on the poll
+>   that ends it. A rebuild starts near the tip the wallet had before Rescan (the saved blocks are never written lower),
+>   so the rescan is then gone. "Check again" says what the core answered (a second native, `recheckServerHeight`).
+>   The known cost: a peer that drips headers can hold the destructive recoveries off for up to 24 hours (the light ones
+>   still run); an honest phone on a very long rescan reaches the limit too, and the rebuild that may follow discards
+>   the rescan's work.
+> - **Moving a slow rescan to another download peer was tried and dropped** (owner, 2026-12-23; core #117 closed
+>   unmerged). Seven review rounds each found a new hole in the swap and its rate rules: each swap took the peer out of
+>   the session's pool, so swaps drained the canon peers; it dropped a pinned own node; the watchdog's own pin blocked
+>   it; the check and the act could hit different peers; and peers could buy the "device rate" acceptance. No rate is
+>   judged now, nothing is counted per peer, and the bridge has no download-peer natives.
+> - **A chain whose parents the core cannot list is not published at all.** The core's header lets a platform publish the
+>   send alone; here its parents could not be checked or sent first.
+> - **"Try again" pauses for a minute after a send went out,** the same for every screen.
+> - **"Your wallet is catching up" is on one row,** that of the send the gate names. A deep rescan leaves many at 0.
+>
+> **As built, PR 8 (2026-12-23). Where this text and the code differ, the code and this note are right:**
+>
+> - **The whole write order runs in one hold of the save lock** (`CancelSend.run`): mark, native call, txid and record,
+>   save, "saved", and the first publish. Step 1 of 6.4 wrote the mark before the lock; holding it from the mark on closes
+>   the same window the lock closes for the swap.
+> - **A new cancel of a send whose earlier cancel was saved and lost** (the "one of the two" row) keeps the earlier one in
+>   its mark (`earlier`). A refusal, or a death before the new one is saved, puts the earlier one back; it never deletes the
+>   evidence of a cancel that may be on the network.
+> - **A server's answer hides Cancel exactly as it hides Try again,** for as long as it counts: at most 60 blocks at the
+>   tip per send, PR 7's cap (owner, 2026-12-23). Then Cancel can be offered for a payment that is in a block. The core
+>   cannot know and builds the cancel; its coin claim is released on every way out (`BRPeerManagerCancelSend`, step 6). The
+>   app never says anything was cancelled until a cancel, or another spend of the send's coins, has 3 confirmations by
+>   the gate's mark. When the wallet sees the payment's block, the cancel is invalid, the mark reads "lost" and the notice
+>   says the payment went through. A cancel the network refuses, on evidence that held (`RefusalHold`), is not removed and
+>   is not published again by the sweep in that session; its row says the payment may already be in a block.
+> - **"Cancelled" is a mark of its own** (`cancelled`), written when the cancel wins, with a card the user clears: the
+>   dialog promises the wallet will say which of the two confirmed. The later sends removed with the send are `later`
+>   marks until then: cancelled with it if the cancel wins, "removed, may still confirm" if the send wins.
+> - **The cancel's row offers no Rescan.** PR 7's correction stands: a rescan proves nothing about a send. The row says that
+>   "Scan for missing funds" can look for a payment that had already confirmed.
+> - **A cancel's in-flight record** (D7) is version 2 and names what it replaced; at a load those records are left out of
+>   the checkpoint first. When that cannot be done the record is not placed; the mark still keeps the send unpublished.
+>   Only unconfirmed records are left out: a replaced send the checkpoint holds in a block (the payment, or a send built
+>   on it) means the cancel lost, and the checkpoint is loaded as it is, nothing added, the record deleted
+>   (`Loaded.CANCEL_LOST`, #358 review P1). A cancel's record whose cancel the checkpoint already holds is not added
+>   again (`Loaded.IN_CHECKPOINT`; a short load of the checkpoint without the replaced sends is undone).
+> - **The save retires a replaced send's in-flight record** (#358, Codex P2). A wallet above the limit keeps the send
+>   being cancelled, or one built on it, in the record; when the cancel brings it below the limit, the record would sit
+>   beside a checkpoint that holds the cancel. So before the checkpoint is written that record is rewritten as the
+>   cancel's own, and after a checkpoint that landed it is deleted while it still holds the cancel. A record that cannot
+>   be read saves nothing. **A cancel with no bytes to hand (the call returned none and the wallet could not hand them
+>   back) is not saved while such a record is on disk**: it used to save below the limit; now the mark stays "not saved"
+>   and the roll-forward retries with the bytes fetched again. Safe, and slower only in that rare case. The roll-forward
+>   of a cancel whose own record holds it marks it saved (the record is a save) and still tries the checkpoint, so that
+>   below the limit the record is retired as soon as a checkpoint lands.
+>   The record is deleted only when the wallet held the cancel before and after that checkpoint was written (asked
+>   under the save lock); a cancel not placed yet stays in its record, its only copy on disk, and the roll-forward does
+>   not try a checkpoint for it (InFlightSend.tend places it first).
+> - **No notices before a cancel's PIN:** a cancel pays this wallet. Its prompt (`SpendAuth.authorizeCancel`) is not
+>   refused by the send gate, which is closed on the very send a cancel replaces; it is refused while the history is not
+>   complete or an account scan is owed, as the core refuses.
+> - **A cancel has its own asset preflight** (`SpendPreflight.completedForCancel`): the send gate's would never run the
+>   pass while the gate waits on the send being cancelled. The offer asks with its last answer; the reconcile screen offers
+>   a cancel only when one can be made now, and otherwise removes the stale send as before (review H1).
+> - **A cancel lost to a death before its save landed holds the send back** and asks the user: Try again or Cancel again
+>   (review M1; owner, 2026-12-23: "go with recommended"). The start table's first two rows no longer make X an ordinary
+>   stuck send. The owner decided the same day, as recommended: Cancel wherever the core's plan qualifies (asset,
+>   DigiDollar, other-device and child sends included); a refused cancel is kept and not republished for the session; no
+>   Cancel panel for swept coins.
+> - **"Cannot check yet" offers Cancel only on a send seen for 20 minutes**; a lost saved cancel may be cancelled again
+>   from there too. Clearing a "was cancelled" card keeps its mark while a frozen checkpoint could bring the send back.
+> - **A send from another device has no payee here:** no Kotlin code reads an address from a script. Its mark and notices
+>   name the amount, or say "an earlier send".
+>
+> **As built, PR 10 (2026-12-24): notifications (`SendNotifications`). Where 5.4 (d), 6.2 and 9.2 A and the code differ,
+> the code and this note are right:**
+>
+> - **What drives them** is the look the sync service's poll takes every 10 seconds anyway (`UnconfirmedSendsWatch.look`),
+>   and, while the service is not running, one look at the end of each `SyncWorker` run that takes place anyway, after its
+>   checkpoint and before its peers go (`lookOnce`; the worker waits 2 seconds for it at most). Nothing was added that
+>   runs, wakes or waits. The worker's look takes back what is no longer so, and can say "ready" or "paid after all"; it
+>   cannot say "has not confirmed yet", since a look after a pause starts the 20 blocks again. What it cannot do: anything
+>   in a dead process, or in one where no wallet was opened since it started. There a notification stays up, true or not,
+>   until the app is opened. The scan itself runs in the core, so it goes on during the worker's 30 seconds; when it has
+>   not reached the send's block by then, the notification stays until a later run. The history is marked complete by the
+>   service only, so in a wallet whose service stopped before that the worker never says "ready".
+> - **Never while the app is on screen,** its lock screen included. Opening the app takes all three away, whatever they
+>   said: the app says it better. That is also how a request reviewed or removed, a wallet wiped or removed and a wallet
+>   switch take them back, since each needs the app open. Something that became true with the app open is still said
+>   once after it is left, if it is still so.
+> - **"Once" is a mark written before the notification is shown;** one that does not land shows nothing, and the store is
+>   left alone for a minute. No new store: `ready_told` beside the request in `dgb_waiting_send`, `told.late.<txid>` and
+>   `told.lost.<txid>` in `dgb_send_marks`. They follow the rows of 7.2 for those two files. With notifications switched off
+>   nothing is marked, so it is said if they are switched on while it is still so.
+> - **What is known to be so no more loses its mark,** with the notification still up or not, and with the app open: a
+>   payment whose block was reorganised away, a send of the wallet confirming again, an account scan owed or running, a
+>   server's answer. If it becomes so again it is said again. That the app took the notification away changes no mark, nor
+>   does an answer that cannot be read. A history not complete, a gate that gives no answer and a wallet opened without
+>   its account trees take the "ready" notification away and keep its mark: that is also what every start looks like
+>   before it is done. A send the in-flight record still names is not gone. **The bound:** the owner's "one, once each"
+>   (9.2 A) is now: once per cause, at most three times if the cause ends and returns;
+>   the mark is a count (`Told`), and after the third time it stays for good. So one cause is said three times at most, over
+>   every restart, whoever makes it come and go. The count goes only with the cause: `ready_told` when another request is
+>   stored; `told.lost` with the cancel's entry, or a new cancel; `told.late` at 3 confirmations, when a cancel won, with
+>   the same bytes sent anew, or once the wallet certainly does not hold the send.
+> - **"Ready"** needs `WaitingSends.phase` READY, which since this PR also needs that no account scan holds sends back
+>   (`AccountScan.sendWait`): the row, the banner and Review were wrong there too. The row gives the scan's reason.
+> - **With something to read first** (a notice of 5.7, such as a second payment to the same address) it says "A waiting send
+>   needs your review." in its place: not that it is ready, nor to approve it. The same mark, so a request is told of once
+>   by either text. It is taken back when the gate closes again, not when the wallet is only behind the tip for a moment.
+> - **"Has not confirmed yet"** is said of `NOT_CONFIRMED` only, asked again under the save lock. Not of "Cannot check yet" or "Reported confirmed", and not
+>   of a cancel. It is taken back when the send has a height, is no longer held as valid, or a server reports it
+>   confirmed; not when the 20 blocks merely start again after a pause.
+> - **"Was paid after all"** follows the card's rule (`SendNotices.lost`): the send has a height and the card was not cleared.
+> - **A tap opens the app** by the launcher's own intent, with no extra and no data, then the lock, then the wallet; not the
+>   review, as 5.4 (d) had it.
+> - **One channel, "Your sends"**, of low importance: no sound, no heads-up, no badge. A lock screen that hides private
+>   content shows the app's name alone. Switching it off is Android's own setting; the app has no in-app switch for its
+>   notifications. The Android 13 permission is asked where it was, once, by `MainActivity` after the PIN exists.
 >
 > The owner decided, all on 2026-11-22, in his words:
 >
@@ -574,6 +801,16 @@ scan's own record alone (`core:BRPeerManager.c:9619-9661`†), so in compact-fil
 no history by itself, and conditions 2 and 3 already answer "no" until the headers are back.
 Condition 4 is a second lock on that door, not the door.
 
+> **Corrected 2026-12-24.** The rescan does not always move the tip back. It goes to the wallet's
+> birth checkpoint only if the manager still holds that block, and in a wallet that has scanned to
+> the tip it has usually been pruned. Then the tip stays, the core starts no sync, and no "sync
+> stopped" ever comes. As first built, `g_isRescanning` then stayed on, and condition 4 alone held
+> the gate shut: measured over 15 minutes on each of three new wallets, all other conditions true,
+> until a restart or the loss of every peer. The bridge now keeps the flag on only while a sync that the
+> rescan started is running (the core reports a started sync inside `BRPeerManagerRescan`). A
+> rescan the user starts does not set the flag, but it can cancel the sync the flag waits for, so
+> it clears the flag by the same rule. Gate: `rescan_flag_latch_kat`.
+
 **Condition 5, the abandoned band.** The scan can give up on a band of heights that no
 connected peer would serve. Its frontier then moves past them: the frontier is the higher of
 "scanned through" and the band's top (`app:service/CfRestorePreflight.kt:46`†). The app records
@@ -616,8 +853,10 @@ send, and the gate would then close on it.
   answers the core's first "sync complete" by starting a rescan, and does not pass that signal
   to Kotlin's `onSyncComplete` (`jni:jni_peer.c:313-329`†). **That does not keep the poll loop
   away.** (The fifth revision said the signal reached "neither place"; the poll loop does not
-  wait for it.) What keeps the flag off through that rescan is `atTip()`: the headers are
-  below the peers' height, and condition 4 holds besides. As a further lock, the native call
+  wait for it.) What keeps the flag off through that rescan is `atTip()`: when the rescan moved
+  the tip back, the headers are below the peers' height, and condition 4 holds besides. When it
+  had nothing to fetch there is no rescan to wait for, and `atTip()` answers from the other four
+  conditions (corrected 2026-12-24, above). As a further lock, the native call
   that sets the flag refuses while `g_isRescanning` is set and the flag is off. A wallet that
   synced before skips that rescan (`jni:jni_peer.c:1549-1555`†).
 - **A rescan of a wallet whose flag is on leaves it on.** A rescan keeps the transactions and
@@ -765,6 +1004,92 @@ feature (History, option C).
 
 ### 5.3 The waiting send
 
+> **As built, PR 6 (2026-12-24). Where this section and 5.4 and the code differ, the code and this
+> note are right:**
+>
+> - **D4 is asked by the send order itself** (`SendOrder.Saver.requestAllows`, under the save lock the request is
+>   stored under, before the registration), on every path: the DGB, DigiDollar and asset sends, the sweep and the
+>   recovery moves. The one send that passes is the request's own review, recognised by the signed txid step 2
+>   wrote into it. A refusal is the gate's outcome (`Outcome.GateRefused`); the screens read the request and say
+>   message (b). A store whose owner cannot be told now refuses.
+> - **"Ready" is never stored** (`WaitingSends.phase`): the gate open and `SyncService.atSendTip`. The restart table
+>   is `WaitingSends.signedState`, applied at every read; "checking" counts with `SendClocks` (in memory, fed by
+>   the process's look). A request's send whose order is running is left to the order.
+> - **The two notices that need a request** (same address, history rebuilt) stand where PR 5's do: after the review,
+>   before the PIN, in their own dialog. Nothing is stored as "acknowledged": they are said at every review of the
+>   request. The same-address notice reads the wallet's newest 100 transactions.
+> - **"History was rebuilt"** is a flag on the request, set before each clear: the rebuild from chain (it stops when
+>   the flag does not land, as the notes of 6.6 do), the one-time rebuild after an update, the crash-loop breaker
+>   and the same-wallet restore (those three log and go on).
+> - **The offer** has four first lines (`WaitingSends.OfferLine`); "rescanning, 2 of 3" is said only for a send
+>   whose count a rescan kept (below its floor). The request keeps no custom fee: its review is built at the default.
+> - **(f)**: the shortfall is the amount less the balance; when only the fee does not fit, the line has no count.
+> - **(b)** is a dialog over the Send and asset forms when they open, not a refusal before navigation.
+>
+> **Review of PR 6 (2026-12-24), fixed:**
+>
+> - **A screen acts only on the request it reviews.** Step 2 (`setSigned`) and Remove carry the request's identity
+>   (asked-at time and the txid it waits behind) and refuse another request stored since; the own-review exception of D4
+>   is by that identity (`WaitingSends.ownReview`), never "some request is held".
+> - **Step 2 stores what was signed** (payee, amount, fee) beside the txid, in the same commit; the restart table's record
+>   is built from those, not from the request.
+> - **The request's notices fail closed:** an address, list, row or outputs that cannot be read is the notice "Could not
+>   check for an earlier payment to this address" (Go on / Cancel) before the PIN, and the banner stays down.
+> - **Every dialog a send's decision is taken in is the sensitive one**, PR 5's notices and PR 8's cancel included
+>   (`SensitiveChoiceDialog`).
+> - **With Cancel (merge review, 2026-12-24):** a card-only notice ("was cancelled") does not hold back the ready banner;
+>   a request offered while a cancel confirms is stored behind the send it cancels, for the same-address notice; a send
+>   stopped for good is not said to have paid the address; a refused cancel never says "one is waiting".
+> - **A review opens once per screen, only from Idle, and only on a ready request;** a request's own review also needs
+>   the wallet at the tip, and says why when it is not.
+> - **The shortfall of (f) includes the fee** (an upper bound: every spendable coin spent at the default rate).
+> - **A waiting send whose owner cannot be read, or "rolled back" marks that cannot be read, block every send;** the
+>   home card says so, and that restoring the wallet from its phrase fixes it.
+
+> **As built, PR 9 (2026-12-24): DigiDollar and DigiAsset requests. Where sections 5.3 to 5.7 and the code differ, the
+> code and this note are right:**
+>
+> - **One slot, one store, two layouts.** A DGB request is written exactly as PR 6 wrote it (version 2). A DigiDollar or
+>   DigiAsset request is version 3, which a build before PR 9 does not know: it removes the request and says once that a
+>   waiting send could not be read. So no build reads cents or asset units as satoshis. Each kind is read from its own
+>   version only.
+> - **The amount is in the kind's own unit** (satoshis, cents, whole asset units; `WaitingSend.amount`). An asset request
+>   also holds the decimals it was asked at and the name shown then. The name is the issuer's text: it is in no sentence with
+>   the amount or the payee ("1.5 DigiAsset to dgb1q…"), but on a line of its own, labelled, quoted and at most 24
+>   characters. A longer one loses its middle, marked "…", never its end. The sheet also shows the asset's id.
+> - **An asset request is sent at its own decimals or not at all.** The desk refuses any other at the gate question, before
+>   the prompt and at the slot, and the asset layer refuses it again at the send, against the decimals the issuance fixes
+>   (`AssetManager.provenDecimals`), read then. The screen asks the same question at the review's opening, before planning
+>   and before the PIN, never of the metadata row, which reads 0 until it is written. The words are "details changed", with
+>   Remove and Keep, only when the issuance fixes other decimals. While no issuance has been reached, or the form does not
+>   show its decimals yet, they are "not read yet, try again in a few minutes", and Keep is the way out. It is asked before
+>   the shortage. A request is not offered while the decimals shown are not the issuance's.
+> - **So is an ordinary asset send (ASSET-SEND-SCALE).** `AssetManager.sendAsset` takes the decimals the approval was shown
+>   at, with no default, and refuses any but the issuance's before it plans or signs; the screen asks the same at review
+>   and before the PIN. When the screen's rule check ends, the row is brought to the issuance's facts
+>   (`applyProvenFacts`), so the balance and the form correct themselves; the verdict that enables
+>   Review waits until the form shows those decimals, 2 seconds at most. A quantity typed at the old scale is emptied,
+>   with the reason under the field; a transfer request's units are written again at the right one.
+>   The confirmation shows the name up to 48 characters, and the asset's id in full.
+> - **The address is checked before anything about waiting is said**, for all three kinds.
+> - **One desk for the three kinds** (`WaitingSendDesk`): the question before a review, the offer, the steps before the
+>   prompt, the order's slot. A screen's request counts as its own review only for a send of the same kind, and for an
+>   asset of the same asset: an address changed to another kind's makes a new send, which D4 refuses.
+> - **An asset request is reviewed on the asset send screen**, the other two on the Send screen. Its review reads the
+>   holding and the transfer rules first; anything but `NONE` is refused as today and the request stays. It is planned
+>   from the stored units. When none of the asset is held any more, only Remove and Keep are offered. No holding and no
+>   issuance reached is "not read yet", not a shortage.
+> - **The DigiDollar form is not held to the balance while the last send confirms.** That send's change is not in the
+>   balance until then (1.3), so the form would refuse the very send the offer is for. The balance is read at its turn.
+>   An asset whose every coin is in the last send has no row to open, so it cannot be asked for until that confirms.
+> - **The same-address notice** finds a DigiDollar payment, whose output holds no satoshis, and derives a DigiDollar
+>   address's script itself (`PayeeScript`). It names an earlier asset send "DigiAsset", with no amount.
+> - **The restart table's record** names the kind: a token send is never recorded as DGB sent.
+> - **When the DigiDollar transfer cannot be built** the core gives no reason. The text names both causes: DGB for the
+>   fee, and DigiDollar left over that is nothing or at least $1.00. It is a dialog for an ordinary send too, no longer a toast. An asset transfer that cannot be planned reads as it does today.
+> - **The gate closing during the prompt** gives an asset send the offer, as the other two (it said "build/sign failed").
+> - The offer and "can no longer be paid" are the sensitive dialog too, for all three kinds.
+
 **What it is.** A stored request. It holds:
 
 - the kind: DGB, DigiDollar or DigiAsset;
@@ -883,9 +1208,11 @@ send it waits for:
 - The notification can only come from a running, unlocked-once process (section 1.7). After a
   reboot or a process death there is none. The user sees the banner on opening the app. The
   wording never promises a time.
-- Tapping either goes through the app lock as usual, then to the review.
-- The prompt is not raised while a notice of section 5.7 is owed for this request. The row then
-  reads "Ready to review · read this first".
+- Tapping either goes through the app lock as usual, then to the review. (As built, PR 10: a tap on the notification
+  leads to the wallet, whose banner opens the review.)
+- The banner is not raised while a notice of section 5.7 is owed for this request. The row then
+  reads "Ready to review · read this first", and the notification says "A waiting send needs your
+  review." (as built, PR 10).
 
 **(e) The review at its turn.** The notices of section 5.7 come first, if any apply. Then the
 normal review screen for that kind of send, opened with the request's payee and amount. It is
@@ -932,7 +1259,7 @@ already on the network still confirms."
   worked out when the send is built, at its turn.
 - **Their DGB change.** A DigiDollar or asset send is "pending" in the core, so its DGB change
   is not credited until it confirms (sections 1.3, 1.4). That lasts about one block, as today.
-- **Until the app PR for these two kinds lands** (PR 9), a DigiDollar or asset send while the
+- **Until the app PR for these two kinds landed** (PR 9; see its "As built" note in 5.3), a DigiDollar or asset send while the
   gate is closed gets the plain message "Wait for your last send to confirm (1 of 3)." with no
   offer to store it. It is never sent early. If a DGB request is waiting, they are refused with
   message (b).
@@ -1017,6 +1344,42 @@ alone. Still holding the save lock:
 
 While a "rolled back" mark stands, nothing publishes that txid and nothing adopts it. The
 sweep, Try again and the start table of 5.3 all read the marks first.
+
+A new send of the same txid (the user sends again; a sweep, DigiDollar transfer or asset move
+signs the same bytes again) is the one exception, and it is a fresh order, not an adoption:
+once its own save has landed holding the send (above the limit, its in-flight record), still
+under the save lock and before it is recorded or published, its mark is deleted. A mark that
+cannot be deleted takes the send back and publishes nothing. Without this a mark left standing
+would make the next start remove a send that is on the network (review 6 of PR 4).
+
+**As built, the final review of PR 4 (2026-12-19).** Three answers the order and the stores
+read were each several states behind one value. They are told apart now, and each reader
+takes the refusing side:
+
+- **Taken now, or held already.** The registration says whether it put the send into the
+  wallet in this call, or the wallet held it before (the same signed bytes were sent earlier:
+  a sweep, a recovery move and a retry sign them again). Only a send this order took is taken
+  back. One the wallet held already is saved and published again like any other; when its
+  intent or its save does not land, nothing is removed, marked or deleted (the order did not
+  put it there, it may be on the network, and a removal takes its dependents with it), nothing
+  is published by that order, and the screen says the send may already be on the network.
+- **Does the wallet hold this txid.** Four answers, not two: held as one of its own and valid
+  (its height); not held as one of its own; held as its own but invalid now; and "cannot be
+  asked" (no wallet loaded). Only "not held" proves the wallet, and so a checkpoint it then
+  writes, is free of a send: only on it is a "rolled back" mark settled, an in-flight record
+  dropped as gone, or a take-back called durable. A send held as invalid can still beat its
+  conflict to a block, so its record and its mark stay; nothing publishes it. "Cannot be
+  asked" changes nothing.
+- **At the tip, the in-flight record is tended as "at the tip" whatever the checkpoint writer
+  answered.** A wallet whose checkpoint is frozen at exactly the limit is written again at the
+  tip, so "the writer refused" is not the condition for giving up a record the wallet never
+  takes. It is given up only when the wallet answers that it does not hold the send. The record's
+  placement is kept per wallet and forgotten whenever a wallet object is built, and a pass that a
+  build overtakes deletes nothing.
+- **A publish the core refuses is reported as refused.** The bridge asks the core's own
+  publish rule before it hands a send over. A send the wallet holds as invalid is answered
+  as a gate refusal by both publish entries, never as a txid, and never as "stemmed": no
+  embargo is armed for a transaction that is not listed.
 
 At every start, each "rolled back" mark is read before the request table and before the first
 sweep: if the wallet holds the txid, it is removed (the existing removal; no peer manager is
@@ -1251,6 +1614,12 @@ Cancel hidden.
   when both clocks have started again and the next check may be minutes away.
 - Not kept: an answer for a transaction the wallet does not hold; and an answer naming a
   height more than 20 blocks above the height the wallet's peers report, when there are peers.
+> **Corrected 2026-12-20 (PR 7).** Where the list below says Rescan, or when an answer is dropped, "As built, PR 7" at
+> the top is right. A rescan proves nothing about a send. It moves the header tip back to the checkpoint a week before
+> the wallet was made (about 2,000,000 headers for a year-old wallet) and fetches the headers again. It leaves the
+> record of scanned blocks alone, so a block whose filter was lost is not looked at again; and until the headers are back
+> the core refuses every height a server names, so the one check that could prove the send cannot run either.
+
 - A send with a kept answer is in this state, whatever the two clocks say.
 - Text: "The network reports this send as confirmed. Your wallet has not verified that yet."
 - Actions: **Rescan** only. **No Cancel and no Try again.** Cancelling a send that is in a
@@ -1673,6 +2042,11 @@ as invalid, the gate follows X, and the "cancel lost" notice is shown. No money 
 
 D2 allows no override. So each case needs a stated way out. None of them adds a server query,
 and none of them opens the gate without proof.
+
+> **Corrected 2026-12-20 (PR 7).** "Rescan. The wallet proves the height itself" is not what a rescan does (see the note
+> in 6.2). It is the way out of a tip that has stalled on a dead branch, and of nothing else in this table. A send that
+> confirmed without this wallet seeing it is found by the core's re-check of its block: the confirmation check asks for
+> it every 5 minutes, and the user with "Check again".
 
 | Case | What the user sees | The way out |
 |---|---|---|
@@ -2450,7 +2824,7 @@ Each can be vetoed in one line, by its letter.
 
 - **A. Notifications.** One, once each, with no amount and no payee: "A send is ready for your
   approval", "A send has not confirmed yet", "A send you cancelled was paid after all". (Was
-  question 2.)
+  question 2. As built, PR 10: once per cause, at most three times if the cause ends and returns.)
 - **B. The waiting send does not expire.** It cannot send itself. It always shows when it was
   asked. (Was question 3.)
 - **C. No PIN to store or to remove the waiting send.** Nothing is signed by either. The

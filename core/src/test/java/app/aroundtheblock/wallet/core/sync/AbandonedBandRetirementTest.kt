@@ -151,6 +151,17 @@ class AbandonedBandRetirementTest {
         )
     }
 
+    /** A ledger started above the whole band never looked at it, known low edge or not. */
+    @Test fun a_ledger_started_above_the_band_proves_nothing() {
+        for (lowKnown in listOf(false, true)) assertFalse(
+            CfAbandonmentStore.coverageIsProven(
+                bandLow = 0L, bandHigh = 24_066_882L, lowKnown = lowKnown,
+                ledgerStart = 24_066_883L, scannedThrough = 24_074_267L,
+                abandonedBelow = 0L, gaveUp = 0L,
+            )
+        )
+    }
+
     /** The relaxation is scoped to lowKnown=false. A band that KNOWS its low edge is
      *  still held to it — a ledger started above a known low proves nothing. */
     @Test fun a_known_low_below_the_ledger_start_is_still_refused() {

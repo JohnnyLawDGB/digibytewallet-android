@@ -187,7 +187,7 @@ class CidVerifier {
 
     private val BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
-    private fun decodeBase58(input: String): ByteArray? {
+    internal fun decodeBase58(input: String): ByteArray? {
         if (input.isEmpty()) return null
         var num = BigInteger.ZERO
         val base = BigInteger.valueOf(58)

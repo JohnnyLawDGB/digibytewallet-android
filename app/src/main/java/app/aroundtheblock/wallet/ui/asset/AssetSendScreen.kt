@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,7 +28,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.model.AssetQuantity
 import app.aroundtheblock.wallet.core.model.OwnedAsset
+import app.aroundtheblock.wallet.ui.components.CONFIRM_NAME_MAX
 import app.aroundtheblock.wallet.ui.components.SensitiveDialog
+import app.aroundtheblock.wallet.ui.components.quotedAssetName
+import app.aroundtheblock.wallet.ui.components.RetiredAddressConfirm
+import app.aroundtheblock.wallet.ui.components.retiredSendAllowed
 import app.aroundtheblock.wallet.ui.components.rememberSpendAuth
 import kotlinx.coroutines.launch
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
@@ -53,10 +56,32 @@ fun AssetSendScreen(
      */
     requestedUnits: Long? = null,
     onScanQr: () -> Unit = {},
+    /** TX-QUEUE PR 6: "Review" in the waiting send's sheet. */
+    onReviewWaitingSend: (app.aroundtheblock.wallet.core.send.WaitingSend) -> Unit = {},
+    /** TX-QUEUE PR 9: opened from the waiting send's Review (design 5.4 (e)). */
+    reviewWaiting: Boolean = false,
     viewModel: AssetViewModel = hiltViewModel()
 ) {
+    // TX-QUEUE PR 6 (design 5.4 (b), 5.5): while a send is waiting, an asset send is refused before its form.
+    val fromRequest by viewModel.fromRequest.collectAsStateWithLifecycle()
+    val savedHere by viewModel.savedHere.collectAsStateWithLifecycle()
+    if (!reviewWaiting && fromRequest == null) {
+        app.aroundtheblock.wallet.ui.components.WaitingSendEntryGate(savedHere, onOk = onNavigateBack, onReview = onReviewWaitingSend)
+    }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    // TX-QUEUE PR 9: the waiting send this screen reviews, what holds a send back, and the request's own notices.
+    LaunchedEffect(assetId, reviewWaiting) { viewModel.open(assetId, reviewWaiting) }
+    val requestNoticeStep = remember { app.aroundtheblock.wallet.ui.components.RequestNoticeStep() }
+    requestNoticeStep.pending?.let { app.aroundtheblock.wallet.ui.components.RequestNoticesDialog(it) }
+    val hold by viewModel.hold.collectAsStateWithLifecycle()
+    app.aroundtheblock.wallet.ui.components.SendHoldDialogs(
+        hold = hold,
+        onStore = { viewModel.storeOffered(it) },
+        onClose = { viewModel.closeHold() },
+        onLeave = onNavigateBack,
+        onRemove = { coroutineScope.launch { if (viewModel.removeRequest()) onNavigateBack() } },
+    )
     val spendAuth = rememberSpendAuth()
     spendAuth.Dialogs()
     // Hoisted: used inside the confirm lambda, which is not composable.
@@ -78,6 +103,7 @@ fun AssetSendScreen(
     // Hoisted: used inside onClick lambdas and non-composable string fallbacks.
     val errRecipient = stringResource(R.string.as_err_recipient)
     val errQuantity = stringResource(R.string.as_err_quantity)
+    val errRescaled = stringResource(R.string.as_quantity_rescaled)
     val isCustomFee by viewModel.isCustomFee.collectAsStateWithLifecycle()
     val customFeeInput by viewModel.customFeeInput.collectAsStateWithLifecycle()
     val estimatedFeeSat by viewModel.estimatedFeeSat.collectAsStateWithLifecycle()
@@ -118,10 +144,15 @@ fun AssetSendScreen(
             plannedCost = planned?.takeIf { it.approval === approved }?.cost,
             raisedFromSats = planned?.takeIf { it.approval === approved }?.raisedFromSats,
             sending = sendState is AssetViewModel.SendState.Sending,
+            askedLine = fromRequest?.let { stringResource(R.string.waiting_asked_on, app.aroundtheblock.wallet.ui.components.waitingTime(context, it.askedAtMs)) },
             onConfirm = {
                 coroutineScope.launch {
                     val activity = context as? androidx.fragment.app.FragmentActivity
-                    if (spendAuth.authorizeSpend(activity, authTitle, authSubtitle)) {
+                    // PR 9: the gate asked again, then a waiting send's own notices, before the PIN prompt (design 5.7, 8.4).
+                    val before = viewModel.beforePrompt(approved, requestNoticeStep)
+                    if (before == app.aroundtheblock.wallet.ui.components.BeforePrompt.REMOVED) onNavigateBack()
+                    if (before != app.aroundtheblock.wallet.ui.components.BeforePrompt.GO_ON) return@launch
+                    if (spendAuth.authorizeSpend(activity, authTitle, authSubtitle, fromRequest = viewModel.requestIdOf(approved))) {
                         viewModel.sendAssetTransfer(approved)
                     } else {
                         viewModel.cancelConfirm()
@@ -158,8 +189,9 @@ fun AssetSendScreen(
         // is unit-tested rather than only observable by sending a real asset on a device —
         // which is how the "still spinning after a successful send" report was found.
         val screenState = app.aroundtheblock.wallet.core.asset.AssetSendScreenState.of(
-            sendSucceeded = sendState is AssetViewModel.SendState.Success,
+            sendSucceeded = sendState is AssetViewModel.SendState.Success || sendState is AssetViewModel.SendState.NotYetRelayed,
             assetLoaded = asset != null,
+            sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure,
         )
 
         // ── Terminal result banner (success / failure) ───────────────────
@@ -170,10 +202,23 @@ fun AssetSendScreen(
                 detail = "txid ${s.txid.take(12)}…${s.txid.takeLast(8)}",
                 onDismiss = { viewModel.resetSendState() }
             )
+            is AssetViewModel.SendState.NotYetRelayed -> SendResultBanner(
+                success = false,
+                title = stringResource(R.string.send_not_relayed_title),
+                detail = stringResource(R.string.send_not_relayed_body),
+                onDismiss = { viewModel.resetSendState() }
+            )
             is AssetViewModel.SendState.Failure -> SendResultBanner(
                 success = false,
                 title = stringResource(R.string.as_send_failed),
                 detail = s.message,
+                onDismiss = { viewModel.resetSendState() }
+            )
+            // Taken back but it may still go out, or held already by an earlier try (design 5.6): not "Send failed", and no retry.
+            is AssetViewModel.SendState.Unsure -> SendResultBanner(
+                success = false,
+                title = stringResource(R.string.send_fail_unsure_title),
+                detail = stringResource(if (s.heldAlready) R.string.send_fail_held_already else R.string.send_fail_unsure),
                 onDismiss = { viewModel.resetSendState() }
             )
             is AssetViewModel.SendState.Refused -> SendResultBanner(
@@ -184,6 +229,13 @@ fun AssetSendScreen(
                     app.aroundtheblock.wallet.core.SendRefusal.RULES_UNKNOWN -> refusedUnknown
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNVERIFIED -> refusedUnverified
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_HOLDING_UNCONFIRMED -> refusedUnconfirmed
+                    app.aroundtheblock.wallet.core.SendRefusal.ASSET_SCALE_CHANGED -> stringResource(R.string.waiting_asset_not_read)
+                    app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE -> {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        androidx.compose.runtime.remember(s) {
+                            app.aroundtheblock.wallet.ui.components.sendGateRefusedMessage(context)
+                        }
+                    }
                     app.aroundtheblock.wallet.core.SendRefusal.ASSET_SPANS_ADDRESSES -> stringResource(
                         R.string.as_refused_spans_addresses,
                         java.math.BigDecimal.valueOf(s.limit ?: 0L)
@@ -332,12 +384,13 @@ fun AssetSendScreen(
             // leaves their wallet before signing. The request names whole units; the text is
             // written from them at the divisibility this form reads the field with, and written
             // again if that divisibility changes while the field is still the request's. From
-            // the first edit the field is the user's text and is not written over.
+            // the first edit the field is the user's text: if the divisibility it was typed at is
+            // then corrected, the field is emptied and says why, never read at the new one.
             LaunchedEffect(requestedUnits, decimals) {
                 viewModel.requestedQuantity.deliver(requestedUnits)
                 viewModel.requestedQuantity.fieldText(decimals)?.let {
+                    quantityError = if (it.isEmpty() && quantityInput.isNotEmpty()) errRescaled else null
                     quantityInput = it
-                    quantityError = null
                 }
             }
             Text(
@@ -356,7 +409,7 @@ fun AssetSendScreen(
                 onValueChange = {
                     quantityInput = it
                     quantityError = null
-                    viewModel.requestedQuantity.edited()
+                    viewModel.requestedQuantity.edited(decimals)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
@@ -374,7 +427,7 @@ fun AssetSendScreen(
                         onClick = {
                             quantityInput = AssetQuantity.format(ownedAsset.quantity, decimals)
                             quantityError = null
-                            viewModel.requestedQuantity.edited()
+                            viewModel.requestedQuantity.edited(decimals)
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     ) {
@@ -388,7 +441,8 @@ fun AssetSendScreen(
                 },
                 suffix = {
                     Text(
-                        text = ownedAsset.metadata?.symbol ?: tokensNoun(typedUnits ?: 0L, decimals),
+                        // Never the issuer's text: it stands right after the number.
+                        text = tokensNoun(typedUnits ?: 0L, decimals),
                         color = DigiByteAccent,
                         fontWeight = FontWeight.Bold
                     )
@@ -491,6 +545,7 @@ fun AssetSendScreen(
             CostPreviewCard(
                 units = typedUnits,
                 ownedAsset = ownedAsset,
+                decimals = decimals,
                 feeSats = estimatedFeeSat,
                 cost = null,
             )
@@ -555,6 +610,8 @@ private fun AssetSendConfirmDialog(
     /** The custom total typed, when the planned transfer pays more than it; null otherwise. */
     raisedFromSats: Long?,
     sending: Boolean,
+    /** A waiting send's "You asked for this send on …" (TX-QUEUE PR 9); null otherwise. */
+    askedLine: String?,
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -567,7 +624,8 @@ private fun AssetSendConfirmDialog(
             )
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                // Scrolls, so the warning for a retired address can never push the box or Send out of reach.
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -577,16 +635,23 @@ private fun AssetSendConfirmDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Issuer-written text is bounded so it can only ever fill its own row.
+                askedLine?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                }
+                // The issuer's text is quoted, bounded and in a row of its own: never beside the quantity, which its
+                // digits could be read into.
                 AssetConfirmRow(
                     label = stringResource(R.string.as_asset),
-                    value = asset.metadata?.name ?: asset.assetId.take(12) + "…",
-                    maxLines = 2,
+                    value = quotedAssetName(
+                        asset.metadata?.name?.takeIf { it.isNotBlank() } ?: asset.metadata?.symbol.orEmpty(), asset.assetId,
+                        max = CONFIRM_NAME_MAX,
+                    ),
                 )
+                // In full: a name is the issuer's to choose, and two assets can have the same one.
+                AssetConfirmRow(label = stringResource(R.string.ad_asset_id), value = asset.assetId)
                 AssetConfirmRow(
                     label = stringResource(R.string.as_quantity),
-                    value = quantityText + " " + (asset.metadata?.symbol ?: tokensNoun(quantityUnits, quantityDivisibility)),
-                    maxLines = 1,
+                    value = quantityText + " " + tokensNoun(quantityUnits, quantityDivisibility),
                 )
                 // Full address — never truncated per security requirement
                 AssetConfirmRow(label = stringResource(R.string.send_to), value = recipientAddress)
@@ -608,8 +673,16 @@ private fun AssetSendConfirmDialog(
                 CostPreviewCard(
                     units = quantityUnits,
                     ownedAsset = asset,
+                    decimals = quantityDivisibility,
                     feeSats = feeSats,
                     cost = plannedCost,
+                )
+
+                var retiredConfirmed by remember(recipientAddress) { mutableStateOf(false) }
+                RetiredAddressConfirm(
+                    address = recipientAddress,
+                    confirmed = retiredConfirmed,
+                    onConfirmedChange = { retiredConfirmed = it },
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -639,7 +712,7 @@ private fun AssetSendConfirmDialog(
                     Button(
                         onClick = onConfirm,
                         modifier = Modifier.weight(1f),
-                        enabled = !sending,
+                        enabled = !sending && retiredSendAllowed(recipientAddress, retiredConfirmed),
                         colors = ButtonDefaults.buttonColors(containerColor = DigiByteBlue)
                     ) {
                         if (sending) {
@@ -705,8 +778,9 @@ private fun SendResultBanner(
     }
 }
 
+/** A row of the confirmation. It wraps and is never cut: this is the last look before a send that cannot be undone. */
 @Composable
-private fun AssetConfirmRow(label: String, value: String, maxLines: Int = Int.MAX_VALUE) {
+private fun AssetConfirmRow(label: String, value: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -721,8 +795,6 @@ private fun AssetConfirmRow(label: String, value: String, maxLines: Int = Int.MA
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -753,11 +825,11 @@ private fun AssetConfirmRow(label: String, value: String, maxLines: Int = Int.MA
 private fun CostPreviewCard(
     units: Long?,
     ownedAsset: app.aroundtheblock.wallet.core.model.OwnedAsset,
+    /** The scale quantities are written at: the approval's in the confirmation, the form's on the form. */
+    decimals: Int,
     feeSats: Long,
     cost: AssetSendCost?,
 ) {
-    val decimals = ownedAsset.metadata?.decimals ?: 0
-
     val shown = cost ?: AssetSendCost.beforePlan(feeSats)
     val recipientMarkerSats = shown.recipientMarkerSats
     val changeMarkerSats = shown.changeMarkerSats
@@ -802,13 +874,12 @@ private fun CostPreviewCard(
             // the send, worded for that quantity.
             if (keptUnits > 0L) {
                 Spacer(modifier = Modifier.height(6.dp))
-                val symbol = ownedAsset.metadata?.symbol ?: unitsNoun(keptUnits, decimals)
                 Text(
                     text = pluralStringResource(
                         R.plurals.as_stays,
                         assetPluralCount(keptUnits, decimals),
                         AssetQuantity.format(keptUnits, decimals),
-                        symbol,
+                        unitsNoun(keptUnits, decimals),
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = DigiByteAccent,

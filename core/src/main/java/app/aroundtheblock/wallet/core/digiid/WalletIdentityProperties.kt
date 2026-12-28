@@ -34,6 +34,17 @@ enum class DigiScopeIdentityKind(val storedName: String) {
     }
 }
 
+/**
+ * The two properties that decide which key signs a Digi-ID login, and nothing else: what [DigiIdSigner]
+ * reads on every call (`WalletIdentityStore.readSignIn`). The watched account trees and the saved previous
+ * root are not part of it, so a value of theirs this build cannot read does not stop the wallet signing in.
+ */
+data class DigiIdSignIn(val siteKeyRoot: SiteKeyRoot, val digiScopeIdentity: DigiScopeIdentityKind) {
+    /** Coinomi-compatible sign-in, as [WalletIdentityProperties.coinomiSignIn] defines it. */
+    val coinomiSignIn: Boolean
+        get() = siteKeyRoot == SiteKeyRoot.STANDARD && digiScopeIdentity == DigiScopeIdentityKind.SITE
+}
+
 /** The restore question's four answers ("Where is this phrase from?"). Never stored. */
 enum class PhraseSource { HOLDFAST, COINOMI, OTHER_WALLET, NOT_SURE }
 
@@ -58,6 +69,10 @@ data class WalletIdentityProperties(
     val coinomiSignIn: Boolean
         get() = siteKeyRoot == SiteKeyRoot.STANDARD && digiScopeIdentity == DigiScopeIdentityKind.SITE
 
+    /** The two properties a signature depends on. */
+    val signIn: DigiIdSignIn
+        get() = DigiIdSignIn(siteKeyRoot, digiScopeIdentity)
+
     /**
      * Turn Coinomi-compatible sign-in [on] or off (the plan's toggle table). On saves the root it
      * replaces; off goes back to the saved root, or keeps the root when none is saved, and DigiScope
@@ -78,6 +93,20 @@ data class WalletIdentityProperties(
         )
         else -> copy(previousSiteKeyRoot = null)
     }
+
+    /**
+     * The Settings row "Site sign-in keys" (the plan's question 5): the site-key root alone, so a
+     * wrong restore answer has a way back to the app's own keys. Only while DigiScope is signed with
+     * the shared identity, which is every wallet whose Coinomi-compatible sign-in is off: the root
+     * moves, DigiScope's identity does not, and no previous root is kept (there is none to go back
+     * to; a stray one is dropped).
+     *
+     * Null, a refusal, while DigiScope is signed per-site. With the switch on the root is `STANDARD`
+     * by definition, and the design names no pair of `DIGIBYTE` + `SITE`: nothing here makes one.
+     */
+    fun withSiteKeyRoot(root: SiteKeyRoot): WalletIdentityProperties? =
+        if (digiScopeIdentity != DigiScopeIdentityKind.SHARED) null
+        else copy(siteKeyRoot = root, previousSiteKeyRoot = null)
 
     companion object {
         /**
@@ -100,8 +129,9 @@ data class WalletIdentityProperties(
 
         /**
          * A restore that was not asked where the phrase is from (every build before task U1): it signs
-         * as the app always has, and watches what the restore's account-tree choice named. U1 replaces
-         * its callers with [forRestored].
+         * as the app always has, and watches what the restore's account-tree choice named. Since U1 the
+         * app asks and calls [forRestored]; nothing shipped calls this, and the tests that need the
+         * upgrade row with account trees still do.
          */
         fun forRestoredUnasked(watchedAccounts: Set<WatchedAccount>): WalletIdentityProperties =
             UPGRADE_ROW.copy(watchedAccounts = watchedAccounts)

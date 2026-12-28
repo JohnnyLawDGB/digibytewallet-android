@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aroundtheblock.wallet.core.model.DigiIdRequest
 import app.aroundtheblock.wallet.core.model.DigiIdResult
@@ -43,6 +44,7 @@ import app.aroundtheblock.wallet.R
  *  - Domain name prominently displayed
  *  - Warning banner if the callback is http (isUnsecure)
  *  - Callback URL for transparency
+ *  - The address the wallet will sign in as (U3), derived before the approval and its spend gate
  *  - Approve / Deny buttons
  *  - Inline result screen (success checkmark or error message)
  */
@@ -50,6 +52,8 @@ import app.aroundtheblock.wallet.R
 @Composable
 fun DigiIdConfirmScreen(
     request: DigiIdRequest,
+    /** The site took or refused the request: it must not be opened again. */
+    onUsedUp: () -> Unit,
     onNavigateBack: () -> Unit,
     viewModel: DigiIdViewModel = hiltViewModel()
 ) {
@@ -63,6 +67,17 @@ fun DigiIdConfirmScreen(
 
     val authResult by viewModel.authResult.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    // The address this login would be signed with: an address, never a signature, so it is derived
+    // before the gate below. Approving hands back the one that was on the screen (question 14).
+    val identity by viewModel.identity.collectAsStateWithLifecycle()
+    // Asked when the screen appears and on every resume (the wallet may have opened, or the setting moved,
+    // while it was away); the ViewModel asks again when the wallet's state changes.
+    LifecycleResumeEffect(request.rawUri) {
+        viewModel.loadIdentity(request)
+        onPauseOrDispose { }
+    }
+    // The one address that can be approved: the one shown. Null while there is none on the screen.
+    val approvable = approvableAddressFor(identity)
 
     // When we get a result, hand off to the result sub-screen
     val result = authResult
@@ -107,13 +122,17 @@ fun DigiIdConfirmScreen(
                         ConfirmContent(
                             request = request,
                             isLoading = isLoading,
+                            addressRow = addressRowFor(identity),
+                            // An approval is of the address shown: with none on the screen there is none to make.
+                            approveEnabled = approvable != null,
                             onApprove = {
                                 coroutineScope.launch {
+                                    val address = approvable ?: return@launch
                                     val fragmentActivity = context as? androidx.fragment.app.FragmentActivity
                                     // Denied: stay on the confirm screen — Deny remains the
                                     // explicit way out, and nothing has been signed.
                                     if (spendAuth.authorize(fragmentActivity, bioTitle, bioSubtitleFmt.format(request.domain))) {
-                                        viewModel.authenticate(request)
+                                        viewModel.authenticate(request, address, onUsedUp)
                                     }
                                 }
                             },
@@ -126,22 +145,33 @@ fun DigiIdConfirmScreen(
                     is DigiIdResult.Success -> {
                         ResultContent(
                             success = true,
+                            title = R.string.did_success,
                             domain = currentResult.domain,
                             message = stringResource(R.string.did_logged_in, currentResult.domain),
-                            onDone = {
-                                viewModel.clearResult()
-                                onNavigateBack()
-                            }
+                            button = R.string.common_done,
+                            onDone = onNavigateBack
                         )
                     }
                     is DigiIdResult.Error -> {
+                        val usedUp = requestIsUsedUp(currentResult.code)
                         ResultContent(
                             success = false,
+                            title = failureTitleFor(currentResult.code),
                             domain = request.domain,
-                            message = currentResult.message,
+                            message = when (currentResult.code) {
+                                DigiIdResult.Error.IDENTITY_UNREADABLE -> stringResource(R.string.did_identity_unreadable)
+                                DigiIdResult.Error.ADDRESS_CHANGED -> stringResource(R.string.did_address_changed)
+                                DigiIdResult.Error.SERVICE_UNAVAILABLE -> stringResource(R.string.signin_unavailable, request.domain)
+                                DigiIdResult.Error.DIGISCOPE_REFUSED -> stringResource(R.string.digiscope_signin_refused)
+                                DigiIdResult.Error.UNAUTHORIZED, DigiIdResult.Error.FORBIDDEN ->
+                                    stringResource(R.string.signin_refused, request.domain)
+                                else -> currentResult.message
+                            },
+                            button = if (usedUp) R.string.did_close else R.string.did_try_again,
                             onDone = {
-                                viewModel.clearResult()
-                                // Stay on screen so user can try again or deny
+                                // A used-up request is left with its result still up, so that Approve does not
+                                // flash; the result goes with the screen. Any other stays, to try again or deny.
+                                if (usedUp) onNavigateBack() else viewModel.clearResult()
                             }
                         )
                     }
@@ -155,6 +185,8 @@ fun DigiIdConfirmScreen(
 private fun ConfirmContent(
     request: DigiIdRequest,
     isLoading: Boolean,
+    addressRow: AddressRow?,
+    approveEnabled: Boolean,
     onApprove: () -> Unit,
     onDeny: () -> Unit
 ) {
@@ -261,6 +293,48 @@ private fun ConfirmContent(
             }
         }
 
+        // The address this login signs in as (U3). No row when there is none to speak of.
+        if (addressRow != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = stringResource(R.string.did_signs_in_as),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = when {
+                            addressRow.address != null -> addressRow.address
+                            addressRow.placeholder -> stringResource(R.string.did_address_locked)
+                            else -> ""
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (addressRow.address != null) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    if (addressRow.coinomiLine) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.did_coinomi_signin_on),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(32.dp))
 
         // Action buttons
@@ -269,6 +343,7 @@ private fun ConfirmContent(
         } else {
             Button(
                 onClick = onApprove,
+                enabled = approveEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -311,13 +386,17 @@ private fun ConfirmContent(
 @Composable
 private fun ResultContent(
     success: Boolean,
+    @androidx.annotation.StringRes title: Int,
     domain: String,
     message: String,
+    @androidx.annotation.StringRes button: Int,
     onDone: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // Small screen, large text: the button below must stay reachable.
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -332,7 +411,7 @@ private fun ResultContent(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = stringResource(if (success) R.string.did_success else R.string.did_failed),
+            text = stringResource(title),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = if (success) DigiByteGreen else DigiByteRed,
             textAlign = TextAlign.Center
@@ -358,7 +437,7 @@ private fun ResultContent(
             )
         ) {
             Text(
-                text = stringResource(if (success) R.string.common_done else R.string.did_try_again),
+                text = stringResource(button),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
             )
         }

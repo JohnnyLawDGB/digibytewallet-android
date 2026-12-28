@@ -30,7 +30,7 @@
 //  MACRO CONVENTION: PRESENCE of -DHMAC_PAD_RESIDUE_UNFIXED (BRCrypto.c) is the comparison arm.
 //
 //  No sanitizer: AddressSanitizer may move a function's locals to a fake stack of its own, which a search of the
-//  thread's stack cannot see. derivation_vectors_kat, slip13_identity_kat and digiid_core_kat run BRHMAC under ASan.
+//  thread's stack cannot see. derivation_vectors_kat and digiid_core_kat run BRHMAC under ASan.
 //
 
 #include "BRCrypto.h"

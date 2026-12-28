@@ -9,7 +9,8 @@
  * partner is written '?', as Java's and okio's encoders write it.
  *
  * It boots the bridge through the real JNI_OnLoad with a host VM and env, creates a wallet through the real
- * entry point, and calls the real NativeBridge_signMessage / NativeBridge_signIdentityMessage. The host env's
+ * entry point, and calls the real NativeBridge_digiIdSign (since Coinomi step 2, task A3, the only message signer:
+ * the shared identity on DigiScope's host, a per-site identity elsewhere, for a wallet on the upgrade row). The host env's
  * strings are UTF-16, as a JVM's are, and its GetStringUTFChars writes modified UTF-8 as the JNI
  * specification defines it -- so the comparison arm signs what a phone's bridge signed. A signature is
  * checked by recovering its public key over the message format of the expected bytes and comparing the
@@ -19,7 +20,7 @@
  *   emoji     a chat post holding an emoji is signed over its UTF-8.
  *   nul       a message holding U+0000 is signed over its UTF-8 (one 00 byte).
  *   lone      a surrogate without its partner is signed as '?'.
- *   identity  the per-site identity signs an emoji message over its UTF-8 (signIdentityMessage).
+ *   identity  the per-site identity signs an emoji message over its UTF-8.
  *   ascii     GUARD: an ASCII Digi-ID login is signed over its bytes, and the signature is printed so run.sh
  *             can hold it equal across the arms: no login's signature changes.
  *   bmp       GUARD: text inside the Basic Multilingual Plane (no U+0000) is signed as it always was.
@@ -36,9 +37,8 @@
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved);
 jboolean JNICALL NativeBridge_createWalletFromBytes(JNIEnv *env, jobject thiz, jbyteArray phraseBytes,
                                                     jbyteArray passphraseBytes);
-jstring JNICALL NativeBridge_signMessage(JNIEnv *env, jobject thiz, jstring message, jint addressFormat);
-jstring JNICALL NativeBridge_signIdentityMessage(JNIEnv *env, jobject thiz, jstring message, jstring siteUri,
-                                                 jint index);
+jstring JNICALL NativeBridge_digiIdSign(JNIEnv *env, jobject thiz, jstring message, jstring host, jstring callbackUri,
+                                        jint digiScopeIdentity, jint siteKeyRoot);
 
 static int g_fail = 0;
 static void check(int cond, const char *what)
@@ -274,6 +274,17 @@ static jstring ascii(const char *text)
 
 static const char *answerText(jstring answer) { return answer ? ((HostString *)answer)->text : NULL; }
 
+/* A wallet on the upgrade row (digiScopeIdentity SHARED = 1, siteKeyRoot DIGIBYTE = 1): the shared identity signs on
+ * DigiScope's host with no callback (as a Hub post is signed); the per-site identity of a site's callback elsewhere. */
+static jstring sign_shared(jstring message)
+{
+    return NativeBridge_digiIdSign(env, NULL, message, ascii("api.digiscope.me"), NULL, 1, 1);
+}
+static jstring sign_site(jstring message, const char *host, const char *callback)
+{
+    return NativeBridge_digiIdSign(env, NULL, message, ascii(host), ascii(callback), 1, 1);
+}
+
 static void boot(void)
 {
     check(JNI_OnLoad(&g_vmValue, NULL) == JNI_VERSION_1_6, "the bridge boots (JNI_OnLoad)");
@@ -289,7 +300,7 @@ static const uint8_t kEmojiUtf8[] = { 'g', 'm', ' ', 0xF0, 0x9F, 0x98, 0x80, ' '
 
 static void scenario_emoji(void)
 {
-    const char *answer = answerText(NativeBridge_signMessage(env, NULL, utf16(kEmoji, 7), 1));
+    const char *answer = answerText(sign_shared(utf16(kEmoji, 7)));
     check(answer != NULL, "the message is signed");
     check(signs_bytes(answer, kEmojiUtf8, sizeof(kEmojiUtf8)),
           "the signature is over the message's UTF-8, the bytes sent (F0 9F 98 80 for the emoji)");
@@ -299,7 +310,7 @@ static void scenario_nul(void)
 {
     static const jchar units[] = { 'a', 0x0000, 'b' };
     static const uint8_t bytes[] = { 'a', 0x00, 'b' };
-    const char *answer = answerText(NativeBridge_signMessage(env, NULL, utf16(units, 3), 1));
+    const char *answer = answerText(sign_shared(utf16(units, 3)));
     check(answer != NULL, "the message is signed");
     check(signs_bytes(answer, bytes, sizeof(bytes)), "the signature is over the message's UTF-8 (U+0000 as one 00 byte)");
 }
@@ -308,15 +319,14 @@ static void scenario_lone(void)
 {
     static const jchar units[] = { 'a', 0xD800, 'b', 0xDC00 };
     static const uint8_t bytes[] = { 'a', '?', 'b', '?' };
-    const char *answer = answerText(NativeBridge_signMessage(env, NULL, utf16(units, 4), 1));
+    const char *answer = answerText(sign_shared(utf16(units, 4)));
     check(answer != NULL, "the message is signed");
     check(signs_bytes(answer, bytes, sizeof(bytes)), "the signature is over the message's UTF-8 (a surrogate without its partner as '?', as it is sent)");
 }
 
 static void scenario_identity(void)
 {
-    const char *answer = answerText(NativeBridge_signIdentityMessage(env, NULL, utf16(kEmoji, 7),
-                                                                     ascii("https://site.example/login"), 0));
+    const char *answer = answerText(sign_site(utf16(kEmoji, 7), "site.example", "https://site.example/login"));
     check(answer != NULL, "the message is signed with the per-site identity");
     check(signs_bytes(answer, kEmojiUtf8, sizeof(kEmojiUtf8)), "the per-site signature is over the message's UTF-8");
 }
@@ -324,7 +334,7 @@ static void scenario_identity(void)
 static void scenario_ascii(void)
 {
     static const char *login = "digiid://api.digiscope.me/api/auth/digiid/callback?x=00112233445566778899aabbccddeeff";
-    const char *answer = answerText(NativeBridge_signMessage(env, NULL, ascii(login), 0));
+    const char *answer = answerText(sign_shared(ascii(login)));
     check(answer != NULL, "the login is signed");
     check(signs_bytes(answer, (const uint8_t *)login, strlen(login)), "the signature is over the login's bytes");
     printf("SIGNATURE %s\n", answer ? answer : "(none)");
@@ -335,7 +345,7 @@ static void scenario_bmp(void)
     /* "é ü 中": two-byte and three-byte characters, no surrogate, no U+0000. */
     static const jchar units[] = { 0x00E9, ' ', 0x00FC, ' ', 0x4E2D };
     static const uint8_t bytes[] = { 0xC3, 0xA9, ' ', 0xC3, 0xBC, ' ', 0xE4, 0xB8, 0xAD };
-    const char *answer = answerText(NativeBridge_signMessage(env, NULL, utf16(units, 5), 1));
+    const char *answer = answerText(sign_shared(utf16(units, 5)));
     check(answer != NULL, "the message is signed");
     check(signs_bytes(answer, bytes, sizeof(bytes)), "the signature is over the message's UTF-8");
     printf("SIGNATURE %s\n", answer ? answer : "(none)");

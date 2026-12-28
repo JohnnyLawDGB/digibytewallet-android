@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import app.aroundtheblock.wallet.core.db.dao.CachedMessageDao
 import app.aroundtheblock.wallet.core.db.entity.CachedMessageEntity
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
+import app.aroundtheblock.wallet.core.digiscope.DigiScopeIdentity
 import app.aroundtheblock.wallet.core.hub.ChatMessage
 import app.aroundtheblock.wallet.core.hub.ConnectionState
 import app.aroundtheblock.wallet.core.hub.HubWebSocket
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,11 +30,34 @@ class ChatViewModel @Inject constructor(
     private val digiScopeClient: DigiScopeClient,
     private val hubWebSocket: HubWebSocket,
     private val cachedMessageDao: CachedMessageDao,
-    private val hubIdentity: HubIdentity,
+    private val digiScopeIdentity: DigiScopeIdentity,
 ) : ViewModel() {
 
     // ── Current user's address (for identifying own messages) ──────────────
-    val myAddress: String = hubIdentity.address()
+    // The address the Hub knows this wallet by: the identity its posts and its login are signed with
+    // (DigiScopeIdentity), not a receive address. "" while it cannot be derived (locked, or the
+    // Digi-ID setting unreadable); asked again by [refreshMyAddress] on every resume, so the
+    // own-message highlight comes back after an unlock and follows a change of the signing identity
+    // (Settings → Digi-ID changes it with no restart). "" never marks a message as the user's.
+    private val _myAddress = MutableStateFlow(digiScopeIdentity.address() ?: "")
+    val myAddress: StateFlow<String> = _myAddress.asStateFlow()
+
+    /**
+     * Derive the own address again (the screen calls this on every resume, and a send does). Off the
+     * main thread: it reads the wallet's record and derives a key. An address that cannot be derived
+     * just now (locked) leaves the one already known.
+     */
+    fun refreshMyAddress() {
+        // The whole job on the IO dispatcher: nothing of it has to come back to the main thread.
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { digiScopeIdentity.address() }.getOrNull()?.let { _myAddress.value = it }
+        }
+    }
+
+    // ── A post the wallet could not sign (locked, or its Digi-ID setting unreadable) ──
+    // Nothing is sent then: a post with no signature is never put on the socket.
+    private val _signRefused = MutableStateFlow(false)
+    val signRefused: StateFlow<Boolean> = _signRefused.asStateFlow()
 
     // ── Messages ──────────────────────────────────────────────────────────
     private val _currentMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
@@ -191,12 +216,18 @@ class ChatViewModel @Inject constructor(
     fun sendMessage(content: String) {
         val post = ChatSignPayload.chatMessage(CHAT_CHANNEL_ID, content) ?: return
         _sendError.value = null
-        // Sign the post — returns null when native stub not available
+        _signRefused.value = false
+        // Sign the post. Null when the wallet cannot sign: say so, and send nothing.
         val signature = try {
-            hubIdentity.sign(post.signedText) ?: ""
+            digiScopeIdentity.sign(post.signedText)
         } catch (e: Exception) {
-            ""
+            null
         }
+        if (signature.isNullOrEmpty()) {
+            _signRefused.value = true
+            return
+        }
+        refreshMyAddress()
         hubWebSocket.sendMessage(post.destination, post.content, signature)
     }
 
@@ -206,6 +237,7 @@ class ChatViewModel @Inject constructor(
 
     fun clearSendError() {
         _sendError.value = null
+        _signRefused.value = false
     }
 
     override fun onCleared() {

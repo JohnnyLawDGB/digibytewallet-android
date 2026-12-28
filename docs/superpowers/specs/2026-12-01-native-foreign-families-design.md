@@ -582,6 +582,12 @@ stay machine-translated and unreviewed, as the picker already says.
 
 ### 9.1 Restore
 
+> **2026-12-19: no longer on the date screen.** Coinomi task U1 took this choice into its question
+> "Where is this phrase from?" (`app:ui/onboarding/PhraseSourceScreen.kt`): the answers "Coinomi" and
+> "Another wallet" turn both accounts on, and the date screen has no checkbox. The text below is the
+> design as P4a first built it; the as-built state is Task U1 of
+> `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
+
 One choice on the date screen (`app:ui/onboarding/RecoveryDateScreen.kt`), off by default,
 both in first-run and ADD mode:
 

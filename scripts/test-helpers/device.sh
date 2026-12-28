@@ -219,6 +219,15 @@ ui_scroll_down() {
     adbx shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 3 / 10)) 300 > /dev/null 2>&1
 }
 
+# The other way: the content down by half a screen, towards its top.
+ui_scroll_up() {
+    local size w h
+    size="$(adbx shell wm size 2>/dev/null | tr -d '\r' | sed -n 's/.*: \([0-9]*x[0-9]*\).*/\1/p' | tail -1)"
+    w="${size%x*}"; h="${size#*x}"
+    [[ -n "$w" && -n "$h" ]] || return 1
+    adbx shell input swipe $((w / 2)) $((h * 3 / 10)) $((w / 2)) $((h * 7 / 10)) 300 > /dev/null 2>&1
+}
+
 # ui_scroll_to <tries> [flags] <text> — scroll down until the text is on screen.
 ui_scroll_to() {
     local tries="$1"; shift

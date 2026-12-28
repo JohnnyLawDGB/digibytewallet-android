@@ -84,6 +84,7 @@ add_library(
         src/main/jni/digibytewallet-core/BRPeerManager.h
         src/main/jni/digibytewallet-core/BRPeerServices.h
         src/main/jni/digibytewallet-core/BRPeerPin.h
+        src/main/jni/digibytewallet-core/BRPeerListCap.h
         src/main/jni/digibytewallet-core/BRPeerCFStatus.h
         src/main/jni/digibytewallet-core/BRSet.c
         src/main/jni/digibytewallet-core/BRSet.h
@@ -136,10 +137,10 @@ add_library(
         src/main/jni/bridge/jni_bridge.h
         src/main/jni/bridge/jni_wallet.c
         src/main/jni/bridge/jni_transaction.c
+        src/main/jni/bridge/jni_cancel_send.c
         src/main/jni/bridge/jni_peer.c
         src/main/jni/bridge/jni_asset.c
         src/main/jni/bridge/jni_wallet_sign.c
-        src/main/jni/bridge/slip13.c
         src/main/jni/bridge/coin_reservation.c
         src/main/jni/bridge/jni_transaction_persist.c
         src/main/jni/bridge/jni_derive.c

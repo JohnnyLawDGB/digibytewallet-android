@@ -9,8 +9,8 @@ interface DigiIdHistoryDao {
     @Query("SELECT * FROM digiid_history ORDER BY timestamp DESC")
     fun getHistory(): Flow<List<DigiIdHistoryEntity>>
 
-    // The history is a record: nothing reads it to choose which identity signs (Q4 A,
-    // IdentityKeyPolicy). Each row's `derivation` says which one did.
+    // The history is a record: nothing reads it to choose which identity signs (the core's
+    // choice, through DigiIdSigner). Each row's `derivation` says which one did.
     @Insert
     suspend fun insert(entry: DigiIdHistoryEntity)
 

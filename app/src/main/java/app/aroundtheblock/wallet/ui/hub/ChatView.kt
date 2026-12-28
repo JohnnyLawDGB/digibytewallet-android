@@ -67,6 +67,13 @@ fun ChatScreen(
     val typingUsers by viewModel.typingUsers.collectAsStateWithLifecycle()
     val onlineCount by viewModel.onlineCount.collectAsStateWithLifecycle()
     val sendError by viewModel.sendError.collectAsStateWithLifecycle()
+    val signRefused by viewModel.signRefused.collectAsStateWithLifecycle()
+    val myAddress by viewModel.myAddress.collectAsStateWithLifecycle()
+    // After an unlock the own address can be derived again: ask on every resume.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.refreshMyAddress()
+        onPauseOrDispose { }
+    }
 
     // A message is signed with the wallet's identity, so it takes the same gate as a spend.
     val spendAuth = rememberSpendAuth()
@@ -99,7 +106,7 @@ fun ChatScreen(
         Box(modifier = Modifier.weight(1f)) {
             MessageList(
                 messages = messages,
-                myAddress = viewModel.myAddress,
+                myAddress = myAddress,
                 onLoadMore = { viewModel.loadMoreHistory() }
             )
         }
@@ -118,7 +125,7 @@ fun ChatScreen(
         }
 
         // ── Send error ────────────────────────────────────────────────────
-        sendError?.let { err ->
+        (if (signRefused) stringResource(R.string.hub_sign_refused) else sendError)?.let { err ->
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier
@@ -298,7 +305,7 @@ private fun MessageList(
         items(messages, key = { it.id }) { message ->
             MessageBubble(
                 message = message,
-                isMe = message.from.address == myAddress
+                isMe = myAddress.isNotEmpty() && message.from.address == myAddress
             )
         }
     }

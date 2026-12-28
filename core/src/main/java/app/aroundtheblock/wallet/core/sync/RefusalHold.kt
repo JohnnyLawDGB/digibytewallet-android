@@ -44,6 +44,13 @@ class RefusalHold(
 
     private val firstSeenRefused = HashMap<String, Sighting>()
 
+    /** The answer of the last [observe] of each send, for a reader that must not observe a second time. */
+    private val verdicts = HashMap<String, Boolean>()
+
+    /** TX-QUEUE PR 8: what the last [observe] of [txid] answered; false before any. Observes nothing. */
+    @Synchronized
+    fun lastVerdict(txid: String): Boolean = verdicts[txid] == true
+
     /**
      * Reads [refused], the core's answer for [txid], between two readings of the peer manager, records
      * the observation, and returns true only once the refusal has held for [holdMs] on one manager.
@@ -53,6 +60,7 @@ class RefusalHold(
         val answer = refused()
         val after = manager()
         return record(txid, refusedOn = if (answer && before != null && before == after) before else null)
+            .also { synchronized(this) { verdicts[txid] = it } }
     }
 
     /** [refusedOn]: the manager a refusal was seen on, or null for no sighting. */
@@ -75,6 +83,7 @@ class RefusalHold(
     @Synchronized
     fun forget(txid: String) {
         firstSeenRefused.remove(txid)
+        verdicts.remove(txid)
     }
 
     companion object {

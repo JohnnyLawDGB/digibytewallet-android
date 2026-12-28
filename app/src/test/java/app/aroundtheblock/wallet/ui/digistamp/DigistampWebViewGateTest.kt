@@ -51,20 +51,59 @@ class DigistampWebViewGateTest {
         assertEquals("a WebViewClient outside DigistampWebViewClient", listOf(clientPath), clients)
     }
 
-    /** GUARD (no red exists: the view has always had a single place for its settings). */
+    /**
+     * GUARD (no red exists: the view has always had a single place for its settings). Since
+     * MARKET-WEBVIEW-TOR the host builds one other view, in `clearHttpCache`, only to clear the app's
+     * HTTP cache when no Market view exists: it gets the same least settings before it is used, no
+     * client and no page, and it is destroyed in a `finally`.
+     */
     @Test fun `GUARD every WebView the app builds receives the least settings, and nothing else sets one`() {
         val built = found(Regex("""(?<!\w)WebView\s*\("""))
-        assertEquals("a WebView built anywhere but DigistampWebViewHost.obtain", 1, built.size)
-        assertEquals(hostPath, built.single().substringBefore(':'))
+        assertEquals("a WebView built anywhere but DigistampWebViewHost.obtain and clearHttpCache", 2, built.size)
+        assertEquals(listOf(hostPath), built.map { it.substringBefore(':') }.distinct())
 
         val host = source(hostPath)
         val obtain = body(host, "obtain")
-        val construction = Regex("""(?<!\w)WebView\s*\(""").find(host.code)!!.range.first
-        assertTrue("the WebView is built outside obtain", construction in obtain)
+        val clearing = body(host, "clearHttpCache")
+        val constructions = Regex("""(?<!\w)WebView\s*\(""").findAll(host.code).map { it.range.first }.toList()
+        assertEquals("a WebView is built in the host outside obtain and clearHttpCache", 2, constructions.size)
+        val construction = constructions.single { it in obtain }
         val applied = host.calls("applyLeastSettings", obtain)
         assertEquals("obtain does not apply the least settings exactly once", 1, applied.size)
         val handedOut = host.calls("configure", obtain).single().range.first
         assertTrue("the view is handed out before its settings are made", applied.single().range.first in construction..handedOut)
+
+        val shortLived = constructions.single { it in clearing }
+        val clearingApplied = host.calls("applyLeastSettings", clearing)
+        assertEquals("clearHttpCache does not apply the least settings exactly once", 1, clearingApplied.size)
+        assertEquals(
+            "the short-lived view is not given the least settings with script off",
+            listOf("shortLived.settings", "javaScript = false"),
+            clearingApplied.single().arguments,
+        )
+        val cleared = host.calls("shortLived.clearCache", clearing).single().range.first
+        assertTrue("the short-lived view is used before its settings are made", clearingApplied.single().range.first in shortLived..cleared)
+        // ALLOW-list: every mention of the short-lived view in code is one of these four, and nothing
+        // else (no page, no script, no client, not handed on, not aliased).
+        val allowed = listOf(
+            Regex("""^val\s+shortLived\s*=\s*WebView\s*\("""),
+            Regex("""^shortLived\s*\.\s*settings\s*,\s*javaScript\s*=\s*false\s*\)"""),
+            Regex("""^shortLived\s*\.\s*clearCache\s*\(\s*true\s*\)"""),
+            Regex("""^shortLived\s*\.\s*destroy\s*\(\s*\)"""),
+        )
+        val mentions = Regex("""(?<!\w)shortLived(?!\w)""").findAll(host.code).map { it.range.first }.toList()
+        assertTrue("the short-lived view is named outside clearHttpCache", mentions.all { it in clearing })
+        val unlisted = mentions.filterNot { at ->
+            val from = if (host.code.substring(maxOf(0, at - 4), at) == "val ") at - 4 else at
+            allowed.any { it.containsMatchIn(host.code.substring(from, minOf(host.code.length, from + 80))) }
+        }.map { at -> KotlinSourceGate.squeeze(host.code.substring(at, minOf(host.code.length, at + 40))) }
+        assertEquals("a call on the short-lived view outside its allow-list", emptyList<String>(), unlisted)
+        assertEquals("the short-lived view is not named exactly four times", 4, mentions.size)
+        val destroyed = host.calls("shortLived.destroy", clearing)
+        assertEquals("the short-lived view is not destroyed exactly once", 1, destroyed.size)
+        val finallyAt = Regex("""(?<!\w)finally\s*\{""").find(host.code.substring(clearing))?.let { clearing.first + it.range.last }
+            ?: error("clearHttpCache has no finally")
+        assertTrue("the short-lived view is not destroyed in the finally", destroyed.single().range.first in (host.blockAt(finallyAt) ?: error("no finally block")))
 
         val setters = Regex(
             """(?<!\w)(setJavaScriptEnabled|javaScriptEnabled|setDomStorageEnabled|domStorageEnabled|""" +

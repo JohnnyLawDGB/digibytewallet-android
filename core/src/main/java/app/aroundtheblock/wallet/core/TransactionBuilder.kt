@@ -1,13 +1,13 @@
 package app.aroundtheblock.wallet.core
 
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
-import app.aroundtheblock.wallet.core.dandelion.StemResult
 import app.aroundtheblock.wallet.core.send.DigiDollarSend
 import app.aroundtheblock.wallet.core.send.DigiDollarSendState
 import app.aroundtheblock.wallet.core.send.DustPolicy
 import app.aroundtheblock.wallet.core.send.FeeQuote
 import app.aroundtheblock.wallet.core.send.FeeRequest
+import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.send.SendOrder
 import app.aroundtheblock.wallet.core.sync.PublishOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +25,30 @@ enum class SendRefusal {
     ASSET_HOLDING_UNCONFIRMED,
     /** The amount needs coins held at more than one address; one send moves up to [TxResult.Refused.limit]. */
     ASSET_SPANS_ADDRESSES,
+    /** An asset send was approved at other decimals than the asset's issuance fixes, or those are not known yet. */
+    ASSET_SCALE_CHANGED,
+    /** TX-QUEUE: the wallet's send gate refused it (the last send has fewer than 3 confirmations, or the
+     *  history is not complete). Nothing was held or published; the screen says why with the gate's wording. */
+    SEND_GATE,
+}
+
+/**
+ * What a send that went through [SendOrder] tells its screen. Published with no answer from the publisher:
+ * the wallet holds it, saved and recorded, and keeps publishing it, so it is "not yet relayed", never "sent".
+ */
+fun SendOrder.Outcome.asTxResult(): TxResult = when (this) {
+    is SendOrder.Outcome.Sent ->
+        if (published) TxResult.Success(txid) else TxResult.Success(txid, Delivery.NOT_YET_RELAYED)
+    SendOrder.Outcome.GateRefused -> TxResult.Refused(SendRefusal.SEND_GATE)
+    SendOrder.Outcome.NotSent -> TxResult.Error("Failed to broadcast transaction")
+    // Its save did not land, so it was taken back and never published: nothing was sent. Unless the disk may
+    // still hold it with no mark (design 5.6): then the screen must not say so.
+    is SendOrder.Outcome.TakenBack ->
+        if (unsure) TxResult.Error(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON)
+        else TxResult.Error(SpendPreflight.NOT_SENT)
+    // The wallet held it before this order (the same signed bytes were sent earlier) and its save did not land
+    // now: nothing was removed and this order published nothing, but the earlier send may be on the network.
+    is SendOrder.Outcome.KeptHeld -> TxResult.Error(app.aroundtheblock.wallet.core.send.SendFailure.HELD_ALREADY_REASON)
 }
 
 /** What is known of a broadcast send: whether a peer has taken it. */
@@ -83,13 +107,23 @@ object SpendPreflight {
 
     internal fun installSendGate(gate: () -> Boolean) { sendGate = gate }
 
+    /**
+     * TX-QUEUE PR 8: what a cancel asks instead of [sendGate]. A cancel is offered only while the send gate waits on the
+     * send it replaces, so the send gate would refuse every cancel; the account scan's rule still holds for it.
+     */
+    @Volatile private var cancelGate: (() -> Boolean)? = null
+
+    internal fun installCancelGate(gate: () -> Boolean) { cancelGate = gate }
+
     internal fun clearSendGate() { sendGate = null }
 
-    internal fun clear() { pass = null; sendGate = null }
+    internal fun clear() { pass = null; sendGate = null; cancelGate = null }
 
     /** True unless the installed gate refuses. A gate that throws refuses. */
-    private fun sendGateAllows(): Boolean {
-        val gate = sendGate ?: return true
+    private fun sendGateAllows(): Boolean = allows(sendGate)
+
+    private fun allows(installed: (() -> Boolean)?): Boolean {
+        val gate = installed ?: return true
         return try {
             gate()
         } catch (e: Exception) {
@@ -127,6 +161,22 @@ object SpendPreflight {
             notFinished(e)
         }
 
+    /**
+     * TX-QUEUE PR 8: [completed] for a cancel. The same pass, to completion, so the core may be told asset detection
+     * ran (`BR_CANCEL_ASSETS_NOT_DETECTED` otherwise), behind the account scan's rule alone ([installCancelGate]), never
+     * the send gate: that gate waits on the very send the cancel replaces.
+     */
+    suspend fun completedForCancel(pass: suspend () -> Unit = { run() }): Boolean =
+        try {
+            if (!allows(cancelGate)) false else { pass(); true }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notFinished(e)
+        } catch (e: LinkageError) {
+            notFinished(e)
+        }
+
     private fun notFinished(cause: Throwable): Boolean {
         android.util.Log.w("SpendPreflight", "the pre-spend pass did not finish; nothing is built", cause)
         return false
@@ -154,7 +204,11 @@ interface SpendNative {
      * The only signer a DGB send has.
      */
     fun signPrepared(unsignedTx: ByteArray, toAddress: String, amountSats: Long, approvedFeeSats: Long): ByteArray?
-    fun broadcast(signedTx: ByteArray): String?
+    /**
+     * TX-QUEUE (design 5.6): registers the signed send, saves the wallet's set, [record]s it and publishes it,
+     * in that order ([SendOrder]). The only way a signed send of this builder reaches the network.
+     */
+    fun send(signedTx: ByteArray, persister: WalletTxPersister, record: (txid: String) -> Unit): SendOrder.Outcome
     /** The publish result ring's answer for [txid]: 0 a peer took it, an errno, or -1 while pending. */
     fun publishResult(txid: String): Int
     /**
@@ -164,11 +218,21 @@ interface SpendNative {
      */
     fun previewDigiDollar(tdAddress: String, cents: Long): LongArray?
     /**
-     * Builds the transfer of [cents] to [tdAddress] again and signs and publishes it only when it is the
-     * approved send at exactly [approvedFeeSats] (native code checks before signing and after); the txid,
-     * or null when nothing was signed. The only signer a DigiDollar send has.
+     * Builds the transfer of [cents] to [tdAddress] again and signs it only when it is the approved send at
+     * exactly [approvedFeeSats] (native code checks before signing and after); the signed transfer, or null
+     * when nothing was signed. The only signer a DigiDollar send has. Nothing is registered or published: the
+     * bytes then take the order of every send ([send], design 5.6).
      */
-    fun sendApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): String?
+    fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray?
+    /**
+     * TX-QUEUE: the send gate now ([app.aroundtheblock.wallet.core.send.SendGate.read]). Asked only after a signer
+     * refused, to say why: the core's signer gate (G1) refuses a send when the gate closed while the credential
+     * prompt was up, and that refusal reaches here as a null signature like any other.
+     */
+    fun sendGate(): SendGate.State = SendGate.read()
+
+    /** The txid of signed bytes, or null (PR 6: what a waiting request's review writes into it before registering). */
+    fun txidOf(signedTx: ByteArray): String? = NativeBridge.rawTransactionId(signedTx)
 
     /** Touches [NativeBridge] only when a method is called, so constructing a builder loads nothing. */
     object Bridge : SpendNative {
@@ -180,16 +244,16 @@ interface SpendNative {
         override fun transactionOutputs(tx: ByteArray): Array<String>? = NativeBridge.getBuiltTransactionOutputs(tx)
         override fun signPrepared(unsignedTx: ByteArray, toAddress: String, amountSats: Long, approvedFeeSats: Long): ByteArray? =
             NativeBridge.signPreparedTransaction(unsignedTx, toAddress, amountSats, approvedFeeSats)
-        override fun broadcast(signedTx: ByteArray): String? = Broadcaster.broadcast(signedTx)
+        override fun send(signedTx: ByteArray, persister: WalletTxPersister, record: (txid: String) -> Unit): SendOrder.Outcome =
+            SendOrder.send(
+                signedTx, SendOrder.Native.Bridge, SendOrder.Saver.Of(persister), persister.rolledBackSends(), record,
+                SendOrder.PUBLISH,
+            )
         override fun publishResult(txid: String): Int = NativeBridge.getPublishResult(txid)
         override fun previewDigiDollar(tdAddress: String, cents: Long): LongArray? =
             NativeBridge.previewDigiDollar(tdAddress, cents)
-        override fun sendApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): String? =
-            Broadcaster.sendDigiDollar { stem ->
-                val stemmed = IntArray(1)
-                NativeBridge.sendApprovedDigiDollar(tdAddress, cents, approvedFeeSats, stem, stemmed)
-                    ?.let { StemResult(it, stemmed[0] == 1) }
-            }
+        override fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray? =
+            NativeBridge.signApprovedDigiDollar(tdAddress, cents, approvedFeeSats)
     }
 }
 
@@ -322,7 +386,23 @@ class TransactionBuilder(
      * The send is [Delivery.RELAYED] only when a peer has taken it; otherwise [Delivery.NOT_YET_RELAYED]
      * — the wallet holds it and keeps publishing it, and it is never reported as sent.
      */
-    suspend fun sendPrepared(prepared: PreparedSend): TxResult {
+    /**
+     * TX-QUEUE PR 6 (design 5.3): the waiting request a review came from. [signed] is step 2 of its order, the signed
+     * txid written into it (`commit()`) before the send is registered, with the payee, amount (in the request's own
+     * unit) and fee signed: without it nothing is sent. [sent] is step 7, the
+     * request deleted once the send is saved and handed to the publisher. [notSent]: the send is not held and will not
+     * be from this try (refused, or taken back with the disk proven free of it): a plain request again.
+     */
+    interface RequestSlot {
+        fun signed(txid: String, payee: String, amount: Long, fee: Long): Boolean
+        fun sent(txid: String)
+        fun notSent(txid: String)
+
+        /** An asset request's own decimals (PR 9): its send is refused at any other ([app.aroundtheblock.wallet.core.asset.AssetManager.sendAsset]). */
+        val decimals: Int get() = 0
+    }
+
+    suspend fun sendPrepared(prepared: PreparedSend, fromRequest: RequestSlot? = null): TxResult {
         val sent = withContext(Dispatchers.IO) {
             // Detection to completion again: the prompt took time, and the signer checks the coins
             // against the plain-coin set that detection keeps.
@@ -335,33 +415,37 @@ class TransactionBuilder(
             )
             if (signedTx == null) {
                 // Not the approved send any more (its payment, fee or coins), or the session is
-                // locked: nothing is signed or sent, and reviewing again builds afresh.
-                android.util.Log.w(TAG, "the prepared send no longer matches its approval; nothing was signed")
-                return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
+                // locked: nothing is signed or sent, and reviewing again builds afresh. Or the send gate
+                // closed while the prompt was up and the core's signer gate (G1) refused: then the screen
+                // says why with the gate's wording (PR 343 review 10).
+                android.util.Log.w(TAG, "the prepared send was not signed")
+                return@withContext if (SendGate.holdsBack(native.sendGate())) TxResult.Refused(SendRefusal.SEND_GATE)
+                else TxResult.Error(SpendPreflight.NOT_SENT)
             }
 
-            val txid = native.broadcast(signedTx)
-                ?: return@withContext TxResult.Error("Failed to broadcast transaction")
+            // TX-QUEUE PR 6 (design 5.3, step 2): a waiting request's own review writes the signed txid into it first.
+            // That txid is also what lets the order's D4 question pass this one send. Not written: nothing is sent.
+            val requestTxid = fromRequest?.let { slot ->
+                slot.write({ native.txidOf(signedTx) }, prepared.toAddress, prepared.amountSats, prepared.quote.feeSats)
+                    ?: return@withContext TxResult.Error(SpendPreflight.NOT_SENT)
+            }
 
-            // Record the outgoing tx so the activity list can categorize it as "Sent" even if
-            // BRWalletAmountSentByTx later returns 0 because the parent UTXO txs aren't in
-            // BRWallet->allTx. The fee recorded is the fee signed. Best-effort: the record only
-            // feeds the activity list and never affects on-chain state.
-            outgoingTxStore.record(
-                txid = txid,
-                sentSats = prepared.amountSats,
-                feeSats = prepared.quote.feeSats,
-                toAddress = prepared.toAddress,
-            )
-
-            // Snapshot the wallet's tx set to disk synchronously so a force-stop or crash right
-            // after the broadcast doesn't drop the just-sent tx from the persisted state. The
-            // C side registers the tx before publishing, so getSerializedTransactions sees it.
-            walletTxPersister.persist()
-
-            TxResult.Success(txid)
+            // TX-QUEUE (design 5.6): registered and saved before it is published, so a force-stop or crash at
+            // any point leaves no send on the network that the saved wallet does not hold. The record lets the
+            // activity list categorize it as "Sent" even if BRWalletAmountSentByTx later returns 0 because the
+            // parent UTXO txs aren't in BRWallet->allTx; the fee recorded is the fee signed.
+            val outcome = native.send(signedTx, walletTxPersister) { txid ->
+                outgoingTxStore.record(
+                    txid = txid,
+                    sentSats = prepared.amountSats,
+                    feeSats = prepared.quote.feeSats,
+                    toAddress = prepared.toAddress,
+                )
+            }
+            if (requestTxid != null) fromRequest.settle(requestTxid, outcome)
+            outcome.asTxResult()
         }
-        if (sent !is TxResult.Success) return sent
+        if (sent !is TxResult.Success || sent.delivery == Delivery.NOT_YET_RELAYED) return sent
         // The send is recorded and persisted before the wait, so leaving the screen loses nothing.
         return sent.copy(delivery = awaitDelivery(sent.txid))
     }
@@ -394,33 +478,43 @@ class TransactionBuilder(
     /**
      * After the credential prompt: send the DigiDollar transfer [prepared] previews, exactly as a DGB send
      * is sent ([sendPrepared]), through [DigiDollarSend]:
-     *  - detection runs to completion again, then the transfer is built again and native code signs and
-     *    publishes it only when it is still the approved send at exactly [PreparedDigiDollar.feeSats] —
-     *    a wallet that changed while the prompt was up builds something else, which is refused;
-     *  - its txid is recorded for the stranded-send sweep and the wallet's transactions are persisted
-     *    BEFORE anything is reported about it, so leaving the screen or a force-stop loses nothing;
+     *  - detection runs to completion again, then the transfer is built again and native code signs it only
+     *    when it is still the approved send at exactly [PreparedDigiDollar.feeSats] — a wallet that changed
+     *    while the prompt was up builds something else, which is refused;
+     *  - TX-QUEUE (design 5.5, 5.6): the signed bytes take the order of every send ([SpendNative.send]):
+     *    registered behind the send gate, the wallet's transactions saved, the txid recorded for the
+     *    stranded-send sweep, and only then published. A force-stop at any step leaves no transfer on the
+     *    network that the saved wallet does not hold;
      *  - it is [DigiDollarSendState.Sent] only when a peer took it, else [DigiDollarSendState.NotYetRelayed].
      *
      * The record says no DGB went to the payee ([OutgoingTxStore.Record.isDigiDollar]); the activity list
      * reads the transfer's DGB movement from the core's row (BRTxRows.h), never from the record.
      */
-    suspend fun sendDigiDollar(prepared: PreparedDigiDollar): DigiDollarSendState =
+    suspend fun sendDigiDollar(prepared: PreparedDigiDollar, fromRequest: RequestSlot? = null): DigiDollarSendState =
         DigiDollarSend<PreparedDigiDollar>(
-            publish = { p ->
+            sign = { p ->
                 withContext(Dispatchers.IO) {
                     if (!SpendPreflight.completed(beforeSpend)) null
-                    else native.sendApprovedDigiDollar(p.address, p.cents, p.feeSats)
+                    else native.signApprovedDigiDollar(p.address, p.cents, p.feeSats)
                 }
             },
-            record = { txid, p ->
+            send = { signedTx, p ->
                 withContext(Dispatchers.IO) {
-                    outgoingTxStore.record(
-                        txid = txid, sentSats = 0L, feeSats = p.feeSats, toAddress = p.address, isDigiDollar = true,
-                    )
+                    // PR 9: a waiting request's own review, as in [sendPrepared]; its amount is cents.
+                    val requestTxid = fromRequest?.let { slot ->
+                        slot.write({ native.txidOf(signedTx) }, p.address, p.cents, p.feeSats) ?: return@withContext SendOrder.Outcome.NotSent
+                    }
+                    val outcome = native.send(signedTx, walletTxPersister) { txid ->
+                        outgoingTxStore.record(
+                            txid = txid, sentSats = 0L, feeSats = p.feeSats, toAddress = p.address, isDigiDollar = true,
+                        )
+                    }
+                    if (requestTxid != null) fromRequest.settle(requestTxid, outcome)
+                    outcome
                 }
             },
-            persist = { withContext(Dispatchers.IO) { walletTxPersister.persist() } },
             awaitVerdict = { txid -> awaitDelivery(txid) },
+            gateHoldsBack = { withContext(Dispatchers.IO) { SendGate.holdsBack(native.sendGate()) } },
         ).run(prepared)
 
     /**
@@ -487,6 +581,32 @@ class TransactionBuilder(
                 out[i] = ((hi shl 4) or lo).toByte()
             }
             return out
+        }
+    }
+}
+
+/**
+ * Step 2 of a request's order (design 5.3), the same for every kind: the signed txid and what was signed, written into
+ * the request before the send is registered. The txid, or null when it was not written: then nothing may be sent.
+ */
+internal fun TransactionBuilder.RequestSlot.write(txidOf: () -> String?, payee: String, amount: Long, fee: Long): String? {
+    val txid = runCatching(txidOf).getOrNull()
+    if (txid != null && runCatching { signed(txid, payee, amount, fee) }.getOrDefault(false)) return txid
+    android.util.Log.w("DGB-Send", "the waiting send's txid was not written; nothing was sent")
+    return null
+}
+
+/**
+ * Step 7 of a request's order, or the request made plain again (design 5.3). A take-back the disk is not proven free
+ * of, and a send the wallet held already, leave the txid: the restart table decides those by what the wallet holds.
+ */
+internal fun TransactionBuilder.RequestSlot.settle(txid: String, outcome: SendOrder.Outcome) {
+    runCatching {
+        when (outcome) {
+            is SendOrder.Outcome.Sent -> sent(txid)
+            SendOrder.Outcome.GateRefused, SendOrder.Outcome.NotSent -> notSent(txid)
+            is SendOrder.Outcome.TakenBack -> if (outcome.durable) notSent(txid)
+            is SendOrder.Outcome.KeptHeld -> Unit
         }
     }
 }

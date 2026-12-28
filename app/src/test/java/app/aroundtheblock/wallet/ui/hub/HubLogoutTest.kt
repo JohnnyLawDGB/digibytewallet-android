@@ -29,7 +29,7 @@ class HubLogoutTest {
         val client = mockk<DigiScopeClient>(relaxed = true)
         val socket = mockk<HubWebSocket>(relaxed = true)
         val cache = mockk<CachedMessageDao>(relaxed = true)
-        ProfileViewModel(client, socket, cache).logout()
+        ProfileViewModel(client, socket, cache, io.mockk.mockk(relaxed = true)).logout()
         verifyOrder {
             socket.disconnect()
             client.logout()

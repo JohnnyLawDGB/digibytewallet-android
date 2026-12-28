@@ -4,6 +4,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import app.aroundtheblock.wallet.core.network.CompromisedKeys
 import app.aroundtheblock.wallet.core.network.DigiScopePins
 import app.aroundtheblock.wallet.core.tor.TorManager
 import app.aroundtheblock.wallet.core.tor.TorNotReadyException
@@ -60,6 +61,9 @@ object NetworkModule {
      * pinned whichever client makes it — the Hub WebSocket, the IPFS gateway list, the Digi-ID
      * callback, Coil, the reconcile client. OkHttp checks a pinner only for hosts it holds pins
      * for; every other host gets ordinary TLS validation.
+     *
+     * Compromised keys: [CompromisedKeys.hostnameVerifier] refuses a server holding one of them before
+     * anything is sent, on every host and for the WebSocket too. A derived client must not set its own.
      */
     internal fun buildSharedClient(route: () -> TorRoute, torWaitMs: Long = TOR_WAIT_MS): OkHttpClient {
         val torProxySelector = object : ProxySelector() {
@@ -99,6 +103,7 @@ object NetworkModule {
             .proxySelector(torProxySelector)
             .dns(torDns)
             .certificatePinner(DigiScopePins.certificatePinner())
+            .hostnameVerifier(CompromisedKeys.hostnameVerifier)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)

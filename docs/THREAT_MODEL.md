@@ -154,12 +154,16 @@ exposure. Bold entries are known residual risks.
   **Not covered:** the in-app Market is a WebView whose network stack
   ignores the app's proxy; while Tor is on the wallet says so and
   loads it only if the user continues.
-- Certificate pinning on `api.digiscope.me` (leaf + intermediate,
+- Certificate pinning on `api.digiscope.me` (the issuer's root keys,
   one pin set) on the app's shared HTTP client, so every connection
   to that host is pinned whichever component makes it: Hub REST and
   WebSocket, seeder, Digi-ID callback, asset metadata, the first IPFS
   gateway, reconcile. Other hosts use ordinary TLS validation against
   the system CAs (user-added CAs are not trusted).
+- Server keys retired as compromised (`CompromisedKeys`) are refused on
+  that same client for every host, right after the TLS handshake and
+  before anything is sent, because Android does not check revocation.
+  **Not covered:** pages opened in the phone's own browser.
 
 ### Update integrity
 

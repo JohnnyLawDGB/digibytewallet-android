@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import app.aroundtheblock.wallet.core.db.dao.DigiIdHistoryDao
 import app.aroundtheblock.wallet.core.digiid.DigiIdManager
+import app.aroundtheblock.wallet.core.digiid.authenticateAsShown
 import app.aroundtheblock.wallet.core.digiscope.ScriptedServer.Answer
 import app.aroundtheblock.wallet.core.digiscope.ScriptedServer.Companion.CALLBACK_PATH
 import app.aroundtheblock.wallet.core.digiscope.ScriptedServer.Companion.CHALLENGE_PATH
@@ -36,11 +37,14 @@ class DigiIdLoginRedirectTest {
     @After fun restoreLog() = unmockkStatic(Log::class)
 
     private fun hub(server: ScriptedServer) = DigiScopeClient(
-        server.client(), mockk<Context>(relaxed = true), signWithSharedIdentity = { "Didentity|c2lnbmF0dXJl" },
+        server.client(), mockk<Context>(relaxed = true), signAsDigiScope = { "Didentity|c2lnbmF0dXJl" },
     )
 
     private fun manager(server: ScriptedServer) = DigiIdManager(
-        server.client(), historyDao, hub(server), sign = { _, _ -> "Didentity|c2lnbmF0dXJl" },
+        server.client(), historyDao, hub(server),
+        app.aroundtheblock.wallet.core.digiid.DigiIdSigner(
+            app.aroundtheblock.wallet.core.digiid.FakeDigiIdNatives.UPGRADE_ROW, app.aroundtheblock.wallet.core.digiid.FakeDigiIdNatives(),
+        ),
     )
 
     @Test fun `the Hub login made after a DigiScope approval is made by a client that follows no redirect`() {
@@ -50,7 +54,7 @@ class DigiIdLoginRedirectTest {
         }
         val request = DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!
 
-        val result = runBlocking { manager(server).authenticate(request) }
+        val result = runBlocking { manager(server).authenticateAsShown(request) }
 
         assertTrue("the approval failed: $result", result is DigiIdResult.Success)
         // The approved login's callback, then the wallet's own Hub login on a fresh challenge.
@@ -66,7 +70,7 @@ class DigiIdLoginRedirectTest {
         val server = ScriptedServer { Answer(200) }
         val request = DigiIdRequest.parse("digiid://site.example/login?x=n0nce")!!
 
-        val result = runBlocking { manager(server).authenticate(request) }
+        val result = runBlocking { manager(server).authenticateAsShown(request) }
 
         assertTrue("the approval failed: $result", result is DigiIdResult.Success)
         val sent = server.seen.single()
@@ -81,7 +85,7 @@ class DigiIdLoginRedirectTest {
             val server = ScriptedServer { Answer(code, location = "https://other.example/login") }
             val request = DigiIdRequest.parse(DIGISCOPE_CHALLENGE)!!
 
-            val result = runBlocking { manager(server).authenticate(request) }
+            val result = runBlocking { manager(server).authenticateAsShown(request) }
 
             assertTrue("$code: $result", result is DigiIdResult.Error && result.code == code)
             assertEquals("$code: more was sent after the redirect answer", 1, server.seen.size)

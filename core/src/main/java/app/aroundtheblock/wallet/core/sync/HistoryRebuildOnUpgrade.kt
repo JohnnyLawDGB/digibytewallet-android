@@ -488,6 +488,11 @@ object HistoryRebuildOnUpgrade {
             "rebuilding history from the chain: discarding ${summary.records} cached record(s), " +
                 "floor height ${floor.height}, floor time ${floor.time} (checkpoint time ${floor.checkpointTime})",
         )
+        // TX-QUEUE PR 6 (design 7.2): the waiting send is kept and opens with the "history was rebuilt" notice. Not
+        // written: the rebuild still runs (it repairs a history the wallet cannot trust); the review still reads the chain.
+        if (!runCatching { app.aroundtheblock.wallet.core.send.WaitingSendStore(context, scope).noteHistoryCleared() }.getOrDefault(false)) {
+            log("the waiting send was not told the history is rebuilt")
+        }
         check(clearTransactionCacheForRebuild(context, scope)) { "transaction cache clear did not land; retried next start" }
         // The step after the clears: done, and the accounts this scan covers, in ONE commit, so a
         // process that dies here either runs the clear again or finds the scan covered.
@@ -943,9 +948,13 @@ fun clearTransactionCacheForRebuild(context: Context, scope: WalletScope = Activ
         .remove("saved_blocks")         // legacy key belt-and-suspenders — file store is authoritative now
         .remove("saved_blocks_tip")
         .remove("has_synced")
+        .remove(SendHistory.KEY)        // TX-QUEUE D5: the history is re-derived, so no send starts until the tip
         .remove("last_balance")
         .remove("last_dd_balance")      // the DigiDollar balance snapshot the wallet screen starts from
         .commit()
+    // ...and off in memory now (design 5.2): the wallet object loaded at this moment keeps its flag until the
+    // reload builds a new one, and nothing may start in between.
+    SendHistory.clearInMemory()
     val txCacheGone = SavedTransactionsStore.delete(context, scope) // the tx graph — re-derived from chain (TX-CKPT-CAP file)
     FilterHeaderStore.delete(context, scope) // the file-backed CF-header chain (synchronous)
     SavedBlockStore.delete(context, scope)   // and the file-backed saved-blocks window (I2 fix)

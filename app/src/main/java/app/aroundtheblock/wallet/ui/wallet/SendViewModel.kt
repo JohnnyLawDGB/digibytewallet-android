@@ -25,6 +25,12 @@ import app.aroundtheblock.wallet.core.model.UsdCents
 import app.aroundtheblock.wallet.core.send.DigiDollarSendState
 import app.aroundtheblock.wallet.core.send.FeeQuote
 import app.aroundtheblock.wallet.core.send.FeeRequest
+import app.aroundtheblock.wallet.core.send.WaitingSend
+import app.aroundtheblock.wallet.ui.components.BeforePrompt
+import app.aroundtheblock.wallet.ui.components.RequestNoticeStep
+import app.aroundtheblock.wallet.ui.components.SendHold
+import app.aroundtheblock.wallet.ui.components.WaitingSendDesk
+import app.aroundtheblock.wallet.ui.components.ask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,6 +56,9 @@ sealed class SendState {
     /** Broadcast, and no peer has taken it yet: the wallet holds it as pending. It is not "Sent". */
     data class NotYetRelayed(val txid: String) : SendState()
     data class Error(val message: String) : SendState()
+
+    /** TX-QUEUE PR 6 (design 5.4): the offer, a message, or "can no longer be paid", in place of the review. */
+    data class Held(val hold: SendHold) : SendState()
 }
 
 /** What the custom-fee field says of itself. There is no "below the relay minimum" state: the builder
@@ -63,8 +72,96 @@ sealed class FeeWarning {
 @HiltViewModel
 class SendViewModel @Inject constructor(
     private val transactionBuilder: TransactionBuilder,
-    private val priceProvider: PriceProvider
+    private val priceProvider: PriceProvider,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    // ── TX-QUEUE PR 6: the waiting send ───────────────────────────────────
+
+    private val desk = WaitingSendDesk(appContext)
+
+    /** The waiting send this screen reviews (design 5.4 (e)), or null for an ordinary send. */
+    val fromRequest: StateFlow<WaitingSend?> = desk.reviewed
+
+    /** The waiting send was saved from this screen ([WaitingSendDesk.savedHere]). */
+    val savedHere: StateFlow<Boolean> = desk.savedHere
+
+    private fun localized(): android.content.Context = desk.localized()
+
+    /**
+     * The screen opened. [review]: from the waiting send's Review: the form is filled with its payee and amount and the
+     * review runs at once, built fresh (design 5.4 (e)). Only a request that is ready is reviewed; any other is said why.
+     */
+    fun open(review: Boolean) {
+        // Once per view model, and only from Idle: the screen's effect runs again on a recreation (a theme or language
+        // change, split screen, back from the scanner), and must neither overwrite what the user changed, nor say "this
+        // waiting send is no longer here, nothing was sent" after it was sent (design 5.4 (e)).
+        if (!opening.claim(review = review, idle = _sendState.value is SendState.Idle)) return
+        viewModelScope.launch {
+            desk.opened()
+            if (!review) return@launch
+            val found = desk.toReview { it.kind != WaitingSend.Kind.ASSET }
+            if (_sendState.value !is SendState.Idle) return@launch
+            val r = when (found) {
+                is WaitingSendDesk.Opening.Not -> { _sendState.value = SendState.Held(found.why); return@launch }
+                is WaitingSendDesk.Opening.Review -> found.request
+            }
+            desk.review(r)
+            onAddressChanged(r.payee)
+            if (r.kind == WaitingSend.Kind.DIGIDOLLAR) {
+                onAmountFiatChanged(UsdCents.format(r.amount))
+                _ddReviewAsked.value = true
+            } else {
+                onAmountDgbChanged(DgbAmount.format(r.amount))
+                requestConfirm()
+            }
+        }
+    }
+
+    /** [open] runs once per view model ([ReviewOpening]). */
+    private val opening = ReviewOpening()
+
+    /** "Send when the last one has confirmed" (design 5.4 (a)). */
+    fun storeOffered(offer: SendHold.Offer) {
+        viewModelScope.launch { _sendState.value = SendState.Held(desk.store(offer)) }
+    }
+
+    /** What stands between the confirmation and the prompt ([WaitingSendDesk.beforePrompt]). Anything but
+     *  [BeforePrompt.GO_ON]: the confirmation is closed. */
+    internal suspend fun beforePrompt(approved: ApprovedSend.Dgb, step: RequestNoticeStep): BeforePrompt {
+        val answer = desk.beforePrompt(approved.ask(), step) { _sendState.value = SendState.Held(it) }
+        if (answer == BeforePrompt.REMOVED || answer == BeforePrompt.CANCELLED) cancelConfirm()
+        return answer
+    }
+
+    /** [beforePrompt] for a DigiDollar send. */
+    internal suspend fun beforePrompt(approved: ApprovedSend.DigiDollar, step: RequestNoticeStep): BeforePrompt {
+        val answer = desk.beforePrompt(approved.ask(), step) { _sendState.value = SendState.Held(it) }
+        if (answer != BeforePrompt.GO_ON) cancelDigiDollar()
+        return answer
+    }
+
+    /** The identity of the waiting send [approved] is the review of: the one send D4 lets through. */
+    fun requestIdOf(approved: ApprovedSend.Dgb): WaitingSend.Id? = desk.ownFor(approved.ask())?.id
+    fun requestIdOf(approved: ApprovedSend.DigiDollar): WaitingSend.Id? = desk.ownFor(approved.ask())?.id
+
+    /** "Remove" at review (design 5.4 (f)): the waiting send goes. True when it did. */
+    suspend fun removeRequest(): Boolean = desk.remove().also { if (it) _sendState.value = SendState.Idle }
+
+    /** Design 5.4 (f): what the review says when the waiting send's payment cannot be built. */
+    private fun cannotPay(message: String, ask: WaitingSend.Ask): SendState? {
+        if (desk.ownFor(ask) == null) return null
+        if (app.aroundtheblock.wallet.core.send.SendFailure.of(message).kind != app.aroundtheblock.wallet.core.send.SendFailure.Kind.INSUFFICIENT) return null
+        // The fee is part of what is short: what spending every coin the wallet can spend would cost (design 5.4 (f)).
+        val short = app.aroundtheblock.wallet.core.send.WaitingSends.shortfallNow(ask.amount) ?: 0L
+        val text = if (short > 0L) localized().getString(app.aroundtheblock.wallet.R.string.waiting_short, DgbAmount.format(short))
+        else localized().getString(app.aroundtheblock.wallet.R.string.waiting_short_fee)
+        return SendState.Held(SendHold.CannotPay(text, changeAmount = true))
+    }
+
+    /** Design 5.4 (f): a waiting send whose address no longer validates is removed, never sent. */
+    private fun addressInvalid() =
+        SendState.Held(SendHold.CannotPay(localized().getString(app.aroundtheblock.wallet.R.string.waiting_address_invalid), changeAmount = false))
 
     /** Destination address — validated on change. */
     val address = MutableStateFlow("")
@@ -276,6 +373,10 @@ class SendViewModel @Inject constructor(
         val addr = address.value
 
         if (addr.isBlank() || _addressValid.value != true) {
+            if (fromRequest.value?.let { it.kind == WaitingSend.Kind.DGB && it.payee == addr } == true) {
+                _sendState.value = addressInvalid()
+                return
+            }
             _validationError.value = "Enter a valid DigiByte address"
             return
         }
@@ -302,6 +403,19 @@ class SendViewModel @Inject constructor(
         quoteJob?.cancel()
         _quoting.value = true
         quoteJob = viewModelScope.launch {
+            // TX-QUEUE PR 6 (design 5.4 (a), (b)): the one question every review asks first. Held back: the offer, or
+            // why not, in place of the review; nothing is built.
+            val held = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { desk.heldBack(typed.ask()) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _quoting.value = false
+                throw e
+            }
+            if (held != null) {
+                _quoting.value = false
+                _sendState.value = SendState.Held(held)
+                return@launch
+            }
             val result = try {
                 transactionBuilder.prepareTransaction(typed.address, typed.sats, fee)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -321,7 +435,7 @@ class SendViewModel @Inject constructor(
                     _sendState.value = SendState.Confirming(typed.withQuote(prepared.feePerKb, prepared.quote.feeSats), prepared)
                 }
                 is PrepareResult.BelowDust -> _belowDustSats.value = result.thresholdSats
-                is PrepareResult.Error -> _sendState.value = SendState.Error(result.message)
+                is PrepareResult.Error -> _sendState.value = cannotPay(result.message, typed.ask()) ?: SendState.Error(result.message)
             }
         }
     }
@@ -370,7 +484,8 @@ class SendViewModel @Inject constructor(
             // chain (4.1.2 row 7/30, K1). The rate is what a failed attempt's diagnosis needs.
             android.util.Log.i(TAG, "send attempt at ${approved.feePerKb}/kB")
             try {
-                val result = transactionBuilder.sendPrepared(prepared)
+                // A waiting send's own review carries its request (design 5.3, steps 2 and 7).
+                val result = transactionBuilder.sendPrepared(prepared, desk.slot(approved.ask()))
                 _sendState.value = when (result) {
                     is TxResult.Success -> if (result.delivery == Delivery.RELAYED) {
                         android.util.Log.i(TAG, "send relayed: ${LogTag.tx(result.txid)}")
@@ -385,9 +500,15 @@ class SendViewModel @Inject constructor(
                         SendState.Error(result.message)
                     }
                     is TxResult.Refused -> {
-                        // Unreachable for a plain DGB send today; typed refusals are asset-only.
+                        // The send gate (TX-QUEUE): another send registered first. The screen shows the gate's
+                        // wording. Other typed refusals are asset-only.
                         android.util.Log.w(TAG, "send refused by policy: ${result.reason}")
-                        SendState.Error(result.reason.name)
+                        if (result.reason == app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE) {
+                            // PR 6 (design 8.4): the gate closed after the review: the offer, not an error.
+                            gateRefused(approved.ask())
+                        } else {
+                            SendState.Error(result.reason.name)
+                        }
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -404,6 +525,11 @@ class SendViewModel @Inject constructor(
             }
         }
     }
+
+    /** The gate refused after the review (PR 6, design 8.4): the offer, or why; the gate's own wording when it reads open by now. */
+    private suspend fun gateRefused(ask: WaitingSend.Ask): SendState =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { desk.heldBack(ask) }?.let { SendState.Held(it) }
+            ?: SendState.Error(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON)
 
     fun resetState() {
         _sendState.value = SendState.Idle
@@ -441,9 +567,20 @@ class SendViewModel @Inject constructor(
         onAmountFiatChanged(ddCentsToPlainUsd(minOf(_ddBalance.value, DD_MAX_CENTS)))
     }
 
+    /** The last send is confirming. Its DigiDollar change is not in the balance until it confirms (design 1.3), so the
+     *  form does not hold an amount against that balance: the review offers to wait, and checks it at its turn (PR 9). */
+    private val _ddGateWaits = MutableStateFlow(false)
+    val ddGateWaits: StateFlow<Boolean> = _ddGateWaits.asStateFlow()
+
+    /** [open] filled the form with a waiting DigiDollar send: the screen runs its review, once ([takeDigiDollarReview]). */
+    private val _ddReviewAsked = MutableStateFlow(false)
+    val ddReviewAsked: StateFlow<Boolean> = _ddReviewAsked.asStateFlow()
+    fun takeDigiDollarReview(): Boolean = _ddReviewAsked.compareAndSet(true, false)
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             while (true) {
+                _ddGateWaits.value = app.aroundtheblock.wallet.core.send.SendGate.read() is app.aroundtheblock.wallet.core.send.SendGate.State.Waiting
                 val cents = runCatching { NativeBridge.getDigiDollarBalance() }.getOrDefault(0L)
                 if (cents != _ddBalance.value) _ddBalance.value = cents
                 delay(5_000L)
@@ -470,27 +607,45 @@ class SendViewModel @Inject constructor(
      * native code sign it only at the approved fee, records and persists it before anything is reported,
      * and reports it sent only when a peer took it ([DigiDollarSendState]). A test replaces it.
      */
-    internal var sendDd: suspend (PreparedDigiDollar) -> DigiDollarSendState = { transactionBuilder.sendDigiDollar(it) }
+    internal var sendDd: suspend (PreparedDigiDollar, TransactionBuilder.RequestSlot?) -> DigiDollarSendState = { send, request -> transactionBuilder.sendDigiDollar(send, request) }
 
     /**
      * Review the DigiDollar send on the form: build the transfer and read its fee, before the confirmation
      * (the builder runs detection first; nothing is signed). The approval returned carries that fee — the
      * fee of the transfer that will be signed — and is put on the confirmation; the confirmation and
      * [sendDigiDollar] use only it. Null when the form is not sendable, while another DigiDollar review or
-     * send is out, or when the transfer cannot be built — then [onNotBuilt] is told.
+     * send is out, or when the transfer cannot be built — then the screen says so ([SendState.Held]).
      */
-    suspend fun approveDigiDollar(onNotBuilt: () -> Unit = {}): ApprovedSend.DigiDollar? {
-        if (_ddAddressValid.value != true) return null
-        val typed = ApprovedSend.digiDollar(address.value, amountFiat.value)
-            ?.takeIf { ddAmountValid(it.cents, _ddBalance.value) }
-            ?: return null
+    suspend fun approveDigiDollar(): ApprovedSend.DigiDollar? {
+        if (_ddAddressValid.value != true) {
+            if (fromRequest.value?.let { it.kind == WaitingSend.Kind.DIGIDOLLAR && it.payee == address.value } == true) _sendState.value = addressInvalid()
+            return null
+        }
+        val typed = ApprovedSend.digiDollar(address.value, amountFiat.value)?.takeIf { it.cents in DD_MIN_CENTS..DD_MAX_CENTS } ?: return null
         if (_ddSending.value || !_ddReviewing.compareAndSet(false, true)) return null
         try {
+            // TX-QUEUE PR 9: the one question every review asks first, before the balance: what the last send pays back is
+            // not in it yet. Held back: the offer, or why not, in place of the review; nothing is built.
+            val own = desk.ownFor(typed.ask())
+            val held = kotlinx.coroutines.withContext(Dispatchers.IO) { desk.heldBack(typed.ask()) }
+            if (held != null) {
+                _sendState.value = SendState.Held(held)
+                return null
+            }
+            _ddGateWaits.value = false
+            _ddBalance.value = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { NativeBridge.getDigiDollarBalance() }.getOrDefault(0L) }
+            if (!ddAmountValid(typed.cents, _ddBalance.value)) {
+                if (own != null) _sendState.value = SendState.Held(desk.shortOf(own, typed.cents - _ddBalance.value))
+                return null
+            }
             val prepared = when (val result = transactionBuilder.prepareDigiDollar(typed.address, typed.cents)) {
                 is DigiDollarPrepareResult.Ready -> result.send
                 is DigiDollarPrepareResult.Error -> {
                     android.util.Log.w(TAG, "DigiDollar review built nothing: ${LogSafe.text(result.message)}")
-                    onNotBuilt()
+                    // Not enough DGB for the fee, or no way to leave change of $1.00 or more: the core gives no reason. A dialog,
+                    // for an ordinary send too: a toast shows two lines, and the text names both causes.
+                    val text = localized().getString(app.aroundtheblock.wallet.R.string.send_dd_not_built)
+                    _sendState.value = SendState.Held(if (own != null) SendHold.CannotPay(text, changeAmount = true) else SendHold.Notice(text, leave = false))
                     return null
                 }
             }
@@ -535,7 +690,7 @@ class SendViewModel @Inject constructor(
                         DigiDollarSendState.NotSent(SpendPreflight.NOT_SENT)
                     } else {
                         android.util.Log.i(TAG, "DigiDollar send attempt")   // no amount, recipient or fee (K1)
-                        sendDd(prepared)
+                        sendDd(prepared, desk.slot(approved.ask()))
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -550,6 +705,12 @@ class SendViewModel @Inject constructor(
                 when (outcome) {
                     is DigiDollarSendState.Sent -> _sendState.value = SendState.Success(outcome.txid)
                     is DigiDollarSendState.NotYetRelayed -> _sendState.value = SendState.NotYetRelayed(outcome.txid)
+                    // TX-QUEUE: the send gate held it back: the offer, or the gate's wording, as for a DGB send.
+                    DigiDollarSendState.Refused -> _sendState.value = gateRefused(approved.ask())
+                    // Design 5.6: the disk may hold it with no mark; never "nothing was sent".
+                    is DigiDollarSendState.NotSent ->
+                        if (mayHaveGone(outcome.message)) _sendState.value = SendState.Error(outcome.message)
+                        else onNotSent()
                     else -> onNotSent()
                 }
             }
@@ -559,6 +720,11 @@ class SendViewModel @Inject constructor(
     }
 
     companion object {
+        /** Whether a DigiDollar send that ended with [message] may be on the network, or still go out: the screen
+         *  then shows the reason itself, never "nothing was sent" (an unsure take-back, a send held already). */
+        internal fun mayHaveGone(message: String): Boolean =
+            !app.aroundtheblock.wallet.core.send.SendFailure.of(message).nothingSent
+
         /** "40.50" USD -> 4050 cents; null unless the text is a whole number of cents. */
         fun parseUsdToCents(s: String): Long? = UsdCents.parse(s)
 
@@ -572,11 +738,33 @@ class SendViewModel @Inject constructor(
         fun ddAmountValid(cents: Long, ddBalance: Long): Boolean =
             cents in DD_MIN_CENTS..DD_MAX_CENTS && cents <= ddBalance
 
+        /** Whether the form may ask for a review: [ddAmountValid], or only the transfer's own limits while the last send is
+         *  confirming ([gateWaits]): the balance is without that send's change then, and the review only offers to wait. */
+        fun ddAmountReviewable(cents: Long, ddBalance: Long, gateWaits: Boolean): Boolean =
+            if (gateWaits) cents in DD_MIN_CENTS..DD_MAX_CENTS else ddAmountValid(cents, ddBalance)
+
         /** cents -> plain "X.XX" for the amount field (5000 -> "50.00"). */
         fun ddCentsToPlainUsd(cents: Long): String = UsdCents.format(cents)
 
         /** cents -> "$X,XXX.XX" for display (5000 -> "$50.00"). */
         fun formatDdUsd(cents: Long): String =
             NumberFormat.getCurrencyInstance(Locale.US).format(BigDecimal.valueOf(cents, 2))
+    }
+}
+
+/** TX-QUEUE PR 6 (F2): the Send screen's opening runs once per view model, and only while nothing is under way. */
+internal class ReviewOpening {
+    private var claimed = false
+
+    /**
+     * Whether [SendViewModel.open] may go on. A plain open ([review] false) only notes the wallet and never claims: a
+     * review asked after it (G1, the entry dialog's Review) must still open. A review goes on the first time, when
+     * [idle]; never after.
+     */
+    @Synchronized fun claim(review: Boolean, idle: Boolean): Boolean {
+        if (!review) return true
+        if (claimed) return false
+        claimed = true
+        return idle
     }
 }

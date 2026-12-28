@@ -136,6 +136,6 @@ class RecoveryDateQuartersTest {
         assertTrue(code.contains("(listOf(option) + recoveryQuarterOptions(option, nowSecs))"))
         assertTrue(code.contains("val isOpen = choice.isOpen(option)"))
         assertTrue(code.contains("val selectedOption = choice.selected"))
-        assertTrue(code.contains("viewModel.setRecoveryAnswer(selectedOption?.timestamp ?: fullRescanOption.timestamp, fromOtherApp)"))
+        assertTrue(code.contains("viewModel.setRecoveryTimestamp(selectedOption?.timestamp ?: fullRescanOption.timestamp)"))
     }
 }

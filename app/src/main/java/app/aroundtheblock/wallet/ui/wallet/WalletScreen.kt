@@ -33,6 +33,7 @@ import app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth
 import app.aroundtheblock.wallet.ui.components.BalanceDisplay
 import app.aroundtheblock.wallet.ui.components.TransactionItem
 import app.aroundtheblock.wallet.ui.components.TxKind
+import app.aroundtheblock.wallet.ui.components.UnconfirmedSendPanel
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteBlue
 import app.aroundtheblock.wallet.ui.theme.DigiByteNavy
@@ -46,6 +47,8 @@ import app.aroundtheblock.wallet.R
 @Composable
 fun WalletScreen(
     onNavigateSend: () -> Unit,
+    /** TX-QUEUE PR 6: the waiting send's Review (design 5.4 (c), (d)). */
+    onReviewWaitingSend: (app.aroundtheblock.wallet.core.send.WaitingSend) -> Unit = {},
     onNavigateReceive: () -> Unit,
     onNavigateReceiveDigiDollar: () -> Unit = onNavigateReceive,
     onNavigateScan: () -> Unit,
@@ -83,12 +86,17 @@ fun WalletScreen(
     val txTypedAmounts by viewModel.txTypedAmounts.collectAsStateWithLifecycle()
     // What each DigiDollar transaction did: its row's label and direction.
     val txDdEvents by viewModel.txDdEvents.collectAsStateWithLifecycle()
+    val unconfirmedSends by viewModel.unconfirmedSends.collectAsStateWithLifecycle()
+    val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
+    // TX-QUEUE PR 8: "Cancel this send", opened from a row's panel.
+    app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
     val price by viewModel.price.collectAsStateWithLifecycle()
     val pricesShown by viewModel.pricesShown.collectAsStateWithLifecycle()
     val torState by viewModel.torState.collectAsStateWithLifecycle()
     val displayCurrency by viewModel.displayCurrency.collectAsStateWithLifecycle()
     var showCurrencyPicker by remember { mutableStateOf(false) }
     val syncProgressInfo by viewModel.syncProgressInfo.collectAsStateWithLifecycle()
+    val recheckBand by viewModel.recheckBand.collectAsStateWithLifecycle()
     val reconcileFailed by viewModel.postUpgradeReconcileFailed.collectAsStateWithLifecycle()
     val torFailure by viewModel.torFailureActive.collectAsStateWithLifecycle()
     val ownNodeHealth by viewModel.ownNodeHealth.collectAsStateWithLifecycle()
@@ -284,7 +292,9 @@ fun WalletScreen(
         // SURVIVE the flip to Synced. It clears only on the recovered signal
         // (a reconcile that covered the owned set, or a full rescan), never on
         // the monotonic abandonedBelow watermark, which no recovery clears.
-        syncProgressInfo.abandonedBand?.let { band ->
+        // BAND-RECHECK: the same banner for a band an earlier version cleared on an answer that may have been empty. It
+        // says nothing about sync and holds nothing back.
+        (syncProgressInfo.abandonedBand ?: recheckBand)?.let { band ->
             item {
                 AbandonedBandBanner(band = band, onScan = onNavigateReconcile)
             }
@@ -349,6 +359,14 @@ fun WalletScreen(
                     onClick = onNavigateAssets
                 )
             }
+        }
+
+        // TX-QUEUE PR 6 (design 5.4 (d)): the waiting send is ready for review.
+        item {
+            app.aroundtheblock.wallet.ui.components.WaitingSendReadyBanner(
+                onReview = onReviewWaitingSend,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
 
         // ── Verbose sync status card ──────────────────────────────────────
@@ -418,6 +436,19 @@ fun WalletScreen(
             )
         }
 
+        // TX-QUEUE PR 6 (design 5.4 (c)): the waiting send, at the top of the activity list, above the send it waits for.
+        item {
+            app.aroundtheblock.wallet.ui.components.WaitingSendCard(
+                onReview = onReviewWaitingSend,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+
+        // Sends the list below cannot show, because the wallet does not hold them (TX-QUEUE PR 5).
+        item {
+            app.aroundtheblock.wallet.ui.components.SendNoticesCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+
         // ── Transaction list ──────────────────────────────────────────────
         if (transactions.isEmpty()) {
             item {
@@ -447,6 +478,12 @@ fun WalletScreen(
                     kind = txKinds[tx.txid] ?: TxKind.DGB,
                     typedAmount = txTypedAmounts[tx.txid],
                     ddEvent = txDdEvents[tx.txid]
+                )
+                UnconfirmedSendPanel(
+                    shown = unconfirmedSends[tx.txid],
+                    status = sendActions[tx.txid],
+                    onAction = { viewModel.onSendAction(tx.txid, it) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
         }

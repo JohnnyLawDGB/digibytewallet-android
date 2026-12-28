@@ -69,7 +69,7 @@ class OnboardingQuickStartTest {
         onboardingViewModel(
             mockk<WalletManager>(relaxed = true), mockk<PinManager>(relaxed = true), mockk(relaxed = true),
             mode = OnboardingMode.ADD, provisioner = provisioner, quickStartScans = scans,
-        ).apply { setRecoveryMnemonic(phrase) }
+        ).apply { setRecoveryMnemonic(phrase) }.answeredOwnPhrase()
 
     private fun done(vararg sats: Long) = RecoveryScanService.State.Done(
         results = native.mapIndexed { i, p ->

@@ -11,7 +11,8 @@ import app.aroundtheblock.wallet.core.wallets.WalletRegistry
  * ([mustKeepPin]); the flow asks for the PIN instead, through the app's one PIN check.
  *
  * The rule lives here and not at the callers: [PinManager.setPin] and [PinManager.clearPin] are
- * visible inside `core` only, so no screen or ViewModel can write the PIN around it.
+ * visible inside `core` only, so no screen or ViewModel can write the PIN around it. Setup clears no
+ * PIN at all (RESTORE-PIN-FIRST removed the one clear it had, `clearStalePin`).
  *
  * A PIN store that cannot be read while a wallet record exists throws from every call here; it is
  * never read as "no PIN".
@@ -22,6 +23,12 @@ import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 class OnboardingPin(
     private val pinManager: PinManager,
     private val registry: WalletRegistry,
+    /**
+     * LOST-PIN-PHRASE-FIRST: reads the record the process mark ([LostPinMark]) names, to check it
+     * still holds the identity the mark was set for. Like the registry, the factory itself, not a
+     * question about it.
+     */
+    private val managerFactory: app.aroundtheblock.wallet.core.wallets.WalletManagerFactory,
 ) {
     /** Any wallet's seed record on this device, of either network and in any registry state. */
     private fun anyWalletRecordExists(): Boolean = registry.anyRecordExists()
@@ -35,23 +42,32 @@ class OnboardingPin(
 
     /**
      * Stores the PIN a setup flow chose. Refused with [PinKeptException], nothing written, while
-     * [mustKeepPin]. With no PIN stored it is the first PIN, also after a restore has just written
-     * its own record; with no wallet record it replaces a stale one.
+     * [mustKeepPin]. With no wallet record it is the first PIN (or replaces a stale one).
+     *
+     * With no wallet record a PIN an earlier install left is replaced here, with its owed wipe and its
+     * wipe-after-N setting: a restore stores its PIN before its record (RESTORE-PIN-FIRST), as a create
+     * does, so no setup clears a PIN first. Over a stored record (the lost-PIN mark) the PIN is stored
+     * as Settings stores one, and the wipe-after-N setting stays.
+     *
+     * LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN it is refused with [PhraseOwedException],
+     * nothing written, unless this process holds the mark ([LostPinMark]) for a record that still has
+     * the identity it was set for: set after the lost-PIN screen matched a wallet's phrase and the
+     * wallet opened. The mark goes once the PIN has landed.
      */
     fun setFirstPin(pin: String) {
         if (mustKeepPin()) throw PinKeptException()
-        pinManager.setPin(pin)
-    }
-
-    /**
-     * Clears a PIN left by an earlier install, so a restore is followed by PIN setup. Only with no
-     * wallet record on the device: a PIN that guards another wallet is not stale (F31). Returns
-     * whether the PIN store was cleared.
-     */
-    fun clearStalePin(): Boolean {
-        if (anyWalletRecordExists()) return false
-        pinManager.clearPin()
-        return true
+        val recordStored = anyWalletRecordExists()
+        if (recordStored && !LostPinMark.honoured { recordIdentityOf(managerFactory, it) }) throw PhraseOwedException()
+        if (recordStored) {
+            // The lost-PIN mark's branch: a wallet is stored, and what the PIN store still holds of it
+            // (the wipe-after-N choice) stays. A wipe that is owed never gets here (LostPinRecovery).
+            pinManager.setPin(pin)
+        } else {
+            // No record to guard: nothing of an earlier install's PIN store carries over to the wallet
+            // about to be written, no owed wipe and no wipe-after-N (PinManager.setFirstPin, one write).
+            pinManager.setFirstPin(pin)
+        }
+        LostPinMark.clear()
     }
 }
 

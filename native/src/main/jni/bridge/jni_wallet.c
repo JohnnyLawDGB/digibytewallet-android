@@ -12,7 +12,6 @@
 #include "spend_guard.h"
 #include "signed_spend_gate.h"
 #include "wallet_spend_gate.h"
-#include "slip13.h"
 #include "BRNetwork.h"
 #include "BRDigiDollar.h"
 #include "BRWalletFilterElements.h"
@@ -592,6 +591,14 @@ int seed_is_valid(void) {
 }
 
 int seed_sign_transaction(BRWallet *wallet, BRTransaction *tx, int forkId) {
+    /* TX-QUEUE G1 (PR 4): the wallet's send gate, asked before the seed is read. A send the gate holds back
+     * (another send of this wallet has fewer than 3 confirmations, or the history is not complete) is never
+     * signed. */
+    /* No wallet is an unknown gate: refused, never skipped (review of PR 4). */
+    if (!wallet || !BRWalletSendGateSignerAllows(wallet, tx)) {
+        LOGW("seed_sign_transaction: no wallet, or the send gate holds this send back; not signed");
+        return 0;
+    }
     uint8_t seed[64];
     if (!seed_snapshot(seed)) return 0;
     /* A coin the wallet already holds as spent is never signed again (spend_guard.h): the reservation
@@ -636,6 +643,12 @@ NativeBridge_setLogTagKey(JNIEnv *env, jobject thiz, jbyteArray key) {
 
 int wallet_signed_spend_gate(BRTransaction *tx, const char *who) {
     WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    /* TX-QUEUE G1: with no wallet the send gate cannot be asked, and signed_spend_gate would skip it (it
+     * takes NULL for the host tests of the claim alone). A recovery signature never leaves without it. */
+    if (!g_wallet) {
+        LOGW("%s: no wallet is loaded, so the send gate cannot be asked; not signed", who ? who : "signer");
+        return 0;
+    }
     if (!signed_spend_gate(g_wallet, tx, coin_reservation_now())) {
         LOGW("%s: a coin it spends is spent by a registered send or held by another signed send; not signed",
              who ? who : "signer");
@@ -652,21 +665,66 @@ int seed_derive_key(BRKey *outKey, uint32_t chain, uint32_t index) {
     return 1;
 }
 
-int seed_derive_identity_key(BRKey *outKey, const char *uri, uint32_t index) {
-    if (!outKey || !uri) return 0;
+/* The per-site identity through BRDigiId.h (jni_bridge.h). Each takes its own copy of the seed with
+ * seed_snapshot (never the global seed itself, never its lock), derives from the copy and zeroes it on every return.
+ * The `work` bytes the header hashes are the URI (and, to sign, the message): not secret, but zeroed
+ * before they are freed all the same. */
+static int digiid_take_seed(uint8_t seed[64]) {
+#if (DIGIID_BRIDGE_UNFIXED & DIGIID_BRIDGE_RED_LOCKED_DERIVES)
+    (void)seed_snapshot(seed);   /* comparison arm: a locked session derives from the zeroed copy */
+    return 1;
+#else
+    return seed_snapshot(seed);
+#endif
+}
 
-    uint32_t idx[4];
-    if (!slip13_indexes(idx, uri, strlen(uri), index)) return 0;
+int seed_digiid_sign_site(char *out, size_t outCap, BRDigiIdRoot root, const uint8_t *msg, size_t msgLen,
+                          const char *uri, size_t uriLen) {
+    if (out && outCap > 0) out[0] = '\0';
+    if (!out || !msg || !uri) return 0;
 
+    size_t workCap = BRDigiIdSignSiteWorkSize(uriLen, msgLen);
+    if (workCap == 0) return 0;
+    uint8_t *work = malloc(workCap);
+    if (!work) return 0;
     uint8_t seed[64];
-    if (!seed_snapshot(seed)) return 0;
-    BRBIP32PrivKeyPath(outKey, seed, sizeof(seed), 5,
-                       13 | BIP32_HARD,
-                       idx[0] | BIP32_HARD,
-                       idx[1] | BIP32_HARD,
-                       idx[2] | BIP32_HARD,
-                       idx[3] | BIP32_HARD);
+    if (!digiid_take_seed(seed)) {
+        free(work);
+        return 0;
+    }
+    BRDigiIdStatus status = BRDigiIdSignSite(out, outCap, seed, sizeof(seed), root, msg, msgLen, uri, uriLen, 0,
+                                             work, workCap);
     secure_zero(seed, sizeof(seed));
+    secure_zero(work, workCap);
+    free(work);
+    if (status != BR_DIGIID_OK) {
+        if (outCap > 0) out[0] = '\0';
+        return 0;
+    }
+    return 1;
+}
+
+int seed_digiid_site_address(char *out, size_t outCap, BRDigiIdRoot root, const char *uri, size_t uriLen) {
+    if (out && outCap > 0) out[0] = '\0';
+    if (!out || !uri) return 0;
+
+    size_t workCap = BRDigiIdIndexesWorkSize(uriLen);
+    if (workCap == 0) return 0;
+    uint8_t *work = malloc(workCap);
+    if (!work) return 0;
+    uint8_t seed[64];
+    if (!digiid_take_seed(seed)) {
+        free(work);
+        return 0;
+    }
+    BRDigiIdStatus status = BRDigiIdAddress(out, outCap, seed, sizeof(seed), root, 1, uri, uriLen, 0, work, workCap);
+    secure_zero(seed, sizeof(seed));
+    secure_zero(work, workCap);
+    free(work);
+    if (status != BR_DIGIID_OK) {
+        if (outCap > 0) out[0] = '\0';
+        return 0;
+    }
     return 1;
 }
 
@@ -1396,4 +1454,22 @@ NativeBridge_getDigiDollarTaprootKeyHex(JNIEnv *env, jobject thiz) {
     for (int i = 0; i < 32; i++) sprintf(hex + i * 2, "%02x", outputKey[i]);
     hex[64] = '\0';
     return (*env)->NewStringUTF(env, hex);
+}
+
+/* TX-QUEUE (PR 4; Cancel this send, design 6.4): the one seed read of the cancel. The seed is copied under
+ * its lock (seed_snapshot) into a local, handed to `entry` -- which is BRPeerManagerCancelSend and nothing
+ * else: NativeBridge_cancelSend is its one caller and cancel_send_kat holds both -- and zeroed before
+ * this returns, on every path. The entry is passed in rather than named here so this file links without
+ * the peer manager (host KATs build it alone). A locked session answers BR_CANCEL_SIGN_FAILED. */
+BRCancelSendResult seed_cancel_send(cancel_send_entry_fn entry, BRPeerManager *manager, UInt256 txHash,
+                                    uint64_t approvedFee, uint64_t approvedAmount, const UInt256 approvedLater[],
+                                    size_t approvedLaterCount, const BRCancelSendPlatform *platform,
+                                    BRTransaction **cancelOut, UInt256 **removedOut, size_t *removedCountOut)
+{
+    uint8_t seed[64];
+    if (!entry || !seed_snapshot(seed)) return BR_CANCEL_SIGN_FAILED;
+    BRCancelSendResult r = entry(manager, txHash, approvedFee, approvedAmount, approvedLater, approvedLaterCount,
+                                 seed, sizeof(seed), platform, cancelOut, removedOut, removedCountOut);
+    secure_zero(seed, sizeof(seed));
+    return r;
 }

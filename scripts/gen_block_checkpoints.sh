@@ -51,14 +51,14 @@
 # newest checkpoint therefore always refreshes its context in the same run.
 #
 # Usage: scripts/gen_block_checkpoints.sh [ssh_target] [ssh_key] [spacing] [min_depth]
-#   defaults: root@digiscope.me  ~/.ssh/DigitalOcean  50000  50000
+#   defaults: local  ~/.ssh/DigitalOcean  50000  50000
 #   ssh_target "local" runs the node commands on this machine instead of over ssh
 #   (DGB_CLI, default /usr/local/bin/digibyte-cli; ssh_key is then ignored).
 #   CTX_COUNT (env, default 2): how many of the newest checkpoints get a context.
 # Requires: ssh access to the node (or a local synced node), python3 locally.
 set -euo pipefail
 
-SSH_TARGET="${1:-root@digiscope.me}"
+SSH_TARGET="${1:-local}"
 SSH_KEY="${2:-$HOME/.ssh/DigitalOcean}"
 # The checkpoint source is pinned: a host with any other key is refused (scripts/known_hosts.digiscope).
 KNOWN_HOSTS="${KNOWN_HOSTS:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/known_hosts.digiscope}"

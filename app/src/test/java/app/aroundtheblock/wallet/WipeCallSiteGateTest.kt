@@ -28,9 +28,9 @@ class WipeCallSiteGateTest {
     )
 
     /**
-     * No app file: the PIN store's clear is visible inside `core` only (INT-2026-11-19-B). A restore
-     * drops a PIN left by an earlier install through `OnboardingPin.clearStalePin`, which refuses
-     * while any wallet record exists.
+     * No app file: the PIN store's clear is visible inside `core` only (INT-2026-11-19-B). No setup
+     * clears a PIN: a restore stores its PIN before its record and so replaces a PIN an earlier
+     * install left (RESTORE-PIN-FIRST).
      */
     private val pinClearAllowed = emptySet<String>()
 

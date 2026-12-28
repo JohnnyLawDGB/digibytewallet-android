@@ -28,14 +28,13 @@ class HubResponseCloseTest {
 
     /** A Hub client signed in with a stand-in token. */
     private fun hub(server: ScriptedServer) = DigiScopeClient(
-        server.client(), mockk<Context>(relaxed = true), signWithSharedIdentity = { "Didentity|c2lnbmF0dXJl" },
+        server.client(), mockk<Context>(relaxed = true), signAsDigiScope = { "Didentity|c2lnbmF0dXJl" },
     ).apply { setToken("token") }
 
     private val calls: List<Pair<String, suspend (DigiScopeClient) -> Any?>> = listOf(
         "quick-login challenge" to { it.quickLogin() },
         "login" to { it.login("Didentity", "c2lnbmF0dXJl", DIGISCOPE_CHALLENGE) },
         "register handle" to { it.registerHandle("handle") },
-        "link tip wallet" to { it.linkTipWallet("Daddress") },
         "profile" to { it.getProfile() },
         "messages" to { it.getMessages(1) },
         "report" to { it.reportContent(messageId = 1, reason = "reason") },

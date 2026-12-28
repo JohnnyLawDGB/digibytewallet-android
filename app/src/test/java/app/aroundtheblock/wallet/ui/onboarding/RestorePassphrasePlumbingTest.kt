@@ -55,6 +55,8 @@ class RestorePassphrasePlumbingTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun restore(vm: OnboardingViewModel) {
+        // After the phrase, as on screen: "Where is this phrase from?" is answered before the restore.
+        vm.answeredOwnPhrase()
         val done = CountDownLatch(1)
         vm.recoverWallet { done.countDown() }
         assertTrue("recoverWallet did not finish", done.await(5, TimeUnit.SECONDS))

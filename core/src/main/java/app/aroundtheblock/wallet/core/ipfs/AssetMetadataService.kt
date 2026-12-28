@@ -256,6 +256,26 @@ class AssetMetadataService(
             symbol = sanitize(symbol, MAX_SHORT_TEXT_LEN, allowNewlines = false),
             description = sanitize(description, MAX_LONG_TEXT_LEN, allowNewlines = true),
         )
+
+        /**
+         * The one mapping of a cached row to what the screens show ([displaySafe] applied). Both
+         * the owned-asset list and [getMetadata] read rows through it, so [AssetMetadata.documentRead]
+         * (the row's document has been read: `mediaJson` is set) cannot be right in one and lost in
+         * the other (DS-FAIL-NOT-EMPTY: an unread document is "metadata offline", not an artifact).
+         */
+        fun AssetMetadataEntity.toDisplayModel(): AssetMetadata = displaySafe().run { AssetMetadata(
+            assetId = assetId,
+            name = name,
+            symbol = symbol,
+            description = description,
+            decimals = decimals,
+            totalSupply = totalSupply,
+            issuerAddress = issuerAddress,
+            imageUrl = imageUrl,
+            metadataCid = metadataCid,
+            media = AssetMediaEntries.decode(mediaJson),
+            documentRead = mediaJson != null,
+        ) }
     }
     /**
      * Return metadata for [assetId], fetching from IPFS via [metadataCid] if not cached.
@@ -294,7 +314,7 @@ class AssetMetadataService(
         // a provider's "null". An issuance's own CID is computed from its hash and is always one.
         val cid = sequenceOf(metadataCid, cached?.metadataCid).firstOrNull { IpfsClient.normalizeCid(it) != null }
         // The provider answers only for an issuance the chain shows carried no metadata hash (4.1.2 row 29):
-        // a chain-facts row with no CID. Supply is the marker: only AssetManager.applyChainFacts writes it (an
+        // a chain-facts row with no CID. Supply is the marker: only AssetManager.storeChainFacts writes it (an
         // issued asset never has 0), and the same write records the issuance's CID (updateChainFacts). Without that row it is not
         // yet known whether the issuance names a CID, and a provider's document stored now, with a name,
         // would shadow that CID for good once the walk brings it (review R6). That waits for the walk.
@@ -533,16 +553,5 @@ class AssetMetadataService(
     // Mapping
     // -------------------------------------------------------------------------
 
-    private fun AssetMetadataEntity.toModel() = displaySafe().run { AssetMetadata(
-        assetId = assetId,
-        name = name,
-        symbol = symbol,
-        description = description,
-        decimals = decimals,
-        totalSupply = totalSupply,
-        issuerAddress = issuerAddress,
-        imageUrl = imageUrl,
-        metadataCid = metadataCid,
-        media = AssetMediaEntries.decode(mediaJson),
-    ) }
+    private fun AssetMetadataEntity.toModel() = toDisplayModel()
 }

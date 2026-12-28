@@ -5,6 +5,7 @@ import app.aroundtheblock.wallet.core.RecordingPinStore
 import app.aroundtheblock.wallet.core.wallets.WalletIds
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
+import app.aroundtheblock.wallet.core.wallets.WalletManagerFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,7 +44,17 @@ class OnboardingPinTest {
         recordExists = { scope -> if (scope.isLegacy) legacyRecord else scope.walletId in records },
         recordsOnDisk = { records.map { it to null } },
     )
-    private val onboardingPin = OnboardingPin(pinManager, registry)
+    /** Each record's identity, as its seed record holds it (scope id -> v2); none = no sealed seed. */
+    private val identities = mutableMapOf<String, String>()
+    private val factory = WalletManagerFactory { scope ->
+        io.mockk.mockk<app.aroundtheblock.wallet.core.WalletManager>().also { wm ->
+            io.mockk.every { wm.hasSavedWallet() } answers { scope.walletId in identities }
+            io.mockk.every { wm.recordIdentity() } answers { identities[scope.walletId] }
+        }
+    }
+    private val onboardingPin = OnboardingPin(pinManager, registry, factory)
+
+    @org.junit.After fun forgetMark() = LostPinMark.clear()
 
     /** A READY wallet on mainnet, with its record. */
     private fun mainnetWallet(): String {
@@ -78,13 +89,10 @@ class OnboardingPinTest {
         assertCurrentPinStillOpens()
     }
 
-    @Test fun `a first run beside another network's wallet cannot clear the PIN`() {
-        mainnetWallet()
-        pinManager.setPin(current)
-        assertFirstRunOnTestnet()
-
-        assertFalse("setup cleared the PIN that guards a wallet", onboardingPin.clearStalePin())
-        assertCurrentPinStillOpens()
+    /** RESTORE-PIN-FIRST: setup has no way to clear a PIN at all (its one clear, `clearStalePin`, is gone). */
+    @Test fun `setup has no PIN clear`() {
+        val src = File("src/main/java/app/aroundtheblock/wallet/core/security/OnboardingPin.kt").readText()
+        assertFalse("OnboardingPin clears a PIN", Regex("\\bclearPin\\s*\\(").containsMatchIn(src))
     }
 
     /** The refused write is no way around the counter: a set PIN starts a clean slate, a refused one does not. */
@@ -120,7 +128,6 @@ class OnboardingPinTest {
         assertTrue(registry.drop(pending.id))
         assertTrue("a record the registry lost does not keep the PIN", onboardingPin.mustKeepPin())
         assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PinKeptException)
-        assertFalse(onboardingPin.clearStalePin())
         assertCurrentPinStillOpens()
     }
 
@@ -134,7 +141,7 @@ class OnboardingPinTest {
 
     @Test fun `a PIN store that cannot be read beside a wallet is never no PIN`() {
         mainnetWallet()
-        val unreadable = OnboardingPin(PinManager(UnavailablePinStore), registry)
+        val unreadable = OnboardingPin(PinManager(UnavailablePinStore), registry, factory)
         assertTrue("an unreadable store read as no PIN", runCatching { unreadable.mustKeepPin() }.isFailure)
         assertTrue("a PIN was offered to an unreadable store", runCatching { unreadable.setFirstPin(chosen) }.isFailure)
     }
@@ -148,22 +155,122 @@ class OnboardingPinTest {
         assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
     }
 
-    @Test fun `with no wallet record a stale PIN is replaced or cleared`() {
+    /** RESTORE-PIN-FIRST: a restore stores its PIN before its record, so a PIN an earlier install left is replaced, not cleared. */
+    @Test fun `with no wallet record a stale PIN is replaced`() {
         pinManager.setPin(current)
         assertFalse(onboardingPin.mustKeepPin())
         onboardingPin.setFirstPin(chosen)
         assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
-        assertTrue(onboardingPin.clearStalePin())
-        assertFalse(pinManager.hasPin())
+        assertTrue(pinManager.verifyPin(current) is PinVerifyResult.Wrong)
     }
 
-    /** A restore writes its record before PIN setup; with no PIN stored that setup still sets one. */
-    @Test fun `a restore's own record does not stop its first PIN`() {
+    /**
+     * RESTORE-PIN-FIRST review: a first PIN set with no wallet record starts clean. An owed wipe or the
+     * wipe-after-N setting left in the store by an earlier install or wallet must not carry over to the
+     * wallet this setup is about to write (red before the fix: setFirstPin went through setPin, which
+     * resets the counters only).
+     */
+    @Test fun `a first PIN with no wallet record drops a stale owed wipe and wipe-after-N`() {
+        pinManager.setPin(current)
+        pinManager.setWipeAfterN(true)
+        store.putBoolean("pin_wipe_pending", true)
+        assertTrue(pinManager.isWipePending())
+        assertTrue(pinManager.isWipeAfterNEnabled())
+        assertFalse(registry.anyRecordExists())
+
+        onboardingPin.setFirstPin(chosen)
+
+        assertFalse("the new wallet's PIN inherits an owed wipe", pinManager.isWipePending())
+        assertFalse("the new wallet's PIN inherits wipe-after-N", pinManager.isWipeAfterNEnabled())
+        assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
+    }
+
+    /**
+     * RESTORE-PIN-FIRST review (F2): over a stored record (the lost-PIN mark's branch) the first PIN is
+     * stored as before; the store's wipe-after-N setting stays.
+     */
+    @Test fun `a PIN set over a proved record keeps wipe-after-N`() {
         legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-legacy"
+        pinManager.setWipeAfterN(true)
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false), "id-legacy")
+        assertFalse(pinManager.hasPin())
+
+        onboardingPin.setFirstPin(chosen)
+
+        assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
+        assertTrue("a PIN set over a stored wallet turned wipe-after-N off", pinManager.isWipeAfterNEnabled())
+    }
+
+    /** A guard: Settings' change of a verified PIN keeps the owner's wipe-after-N choice. */
+    @Test fun `changing the PIN in Settings keeps wipe-after-N`() {
+        pinManager.setPin(current)
+        pinManager.setWipeAfterN(true)
+        pinManager.changePin(chosen)
+        assertTrue("a PIN change turned wipe-after-N off", pinManager.isWipeAfterNEnabled())
+    }
+
+    /** The lost-PIN screen's mark (set by `LostPinRecovery.accept`) lets the first PIN be set over the record it proved. */
+    @Test fun `a proved record's mark lets its first PIN be set`() {
+        legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-legacy"
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false), "id-legacy")
         assertFalse(pinManager.hasPin())
         assertFalse(onboardingPin.mustKeepPin())
         onboardingPin.setFirstPin(chosen)
         assertEquals(PinVerifyResult.Success, pinManager.verifyPin(chosen))
+        assertEquals("the mark outlived the PIN it allowed", null, LostPinMark.current())
+    }
+
+    // LOST-PIN-PHRASE-FIRST: with a record and no PIN, no PIN without a wallet's phrase.
+
+    @Test fun `a record with no PIN and no phrase proved sets no PIN`() {
+        legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-legacy"
+        val refused = runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull()
+        assertTrue("a PIN was set over a stored wallet without its phrase: $refused", refused is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    @Test fun `another network's record with no PIN sets no PIN either`() {
+        val id = mainnetWallet()
+        identities[id] = "id-main"
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    @Test fun `a mark for a record whose identity changed is not honoured`() {
+        legacyRecord = true
+        identities[WalletIds.LEGACY] = "id-other"
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false), "id-legacy")
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    @Test fun `a mark for a record that is gone is not honoured`() {
+        val id = mainnetWallet()
+        identities[id] = "id-main"
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope("0123456789abcdef", false), "id-main")
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PhraseOwedException)
+        assertFalse(pinManager.hasPin())
+    }
+
+    /** The mark is no way past a PIN that is set: it never replaces one (no "Forgot PIN?", Q4). */
+    @Test fun `a mark never replaces a stored PIN or its cooldown`() {
+        val id = mainnetWallet()
+        identities[id] = "id-main"
+        pinManager.setPin(current)
+        repeat(PinManager.FREE_ATTEMPTS + 1) { pinManager.verifyPin("000000") }
+        LostPinMark.set(app.aroundtheblock.wallet.core.wallets.WalletScope(id, false), "id-main")
+        assertTrue(runCatching { onboardingPin.setFirstPin(chosen) }.exceptionOrNull() is PinKeptException)
+        assertTrue("the cooldown does not hold", pinManager.verifyPin(current) is PinVerifyResult.LockedOut)
+    }
+
+    /** Settings' change replaces a PIN; with none stored it is no way around the phrase. */
+    @Test fun `changePin sets no first PIN`() {
+        assertFalse(pinManager.hasPin())
+        assertTrue(runCatching { pinManager.changePin(chosen) }.isFailure)
+        assertFalse(pinManager.hasPin())
     }
 
     /**
@@ -174,7 +281,7 @@ class OnboardingPinTest {
         val constructors = OnboardingPin::class.java.declaredConstructors.map { it.parameterTypes.toList() }
         assertEquals(
             "OnboardingPin can be built over something other than the PIN manager and the wallet registry",
-            listOf(listOf<Class<*>>(PinManager::class.java, WalletRegistry::class.java)),
+            listOf(listOf<Class<*>>(PinManager::class.java, WalletRegistry::class.java, WalletManagerFactory::class.java)),
             constructors,
         )
     }
@@ -182,7 +289,7 @@ class OnboardingPinTest {
     /** The app module cannot write the PIN around [OnboardingPin]: both writes are `internal` to core. */
     @Test fun `the PIN writes are not visible outside core`() {
         val source = File("src/main/java/app/aroundtheblock/wallet/core/security/PinManager.kt").readText()
-        for (write in listOf("setPin", "clearPin")) {
+        for (write in listOf("setPin", "setFirstPin", "clearPin")) {
             val declared = Regex("""^\s*((?:\w+\s+)*)fun\s+$write\s*\(""", RegexOption.MULTILINE).findAll(source).toList()
             assertEquals("scanner is blind: PinManager.$write is not declared once", 1, declared.size)
             assertTrue("PinManager.$write can be called from the app", "internal" in declared.single().groupValues[1].split(Regex("""\s+""")))

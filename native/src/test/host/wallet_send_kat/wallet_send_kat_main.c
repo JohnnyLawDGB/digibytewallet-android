@@ -74,6 +74,9 @@ int main(void)
     BRBIP39DeriveKey(seed.u8, "abandon abandon abandon abandon abandon abandon abandon abandon "
                               "abandon abandon abandon about", NULL);
     BRWallet *w = BRWalletNew(NULL, 0, BRBIP32MasterPubKeyBIP84(seed.u8, sizeof(seed)));
+    // The send gate is closed in a new wallet object until the platform states its history (TX-CORE-4); this
+    // suite is about the registration's ownership, so its platform states it at once.
+    BRWalletSetHistoryComplete(w);
     BRAddress addr = BRWalletReceiveAddress(w, 1);
 
     // ---- 1. own-send registration ---------------------------------------------------------

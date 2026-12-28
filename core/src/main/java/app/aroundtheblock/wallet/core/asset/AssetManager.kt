@@ -1,14 +1,17 @@
 package app.aroundtheblock.wallet.core.asset
 
 import app.aroundtheblock.wallet.core.LogTag
-
 import app.aroundtheblock.wallet.core.SendRefusal
 import app.aroundtheblock.wallet.core.SpendPreflight
+import app.aroundtheblock.wallet.core.TransactionBuilder
 import app.aroundtheblock.wallet.core.TxResult
+import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.settle
+import app.aroundtheblock.wallet.core.write
+import app.aroundtheblock.wallet.core.asTxResult
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
-import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import app.aroundtheblock.wallet.core.db.dao.AssetBalance
 import app.aroundtheblock.wallet.core.db.dao.AssetMetadataDao
 import app.aroundtheblock.wallet.core.db.dao.TransactionDao
@@ -17,6 +20,7 @@ import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
 import app.aroundtheblock.wallet.core.db.entity.UtxoEntity
 import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService
 import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService.Companion.displaySafe
+import app.aroundtheblock.wallet.core.ipfs.AssetMetadataService.Companion.toDisplayModel
 import app.aroundtheblock.wallet.core.model.AssetData
 import app.aroundtheblock.wallet.core.model.AssetMetadata
 import app.aroundtheblock.wallet.core.model.OwnedAsset
@@ -33,6 +37,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * TX-QUEUE (design 5.6): what the asset send tells its screen for each [SendOrder] outcome. Null only for a
+ * send that was saved and handed to the publisher: the caller then records and persists it. A send taken back
+ * was never published, so it is never reported as sent (nor recorded); a gate refusal keeps the gate's wording.
+ */
+internal fun assetSendStop(o: app.aroundtheblock.wallet.core.send.SendOrder.Outcome): TxResult? = when (o) {
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent -> null
+    app.aroundtheblock.wallet.core.send.SendOrder.Outcome.GateRefused ->
+        TxResult.Refused(app.aroundtheblock.wallet.core.SendRefusal.SEND_GATE)
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack -> o.asTxResult()
+    // Held before this order and left as it was: never "sent" by this order, and never "nothing was sent".
+    is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.KeptHeld -> o.asTxResult()
+    app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent ->
+        TxResult.Error("Broadcast failed — check peer connection")
+}
 
 /**
  * Pure per-row parse of a [app.aroundtheblock.wallet.core.bridge.NativeBridge.getTransactionDetails]
@@ -741,10 +761,22 @@ class AssetManager(
      */
     internal suspend fun <T> indexerWaitPass(pass: suspend () -> T): T {
         waitingOnIndexer.set(0)
+        receiptLedger.startPass()
         val result = pass()
-        if (waitingOnIndexer.get() == 0) _assetIndexStatus.value = AssetIndexStatus.Current
+        if (waitingOnIndexer.get() == 0) {
+            _assetIndexStatus.value = AssetIndexStatus.Current
+            receiptLedger.clear()
+        } else if (receiptLedger.endPassHasOutstanding() && _assetIndexStatus.value !is AssetIndexStatus.CatchingUp) {
+            // The status is the pass's, not its last lookup's (#355, Codex P2): a later output's
+            // answer set it Current while an earlier one is still waiting on a lookup that got no
+            // answer ([IndexerReceiptLedger]). Catching up, the index's own answer, stands.
+            _assetIndexStatus.value = AssetIndexStatus.Unreachable
+        }
         return result
     }
+
+    /** Which waiting receipts' latest lookup got no answer, per [indexerWaitPass]. */
+    private val receiptLedger = IndexerReceiptLedger()
 
     /** Whether the wallet's copy of [txid] has an OP_RETURN output; null when it cannot be read. */
     /** [feeCoinParentMayCredit] for [txid]:[vout] as the wallet holds the transaction. */
@@ -785,6 +817,25 @@ class AssetManager(
             runCatching { org.json.JSONObject(json).length() > 0 }.getOrNull()
         }
         return AssetTransferRuleGate.stateOf(facts?.issuanceOpcode, facts?.issuanceLocked, apiRulesPresent)
+    }
+
+    /**
+     * The decimals [assetId]'s issuance fixes, from the walk that reached it; null when none has. The metadata row's
+     * `decimals` is no proof: it reads 0 until the chain facts are merged into it, and a missing row reads 0 too. An asset
+     * whose rules are [TransferRuleState.NONE] always has them: that answer comes from the same facts.
+     */
+    suspend fun provenDecimals(assetId: String): Int? = provenanceStore.issuanceFactsFor(assetId)?.divisibility
+
+    /**
+     * Bring [assetId]'s metadata row to the facts of the issuance a walk reached, when its decimals or supply differ from
+     * them or there is no row: balances and the send form are read from that row, and a rules lookup can create it with 0
+     * decimals. Asks nothing of the network. Does nothing while no issuance has been reached.
+     */
+    suspend fun applyProvenFacts(assetId: String) {
+        val facts = provenanceStore.issuanceFactsFor(assetId) ?: return
+        val row = metadataDao.getMetadata(assetId)?.displaySafe()
+        if (row != null && row.decimals == facts.divisibility && row.totalSupply == facts.totalSupply) return
+        storeChainFacts(ResolvedAsset(facts.assetId, facts.totalSupply, facts.divisibility, facts.metadataCid))
     }
 
     /**
@@ -906,20 +957,8 @@ class AssetManager(
                 OwnedAsset(
                     assetId = assetId,
                     quantity = quantity,
-                    metadata = meta?.let {
-                        AssetMetadata(
-                            assetId = it.assetId,
-                            name = it.name,
-                            symbol = it.symbol,
-                            description = it.description,
-                            decimals = it.decimals,
-                            totalSupply = it.totalSupply,
-                            issuerAddress = it.issuerAddress,
-                            imageUrl = it.imageUrl,
-                            metadataCid = it.metadataCid,
-                            media = app.aroundtheblock.wallet.core.ipfs.AssetMediaEntries.decode(it.mediaJson),
-                        )
-                    },
+                    // The one row-to-screen mapping (documentRead included); idempotent displaySafe.
+                    metadata = meta?.toDisplayModel(),
                     utxoCount = utxoCount,
                     transferRules = transferRuleState(assetId),
                 )
@@ -1635,21 +1674,7 @@ class AssetManager(
      * any existing IPFS-sourced metadata.
      */
     private suspend fun applyChainFacts(resolved: ResolvedAsset) {
-        metadataDao.insertChainFacts(
-            app.aroundtheblock.wallet.core.db.entity.AssetMetadataEntity(
-                assetId = resolved.assetId,
-                totalSupply = resolved.totalSupply,
-                decimals = resolved.divisibility,
-                metadataCid = resolved.metadataCid,
-                cachedAt = System.currentTimeMillis(),
-            )
-        )
-        metadataDao.updateChainFacts(
-            assetId = resolved.assetId,
-            totalSupply = resolved.totalSupply,
-            decimals = resolved.divisibility,
-            metadataCid = resolved.metadataCid,
-        )
+        storeChainFacts(resolved)
 
         // Issuance-side metadata fetch — uses the CID we just
         // extracted from the issuance header (authoritative)
@@ -1670,6 +1695,25 @@ class AssetManager(
                     "AssetManager", "refreshRules failed for ${resolved.assetId}", it,
                 )
             }
+    }
+
+    /** The row half of [applyChainFacts]: the issuance's own fields, over whatever row is there. */
+    private suspend fun storeChainFacts(resolved: ResolvedAsset) {
+        metadataDao.insertChainFacts(
+            app.aroundtheblock.wallet.core.db.entity.AssetMetadataEntity(
+                assetId = resolved.assetId,
+                totalSupply = resolved.totalSupply,
+                decimals = resolved.divisibility,
+                metadataCid = resolved.metadataCid,
+                cachedAt = System.currentTimeMillis(),
+            )
+        )
+        metadataDao.updateChainFacts(
+            assetId = resolved.assetId,
+            totalSupply = resolved.totalSupply,
+            decimals = resolved.divisibility,
+            metadataCid = resolved.metadataCid,
+        )
     }
 
     /**
@@ -1935,6 +1979,7 @@ class AssetManager(
         // An output native cannot place (not yet seen, or the probe failed) is still asked.
         if (!indexerMayBeAsked(spentState(txHashHex, vout))) return null
         waitingOnIndexer.incrementAndGet()
+        receiptLedger.waiting(key)
         val last = receiptCheckAt[key]
         if (last != null && nowMs - last < RECEIPT_RECHECK_MS) return null
         receiptCheckAt[key] = nowMs
@@ -1946,6 +1991,7 @@ class AssetManager(
         } catch (e: Exception) {
             app.aroundtheblock.wallet.core.asset.send.StackLookup.Unavailable
         }
+        receiptLedger.asked(key, answered = lookup != app.aroundtheblock.wallet.core.asset.send.StackLookup.Unavailable)
         if (lookup == app.aroundtheblock.wallet.core.asset.send.StackLookup.Refused) {
             // Not an outpoint the indexer takes: the same request is not made again.
             receiptRefused.add(key)
@@ -3203,7 +3249,7 @@ class AssetManager(
         // and that set is right to select from once every transaction the wallet holds has been
         // looked at. A pass that did not finish means no coin is read and nothing is built.
         val pass: suspend () -> Unit = beforeSpend ?: { holdAssetOutputsBeforeSpend() }
-        if (!SpendPreflight.completed(pass)) return notPlanned(TxResult.Error(SpendPreflight.NOT_SENT))
+        if (!SpendPreflight.completed(pass)) return notPlanned(heldBackOr(SpendPreflight.NOT_SENT))
 
         if (!NativeBridge.isValidAddress(toAddress)) return notPlanned(TxResult.Error("Invalid DigiByte address"))
         if (quantity <= 0) return notPlanned(TxResult.Error("Quantity must be positive"))
@@ -3249,6 +3295,11 @@ class AssetManager(
         return AssetTransferPlanning.Planned(plan)
     }
 
+    /** Nothing was built or signed. TX-QUEUE PR 9: while the send gate holds sends back that is why, and the screen says
+     *  so (and offers to wait), as a DGB and a DigiDollar send do ([TransactionBuilder]); otherwise [message]. */
+    private fun heldBackOr(message: String): TxResult =
+        if (SendGate.holdsBack(SendGate.read())) TxResult.Refused(SendRefusal.SEND_GATE) else TxResult.Error(message)
+
     /** The fee, in sats, the transfer would pay if sent now, or the result [sendAsset] would return
      *  instead of sending. Shown on the confirmation; [sendAsset] refuses to pay more than it. */
     suspend fun previewAssetTransferFee(
@@ -3270,6 +3321,9 @@ class AssetManager(
      * @param quantity   Asset quantity in internal (smallest-unit) integers.
      *                   The caller must scale from user-entered decimals
      *                   using the asset's divisibility before calling.
+     * @param approvedDecimals The decimals [quantity] was read and shown at when the user approved it. Required
+     *                   (ASSET-SEND-SCALE): units are the quantity approved only at the scale the issuance fixes, so at
+     *                   any other, or while none is known, nothing is planned or signed.
      * @param toAddress  Recipient DigiByte address.
      * @param feePerKb   DGB fee **rate** in sat/kB (100,000 = 100 sat/byte =
      *                   DGB min relay). The actual absolute fee is derived
@@ -3280,14 +3334,21 @@ class AssetManager(
      *                   as an equivalent feePerKb (see AssetViewModel).
      * @param maxFeeSats The fee the confirmation showed: the most this send may pay. Required
      *                   (ASSET-SIGN-GATE): native refuses to sign a plan whose fee is above it.
+     * @param fromRequest TX-QUEUE PR 9: the waiting request this send is the review of, or null.
      */
     suspend fun sendAsset(
         assetId: String,
         quantity: Long,
+        approvedDecimals: Int,
         toAddress: String,
         feePerKb: Long,
         maxFeeSats: Long,
+        fromRequest: TransactionBuilder.RequestSlot? = null,
     ): TxResult {
+        // ASSET-SEND-SCALE: read now, from the issuance, whatever the screen read when it opened. A waiting request's
+        // units (PR 9) are what the user asked only at the scale they were asked at, too.
+        if (provenDecimals(assetId) != approvedDecimals) return TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
+        if (fromRequest != null && fromRequest.decimals != approvedDecimals) return TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED)
         val plan = when (val planned = planAssetTransfer(assetId, quantity, toAddress, feePerKb)) {
             is AssetTransferPlanning.NotPlanned -> return planned.result
             is AssetTransferPlanning.Planned -> planned.plan
@@ -3357,11 +3418,38 @@ class AssetManager(
             approvedRecipientSats = app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS,
             planFeeSats = plan.paidFeeSats,
             approvedMaxFeeSats = maxFeeSats,
-        ) ?: return TxResult.Error("Native build/sign failed")
+        ) ?: return heldBackOr("Native build/sign failed")
 
         val signedBytes = signedHex.hexToByteArray() ?: return TxResult.Error("Bad signed-tx hex")
-        val txid = Broadcaster.broadcast(signedBytes)
-            ?: return TxResult.Error("Broadcast failed — check peer connection")
+        return sendSignedAsset(
+            quantity, toAddress, plan.paidFeeSats, fromRequest,
+            txidOf = { NativeBridge.rawTransactionId(signedBytes) },
+            // TX-QUEUE (design 5.6): registered and saved before it is published.
+            order = { app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(signedBytes, walletTxPersister) },
+        )
+    }
+
+    /**
+     * The signed transfer through the order of every send, and its record. [fromRequest] (PR 9): a waiting request's own
+     * review: its signed txid goes into it before [order] runs, and it goes only once the send is recorded.
+     */
+    internal suspend fun sendSignedAsset(
+        units: Long,
+        toAddress: String,
+        feeSats: Long,
+        fromRequest: TransactionBuilder.RequestSlot?,
+        txidOf: () -> String?,
+        order: () -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome,
+    ): TxResult {
+        val requestTxid = fromRequest?.let { slot ->
+            slot.write(txidOf, toAddress, units, feeSats) ?: return TxResult.Error(SpendPreflight.NOT_SENT)
+        }
+        val sent = order()
+        assetSendStop(sent)?.let { stopped ->
+            if (requestTxid != null) fromRequest.settle(requestTxid, sent)
+            return stopped
+        }
+        val txid = (sent as app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent).txid
 
         // Decrement the balance immediately: publishTransaction (in Broadcaster)
         // already called BRWalletRegisterTransaction, so the native wallet has
@@ -3380,12 +3468,15 @@ class AssetManager(
         outgoingTxStore?.record(
             txid = txid,
             sentSats = app.aroundtheblock.wallet.core.asset.send.DA_MARKER_SATS,
-            feeSats = plan.paidFeeSats,
+            feeSats = feeSats,
             toAddress = toAddress,
+            isAsset = true,
         )
         walletTxPersister?.persist()
+        if (requestTxid != null) fromRequest.settle(requestTxid, sent)
 
-        return TxResult.Success(txid)
+        // With whether it was published, as a plain send answers: saved and not published is "not yet relayed".
+        return sent.asTxResult()
     }
 
     private fun ByteArray.toHex(): String =

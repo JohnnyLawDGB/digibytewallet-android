@@ -38,6 +38,9 @@ import java.io.File
  */
 class WalletSessionAfterWipeTest {
 
+    /** The guard outlives a wipe in this JVM. */
+    @org.junit.After fun releaseTheWipeGuard() = app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+
     @get:Rule val tmp = TemporaryFolder()
 
     @Before fun silenceLog() {

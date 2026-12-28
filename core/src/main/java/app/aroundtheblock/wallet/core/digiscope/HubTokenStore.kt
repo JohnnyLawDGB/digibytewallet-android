@@ -44,6 +44,8 @@ class HubTokenStore internal constructor(
     private val resetSecure: () -> Unit = {},
     /** Whether the encrypted store's file is on the device. What cannot be looked for counts as there. */
     private val secureOnDisk: () -> Boolean = { true },
+    /** The same for the plain store ([eraseLanded] asks it). */
+    private val legacyOnDisk: () -> Boolean = { true },
 ) {
     /** One wallet's Hub session: its own plain and encrypted stores, never another wallet's. */
     constructor(context: Context, scope: WalletScope) : this(
@@ -63,6 +65,7 @@ class HubTokenStore internal constructor(
         { secureFactory(WalletStores.prefsName(SECURE_PREFS_NAME, scope)) },
         { context.applicationContext.deleteSharedPreferences(WalletStores.prefsName(SECURE_PREFS_NAME, scope)) },
         { prefsFileOnDisk(context.applicationContext, WalletStores.prefsName(SECURE_PREFS_NAME, scope)) },
+        { prefsFileOnDisk(context.applicationContext, WalletStores.prefsName(LEGACY_PREFS_NAME, scope)) },
     )
 
     constructor(context: Context) : this(context, ActiveWallet.scope(context))
@@ -111,21 +114,46 @@ class HubTokenStore internal constructor(
     }
 
     /**
-     * A store without the token is not written: a commit to a store whose file is gone (a wipe
-     * deleted it) writes an empty file back under that wallet's name.
+     * A store whose view holds neither the token nor a leftover erase mark is not written: a commit to
+     * a store whose file is gone (a wipe deleted it) writes an empty file back under that wallet's name.
+     *
+     * True when the removal landed and reads back gone IN THE VIEW. It is no proof about the file: a
+     * removal another instance was refused leaves the token in the file and out of the view, and this
+     * then answers true. [eraseLanded] is the one that does not trust the view.
      */
-    fun clear() {
-        guarded("clear") {
-            if (!secureNeverWritten() && secure.contains(KEY_JWT)) {
+    fun clear(): Boolean {
+        // An encrypted store that cannot be used is discarded whole (its file removed), which counts
+        // as landed here as it does in [clearConfirmed].
+        val secureLanded = guarded("clear") {
+            if (!secureNeverWritten() && holdsOurs(secure)) {
                 // Opened by this object while its file has since gone from the device: the removal's
                 // commit writes the file back, with a keyset and no token. That file is this clear's,
                 // so it goes again.
                 val fileWasThere = runCatching(secureOnDisk).getOrDefault(true)
-                secure.edit().remove(KEY_JWT).commit()
+                val landed = removeOurs(secure)
                 if (!fileWasThere) resetSecure()
+                landed
+            } else {
+                true
             }
-        }
-        if (legacy.contains(KEY_JWT)) legacy.edit().remove(KEY_JWT).commit()
+        } ?: true
+        val legacyLanded = runCatching { !holdsOurs(legacy) || removeOurs(legacy) }.getOrDefault(false)
+        return secureLanded && legacyLanded
+    }
+
+    /** Whether [store] holds anything this class put there: the token, or the mark a failed [eraseLanded] left. */
+    private fun holdsOurs(store: SharedPreferences): Boolean = store.contains(KEY_JWT) || store.contains(KEY_ERASE_MARK)
+
+    /**
+     * Remove the token from [store], and in the same edit the mark of a failed [eraseLanded] when
+     * one is there: otherwise a store that held both would keep a file with one meaningless value
+     * after a wipe that reports clean. Nothing is put in. True when the commit landed and neither
+     * reads back.
+     */
+    private fun removeOurs(store: SharedPreferences): Boolean {
+        val edit = store.edit().remove(KEY_JWT)
+        if (store.contains(KEY_ERASE_MARK)) edit.remove(KEY_ERASE_MARK)
+        return edit.commit() && !holdsOurs(store)
     }
 
     /**
@@ -142,12 +170,86 @@ class HubTokenStore internal constructor(
     fun clearConfirmed(): Boolean {
         // As [clear]: a store without the token is not written, and one never written is not opened.
         val secureCleared = guarded("clear") {
-            secureNeverWritten() || ((!secure.contains(KEY_JWT) || secure.edit().remove(KEY_JWT).commit()) && !secure.contains(KEY_JWT))
+            secureNeverWritten() || !holdsOurs(secure) || removeOurs(secure)
         } ?: runCatching { !secure.contains(KEY_JWT) }.getOrDefault(true)
         val legacyCleared = runCatching {
-            (!legacy.contains(KEY_JWT) || legacy.edit().remove(KEY_JWT).commit()) && !legacy.contains(KEY_JWT)
+            !holdsOurs(legacy) || removeOurs(legacy)
         }.getOrDefault(false)
         return secureCleared && legacyCleared
+    }
+
+    /**
+     * The erase a change of the wallet's signing identity rests on (COINOMI-DIGIID-APP U2): true only
+     * when a write that removes the token LANDED in each store that can hold it, and it reads back gone.
+     *
+     * It never takes the in-memory view's word that there is no token. A removal whose commit did not
+     * land stays in that view while the file keeps the token, and the paths that can leave one there
+     * record nothing: [clear] at an ordinary logout or a 401, [clearConfirmed] of another instance of
+     * this class (the wipe builds its own), or anything written later. So whenever a store's file is
+     * on the device, the removal is ISSUED and read back, whatever the view shows ([eraseKey]).
+     *
+     * A store whose file is not on the device and whose view holds no token is not written: there is
+     * nothing durable to remove, and a write would make the file (the "never written, not opened"
+     * rule of this class). A failed erase also stays owed ([eraseOwed]) until one lands, as a second
+     * line only: an owed store is written even when its file cannot be seen.
+     *
+     * Not [clearConfirmed], which the wipe keeps as it is: a token put back into the view there would
+     * be moved into the encrypted store by the next [load], which makes a file (WIPE-WRITES-NOTHING).
+     */
+    fun eraseLanded(): Boolean {
+        val secureGone = guarded("erase") {
+            val nothingDurable = !secureOwed && (secureNeverWritten() ||
+                (!runCatching(secureOnDisk).getOrDefault(true) && !secure.contains(KEY_JWT)))
+            nothingDurable || eraseKey(secure)
+        } ?: runCatching { !secure.contains(KEY_JWT) }.getOrDefault(true)
+        secureOwed = !secureGone
+        val legacyGone = runCatching {
+            val nothingDurable = !legacyOwed && !runCatching(legacyOnDisk).getOrDefault(true) && !legacy.contains(KEY_JWT)
+            nothingDurable || eraseKey(legacy)
+        }.getOrDefault(false)
+        legacyOwed = !legacyGone
+        return secureGone && legacyGone
+    }
+
+    /** Whether an [eraseLanded] failed and none has landed since. This process only. */
+    val eraseOwed: Boolean get() = secureOwed || legacyOwed
+
+    @Volatile private var secureOwed = false
+    @Volatile private var legacyOwed = false
+
+    /**
+     * Remove the token from [store] by writes that cannot be no-ops; true only when both landed and
+     * the token reads back gone.
+     *
+     * Why two writes. A `remove(key).commit()` for a key the in-memory map no longer holds changes
+     * nothing in that map, and whether the platform then writes the file at all is its own business
+     * (it depends on the store's record of earlier failed writes, which a second store object or a
+     * different implementation need not share). So the first write puts a value the map does not
+     * hold, a mark that is new each time: a real change, which the platform must write, and it writes
+     * the WHOLE map, so a file that kept a token the map had lost no longer has it. The second write
+     * removes the token and the mark together: also a real change, since the mark is there. Each must
+     * land. Nothing is left behind by an erase that lands.
+     *
+     * When a write does not land, the token is put back into this process's view if the view held one
+     * (as `WalletIdentityStore.write` puts a refused write back), and the mark is taken out of the
+     * view again, best effort. A mark that outlives a failed attempt is a meaningless value under
+     * [KEY_ERASE_MARK], overwritten and removed by the next erase.
+     */
+    private fun eraseKey(store: SharedPreferences): Boolean {
+        val held = store.getString(KEY_JWT, null)
+        val marked = try {
+            store.edit().putString(KEY_ERASE_MARK, java.util.UUID.randomUUID().toString()).commit()
+        } catch (e: Exception) { false }
+        if (!marked) {
+            runCatching { store.edit().remove(KEY_ERASE_MARK).commit() }
+            return false
+        }
+        val removed = try {
+            store.edit().remove(KEY_JWT).remove(KEY_ERASE_MARK).commit()
+        } catch (e: Exception) { false }
+        if (removed) return !store.contains(KEY_JWT) && !store.contains(KEY_ERASE_MARK)
+        if (held != null) runCatching { store.edit().putString(KEY_JWT, held).commit() }
+        return false
     }
 
     /**
@@ -170,6 +272,9 @@ class HubTokenStore internal constructor(
         const val LEGACY_PREFS_NAME = "dgb_digiscope"
         const val SECURE_PREFS_NAME = "dgb_hub_session"
         const val KEY_JWT = "dgb_jwt"
+
+        /** The value [eraseLanded] writes and removes so its writes are real changes. Never read for anything. */
+        const val KEY_ERASE_MARK = "dgb_jwt_erase_mark"
 
         private fun encryptedPrefs(context: Context, fileName: String): SharedPreferences {
             val masterKey = MasterKey.Builder(context)

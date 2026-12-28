@@ -273,7 +273,7 @@ class BoundedEndpointsTest {
 
     /** A Hub client signed in with a stand-in token; its token store is unusable on the JVM and reads as signed out. */
     private fun hub(client: OkHttpClient): DigiScopeClient =
-        DigiScopeClient(client, mockk<Context>(relaxed = true)).apply { setToken("token") }
+        DigiScopeClient(client, mockk<Context>(relaxed = true), signAsDigiScope = { null }).apply { setToken("token") }
 
     /** A reconcile client on the default (DigiScope) endpoint. */
     private fun node(client: OkHttpClient): DgbNodeClient {

@@ -68,6 +68,23 @@ fun WalletSwitcherSheet(
             }
         }
 
+        // TX-QUEUE PR 6 (design 5.4 (i)): only the active wallet syncs; its waiting send stays with it.
+        val waitingContext = androidx.compose.ui.platform.LocalContext.current
+        val activeWaits by androidx.compose.runtime.produceState(false, waitingContext) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val appCtx = waitingContext.applicationContext
+                app.aroundtheblock.wallet.ui.components.hasWaitingSend(appCtx, app.aroundtheblock.wallet.core.wallets.ActiveWallet.scope(appCtx))
+            }
+        }
+        if (activeWaits) {
+            Text(
+                text = stringResource(R.string.waiting_switch_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+        }
+
         // DigiStamp signs in through the external browser, whose session the app cannot end: a
         // switch leaves it signed in as the wallet being left.
         Text(

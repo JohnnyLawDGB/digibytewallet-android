@@ -142,7 +142,7 @@ class ServerTxidSpellingTest {
     @Test fun `address history txids are in lower case, so a known transaction is not planned again`() {
         val history = parseAddressHistory(JSONObject(
             """{"transactions":[{"txid":"$upper","height":10},{"txid":"$mixed","height":12},{"txid":"$otherTx","height":3}]}"""
-        ))
+        ))!!
 
         assertEquals(listOf(lower, lower, otherTx), history.map { it.txid })
         // The wallet's own list is lower case (the core writes it).

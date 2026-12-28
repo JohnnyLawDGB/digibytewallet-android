@@ -26,6 +26,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import app.aroundtheblock.wallet.BootGuard
+import app.aroundtheblock.wallet.core.send.WaitingSend
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.digiscope.DigiScopeClient
@@ -68,6 +69,16 @@ sealed class Screen(val route: String, val labelRes: Int, val icon: ImageVector)
 val bottomNavScreens =
     listOf(Screen.Wallet, Screen.Hub, Screen.Digistamp, Screen.DigiId, Screen.Settings)
 
+/** TX-QUEUE PR 6: the send route's argument for a waiting send's review, and the route that opens it. */
+internal const val WAITING_ARG = "waiting"
+internal const val WAITING_REVIEW_ROUTE = "send?waiting=1"   // the send route with WAITING_ARG
+
+/** The screen that reviews [r] (PR 9): the asset send screen for an asset, with its form filled as a transfer request
+ *  fills it; the Send screen for DGB and DigiDollar. The review itself is made from the stored request, not from these. */
+internal fun waitingReviewRoute(r: WaitingSend): String =
+    if (r.kind == WaitingSend.Kind.ASSET) "asset_send/${r.assetId}?address=${r.payee}&units=${r.amount}&$WAITING_ARG=1"
+    else WAITING_REVIEW_ROUTE
+
 /** Routes that should NOT show the bottom navigation bar. */
 private val fullScreenRoutes = setOf(
     PIN_STORE_UNAVAILABLE_ROUTE,
@@ -78,15 +89,18 @@ private val fullScreenRoutes = setOf(
     "seed_verify",
     "seed_passphrase",
     "mnemonic_input",
+    RESTORE_SOURCE_ROUTE,
     "recovery_scan",
     "recovery_date",
-    "pin_setup",
+    "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
+    LOST_PIN_PHRASE_ROUTE,
     "unlock",
     "send",
     "receive",
     "receive_dd",
     "transaction_detail/{txid}",
     "settings_security",
+    "settings_digiid",
     "settings_network",
     "settings_display",
     "settings_about",
@@ -120,6 +134,16 @@ fun AppNavigation(
     // Observe wallet state to gate navigation
     val walletState by walletManager.walletState.collectAsStateWithLifecycle()
 
+    // COINOMI-DIGIID-APP U2: a "not changed" notice on Settings → Digi-ID lives only along the lock's
+    // own way back to that screen; any other destination, by any route, drops it.
+    var digiIdNoticeLeg by remember { mutableStateOf<app.aroundtheblock.wallet.ui.settings.DigiIdNoticeLeg?>(null) }
+    LaunchedEffect(currentRoute) {
+        digiIdNoticeLeg = app.aroundtheblock.wallet.ui.settings.digiIdNoticeLeg(
+            digiIdNoticeLeg, currentRoute, digiIdRoute = "settings_digiid", unlockRoute = "unlock", homeRoute = Screen.Wallet.route,
+        )
+        if (digiIdNoticeLeg == null) app.aroundtheblock.wallet.ui.settings.DigiIdSettingsNotices.current.value = null
+    }
+
     // The screen a lock interrupted, reopened once the unlock has landed on the wallet (B230).
     var resumeAfterUnlock by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(walletState, currentRoute) {
@@ -143,17 +167,37 @@ fun AppNavigation(
     // cold start).
     // Also keyed on the route: a wallet screen that appears while the state is already Locked (no
     // Unlocked→Locked change to react to) is routed to unlock too (LOCK-PD).
+    // LOST-PIN-PHRASE-FIRST: with a wallet record and no PIN, a wallet's phrase comes before a new PIN.
+    val lostPin = remember {
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, LostPinEntryPoint::class.java)
+            .lostPinRecovery()
+    }
+
     LaunchedEffect(walletState, currentRoute) {
         // A store that cannot be read counts as PIN-protected: routed to unlock, never left open (row 23, R10).
         val hasPin = pinManager.pinAssumedForLock()
+        // A wallet route under a stored record with no PIN and no phrase proved: back to the phrase.
+        if (!hasPin && walletState !is WalletState.Unlocked &&
+            shouldRouteToLostPinPhrase(walletState, hasPin, currentRoute, lostPin.phraseOwed())
+        ) {
+            android.util.Log.w("AppNavigation", "no PIN on route=$currentRoute — routing to the lost-PIN check")
+            navController.navigate(LOST_PIN_PHRASE_ROUTE) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
         // Read here, not a key: every path that stores or erases a wallet also navigates, which re-runs this.
         if (shouldRouteToUnlock(walletState, hasPin, currentRoute, walletManager.hasSavedWallet())) {
             android.util.Log.i("AppNavigation", "wallet locked on route=$currentRoute — routing to unlock")
             SeedViewGate.revoke()
             resumeAfterUnlock = routeToResumeAfterUnlock(currentRoute)
             val loginUri = currentBackStack?.arguments?.getString("uri")   // decoded once, by Navigation
-            digiIdLinkToKeep(currentRoute, loginUri)?.let { kept ->
-                (context as? app.aroundtheblock.wallet.MainActivity)?.pendingDigiIdUri = kept
+            val mainActivity = context as? app.aroundtheblock.wallet.MainActivity
+            val usedUp = currentRoute == DIGIID_CONFIRM_ROUTE &&
+                currentBackStack?.savedStateHandle?.get<Boolean>(DIGIID_USED_UP_KEY) == true
+            digiIdLinkToKeep(currentRoute, loginUri, usedUp, mainActivity?.pendingDigiIdUri)?.let { kept ->
+                mainActivity?.pendingDigiIdUri = kept
                 android.util.Log.i("AppNavigation", "keeping the Digi-ID login through the unlock")
             }
             navController.navigate("unlock") {
@@ -186,9 +230,14 @@ fun AppNavigation(
         // The lost-PIN branch (wallet on disk, store readable, no PIN set) still routes to pin_setup,
         // whose composable restores the wallet off the main thread -- restoreFromDisk() takes the
         // native PEER_GUARD lock and must not run during composition (the ANR this once was).
-        val decision = startDestinationFor(walletState, pinManager.storeAvailable) { pinManager.hasPin() }
+        val decision = startDestinationFor(
+            walletState,
+            pinManager.storeAvailable,
+            anyRecord = runCatching { lostPin.anyRecordExists() }.getOrDefault(true),
+            markHonoured = { lostPin.markHonoured() },
+        ) { pinManager.hasPin() }
         if (decision.restoreForLostPin) {
-            android.util.Log.w("AppNavigation", "Wallet exists but no PIN — routing to pin_setup, restore deferred off-main")
+            android.util.Log.w("AppNavigation", "Wallet exists but no PIN, proved in this process — routing to pin_setup, restore deferred off-main")
             lostPinRestorePending.value = true
         }
         android.util.Log.i("AppNavigation", "startDestination=${decision.route} walletState=$walletState pinStore=${pinManager.storeAvailable}")
@@ -309,6 +358,15 @@ fun AppNavigation(
                 MnemonicInputScreen(navController = navController, viewModel = sharedViewModel)
             }
 
+            // COINOMI-DIGIID-APP U1: "Where is this phrase from?", between the phrase and the rest of the restore.
+            composable(RESTORE_SOURCE_ROUTE) { backStackEntry ->
+                val parentEntry = remember(backStackEntry) {
+                    navController.getBackStackEntry(ONBOARDING_ROUTE)
+                }
+                val sharedViewModel: app.aroundtheblock.wallet.ui.onboarding.OnboardingViewModel = hiltViewModel(parentEntry)
+                PhraseSourceScreen(navController = navController, viewModel = sharedViewModel)
+            }
+
             composable("recovery_scan") { backStackEntry ->
                 val parentEntry = remember(backStackEntry) {
                     navController.getBackStackEntry(ONBOARDING_ROUTE)
@@ -343,7 +401,21 @@ fun AppNavigation(
                 AddWalletCommitScreen(navController = navController, viewModel = sharedViewModel)
             }
 
-            composable("pin_setup") { backStackEntry ->
+            // LOST-PIN-PHRASE-FIRST: the recovery phrase of a wallet on the phone before a new PIN.
+            composable(LOST_PIN_PHRASE_ROUTE) {
+                LostPinPhraseScreen(
+                    navController = navController,
+                    biometricAuth = biometricAuth,
+                )
+            }
+
+            composable(
+                "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
+                arguments = listOf(navArgument(PIN_ONLY_ARG) { type = NavType.BoolType; defaultValue = false }),
+            ) { backStackEntry ->
+                // Store the PIN only: the phrase matched a wallet of the other network and this one
+                // holds none (design §3, 4c). A route argument, never inferred.
+                val pinOnly = backStackEntry.arguments?.getBoolean(PIN_ONLY_ARG) == true
                 // Get the shared onboarding ViewModel if we came from the onboarding
                 // flow. If pin_setup is the startDestination (wallet exists but no PIN),
                 // the onboarding entry won't be on the back stack — use own entry instead.
@@ -410,6 +482,14 @@ fun AppNavigation(
                             keyLost = true
                         }
                         lostPinRestorePending.value = false
+                        // No PIN is stored over a wallet that did not open: back to the phrase.
+                        if (!keyLost && !walletManager.isWalletReady()) {
+                            android.util.Log.w("AppNavigation", "lost-PIN restore did not open the wallet — back to the check")
+                            navController.navigate(LOST_PIN_PHRASE_ROUTE) {
+                                popUpTo(0) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                         restoring = false
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -419,7 +499,8 @@ fun AppNavigation(
                     PinSetupScreen(
                         navController = navController,
                         biometricAuth = biometricAuth,
-                        viewModel = sharedViewModel
+                        viewModel = sharedViewModel,
+                        pinOnly = pinOnly,
                     )
                 }
             }
@@ -442,6 +523,7 @@ fun AppNavigation(
             composable(Screen.Wallet.route) {
                 WalletScreen(
                     onNavigateSend = { navController.navigate("send") },
+                    onReviewWaitingSend = { navController.navigate(waitingReviewRoute(it)) },
                     onNavigateReceive = { navController.navigate("receive") },
                     onNavigateReceiveDigiDollar = { navController.navigate("receive_dd") },
                     onNavigateScan = { navController.navigate("qr_scanner") },
@@ -590,6 +672,10 @@ fun AppNavigation(
                 )
             }
 
+            composable("settings_digiid") {
+                app.aroundtheblock.wallet.ui.settings.DigiIdSettingsScreen(navController)
+            }
+
             composable("settings_network") {
                 NetworkInfoScreen(
                     navController = navController,
@@ -656,9 +742,11 @@ fun AppNavigation(
             // are live on entry — preventing the "not connected" banner from
             // flashing while a fresh VM's 5s poll catches up.
             composable(
-                "send?address={address}&amount={amount}",
+                "send?address={address}&amount={amount}&$WAITING_ARG={$WAITING_ARG}",
                 arguments = listOf(
                     navArgument("address") { defaultValue = "" },
+                    // TX-QUEUE PR 6: "1" when opened from the waiting send's Review.
+                    navArgument(WAITING_ARG) { defaultValue = "" },
                     // Satoshis, as text. Carried from the QR scanner so a payment request's
                     // amount survives the hop — it used to be dropped here (2026-09-07 report).
                     navArgument("amount") { defaultValue = "" },
@@ -677,6 +765,12 @@ fun AppNavigation(
                     prefillAmountSats = prefillAmountSats,
                     onScanQr = { callback ->
                         navController.navigate("qr_scanner")
+                    },
+                    reviewWaiting = backStackEntry.arguments?.getString(WAITING_ARG) == "1",
+                    // G1: a fresh screen and view model, in place of this one, as from the home row and the asset screen.
+                    onReviewWaitingSend = {
+                        navController.popBackStack()
+                        navController.navigate(waitingReviewRoute(it))
                     },
                     walletViewModel = sharedWalletVm
                 )
@@ -755,12 +849,14 @@ fun AppNavigation(
             }
 
             composable(
-                "asset_send/{assetId}?address={address}&units={units}",
+                "asset_send/{assetId}?address={address}&units={units}&$WAITING_ARG={$WAITING_ARG}",
                 arguments = listOf(
                     navArgument("address") { defaultValue = "" },
                     // Whole units of the asset named by a transfer request — an integer, never
                     // text to be read at some scale. 0 is a route that names none.
                     navArgument("units") { type = NavType.LongType; defaultValue = 0L },
+                    // TX-QUEUE PR 9: "1" when opened from the waiting send's Review.
+                    navArgument(WAITING_ARG) { defaultValue = "" },
                 )
             ) { backStackEntry ->
                 val assetId = backStackEntry.arguments?.getString("assetId") ?: ""
@@ -769,8 +865,10 @@ fun AppNavigation(
                 AssetSendScreen(
                     assetId = assetId,
                     onNavigateBack = { navController.popBackStack() },
+                    onReviewWaitingSend = { navController.navigate(waitingReviewRoute(it)) },
                     prefillAddress = prefillAddress,
                     requestedUnits = requestedUnits,
+                    reviewWaiting = backStackEntry.arguments?.getString(WAITING_ARG) == "1",
                     onScanQr = {
                         navController.navigate(
                             "qr_scanner?returnTo=" + Uri.encode("asset_send/$assetId")
@@ -825,9 +923,17 @@ fun AppNavigation(
                     // Malformed — go back
                     LaunchedEffect(Unit) { navController.popBackStack() }
                 } else {
+                    // Taken here, not in the callback: the answer can come after this activity was recreated, and
+                    // the handle's first use on a destroyed entry throws. The recreated entry has the same handle.
+                    val marks = backStackEntry.savedStateHandle
                     DigiIdConfirmScreen(
                         request = request,
-                        onNavigateBack = { navController.popBackStack() }
+                        // Read by the lock above: a used-up request is not opened again after the unlock.
+                        onUsedUp = { marks[DIGIID_USED_UP_KEY] = true },
+                        // Not while it is already leaving: a second tap would take the screen below with it.
+                        onNavigateBack = {
+                            if (backStackEntry.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) navController.popBackStack()
+                        }
                     )
                 }
             }

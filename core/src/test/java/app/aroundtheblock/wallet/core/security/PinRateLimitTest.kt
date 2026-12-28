@@ -196,6 +196,55 @@ class PinRateLimitTest {
         assertEquals(PinManager.WIPE_THRESHOLD, store.getInt("pin_fail_count", -1))
     }
 
+    /** A store whose owed-wipe flag and whose one-write commit can be made to fail. */
+    private class FlakyPinStore(val inner: FakePinStore = FakePinStore()) : PinStore by inner {
+        var failWipeFlag = false
+        var failCommit = false
+        override fun putBoolean(key: String, value: Boolean) {
+            if (failWipeFlag && key == "pin_wipe_pending") throw PinStoreWriteException("the owed-wipe flag did not land")
+            inner.putBoolean(key, value)
+        }
+        override fun commit(edit: PinStoreEdit) {
+            if (failCommit) throw PinStoreWriteException("the commit did not land")
+            inner.commit(edit)
+        }
+    }
+
+    /**
+     * RESTORE-PIN-FIRST review (F3): the first PIN of a setup drops the in-process owed wipe only once its
+     * write has landed. A write that throws leaves the latch holding the wipe.
+     */
+    @Test fun `a first PIN whose write fails keeps the wipe owed in this process`() {
+        // The failed flag write is logged.
+        io.mockk.mockkStatic(android.util.Log::class)
+        io.mockk.every { android.util.Log.e(any(), any<String>()) } returns 0
+        try {
+            firstPinWriteFailsWithTheWipeOwed()
+        } finally {
+            io.mockk.unmockkStatic(android.util.Log::class)
+        }
+    }
+
+    private fun firstPinWriteFailsWithTheWipeOwed() {
+        val store = FlakyPinStore()
+        val mgr = PinManager(store, StandInArgon2id(), clock)
+        mgr.setPin(correct)
+        mgr.setWipeAfterN(true)
+        store.failWipeFlag = true
+        var last: PinVerifyResult = PinVerifyResult.Success
+        repeat(PinManager.WIPE_THRESHOLD) {
+            last = mgr.verifyPin(wrong)
+            clock.pass(PinManager.MAX_COOLDOWN_MS + 1)
+        }
+        assertSame(PinVerifyResult.ShouldWipe, last)
+        assertFalse("precondition: the flag is not on disk, only the latch holds the wipe", store.inner.contains("pin_wipe_pending"))
+        assertTrue(mgr.isWipePending())
+
+        store.failCommit = true
+        assertTrue("the failed write was reported as landed", runCatching { mgr.setFirstPin("246813") }.isFailure)
+        assertTrue("a first PIN that did not land dropped the owed wipe", mgr.isWipePending())
+    }
+
     // Wipe toggle OFF: reaching the threshold keeps escalating cooldowns, never wipes.
     @Test fun wipeDisabledNeverWipes() {
         val (mgr, _) = freshManagerWithPin()

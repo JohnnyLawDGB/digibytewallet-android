@@ -41,7 +41,7 @@ class DigiDollarSendInFlightGateTest {
         assertTrue("the transfer is made outside the claim", transfer.range.first in guarded)
         assertTrue(
             "the send seam does not default to the builder's DigiDollar send",
-            vm.code.contains("var sendDd: suspend (PreparedDigiDollar) -> DigiDollarSendState = { transactionBuilder.sendDigiDollar(it) }"),
+            vm.code.contains("var sendDd: suspend (PreparedDigiDollar, TransactionBuilder.RequestSlot?) -> DigiDollarSendState = { send, request -> transactionBuilder.sendDigiDollar(send, request) }"),
         )
     }
 

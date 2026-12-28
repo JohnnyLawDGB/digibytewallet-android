@@ -86,4 +86,11 @@ data class AssetMetadata(
      *  detail screen can say an asset carries a video or a song, and for a later player. Listing
      *  them fetches nothing. Empty for a row whose document has not been read for them yet. */
     val media: List<AssetMediaEntry> = emptyList(),
-)
+    /** Whether the metadata document has been read into this row (its `mediaJson` is set: every
+     *  read since schema 13 writes it, `"[]"` when the document declares no files). */
+    val documentRead: Boolean = true,
+) {
+    /** The issuance names a metadata document ([metadataCid]) that has not been read yet: a fetch
+     *  that has not landed, never "the issuer published no name" (DS-FAIL-NOT-EMPTY). */
+    val documentPending: Boolean get() = metadataCid != null && !documentRead
+}

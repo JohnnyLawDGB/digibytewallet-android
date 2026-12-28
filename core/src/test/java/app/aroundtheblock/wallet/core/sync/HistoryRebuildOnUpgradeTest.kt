@@ -279,6 +279,22 @@ class HistoryRebuildOnUpgradeTest {
         assertEquals(1_650_000_000L, st.floorTime)
     }
 
+    /** TX-QUEUE PR 6 (design 7.2): the one-time rebuild keeps the waiting send, which opens with its notice. */
+    @Test fun run_keepsTheWaitingSend_whichOpensWithTheRebuiltNotice() {
+        val c = ctx()
+        seedEarlierBuild(c)
+        c.getSharedPreferences("dgb_wallet_seed", Context.MODE_PRIVATE).edit().putString("seed_fingerprint_v2", "me").commit()
+        val scope = app.aroundtheblock.wallet.core.wallets.WalletScope.legacy(false)
+        val waiting = app.aroundtheblock.wallet.core.send.WaitingSendStore(c, scope)
+        waiting.store(app.aroundtheblock.wallet.core.send.WaitingSend(app.aroundtheblock.wallet.core.send.WaitingSend.Kind.DGB, "dgb1qwait", 7L, 1L, "e".repeat(64)))
+
+        assertEquals(OutcomeKind.RAN, HistoryRebuildOnUpgrade.runAtProcessStart(c, now).kind)
+
+        val r = waiting.read().request
+        assertNotNull("kept", r)
+        assertTrue("opens with the notice", r!!.historyRebuilt)
+    }
+
     @Test fun run_onceOnly_aSecondLaunchIsNotNeeded_andAFreshCacheIsKept() {
         val c = ctx()
         seedEarlierBuild(c)

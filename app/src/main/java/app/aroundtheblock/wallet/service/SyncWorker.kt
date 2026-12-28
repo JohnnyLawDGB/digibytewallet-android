@@ -111,6 +111,8 @@ class SyncWorker @AssistedInject constructor(
             // Persist transactions so balance is current on next app open
             // (the one checkpoint writer, to the file store: TX-CKPT-CAP)
             app.aroundtheblock.wallet.core.WalletTxPersister(applicationContext).persistCheckpoint()
+            // TX-QUEUE PR 10: with the peers still there, so the wallet can tell whether it is at the tip.
+            UnconfirmedSendsWatch.lookOnce(applicationContext)
             // Re-check before tearing down: SyncService can have started during our 30s
             // window — the user opening the app is exactly the event this worker is filling
             // in for — and disconnecting then would kill a sync that had just come up.

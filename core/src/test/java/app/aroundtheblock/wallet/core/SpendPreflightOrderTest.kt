@@ -47,12 +47,21 @@ class SpendPreflightOrderTest {
         override fun createTransaction(toAddress: String, amountSatoshis: Long, feePerKb: Long): ByteArray? {
             events += "create"; return byteArrayOf(1)
         }
-        override fun broadcast(signedTx: ByteArray): String? { events += "broadcast"; return "txid" }
+        override fun send(
+            signedTx: ByteArray,
+            persister: WalletTxPersister,
+            record: (txid: String) -> Unit,
+        ): app.aroundtheblock.wallet.core.send.SendOrder.Outcome {
+            // The signed DigiDollar transfer (its signer's bytes) is named ddtxid; a DGB send txid.
+            val txid = if (signedTx.contentEquals(DD_SIGNED)) "ddtxid" else "txid"
+            events += "broadcast"; record(txid)
+            return app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent(txid, published = true)
+        }
         override fun previewDigiDollar(tdAddress: String, cents: Long): LongArray? {
             events += "previewDigiDollar"; return longArrayOf(10_000_000L, 0L, 0L, 2L)
         }
-        override fun sendApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): String? {
-            events += "sendApprovedDigiDollar"; return "ddtxid"
+        override fun signApprovedDigiDollar(tdAddress: String, cents: Long, approvedFeeSats: Long): ByteArray? {
+            events += "signApprovedDigiDollar"; return DD_SIGNED.copyOf()
         }
         override fun scriptPubKey(address: String): ByteArray? = RecordingSpendNative.P2WPKH
         override fun quoteTransaction(unsignedTx: ByteArray): LongArray? = longArrayOf(23_200, 208)
@@ -183,7 +192,8 @@ class SpendPreflightOrderTest {
         // After the prompt the transfer is built again and signed: detection again, first.
         val state = b.sendDigiDollar((review as DigiDollarPrepareResult.Ready).send)
 
-        assertEquals(listOf("detect:start", "detect:end", "sendApprovedDigiDollar"), events.toList())
+        // TX-QUEUE (design 5.6): signed, then handed to the send order, which saves before it publishes.
+        assertEquals(listOf("detect:start", "detect:end", "signApprovedDigiDollar", "broadcast"), events.toList())
         assertEquals(DigiDollarSendState.Sent("ddtxid"), state)
     }
 
@@ -251,5 +261,9 @@ class SpendPreflightOrderTest {
         assertEquals("send_fail_unknown", shown.guidanceKey)
         assertTrue("trying again can help once the pass finishes", shown.retryable)
         assertEquals(general.rawReason, shown.rawReason)
+    }
+
+    private companion object {
+        val DD_SIGNED = byteArrayOf(3)
     }
 }

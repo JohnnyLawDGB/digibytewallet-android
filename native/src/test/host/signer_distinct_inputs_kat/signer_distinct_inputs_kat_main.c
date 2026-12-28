@@ -556,6 +556,7 @@ int main(int argc, char **argv)
         return 2;
     }
     BRWalletSetBlockHeight(g_wallet, 2000000);
+    BRWalletSetHistoryComplete(g_wallet);   // the platform states the history: the send gate is closed until it does (TX-CORE-4)
     BRBIP39DeriveKey(g_foreignSeed, kForeignMnemonic, NULL);
     g_destSpk[0] = 0x00; g_destSpk[1] = 0x14; memset(g_destSpk + 2, 0x5a, 20);
     BRAddressFromScriptPubKey(g_destAddr, sizeof(g_destAddr), g_destSpk, sizeof(g_destSpk));

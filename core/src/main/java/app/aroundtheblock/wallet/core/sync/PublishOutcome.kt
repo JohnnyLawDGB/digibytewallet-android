@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
  * | `ENOTCONN`  | not connected, a disconnect cancelled the pending publish, or the peer manager was torn down |
  * | `ETIMEDOUT` | it went out and no peer took it before the timeout                          |
  * | `ECANCELED` | the wallet itself removed the transaction while the publish was pending   |
+ * | `EPERM`     | the wallet's send gate kept it off the network (`BR_SEND_GATE_EPUBLISH`)   |
  *
  * ## Why ETIMEDOUT is the interesting one
  *
@@ -53,6 +54,13 @@ data class PublishOutcome(
 
         /** It reached the wire and no peer took it before the timeout. Suspicious, not conclusive. */
         UNCONFIRMED_DELIVERY,
+
+        /**
+         * The wallet's send gate kept it off the network (TX-QUEUE, `BR_SEND_GATE_EPUBLISH`): another send
+         * of this wallet has fewer than 3 confirmations, or the wallet's history is not complete. Nothing
+         * was sent, and it is never retried by itself: the user approves a send at its turn.
+         */
+        GATE_REFUSED,
     }
 
     /** True only for [Kind.ACCEPTED] — the one state that may honestly be shown as "sent". */
@@ -94,6 +102,8 @@ data class PublishOutcome(
         const val ENOTCONN = 107
         const val ETIMEDOUT = 110
         const val ECANCELED = 125
+        /** The core's `BR_SEND_GATE_EPUBLISH` (`BRPublishOutcome.h`): Linux EPERM. */
+        const val EPERM = 1
 
         /**
          * Whether a recorded send moves only DGB, from the sweep's readings of the wallet's own copy:
@@ -137,6 +147,7 @@ data class PublishOutcome(
             EINVAL -> PublishOutcome(Kind.REJECTED, shouldRetry = false, isTerminal = true)
             ETIMEDOUT ->
                 PublishOutcome(Kind.UNCONFIRMED_DELIVERY, shouldRetry = true, isTerminal = false)
+            EPERM -> PublishOutcome(Kind.GATE_REFUSED, shouldRetry = false, isTerminal = false)
             // ENOTCONN and anything unrecognised: assume the transaction is fine and the
             // delivery was not. Fails safe — see the asymmetry note above.
             else -> PublishOutcome(Kind.NOT_DELIVERED, shouldRetry = true, isTerminal = false)

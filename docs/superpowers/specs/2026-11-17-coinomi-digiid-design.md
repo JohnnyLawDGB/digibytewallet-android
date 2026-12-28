@@ -11,6 +11,21 @@ Amended 2026-11-17 with the owner's OK, after review of #266 and #267:
 - The URI rule is frozen as written for both roots, and Coinomi parity for unmeasured spellings is
   not claimed.
 - Also recorded: the DigiScope server check (works as is) and the core API decided for step 1.
+**Steps 2 and 3: built and merged on `develop` for 4.1.6 (2026-12-24); they ship with 4.1.6.**
+A1 #337, A2 #338, A3 #339, U3 #346, U1 #347, U2 #348; pre-publish scenario I (task T1) is built. Still
+open: the release-gate check on the Note 8 mule (sign-in on DigiScope with the public test phrase
+restored as Coinomi; that phrase has no DigiScope account, so the plan's "Release gate beside it" says what
+passes). Accounts are not made automatically while DigiScope is being restored (2026-12-24). Where the build deviates from this design, the owner approved it in section 6 of
+`docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md` ("go with recommended", 2026-11-22 and
+2026-12-05): the properties live in the seed record (Q1); the core chooses and signs in one call, with
+choice-driven natives in place of the per-site ones (Q2); the switch is Settings → Digi-ID, behind the PIN
+(Q3, Q4); a "Site sign-in keys" row is added as the way back from a wrong restore answer (Q5); the
+approval screen's Coinomi line shows exactly for `STANDARD` + `SITE` (Q6); an unreadable value signs
+nothing (Q7); nothing is preselected in the restore question (Q8); a root change also ends the Market
+session (Q9); Android goes first, and a Coinomi phrase signs differently on iOS until iOS carries the
+properties (Q10; `docs/handoffs/2026-12-24-coinomi-steps-2-3.md`); a login whose signing address differs
+from the one shown is refused (Q14). The list below is the state on 2026-12-02 and is kept as history.
+
 **Built so far, 2026-12-02** (order and dependencies: `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`):
 - Step 1, core: merged and shipped in 4.1.5.
 - Before step 2, Q4 A on Android: merged (android #268), shipped in 4.1.5.
@@ -18,9 +33,11 @@ Amended 2026-11-17 with the owner's OK, after review of #266 and #267:
   model and the bridge's 4.1.5 answers frozen as a golden file. The bridge still derives per-site keys
   itself with `"DigiByte seed"`.
 - Step 3, UI: **not started.**
-- Step 4, watching the accounts in `watchedAccounts`: **moved into 4.1.6 as NATIVE-FOREIGN-FAMILIES**,
-  ahead of multi-wallet step 2. Its state is the banner of
-  `docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`. Nothing a user can do turns it on yet.
+- Step 4, watching the accounts in `watchedAccounts`: **built in 4.1.6 as NATIVE-FOREIGN-FAMILIES**
+  (`docs/superpowers/plans/2026-12-01-native-foreign-families-plan.md`), ahead of multi-wallet step 2.
+  The restore answers "Coinomi" and "Another wallet" turn it on, and so does Settings. What remains
+  is multi-wallet step 2's: the stored account keys (B9), the band-side pregen (U3) and the back-scan
+  bands (task C15 of `docs/superpowers/plans/2026-11-17-multi-wallet-step2.md`).
 - Next: pieces A1, A2, A3, U3, U1, U2, T1 of `docs/superpowers/plans/2026-11-22-coinomi-digiid-steps2-3.md`.
 - **One row of the table below is amended (owner, 2026-12-01, Q2 of the NATIVE-FOREIGN-FAMILIES
   design):** the answer "another wallet" also sets `watchedAccounts` to the two accounts, as "Coinomi" does.
@@ -304,11 +321,11 @@ wallet.
 Watching extra account chains per wallet is engine work. It lands **with multi-wallet step 2**, which
 rebuilds the watch set per wallet anyway, not before.
 
-> **2026-12-01: moved ahead of step 2 for 4.1.6.** The owner asked for this to ship in 4.1.6, on
-> today's one-wallet engine. The design is
+> **Built in 4.1.6** (owner, 2026-12-01: ahead of step 2, on today's one-wallet engine), as
 > `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`. It keeps the names and the
 > add-only rule above, turns the accounts on for "another wallet" as well as "Coinomi" (its Q2),
-> and uses a whole-wallet rebuild where this section says back-scan.
+> and uses a whole-wallet rebuild where this section says back-scan. What remains for step 2: the
+> stored account keys (B9), the band-side pregen (U3) and the back-scan bands.
 
 ## Order of work
 

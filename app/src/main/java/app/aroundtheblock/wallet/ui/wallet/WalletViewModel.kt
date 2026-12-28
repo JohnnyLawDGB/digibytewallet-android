@@ -214,6 +214,26 @@ class WalletViewModel @Inject constructor(
     private val _txDdEvents = MutableStateFlow<Map<String, DigiDollarEvent>>(emptyMap())
     val txDdEvents: StateFlow<Map<String, DigiDollarEvent>> = _txDdEvents.asStateFlow()
 
+    /** TX-QUEUE PR 7 (design 6.2): the sends that have not confirmed and need a word, by txid. */
+    val unconfirmedSends: StateFlow<Map<String, app.aroundtheblock.wallet.core.send.UnconfirmedSends.Shown>> by lazy {
+        app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.of(application).shown
+    }
+
+    /** What the last tap on such a send came to, by txid; shared by every screen that shows it. */
+    val sendActions: StateFlow<Map<String, app.aroundtheblock.wallet.core.send.SendActions.Status>> by lazy {
+        app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.actions(application).status
+    }
+
+    fun onSendAction(txid: String, action: app.aroundtheblock.wallet.core.send.UnconfirmedSendState.Action) {
+        // TX-QUEUE PR 8: Cancel opens its dialog (CancelSendDialogs); it asks for the PIN before anything is made.
+        if (action == app.aroundtheblock.wallet.core.send.UnconfirmedSendState.Action.CANCEL) {
+            val cannotCheck = unconfirmedSends.value[txid]?.state == app.aroundtheblock.wallet.core.send.UnconfirmedSendState.CANNOT_CHECK
+            app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.cancels(application).ask(txid, cannotCheck)
+            return
+        }
+        app.aroundtheblock.wallet.service.UnconfirmedSendsWatch.actions(application).run(txid, action)
+    }
+
     /** Pull-to-refresh spinner state for the wallet screen. */
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -302,6 +322,11 @@ class WalletViewModel @Inject constructor(
      *  from [CfAbandonmentStore] on each poll so a reconcile that sets the
      *  recovered signal clears the banner within one tick. */
     private val _abandonedBand = MutableStateFlow<AbandonedBand?>(null)
+
+    /** BAND-RECHECK: a band an earlier version marked recovered on an answer that may have been empty
+     *  ([CfAbandonmentStore.recheckBand]). Its banner only: nothing about sync or sending reads it. */
+    private val _recheckBand = MutableStateFlow<AbandonedBand?>(null)
+    val recheckBand: StateFlow<AbandonedBand?> = _recheckBand.asStateFlow()
 
     /** Last CF scan frontier observed while the B2 valve was mid-decision
      *  (`getConvoyAbandonmentPending() > 0`) — i.e. the height the valve had the
@@ -926,7 +951,10 @@ class WalletViewModel @Inject constructor(
                         // heights, never past an outstanding or given-up hole. Qualified by
                         // the ledger's START, because contiguity is measured from there and a
                         // ledger re-initialised above the band proves nothing about it.
+                        // A band to be checked again (BAND-RECHECK) is settled by the same proof, when its low
+                        // edge is known: with an unknown one only "Scan for missing funds" or a rebuild settles it.
                         val band = CfAbandonmentStore.unrecoveredBand(application)
+                            ?: CfAbandonmentStore.recheckBand(application)?.takeIf { it.lowKnown }
                         val counts = runCatching { NativeBridge.getCfScanLedgerCounts() }
                             .getOrDefault(LongArray(0))
                         val ledgerStart = runCatching { NativeBridge.getScanLedgerStart() }
@@ -962,6 +990,7 @@ class WalletViewModel @Inject constructor(
                 // Re-read every tick (in-memory prefs map): a reconcile that sets the
                 // recovered signal must clear the banner within one poll.
                 _abandonedBand.value = CfAbandonmentStore.unrecoveredBand(application)
+                _recheckBand.value = CfAbandonmentStore.recheckBand(application)
 
                 // ETA samples ride the SAME frontier the bar shows, so "% · N
                 // remaining" is internally consistent. Falls back exactly as

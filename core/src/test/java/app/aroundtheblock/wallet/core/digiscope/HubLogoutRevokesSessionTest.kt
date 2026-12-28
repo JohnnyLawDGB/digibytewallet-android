@@ -26,7 +26,7 @@ class HubLogoutRevokesSessionTest {
     @After fun restoreLog() = unmockkStatic(Log::class)
 
     private fun hub(server: ScriptedServer) =
-        DigiScopeClient(server.client(), mockk<Context>(relaxed = true), signWithSharedIdentity = { null })
+        DigiScopeClient(server.client(), mockk<Context>(relaxed = true), signAsDigiScope = { null })
 
     private fun logoutAnswered(code: Int): Pair<ScriptedServer, DigiScopeClient> {
         val answered = CountDownLatch(1)

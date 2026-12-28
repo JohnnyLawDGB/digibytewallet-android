@@ -95,6 +95,15 @@ fun SettingsScreen(navController: NavController, viewModel: SettingsViewModel = 
                     subtitle = stringResource(R.string.set_security_sub),
                     onClick = { navController.navigate("settings_security") }
                 )
+                SettingsRowDivider()
+                // COINOMI-DIGIID-APP U2: which key this wallet signs in to sites with.
+                SettingsRow(
+                    icon = Icons.Default.Fingerprint,
+                    iconTint = DigiByteAccent,
+                    title = stringResource(R.string.set_digiid),
+                    subtitle = stringResource(R.string.set_digiid_sub),
+                    onClick = { navController.navigate("settings_digiid") { launchSingleTop = true } }
+                )
             }
         }
 

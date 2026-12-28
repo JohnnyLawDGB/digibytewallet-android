@@ -143,9 +143,15 @@ internal fun shouldRecoverFrozenCf(
     alreadyRecovered: Boolean,
     scanStalledMs: Long,
     abandonmentPendingCycles: Int,
+    blockTip: Long,
+    cfTip: Long,
     thresholdMs: Long = CF_FROZEN_RECOVERY_MS,
     suppressionMaxMs: Long = CONVOY_SUPPRESSION_MAX_MS_FALLBACK,
 ): Boolean =
+    // TX-QUEUE PR 7: the filter headers can be "frozen while the headers climb" only with the headers ABOVE them. During a
+    // rescan they are below (the headers are being fetched again from a floor), whatever the clocks say, and a deletion
+    // then would throw the filter state and the rescan away for nothing.
+    blockTip > cfTip &&
     !alreadyRecovered && blockClimbing && cfNetMax > 0 && cfFrozenMs >= thresholdMs &&
         // PACED-CONVOY GATE (spec Part D fix I-2) — THE dangerous branch. During a
         // healthy convoy climb the single connected filter-capable peer can drop:
@@ -613,3 +619,13 @@ internal fun TipStallState.scanStalledMs(nowMs: Long): Long =
 /** How long the RAW block-header tip has been frozen (the residual dead-branch
  *  conjunct in [isTipStallArmed]). */
 internal fun TipStallState.blockTipStalledMs(nowMs: Long): Long = nowMs - lastTipAdvanceMs
+
+/**
+ * TX-QUEUE PR 7: whether a DESTRUCTIVE recovery may run: the BIP158 frozen-filter deletion, the heal of a corrupt filter
+ * chain, the re-anchor, and the tip-stall tier-2 rebuild of the peer manager (which ends the rescan). Never while a rescan
+ * the user started runs ([app.aroundtheblock.wallet.core.send.UserRescan.from] is its start height, null for none). The
+ * LIGHT recoveries (a header re-request, a pinned filter peer) are not asked: they run during a rescan as they always do.
+ * The hold is bounded by the rescan's own end: its headers back where they stood or at the tip, another manager, five
+ * minutes with no new header, or [app.aroundtheblock.wallet.core.send.UserRescan.MAX_RESCAN_MS].
+ */
+internal fun destructiveRecoveryAllowed(userRescanFrom: Long?): Boolean = userRescanFrom == null

@@ -48,7 +48,7 @@ class QuickLoginTest {
     private fun hub(server: ScriptedServer) = DigiScopeClient(
         server.client(),
         mockk<Context>(relaxed = true),
-        signWithSharedIdentity = { text -> signed += text; "Didentity|c2lnbmF0dXJl" },
+        signAsDigiScope = { text -> signed += text; "Didentity|c2lnbmF0dXJl" },
     )
 
     @Test fun `a DigiScope challenge is signed exactly as checked and that text is submitted to the callback`() {

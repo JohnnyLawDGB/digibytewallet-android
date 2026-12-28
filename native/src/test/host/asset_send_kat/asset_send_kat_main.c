@@ -1795,6 +1795,7 @@ int main(int argc, char **argv)
     arena_free();
     BRBIP39DeriveKey(g_seedBytes, kMnemonic, NULL);   // the seed the bridge holds
     BRWalletSetBlockHeight(g_wallet, 2000000);
+    BRWalletSetHistoryComplete(g_wallet);   // the platform states the history: the send gate is closed until it does (TX-CORE-4)
     for (int t = 0; t < 3; t++) {
         size_t n = BRWalletUnusedAddrs(g_wallet, g_own[t], OWN_PER_TYPE, 0, t);
         if (n != OWN_PER_TYPE) { printf("FATAL: %zu addresses of type %d\n", n, t); return 2; }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -151,10 +152,24 @@ class TorManager(private val context: Context) {
     /** The user's Tor setting, as [isEnabled] last wrote it. */
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
+    private val _settingChanges = MutableStateFlow(0L)
+    /**
+     * How many times the Tor setting changed value in this process (MARKET-WEBVIEW-TOR). The app's
+     * Market follows it: a change, either way, starts the Market over, and the Market does not open
+     * while a change is not handled. Counted in [isEnabled]'s setter before [enabled] shows the new
+     * value; the Market's reader and the setter's callers are on the main thread, so the file's write
+     * and the count land together for them. A write of the value already in force is not a change. Every path that writes the setting goes through that setter,
+     * so none has to tell the Market itself.
+     */
+    val settingChanges: StateFlow<Long> = _settingChanges.asStateFlow()
+
     var isEnabled: Boolean
         get() = prefs.getBoolean(KEY_ENABLED, false)
         set(value) {
             prefs.edit().putBoolean(KEY_ENABLED, value).apply()
+            // Counted before the setting's flow shows the new value (MARKET-WEBVIEW-TOR); the file's
+            // edit stays this setter's first statement (AppWideSettingsSourceGateTest).
+            if (value != _enabled.value) _settingChanges.update { it + 1 }
             // The setting first, then the fallback: [routes] reads both, and "on, no fallback" in
             // between would report a Blocked route that was never in force (HUB-WS-TOR).
             _enabled.value = value

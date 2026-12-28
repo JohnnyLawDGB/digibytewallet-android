@@ -655,6 +655,9 @@ int main(int argc, char **argv)
     }
     BRWalletSetBlockHeight(g_wallet, 2000000);
     BRWalletSetBlockHeight(g_plain, 2000000);
+    // The send gate is closed in a new wallet object until the platform states its history (TX-CORE-4).
+    BRWalletSetHistoryComplete(g_wallet);
+    BRWalletSetHistoryComplete(g_plain);
     for (int t = 0; t < 3; t++) {
         size_t n = BRWalletUnusedAddrs(g_wallet, g_own[t], OWN_N, 0, kTypes[t]);
         if (n != OWN_N) { printf("FATAL: %zu addresses of type %d\n", n, kTypes[t]); return 2; }

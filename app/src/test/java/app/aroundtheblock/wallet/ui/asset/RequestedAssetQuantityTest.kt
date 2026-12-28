@@ -101,18 +101,31 @@ class RequestedAssetQuantityTest {
     @Test fun `an edited field is the user's text - never written over, and read as typed`() {
         val request = requested(150L)
         assertEquals("1.5", request.fieldText(2))
-        request.edited()
+        request.edited(2)
         assertNull(request.fieldText(2))
-        assertNull("a later divisibility writes over what the user typed", request.fieldText(8))
         assertEquals("2", request.textToApprove("2", 2))
         assertEquals(200L, request.approvedAt(divisibility = 2, fieldShows = "2")!!.units)
         assertNull(request.approvedAt(divisibility = 2, fieldShows = "not a quantity"))
     }
 
+    /** ASSET-SEND-SCALE: "150" typed at no decimals is another quantity at two. It is emptied, never read at the new scale. */
+    @Test fun `text typed at one divisibility is emptied, and approves nothing, at another`() {
+        for (quantity in listOf(RequestedAssetQuantity(), requested(150L))) {
+            quantity.edited(0)
+            assertNull("as typed while nothing changed", quantity.fieldText(0))
+            assertEquals(150L, quantity.approvedAt(divisibility = 0, fieldShows = "150")!!.units)
+            assertEquals("", quantity.fieldText(2))
+            assertNull("Review before the field was emptied", quantity.approvedAt(divisibility = 2, fieldShows = "150"))
+            quantity.edited(2)
+            assertNull(quantity.fieldText(2))
+            assertEquals(150L, quantity.approvedAt(divisibility = 2, fieldShows = "1.5")!!.units)
+        }
+    }
+
     /** The route hands its argument over on every composition; only the first counts. */
     @Test fun `a request the user edited away does not come back with the route's next delivery`() {
         val request = requested(150L)
-        request.edited()
+        request.edited(2)
         request.deliver(150L)
         assertNull(request.fieldText(2))
         assertEquals("3", request.textToApprove("3", 2))
@@ -124,7 +137,7 @@ class RequestedAssetQuantityTest {
 
     @Test fun `a field the user typed in before the request arrived stays the user's`() {
         val request = RequestedAssetQuantity()
-        request.edited()
+        request.edited(2)
         request.deliver(150L)
         assertNull(request.fieldText(2))
     }

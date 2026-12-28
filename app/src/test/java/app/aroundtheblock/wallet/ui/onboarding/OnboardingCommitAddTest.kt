@@ -73,6 +73,7 @@ class OnboardingCommitAddTest {
     private fun addingViewModel(): OnboardingViewModel =
         onboardingViewModel(walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner).apply {
             setRecoveryMnemonic(phrase)
+            answeredOwnPhrase()
             setPassphrase("correct horse battery staple")
         }
 

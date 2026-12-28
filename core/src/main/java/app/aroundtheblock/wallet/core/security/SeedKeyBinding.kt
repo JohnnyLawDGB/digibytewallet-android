@@ -54,8 +54,8 @@ class KeystoreKeyInvalidatedException(cause: Throwable) :
 // authentication (the keyguard unlock that opened the phone counts, so does a device-credential
 // prompt), so a create or restore that reaches its record write inside that window needs no prompt
 // at all. One that does not — the user spent longer than the window writing the phrase down — gets
-// ONE device-credential prompt at the step that writes the record (PIN setup for a create, the
-// restore's start for a restore), and the record write follows inside the fresh window. Nothing
+// ONE device-credential prompt at the step that writes the record (PIN setup, after the
+// PIN, for a create and for a first-run restore), and the record write follows inside the fresh window. Nothing
 // here may block onboarding: every other outcome keeps the legacy fallback, and the existing
 // unlock-time migration still moves such a wallet later.
 

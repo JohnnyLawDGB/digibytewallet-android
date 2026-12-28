@@ -32,3 +32,6 @@ const val ADD_COMMIT_ROUTE = "add_wallet_commit"
 
 /** The restore's optional quick start (Task 15). */
 const val QUICK_START_ROUTE = "restore_quick_start"
+
+/** The restore's question, "Where is this phrase from?" (COINOMI-DIGIID-APP U1): after the phrase, in both modes. */
+const val RESTORE_SOURCE_ROUTE = "restore_source"
