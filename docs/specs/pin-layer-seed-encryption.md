@@ -2,7 +2,8 @@
 
 Status: **inert.** `PinSeedLayer` and its tests ship; nothing in the unlock, PIN-change,
 wipe or restore paths calls it yet. Wiring it in is a security decision for the owner
-(see `docs/development-process.md`), and the open questions below have to be answered first.
+(see `docs/development-process.md`). Two of the three owner decisions are made (2026-12-28);
+the forgotten-PIN path still waits on the owner, so it stays switched off. Held for 4.1.7.
 
 ## Why
 
@@ -48,7 +49,7 @@ must never count against the rate limiter.
 
 ## The honest limit: a short PIN stays brute-forceable offline
 
-A 4 to 6 digit PIN has at most a million values. Anyone who already has the Keystore key
+A 6 digit PIN has a million values. Anyone who already has the Keystore key
 (code running as the app on an unlocked phone, which is exactly the attacker this layer is
 for) can copy the DK blob and try every PIN offline. At Argon2id's cost on a phone that is
 hours to days, not years. The app's rate limiter does not apply offline.
@@ -62,43 +63,73 @@ oracle for the PIN today. So the layer does not open a new hole; what it buys is
 
 Things that would actually raise the bar, for the owner to weigh:
 
-- Allow (or nudge toward) a longer PIN or an alphanumeric passphrase.
+- Allow (or nudge toward) a longer PIN or an alphanumeric passphrase. The layer already takes
+  any number of digits from 6 up (see the decisions below); each extra digit multiplies the
+  offline work by 10.
 - Keep the attempt counter inside secure hardware (StrongBox / a Keystore key with
   `setUserAuthenticationRequired` plus a lockout), so guesses can't be made offline at all.
   This is a bigger change and device support varies.
 
-## Owner decisions before wiring
+## Owner decisions
 
-1. **Biometric cold start.** Biometric unlock on a cold start calls `restoreFromDisk()` with
-   no PIN in hand. A layered record can't open without the PIN. Options:
-   - (a) Ask for the PIN on every cold start; biometrics only unlock a warm app.
-   - (b) Also keep the DK wrapped under a biometric-bound Keystore key and open it through a
-     `BiometricPrompt` `CryptoObject`. Keeps today's UX, but the biometric path then skips the
-     PIN layer, so its protection is the biometric key's, not the PIN's.
-2. **Lost PIN.** Today a user who forgets the PIN can still restore from disk. A layered
-   record can't be opened without the PIN, so the lost-PIN path becomes "restore from the
-   recovery phrase". The UI has to say so plainly before the user starts.
-3. **PIN length.** Whether to keep 4 to 6 digits or allow longer.
+Mark answered 1 and 3 on 2026-12-28 ("Go with your suggestions"). 2 is still waiting on him,
+so the layer stays switched off.
+
+1. **Fingerprint after a restart: decided, PIN once after a restart, then fingerprint.**
+   `biometricMayUnlock(seedLoadedInProcess, recordLayered)`:
+   - A fingerprint never opens anything stored on disk. It only works when this process has
+     already opened the seed with the PIN (`WalletManager.isWalletReady()`), and then it just
+     lifts the screen lock over a seed already in memory (`unlockFromUi()`), as it does today.
+   - When the process is fresh, the PIN is required for a layered record. That is after a
+     reboot, and also after Android ends the app in the background, so users will sometimes
+     see the PIN without having restarted the phone. The release notes should say so.
+   - No copy of the DK is kept under a biometric-bound Keystore key (option (b) from the
+     draft). That would be a second way in that skips the PIN, so the PIN layer would only be
+     as strong as the fingerprint key. Not doing it is what keeps the layer whole.
+   - A plain record (layer not applied yet) keeps today's behaviour, so this changes nothing
+     while the layer is off.
+2. **Forgotten PIN: proposed, awaiting Mark's confirmation.** A layered record can't be
+   opened without the PIN, so the only way back from a forgotten PIN is to restore from the
+   recovery words. The planned flow reuses LOST-PIN-PHRASE-FIRST: the user types the words
+   first, the wallet is rebuilt from them, a new 6+ digit PIN is set, and a fresh DK is wrapped
+   under it. The screen has to say plainly, before the user starts, that without the words the
+   wallet can't be opened. The layer is not wired in until this is confirmed.
+3. **PIN length: decided, 6 or more digits.** `PinSeedLayer.PIN_MIN_DIGITS = 6`, digits only
+   (`pinMeetsRule`). `wrapDataKey` refuses a shorter PIN before the KDF runs, and
+   `rewrapDataKey` returns `NewPinTooShort` for a shorter new PIN and leaves the old blob as it
+   was.
+   - **Existing wallets with a 4 or 5 digit PIN.** Every PIN screen in the app
+     (`PinSetupScreen`, `UnlockScreen`, `SecuritySettingsScreen`) has taken exactly 6 digits
+     since onboarding was written, so no wallet made by this app should have one. In case one
+     does (an old import or a future change), the migration has a row for it:
+     `ASK_FOR_LONGER_PIN`. The record opens exactly as today and the user is asked for a new
+     PIN of 6 or more digits. It is layered at that PIN change, never under the short PIN.
+     Nobody is locked out.
+   - Taking PINs longer than 6 needs the PIN screens to change from a fixed 6 boxes to a
+     variable entry with a confirm key. That is part of the 4.1.7 wiring, not a new question.
 
 ## Wiring plan (once decided)
 
 - **Where the DK blob lives**: in the PIN store (FilePinStore), next to the verifier hash.
   It gets the same atomic durable write, and a wipe clears both together.
+- **Fingerprint**: `UnlockScreen` asks `biometricMayUnlock(isWalletReady(), recordLayered)`
+  before offering the fingerprint; when it says no, it shows the PIN pad only.
 - **Unlock**: after the PIN check passes, `unwrapDataKey` with the same PIN, open the outer
   Keystore layer as today, then `openInner` if `isInnerEnvelope`. One extra Argon2id run
   per cold unlock.
 - **PIN change**: `changePin(oldPin, newPin)` calls `rewrapDataKey` and writes the new DK blob
   and the new verifier in the same PIN-store commit. Seed records are not touched.
-- **Migration** (`pinLayerStepFor(recordLayered, dkBlobStored, pinInHand)`):
+- **Migration** (`pinLayerStepFor(recordLayered, dkBlobStored, pinInHand, pinMeetsRule)`):
 
-  | record layered | DK blob stored | PIN in hand | step |
-  |---|---|---|---|
-  | yes | yes | yes | `OPEN_WITH_PIN` |
-  | yes | yes | no | `NEEDS_PIN` |
-  | yes | no | any | `RESTORE_FROM_PHRASE` |
-  | no | yes | yes | `WRAP_WITH_STORED_DK` |
-  | no | no | yes | `CREATE_DK_THEN_WRAP` |
-  | no | any | no | `OPEN_AS_TODAY` |
+  | record layered | DK blob stored | PIN in hand | PIN 6+ digits | step |
+  |---|---|---|---|---|
+  | yes | yes | yes | any | `OPEN_WITH_PIN` (a short PIN is just a wrong PIN) |
+  | yes | yes | no | any | `NEEDS_PIN` |
+  | yes | no | any | any | `RESTORE_FROM_PHRASE` |
+  | no | yes | yes | yes | `WRAP_WITH_STORED_DK` |
+  | no | no | yes | yes | `CREATE_DK_THEN_WRAP` |
+  | no | any | yes | no | `ASK_FOR_LONGER_PIN` |
+  | no | any | no | any | `OPEN_AS_TODAY` |
 
   A record that isn't layered yet always opens exactly as today; it is only re-sealed after a
   successful PIN unlock, written to a new record, read back and verified, and only then is
@@ -113,5 +144,8 @@ Things that would actually raise the bar, for the owner to weigh:
 `PinSeedLayerTest` (pure JVM, stand-in KDF, since the Signal binding is native): round trip,
 wrong PIN, KDF failure never read as a wrong PIN, malformed and every-byte-tampered blobs,
 re-wrap with old and new PIN, context binding across wallets, tampered envelope, IV
-non-reuse, mnemonics never taken for an envelope, every row of the migration table, and a
-gate that no main code references the layer while it is inert.
+non-reuse, mnemonics never taken for an envelope, every row of the migration table including
+`ASK_FOR_LONGER_PIN`, no plain record ever locked out, the 6+ digit rule (wrap refused before
+the KDF runs, a PIN change to a short PIN refused with the old PIN still working), the
+fingerprint rule after a restart, and a gate that no main code references the layer while it is
+inert.
