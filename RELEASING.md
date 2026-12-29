@@ -60,7 +60,7 @@ items were found spread over five places, two of which had already drifted apart
 - Cut `release/digibyte-mobile-X.Y.Z` from `develop` (the branch name keeps the product's old name).
 - Bump `versionName` and `versionCode` in `app/build.gradle.kts`, and the version lines in
   `README.md` and `CLAUDE.md` (`scripts/check-doc-version.sh` fails the build until they match). `versionCode` must exceed
-  the last HoldFast Wallet release's (40105 for 4.1.5): Play rejects anything else. It is per package, so
+  the last HoldFast Wallet release's (40106 for 4.1.6): Play rejects anything else. It is per package, so
   io.digibyte's numbers do not constrain it.
 - Refresh the block checkpoints. A stale checkpoint is a recurring release chore, not a
   one-off. `checkpoint_staleness_kat` warns when the newest checkpoint is 14 days old and fails

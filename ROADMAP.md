@@ -79,6 +79,7 @@
 > |---|---|---|
 > | **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do. Found on a phone; the result screen does the same in 4.1.5. The activity list shows such a send as unconfirmed | accepted (owner, 2026-12-27) |
 > | **SCAN-413-WORDS** | "Scan for missing funds" tells the owner of a very large wallet that the server will not take it, instead of "check network" | proposed |
+> | **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | proposed |
 > | **RECOVERY-EMPTY-ASSET-CHANGE** | Recover funds also moves plain DGB that an earlier asset send left as change on the other phrase | proposed |
 > | **Host suites in CI** | One flaky red arm, and shards that a slow runner cannot push over the time limit | proposed |
 >
@@ -557,7 +558,7 @@ for. Restated so they don't sneak back in during the DigiDollar sprint:
 |-------|-------|-----------|---------------------|
 | 0 | Legibility prerequisite | M | ✅ **Done** — `ARCHITECTURE.md`, `THREAT_MODEL.md`, `BIP_COMPLIANCE.md`, `PROCESS_FLOWS.md` in `docs/` |
 | 1 | Sovereign data layer | L | ✅ Client shipped (v3.5.39) & hardened through v4.0.46, bloom **removed** (v3.10.x), own-node pairing shipped, **`cfcheckpt` active rejection SHIPPED v4.0.41**. 🚧 Remainder: oracle-bootstrap (seeder demotion) |
-| 1.5 | **v4.0.0** | S | ✅ **Shipped** (bloom major): cut on the bloom trigger *ahead* of the never-stranded remainder; the shipped line is now **v4.1.5** |
+| 1.5 | **v4.0.0** | S | ✅ **Shipped** (bloom major): cut on the bloom trigger *ahead* of the never-stranded remainder; the shipped line is now **v4.1.6** |
 | 2 | Key & trust hardening | S–M | 🚧 PIN rate-limit ✅ **shipped** (v3.10.35); in-app spend gate + inactivity lock ✅ (on `develop`: `LockGatePolicy`, and every spend-class action asks for the PIN or a biometric); Keystore hardware-backing **probed/logged, not enforced**; duress PIN **cancelled** (2026-08-16); next: Digi-ID key isolation ✅ (PR #66, device-verified) → Keystore auth-binding ✅ (PR #67, merged + Note 8 device-verified) → loud Tor fallback ✅ (item 5 of Phase 2 below) |
 | 3 | Feature velocity on the sovereign layer | L | 🚧 PSBT pulled forward as the **DigiDollar vault enabler**; security dashboard added; multisig stays last |
 | 4 | Audit, distribution + hardware | M | 🚧 Third-party audit **gates** DigiDollar-mainnet-in-wallet; **Play Console account approved 2026-08-27 — Play first, F-Droid follows** |
@@ -869,10 +870,10 @@ latency (external).
 ## Appendix — Feature inventory
 
 Baseline against a modern self-custodial wallet. Status reflects
-**v4.1.5** plus `develop` on 2026-12-02 for the rows trued up that day
+**v4.1.6** for the rows trued up on 2026-12-02 and 2026-12-29
 (fee selection, biometric unlock, Digi-ID, several wallets, compact
-filters, Tor, own-node pairing, Google Play, and the two 4.1.6 rows).
-The other rows were not re-checked on 2026-12-02. Rows dated v3.10.x
+filters, Tor, own-node pairing, Google Play, and the 4.1.6 rows).
+The other rows were not re-checked. Rows dated v3.10.x
 still describe when a feature landed.
 
 | Feature | Status | Notes |
@@ -890,7 +891,7 @@ still describe when a feature landed.
 | Self-healing startup | Shipped | v3.10.23 |
 | Tx history / detail | Shipped | |
 | Multi-network | Shipped | mainnet / testnet26 flavors, network toggle |
-| Digi-ID | Shipped | Per-site identities; the shared key signs only for DigiScope's two hosts (4.1.5). Coinomi-compatible sign-in: 4.1.6, in progress |
+| Digi-ID | Shipped | Per-site identities; the shared key signs only for DigiScope's two hosts (4.1.5). Coinomi-compatible sign-in shipped in 4.1.6 |
 | DigiAsset send/receive | **Shipped** | v3.5.21–3.5.28 (June appendix was stale) |
 | DigiDollar send/receive | **Shipped** | Live on **mainnet** since the softfork activated 2026-07-18 (send/receive/balance); vault lifecycle is Phase 3 |
 | DigiDollar vault lifecycle | Not started | Phase 3 item 3 — the flagship |
@@ -905,8 +906,8 @@ still describe when a feature landed.
 | Hardware wallet (Coldcard QR) | Not started | Phase 4 |
 | Hardware wallet (USB) | Out of scope | QR preferred |
 | Several wallets on one phone | **Shipped 4.1.5** (step 1) | Step 2 is its own release, after 4.1.6 |
-| Older key trees (BIP44, BIP49) held by the wallet itself | **Built for 4.1.6** (not released) | NATIVE-FOREIGN-FAMILIES. Turned on by the restore answers "Coinomi" and "Another wallet" or in Settings; device runs N1 to N9 owed before the release |
-| One send in flight, with cancel | In progress | 4.1.6, TX-QUEUE. The 24-generation limit is live; the gate and Cancel are in the core and inert |
+| Older key trees (BIP44, BIP49) held by the wallet itself | Shipped (4.1.6) | NATIVE-FOREIGN-FAMILIES. Turned on by the restore answers "Coinomi" and "Another wallet" or in Settings |
+| One send in flight, one that waits, with cancel | Shipped (4.1.6) | TX-QUEUE |
 | BIP 157/158 compact filters | **Shipped: only sync path** | Bloom wire path removed v3.10.5–3.10.15; checkpoint cross-check (observe) v3.10.25; filter-header checkpoints enforced since v4.0.41 |
 | BIP 37 bloom | **Removed** | Not fallback — removed |
 | Dandelion++ | Shipped v3.7.0 | Opt-in stem submission |
@@ -920,7 +921,7 @@ still describe when a feature landed.
 
 ## Versioning
 
-- **4.X.Y**: current line (at **v4.1.5**; 4.1.6 in progress). `Y` = patch; `X` = minor
+- **4.X.Y**: current line (at **v4.1.6**). `Y` = patch; `X` = minor
   feature batches. (The 3.X.Y line closed at v3.10.x; v4.0.0 = the bloom
   wire-path removal, the major it earned.)
 - **4.0.0 — trigger resolved.** The June revision left the major

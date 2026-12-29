@@ -244,12 +244,14 @@ seed** in a way not described here is new, and is assessed as new.
 - **Wallets holding very many small coins.** A send whose coins would not fit in one transaction
   is refused, and the message reads as an insufficient balance; "send max" is refused the same way.
   A clearer message and a way to consolidate coins are planned.
-- **Cancelling an asset send.** "Cancel this send" (new in 4.1.6) is not offered for a DigiAsset send whose
-  network fee was paid from the change of an earlier asset send. The wallet says so and keeps resending it.
+- **Cancelling an asset send.** "Cancel this send" (new in 4.1.6) is not offered when no coin of the send can be used
+  for a cancel, for example a DigiAsset or DigiDollar send whose network fee was paid from the change of an earlier
+  asset send. The wallet says so and keeps resending it.
 - **The asset send's result screen** says "Transaction broadcast" also when no peer has taken the
   transaction yet. The activity list shows it as unconfirmed.
-- **"Scan for missing funds" on very large wallets.** One request the lookup server refuses ends the scan
-  with "Node request failed". It never reads as "nothing found".
+- **"Scan for missing funds" when the lookup server refuses part of it.** A refused request for unspent coins ends
+  the scan with "Node request failed", which on a very large wallet can happen every time. A refused request for the
+  address history is not reported: the scan can end with "No missing funds found" when only unspent DGB was checked.
 - **Confirmations and recovery screens.** Protected-screen and confirmation treatment for wallet wipe, Digi-ID and node
   pairing prompts; recovery of every DigiDollar and asset case from another wallet.
 
@@ -431,4 +433,4 @@ not listed. Anonymity, or no answer, never affects payment.*
 - **4.1.6 — target moved (2026-12-29).** Bounty target HoldFast Wallet 4.1.6 (4.1.5 overlaps until 2027-01-12). What
   4.1.6 fixed (sending again before the last send confirms, cancelling a stuck send, the home-screen peer count) is
   off the known-issues list. Three entries are new: cancelling an asset send paid from earlier asset change, the asset
-  send's result screen, and the missing-funds scan on very large wallets.
+  send's result screen, and the missing-funds scan when the server refuses part of it.
