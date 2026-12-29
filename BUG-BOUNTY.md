@@ -2,10 +2,9 @@
 
 **Effective:** 2026-05-03
 **Maximum reward:** 100,000 DGB
-**Bounty target:** **HoldFast Wallet 4.1.5** (`app.aroundtheblock.wallet`), released 2026-11-22 (UTC).
-4.1.4 stays in scope until the end of **2026-12-06 UTC** (14 days, under the overlap rule below), and 4.1.3
-until the end of **2026-11-29 UTC**, as announced on 2026-11-15. Before you
-start, read "Known issues being addressed after 4.1.5"
+**Bounty target:** **HoldFast Wallet 4.1.6** (`app.aroundtheblock.wallet`), released 2026-12-29 (UTC).
+4.1.5 stays in scope until the end of **2027-01-12 UTC** (14 days, under the overlap rule below). Before you
+start, read "Known issues being addressed after 4.1.6"
 below: those are already on our list.
 
 This is a small, self-funded, open-source project. Rewards are the ceilings below and most
@@ -36,7 +35,7 @@ HoldFast Wallet release and name its exact version.
 | Asset | Where to get it |
 |-------|-----------------|
 | HoldFast Wallet from Google Play (`app.aroundtheblock.wallet`) | https://play.google.com/store/apps/details?id=app.aroundtheblock.wallet |
-| `aroundtheblock-wallet-v4.1.5.apk` (release signed, same key as Play) | https://github.com/JohnnyLawDGB/aroundtheblock-wallet-releases/releases/tag/v4.1.5 |
+| `aroundtheblock-wallet-v4.1.6.apk` (release signed, same key as Play) | https://github.com/JohnnyLawDGB/aroundtheblock-wallet-releases/releases/tag/v4.1.6 |
 | Source code | https://github.com/JohnnyLawDGB/digibytewallet-android at the latest release tag (`develop` follows it). The `phase1-modernization` branch is frozen at v3.9.2 and out of scope. |
 | C core (submodule) | https://github.com/JohnnyLawDGB/digibytewallet-core |
 
@@ -225,7 +224,7 @@ _The half-tier rule was applied from the 2026-10 waves but was not written here 
 after a reporter rightly pointed out that the published rules did not cover it. It was replaced on
 2026-10-13 as above._
 
-### Known issues being addressed after 4.1.5
+### Known issues being addressed after 4.1.6
 
 These are on our list for a coming release. A report that only restates one of them is a
 duplicate: credit, no payment. A report that shows one of them reaching **DGB, DigiDollar or the
@@ -245,11 +244,15 @@ seed** in a way not described here is new, and is assessed as new.
 - **Wallets holding very many small coins.** A send whose coins would not fit in one transaction
   is refused, and the message reads as an insufficient balance; "send max" is refused the same way.
   A clearer message and a way to consolidate coins are planned.
-- **Sending again before the last send confirms.** A chain of unconfirmed transactions, each
-  spending the one before, can stay unconfirmed. A queue for such sends is being designed.
-- **The peer count on the home screen** can include peers that are still connecting.
-- **Confirmations and recovery screens.** A user-initiated way to cancel a send stuck
-  unconfirmed; protected-screen and confirmation treatment for wallet wipe, Digi-ID and node
+- **Cancelling an asset send.** "Cancel this send" (new in 4.1.6) is not offered when no coin of the send can be used
+  for a cancel, for example a DigiAsset or DigiDollar send whose network fee was paid from the change of an earlier
+  asset send. The wallet says so and keeps resending it.
+- **The asset send's result screen** says "Transaction broadcast" also when no peer has taken the
+  transaction yet. The activity list shows it as unconfirmed.
+- **"Scan for missing funds" when the lookup server refuses part of it.** A refused request for unspent coins ends
+  the scan with "Node request failed", which on a very large wallet can happen every time. A refused request for the
+  address history is not reported: the scan can end with "No missing funds found" when only unspent DGB was checked.
+- **Confirmations and recovery screens.** Protected-screen and confirmation treatment for wallet wipe, Digi-ID and node
   pairing prompts; recovery of every DigiDollar and asset case from another wallet.
 
 This list is about what the wallet does, not how to trigger it, and it changes when a release
@@ -294,7 +297,7 @@ Reports without these elements are returned for missing information:
 
 - **Title** — one-line summary
 - **Severity claim** — your initial Critical/High/Medium/Low assessment
-- **Affected version** — the exact tag (e.g. `v4.1.5`) you tested against
+- **Affected version** — the exact tag (e.g. `v4.1.6`) you tested against
 - **Affected platform** — Android version, device model, ROM
 - **Repro steps** — numbered, deterministic; copy-pasteable commands where possible
 - **PoC** — minimal artifact that triggers the bug. For network bugs: a `curl` or
@@ -427,3 +430,7 @@ not listed. Anonymity, or no answer, never affects payment.*
 - **4.1.5 — target moved (2026-11-22).** Bounty target HoldFast Wallet 4.1.5 (4.1.4 overlaps until 2026-12-06). The
   known-issues list keeps its four entries and gains two: sending again before the last send
   confirms, and the home-screen peer count.
+- **4.1.6 — target moved (2026-12-29).** Bounty target HoldFast Wallet 4.1.6 (4.1.5 overlaps until 2027-01-12). What
+  4.1.6 fixed (sending again before the last send confirms, cancelling a stuck send, the home-screen peer count) is
+  off the known-issues list. Three entries are new: cancelling an asset send paid from earlier asset change, the asset
+  send's result screen, and the missing-funds scan when the server refuses part of it.
