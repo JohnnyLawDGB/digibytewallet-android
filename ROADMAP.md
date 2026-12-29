@@ -1,5 +1,13 @@
 # HoldFast Wallet: Roadmap
 
+> ## Update: 2026-12-29 (HoldFast Wallet 4.1.6 shipped; NEXT is 4.1.7)
+>
+> **4.1.6 is out** (versionCode 40106, tag `v4.1.6`): one send at a time with one that can wait, "Cancel this send", coins
+> from Coinomi and other wallets watched and spent directly, Coinomi-compatible Digi-ID, a lost PIN that needs the
+> recovery phrase, and "could not check" where it used to say "nothing found". Everything in the table of the
+> 2026-12-02 update below shipped with it, except the DigiAsset media player; that table is kept as history.
+> 4.1.7's list is the "After 4.1.6" table below.
+
 > ## Update: 2026-12-02 (4.1.6 in progress; held until its scope is complete)
 >
 > **4.1.6 is not cut and has no date.** The owner decided on 2026-12-01 to hold it until every
@@ -64,7 +72,7 @@
 > explicit merge. Others merge on an independent review plus green CI
 > ([`docs/development-process.md`](docs/development-process.md)).
 >
-> **After 4.1.6 (2026-12-27; 4.1.6 is cut and has passed its gates, not yet published):** 4.1.7 carries the DigiAsset
+> **After 4.1.6 (2026-12-27; 4.1.6 shipped 2026-12-29):** 4.1.7 carries the DigiAsset
 > media player and these small items:
 >
 > | Item | What it means | State |
