@@ -6,7 +6,7 @@ Independent wallet by Around The Block LLC. Not an official DigiByte app. "DigiB
 
 HoldFast Wallet is a full Kotlin rewrite of the community DigiByte Android wallet: a **sovereignty-first** SPV wallet built on Jetpack Compose over a patched native C core. Compact-filters-only sync (BIP157/158), hardware-backed key custody, DigiDollar + Taproot, DigiAssets v2, Digi-ID authentication, and a Community Hub.
 
-> **Status:** Active development — **v4.1.5**. v4.1.5 adds several wallets on one phone, each with its own recovery phrase, under one app PIN. It also restores sign-in to the in-app Market after DigiStamp moved its sign-in host, shows DigiDollar in the restore quick scan, fixes DigiAsset names and art that were not loading, and hardens the wipe, the signers and the network clients. Several items come from researchers who reported privately (credits are being added to the release notes). **Next: 4.1.6, in progress and held until its scope is complete; see the top of [ROADMAP.md](ROADMAP.md).**
+> **Status:** Active development — **v4.1.6**. v4.1.6 makes sending safer: one send at a time until it has three confirmations, one more that can wait for your approval, and a way to cancel a send the network has not accepted. It shows and spends coins that Coinomi and other wallets kept at older DigiByte addresses, signs in to sites with a Coinomi phrase's own Digi-ID, asks for the recovery phrase before a lost PIN is replaced, and says "could not check" where it used to say "nothing found". See the top of [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Download
 
