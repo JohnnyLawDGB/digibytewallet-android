@@ -1152,4 +1152,6 @@
     <plurals name="send_cancel_later">
         <item quantity="other">这也会取消基于它的 %1$d 笔后续发送。这些人不会收到付款：</item>
     </plurals>
+    <string name="pin_layer_warning">你的 PIN 码现在也会锁定钱包的密钥。如果忘记 PIN 码，只有恢复短语能找回钱包。两者都丢失时，资金将无法取回。</string>
+    <string name="unlock_pin_layer_locked">无法使用此手机上设置的 PIN 码打开此钱包。请使用该钱包自己的恢复短语恢复。</string>
 </resources>

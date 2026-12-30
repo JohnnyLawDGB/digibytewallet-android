@@ -1152,4 +1152,6 @@
     <plurals name="send_cancel_later">
         <item quantity="other">これにより、この送金をもとにした後の送金 %1$d 件もキャンセルされます。次の相手には支払われません：</item>
     </plurals>
+    <string name="pin_layer_warning">PINはウォレットの鍵もロックします。PINを忘れた場合、ウォレットを戻せるのはリカバリーフレーズだけです。両方を失うと、資金にアクセスできなくなります。</string>
+    <string name="unlock_pin_layer_locked">このウォレットは、この端末に設定されたPINでは開けません。このウォレット自身のリカバリーフレーズで復元してください。</string>
 </resources>

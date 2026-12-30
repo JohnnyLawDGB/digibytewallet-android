@@ -72,6 +72,9 @@ class LostPinPhraseViewModel @Inject constructor(
                         // The unlock path's own restore, unchanged, inside the restore-crash bracket.
                         openActive = { walletManager.restoreFromDisk(beforeNative = { BootGuard.beginRestore(appContext) }) },
                         deviceCredential = { withContext(Dispatchers.Main) { deviceCredential() } },
+                        // PIN-LAYER: a layered record comes back from the phrase typed here, and only
+                        // when that phrase is this record's own wallet (checked again inside).
+                        rebuildActive = { m, p -> walletManager.rebuildLayeredRecordFromPhrase(m, p) },
                     )
                 }
             } catch (e: CancellationException) {

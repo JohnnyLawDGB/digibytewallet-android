@@ -1152,4 +1152,6 @@
     <plurals name="send_cancel_later">
         <item quantity="other">Ini juga membatalkan %1$d kiriman berikutnya yang dibuat di atasnya. Orang-orang itu tidak akan dibayar:</item>
     </plurals>
+    <string name="pin_layer_warning">PIN Anda juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet. Jika keduanya hilang, dana tidak dapat diakses.</string>
+    <string name="unlock_pin_layer_locked">Dompet ini tidak dapat dibuka dengan PIN yang diatur di ponsel ini. Pulihkan dengan frasa pemulihannya sendiri.</string>
 </resources>

@@ -1164,4 +1164,6 @@
         <item quantity="one">Kinakansela rin nito ang %1$d susunod na padalang nakabatay rito. Hindi mababayaran ang taong ito:</item>
         <item quantity="other">Kinakansela rin nito ang %1$d susunod na padalang nakabatay rito. Hindi mababayaran ang mga taong ito:</item>
     </plurals>
+    <string name="pin_layer_warning">Ang iyong PIN ay nagla-lock din sa mga susi ng iyong wallet. Kung makalimutan mo ito, ang iyong recovery phrase lang ang makakapagbalik sa wallet. Kapag nawala ang dalawa, hindi na maaabot ang pondo.</string>
+    <string name="unlock_pin_layer_locked">Hindi mabubuksan ang wallet na ito gamit ang PIN na naka-set sa phone na ito. I-restore ito gamit ang sarili nitong recovery phrase.</string>
 </resources>

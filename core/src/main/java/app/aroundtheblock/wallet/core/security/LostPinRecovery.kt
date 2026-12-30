@@ -64,7 +64,16 @@ sealed class LostPinCheck {
      * The typed phrase is the wallet of [entry] ([scope] is the network it was found on), confirmed
      * against its sealed seed. Built only here: the app cannot make one to set the mark with.
      */
-    class Matched internal constructor(val entry: WalletEntry, val scope: WalletScope, internal val identity: String) : LostPinCheck()
+    class Matched internal constructor(
+        val entry: WalletEntry,
+        val scope: WalletScope,
+        internal val identity: String,
+        /**
+         * PIN-LAYER: the record is sealed under the PIN layer, whose key went with the lost PIN, so it
+         * was matched on its stored fingerprint and comes back from the typed phrase.
+         */
+        internal val rebuild: Boolean = false,
+    ) : LostPinCheck()
 
     /** Not a wallet on this phone (or not under the passphrase typed). Nothing changed. */
     object Mismatch : LostPinCheck()
@@ -182,7 +191,8 @@ class LostPinRecovery(
                 when (managerFactory.forScope(scope).sealedIdentityIs(v2)) {
                     SealedIdentity.SAME -> return LostPinCheck.Matched(entry, scope, v2)
                     SealedIdentity.DIFFERENT -> Unit
-                    SealedIdentity.UNREADABLE -> unread = true
+                    // A layered record always stores its fingerprint; one that does not cannot be compared.
+                    SealedIdentity.UNREADABLE, SealedIdentity.LAYERED -> unread = true
                 }
             }
             // A record that could not be compared may be this phrase's: "could not be checked", never "wrong".
@@ -199,6 +209,9 @@ class LostPinRecovery(
             // An edited fingerprint: the sealed wallet is another one.
             SealedIdentity.DIFFERENT -> LostPinCheck.Mismatch
             SealedIdentity.UNREADABLE -> LostPinCheck.RecordUnreadable(entry)
+            // PIN-LAYER: the sealed seed cannot be opened without the lost PIN's key. The stored
+            // fingerprint matched; the rebuild checks that identity again before it writes anything.
+            SealedIdentity.LAYERED -> LostPinCheck.Matched(entry, scope, v2, rebuild = true)
         }
 
     /** READY wallets on mainnet; testnet's only when the phone holds no mainnet wallet (Q1). */
@@ -229,6 +242,8 @@ class LostPinRecovery(
      *
      * @param activeHasWallet whether the selected network holds a wallet (step 4c when not).
      * @param openActive the active wallet's restore from its record; throws as `restoreFromDisk`.
+     * @param rebuildActive PIN-LAYER: writes the active wallet's layered record again from the typed
+     *   phrase and passphrase (`WalletManager.rebuildLayeredRecordFromPhrase`); true when it did.
      */
     suspend fun prove(
         mnemonic: ByteArray,
@@ -238,6 +253,7 @@ class LostPinRecovery(
         activeTestnet: Boolean,
         openActive: () -> Boolean,
         deviceCredential: suspend () -> Boolean,
+        rebuildActive: (ByteArray, ByteArray?) -> Boolean = { _, _ -> false },
     ): LostPinOutcome {
         val checked = authed(deviceCredential) { check(mnemonic, passphrase) }
         val match = when (checked) {
@@ -256,7 +272,17 @@ class LostPinRecovery(
         if (!activeHasWallet) {
             return if (accept(match)) LostPinOutcome.Opened(pinOnly = true) else LostPinOutcome.NotNeeded
         }
-        val opened = when (val o = authed(deviceCredential, openActive)) {
+        // PIN-LAYER, owner decision 2026-12-28: a layered record comes back only from its phrase.
+        val matchIsActive = match.entry.id == activeId && match.scope.testnet == activeTestnet
+        if (match.rebuild && matchIsActive) {
+            val rebuilt = when (val r = authed(deviceCredential) { rebuildActive(mnemonic, passphrase) }) {
+                Authed.Declined -> return LostPinOutcome.Unchecked
+                Authed.KeyLost -> return LostPinOutcome.KeyLost
+                is Authed.Ok -> r.value
+            }
+            if (!rebuilt) return if (onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.ActiveUnreadable
+        }
+        val opened = when (val o = authed(deviceCredential) { openActiveOrLayered(openActive) }) {
             Authed.Declined -> return LostPinOutcome.Unchecked
             Authed.KeyLost -> return LostPinOutcome.KeyLost
             is Authed.Ok -> o.value
@@ -270,6 +296,13 @@ class LostPinRecovery(
             match.entry.id != activeId && match.scope.testnet == activeTestnet -> LostPinOutcome.SwitchTo(match.entry.id)
             else -> LostPinOutcome.ActiveUnreadable
         }
+    }
+
+    /** [openActive], with a record still closed by the PIN layer read as "did not open". */
+    private fun openActiveOrLayered(openActive: () -> Boolean): Boolean = try {
+        openActive()
+    } catch (e: PinLayerLockedException) {
+        false
     }
 
     /** One wallet on the phone, either network. A registry that cannot be read is not "one". */

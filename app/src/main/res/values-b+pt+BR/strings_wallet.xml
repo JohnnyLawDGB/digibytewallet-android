@@ -1176,4 +1176,6 @@
         <item quantity="many">Isto também cancela %1$d envios posteriores feitos a partir deste. Essas pessoas não serão pagas:</item>
         <item quantity="other">Isto também cancela %1$d envios posteriores feitos a partir deste. Essas pessoas não serão pagas:</item>
     </plurals>
+    <string name="pin_layer_warning">Seu PIN também bloqueia as chaves da sua carteira. Se você esquecê-lo, só a sua frase de recuperação pode trazer a carteira de volta. Se perder os dois, os fundos não poderão ser acessados.</string>
+    <string name="unlock_pin_layer_locked">Esta carteira não pode ser aberta com o PIN definido neste celular. Restaure-a com a própria frase de recuperação.</string>
 </resources>

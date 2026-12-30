@@ -1152,4 +1152,6 @@
     <plurals name="send_cancel_later">
         <item quantity="other">Việc này cũng hủy %1$d giao dịch gửi sau được tạo dựa trên giao dịch này. Những người đó sẽ không được thanh toán:</item>
     </plurals>
+    <string name="pin_layer_warning">Mã PIN của bạn giờ cũng khóa các khóa của ví. Nếu bạn quên mã PIN, chỉ cụm từ khôi phục mới có thể đưa ví trở lại. Nếu mất cả hai, bạn sẽ không thể truy cập số tiền.</string>
+    <string name="unlock_pin_layer_locked">Không thể mở ví này bằng mã PIN được đặt trên điện thoại này. Hãy khôi phục ví bằng chính cụm từ khôi phục của nó.</string>
 </resources>

@@ -1156,4 +1156,6 @@
         <item quantity="many">Cela annule aussi %1$d envois ultérieurs fondés sur celui-ci. Ces personnes ne seront pas payées :</item>
         <item quantity="other">Cela annule aussi %1$d envois ultérieurs fondés sur celui-ci. Ces personnes ne seront pas payées :</item>
     </plurals>
+    <string name="pin_layer_warning">Votre code PIN verrouille aussi les clés de votre portefeuille. Si vous l’oubliez, seule votre phrase de récupération peut restaurer le portefeuille. Si vous perdez les deux, les fonds seront inaccessibles.</string>
+    <string name="unlock_pin_layer_locked">Ce portefeuille ne peut pas être ouvert avec le code PIN défini sur ce téléphone. Restaurez-le avec sa propre phrase de récupération.</string>
 </resources>

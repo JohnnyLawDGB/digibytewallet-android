@@ -505,6 +505,17 @@ private fun PinEntryContent(
                         color = Color(0xFFB0BEC5),
                         textAlign = TextAlign.Center
                     )
+                    if (currentStep == PinStep.ENTER) {
+                        // PIN-LAYER (owner decision 2026-12-29): said before the PIN is chosen. The PIN
+                        // now also locks the wallet's keys, and the recovery phrase is the only way back.
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.pin_layer_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFFB74D),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
 

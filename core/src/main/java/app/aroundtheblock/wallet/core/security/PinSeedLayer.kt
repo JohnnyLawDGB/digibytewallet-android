@@ -266,5 +266,5 @@ internal fun pinLayerStepFor(recordLayered: Boolean, dkBlobStored: Boolean, pinI
  * - A plain record (layer not applied yet) keeps today's behaviour, so this changes nothing while the
  *   layer is switched off.
  */
-internal fun biometricMayUnlock(seedLoadedInProcess: Boolean, recordLayered: Boolean): Boolean =
+fun biometricMayUnlock(seedLoadedInProcess: Boolean, recordLayered: Boolean): Boolean =
     seedLoadedInProcess || !recordLayered

@@ -1313,4 +1313,6 @@
         <item quantity="one">Cancelling this also cancels %1$d later send built on it. That person will not be paid:</item>
         <item quantity="other">Cancelling this also cancels %1$d later sends built on it. Those people will not be paid:</item>
     </plurals>
+    <string name="pin_layer_warning">Your PIN also locks your wallet’s keys. If you forget it, only your recovery phrase can bring the wallet back. If you lose both, the funds can’t be reached.</string>
+    <string name="unlock_pin_layer_locked">This wallet can’t be opened with the PIN set on this phone. Restore it with its own recovery phrase.</string>
 </resources>

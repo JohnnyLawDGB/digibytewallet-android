@@ -291,13 +291,22 @@ class PinManager internal constructor(
     private val argon2id: Argon2idHash = SignalArgon2id,
     /** The clocks the cooldown reads. Production passes [DeviceClock] with the content resolver; tests put a fake here. */
     private val clock: PinClock = DeviceClock(resolver = null),
+    /**
+     * PIN-LAYER: where a verified PIN's data key is held. Production passes [PinLayerKey], the holder
+     * the seed records read; a test's own holder keeps the key out of every other test in the JVM.
+     */
+    private val layerKey: DataKeyHolder = DataKeyHolder(),
 ) {
 
     /** Production constructor used by Hilt — the sealed PIN store file (PIN-STORE), migrated from the old
      *  EncryptedSharedPreferences on first open. A store that cannot be opened -- the file there and
      *  unreadable, or the old store failing to open -- becomes [UnavailablePinStore] rather than a crash
      *  at injection, and never "no PIN". */
-    constructor(context: Context) : this(openStore { PinStoreMigration.open(context) }, clock = DeviceClock(context.contentResolver))
+    constructor(context: Context) : this(
+        openStore { PinStoreMigration.open(context) },
+        clock = DeviceClock(context.contentResolver),
+        layerKey = PinLayerKey,
+    )
 
     /** False when the PIN store could not be opened: nothing can be checked, so nothing is unlocked
      *  and no new PIN can be set. The app shows the PIN-store-unavailable screen instead. */
@@ -328,6 +337,10 @@ class PinManager internal constructor(
         private const val KEY_WALL_LAST_FAIL_AT = "pin_last_fail_at"
         private const val KEY_WIPE_AFTER_N = "pin_wipe_after_n"
         private const val KEY_WIPE_PENDING = "pin_wipe_pending"
+        // PIN-LAYER: the seed records' data key, wrapped under the PIN (PinSeedLayer.wrapDataKey), hex.
+        // Beside the verifier, so a PIN change rewrites both in one commit and clearing the store
+        // (a wipe) leaves every layered seed record unreadable, as a wipe should.
+        private const val KEY_DATA_KEY = "pin_layer_dk"
 
         /** Consecutive wrong attempts allowed with NO cooldown. The first cooldown
          *  starts at failCount == FREE_ATTEMPTS + 1. */
@@ -362,7 +375,8 @@ class PinManager internal constructor(
      * [OnboardingPin.setFirstPin] over a proved record (the lost-PIN mark), never directly.
      */
     internal fun setPin(pin: String) {
-        store.commit(pinRecord(pin))
+        val (edit, dataKey) = withDataKey(pinRecord(pin), pin, firstPin = false)
+        commitHolding(edit, dataKey)
     }
 
     /**
@@ -374,8 +388,105 @@ class PinManager internal constructor(
      * The in-process owed wipe goes only once the write has landed.
      */
     internal fun setFirstPin(pin: String) {
-        store.commit(pinRecord(pin).remove(KEY_WIPE_PENDING).remove(KEY_WIPE_AFTER_N))
+        val (edit, dataKey) = withDataKey(pinRecord(pin).remove(KEY_WIPE_PENDING).remove(KEY_WIPE_AFTER_N), pin, firstPin = true)
+        commitHolding(edit, dataKey)
         wipeOwedInProcess = false
+    }
+
+    /**
+     * PIN-LAYER: [edit] with the data key wrapped under [pin], and the key to hold once it lands.
+     *
+     * - The key held in this process (a PIN change, which has just verified the old PIN) is kept and
+     *   re-wrapped: the seed records are never touched by a PIN change.
+     * - With none held, a new key is made, unless the store holds a wrapped key and a PIN
+     *   ([firstPin] false): that is a PIN change whose old key did not open, and a new key would leave
+     *   every layered record unreadable. Refused, nothing written.
+     * - With no stored PIN (the lost-PIN path after the phrase) or a first PIN, the old wrapped key,
+     *   if any, cannot be opened without the PIN that was lost, so a new one replaces it.
+     * - A PIN under [PinSeedLayer.PIN_MIN_DIGITS] digits wraps nothing (the records stay as today;
+     *   every PIN screen takes 6), and is refused over a stored key, which it would orphan.
+     * - A KDF that cannot run wraps nothing over no stored key (records stay plain, as today), and
+     *   refuses over one.
+     */
+    private fun withDataKey(edit: PinStoreEdit, pin: String, firstPin: Boolean): Pair<PinStoreEdit, ByteArray?> {
+        val stored = store.contains(KEY_DATA_KEY)
+        val pinBytes = pin.toByteArray(Charsets.US_ASCII)
+        try {
+            if (!PinSeedLayer.pinMeetsRule(pinBytes)) {
+                check(!stored) { "a PIN under ${PinSeedLayer.PIN_MIN_DIGITS} digits cannot replace the PIN layer's key" }
+                return edit to null
+            }
+            val held = layerKey.copy()
+            check(held != null || firstPin || !stored || !store.contains(KEY_HASH)) {
+                "the PIN layer's key is not open; the PIN was not changed"
+            }
+            val dataKey = held ?: PinSeedLayer.newDataKey()
+            val blob = try {
+                PinSeedLayer.wrapDataKey(dataKey, pinBytes, argon2id)
+            } catch (t: Throwable) {
+                if (t is IllegalArgumentException) throw t
+                dataKey.fill(0)
+                check(!stored) { "the PIN layer's key could not be wrapped under the new PIN" }
+                android.util.Log.w("PinManager", "PIN-LAYER: the KDF did not run; the PIN is set without the layer")
+                return edit.remove(KEY_DATA_KEY) to null
+            }
+            return edit.putString(KEY_DATA_KEY, blob.toHex()) to dataKey
+        } finally {
+            pinBytes.fill(0)
+        }
+    }
+
+    /** Commits [edit]; once it landed, holds [dataKey] (and zeroes this copy). */
+    private fun commitHolding(edit: PinStoreEdit, dataKey: ByteArray?) {
+        try {
+            store.commit(edit)
+            dataKey?.let { layerKey.hold(it) }
+        } finally {
+            dataKey?.fill(0)
+        }
+    }
+
+    /** PIN-LAYER: a wrapped data key is stored, so seed records are, or are about to be, layered. */
+    fun hasDataKey(): Boolean = store.contains(KEY_DATA_KEY)
+
+    /** [hasDataKey] for the screens: false when the store cannot be read (the PIN pad is shown anyway). */
+    fun dataKeyKnownToExist(): Boolean = storeAvailable && readOr(true, "data key") { hasDataKey() }
+
+    /**
+     * PIN-LAYER, after [pin] verified: open the data key into [layerKey], or make and wrap one when
+     * the store holds none and the PIN meets the rule (the migration's CREATE_DK_THEN_WRAP; the seed
+     * records are then layered at their next read). Never throws: a key that does not open leaves the
+     * layered records closed ([PinLayerLockedException] at their read), and a short PIN leaves them as
+     * today (ASK_FOR_LONGER_PIN).
+     */
+    private fun openDataKey(pin: String) {
+        if (layerKey.held()) return
+        val pinBytes = pin.toByteArray(Charsets.US_ASCII)
+        try {
+            val hex = store.getString(KEY_DATA_KEY)
+            if (hex == null) {
+                if (!PinSeedLayer.pinMeetsRule(pinBytes)) return
+                val dataKey = PinSeedLayer.newDataKey()
+                try {
+                    val blob = PinSeedLayer.wrapDataKey(dataKey, pinBytes, argon2id)
+                    store.putString(KEY_DATA_KEY, blob.toHex())
+                    layerKey.hold(dataKey)
+                } finally {
+                    dataKey.fill(0)
+                }
+                return
+            }
+            when (val opened = PinSeedLayer.unwrapDataKey(hex.hexToBytes(), pinBytes, argon2id)) {
+                is PinSeedLayer.Unwrap.Opened -> try { layerKey.hold(opened.dataKey) } finally { opened.dataKey.fill(0) }
+                PinSeedLayer.Unwrap.WrongPin -> android.util.Log.e("PinManager", "PIN-LAYER: the verified PIN does not open the data key")
+                PinSeedLayer.Unwrap.Malformed -> android.util.Log.e("PinManager", "PIN-LAYER: the stored data key is malformed")
+                PinSeedLayer.Unwrap.KdfUnavailable -> android.util.Log.e("PinManager", "PIN-LAYER: the KDF did not run; the data key stays closed")
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("PinManager", "PIN-LAYER: the data key was not opened: ${t.javaClass.simpleName}")
+        } finally {
+            pinBytes.fill(0)
+        }
     }
 
     /** The PIN's record and a clean rate-limit slate, as one edit. */
@@ -417,6 +528,7 @@ class PinManager internal constructor(
      *  only, never directly (RESTORE-PIN-FIRST removed onboarding's stale-PIN clear). */
     internal fun clearPin() {
         store.clear() // throws when it did not land: the latch stays
+        layerKey.drop()
         wipeOwedInProcess = false
     }
 
@@ -489,6 +601,7 @@ class PinManager internal constructor(
                 try { resetRateLimit() } catch (e: PinStoreWriteException) {
                     android.util.Log.e("PinManager", "the reset after a right PIN did not persist")
                 }
+                openDataKey(pin)
                 return PinVerifyResult.Success
             }
             PinCheck.UNAVAILABLE -> {

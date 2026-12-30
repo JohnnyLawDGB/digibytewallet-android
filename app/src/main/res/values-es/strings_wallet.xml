@@ -1178,4 +1178,6 @@
         <item quantity="many">Esto también cancela %1$d envíos posteriores basados en este. Esas personas no recibirán el pago:</item>
         <item quantity="other">Esto también cancela %1$d envíos posteriores basados en este. Esas personas no recibirán el pago:</item>
     </plurals>
+    <string name="pin_layer_warning">Tu PIN también bloquea las claves de tu billetera. Si lo olvidas, solo tu frase de recuperación puede recuperar la billetera. Si pierdes ambos, no se podrá acceder a los fondos.</string>
+    <string name="unlock_pin_layer_locked">Esta billetera no se puede abrir con el PIN configurado en este teléfono. Restáurala con su propia frase de recuperación.</string>
 </resources>

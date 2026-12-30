@@ -77,6 +77,7 @@
 >
 > | Item | What it means | State |
 > |---|---|---|
+> | **PIN-LAYER** | The PIN also locks the seed on the phone (a key stretched from the PIN, inside the Keystore's seal). PIN once after a restart, then fingerprint; PINs of 6 or more digits; a forgotten PIN comes back only through the recovery phrase, with a warning before the PIN is set. Release note: the PIN pad also shows after Android closes the app in the background. Spec `docs/specs/pin-layer-seed-encryption.md` | decided (owner, 2026-12-28 and 2026-12-29); draft PR #345, awaiting owner review |
 > | **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do. Found on a phone; the result screen does the same in 4.1.5. The activity list shows such a send as unconfirmed | accepted (owner, 2026-12-27) |
 > | **SCAN-413-WORDS** | "Scan for missing funds" tells the owner of a very large wallet that the server will not take it, instead of "check network" | proposed |
 > | **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | proposed |

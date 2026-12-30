@@ -1164,4 +1164,6 @@
         <item quantity="one">Bu, üzerine kurulan %1$d sonraki gönderimi de iptal eder. Bu kişiye ödeme yapılmaz:</item>
         <item quantity="other">Bu, üzerine kurulan %1$d sonraki gönderimi de iptal eder. Bu kişilere ödeme yapılmaz:</item>
     </plurals>
+    <string name="pin_layer_warning">PIN’iniz artık cüzdanınızın anahtarlarını da kilitler. Unutursanız cüzdanı yalnızca kurtarma ifadeniz geri getirebilir. İkisini de kaybederseniz fonlara erişilemez.</string>
+    <string name="unlock_pin_layer_locked">Bu cüzdan, bu telefonda ayarlı PIN ile açılamıyor. Cüzdanı kendi kurtarma ifadesiyle geri yükleyin.</string>
 </resources>

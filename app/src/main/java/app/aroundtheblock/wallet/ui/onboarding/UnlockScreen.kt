@@ -31,7 +31,10 @@ import app.aroundtheblock.wallet.core.LogSafe
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
+import app.aroundtheblock.wallet.core.security.PinLayerKey
+import app.aroundtheblock.wallet.core.security.PinLayerLockedException
 import app.aroundtheblock.wallet.core.security.PinManager
+import app.aroundtheblock.wallet.core.security.biometricMayUnlock
 import app.aroundtheblock.wallet.core.security.PinVerifyResult
 import app.aroundtheblock.wallet.ui.components.SecureWindow
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
@@ -94,6 +97,7 @@ fun UnlockScreen(
     // Hoisted: these are assigned inside event lambdas, which are not composable.
     val unlockFailedMsg = stringResource(R.string.unlock_err_failed)
     val deviceLockRemovedMsg = stringResource(R.string.unlock_device_lock_removed)
+    val pinLayerLockedMsg = stringResource(R.string.unlock_pin_layer_locked)
     val wipingMsg = stringResource(R.string.unlock_wiping)
     val wipeIncompleteMsg = stringResource(R.string.wipe_incomplete)
     val attemptsLeftFmt = stringResource(R.string.unlock_attempts_left)
@@ -121,7 +125,16 @@ fun UnlockScreen(
     // → stopSync path). The keypad/biometric button are disabled and a brief
     // "Unlocking…" indicator is shown while this is in flight.
     var isUnlocking by remember { mutableStateOf(false) }
-    val biometricAvailable = remember { activity?.let { biometricAuth.canAuthenticate(it) } ?: false }
+    // PIN-LAYER (owner decision 2026-12-28): once the PIN layer holds the seed, the fingerprint opens
+    // the wallet only after the PIN has been typed in this process; after a restart, or after Android
+    // closed the app in the background, the PIN comes first. Without the layer the fingerprint works as before.
+    val biometricAvailable = remember {
+        val deviceCan = activity?.let { biometricAuth.canAuthenticate(it) } ?: false
+        deviceCan && biometricMayUnlock(
+            seedLoadedInProcess = walletManager.isWalletReady() || PinLayerKey.held(),
+            recordLayered = pinManager.dataKeyKnownToExist(),
+        )
+    }
     // True while an owed wipe is running, so a second entry cannot start another beside it.
     var isWiping by remember { mutableStateOf(false) }
     // Attempts this screen has made at an owed wipe, and whether it has stood down (below).
@@ -267,6 +280,11 @@ fun UnlockScreen(
             // Only the written recovery phrase recovers this wallet; say exactly that.
             android.util.Log.e("UnlockScreen", "wallet key permanently invalidated", e)
             errorMessage = deviceLockRemovedMsg
+        } catch (e: PinLayerLockedException) {
+            // PIN-LAYER: this wallet's record is sealed under a PIN key that the PIN on this phone
+            // does not open (a forgotten-PIN restore of another wallet). Only its phrase brings it back.
+            android.util.Log.w("UnlockScreen", "PIN-LAYER: this wallet record does not open with the PIN key held")
+            errorMessage = pinLayerLockedMsg
         } catch (t: Throwable) {
             android.util.Log.e("UnlockScreen", "unlock failed: ${LogSafe.text(t.message)}", t)
             errorMessage = unlockFailedMsg

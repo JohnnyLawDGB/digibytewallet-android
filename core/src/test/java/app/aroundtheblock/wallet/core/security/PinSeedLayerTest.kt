@@ -216,16 +216,18 @@ class PinSeedLayerTest {
         override fun hash(pin: ByteArray, salt: ByteArray): ByteArray { calls++; return inner.hash(pin, salt) }
     }
 
-    @Test fun `the layer is not wired into any unlock path yet`() {
-        // PIN-LAYER is inert until the owner decisions in the spec are made: nothing in main code
-        // outside this file may call it. This gate is deleted by the wiring change, on purpose.
+    @Test fun `the layer is reached only through the PIN store and the seed record`() {
+        // Wired 2026-12-29, after the owner's three decisions: the PIN store wraps and opens the data
+        // key (PinManager), the seed record seals and opens the inner envelope (WalletManager), and
+        // the unlock screen asks biometricMayUnlock. Any other caller is a way around the layer.
         val root = java.io.File("src/main/java")
         assertTrue("source root moved: $root", root.isDirectory)
+        val allowed = setOf("PinSeedLayer.kt", "PinManager.kt", "WalletManager.kt", "PinLayerKey.kt")
         val callers = root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name != "PinSeedLayer.kt" }
-            .filter { f -> f.readText().let { it.contains("PinSeedLayer.") || it.contains("pinLayerStepFor(") || it.contains("biometricMayUnlock(") } }
+            .filter { it.isFile && it.extension == "kt" && it.name !in allowed }
+            .filter { f -> f.readText().let { it.contains("PinSeedLayer.") || it.contains("PinLayerKey.hold(") || it.contains("PinLayerKey.copy(") } }
             .map { it.name }
             .toList()
-        assertEquals("PIN-LAYER is wired in before its owner decisions: $callers", emptyList<String>(), callers)
+        assertEquals("PIN-LAYER reached from outside the PIN store and the seed record: $callers", emptyList<String>(), callers)
     }
 }

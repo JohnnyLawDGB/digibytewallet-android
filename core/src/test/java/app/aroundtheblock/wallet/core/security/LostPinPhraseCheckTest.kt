@@ -355,6 +355,63 @@ class LostPinPhraseCheckTest {
         assertTrue(recovery.phraseOwed())
     }
 
+    // ── PIN-LAYER: a record the lost PIN's key sealed (owner decision 2026-12-29) ─────────────
+
+    private val layered = SealedIdentityOf { SealedIdentity.LAYERED }
+
+    private suspend fun proveLayered(
+        m: ByteArray,
+        rebuilt: Boolean = true,
+        openThrows: Throwable? = null,
+        calls: MutableList<String> = mutableListOf(),
+    ): LostPinOutcome = recovery.prove(
+        mnemonic = m, passphrase = null, activeHasWallet = true, activeId = recs.keys.first(), activeTestnet = false,
+        openActive = { calls += "open"; openThrows?.let { throw it }; true },
+        deviceCredential = { true },
+        rebuildActive = { typed, _ -> calls += "rebuild:${String(typed)}"; rebuilt },
+    )
+
+    @Test fun `a layered record matches on its fingerprint and asks for the rebuild`() {
+        val id = wallet(false, v2 = v2Of(right), sealed = layered)
+        val c = recovery.check(right, null)
+        assertTrue("$c", c is LostPinCheck.Matched && c.entry.id == id && c.rebuild)
+        assertEquals(LostPinCheck.Mismatch, recovery.check(other, null))
+    }
+
+    @Test fun `a layered record with no fingerprint cannot be matched`() {
+        wallet(false, v2 = null, sealed = layered)
+        assertTrue(recovery.check(right, null) !is LostPinCheck.Matched)
+    }
+
+    @Test fun `the layered wallet is rebuilt from the typed phrase, then opened and marked`() {
+        val id = wallet(false, v2 = v2Of(right), sealed = layered)
+        val calls = mutableListOf<String>()
+        assertEquals(LostPinOutcome.Opened(pinOnly = false), runBlocking { proveLayered(right, calls = calls) })
+        assertEquals(listOf("rebuild:${String(right)}", "open"), calls)
+        assertEquals(WalletScope(id, false), LostPinMark.current()?.scope)
+    }
+
+    @Test fun `a refused rebuild opens nothing and sets no mark`() {
+        wallet(false, v2 = v2Of(right), sealed = layered)
+        val calls = mutableListOf<String>()
+        assertEquals(LostPinOutcome.Unreadable, runBlocking { proveLayered(right, rebuilt = false, calls = calls) })
+        assertEquals(listOf("rebuild:${String(right)}"), calls)
+        assertNull(LostPinMark.current())
+    }
+
+    @Test fun `a wallet still closed by the layer after the rebuild sets no mark`() {
+        wallet(false, v2 = v2Of(right), sealed = layered)
+        assertEquals(LostPinOutcome.Unreadable, runBlocking { proveLayered(right, openThrows = PinLayerLockedException()) })
+        assertNull(LostPinMark.current())
+    }
+
+    @Test fun `a wrong phrase never reaches the rebuild`() {
+        wallet(false, v2 = v2Of(right), sealed = layered)
+        val calls = mutableListOf<String>()
+        assertEquals(LostPinOutcome.Mismatch, runBlocking { proveLayered(other, calls = calls) })
+        assertTrue(calls.isEmpty())
+    }
+
     // ── no bypass ──────────────────────────────────────────────────────────────────────────────
 
     /**
