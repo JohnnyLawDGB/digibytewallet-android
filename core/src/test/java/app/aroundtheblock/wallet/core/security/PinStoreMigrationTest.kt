@@ -445,7 +445,10 @@ class PinStoreMigrationTest {
         val legacy = legacyWithPin().apply { deleteLands = false }
         val cipher = SoftwareCipher()
         manager(open(cipher, legacy)).verifyPin("000002") // 3 failures, in the new store
-        // An older build ran: it reads only the old store, and the user set a new PIN there.
+        // An older build ran: it reads only the old store, and the user set a new PIN there. A build
+        // before PIN-LAYER knows no wrapped data key, so this build's setPin stands in for its write
+        // only with that key out of the way (with it, a change whose key is not open is refused).
+        legacy.map.remove("pin_layer_dk")
         manager(legacy.open()).setPin("999999")
         legacy.deleteLands = true
 

@@ -427,7 +427,7 @@ class PinManager internal constructor(
                 if (t is IllegalArgumentException) throw t
                 dataKey.fill(0)
                 check(!stored) { "the PIN layer's key could not be wrapped under the new PIN" }
-                android.util.Log.w("PinManager", "PIN-LAYER: the KDF did not run; the PIN is set without the layer")
+                runCatching { android.util.Log.w("PinManager", "PIN-LAYER: the KDF did not run; the PIN is set without the layer") }
                 return edit.remove(KEY_DATA_KEY) to null
             }
             return edit.putString(KEY_DATA_KEY, blob.toHex()) to dataKey
@@ -478,12 +478,12 @@ class PinManager internal constructor(
             }
             when (val opened = PinSeedLayer.unwrapDataKey(hex.hexToBytes(), pinBytes, argon2id)) {
                 is PinSeedLayer.Unwrap.Opened -> try { layerKey.hold(opened.dataKey) } finally { opened.dataKey.fill(0) }
-                PinSeedLayer.Unwrap.WrongPin -> android.util.Log.e("PinManager", "PIN-LAYER: the verified PIN does not open the data key")
-                PinSeedLayer.Unwrap.Malformed -> android.util.Log.e("PinManager", "PIN-LAYER: the stored data key is malformed")
-                PinSeedLayer.Unwrap.KdfUnavailable -> android.util.Log.e("PinManager", "PIN-LAYER: the KDF did not run; the data key stays closed")
+                PinSeedLayer.Unwrap.WrongPin -> runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the verified PIN does not open the data key") }
+                PinSeedLayer.Unwrap.Malformed -> runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the stored data key is malformed") }
+                PinSeedLayer.Unwrap.KdfUnavailable -> runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the KDF did not run; the data key stays closed") }
             }
         } catch (t: Throwable) {
-            android.util.Log.e("PinManager", "PIN-LAYER: the data key was not opened: ${t.javaClass.simpleName}")
+            runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the data key was not opened: ${t.javaClass.simpleName}") }
         } finally {
             pinBytes.fill(0)
         }

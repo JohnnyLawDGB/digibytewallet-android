@@ -2350,7 +2350,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             PinSeedLayer.openInner(outer, dataKey, pinLayerContext())
         } catch (e: java.security.GeneralSecurityException) {
             // The held key is not this record's (a PIN store replaced after the record was layered).
-            android.util.Log.w("WalletManager", "PIN-LAYER: the held data key does not open this record")
+            runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: the held data key does not open this record") }
             throw PinLayerLockedException()
         } finally {
             dataKey.fill(0)
@@ -2395,23 +2395,23 @@ class WalletManager @Suppress("LongParameterList") constructor(
                     if (recordIdentity()?.let { it != identity } == true) return
                     val sealed = sealForNewRecord(mnemonicBytes, pass) ?: return
                     if (wasBound && !sealed.authBound) {
-                        android.util.Log.w("WalletManager", "PIN-LAYER: not layered now, the bound key could not seal")
+                        runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: not layered now, the bound key could not seal") }
                         return
                     }
                     if (!sealOpensTo(sealed, mnemonicBytes)) {
-                        android.util.Log.e("WalletManager", "PIN-LAYER: the layered seal did not verify; record kept as it was")
+                        runCatching { android.util.Log.e("WalletManager", "PIN-LAYER: the layered seal did not verify; record kept as it was") }
                         return
                     }
                     val origin = prefs.getString(KEY_ORIGIN, null) ?: ORIGIN_RESTORED
                     namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
                     val landed = storeSeedRecord(sealed, mnemonicBytes, pass, prefs.getLong(KEY_CREATION_TIME, 0L), origin, PropertiesWrite.Keep)
-                    android.util.Log.i("WalletManager", "PIN-LAYER: wallet record layered=$landed")
+                    runCatching { android.util.Log.i("WalletManager", "PIN-LAYER: wallet record layered=$landed") }
                 } finally {
                     pass?.fill(0)
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.w("WalletManager", "PIN-LAYER: layering deferred (${e::class.java.simpleName})")
+            runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: layering deferred (${e::class.java.simpleName})") }
         }
     }
 
@@ -2464,7 +2464,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         val sealed = sealForNewRecord(mnemonic, pass) ?: return false
         namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
         return storeSeedRecord(sealed, mnemonic, pass, creation, origin, PropertiesWrite.Keep).also {
-            android.util.Log.i("WalletManager", "PIN-LAYER: wallet record rebuilt=$it")
+            runCatching { android.util.Log.i("WalletManager", "PIN-LAYER: wallet record rebuilt=$it") }
         }
     }
 
