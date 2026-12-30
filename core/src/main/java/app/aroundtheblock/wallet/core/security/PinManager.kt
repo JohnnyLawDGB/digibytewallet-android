@@ -302,11 +302,7 @@ class PinManager internal constructor(
      *  EncryptedSharedPreferences on first open. A store that cannot be opened -- the file there and
      *  unreadable, or the old store failing to open -- becomes [UnavailablePinStore] rather than a crash
      *  at injection, and never "no PIN". */
-    constructor(context: Context) : this(
-        openStore { PinStoreMigration.open(context) },
-        clock = DeviceClock(context.contentResolver),
-        layerKey = PinLayerKey,
-    )
+    constructor(context: Context) : this(openStore { PinStoreMigration.open(context) }, clock = DeviceClock(context.contentResolver), layerKey = PinLayerKey)
 
     /** False when the PIN store could not be opened: nothing can be checked, so nothing is unlocked
      *  and no new PIN can be set. The app shows the PIN-store-unavailable screen instead. */

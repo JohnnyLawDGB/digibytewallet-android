@@ -605,12 +605,15 @@ class PinRateLimitTest {
                 val c = FakePinClock(wall = t0)
                 val hash = StandInArgon2id().apply { runs = oldHashRuns }
                 val store = FakePinStore()
-                PinManager(store, hash, c).apply {
+                // One process: the PIN-LAYER key that setPin opened is still held at the change, as it is
+                // after Settings verifies the old PIN.
+                val held = DataKeyHolder()
+                PinManager(store, hash, c, held).apply {
                     setPin(correct)
                     repeat(2) { verifyPin(wrong) }
                 }
                 hash.runs = true
-                stoppedAt(stopAt, store) { PinManager(it, hash, c).setPin(newPin) }
+                stoppedAt(stopAt, store) { PinManager(it, hash, c, held).setPin(newPin) }
 
                 fun opens(pin: String): Boolean =
                     PinManager(FakePinStore().also { it.map.putAll(store.map) }, hash, c).verifyPin(pin) == PinVerifyResult.Success
@@ -788,7 +791,9 @@ class PinRateLimitTest {
         assertEquals(PinVerifyResult.Wrong(PinManager.FREE_ATTEMPTS + 1, clock.wall + 60_000L), fourth)
         assertEquals(PinManager.FREE_ATTEMPTS + 1, store.getInt("pin_fail_count", -1))
         assertEquals(clock.wall + 60_000L, mgr.currentLockout())
-        assertEquals("every entry went through the hash", 1 + PinManager.FREE_ATTEMPTS + 1, hash.calls)
+        // setPin runs the hash twice (the verifier, and PIN-LAYER's wrap of the data key); a wrong PIN
+        // never reaches the layer.
+        assertEquals("every entry went through the hash", 2 + PinManager.FREE_ATTEMPTS + 1, hash.calls)
 
         // After the cooldown the right PIN opens the record and clears the count.
         clock.pass(60_000L)
