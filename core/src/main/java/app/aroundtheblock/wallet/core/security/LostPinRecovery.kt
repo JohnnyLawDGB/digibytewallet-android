@@ -252,8 +252,8 @@ class LostPinRecovery(
         activeId: String,
         activeTestnet: Boolean,
         openActive: () -> Boolean,
-        deviceCredential: suspend () -> Boolean,
         rebuildActive: (ByteArray, ByteArray?) -> Boolean = { _, _ -> false },
+        deviceCredential: suspend () -> Boolean,
     ): LostPinOutcome {
         val checked = authed(deviceCredential) { check(mnemonic, passphrase) }
         val match = when (checked) {
