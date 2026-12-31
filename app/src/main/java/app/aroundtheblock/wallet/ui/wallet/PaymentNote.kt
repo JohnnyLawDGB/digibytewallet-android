@@ -17,7 +17,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,13 +56,57 @@ internal fun noteLine(read: UserRecordsStore.Read?, txid: String): String? =
     (read as? UserRecordsStore.Read.Known)?.records?.notes?.get(txid)?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.joinToString(" ")
 
 /**
- * The note of one payment on its detail screen, and its editor. [onSave] answers what became of it.
- * What is typed lives in memory only until it is saved: never in the saved instance state.
+ * The open note editor of the detail screen, or none. Held by the screen and not by the card: what was typed and why it
+ * was not saved stay until the user cancels or a save lands, whatever becomes of the card or the payment's row meanwhile.
+ * In memory only: never in the saved instance state.
  */
+internal class NoteEditorState {
+    /** The card as it was when the editor opened; null when none is open. */
+    var opened by mutableStateOf<NoteCard.Shown?>(null)
+        private set
+    var typed by mutableStateOf("")
+        private set
+    var saving by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf<UserRecordsStore.Save?>(null)
+        private set
+
+    /** Saving now removes the note that is there. */
+    val deletes: Boolean get() = opened?.text.orEmpty().isNotEmpty() && !UserRecords.isNote(typed)
+    val canSave: Boolean get() = !saving && (UserRecords.isNote(typed) || deletes)
+
+    fun open(card: NoteCard.Shown) {
+        opened = card
+        typed = card.text
+        failed = null
+    }
+
+    fun type(text: String) {
+        typed = UserRecords.cutToNote(text)
+        failed = null
+    }
+
+    /** The user's Cancel. Not while a save is under way: its answer is owed. */
+    fun cancel() {
+        if (!saving) opened = null
+    }
+
+    suspend fun save(onSave: suspend (String) -> UserRecordsStore.Save) {
+        if (!canSave) return
+        saving = true
+        try {
+            val did = onSave(typed)
+            if (did == UserRecordsStore.Save.SAVED) opened = null else failed = did
+        } finally {
+            saving = false
+        }
+    }
+}
+
+/** The note of one payment on its detail screen. [onEdit] opens the screen's editor on it. */
 @Composable
-internal fun PaymentNoteCard(card: NoteCard, onSave: suspend (String) -> UserRecordsStore.Save, modifier: Modifier = Modifier) {
+internal fun PaymentNoteCard(card: NoteCard, onEdit: (NoteCard.Shown) -> Unit, modifier: Modifier = Modifier) {
     if (card == NoteCard.Hidden) return
-    var editing by remember { mutableStateOf(false) }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -87,38 +130,33 @@ internal fun PaymentNoteCard(card: NoteCard, onSave: suspend (String) -> UserRec
                 }
             }
             if (card is NoteCard.Shown) {
-                TextButton(onClick = { editing = true }) {
+                TextButton(onClick = { onEdit(card) }) {
                     Text(stringResource(if (text.isEmpty()) R.string.note_add else R.string.note_edit))
                 }
             }
         }
     }
-    if (editing && card is NoteCard.Shown) NoteEditor(card, onSave, onClose = { editing = false })
 }
 
+/** The editor's dialog while [state] holds one open. [onSave] answers what became of the text. */
 @Composable
-private fun NoteEditor(card: NoteCard.Shown, onSave: suspend (String) -> UserRecordsStore.Save, onClose: () -> Unit) {
-    // As it was when the editor opened: a read that ends meanwhile must not change what is said or typed.
-    val opened = remember { card }
-    var typed by remember { mutableStateOf(opened.text) }
-    var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf<UserRecordsStore.Save?>(null) }
+internal fun NoteEditor(state: NoteEditorState, onSave: suspend (String) -> UserRecordsStore.Save) {
     val scope = rememberCoroutineScope()
-    val deletes = opened.text.isNotEmpty() && typed.isBlank()
+    val opened = state.opened ?: return
 
     AlertDialog(
-        onDismissRequest = { if (!saving) onClose() },
+        onDismissRequest = state::cancel,
         title = { Text(stringResource(R.string.note_title)) },
         text = {
             Column {
                 OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = UserRecords.cutToNote(it); failed = null },
-                    enabled = !saving,
+                    value = state.typed,
+                    onValueChange = state::type,
+                    enabled = !state.saving,
                     label = { Text(stringResource(R.string.note_field)) },
                     supportingText = {
-                        if (deletes) Text(stringResource(R.string.note_empty_deletes))
-                        else Text(typed.codePointCount(0, typed.length).toString() + "/" + UserRecords.MAX_NOTE_LEN)
+                        if (state.deletes) Text(stringResource(R.string.note_empty_deletes))
+                        else Text(state.typed.codePointCount(0, state.typed.length).toString() + "/" + UserRecords.MAX_NOTE_LEN)
                     },
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
@@ -127,7 +165,7 @@ private fun NoteEditor(card: NoteCard.Shown, onSave: suspend (String) -> UserRec
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(R.string.note_not_in_phrase), style = MaterialTheme.typography.bodySmall)
                 }
-                failed?.let {
+                state.failed?.let {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = when (it) {
@@ -143,19 +181,12 @@ private fun NoteEditor(card: NoteCard.Shown, onSave: suspend (String) -> UserRec
         },
         confirmButton = {
             TextButton(
-                enabled = !saving && (typed.isNotBlank() || deletes),
-                onClick = {
-                    saving = true
-                    scope.launch {
-                        val did = onSave(typed)
-                        saving = false
-                        if (did == UserRecordsStore.Save.SAVED) onClose() else failed = did
-                    }
-                },
+                enabled = state.canSave,
+                onClick = { scope.launch { state.save(onSave) } },
             ) { Text(stringResource(R.string.note_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onClose, enabled = !saving) { Text(stringResource(R.string.common_cancel)) }
+            TextButton(onClick = state::cancel, enabled = !state.saving) { Text(stringResource(R.string.common_cancel)) }
         },
     )
 }

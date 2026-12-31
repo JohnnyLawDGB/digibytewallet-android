@@ -16,23 +16,29 @@ import javax.crypto.SecretKey
 /** Seals and opens a `user_records` file's contents. Production is [KeystoreUserRecordsCipher]; tests use a software key. */
 internal interface UserRecordsCipher {
     /**
-     * [mayCreateKey] is true only when there is no file: with one on disk, a key that is not there now must fail
-     * the write. A new key under the same alias would make the file already there unreadable for good.
+     * [mayCreateKey] is asked when there is no key, just before one is made. It answers true only when there is no
+     * file: with one on disk, a key that is not there now must fail the write. A new key under the same alias would
+     * make the file already there unreadable for good.
      */
-    fun seal(plain: ByteArray, aad: ByteArray, mayCreateKey: Boolean): ByteArray
+    fun seal(plain: ByteArray, aad: ByteArray, mayCreateKey: () -> Boolean): ByteArray
 
     /** Throws when [sealed] is not what [seal] made under this key with this [aad], or the key is gone. */
     fun open(sealed: ByteArray, aad: ByteArray): ByteArray
+
+    /** Deletes the key: for one a save made while a wipe ran. */
+    fun deleteKey()
 }
 
 /** AES-256-GCM under one Keystore key ([WalletStores.userRecordsAlias]), sealed as the PIN store's file is. */
 internal class KeystoreUserRecordsCipher(private val alias: String) : UserRecordsCipher {
-    private fun existingKey(): SecretKey? =
-        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(alias, null) as? SecretKey
+    private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun existingKey(): SecretKey? = keyStore().getKey(alias, null) as? SecretKey
 
-    override fun seal(plain: ByteArray, aad: ByteArray, mayCreateKey: Boolean): ByteArray {
+    override fun deleteKey() = keyStore().deleteEntry(alias)
+
+    override fun seal(plain: ByteArray, aad: ByteArray, mayCreateKey: () -> Boolean): ByteArray {
         val key = existingKey()
-            ?: if (mayCreateKey) KeystorePinStoreCipher.createKey(alias) else throw GeneralSecurityException("the records key is not there")
+            ?: if (mayCreateKey()) KeystorePinStoreCipher.createKey(alias) else throw GeneralSecurityException("the records key is not there")
         return KeystorePinStoreCipher.sealWith(key, plain, aad)
     }
 
@@ -108,21 +114,42 @@ class UserRecordsStore internal constructor(
 
     /** [edit] answers the records to store, or null when a bound refuses them. */
     internal fun change(edit: (UserRecords) -> UserRecords?): Save = locked {
-        if (WipeGuard.wiping) return@locked Save.FAILED
+        // True from the moment a wipe begins, also after it has ended.
+        val wiped = WipeGuard.stopSince()
+        if (wiped()) return@locked Save.FAILED
         val now = (readFile() as? Read.Known)?.records ?: return@locked Save.UNAVAILABLE
         val next = edit(now) ?: return@locked Save.FULL
         val header = ownerBytes()?.let(::headerOf) ?: return@locked Save.UNAVAILABLE
         when {
             next == now -> Save.SAVED
             next.isEmpty -> if (deleteFile()) Save.SAVED else Save.FAILED
-            else -> if ((1..WRITE_ATTEMPTS).any { write(next, header) }) Save.SAVED else Save.FAILED
+            else -> if (write(next, header, wiped)) Save.SAVED else Save.FAILED
         }
     }
 
-    private fun write(records: UserRecords, header: ByteArray): Boolean = try {
-        val sealed = cipher.seal(UserRecordsCodec.encode(records), header, mayCreateKey = !file.exists())
-        // Asked again: making the key can take longer than a wipe waits for this lock.
-        !WipeGuard.wiping && DurableFile.write(file, tmp, header + sealed)
+    /**
+     * A wipe waits for this wallet's lock, but not without end: one that went on while a first save was stalled has
+     * looked for the key and found none. So no key is made once [wiped], and one that was made here goes again, with
+     * what was written under it.
+     */
+    private fun write(records: UserRecords, header: ByteArray, wiped: () -> Boolean): Boolean {
+        var keyMade = false
+        val mayCreateKey = { (!file.exists() && !wiped()).also { if (it) keyMade = true } }
+        val landed = (1..WRITE_ATTEMPTS).any { !wiped() && writeOnce(records, header, mayCreateKey, wiped) }
+        if (!keyMade || !wiped()) return landed
+        deleteFile()
+        try {
+            cipher.deleteKey()
+        } catch (t: Throwable) {
+            Log.w(TAG, "a key made while a wipe ran was not deleted (${t.javaClass.simpleName})")
+        }
+        return false
+    }
+
+    private fun writeOnce(records: UserRecords, header: ByteArray, mayCreateKey: () -> Boolean, wiped: () -> Boolean): Boolean = try {
+        val sealed = cipher.seal(UserRecordsCodec.encode(records), header, mayCreateKey)
+        // Asked again: sealing can take longer than a wipe waits for this lock.
+        !wiped() && DurableFile.write(file, tmp, header + sealed)
     } catch (t: Throwable) {
         Log.w(TAG, "write not landed (${t.javaClass.simpleName})")
         false

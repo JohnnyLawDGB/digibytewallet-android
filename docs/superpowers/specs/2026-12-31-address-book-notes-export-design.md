@@ -65,13 +65,15 @@ wipe and the removal of a wallet erase it as they do the others (and its `.tmp`)
 - **No v2 fingerprint** (a wallet from before it, not yet unlocked; a seed that could not be derived): nothing is shown or saved. The
   next unlock writes the fingerprint.
 - **A `.tmp` is never recovered:** its save was never reported as done. The next save replaces it.
-- **Writes hold the wallet's save lock**, which a wipe waits for (3 s), and ask `WipeGuard` before and after sealing.
+- **Writes hold the wallet's save lock**, which a wipe waits for (3 s), and ask `WipeGuard` before and after sealing. A key made by a
+  first save that a wipe overtook is deleted again, with what was written under it.
 - **An empty note is a deletion**, and the last record's deletion deletes the file. At the bound a new note is refused and said so.
 - **"First save" is "nothing is saved in this wallet yet"**, so nothing is stored to remember it, and it is said again after the last
   note is deleted.
 - **The loss is also said where wipe-after-N is turned on:** that wipe asks nothing when it comes.
 - **Wallet or network switch with the detail screen open:** a switch ends the process, so an open screen always belongs to the wallet it
   saves to. What is typed and not saved is kept in memory only, and is lost when the app locks: accepted (lead).
+  A save that does not land keeps the editor open with the text and the reason, until the user cancels or a save lands.
 - A session on the temporary in-memory database reads and saves notes as usual: they do not depend on it.
 - **A note is the user's own text** (lead): what joins or shapes characters is kept (U+200C, U+200D and the emoji selectors U+FE0E and
   U+FE0F), so joined emoji and Hindi and other spellings come back exactly. Everything else the asset-name rule removes still goes.

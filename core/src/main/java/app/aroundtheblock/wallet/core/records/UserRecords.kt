@@ -53,6 +53,9 @@ data class UserRecords(val notes: Map<String, String> = emptyMap(), val contacts
             return if (visible) cutToNote(kept.toString().trim()).trim() else ""
         }
 
+        /** Whether saving [text] stores a note; otherwise it removes the one there. The editor asks this too. */
+        fun isNote(text: String): Boolean = cleanNote(text).isNotEmpty()
+
         /** Zero-width non-joiner and joiner, and the two selectors of an emoji's text or colour form. */
         private fun shapes(cp: Int): Boolean = cp == 0x200C || cp == 0x200D || cp == 0xFE0E || cp == 0xFE0F
 

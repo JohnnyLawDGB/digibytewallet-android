@@ -67,6 +67,9 @@ fun TransactionDetailScreen(
     val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
     val userRecords by viewModel.userRecords.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.refreshUserRecords() }
+    // Here and not beside the card: neither a card that changes nor a row a poll misses may close it.
+    val noteEditor = remember(txid) { NoteEditorState() }
+    NoteEditor(noteEditor) { viewModel.savePaymentNote(txid, it) }
     // TX-QUEUE PR 8: "Cancel this send", opened from a row's panel.
     app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
 
@@ -120,7 +123,7 @@ fun TransactionDetailScreen(
             note = {
                 PaymentNoteCard(
                     card = NoteCard.of(userRecords, tx.txid),
-                    onSave = { viewModel.savePaymentNote(tx.txid, it) },
+                    onEdit = noteEditor::open,
                     modifier = Modifier.padding(top = 16.dp),
                 )
             },

@@ -30,11 +30,12 @@ internal class SoftwareRecordsCipher(var key: SecretKey? = null) : UserRecordsCi
     var busy = false
     var created = 0
     var onSeal: () -> Unit = {}
+    var onKeyMade: () -> Unit = {}
 
-    override fun seal(plain: ByteArray, aad: ByteArray, mayCreateKey: Boolean): ByteArray {
+    override fun seal(plain: ByteArray, aad: ByteArray, mayCreateKey: () -> Boolean): ByteArray {
         onSeal()
+        val k = key ?: if (mayCreateKey()) newKey().also { key = it; created++; onKeyMade() } else throw GeneralSecurityException("no key")
         if (sealFailures > 0) { sealFailures--; throw GeneralSecurityException("stand-in: a passing Keystore fault") }
-        val k = key ?: if (mayCreateKey) newKey().also { key = it; created++ } else throw GeneralSecurityException("no key")
         return KeystorePinStoreCipher.sealWith(k, plain, aad)
     }
 
@@ -42,6 +43,8 @@ internal class SoftwareRecordsCipher(var key: SecretKey? = null) : UserRecordsCi
         if (busy) throw java.security.ProviderException("keystore busy")
         return KeystorePinStoreCipher.openWith(key ?: throw GeneralSecurityException("no key"), sealed, aad)
     }
+
+    override fun deleteKey() { key = null }
 
     companion object { fun newKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
 }
@@ -308,6 +311,56 @@ class UserRecordsStoreTest {
         assertEquals(Save.FAILED, d.store().setNote(t2, "two"))
         assertArrayEquals(before, d.file.readBytes())
         assertFalse(d.part.exists())
+    }
+
+    /** A wipe that waited its bound for this save, went on and verified, while the save was still under way. */
+    private fun aWipeRan() { WipeGuard.begin(); WipeGuard.end(seedGone = true) }
+    private fun Disk.assertNothingLeft(why: String) {
+        assertEquals("$why: a records key is left after the wipe", null, cipher.key)
+        assertFalse("$why: a file is left after the wipe", file.exists() || part.exists())
+    }
+
+    @Test fun `a first save stalled past a wipe leaves no key and no file`() {
+        for (newWalletToo in listOf(false, true)) {
+            val wipe = { aWipeRan(); if (newWalletToo) WipeGuard.newWallet() }
+            val before = Disk().apply { cipher.onSeal = wipe }
+            assertEquals(Save.FAILED, before.store().setNote(t1, "one"))
+            assertEquals("no key is made once a wipe has run", 0, before.cipher.created)
+            before.assertNothingLeft("stalled before the key")
+
+            WipeGuard.resetForTest()
+            val after = Disk().apply { cipher.onKeyMade = wipe }
+            assertEquals(Save.FAILED, after.store().setNote(t1, "one"))
+            after.assertNothingLeft("stalled after the key")
+
+            WipeGuard.resetForTest()
+            var seals = 0
+            val retry = Disk().apply { cipher.sealFailures = 1; cipher.onSeal = { if (++seals == 2) wipe() } }
+            assertEquals(Save.FAILED, retry.store().setNote(t1, "one"))
+            retry.assertNothingLeft("the key made by the attempt before")
+
+            WipeGuard.resetForTest()
+            val late = Disk()
+            DurableFile.rename = { from, to -> rename(from, to).also { wipe() } }
+            assertEquals(Save.FAILED, late.store().setNote(t1, "one"))
+            late.assertNothingLeft("written as the wipe ran")
+            DurableFile.rename = rename
+            WipeGuard.resetForTest()
+        }
+    }
+
+    @Test fun `after a wipe a first save makes no key, and the last note's deletion leaves the file alone`() {
+        val first = Disk()
+        val last = Disk().with(t1 to "one")
+        val bytes = last.file.readBytes()
+        aWipeRan()
+        var asked = false
+        first.cipher.onSeal = { asked = true }
+        assertEquals(Save.FAILED, first.store().setNote(t1, "one"))
+        assertFalse("the Keystore is not even asked", asked)
+        first.assertNothingLeft("first save")
+        assertEquals(Save.FAILED, last.store().setNote(t1, ""))
+        assertArrayEquals(bytes, last.file.readBytes())
     }
 
     @Test fun `what is printed of them holds no text`() {
