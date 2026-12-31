@@ -48,8 +48,8 @@ enum class MediaStop { ROUTE_CHANGED, LOCKED, BACKGROUND, LEFT, CANCELLED, WALLE
 
 /** How one tap ended. Whatever is not [Ready] kept nothing. */
 sealed interface MediaOutcome {
-    /** [container] was read from the file's bytes just now. */
-    data class Ready(val file: File, val container: MediaContainer, val check: MediaCheck) : MediaOutcome
+    /** [media] was read from the file's bytes just now, and [file] is to be opened as that and from [MediaFile.start]. */
+    data class Ready(val file: File, val media: MediaFile, val check: MediaCheck) : MediaOutcome
 
     /** Not a CID, or one of a kind this wallet cannot check. Nothing was requested. */
     data object CannotCheck : MediaOutcome

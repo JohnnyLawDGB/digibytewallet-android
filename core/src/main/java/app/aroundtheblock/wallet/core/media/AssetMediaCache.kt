@@ -47,6 +47,9 @@ internal class AssetMediaCache(
     /** The disk can take [bytes] more and still leave [FREE_FLOOR] for the wallet's own saves. */
     fun hasSpaceFor(bytes: Long): Boolean = freeBytes() >= bytes + FREE_FLOOR
 
+    /** Whether a file could be kept now: the store is not closed, and this process runs its wallet. */
+    fun isOpen(): Boolean = AssetMediaStores.ifOpen(scope) { inUse() } == true
+
     /** The empty `.part` file for [cid], with room made for [bytes]; null when this wallet's store is closed. */
     fun begin(cid: String, bytes: Long): File? = writable {
         makeRoomFor(bytes)
@@ -64,17 +67,17 @@ internal class AssetMediaCache(
 
     /** The kept file of [cid] when it is still what was downloaded. One that is not is deleted, and that is null. */
     @Synchronized
-    fun open(cid: String): Pair<File, MediaContainer>? {
+    fun open(cid: String): Pair<File, MediaFile>? {
         val known = kept[cid] ?: return null
         val file = media(cid)
-        val container = runCatching {
-            if (file.length() == known.size && unchanged(cid, file, known)) MediaFileCheck.containerOf(file) else null
+        val media = runCatching {
+            if (file.length() == known.size && unchanged(cid, file, known)) MediaFileCheck.read(file) else null
         }.getOrNull()
-        if (container == null) {
+        if (media == null) {
             file.delete()
             kept -= cid
         }
-        return container?.let { file to it }
+        return media?.let { file to it }
     }
 
     private fun unchanged(cid: String, file: File, known: Kept): Boolean {

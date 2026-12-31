@@ -47,7 +47,7 @@ class AssetMediaCacheTest {
         val cache = AssetMediaCache(tmp.root, legacy)
         assertNull(cache.open(raw))
         val file = cache.keep(raw)
-        assertEquals(file to MediaContainer.MP4, cache.open(raw))
+        assertEquals(file to MediaFile(MediaContainer.MP4), cache.open(raw))
         assertEquals("no .state file, no .part", listOf("asset_media", "asset_media/$raw.media"), tmp.root.everything())
     }
 
