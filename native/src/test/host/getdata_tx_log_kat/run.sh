@@ -48,7 +48,7 @@ run() { set +e; OUT="$(timeout 60 "$BUILD_DIR/$1" "$BUILD_DIR/$1.log" ${2:-} 2>&
 
 run red
 if [ "$RC" -eq 1 ] && ! <<<"$OUT" grep -Eq "$SAN_RE" && [ "$(<<<"$OUT" grep -c '  FAIL ')" -eq 2 ] && \
-   <<<"$OUT" grep -q "  FAIL three known lines for each" && <<<"$OUT" tail -3 | grep -q "  FAIL answered with notfound"; then
+   <<<"$OUT" grep -q "  FAIL three known lines for each" && [[ "${OUT##*"[F]"}" == *"  FAIL answered with notfound"* ]]; then
     echo "  [red] cases C and F failed, and only they, as required"
 else echo "GATE FAILURE: the red arm did not fail exactly cases C and F (rc=$RC)"; echo "$OUT" | tail -15; FAIL=1; fi
 
