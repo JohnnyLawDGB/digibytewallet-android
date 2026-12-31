@@ -268,7 +268,7 @@ class WaitingSendDeskTest {
 
     @Test fun `a ready asset request is confirmed at its units, and its send carries the request`() {
         held = asset; holds(200L)
-        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any(), any()) } returns TxResult.Success("t")
+        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any(), any()) } returns TxResult.Success("t", app.aroundtheblock.wallet.core.Delivery.RELAYED)
         val vm = screen()
         vm.open("La5x", review = true)
         until("confirmed") { vm.approval.value != null }
@@ -398,7 +398,7 @@ class WaitingSendDeskTest {
     @Test fun `a request is confirmed and sent at the issuance's decimals while the row still reads 0`() {
         proven = { 2 }
         held = asset; holds(200L, decimals = 0)
-        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any(), any()) } returns TxResult.Success("t")
+        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any(), any()) } returns TxResult.Success("t", app.aroundtheblock.wallet.core.Delivery.RELAYED)
         val vm = screen()
         vm.open("La5x", review = true)
         until("confirmed") { vm.approval.value != null }

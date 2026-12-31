@@ -50,7 +50,11 @@ class AssetSendUnsureTest {
             AssetViewModel.SendState.NotYetRelayed("t"),
             assetSendStateOf(TxResult.Success("t", app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED)),
         )
-        assertEquals(AssetViewModel.SendState.Success("t"), assetSendStateOf(TxResult.Success("t")))
+        assertEquals("nobody was asked", AssetViewModel.SendState.NotYetRelayed("t"), assetSendStateOf(TxResult.Success("t")))
+        assertEquals(
+            AssetViewModel.SendState.Success("t"),
+            assetSendStateOf(TxResult.Success("t", app.aroundtheblock.wallet.core.Delivery.RELAYED)),
+        )
 
         val code = java.io.File("src/main/java/app/aroundtheblock/wallet/ui/asset/AssetSendScreen.kt").readText()
         val from = code.indexOf("is AssetViewModel.SendState.NotYetRelayed -> SendResultBanner(")

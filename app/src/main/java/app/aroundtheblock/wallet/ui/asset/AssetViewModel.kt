@@ -660,7 +660,7 @@ class AssetViewModel @Inject constructor(
         object Idle : SendState()
         object Sending : SendState()
         data class Success(val txid: String) : SendState()
-        /** Saved and held, but the publisher gave no answer; the wallet keeps publishing it. Never "broadcast". */
+        /** Saved and held, but no peer has taken it yet; the wallet keeps publishing it. Never "broadcast". */
         data class NotYetRelayed(val txid: String) : SendState()
         data class Failure(val message: String) : SendState()
         /** TX-QUEUE (design 5.6): taken back, but the wallet could not confirm its saved copy is gone, so it may
@@ -689,8 +689,9 @@ class AssetViewModel @Inject constructor(
 /** What the asset send screen shows for [result]. */
 internal fun assetSendStateOf(result: TxResult): AssetViewModel.SendState = when (result) {
     is TxResult.Success ->
-        if (result.delivery == app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED) AssetViewModel.SendState.NotYetRelayed(result.txid)
-        else AssetViewModel.SendState.Success(result.txid)
+        // "Transaction broadcast" on a peer's word only (ASSET-SAYS-BROADCAST), as SendViewModel does.
+        if (result.delivery == app.aroundtheblock.wallet.core.Delivery.RELAYED) AssetViewModel.SendState.Success(result.txid)
+        else AssetViewModel.SendState.NotYetRelayed(result.txid)
     is TxResult.Error ->
         when (app.aroundtheblock.wallet.core.send.SendFailure.of(result.message).kind) {
             app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE -> AssetViewModel.SendState.Unsure()

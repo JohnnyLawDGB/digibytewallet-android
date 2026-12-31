@@ -9,6 +9,7 @@ import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.settle
 import app.aroundtheblock.wallet.core.write
 import app.aroundtheblock.wallet.core.asTxResult
+import app.aroundtheblock.wallet.core.withDelivery
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
@@ -693,6 +694,13 @@ class AssetManager(
     /** Seam for ONE-FAMILY: whether [txid]:[vout] may be spent by no asset send (true), may be
      *  (false), or cannot be judged (null). Null in production, where native answers. */
     private val outpointOtherFamily: ((String, Int) -> Boolean?)? = null,
+    /** Whether a peer took a published transfer: the same wait as a DGB and a DigiDollar send
+     *  ([app.aroundtheblock.wallet.core.Delivery.await]). A test supplies the answer. */
+    private val awaitDelivery: suspend (String) -> app.aroundtheblock.wallet.core.Delivery = { txid ->
+        app.aroundtheblock.wallet.core.Delivery.await {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { NativeBridge.getPublishResult(txid) }
+        }
+    },
 ) {
 
     init {
@@ -3475,8 +3483,9 @@ class AssetManager(
         walletTxPersister?.persist()
         if (requestTxid != null) fromRequest.settle(requestTxid, sent)
 
-        // With whether it was published, as a plain send answers: saved and not published is "not yet relayed".
-        return sent.asTxResult()
+        // As a plain send answers (ASSET-SAYS-BROADCAST): "broadcast" only when a peer took it. Saved and not
+        // published is "not yet relayed", and nobody is asked. Everything is recorded before the wait.
+        return sent.asTxResult().withDelivery(awaitDelivery)
     }
 
     private fun ByteArray.toHex(): String =

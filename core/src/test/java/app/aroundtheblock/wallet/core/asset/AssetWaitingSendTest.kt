@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.asset
 
 import android.util.Log
+import app.aroundtheblock.wallet.core.Delivery
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.SendRefusal
 import app.aroundtheblock.wallet.core.TransactionBuilder
@@ -40,14 +41,15 @@ class AssetWaitingSendTest {
         override fun notSent(txid: String) { steps += "plain" }
     }
 
-    private suspend fun send(slot: Slot?, outcome: SendOrder.Outcome, id: String? = txid): TxResult = AssetManager(
+    private suspend fun send(slot: Slot?, outcome: SendOrder.Outcome, id: String? = txid, delivery: Delivery = Delivery.RELAYED): TxResult = AssetManager(
         utxoDao = mockk(relaxed = true), transactionDao = mockk(relaxed = true), metadataDao = mockk(relaxed = true),
         metadataService = mockk(relaxed = true), provenanceStore = InMemoryProvenanceStore(), outgoingTxStore = records,
+        awaitDelivery = { asked -> steps += "wait $asked"; delivery },
     ).sendSignedAsset(150L, "dgb1qpayee", 70_000L, slot, { id }, { steps += "order"; outcome })
 
     @Test fun `the units and the fee are written before the order, and the request goes after the record`() = runTest {
         assertTrue(send(Slot(), SendOrder.Outcome.Sent(txid, published = true)) is TxResult.Success)
-        assertEquals(listOf("signed dgb1qpayee 150 70000", "order", "record", "sent"), steps)
+        assertEquals(listOf("signed dgb1qpayee 150 70000", "order", "record", "sent", "wait $txid"), steps)
         verify { records.record(txid = txid, sentSats = DA_MARKER_SATS, feeSats = 70_000L, toAddress = "dgb1qpayee", isAsset = true) }
     }
 
@@ -71,6 +73,21 @@ class AssetWaitingSendTest {
 
     @Test fun `an ordinary send writes no request`() = runTest {
         send(null, SendOrder.Outcome.Sent(txid, true))
-        assertEquals(listOf("order", "record"), steps)
+        assertEquals(listOf("order", "record", "wait $txid"), steps)
+    }
+
+    /** ASSET-SAYS-BROADCAST: "Transaction broadcast" is shown on a peer's word only, as for DGB and DigiDollar. */
+    @Test fun `a published send is reported by what a peer answered, after it is recorded`() = runTest {
+        for (d in listOf(Delivery.RELAYED, Delivery.NOT_YET_RELAYED)) {
+            steps.clear()
+            assertEquals(TxResult.Success(txid, d), send(null, SendOrder.Outcome.Sent(txid, published = true), delivery = d))
+            assertEquals(listOf("order", "record", "wait $txid"), steps)
+        }
+    }
+
+    @Test fun `a send that was not published, or was stopped, waits for nobody`() = runTest {
+        assertEquals(TxResult.Success(txid, Delivery.NOT_YET_RELAYED), send(null, SendOrder.Outcome.Sent(txid, published = false)))
+        send(null, SendOrder.Outcome.GateRefused)
+        assertTrue(steps.toString(), steps.none { it.startsWith("wait") })
     }
 }
