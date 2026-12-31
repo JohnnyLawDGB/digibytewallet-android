@@ -266,11 +266,14 @@ class SeedRecordPinLayerTest {
         stillPlain(h, wm, h.record, "a record whose identity does not match was rewritten")
     }
 
-    @Test fun `a record that cannot say whether it has a passphrase is not layered`() {
+    @Test fun `a record whose passphrase cannot be read is not layered`() {
         val h = Harness()
         val wm = h.walletManager()
         assertTrue(wm.createWallet(phrase, passphrase))
-        h.seedStore.edit().remove("has_passphrase").remove("encrypted_pass_v2").remove("encrypted_pass_iv_v2").commit()
+        // No fingerprint either, so nothing but the passphrase question stands between it and a rewrite
+        // that says "none".
+        h.seedStore.edit().remove("encrypted_pass_v2").remove("encrypted_pass_iv_v2")
+            .remove("seed_fingerprint_v2").commit()
         stillPlain(h, wm, h.record, "a wallet's passphrase was dropped by the layering")
     }
 
