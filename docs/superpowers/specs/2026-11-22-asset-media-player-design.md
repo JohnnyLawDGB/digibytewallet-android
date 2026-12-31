@@ -1,7 +1,9 @@
 # DigiAsset media player: design (4.1.6)
 
+> **2026-12-31: an item of 4.1.7 (owner).** Where this text says "4.1.6" for what is built or left out, read 4.1.7. The line cites are of 2026-11-22.
+
 **Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** design only, nothing built
-**Decision behind it:** the owner, 2026-11-22: "I think we should build a player." That is settled. The questions in section 10 are not answered yet.
+**Decision behind it:** the owner, 2026-11-22: "I think we should build a player." That is settled. The questions in section 10 A were answered on 2026-12-31.
 **Code read at:** `origin/develop` 99e74e803 (version 4.1.5). Every `file:line` below is at that commit. The prerequisite PR #308 was read at 97f5d92a8.
 **Evidence:** the ASSET-MEDIA-RENDER investigation of 2026-11-22 (private records; measured on an API 34 emulator against real mainnet assets), the measurements of revision 1 (marked "measured in revision 1"), and what this revision read from the published Media3 1.11.1 artifacts (marked "read from the published artifact").
 
@@ -911,6 +913,10 @@ The investigation's probe activity is the pattern: a debug-only activity that ca
 Each has a recommended answer. The number revision 1 gave a question is in brackets.
 
 ### A. Needs your decision before anything is built
+
+> **Answered by the owner on 2026-12-31: the recommended answer to all seven.** 1: yes, Media3. 2: yes, on those terms (nothing before the
+> tap, one download, at most 32 MiB). 3: DigiScope only. 4: ask every time, Cancel as the default. 5: only while the process lives. 6: hold the
+> screen on and count as activity while playing, at most 30 minutes. 7: Android 9 and older only if the measurement in 4.6 passes on the Note 8.
 
 1. **The dependency.** [was 1] Add `androidx.media3:media3-exoplayer:1.11.1`? It brings six Media3 modules, Guava, `failureaccess`, and five annotation-only artifacts (the full list is in 2.2), about 1 MB of code, some unused resources, and a `WAKE_LOCK` permission that the build removes. Recommended: **yes.** The alternative, the platform player, gives the wallet no way to refuse a track before it is decoded.
 
