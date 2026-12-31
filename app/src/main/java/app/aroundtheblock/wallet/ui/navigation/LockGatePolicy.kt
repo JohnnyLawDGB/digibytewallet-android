@@ -17,6 +17,8 @@ private val PRE_WALLET_ROUTES = setOf(
     RESTORE_SOURCE_ROUTE,
     // LOST-PIN-PHRASE-FIRST: the phrase screen of a wallet record with no PIN (a setup route).
     LOST_PIN_PHRASE_ROUTE,
+    // PIN-LAYER: a wallet's phrase asked for from the unlock screen, over a locked wallet with a PIN.
+    WALLET_PHRASE_ROUTE,
     // Shows no wallet, and with the store unreadable the lock counts a PIN as set (pinAssumedForLock): re-gated
     // to unlock, whose PIN reads throw on that store, it crashed every launch (4.1.2 row 23).
     PIN_STORE_UNAVAILABLE_ROUTE,
@@ -32,7 +34,7 @@ private val PRE_WALLET_ROUTES = setOf(
  * PIN just set opens the wallet, and biometrics can be turned on in Settings. After a restore that
  * found funds elsewhere, that unlock lands on the wallet rather than Recover funds (Settings has it).
  */
-private val SETUP_ROUTES = PRE_WALLET_ROUTES - setOf("unlock", PIN_STORE_UNAVAILABLE_ROUTE)
+private val SETUP_ROUTES = PRE_WALLET_ROUTES - setOf("unlock", WALLET_PHRASE_ROUTE, PIN_STORE_UNAVAILABLE_ROUTE)
 
 /**
  * Should a [WalletState.Locked] wallet be navigated to the "unlock" route right now?
@@ -53,17 +55,21 @@ private val SETUP_ROUTES = PRE_WALLET_ROUTES - setOf("unlock", PIN_STORE_UNAVAIL
  *  - unlock itself and the store-unavailable screen are never re-gated; the setup routes only
  *    when [walletStored] ([SETUP_ROUTES]) — with nothing stored there is nothing to unlock
  *    (e.g. the owed wipe that ends with no wallet left hands over to onboarding).
+ *  - PIN setup stays while a stored wallet's phrase was proven in place of a forgotten PIN
+ *    ([pinReplacementProved]; it ends when the app is left): the wallet in use may still be locked there.
  */
 fun shouldRouteToUnlock(
     state: WalletState,
     hasPin: Boolean,
     currentRoute: String?,
     walletStored: Boolean,
+    pinReplacementProved: () -> Boolean = { false },
 ): Boolean {
     if (state !is WalletState.Locked) return false
     if (!hasPin) return false
     if (currentRoute == null) return false
     val base = currentRoute.substringBefore("?").substringBefore("/")
+    if (base == "pin_setup" && walletStored && pinReplacementProved()) return false
     if (base in SETUP_ROUTES) return walletStored
     return base !in PRE_WALLET_ROUTES
 }
@@ -173,11 +179,41 @@ const val PIN_STORE_UNAVAILABLE_ROUTE = "pin_store_unavailable"
 /** LOST-PIN-PHRASE-FIRST: a wallet's recovery phrase before a new PIN can be set. */
 const val LOST_PIN_PHRASE_ROUTE = "lost_pin_phrase"
 
+/**
+ * PIN-LAYER: a wallet's phrase, asked for from the unlock screen. [WALLET_PHRASE_FORGOTTEN_ARG] true:
+ * "Forgot PIN?", the phrase in place of the PIN, then a new PIN. False: the right PIN was entered and a
+ * wallet is sealed under another key, which its own phrase repairs.
+ */
+const val WALLET_PHRASE_ROUTE = "wallet_phrase"
+const val WALLET_PHRASE_FORGOTTEN_ARG = "forgotten"
+/** Set on the unlock entry when [WALLET_PHRASE_ROUTE] accepted a wallet's phrase. */
+const val WALLET_PHRASE_DONE_KEY = "wallet_phrase_done"
+fun walletPhraseRoute(forgotten: Boolean): String = "wallet_phrase?$WALLET_PHRASE_FORGOTTEN_ARG=$forgotten"
+
+/** The pin_setup destination's argument: the wallet to restart into once the PIN is stored ([WalletToOpen]); empty for none. */
+const val PIN_OPEN_ARG = "open"
+
+/** A wallet of either network, as a route argument. */
+data class WalletToOpen(val id: String, val testnet: Boolean) {
+    fun encode(): String = "$id:$testnet"
+
+    companion object {
+        fun decode(arg: String?): WalletToOpen? = arg?.split(':')?.takeIf { it.size == 2 && it[0].isNotEmpty() }
+            ?.let { (id, net) -> net.toBooleanStrictOrNull()?.let { WalletToOpen(id, it) } }
+    }
+}
+
 /** The pin_setup destination's argument: store the PIN only, create and open nothing (design §3, 4c). */
 const val PIN_ONLY_ARG = "pinOnly"
 
 /** The pin_setup route to navigate to; [pinOnly] stores the PIN and neither creates nor requires a wallet. */
 fun pinSetupRoute(pinOnly: Boolean): String = "pin_setup?$PIN_ONLY_ARG=$pinOnly"
+
+/** PIN setup that stores the PIN only and then restarts into [then]: its phrase was proven, the wallet in use is closed. */
+fun pinThenOpenRoute(then: WalletToOpen): String = "pin_setup?$PIN_ONLY_ARG=true&$PIN_OPEN_ARG=${then.encode()}"
+
+/** The pin_setup destination's pattern. */
+const val PIN_SETUP_PATTERN = "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}&$PIN_OPEN_ARG={$PIN_OPEN_ARG}"
 
 /**
  * Where the app starts. A wallet whose PIN store cannot be read -- the store could not be opened, or

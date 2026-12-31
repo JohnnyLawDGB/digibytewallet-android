@@ -494,7 +494,6 @@
     <string name="sec_change_pin">Palitan ang PIN</string>
     <string name="sec_change_pin_sub">I-update ang 6-digit na PIN ng wallet mo</string>
     <string name="sec_biometric">Biometric Authentication</string>
-    <string name="sec_biometric_yes">Available ang fingerprint / face unlock</string>
     <string name="sec_biometric_no">Hindi available sa device na ito</string>
     <string name="sec_autolock">Auto-Lock Timeout</string>
     <string name="sec_wipe_after">Burahin pagkatapos ng %1$d maling PIN</string>
@@ -1184,4 +1183,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Ang iyong PIN ay nagla-lock din sa mga susi ng iyong wallet. Kung makalimutan mo ito, ang iyong recovery phrase lang ang makakapagbalik sa wallet. Kapag nawala ang dalawa, hindi na maaabot ang pondo.</string>
     <string name="unlock_pin_layer_locked">Hindi mabubuksan ang wallet na ito gamit ang PIN na naka-set sa phone na ito. I-restore ito gamit ang sarili nitong recovery phrase.</string>
+    <string name="pin_key_not_ready">Tama ang PIN mo, pero hindi mabuksan ng telepono ang susi ng wallet ngayon, halimbawa dahil kulang sa memory. Walang binago. Isara ang ibang app at subukan ulit.</string>
+    <string name="wallet_phrase_done">Tinanggap ang phrase. Ilagay ang PIN mo para buksan ang wallet.</string>
+    <string name="unlock_enter_its_phrase">Ilagay ang recovery phrase nito</string>
+    <string name="unlock_other_wallets">Magbukas ng ibang wallet</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Kailangan ang sarili nitong recovery phrase</string>
+    <string name="unlock_forgot_pin">Nakalimutan ang PIN?</string>
+    <string name="forgot_pin_body">Ilagay ang recovery phrase ng isang wallet sa teleponong ito, saka pumili ng bagong PIN. Kung may passphrase ang wallet na iyon, ilagay din ito. Walang magbabago hangga’t hindi tinatanggap ang phrase. Ang maling phrase ay binibilang na maling PIN. Pagkatapos nito, hihingin ng bawat ibang wallet sa teleponong ito ang sarili nitong recovery phrase bago ito mabuksan.</string>
+    <string name="wallet_phrase_body">Tama ang PIN mo, pero hindi nito nabubuksan ang mga susi ng wallet na ito. Ilagay ang sariling recovery phrase ng wallet na ito para mabuksan ulit ito gamit ang PIN mo. Kung may passphrase ito, ilagay din.</string>
+    <string name="pin_layer_notice_title">Ingatan ang iyong recovery phrase</string>
+    <string name="pin_layer_notice_body">Nila-lock na rin ng PIN mo ang mga susi ng iyong wallet. Kung makalimutan mo ito, ang iyong recovery phrase lang ang makakapagbalik sa wallet.</string>
+    <string name="pin_layer_notice_have">Nasa akin ito</string>
+    <string name="pin_layer_notice_view">Tingnan ang phrase</string>
+    <string name="sec_biometric_on">Naka-on: ina-unlock ang app at inaaprubahan ang pagpapadala</string>
+    <string name="sec_biometric_off">Naka-off: palaging hihingin ang PIN</string>
+    <string name="sec_biometric_pin_sub">Ilagay ang PIN mo para i-on ang fingerprint / face unlock</string>
+    <string name="sec_biometric_not_saved">Hindi na-save ang setting. Walang binago.</string>
+    <string name="sec_pin_change_key_lost">Tama ang PIN mo, pero may wallet sa teleponong ito na kailangan muna ang sarili nitong recovery phrase. Buksan ang wallet na iyon at ilagay ang phrase nito, saka palitan ang PIN.</string>
 </resources>

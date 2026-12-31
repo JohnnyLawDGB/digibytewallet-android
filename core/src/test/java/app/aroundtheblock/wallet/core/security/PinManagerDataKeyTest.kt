@@ -49,7 +49,6 @@ class PinManagerDataKeyTest {
         assertNotNull("no wrapped data key in the PIN store", blob)
         assertEquals(PinSeedLayer.DK_BLOB_BYTES * 2, blob!!.length)
         assertTrue(mgr.hasDataKey())
-        assertTrue(mgr.dataKeyKnownToExist())
     }
 
     @Test fun `after a restart only the right PIN opens the same data key`() {

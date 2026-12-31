@@ -491,7 +491,6 @@
     <string name="sec_change_pin">更改 PIN 码</string>
     <string name="sec_change_pin_sub">更新您的 6 位钱包 PIN 码</string>
     <string name="sec_biometric">生物识别认证</string>
-    <string name="sec_biometric_yes">可使用指纹 / 人脸解锁</string>
     <string name="sec_biometric_no">此设备不支持</string>
     <string name="sec_autolock">自动锁定超时</string>
     <string name="sec_wipe_after">输错 %1$d 次 PIN 后清除</string>
@@ -1172,4 +1171,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">你的 PIN 码现在也会锁定钱包的密钥。如果忘记 PIN 码，只有恢复短语能找回钱包。两者都丢失时，资金将无法取回。</string>
     <string name="unlock_pin_layer_locked">无法使用此手机上设置的 PIN 码打开此钱包。请使用该钱包自己的恢复短语恢复。</string>
+    <string name="pin_key_not_ready">PIN 码正确，但手机目前无法打开钱包的密钥，例如内存不足。未做任何更改。请关闭其他应用后重试。</string>
+    <string name="wallet_phrase_done">恢复短语已通过。请输入 PIN 码打开钱包。</string>
+    <string name="unlock_enter_its_phrase">输入该钱包的恢复短语</string>
+    <string name="unlock_other_wallets">打开其他钱包</string>
+    <string name="unlock_wallet_testnet">%1$s（测试网）</string>
+    <string name="wallet_needs_phrase">需要该钱包自己的恢复短语</string>
+    <string name="unlock_forgot_pin">忘记 PIN 码？</string>
+    <string name="forgot_pin_body">请输入这部手机上某个钱包的恢复短语，然后设置新的 PIN 码。如果该钱包有密码短语，也请一并输入。恢复短语通过之前不会有任何更改。输错恢复短语会计为一次 PIN 码错误。之后，这部手机上的其他每个钱包在打开前都会要求输入各自的恢复短语。</string>
+    <string name="wallet_phrase_body">PIN 码正确，但无法打开此钱包的密钥。请输入此钱包自己的恢复短语，以便重新用 PIN 码打开它。如果它有密码短语，也请一并输入。</string>
+    <string name="pin_layer_notice_title">请妥善保管恢复短语</string>
+    <string name="pin_layer_notice_body">你的 PIN 码现在也会锁定钱包的密钥。如果忘记 PIN 码，只有恢复短语能找回钱包。</string>
+    <string name="pin_layer_notice_have">我已保存</string>
+    <string name="pin_layer_notice_view">查看短语</string>
+    <string name="sec_biometric_on">已开启：可解锁应用并批准发送</string>
+    <string name="sec_biometric_off">已关闭：始终要求输入 PIN 码</string>
+    <string name="sec_biometric_pin_sub">请输入 PIN 码以开启指纹 / 面容解锁</string>
+    <string name="sec_biometric_not_saved">无法保存设置。未做任何更改。</string>
+    <string name="sec_pin_change_key_lost">PIN 码正确，但这部手机上有一个钱包需要先输入它自己的恢复短语。请打开该钱包并输入其短语，然后再更改 PIN 码。</string>
 </resources>

@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.core.wallets
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import app.aroundtheblock.wallet.core.KEY_LAYER_KEY_ID
 import app.aroundtheblock.wallet.core.isTestnet
 import java.io.File
 
@@ -56,6 +57,20 @@ object ActiveWallet {
         val keyRecords = runCatching { File(app.dataDir, "shared_prefs").list() }.getOrNull().orEmpty()
             .mapNotNull(WalletStores::walletIdOfKeyRecordPrefsFile)
         return (listOf(WalletIds.LEGACY) + registered + onDisk + keyed + WipeOwedStores.ids(app) + keyRecords).distinct()
+    }
+
+    /**
+     * PIN-LAYER: whether any wallet's stored seed on this phone, of either network and in any registry
+     * state, says it is sealed under the PIN layer. Plain fields: no key is asked.
+     */
+    fun anyLayeredRecord(context: Context): Boolean {
+        val app = context.applicationContext ?: context
+        val names = recordsOnDisk(app).map { (id, _) -> WalletStores.seedRecordPrefs(WalletScope(id, false)) } +
+            WalletStores.seedRecordPrefs(WalletScope.legacy(false))
+        return names.distinct().any { name ->
+            val p = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+            (p.contains("encrypted_seed") || p.contains("encrypted_seed_v2")) && p.contains(KEY_LAYER_KEY_ID)
+        }
     }
 
     private fun recordsOnDisk(app: Context): List<Pair<String, Boolean?>> {

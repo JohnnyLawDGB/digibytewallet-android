@@ -66,6 +66,8 @@ fun PinSetupScreen(
      * which keeps the PIN just set.
      */
     pinOnly: Boolean = false,
+    /** PIN-LAYER, with [pinOnly]: the wallet whose phrase was proven; the app restarts into it once the PIN is stored. */
+    openAfter: app.aroundtheblock.wallet.ui.navigation.WalletToOpen? = null,
 ) {
     // The PIN keypad stays out of screenshots and the task-switcher snapshot (counted holder).
     SecureWindow()
@@ -139,6 +141,13 @@ fun PinSetupScreen(
             // 4c: the PIN is stored and there is no wallet on this network to open: its onboarding,
             // which sets no PIN now that one is stored. Everything below pin_setup goes with it.
             isPinSaving = false
+            if (openAfter != null) {
+                // Not made the active one: the unlock screen offers it beside the closed wallet.
+                if (!viewModel.openWallet(openAfter)) {
+                    navController.navigate("unlock") { popUpTo(0) { inclusive = true } }
+                }
+                return@createThenGoOn
+            }
             navController.navigate(onboardingRoute(OnboardingMode.FIRST_RUN)) {
                 popUpTo(0) { inclusive = true }
             }
@@ -341,11 +350,16 @@ fun PinSetupScreen(
                         onEnable = {
                             scope.launch {
                                 if (activity != null) {
-                                    biometricAuth.authenticate(
+                                    val prompt = biometricAuth.authenticate(
                                         activity,
                                         title = context.getString(R.string.pin_biometric_prompt_title),
                                         subtitle = context.getString(R.string.pin_biometric_prompt_subtitle)
                                     )
+                                    // #217: on only after a successful prompt. Anything else, and Skip,
+                                    // leave the "off" that storing the PIN wrote.
+                                    if (prompt is app.aroundtheblock.wallet.core.security.BiometricResult.Success) {
+                                        viewModel.turnFingerprintOn()
+                                    }
                                 }
                                 // Wallet already created before reaching biometric step.
                                 // Route to RecoverFundsScreen if the recovery scan found

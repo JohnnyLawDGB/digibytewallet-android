@@ -39,6 +39,20 @@ sealed interface PinVerifyResult {
      *  to: the wall clock now plus the time left on [PinClock.sinceBootMs]. */
     data class LockedOut(val until: Long) : PinVerifyResult
 
+    /**
+     * PIN-LAYER: the PIN is right, but the step that opens (or makes) the wallets' data key could not run
+     * now: no memory for the KDF, or the store or Keystore did not answer. Nothing was unlocked, changed or
+     * lost; the same PIN may be entered again. Never read as [Success], and never as a lost key.
+     */
+    data object KeyNotReady : PinVerifyResult
+
+    /**
+     * PIN-LAYER: the PIN is right, and it is proven that no stored key opens the wallets sealed under the
+     * layer: the wrapped key is not there, is malformed, or does not open with this PIN (twice). Those
+     * wallets need their own recovery phrase; one that is not layered still opens. Nothing was changed.
+     */
+    data object KeyLost : PinVerifyResult
+
     /** Wipe-after-N is enabled AND the failure count reached the wipe threshold.
      *  [PinManager] cannot wipe the wallet itself (it only owns `dgb_pin_store`);
      *  the CALLER performs the destructive wallet wipe + routes to onboarding.
@@ -68,6 +82,10 @@ interface PinStore {
     fun getString(key: String): String?
     fun getBoolean(key: String, def: Boolean): Boolean
     fun contains(key: String): Boolean
+
+    /** [getString] from where the value is kept, not from what this process remembers of it. A store that
+     *  holds its entries in memory overrides this; it throws when the store cannot be read back. */
+    fun readBack(key: String): String? = getString(key)
     fun putInt(key: String, value: Int)
     fun putLong(key: String, value: Long)
     fun putString(key: String, value: String)
@@ -121,7 +139,9 @@ internal fun interface Argon2idHash {
  * - hashLength: 32 bytes
  */
 internal object SignalArgon2id : Argon2idHash {
-    override fun hash(pin: ByteArray, salt: ByteArray): ByteArray =
+    /** One run at a time in the whole process: two at once would ask for 128 MiB. */
+    @Synchronized
+    override fun hash(pin: ByteArray, salt: ByteArray): ByteArray = try {
         Argon2.Builder(Version.V13)
             .type(Type.Argon2id)
             .iterations(3)
@@ -131,6 +151,9 @@ internal object SignalArgon2id : Argon2idHash {
             .build()
             .hash(pin, salt)
             .hash
+    } catch (e: OutOfMemoryError) {
+        throw KdfUnavailableException(e)
+    }
 }
 
 /**
@@ -296,13 +319,19 @@ class PinManager internal constructor(
      * the seed records read; a test's own holder keeps the key out of every other test in the JVM.
      */
     private val layerKey: DataKeyHolder = DataKeyHolder(),
+    /**
+     * PIN-LAYER: whether any wallet's seed record on this phone, of either network, is sealed under the
+     * layer. Asked before a data key is made: with one there, a missing key is lost, never simply new.
+     */
+    private val layeredRecordExists: () -> Boolean = { false },
 ) {
 
     /** Production constructor used by Hilt — the sealed PIN store file (PIN-STORE), migrated from the old
      *  EncryptedSharedPreferences on first open. A store that cannot be opened -- the file there and
      *  unreadable, or the old store failing to open -- becomes [UnavailablePinStore] rather than a crash
      *  at injection, and never "no PIN". */
-    constructor(context: Context) : this(openStore { PinStoreMigration.open(context) }, clock = DeviceClock(context.contentResolver), layerKey = PinLayerKey)
+    constructor(context: Context) : this(openStore { PinStoreMigration.open(context) }, clock = DeviceClock(context.contentResolver), layerKey = PinLayerKey,
+        layeredRecordExists = { app.aroundtheblock.wallet.core.wallets.ActiveWallet.anyLayeredRecord(context) })
 
     /** False when the PIN store could not be opened: nothing can be checked, so nothing is unlocked
      *  and no new PIN can be set. The app shows the PIN-store-unavailable screen instead. */
@@ -321,6 +350,7 @@ class PinManager internal constructor(
         private const val KEY_HASH = "pin_hash"
         private const val KEY_SALT = "pin_salt"
         private const val KEY_METHOD = "pin_method"
+        private const val METHOD_ARGON2ID = "argon2id"
         private const val KEY_FAIL_COUNT = "pin_fail_count"
         // The running cooldown: the time it still had to run when last measured, and the monotonic
         // reading and the boot it was measured at. No time left (absent or 0) = no cooldown.
@@ -337,6 +367,22 @@ class PinManager internal constructor(
         // Beside the verifier, so a PIN change rewrites both in one commit and clearing the store
         // (a wipe) leaves every layered seed record unreadable, as a wipe should.
         private const val KEY_DATA_KEY = "pin_layer_dk"
+
+        // A new wrapped key, stored to be read back and opened before it takes KEY_DATA_KEY's place. One
+        // left by a stop in between is never read, and goes with the next PIN or key write.
+        private const val KEY_DATA_KEY_STAGED = "pin_layer_dk_next"
+
+        // The key was lost (PinVerifyResult.KeyLost) and a wallet's phrase was proven since: the next PIN
+        // may make a new key although other wallets are still sealed under the lost one.
+        private const val KEY_NEW_KEY_ALLOWED = "pin_layer_new_key_allowed"
+
+        // The one-time notice that the PIN now locks the keys too: true = owed, false = answered. Written
+        // with the first key an unlock makes; a PIN setup never owes it (its screen says the same).
+        private const val KEY_LAYER_NOTICE = "pin_layer_notice"
+
+        // #217: whether the user turned the fingerprint on. Absent: a PIN from 4.1.6 or before, where it
+        // was on for every phone that could.
+        private const val KEY_FINGERPRINT = "pin_fingerprint"
 
         /** Consecutive wrong attempts allowed with NO cooldown. The first cooldown
          *  starts at failCount == FREE_ATTEMPTS + 1. */
@@ -370,10 +416,22 @@ class PinManager internal constructor(
      * only (INT-2026-11-19-B): the app reaches it through [changePin] (Security settings) or
      * [OnboardingPin.setFirstPin] over a proved record (the lost-PIN mark), never directly.
      */
+    @Synchronized
     internal fun setPin(pin: String) {
-        val (edit, dataKey) = withDataKey(pinRecord(pin), pin, firstPin = false)
-        commitHolding(edit, dataKey)
+        val edit = pinRecord(pin)
+        // Set through the lost-PIN phrase: PIN setup offers the fingerprint again, off until it is taken.
+        if (!store.contains(KEY_HASH)) edit.putBoolean(KEY_FINGERPRINT, false)
+        storeWithDataKey(edit, pin)
     }
+
+    /**
+     * "Forgot PIN?" ([OnboardingPin.setFirstPin], after a wallet's phrase was proven): replaces the stored
+     * PIN and makes a NEW data key, so the phrase of one wallet opens no other. The proven wallet's record
+     * is plain by now ([LostPinRecovery.prove]); every other layered one needs its own phrase.
+     */
+    @Synchronized
+    internal fun replaceForgottenPin(pin: String) =
+        storeWithDataKey(pinRecord(pin).putBoolean(KEY_FINGERPRINT, false), pin, newKey = true)
 
     /**
      * Stores the FIRST PIN of a setup with NO wallet record on the device ([OnboardingPin.setFirstPin]
@@ -383,107 +441,212 @@ class PinManager internal constructor(
      * (RESTORE-PIN-FIRST review). [setPin] keeps them, so a change in Settings keeps the owner's choice.
      * The in-process owed wipe goes only once the write has landed.
      */
+    @Synchronized
     internal fun setFirstPin(pin: String) {
-        val (edit, dataKey) = withDataKey(pinRecord(pin).remove(KEY_WIPE_PENDING).remove(KEY_WIPE_AFTER_N), pin, firstPin = true)
-        commitHolding(edit, dataKey)
+        storeWithDataKey(
+            pinRecord(pin).remove(KEY_WIPE_PENDING).remove(KEY_WIPE_AFTER_N).putBoolean(KEY_FINGERPRINT, false),
+            pin, firstPin = true,
+        )
         wipeOwedInProcess = false
     }
 
     /**
-     * PIN-LAYER: [edit] with the data key wrapped under [pin], and the key to hold once it lands.
+     * PIN-LAYER: stores [edit] (a new PIN's record) with the data key wrapped under [pin], in one commit.
      *
      * - The key held in this process (a PIN change, which has just verified the old PIN) is kept and
      *   re-wrapped: the seed records are never touched by a PIN change.
-     * - With none held, a new key is made, unless the store holds a wrapped key and a PIN
-     *   ([firstPin] false): that is a PIN change whose old key did not open, and a new key would leave
-     *   every layered record unreadable. Refused, nothing written.
-     * - With no stored PIN (the lost-PIN path after the phrase) or a first PIN, the old wrapped key,
-     *   if any, cannot be opened without the PIN that was lost, so a new one replaces it.
+     * - With none held, a new key is made only where it orphans nothing that still opened: a first PIN
+     *   ([firstPin]), no PIN stored (the lost-PIN path after the phrase), a forgotten PIN after the phrase
+     *   ([newKey]), or no key and no layered record anywhere. Otherwise refused, nothing written.
+     * - The new wrapped key is proven BEFORE the swap ([stagedAndProven]): until this one commit lands,
+     *   the old PIN and the old wrapped key are what the store holds. Any failure throws with both in place.
      * - A PIN under [PinSeedLayer.PIN_MIN_DIGITS] digits wraps nothing (the records stay as today;
      *   every PIN screen takes 6), and is refused over a stored key, which it would orphan.
-     * - A KDF that cannot run wraps nothing over no stored key (records stay plain, as today), and
-     *   refuses over one.
+     * - On a phone where Argon2id did not run for the PIN's own hash either (a PBKDF2 record), a first key
+     *   is not made and the PIN is set without the layer, as before it; the next unlock tries again.
      */
-    private fun withDataKey(edit: PinStoreEdit, pin: String, firstPin: Boolean): Pair<PinStoreEdit, ByteArray?> {
+    private fun storeWithDataKey(edit: PinStoreEdit, pin: String, firstPin: Boolean = false, newKey: Boolean = false) {
+        edit.remove(KEY_DATA_KEY_STAGED).remove(KEY_NEW_KEY_ALLOWED)
         val stored = store.contains(KEY_DATA_KEY)
         val pinBytes = pin.toByteArray(Charsets.US_ASCII)
+        var dataKey: ByteArray? = null
         try {
             if (!PinSeedLayer.pinMeetsRule(pinBytes)) {
                 check(!stored) { "a PIN under ${PinSeedLayer.PIN_MIN_DIGITS} digits cannot replace the PIN layer's key" }
-                return edit to null
+                store.commit(edit)
+                return
             }
-            val held = layerKey.copy()
-            check(held != null || firstPin || !stored || !store.contains(KEY_HASH)) {
+            val held = if (newKey) null else layerKey.copy()
+            check(held != null || newKey || firstPin || !store.contains(KEY_HASH) || (!stored && !layeredRecordExists())) {
                 "the PIN layer's key is not open; the PIN was not changed"
             }
-            val dataKey = held ?: PinSeedLayer.newDataKey()
+            val key = (held ?: PinSeedLayer.newDataKey()).also { dataKey = it }
             val blob = try {
-                PinSeedLayer.wrapDataKey(dataKey, pinBytes, argon2id)
-            } catch (t: Throwable) {
-                if (t is IllegalArgumentException) throw t
-                dataKey.fill(0)
-                check(!stored) { "the PIN layer's key could not be wrapped under the new PIN" }
-                runCatching { android.util.Log.w("PinManager", "PIN-LAYER: the KDF did not run; the PIN is set without the layer") }
-                return edit.remove(KEY_DATA_KEY) to null
+                stagedAndProven(key, pinBytes)
+            } catch (e: KdfUnavailableException) {
+                val kdfWorksHere = edit.strings[KEY_METHOD] == METHOD_ARGON2ID
+                check(!kdfWorksHere && (firstPin || !stored)) { "the PIN layer's key could not be wrapped under the new PIN" }
+                runCatching { android.util.Log.w("PinManager", "PIN-LAYER: the KDF does not run here; the PIN is set without the layer") }
+                store.commit(edit.remove(KEY_DATA_KEY))
+                return
             }
-            return edit.putString(KEY_DATA_KEY, blob.toHex()) to dataKey
+            store.commit(edit.putString(KEY_DATA_KEY, blob))
+            layerKey.hold(key)
+            layerKeyLost = false
         } finally {
+            dataKey?.fill(0)
             pinBytes.fill(0)
         }
     }
 
-    /** Commits [edit]; once it landed, holds [dataKey] (and zeroes this copy). */
-    private fun commitHolding(edit: PinStoreEdit, dataKey: ByteArray?) {
+    /**
+     * [dataKey] wrapped under [pin], as hex, once it is PROVEN: stored under [KEY_DATA_KEY_STAGED], read
+     * back from the store, and opened with the PIN to the same key. Nothing relies on it yet: the caller
+     * commits it in [KEY_DATA_KEY]'s place. Throws [KdfUnavailableException] when the KDF did not run and
+     * [IllegalStateException] when it did not open; the stored key, if any, is then as it was.
+     */
+    private fun stagedAndProven(dataKey: ByteArray, pin: ByteArray): String {
+        val blob = PinSeedLayer.wrapDataKey(dataKey, pin, argon2id).toHex()
+        store.putString(KEY_DATA_KEY_STAGED, blob)
+        var proven = false
         try {
-            store.commit(edit)
-            dataKey?.let { layerKey.hold(it) }
+            val back = store.readBack(KEY_DATA_KEY_STAGED)
+            check(back == blob) { "the new wrapped key did not read back" }
+            when (val opened = PinSeedLayer.unwrapDataKey(back.hexToBytes(), pin, argon2id)) {
+                is PinSeedLayer.Unwrap.Opened -> {
+                    proven = opened.dataKey.contentEquals(dataKey)
+                    opened.dataKey.fill(0)
+                }
+                PinSeedLayer.Unwrap.KdfUnavailable -> throw KdfUnavailableException(IllegalStateException("the proof did not run"))
+                PinSeedLayer.Unwrap.WrongPin, PinSeedLayer.Unwrap.Malformed -> Unit
+            }
+            check(proven) { "the new wrapped key does not open with its PIN" }
+            return blob
         } finally {
-            dataKey?.fill(0)
+            if (!proven) runCatching { store.remove(KEY_DATA_KEY_STAGED) }
         }
     }
 
     /** PIN-LAYER: a wrapped data key is stored, so seed records are, or are about to be, layered. */
     fun hasDataKey(): Boolean = store.contains(KEY_DATA_KEY)
 
-    /** [hasDataKey] for the screens: false when the store cannot be read (the PIN pad is shown anyway). */
-    fun dataKeyKnownToExist(): Boolean = storeAvailable && readOr(true, "data key") { hasDataKey() }
+    /** PIN-LAYER: this process holds the wallets' data key. */
+    fun holdsDataKey(): Boolean = layerKey.held()
+
+    /** PIN-LAYER: the right PIN was entered in this process and answered [PinVerifyResult.KeyLost]. */
+    @Volatile var layerKeyLost = false
+        private set
 
     /**
-     * PIN-LAYER, after [pin] verified: open the data key into [layerKey], or make and wrap one when
-     * the store holds none and the PIN meets the rule (the migration's CREATE_DK_THEN_WRAP; the seed
-     * records are then layered at their next read). Never throws: a key that does not open leaves the
-     * layered records closed ([PinLayerLockedException] at their read), and a short PIN leaves them as
-     * today (ASK_FOR_LONGER_PIN).
+     * PIN-LAYER: after [PinVerifyResult.KeyLost] and a wallet's proven phrase ([LostPinRecovery.repair]
+     * only): the next right PIN makes a new key. Never set by the unlock itself, so a key that is gone is
+     * never replaced without the user knowing. Throws when it did not land.
      */
-    private fun openDataKey(pin: String) {
-        if (layerKey.held()) return
+    internal fun allowNewDataKey() = store.putBoolean(KEY_NEW_KEY_ALLOWED, true)
+
+    /** "Forgot PIN?" only, after a phrase was proven: the key goes from memory; the store keeps its own. */
+    internal fun dropDataKeyFromMemory() = layerKey.drop()
+
+    private enum class KeyStep { READY, NO_LAYER, NOT_READY, LOST }
+
+    /**
+     * PIN-LAYER, after [pin] verified: open the data key into [layerKey], or make one where none was ever
+     * needed (spec, "The key step at an unlock"). Never throws, and never says READY with no key held.
+     *
+     * A key that does not open is LOST only when that is proven: the KDF ran, twice, and the PIN just
+     * verified does not open the stored key, or it is malformed, or none is stored while a record is
+     * sealed under one. Everything else that fails is NOT_READY. A lost key is left exactly as it is while
+     * a record needs it, unless a phrase was proven since ([allowNewDataKey]).
+     */
+    private fun openDataKey(pin: String): KeyStep {
+        if (layerKey.held()) return KeyStep.READY
         val pinBytes = pin.toByteArray(Charsets.US_ASCII)
         try {
-            val hex = store.getString(KEY_DATA_KEY)
-            if (hex == null) {
-                if (!PinSeedLayer.pinMeetsRule(pinBytes)) return
-                val dataKey = PinSeedLayer.newDataKey()
-                try {
-                    val blob = PinSeedLayer.wrapDataKey(dataKey, pinBytes, argon2id)
-                    store.putString(KEY_DATA_KEY, blob.toHex())
-                    layerKey.hold(dataKey)
-                } finally {
-                    dataKey.fill(0)
+            val stored = store.getString(KEY_DATA_KEY)
+            if (stored != null) {
+                val blob = stored.hexToBytesOrNull() ?: ByteArray(0)
+                var opened = PinSeedLayer.unwrapDataKey(blob, pinBytes, argon2id)
+                if (opened == PinSeedLayer.Unwrap.WrongPin) opened = PinSeedLayer.unwrapDataKey(blob, pinBytes, argon2id)
+                when (opened) {
+                    is PinSeedLayer.Unwrap.Opened -> {
+                        try { layerKey.hold(opened.dataKey) } finally { opened.dataKey.fill(0) }
+                        if (store.contains(KEY_NEW_KEY_ALLOWED)) runCatching { store.remove(KEY_NEW_KEY_ALLOWED) }
+                        return KeyStep.READY
+                    }
+                    PinSeedLayer.Unwrap.KdfUnavailable -> return KeyStep.NOT_READY
+                    PinSeedLayer.Unwrap.WrongPin, PinSeedLayer.Unwrap.Malformed ->
+                        runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the verified PIN does not open the stored data key") }
                 }
-                return
             }
-            when (val opened = PinSeedLayer.unwrapDataKey(hex.hexToBytes(), pinBytes, argon2id)) {
-                is PinSeedLayer.Unwrap.Opened -> try { layerKey.hold(opened.dataKey) } finally { opened.dataKey.fill(0) }
-                PinSeedLayer.Unwrap.WrongPin -> runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the verified PIN does not open the data key") }
-                PinSeedLayer.Unwrap.Malformed -> runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the stored data key is malformed") }
-                PinSeedLayer.Unwrap.KdfUnavailable -> runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the KDF did not run; the data key stays closed") }
+            if (layeredRecordExists() && !store.getBoolean(KEY_NEW_KEY_ALLOWED, false)) {
+                runCatching { android.util.Log.e("PinManager", "PIN-LAYER: wallets are sealed under a key this PIN store does not open") }
+                return KeyStep.LOST
             }
+            return makeDataKey(pinBytes)
         } catch (t: Throwable) {
             runCatching { android.util.Log.e("PinManager", "PIN-LAYER: the data key was not opened: ${t.javaClass.simpleName}") }
+            return KeyStep.NOT_READY
         } finally {
             pinBytes.fill(0)
         }
     }
+
+    /**
+     * A first (or, after a proven phrase, a new) data key under the verified PIN: proven, then stored in
+     * place, then held. NO_LAYER for a PIN under the rule (ASK_FOR_LONGER_PIN in the spec), and on a phone
+     * where the KDF did not run for the PIN's own record either: those wallets open as before the layer.
+     */
+    private fun makeDataKey(pin: ByteArray): KeyStep {
+        if (!PinSeedLayer.pinMeetsRule(pin)) return KeyStep.NO_LAYER
+        val dataKey = PinSeedLayer.newDataKey()
+        try {
+            val blob = try {
+                stagedAndProven(dataKey, pin)
+            } catch (e: KdfUnavailableException) {
+                return if (store.getString(KEY_METHOD) == METHOD_ARGON2ID) KeyStep.NOT_READY else KeyStep.NO_LAYER
+            }
+            val edit = PinStoreEdit().putString(KEY_DATA_KEY, blob).remove(KEY_DATA_KEY_STAGED).remove(KEY_NEW_KEY_ALLOWED)
+            // Owner, 2026-12-31: an existing user is told once. In the key's own commit, so neither is there alone.
+            if (!store.contains(KEY_LAYER_NOTICE)) edit.putBoolean(KEY_LAYER_NOTICE, true)
+            store.commit(edit)
+            layerKey.hold(dataKey)
+            return KeyStep.READY
+        } finally {
+            dataKey.fill(0)
+        }
+    }
+
+    /** The one-time "your PIN now locks your keys" notice is owed: a key was made at an unlock, and it was not answered. */
+    fun layerNoticeOwed(): Boolean = storeAvailable && readOr(false, "layer notice") { store.getBoolean(KEY_LAYER_NOTICE, false) }
+
+    /** The user answered the notice. A write that does not land only means it is shown again. */
+    fun layerNoticeAnswered() {
+        runCatching { store.putBoolean(KEY_LAYER_NOTICE, false) }
+            .onFailure { android.util.Log.w("PinManager", "PIN-LAYER: the notice's answer did not persist; shown again") }
+    }
+
+    // ── The fingerprint (#217) ────────────────────────────────────────────────
+
+    /**
+     * Whether the user has the fingerprint on. Kept with the PIN and cleared with it. A PIN setup stores
+     * "off", and only a successful prompt turns it on; a PIN from 4.1.6 or before holds no answer and reads
+     * "on", as those versions behaved on every phone with a strong biometric. Unreadable: off.
+     */
+    fun fingerprintOn(): Boolean = storeAvailable && readOr(false, "fingerprint") { store.getBoolean(KEY_FINGERPRINT, true) }
+
+    /** Stores the choice. The caller turns it on only after a successful prompt. Throws when it did not land. */
+    fun setFingerprint(on: Boolean) = store.putBoolean(KEY_FINGERPRINT, on)
+
+    /**
+     * Whether a fingerprint may unlock or approve anything now: turned on, no wrong-PIN cooldown running
+     * and no wipe owed (owner, 2026-12-31), and where a wrapped key is stored, a PIN opened it in this
+     * process. It never resets the wrong-PIN count; only the right PIN does.
+     * Asked before the prompt AND after its success. Unreadable: no.
+     */
+    fun fingerprintAllowed(): Boolean =
+        fingerprintOn() && readOr(false, "cooldown") {
+            cooldownLeftMs() <= 0L && !isWipePending() && (layerKey.held() || !hasDataKey())
+        }
 
     /** The PIN's record and a clean rate-limit slate, as one edit. */
     private fun pinRecord(pin: String): PinStoreEdit {
@@ -500,6 +663,7 @@ class PinManager internal constructor(
      * Replaces the PIN from Security settings, which has just taken the current one through
      * [verifyPin]. Not for setup flows: those hold an [OnboardingPin] and nothing else.
      */
+    @Synchronized
     fun changePin(newPin: String) {
         // LOST-PIN-PHRASE-FIRST: a change replaces a PIN; with none stored it would set the first one
         // around the phrase check. Refused, nothing written.
@@ -513,7 +677,7 @@ class PinManager internal constructor(
      * to set; one set while a PIN was stored (a first-run restore beside a kept PIN) must not outlive
      * that PIN if the store is later lost in the same process.
      */
-    fun hasPin(): Boolean = store.contains(KEY_HASH).also { if (it) LostPinMark.clear() }
+    fun hasPin(): Boolean = store.contains(KEY_HASH).also { if (it) LostPinMark.pinSeen() }
 
     /** Clears the ENTIRE pin store — hash AND every rate-limit counter/flag —
      *  atomically. Used on wallet wipe / PIN reset. THROWS [PinStoreWriteException] when the store is
@@ -525,6 +689,7 @@ class PinManager internal constructor(
     internal fun clearPin() {
         store.clear() // throws when it did not land: the latch stays
         layerKey.drop()
+        layerKeyLost = false
         wipeOwedInProcess = false
     }
 
@@ -564,7 +729,45 @@ class PinManager internal constructor(
      * The wall clock decides nothing here: setting it neither ends, lengthens nor starts a cooldown.
      */
     @Synchronized
-    fun verifyPin(pin: String): PinVerifyResult {
+    fun verifyPin(pin: String): PinVerifyResult = counted(compare = { checkPin(pin) }) { _ ->
+        // Any valid PIN resets the limiter. A reset that does not land leaves the count higher
+        // on disk than it is: the safe direction, and the PIN was right.
+        try { resetRateLimit() } catch (e: PinStoreWriteException) {
+            android.util.Log.e("PinManager", "the reset after a right PIN did not persist")
+        }
+        LostPinMark.clear() // the PIN is known after all: a proven phrase replaces it no longer
+        when (openDataKey(pin)) {
+            KeyStep.READY, KeyStep.NO_LAYER -> { layerKeyLost = false; PinVerifyResult.Success }
+            KeyStep.NOT_READY -> PinVerifyResult.KeyNotReady
+            KeyStep.LOST -> { layerKeyLost = true; PinVerifyResult.KeyLost }
+        }
+    }
+
+    /**
+     * "Forgot PIN?" (owner, 2026-12-31): a recovery phrase checked in place of the PIN is one entry like
+     * any other. It is refused during a cooldown, counted on disk before it is compared, and a wrong one
+     * starts the cooldown and the wipe a wrong PIN would. [matches] answers null when nothing could be
+     * compared (then nothing is counted), and what it throws is passed on uncounted. A right phrase leaves
+     * the count exactly as it was: only a right PIN, or the new PIN once stored, clears it.
+     */
+    @Synchronized
+    internal fun verifyPhraseInstead(matches: () -> Boolean?): PinVerifyResult = counted(
+        compare = {
+            when (matches()) {
+                true -> PinCheck.MATCH
+                false -> PinCheck.MISMATCH
+                null -> PinCheck.UNAVAILABLE
+            }
+        },
+    ) { undo ->
+        try { store.commit(undo) } catch (e: PinStoreWriteException) {
+            android.util.Log.e("PinManager", "the count of an accepted entry could not be put back; it stays counted")
+        }
+        PinVerifyResult.Success
+    }
+
+    /** The limiter around one [compare]; [onMatch] is given the edit that puts the counters back as they were. */
+    private inline fun counted(compare: () -> PinCheck, onMatch: (PinStoreEdit) -> PinVerifyResult): PinVerifyResult {
         // 1. Cooldown check — runs BEFORE the compare; leaks nothing about the PIN.
         val left = cooldownLeftMs()
         if (left > 0L) {
@@ -572,34 +775,17 @@ class PinManager internal constructor(
         }
 
         // 2. The failure this entry would be, on disk before the compare.
-        val count = store.getInt(KEY_FAIL_COUNT, 0) + 1
-        val wipes = isWipeAfterNEnabled() && count >= WIPE_THRESHOLD
-        // Past the wipe threshold too: a wipe that cannot erase the seed is no brake, so the rate limit
-        // is never weaker than with wipe-after-N off.
-        val cooldown = cooldownMsForFailCount(count)
-        val undo = undoOf(KEY_FAIL_COUNT, KEY_COOLDOWN_LEFT_MS, KEY_COOLDOWN_MEASURED_AT, KEY_COOLDOWN_BOOT)
-        run {
-            val failure = PinStoreEdit().putInt(KEY_FAIL_COUNT, count)
-            if (cooldown > 0L) failure.withCooldown(cooldown, clock.sinceBootMs(), clock.bootCount())
-            try {
-                store.commit(failure)
-            } catch (e: PinStoreWriteException) {
-                android.util.Log.e("PinManager", "the failure count did not persist; the PIN was not checked")
-                return PinVerifyResult.Unavailable
-            }
-        }
+        val (count, wipes, cooldown, undo) = synchronized(counterLock) { countFailure() } ?: return PinVerifyResult.Unavailable
 
         // 3. Constant-time compare.
-        when (checkPin(pin)) {
-            PinCheck.MATCH -> {
-                // Any valid PIN resets the limiter. A reset that does not land leaves the count higher
-                // on disk than it is: the safe direction, and the PIN was right.
-                try { resetRateLimit() } catch (e: PinStoreWriteException) {
-                    android.util.Log.e("PinManager", "the reset after a right PIN did not persist")
-                }
-                openDataKey(pin)
-                return PinVerifyResult.Success
-            }
+        val checked = try {
+            compare()
+        } catch (t: Throwable) {
+            runCatching { store.commit(undo) }
+            throw t
+        }
+        when (checked) {
+            PinCheck.MATCH -> return onMatch(undo)
             PinCheck.UNAVAILABLE -> {
                 // Nothing was checked, so nothing is counted: what step 2 wrote goes back as it was.
                 try { store.commit(undo) } catch (e: PinStoreWriteException) {
@@ -625,21 +811,43 @@ class PinManager internal constructor(
         return PinVerifyResult.Wrong(count, if (cooldown > 0L) clock.wallMs() + cooldown else null)
     }
 
-    /** Reset the rate-limit counters. Called on a successful PIN verify AND on a
-     *  successful BIOMETRIC unlock (a valid unlock must clear any stale lockout so
-     *  a legit user isn't locked out of their own PIN afterward). */
-    fun onUnlockSuccess() {
-        try { resetRateLimit() } catch (e: PinStoreWriteException) {
-            android.util.Log.e("PinManager", "the reset after an unlock did not persist") // count left higher: safe
-        }
-    }
-
     /** When the running cooldown ends, as a wall-clock epoch-ms for the screens to count down
      *  to — the wall clock now plus the time left on the monotonic clock — or 0 if none is
      *  running. Lets the UnlockScreen resume a countdown that spans a process restart or a reboot. */
     fun currentLockout(): Long {
         val left = cooldownLeftMs()
         return if (left > 0L) clock.wallMs() + left else 0L
+    }
+
+    /** The failure an entry was written down as before its compare; [undo] puts the counters back as they were. */
+    private data class CountedFailure(val count: Int, val wipes: Boolean, val cooldown: Long, val undo: PinStoreEdit)
+
+    /**
+     * Held while the counters are read AND written on what was read, never during a compare: the check
+     * runs off the main thread, and a screen asking for the cooldown beside it must not write an older
+     * measurement over the cooldown the check has just started.
+     */
+    private val counterLock = Any()
+
+    /** Writes the failure this entry would be; null when that did not land, and then nothing may be compared. */
+    private fun countFailure(): CountedFailure? {
+        val count = store.getInt(KEY_FAIL_COUNT, 0) + 1
+        val wipes = isWipeAfterNEnabled() && count >= WIPE_THRESHOLD
+        // Past the wipe threshold too: a wipe that cannot erase the seed is no brake, so the rate limit
+        // is never weaker than with wipe-after-N off.
+        val cooldown = cooldownMsForFailCount(count)
+        val undo = undoOf(KEY_FAIL_COUNT, KEY_COOLDOWN_LEFT_MS, KEY_COOLDOWN_MEASURED_AT, KEY_COOLDOWN_BOOT)
+        run {
+            val failure = PinStoreEdit().putInt(KEY_FAIL_COUNT, count)
+            if (cooldown > 0L) failure.withCooldown(cooldown, clock.sinceBootMs(), clock.bootCount())
+            try {
+                store.commit(failure)
+            } catch (e: PinStoreWriteException) {
+                android.util.Log.e("PinManager", "the failure count did not persist; the PIN was not checked")
+                return null
+            }
+        }
+        return CountedFailure(count, wipes, cooldown, undo)
     }
 
     /** An edit that puts [keys] back exactly as they are now (present with this value, or absent). */
@@ -674,7 +882,9 @@ class PinManager internal constructor(
      * is taken for the same boot: then only the time past that reading counts, less than the time
      * since boot.
      */
-    private fun cooldownLeftMs(): Long {
+    private fun cooldownLeftMs(): Long = synchronized(counterLock) { measuredCooldownLeftMs() }
+
+    private fun measuredCooldownLeftMs(): Long {
         val unsaved = carryOverWallClockCooldown()
         if (unsaved > 0L) return unsaved // not persisted, still enforced
         val left = store.getLong(KEY_COOLDOWN_LEFT_MS, 0L)
@@ -809,7 +1019,7 @@ class PinManager internal constructor(
         val salt = store.getString(KEY_SALT)?.hexToBytes() ?: return PinCheck.MISMATCH
         val method = store.getString(KEY_METHOD) ?: "pbkdf2"
         val matches = when (method) {
-            "argon2id" -> {
+            METHOD_ARGON2ID -> {
                 val result = tryArgon2Hash(pin, salt) ?: return PinCheck.UNAVAILABLE
                 constantTimeEquals(result.first.hexToBytes(), storedHash.hexToBytes())
             }
@@ -829,7 +1039,7 @@ class PinManager internal constructor(
      */
     private fun tryArgon2Hash(pin: String, salt: ByteArray): Pair<String, String>? {
         return try {
-            Pair(argon2id.hash(pin.toByteArray(Charsets.UTF_8), salt).toHex(), "argon2id")
+            Pair(argon2id.hash(pin.toByteArray(Charsets.UTF_8), salt).toHex(), METHOD_ARGON2ID)
         } catch (t: Throwable) {
             // Throwable, not Exception: an unsupported ABI (the documented fallback
             // case) surfaces as an UnsatisfiedLinkError / ExceptionInInitializerError
@@ -856,6 +1066,7 @@ class PinManager internal constructor(
     }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun String.hexToBytesOrNull(): ByteArray? = runCatching { hexToBytes() }.getOrNull()
     private fun String.hexToBytes(): ByteArray =
         chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }

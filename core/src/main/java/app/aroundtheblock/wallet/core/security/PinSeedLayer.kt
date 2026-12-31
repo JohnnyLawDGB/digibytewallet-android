@@ -7,6 +7,9 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+/** The PIN's key could not be stretched now (no memory, or no native library): nothing was checked. */
+internal class KdfUnavailableException(cause: Throwable) : GeneralSecurityException("the KDF did not run", cause)
+
 /*
  * PIN-LAYER (docs/specs/pin-layer-seed-encryption.md). The app PIN becomes part of the seed's
  * encryption, not only a check in front of it: opening the seed needs BOTH the Keystore key (the
@@ -27,12 +30,13 @@ import javax.crypto.spec.SecretKeySpec
  *   Keystore layer, the auth binding or the PIN rate limit; it removes the "patch the gate" attack
  *   and makes every guess pay the memory-hard cost. Each digit past six multiplies the work by 10.
  * - After a restart the PIN is required; a fingerprint only unlocks a seed this process already
- *   opened with the PIN ([biometricMayUnlock], owner, 2026-12-28).
+ *   opened with the PIN ([fingerprintMayUnlock], owner, 2026-12-28).
  *
- * Nothing in this file touches Android, storage or the unlock path. It is the format and the
- * decision rule only; the wiring is a later change (owner decisions in the spec).
+ * Nothing in this file touches Android or storage. The key's life in the PIN store is [PinManager]'s,
+ * the records' is `WalletManager`'s.
  */
 internal object PinSeedLayer {
+
 
     const val DK_BYTES = 32
 
@@ -131,34 +135,6 @@ internal object PinSeedLayer {
         }
     }
 
-    sealed interface Rewrap {
-        /** The same data key under [newPin]: store THIS in place of the old blob, in one write. */
-        class Done(val blob: ByteArray) : Rewrap
-        data class Refused(val why: Unwrap) : Rewrap
-
-        /** The new PIN fails [pinMeetsRule]: nothing was unwrapped, the old blob stands. */
-        data object NewPinTooShort : Rewrap
-    }
-
-    /**
-     * PIN change: the same DK, wrapped under the new PIN. Needs the old PIN (the DK is not kept
-     * anywhere else). No seed record changes. Never throws for a wrong or unreadable old blob; a KDF
-     * that cannot run for the new PIN is [Rewrap.Refused] with [Unwrap.KdfUnavailable]. A new PIN
-     * under [PIN_MIN_DIGITS] digits is [Rewrap.NewPinTooShort], checked first.
-     */
-    fun rewrapDataKey(blob: ByteArray, oldPin: ByteArray, newPin: ByteArray, kdf: Argon2idHash, random: SecureRandom = SecureRandom()): Rewrap {
-        if (!pinMeetsRule(newPin)) return Rewrap.NewPinTooShort
-        val opened = unwrapDataKey(blob, oldPin, kdf)
-        if (opened !is Unwrap.Opened) return Rewrap.Refused(opened)
-        return try {
-            Rewrap.Done(wrapDataKey(opened.dataKey, newPin, kdf, random))
-        } catch (t: Throwable) {
-            Rewrap.Refused(Unwrap.KdfUnavailable)
-        } finally {
-            opened.dataKey.fill(0)
-        }
-    }
-
     /**
      * The inner seed envelope: [plain] (the mnemonic, or a passphrase) under [dataKey]. [context]
      * binds it to one wallet record (its scope id), so an envelope copied from one wallet's record
@@ -195,7 +171,13 @@ internal object PinSeedLayer {
     private fun seedAad(context: ByteArray): ByteArray = SEED_AAD + byteArrayOf(INNER_FORMAT) + context
 
     private fun kek(pin: ByteArray, salt: ByteArray, kdf: Argon2idHash): ByteArray {
-        val out = kdf.hash(pin, salt)
+        val out = try {
+            kdf.hash(pin, salt)
+        } catch (e: OutOfMemoryError) {
+            throw KdfUnavailableException(e) // the 64 MiB were not there now: try again, never "wrong PIN"
+        } catch (t: Throwable) {
+            throw if (t is KdfUnavailableException) t else KdfUnavailableException(t)
+        }
         if (out.size != 32) {
             out.fill(0)
             throw GeneralSecurityException("KDF returned ${out.size} bytes, expected 32")
@@ -205,66 +187,12 @@ internal object PinSeedLayer {
 }
 
 /**
- * PIN-LAYER: what to do with one wallet record at an unlock, given what is in hand. Pure; the
- * whole migration and fallback policy is this table (docs/specs/pin-layer-seed-encryption.md).
- */
-internal enum class PinLayerStep {
-    /** Layered record, PIN in hand, DK blob stored: unwrap the DK with the PIN, open the record. */
-    OPEN_WITH_PIN,
-
-    /** Layered record but no PIN in hand (a biometric or other PIN-less unlock): ask for the PIN. */
-    NEEDS_PIN,
-
-    /** Layered record and no DK blob anywhere (the PIN store was lost): only the phrase recovers it. */
-    RESTORE_FROM_PHRASE,
-
-    /** Plain record, PIN in hand, DK blob stored: wrap the record with that DK (verify, then replace). */
-    WRAP_WITH_STORED_DK,
-
-    /**
-     * Plain record, PIN in hand, no DK blob yet: make a DK, store its blob in the PIN store FIRST,
-     * then wrap the record. A stop between the two leaves a DK that wraps nothing: harmless.
-     */
-    CREATE_DK_THEN_WRAP,
-
-    /** Plain record, no PIN in hand: open it exactly as today; it moves at the next PIN unlock. */
-    OPEN_AS_TODAY,
-
-    /**
-     * Plain record, PIN in hand but shorter than [PinSeedLayer.PIN_MIN_DIGITS]: open it exactly as
-     * today and ask for a new PIN of 6 or more digits. The record is layered at that PIN change, never
-     * under the short PIN. Every PIN screen has taken exactly 6 digits since onboarding was written,
-     * so no wallet made by this app should reach this row; it is here so none is ever locked out.
-     */
-    ASK_FOR_LONGER_PIN,
-}
-
-/**
- * [pinMeetsRule] matters only for a plain record with a PIN in hand. A layered record was wrapped
- * under a PIN that met the rule, so a short PIN there is simply a wrong PIN ([OPEN_WITH_PIN] reports it).
- */
-internal fun pinLayerStepFor(recordLayered: Boolean, dkBlobStored: Boolean, pinInHand: Boolean, pinMeetsRule: Boolean): PinLayerStep = when {
-    recordLayered && !dkBlobStored -> PinLayerStep.RESTORE_FROM_PHRASE
-    recordLayered && !pinInHand -> PinLayerStep.NEEDS_PIN
-    recordLayered -> PinLayerStep.OPEN_WITH_PIN
-    !pinInHand -> PinLayerStep.OPEN_AS_TODAY
-    !pinMeetsRule -> PinLayerStep.ASK_FOR_LONGER_PIN
-    dkBlobStored -> PinLayerStep.WRAP_WITH_STORED_DK
-    else -> PinLayerStep.CREATE_DK_THEN_WRAP
-}
-
-/**
- * PIN-LAYER: may a fingerprint (or any PIN-less credential) unlock now? Owner, 2026-12-28: "PIN once
- * after a restart, then fingerprint".
+ * PIN-LAYER: may a fingerprint unlock now? Owner, 2026-12-28 ("PIN once after a restart, then
+ * fingerprint") and 2026-12-31 (not during a wrong-PIN cooldown).
  *
- * - [seedLoadedInProcess] (`WalletManager.isWalletReady()`): this process already opened the seed,
- *   with the PIN. A fingerprint then only lifts the screen lock over a seed already in memory
- *   (`unlockFromUi()`), as it does today. It reads nothing at rest, so it adds no way around the layer.
- * - Not loaded (a restart, including Android ending the app in the background): a layered record needs
- *   the PIN, because nothing stored opens it without one. No PIN-derived key is kept on disk or in a
- *   biometric-bound Keystore key for this, on purpose: that would be a second way in that skips the PIN.
- * - A plain record (layer not applied yet) keeps today's behaviour, so this changes nothing while the
- *   layer is switched off.
+ * [seedOpenInProcess] (`WalletManager.isWalletReady()`): a fingerprint only lifts the screen lock over a
+ * seed this process already opened with the PIN. It never opens anything stored on disk, whether that
+ * record is layered or still plain, so the first unlock of every process takes the PIN.
+ * [allowedNow] is [PinManager.fingerprintAllowed]: the user chose it and no cooldown is running.
  */
-fun biometricMayUnlock(seedLoadedInProcess: Boolean, recordLayered: Boolean): Boolean =
-    seedLoadedInProcess || !recordLayered
+fun fingerprintMayUnlock(seedOpenInProcess: Boolean, allowedNow: Boolean): Boolean = seedOpenInProcess && allowedNow

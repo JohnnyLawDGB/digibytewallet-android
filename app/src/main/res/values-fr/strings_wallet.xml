@@ -484,7 +484,6 @@
     <string name="sec_change_pin">Modifier le code PIN</string>
     <string name="sec_change_pin_sub">Mettre à jour le code PIN à 6 chiffres de votre portefeuille</string>
     <string name="sec_biometric">Authentification biométrique</string>
-    <string name="sec_biometric_yes">Déverrouillage par empreinte / visage disponible</string>
     <string name="sec_biometric_no">Non disponible sur cet appareil</string>
     <string name="sec_autolock">Délai de verrouillage automatique</string>
     <string name="sec_wipe_after">Effacer après %1$d codes PIN erronés</string>
@@ -1176,4 +1175,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Votre code PIN verrouille aussi les clés de votre portefeuille. Si vous l’oubliez, seule votre phrase de récupération peut restaurer le portefeuille. Si vous perdez les deux, les fonds seront inaccessibles.</string>
     <string name="unlock_pin_layer_locked">Ce portefeuille ne peut pas être ouvert avec le code PIN défini sur ce téléphone. Restaurez-le avec sa propre phrase de récupération.</string>
+    <string name="pin_key_not_ready">Votre code PIN est correct, mais le téléphone n’a pas pu ouvrir la clé du portefeuille pour le moment, par exemple par manque de mémoire. Rien n’a été modifié. Fermez d’autres applis et réessayez.</string>
+    <string name="wallet_phrase_done">La phrase a été acceptée. Saisissez votre code PIN pour ouvrir le portefeuille.</string>
+    <string name="unlock_enter_its_phrase">Saisir sa phrase de récupération</string>
+    <string name="unlock_other_wallets">Ouvrir un autre portefeuille</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">A besoin de sa propre phrase de récupération</string>
+    <string name="unlock_forgot_pin">Code PIN oublié ?</string>
+    <string name="forgot_pin_body">Saisissez la phrase de récupération d’un portefeuille de ce téléphone, puis choisissez un nouveau code PIN. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi. Rien ne change tant que la phrase n’est pas acceptée. Une phrase erronée compte comme un code PIN erroné. Ensuite, chaque autre portefeuille de ce téléphone demandera sa propre phrase de récupération avant de s’ouvrir.</string>
+    <string name="wallet_phrase_body">Votre code PIN est correct, mais il n’ouvre pas les clés de ce portefeuille. Saisissez la phrase de récupération propre à ce portefeuille pour l’ouvrir à nouveau avec votre code PIN. S’il a une phrase secrète (passphrase), saisissez-la aussi.</string>
+    <string name="pin_layer_notice_title">Gardez votre phrase de récupération en lieu sûr</string>
+    <string name="pin_layer_notice_body">Votre code PIN verrouille désormais aussi les clés de votre portefeuille. Si vous l’oubliez, seule votre phrase de récupération peut restaurer le portefeuille.</string>
+    <string name="pin_layer_notice_have">Je l’ai</string>
+    <string name="pin_layer_notice_view">Voir la phrase</string>
+    <string name="sec_biometric_on">Activé : déverrouille l’appli et approuve les envois</string>
+    <string name="sec_biometric_off">Désactivé : le code PIN est toujours demandé</string>
+    <string name="sec_biometric_pin_sub">Saisissez votre code PIN pour activer le déverrouillage par empreinte / visage</string>
+    <string name="sec_biometric_not_saved">Le réglage n’a pas pu être enregistré. Rien n’a été modifié.</string>
+    <string name="sec_pin_change_key_lost">Votre code PIN est correct, mais un portefeuille de ce téléphone a d’abord besoin de sa propre phrase de récupération. Ouvrez ce portefeuille et saisissez sa phrase, puis changez le code PIN.</string>
 </resources>

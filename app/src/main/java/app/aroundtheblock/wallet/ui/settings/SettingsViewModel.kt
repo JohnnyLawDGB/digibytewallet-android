@@ -401,7 +401,24 @@ class SettingsViewModel @Inject constructor(
     /** Verify a PIN through the rate-limited [PinManager]. Returns the full
      *  [PinVerifyResult] so Settings re-auth gates enforce the SAME lockout the
      *  unlock screen does — a brute-forcer can't bypass the limit via Settings. */
-    fun verifyPin(pin: String): PinVerifyResult = pinManager.verifyPin(pin)
+    suspend fun verifyPin(pin: String): PinVerifyResult = app.aroundtheblock.wallet.ui.components.PinCheck.verifyPin(pinManager, pin)
+
+    /** One PIN check at a time on this screen. */
+    val pinCheck = app.aroundtheblock.wallet.ui.components.SinglePinCheck(viewModelScope)
+
+    // ── The fingerprint (#217) ────────────────────────────────────────────────
+    private val _fingerprintOn = MutableStateFlow(pinManager.fingerprintOn())
+    val fingerprintOn: StateFlow<Boolean> = _fingerprintOn.asStateFlow()
+
+    /** Stores the choice and shows what is stored. False when the write did not land. Turned on only by a
+     *  caller that took the PIN and then a successful prompt; off works at once. */
+    fun setFingerprint(on: Boolean): Boolean {
+        val landed = runCatching { pinManager.setFingerprint(on) }.onFailure {
+            android.util.Log.e("SettingsViewModel", "the fingerprint choice did not persist (${it.javaClass.simpleName})")
+        }.isSuccess
+        _fingerprintOn.value = pinManager.fingerprintOn()
+        return landed
+    }
 
     /** Sets [newPin]. True only when it landed on disk; false leaves the old PIN active (a
      *  PinStoreWriteException, or a store that cannot be used), and the screen says so. */

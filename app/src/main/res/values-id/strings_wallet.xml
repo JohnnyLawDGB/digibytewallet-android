@@ -491,7 +491,6 @@
     <string name="sec_change_pin">Ubah PIN</string>
     <string name="sec_change_pin_sub">Perbarui PIN 6 digit dompet Anda</string>
     <string name="sec_biometric">Autentikasi Biometrik</string>
-    <string name="sec_biometric_yes">Buka dengan sidik jari / wajah tersedia</string>
     <string name="sec_biometric_no">Tidak tersedia di perangkat ini</string>
     <string name="sec_autolock">Waktu Kunci Otomatis</string>
     <string name="sec_wipe_after">Hapus setelah %1$d PIN salah</string>
@@ -1172,4 +1171,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">PIN Anda juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet. Jika keduanya hilang, dana tidak dapat diakses.</string>
     <string name="unlock_pin_layer_locked">Dompet ini tidak dapat dibuka dengan PIN yang diatur di ponsel ini. Pulihkan dengan frasa pemulihannya sendiri.</string>
+    <string name="pin_key_not_ready">PIN Anda benar, tetapi ponsel tidak dapat membuka kunci dompet saat ini, misalnya karena kekurangan memori. Tidak ada yang diubah. Tutup aplikasi lain lalu coba lagi.</string>
+    <string name="wallet_phrase_done">Frasa diterima. Masukkan PIN Anda untuk membuka dompet.</string>
+    <string name="unlock_enter_its_phrase">Masukkan frasa pemulihannya</string>
+    <string name="unlock_other_wallets">Buka dompet lain</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Memerlukan frasa pemulihannya sendiri</string>
+    <string name="unlock_forgot_pin">Lupa PIN?</string>
+    <string name="forgot_pin_body">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah dihitung sebagai PIN yang salah. Setelah itu, setiap dompet lain di ponsel ini akan meminta frasa pemulihannya sendiri sebelum terbuka.</string>
+    <string name="wallet_phrase_body">PIN Anda benar, tetapi tidak membuka kunci dompet ini. Masukkan frasa pemulihan milik dompet ini agar dapat dibuka lagi dengan PIN Anda. Jika punya passphrase, masukkan juga.</string>
+    <string name="pin_layer_notice_title">Simpan frasa pemulihan Anda dengan aman</string>
+    <string name="pin_layer_notice_body">PIN Anda kini juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet.</string>
+    <string name="pin_layer_notice_have">Saya punya</string>
+    <string name="pin_layer_notice_view">Lihat frasa</string>
+    <string name="sec_biometric_on">Aktif: membuka kunci aplikasi dan menyetujui pengiriman</string>
+    <string name="sec_biometric_off">Nonaktif: PIN selalu diminta</string>
+    <string name="sec_biometric_pin_sub">Masukkan PIN Anda untuk mengaktifkan buka kunci sidik jari / wajah</string>
+    <string name="sec_biometric_not_saved">Pengaturan tidak dapat disimpan. Tidak ada yang diubah.</string>
+    <string name="sec_pin_change_key_lost">PIN Anda benar, tetapi sebuah dompet di ponsel ini memerlukan frasa pemulihannya sendiri dahulu. Buka dompet itu dan masukkan frasanya, lalu ubah PIN.</string>
 </resources>

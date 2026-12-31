@@ -663,6 +663,15 @@ class OnboardingViewModel @Inject constructor(
     /** Restart into [id] (an added wallet, or the one a duplicate phrase already opens). */
     fun switchTo(id: String): WalletSwitcher.Result = switcher.switchTo(id)
 
+    /** Restarts into [wallet], of either network; false when it could not be made the active one. */
+    fun openWallet(wallet: app.aroundtheblock.wallet.ui.navigation.WalletToOpen): Boolean =
+        runCatching { switcher.open(wallet.id, wallet.testnet) }.getOrNull() == WalletSwitcher.Result.RESTARTING
+
+    /** #217: the user turned the fingerprint on at PIN setup, and the prompt succeeded. */
+    suspend fun turnFingerprintOn() {
+        withContext(Dispatchers.IO) { onboardingPin.setFingerprint(true) }
+    }
+
     private val _addResult = MutableStateFlow<AddResult?>(null)
 
     /** The answer of the one [commitAdd] this flow runs; null until it has answered. */

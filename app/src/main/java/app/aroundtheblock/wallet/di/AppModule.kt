@@ -98,6 +98,14 @@ object AppModule {
     ): app.aroundtheblock.wallet.core.security.OnboardingPin =
         app.aroundtheblock.wallet.core.security.OnboardingPin(pinManager, registry, walletManagerFactory)
 
+    /** PIN-LAYER over every wallet on the phone: which need their own phrase, and layering the rest. */
+    @Provides @Singleton
+    fun providePinLayerWallets(
+        registry: WalletRegistry,
+        walletManagerFactory: WalletManagerFactory,
+    ): app.aroundtheblock.wallet.core.security.PinLayerWallets =
+        app.aroundtheblock.wallet.core.security.PinLayerWallets(registry, walletManagerFactory)
+
     @Provides @Singleton
     fun provideBiometricAuth(): BiometricAuth = BiometricAuth()
 
@@ -235,6 +243,10 @@ object AppModule {
             currentId = { ActiveWallet.scope(context).walletId },
             endWebSession = { identitySessions.endWebSessionOnly() },
             restart = { app.aroundtheblock.wallet.AppRestart.restart(context) },
+            selectNetwork = { testnet ->
+                context.getSharedPreferences("dgb_settings", Context.MODE_PRIVATE)
+                    .edit().putBoolean("dgb_network_testnet", testnet).commit()
+            },
         )
 
     /**

@@ -10,8 +10,7 @@ import java.security.MessageDigest
  * A correct PIN whose unlock then stops at a cancelled device-lock prompt is not a wrong PIN.
  *
  * With the seed key auth-bound and outside its window, the unlock screen checks the PIN
- * ([PinManager.verifyPin] answers Success), marks the unlock ([PinManager.onUnlockSuccess]), and
- * only then meets the Keystore's demand for the device lock. Cancelling that prompt is the device's
+ * ([PinManager.verifyPin] answers Success), and only then meets the Keystore's demand for the device lock. Cancelling that prompt is the device's
  * business, not a PIN guess: the screen makes no further [PinManager] call on that path (gated in
  * the app's `UnlockRetryAfterCancelTest`). This shows what that sequence leaves in the rate limit,
  * however often it repeats — no count, no cooldown, no wipe — and that wrong PINs around it still
@@ -56,7 +55,6 @@ class PinCorrectThenDeviceLockCancelledTest {
     /** What the unlock screen does with a correct PIN whose device-lock prompt is then cancelled. */
     private fun correctPinThenPromptCancelled(mgr: PinManager) {
         assertEquals(PinVerifyResult.Success, mgr.verifyPin(correct))
-        mgr.onUnlockSuccess()
         // KeystoreUserAuthRequiredException -> prompt -> cancelled: no PinManager call.
     }
 

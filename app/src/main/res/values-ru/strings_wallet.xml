@@ -500,7 +500,6 @@
     <string name="sec_change_pin">Изменить PIN-код</string>
     <string name="sec_change_pin_sub">Обновите 6-значный PIN-код кошелька</string>
     <string name="sec_biometric">Биометрическая аутентификация</string>
-    <string name="sec_biometric_yes">Доступна разблокировка по отпечатку или лицу</string>
     <string name="sec_biometric_no">Недоступно на этом устройстве</string>
     <string name="sec_autolock">Тайм-аут автоблокировки</string>
     <string name="sec_wipe_after">Удалить после %1$d неверных PIN-кодов</string>
@@ -1208,4 +1207,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Ваш PIN-код теперь также защищает ключи кошелька. Если вы его забудете, вернуть кошелёк сможет только фраза восстановления. Если потерять и то и другое, доступ к средствам будет утрачен.</string>
     <string name="unlock_pin_layer_locked">Этот кошелёк нельзя открыть PIN-кодом, заданным на этом телефоне. Восстановите его с помощью его собственной фразы восстановления.</string>
+    <string name="pin_key_not_ready">PIN-код верный, но телефон сейчас не смог открыть ключ кошелька, например из-за нехватки памяти. Ничего не изменено. Закройте другие приложения и попробуйте снова.</string>
+    <string name="wallet_phrase_done">Фраза принята. Введите PIN-код, чтобы открыть кошелёк.</string>
+    <string name="unlock_enter_its_phrase">Ввести его фразу восстановления</string>
+    <string name="unlock_other_wallets">Открыть другой кошелёк</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Нужна его собственная фраза восстановления</string>
+    <string name="unlock_forgot_pin">Забыли PIN-код?</string>
+    <string name="forgot_pin_body">Введите фразу восстановления одного из кошельков на этом телефоне, затем выберите новый PIN-код. Если у кошелька есть кодовая фраза (passphrase), введите и её. Ничего не изменится, пока фраза не будет принята. Неверная фраза засчитывается как неверный PIN-код. После этого каждый другой кошелёк на этом телефоне попросит собственную фразу восстановления, прежде чем открыться.</string>
+    <string name="wallet_phrase_body">PIN-код верный, но он не открывает ключи этого кошелька. Введите собственную фразу восстановления этого кошелька, чтобы снова открывать его PIN-кодом. Если у него есть кодовая фраза (passphrase), введите и её.</string>
+    <string name="pin_layer_notice_title">Храните фразу восстановления в надёжном месте</string>
+    <string name="pin_layer_notice_body">Ваш PIN-код теперь также защищает ключи кошелька. Если вы его забудете, вернуть кошелёк сможет только фраза восстановления.</string>
+    <string name="pin_layer_notice_have">Она у меня есть</string>
+    <string name="pin_layer_notice_view">Показать фразу</string>
+    <string name="sec_biometric_on">Вкл.: разблокирует приложение и подтверждает отправки</string>
+    <string name="sec_biometric_off">Выкл.: PIN-код запрашивается всегда</string>
+    <string name="sec_biometric_pin_sub">Введите PIN-код, чтобы включить разблокировку по отпечатку / лицу</string>
+    <string name="sec_biometric_not_saved">Не удалось сохранить настройку. Ничего не изменено.</string>
+    <string name="sec_pin_change_key_lost">PIN-код верный, но одному из кошельков на этом телефоне сначала нужна его собственная фраза восстановления. Откройте этот кошелёк и введите его фразу, затем смените PIN-код.</string>
 </resources>

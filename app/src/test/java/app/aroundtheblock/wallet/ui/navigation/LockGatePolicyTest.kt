@@ -115,6 +115,23 @@ class LockGatePolicyTest {
         }
     }
 
+    // PIN-LAYER: the phrase screen over a locked wallet is not pulled back to the PIN; PIN setup stays
+    // there only while a phrase was proven in place of the PIN.
+    @Test fun `a forgotten PIN's screens are left alone only while they may be`() {
+        val locked = { route: String, proved: Boolean ->
+            shouldRouteToUnlock(WalletState.Locked, hasPin = true, currentRoute = route, walletStored = true) { proved }
+        }
+        assertFalse(locked("wallet_phrase?forgotten={forgotten}", false))
+        assertFalse(locked(PIN_SETUP_PATTERN, true))
+        assertTrue("PIN setup over a stored PIN with nothing proven", locked(PIN_SETUP_PATTERN, false))
+        for (route in listOf("wallet", "send", "onboarding", "settings_security")) assertTrue(route, locked(route, true))
+    }
+
+    @Test fun `the wallet to open after the PIN survives the route`() {
+        for (w in listOf(WalletToOpen("abc123", true), WalletToOpen("legacy", false))) assertEquals(w, WalletToOpen.decode(w.encode()))
+        for (bad in listOf(null, "", "x", ":true", "a:maybe", "a:b:c")) assertNull(bad, WalletToOpen.decode(bad))
+    }
+
     private companion object {
         val SETUP = listOf("onboarding", "seed_display/12", "seed_verify", "seed_passphrase",
             "mnemonic_input", "restore_source", "recovery_scan", "recovery_date", "pin_setup")

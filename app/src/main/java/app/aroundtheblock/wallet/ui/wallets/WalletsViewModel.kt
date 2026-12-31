@@ -42,6 +42,8 @@ data class WalletRow(
     val lastDdCents: Long?,
     /** Legacy: one seed on both networks, so removing it removes it from both. */
     val alsoTestnet: Boolean,
+    /** PIN-LAYER: sealed under another key than the PIN's: it opens only with its own recovery phrase. */
+    val needsPhrase: Boolean = false,
 )
 
 /** A wallet's last stored balances. Both null while that wallet has never finished a sync. */
@@ -84,6 +86,7 @@ class WalletsViewModel internal constructor(
     /** [FreshStartAfterWipe.afterWipe]; true when the wipe left the seed and the caller reports it. */
     private val afterWipe: (WipeReport) -> Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val needsPhrase: (WalletScope) -> Boolean = { false },
 ) : ViewModel() {
 
     @Inject constructor(
@@ -91,6 +94,7 @@ class WalletsViewModel internal constructor(
         registry: WalletRegistry,
         switcher: WalletSwitcher,
         removal: WalletRemoval,
+        layerWallets: app.aroundtheblock.wallet.core.security.PinLayerWallets,
     ) : this(
         registry = registry,
         switcher = switcher,
@@ -105,6 +109,7 @@ class WalletsViewModel internal constructor(
                 if (incomplete) showWipeIncompleteNotice(application)
             }
         },
+        needsPhrase = layerWallets::needsPhrase,
     )
 
     private val _rows = MutableStateFlow<List<WalletRow>>(emptyList())
@@ -155,6 +160,7 @@ class WalletsViewModel internal constructor(
                 lastBalanceSat = known.balanceSat,
                 lastDdCents = known.ddCents,
                 alsoTestnet = e.testnet == null,
+                needsPhrase = e.id != runningId && needsPhrase(WalletScope(e.id, e.testnet ?: testnet)),
             )
         }
         val everyId = (registry.list(false) + registry.list(true)).map { it.id }.distinct()

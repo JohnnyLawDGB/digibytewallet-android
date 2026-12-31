@@ -264,20 +264,20 @@ class PinRateLimitTest {
         assertTrue(mgr.verifyPin(correct) is PinVerifyResult.Success)
     }
 
-    // Biometric success (onUnlockSuccess) clears a stale lockout.
-    @Test fun onUnlockSuccessClearsLockout() {
+    // Owner, 2026-12-31: a fingerprint does nothing during a cooldown and never clears the count.
+    @Test fun aFingerprintNeitherWorksInACooldownNorClearsTheCount() {
         val (mgr, store) = freshManagerWithPin()
-        repeat(4) { mgr.verifyPin(wrong) } // lockout set
-        assertTrue(mgr.currentLockout() > 0L)
-
-        mgr.onUnlockSuccess() // e.g. a fingerprint unlock
-        assertEquals(0L, mgr.currentLockout())
-        assertEquals(0, store.getInt("pin_fail_count", -1))
-
-        // A subsequent PIN attempt is not locked out and is counted from scratch.
-        clock.pass(1_000L)
-        val r = mgr.verifyPin(wrong)
-        assertEquals(1, (r as PinVerifyResult.Wrong).failCount)
+        mgr.setFingerprint(true)
+        assertTrue(mgr.fingerprintAllowed())
+        repeat(3) { mgr.verifyPin(wrong) }
+        assertTrue("three free attempts already stopped it", mgr.fingerprintAllowed())
+        mgr.verifyPin(wrong) // the cooldown starts
+        assertFalse(mgr.fingerprintAllowed())
+        clock.pass(60_000L)
+        assertTrue("the cooldown is over", mgr.fingerprintAllowed())
+        assertEquals("a fingerprint, or asking for one, changed the count", 4, store.getInt("pin_fail_count", -1))
+        assertEquals(5, (mgr.verifyPin(wrong) as PinVerifyResult.Wrong).failCount)
+        assertFalse(java.io.File("src/main/java/app/aroundtheblock/wallet/core/security/PinManager.kt").readText().contains("onUnlockSuccess"))
     }
 
     // clearPin wipes counters + hash atomically (used by wallet wipe).
@@ -791,9 +791,9 @@ class PinRateLimitTest {
         assertEquals(PinVerifyResult.Wrong(PinManager.FREE_ATTEMPTS + 1, clock.wall + 60_000L), fourth)
         assertEquals(PinManager.FREE_ATTEMPTS + 1, store.getInt("pin_fail_count", -1))
         assertEquals(clock.wall + 60_000L, mgr.currentLockout())
-        // setPin runs the hash twice (the verifier, and PIN-LAYER's wrap of the data key); a wrong PIN
+        // setPin runs the hash three times (the verifier, and PIN-LAYER's wrap of the data key and its proof); a wrong PIN
         // never reaches the layer.
-        assertEquals("every entry went through the hash", 2 + PinManager.FREE_ATTEMPTS + 1, hash.calls)
+        assertEquals("every entry went through the hash", 3 + PinManager.FREE_ATTEMPTS + 1, hash.calls)
 
         // After the cooldown the right PIN opens the record and clears the count.
         clock.pass(60_000L)

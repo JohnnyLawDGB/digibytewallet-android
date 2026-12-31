@@ -589,7 +589,6 @@
     <string name="sec_change_pin">Change PIN</string>
     <string name="sec_change_pin_sub">Update your 6-digit wallet PIN</string>
     <string name="sec_biometric">Biometric Authentication</string>
-    <string name="sec_biometric_yes">Fingerprint / face unlock available</string>
     <string name="sec_biometric_no">Not available on this device</string>
     <string name="sec_autolock">Auto-Lock Timeout</string>
     <string name="sec_wipe_after">Wipe After %1$d Failed PINs</string>
@@ -1333,4 +1332,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Your PIN also locks your wallet’s keys. If you forget it, only your recovery phrase can bring the wallet back. If you lose both, the funds can’t be reached.</string>
     <string name="unlock_pin_layer_locked">This wallet can’t be opened with the PIN set on this phone. Restore it with its own recovery phrase.</string>
+    <string name="pin_key_not_ready">Your PIN is right, but the phone could not open the wallet’s key just now, for example because it is short of memory. Nothing was changed. Close other apps and try again.</string>
+    <string name="wallet_phrase_done">The phrase was accepted. Enter your PIN to open the wallet.</string>
+    <string name="unlock_enter_its_phrase">Enter its recovery phrase</string>
+    <string name="unlock_other_wallets">Open another wallet</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Needs its own recovery phrase</string>
+    <string name="unlock_forgot_pin">Forgot PIN?</string>
+    <string name="forgot_pin_body">Enter the recovery phrase of a wallet on this phone, then choose a new PIN. If that wallet has a passphrase, enter it too. Nothing changes until the phrase is accepted. A wrong phrase counts as a wrong PIN. Afterwards, every other wallet on this phone asks for its own recovery phrase before it opens.</string>
+    <string name="wallet_phrase_body">Your PIN is right, but it does not open this wallet’s keys. Enter this wallet’s own recovery phrase to open it with your PIN again. If it has a passphrase, enter it too.</string>
+    <string name="pin_layer_notice_title">Keep your recovery phrase safe</string>
+    <string name="pin_layer_notice_body">Your PIN now also locks your wallet’s keys. If you forget it, only your recovery phrase brings the wallet back.</string>
+    <string name="pin_layer_notice_have">I have it</string>
+    <string name="pin_layer_notice_view">View phrase</string>
+    <string name="sec_biometric_on">On: unlocks the app and approves sends</string>
+    <string name="sec_biometric_off">Off: the PIN is always asked for</string>
+    <string name="sec_biometric_pin_sub">Enter your PIN to turn on fingerprint / face unlock</string>
+    <string name="sec_biometric_not_saved">The setting could not be saved. Nothing was changed.</string>
+    <string name="sec_pin_change_key_lost">Your PIN is right, but a wallet on this phone needs its own recovery phrase first. Open that wallet and enter its phrase, then change the PIN.</string>
 </resources>

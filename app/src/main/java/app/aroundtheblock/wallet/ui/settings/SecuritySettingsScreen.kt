@@ -46,7 +46,7 @@ import app.aroundtheblock.wallet.R
 private const val SEC_PIN_LENGTH = 6
 
 // ── Internal step state for security actions ──────────────────────────────────
-private enum class SecurityDialog { None, ChangePinVerify, ChangePinNew, ChangePinConfirm, ViewSeedWarning, ViewSeedPinVerify, WipePinVerify, WipeConfirmDialog, WipeAfterNConfirm }
+private enum class SecurityDialog { None, ChangePinVerify, ChangePinNew, ChangePinConfirm, ViewSeedWarning, ViewSeedPinVerify, FingerprintPinVerify, WipePinVerify, WipeConfirmDialog, WipeAfterNConfirm }
 
 @Composable
 fun SecuritySettingsScreen(
@@ -77,6 +77,14 @@ fun SecuritySettingsScreen(
     }
 
     var activeDialog by remember { mutableStateOf(SecurityDialog.None) }
+    // "View phrase" on the PIN-LAYER notice: this screen's own way to the phrase, gate and all.
+    LaunchedEffect(Unit) { if (PhraseViewRequest.take()) activeDialog = SecurityDialog.ViewSeedWarning }
+    val fingerprintOn by viewModel.fingerprintOn.collectAsStateWithLifecycle()
+    val keyNotReadyMsg = stringResource(R.string.pin_key_not_ready)
+    val keyLostMsg = stringResource(R.string.sec_pin_change_key_lost)
+    val fingerprintTitle = stringResource(R.string.pin_biometric_prompt_title)
+    val fingerprintSubtitle = stringResource(R.string.pin_biometric_prompt_subtitle)
+    val notSavedMsg = stringResource(R.string.sec_biometric_not_saved)
     var pinInput by remember { mutableStateOf("") }
     var newPinFirst by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
@@ -120,7 +128,15 @@ fun SecuritySettingsScreen(
         }
     }
 
+    /** Off at once; on through the PIN and then a prompt (#217). */
+    fun setFingerprint(on: Boolean) {
+        if (on) activeDialog = SecurityDialog.FingerprintPinVerify
+        else if (!viewModel.setFingerprint(false)) snackMessage = notSavedMsg
+    }
+
     fun resetDialogState() {
+        // A check that is running answers into the dialog it was started from.
+        if (viewModel.pinCheck.running) return
         activeDialog = SecurityDialog.None
         pinInput = ""
         newPinFirst = ""
@@ -165,12 +181,18 @@ fun SecuritySettingsScreen(
                         icon = Icons.Default.Fingerprint,
                         iconTint = DigiByteBlue,
                         title = stringResource(R.string.sec_biometric),
-                        subtitle = if (biometricAvailable) stringResource(R.string.sec_biometric_yes) else stringResource(R.string.sec_biometric_no),
-                        onClick = {},
+                        subtitle = stringResource(
+                            when {
+                                !biometricAvailable -> R.string.sec_biometric_no
+                                fingerprintOn -> R.string.sec_biometric_on
+                                else -> R.string.sec_biometric_off
+                            }
+                        ),
+                        onClick = { if (biometricAvailable) setFingerprint(!fingerprintOn) },
                         trailing = {
                             Switch(
-                                checked = biometricAvailable,
-                                onCheckedChange = null, // read-only display — toggling requires deeper prefs
+                                checked = biometricAvailable && fingerprintOn,
+                                onCheckedChange = { setFingerprint(it) },
                                 enabled = biometricAvailable,
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = DigiByteAccent,
@@ -293,33 +315,43 @@ fun SecuritySettingsScreen(
                     pinInput = pinInput,
                     pinError = pinError,
                     onDigit = { d ->
-                        if (pinInput.length < SEC_PIN_LENGTH) {
+                        if (!viewModel.pinCheck.running && pinInput.length < SEC_PIN_LENGTH) {
                             pinInput += d
                             pinError = null
                             if (pinInput.length == SEC_PIN_LENGTH) {
-                                when (val r = viewModel.verifyPin(pinInput)) {
-                                    is PinVerifyResult.Success -> {
-                                        pinInput = ""
-                                        activeDialog = SecurityDialog.ChangePinNew
-                                    }
-                                    is PinVerifyResult.Unavailable -> {
-                                        // Not checked, nothing counted: say so and take the PIN again.
-                                        pinError = appResources.getString(R.string.pin_check_unavailable); pinInput = ""
-                                    }
-                                    is PinVerifyResult.LockedOut -> {
-                                        pinError = pinLockedCountdownMessage(appResources, r.until); pinInput = ""
-                                    }
-                                    is PinVerifyResult.ShouldWipe -> {
-                                        pinInput = ""; resetDialogState(); viewModel.wipeWallet()
-                                    }
-                                    is PinVerifyResult.Wrong -> {
-                                        pinError = incorrectPinMsg; pinInput = ""
+                                viewModel.pinCheck.launch {
+                                    when (val r = viewModel.verifyPin(pinInput)) {
+                                        // The PIN is right, but a wallet still needs its phrase: a change now
+                                        // would be refused, so say why instead of taking a new PIN.
+                                        is PinVerifyResult.KeyLost -> {
+                                            pinError = keyLostMsg; pinInput = ""
+                                        }
+                                        is PinVerifyResult.Success -> {
+                                            pinInput = ""
+                                            activeDialog = SecurityDialog.ChangePinNew
+                                        }
+                                        is PinVerifyResult.KeyNotReady -> {
+                                            pinError = keyNotReadyMsg; pinInput = ""
+                                        }
+                                        is PinVerifyResult.Unavailable -> {
+                                            // Not checked, nothing counted: say so and take the PIN again.
+                                            pinError = appResources.getString(R.string.pin_check_unavailable); pinInput = ""
+                                        }
+                                        is PinVerifyResult.LockedOut -> {
+                                            pinError = pinLockedCountdownMessage(appResources, r.until); pinInput = ""
+                                        }
+                                        is PinVerifyResult.ShouldWipe -> {
+                                            pinInput = ""; activeDialog = SecurityDialog.None; viewModel.wipeWallet()
+                                        }
+                                        is PinVerifyResult.Wrong -> {
+                                            pinError = incorrectPinMsg; pinInput = ""
+                                        }
                                     }
                                 }
                             }
                         }
                     },
-                    onBackspace = { if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
+                    onBackspace = { if (!viewModel.pinCheck.running && pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
                     onDismiss = ::resetDialogState
                 )
             }
@@ -331,7 +363,7 @@ fun SecuritySettingsScreen(
                     pinInput = pinInput,
                     pinError = pinError,
                     onDigit = { d ->
-                        if (pinInput.length < SEC_PIN_LENGTH) {
+                        if (!viewModel.pinCheck.running && pinInput.length < SEC_PIN_LENGTH) {
                             pinInput += d
                             pinError = null
                             if (pinInput.length == SEC_PIN_LENGTH) {
@@ -341,7 +373,7 @@ fun SecuritySettingsScreen(
                             }
                         }
                     },
-                    onBackspace = { if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
+                    onBackspace = { if (!viewModel.pinCheck.running && pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
                     onDismiss = ::resetDialogState
                 )
             }
@@ -353,7 +385,7 @@ fun SecuritySettingsScreen(
                     pinInput = pinInput,
                     pinError = pinError,
                     onDigit = { d ->
-                        if (pinInput.length < SEC_PIN_LENGTH) {
+                        if (!viewModel.pinCheck.running && pinInput.length < SEC_PIN_LENGTH) {
                             pinInput += d
                             pinError = null
                             if (pinInput.length == SEC_PIN_LENGTH) {
@@ -373,7 +405,7 @@ fun SecuritySettingsScreen(
                             }
                         }
                     },
-                    onBackspace = { if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
+                    onBackspace = { if (!viewModel.pinCheck.running && pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
                     onDismiss = ::resetDialogState
                 )
             }
@@ -426,54 +458,111 @@ fun SecuritySettingsScreen(
                     pinInput = pinInput,
                     pinError = pinError,
                     onDigit = { d ->
-                        if (pinInput.length < SEC_PIN_LENGTH) {
+                        if (!viewModel.pinCheck.running && pinInput.length < SEC_PIN_LENGTH) {
                             pinInput += d
                             pinError = null
                             if (pinInput.length == SEC_PIN_LENGTH) {
-                                when (val r = viewModel.verifyPin(pinInput)) {
-                                    is PinVerifyResult.Success -> {
-                                        pinInput = ""
-                                        // Now require biometric
-                                        scope.launch {
-                                            activeDialog = SecurityDialog.None
-                                            if (activity != null && biometricAvailable) {
-                                                val result = biometricAuth.authenticate(
-                                                    activity,
-                                                    title = appName,
-                                                    subtitle = authViewPhraseMsg,
-                                                    negativeButtonText = cancelLabel
-                                                )
-                                                if (result is BiometricResult.Success) {
+                                viewModel.pinCheck.launch {
+                                    when (val r = viewModel.verifyPin(pinInput)) {
+                                        is PinVerifyResult.Success, is PinVerifyResult.KeyLost -> {
+                                            pinInput = ""
+                                            // Now require biometric
+                                            scope.launch {
+                                                activeDialog = SecurityDialog.None
+                                                if (activity != null && biometricAvailable) {
+                                                    val result = biometricAuth.authenticate(
+                                                        activity,
+                                                        title = appName,
+                                                        subtitle = authViewPhraseMsg,
+                                                        negativeButtonText = cancelLabel
+                                                    )
+                                                    if (result is BiometricResult.Success) {
+                                                        SeedViewGate.grant()
+                                                        navController.navigate("settings_view_seed")
+                                                    } else {
+                                                        snackMessage = bioRequiredMsg
+                                                    }
+                                                } else if (!biometricAvailable) {
+                                                    // No biometric hardware — PIN alone suffices
                                                     SeedViewGate.grant()
                                                     navController.navigate("settings_view_seed")
-                                                } else {
-                                                    snackMessage = bioRequiredMsg
                                                 }
-                                            } else if (!biometricAvailable) {
-                                                // No biometric hardware — PIN alone suffices
-                                                SeedViewGate.grant()
-                                                navController.navigate("settings_view_seed")
                                             }
                                         }
-                                    }
-                                    is PinVerifyResult.Unavailable -> {
-                                        // Not checked, nothing counted: say so and take the PIN again.
-                                        pinError = appResources.getString(R.string.pin_check_unavailable); pinInput = ""
-                                    }
-                                    is PinVerifyResult.LockedOut -> {
-                                        pinError = pinLockedCountdownMessage(appResources, r.until); pinInput = ""
-                                    }
-                                    is PinVerifyResult.ShouldWipe -> {
-                                        pinInput = ""; resetDialogState(); viewModel.wipeWallet()
-                                    }
-                                    is PinVerifyResult.Wrong -> {
-                                        pinError = incorrectPinMsg; pinInput = ""
+                                        is PinVerifyResult.KeyNotReady -> {
+                                            pinError = keyNotReadyMsg; pinInput = ""
+                                        }
+                                        is PinVerifyResult.Unavailable -> {
+                                            // Not checked, nothing counted: say so and take the PIN again.
+                                            pinError = appResources.getString(R.string.pin_check_unavailable); pinInput = ""
+                                        }
+                                        is PinVerifyResult.LockedOut -> {
+                                            pinError = pinLockedCountdownMessage(appResources, r.until); pinInput = ""
+                                        }
+                                        is PinVerifyResult.ShouldWipe -> {
+                                            pinInput = ""; activeDialog = SecurityDialog.None; viewModel.wipeWallet()
+                                        }
+                                        is PinVerifyResult.Wrong -> {
+                                            pinError = incorrectPinMsg; pinInput = ""
+                                        }
                                     }
                                 }
                             }
                         }
                     },
-                    onBackspace = { if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
+                    onBackspace = { if (!viewModel.pinCheck.running && pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
+                    onDismiss = ::resetDialogState
+                )
+            }
+
+            SecurityDialog.FingerprintPinVerify -> {
+                PinVerifyDialog(
+                    title = stringResource(R.string.sec_verify_pin_title),
+                    subtitle = stringResource(R.string.sec_biometric_pin_sub),
+                    pinInput = pinInput,
+                    pinError = pinError,
+                    onDigit = { d ->
+                        if (!viewModel.pinCheck.running && pinInput.length < SEC_PIN_LENGTH) {
+                            pinInput += d
+                            pinError = null
+                            if (pinInput.length == SEC_PIN_LENGTH) {
+                                viewModel.pinCheck.launch {
+                                    when (val r = viewModel.verifyPin(pinInput)) {
+                                        is PinVerifyResult.Success, is PinVerifyResult.KeyLost -> {
+                                            pinInput = ""
+                                            activeDialog = SecurityDialog.None
+                                            // In the screen's scope: a prompt belongs to the screen that is up.
+                                            scope.launch {
+                                                val prompt = activity?.let { biometricAuth.authenticate(it, title = fingerprintTitle, subtitle = fingerprintSubtitle) }
+                                                if (prompt is BiometricResult.Success) {
+                                                    if (!viewModel.setFingerprint(true)) snackMessage = notSavedMsg
+                                                } else {
+                                                    snackMessage = bioRequiredMsg
+                                                }
+                                            }
+                                        }
+                                        is PinVerifyResult.KeyNotReady -> {
+                                            pinError = keyNotReadyMsg; pinInput = ""
+                                        }
+                                        is PinVerifyResult.Unavailable -> {
+                                            // Not checked, nothing counted: say so and take the PIN again.
+                                            pinError = appResources.getString(R.string.pin_check_unavailable); pinInput = ""
+                                        }
+                                        is PinVerifyResult.LockedOut -> {
+                                            pinError = pinLockedCountdownMessage(appResources, r.until); pinInput = ""
+                                        }
+                                        is PinVerifyResult.ShouldWipe -> {
+                                            pinInput = ""; activeDialog = SecurityDialog.None; viewModel.wipeWallet()
+                                        }
+                                        is PinVerifyResult.Wrong -> {
+                                            pinError = incorrectPinMsg; pinInput = ""
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onBackspace = { if (!viewModel.pinCheck.running && pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
                     onDismiss = ::resetDialogState
                 )
             }
@@ -485,33 +574,38 @@ fun SecuritySettingsScreen(
                     pinInput = pinInput,
                     pinError = pinError,
                     onDigit = { d ->
-                        if (pinInput.length < SEC_PIN_LENGTH) {
+                        if (!viewModel.pinCheck.running && pinInput.length < SEC_PIN_LENGTH) {
                             pinInput += d
                             pinError = null
                             if (pinInput.length == SEC_PIN_LENGTH) {
-                                when (val r = viewModel.verifyPin(pinInput)) {
-                                    is PinVerifyResult.Success -> {
-                                        pinInput = ""
-                                        activeDialog = SecurityDialog.WipeConfirmDialog
-                                    }
-                                    is PinVerifyResult.Unavailable -> {
-                                        // Not checked, nothing counted: say so and take the PIN again.
-                                        pinError = appResources.getString(R.string.pin_check_unavailable); pinInput = ""
-                                    }
-                                    is PinVerifyResult.LockedOut -> {
-                                        pinError = pinLockedCountdownMessage(appResources, r.until); pinInput = ""
-                                    }
-                                    is PinVerifyResult.ShouldWipe -> {
-                                        pinInput = ""; resetDialogState(); viewModel.wipeWallet()
-                                    }
-                                    is PinVerifyResult.Wrong -> {
-                                        pinError = incorrectPinMsg; pinInput = ""
+                                viewModel.pinCheck.launch {
+                                    when (val r = viewModel.verifyPin(pinInput)) {
+                                        is PinVerifyResult.Success, is PinVerifyResult.KeyLost -> {
+                                            pinInput = ""
+                                            activeDialog = SecurityDialog.WipeConfirmDialog
+                                        }
+                                        is PinVerifyResult.KeyNotReady -> {
+                                            pinError = keyNotReadyMsg; pinInput = ""
+                                        }
+                                        is PinVerifyResult.Unavailable -> {
+                                            // Not checked, nothing counted: say so and take the PIN again.
+                                            pinError = appResources.getString(R.string.pin_check_unavailable); pinInput = ""
+                                        }
+                                        is PinVerifyResult.LockedOut -> {
+                                            pinError = pinLockedCountdownMessage(appResources, r.until); pinInput = ""
+                                        }
+                                        is PinVerifyResult.ShouldWipe -> {
+                                            pinInput = ""; activeDialog = SecurityDialog.None; viewModel.wipeWallet()
+                                        }
+                                        is PinVerifyResult.Wrong -> {
+                                            pinError = incorrectPinMsg; pinInput = ""
+                                        }
                                     }
                                 }
                             }
                         }
                     },
-                    onBackspace = { if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
+                    onBackspace = { if (!viewModel.pinCheck.running && pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1) },
                     onDismiss = ::resetDialogState
                 )
             }

@@ -108,7 +108,8 @@ class AddModeGateTest {
         assertTrue("recoverWallet does not refuse ADD mode", vm.calls("check", body).any { it.arguments == listOf("mode == OnboardingMode.FIRST_RUN") })
         // Every use of the guard, by name: nothing else of it is reachable from here.
         val uses = Regex("""onboardingPin\s*\.\s*(\w+)""").findAll(vm.code).map { it.groupValues[1] }.toSet()
-        assertEquals(setOf("mustKeepPin", "setFirstPin"), uses)
+        // #217: setFingerprint stores the fingerprint answer beside the PIN; it touches no PIN.
+        assertEquals(setOf("mustKeepPin", "setFirstPin", "setFingerprint"), uses)
     }
 
     /** INT-2026-11-19-B: the only PIN replace the app can reach outside onboarding is Settings' change of a verified PIN. */

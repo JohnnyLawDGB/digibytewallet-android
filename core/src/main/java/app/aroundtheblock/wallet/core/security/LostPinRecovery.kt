@@ -8,6 +8,7 @@ import app.aroundtheblock.wallet.core.wallets.WalletEntry
 import app.aroundtheblock.wallet.core.wallets.WalletManagerFactory
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.core.wallets.WalletScope
+import app.aroundtheblock.wallet.core.wallets.WalletStores
 import app.aroundtheblock.wallet.core.wallets.fingerprintVerdict
 
 /**
@@ -21,13 +22,22 @@ import app.aroundtheblock.wallet.core.wallets.fingerprintVerdict
  * which closes the window the owner accepted under Q5.
  */
 internal object LostPinMark {
-    data class Held(val scope: WalletScope, val identity: String)
+    /** [replacesPin]: "Forgot PIN?" — the phrase was proven beside a stored PIN, which it may replace. */
+    data class Held(val scope: WalletScope, val identity: String, val replacesPin: Boolean = false)
 
     @Volatile private var held: Held? = null
 
-    fun set(scope: WalletScope, identity: String) {
-        held = Held(scope, identity)
+    fun set(scope: WalletScope, identity: String, replacesPin: Boolean = false) {
+        held = Held(scope, identity, replacesPin)
     }
+
+    /** A stored PIN was seen: a mark that stands in for a missing one goes; one that replaces it stays. */
+    fun pinSeen() {
+        if (held?.replacesPin == false) held = null
+    }
+
+    /** An honoured mark that may replace the stored PIN ("Forgot PIN?"). */
+    fun replacesPin(identityOf: (WalletScope) -> String?): Boolean = held?.replacesPin == true && honoured(identityOf)
 
     fun clear() {
         held = null
@@ -95,6 +105,28 @@ sealed class LostPinOutcome {
     object Mismatch : LostPinOutcome()
     /** Could not be checked (derivation failed, or a device prompt was declined): nothing changed. */
     object Unchecked : LostPinOutcome()
+    /**
+     * "Forgot PIN?": not a wallet on this phone. Counted as a wrong PIN; [lockedUntil] is when the
+     * cooldown it started ends (wall-clock epoch-ms, for the countdown), or null.
+     */
+    data class WrongPhrase(val lockedUntil: Long?) : LostPinOutcome()
+
+    /** "Forgot PIN?": a wrong-PIN cooldown is running until [until]; the phrase was not compared. */
+    data class LockedOut(val until: Long) : LostPinOutcome()
+
+    /** "Forgot PIN?": this wrong entry was the last one before the wipe the user turned on. It is owed now. */
+    object WipeOwed : LostPinOutcome()
+
+    /**
+     * PIN-LAYER: the phrase of [id] is proven and that wallet opens with the new PIN, but the wallet the
+     * app opens now is sealed under the lost PIN's key. Set the PIN, then open [id]: the other wallet is
+     * never the only one in reach.
+     */
+    data class OpenAfterPin(val id: String, val testnet: Boolean) : LostPinOutcome()
+
+    /** [LostPinRecovery.repair]: the wallet opens with the stored PIN again. */
+    data class Repaired(val id: String, val testnet: Boolean) : LostPinOutcome()
+
     /** The wallet key is gone with the device lock: only a restore from the phrase recovers it. */
     object KeyLost : LostPinOutcome()
     /** The only wallet on this phone could not be read: erase and restore. Never with another wallet stored. */
@@ -115,8 +147,12 @@ sealed class LostPinOutcome {
  *
  * Any one READY wallet's phrase is accepted, mainnet first: a testnet wallet's only when the phone
  * holds no mainnet wallet (Q1). No attempt limit and nothing counted toward wipe-after-N: there is no
- * PIN record to count against, and the phrase is 128 bits or more. The check runs only in the
- * lost-PIN state, so it never stands in for a PIN that is set (no "Forgot PIN?", Q4).
+ * PIN record to count against, and the phrase is 128 bits or more.
+ *
+ * Two later doors use the same comparison (PIN-LAYER, docs/specs/pin-layer-seed-encryption.md):
+ * "Forgot PIN?" ([prove] with `forgotten`, owner 2026-12-31, which replaces Q4's "not in this change"),
+ * where a PIN IS set, so every entry goes through its cooldown and wipe-after-N; and [repair], after the
+ * right PIN, for a wallet sealed under a data key that PIN does not open.
  *
  * Nothing typed is kept: the caller owns and zeroes the phrase and passphrase bytes; every seed
  * derived here is zeroed before returning.
@@ -164,8 +200,44 @@ class LostPinRecovery(
      *
      * @throws KeystoreUserAuthRequiredException / KeystoreKeyInvalidatedException from a sealed read.
      */
-    fun check(mnemonic: ByteArray, passphrase: ByteArray?): LostPinCheck {
-        if (!inLostPinState()) return LostPinCheck.NotNeeded
+    fun check(mnemonic: ByteArray, passphrase: ByteArray?): LostPinCheck =
+        if (inLostPinState()) match(mnemonic, passphrase) else LostPinCheck.NotNeeded
+
+    /** A wallet record and a PIN are stored, the store reads, and no wipe is owed: "Forgot PIN?" may ask. */
+    private fun inForgottenPinState(): Boolean = try {
+        pinManager.storeAvailable && registry.anyRecordExists() && pinManager.hasPin() && !pinManager.isWipePending()
+    } catch (t: Throwable) {
+        false
+    }
+
+    private sealed class Forgotten {
+        class Checked(val result: LostPinCheck) : Forgotten()
+        class Refused(val outcome: LostPinOutcome) : Forgotten()
+    }
+
+    /** [match] as one entry against the PIN's own limiter ([PinManager.verifyPhraseInstead]). */
+    private fun checkForgotten(mnemonic: ByteArray, passphrase: ByteArray?): Forgotten {
+        if (!inForgottenPinState()) return Forgotten.Checked(LostPinCheck.NotNeeded)
+        var found: LostPinCheck = LostPinCheck.Unknown
+        val counted = pinManager.verifyPhraseInstead {
+            found = match(mnemonic, passphrase)
+            when (found) {
+                is LostPinCheck.Matched -> true
+                LostPinCheck.Mismatch -> false
+                else -> null
+            }
+        }
+        return when (counted) {
+            is PinVerifyResult.Wrong -> Forgotten.Refused(LostPinOutcome.WrongPhrase(counted.lockedUntil))
+            is PinVerifyResult.LockedOut -> Forgotten.Refused(LostPinOutcome.LockedOut(counted.until))
+            PinVerifyResult.ShouldWipe -> Forgotten.Refused(LostPinOutcome.WipeOwed)
+            PinVerifyResult.Success, PinVerifyResult.Unavailable -> Forgotten.Checked(found)
+            // The key step belongs to the PIN; a phrase never reaches it.
+            PinVerifyResult.KeyNotReady, PinVerifyResult.KeyLost -> Forgotten.Checked(LostPinCheck.Unknown)
+        }
+    }
+
+    private fun match(mnemonic: ByteArray, passphrase: ByteArray?): LostPinCheck {
         // BIP39 treats an empty passphrase as none, and so does the record.
         val pass = passphrase?.takeIf { it.isNotEmpty() }
         var seed: ByteArray? = null
@@ -180,6 +252,10 @@ class LostPinRecovery(
             val unfingerprinted = mutableListOf<Pair<WalletEntry, WalletScope>>()
             for ((entry, scope) in candidates()) {
                 val record = managerFactory.forScope(scope)
+                // PIN-LAYER: 4.1.6, run over a layered record after a downgrade, rewrites the plain
+                // fingerprint; the one written with the layer still names the wallet. The sealed seed, or
+                // the rebuild's own check, decides either way.
+                if (record.layerIdentity() == v2) return confirm(entry, scope, v2)
                 when (fingerprintVerdict(record.recordIdentity(), record.recordFingerprintV1(), v2, v1)) {
                     FingerprintVerdict.SAME -> return confirm(entry, scope, v2)
                     FingerprintVerdict.NONE_STORED -> unfingerprinted += entry to scope
@@ -228,11 +304,19 @@ class LostPinRecovery(
      * After step 4b opened the wallet (or the selected network holds none): mark the matched record so
      * PIN setup may store a PIN. Refused while a PIN is stored. True when the mark was set.
      */
-    fun accept(match: LostPinCheck.Matched): Boolean {
-        if (!inLostPinState()) return false
-        LostPinMark.set(match.scope, match.identity)
+    fun accept(match: LostPinCheck.Matched, forgotten: Boolean = false): Boolean {
+        if (!(if (forgotten) inForgottenPinState() else inLostPinState())) return false
+        LostPinMark.set(match.scope, match.identity, replacesPin = forgotten)
         return true
     }
+
+    /** The phrase proven for a forgotten PIN no longer replaces it: the app was left, or the PIN is asked for again. */
+    fun forgetForgottenPinProof() {
+        if (LostPinMark.current()?.replacesPin == true) LostPinMark.clear()
+    }
+
+    /** A phrase was proven in place of the stored PIN and the new one is not set yet. */
+    fun forgottenPinProved(): Boolean = LostPinMark.replacesPin(::identityOf)
 
     /**
      * The whole of steps 3 and 4: [check], then the active wallet's own open ([openActive], the
@@ -242,8 +326,12 @@ class LostPinRecovery(
      *
      * @param activeHasWallet whether the selected network holds a wallet (step 4c when not).
      * @param openActive the active wallet's restore from its record; throws as `restoreFromDisk`.
-     * @param rebuildActive PIN-LAYER: writes the active wallet's layered record again from the typed
-     *   phrase and passphrase (`WalletManager.rebuildLayeredRecordFromPhrase`); true when it did.
+     * @param forgotten "Forgot PIN?": a PIN is stored. The check is counted against its limiter, and
+     *   nothing is changed before the phrase is proven; the stored PIN keeps working until the new one lands.
+     *
+     * PIN-LAYER, owner decision 2026-12-28: a layered record comes back only from its phrase. The record
+     * that matched is written again from it whichever wallet it is, on either network, BEFORE any PIN can
+     * be set: the PIN makes a new key, and a record still under the old one would be orphaned by it.
      */
     suspend fun prove(
         mnemonic: ByteArray,
@@ -252,50 +340,105 @@ class LostPinRecovery(
         activeId: String,
         activeTestnet: Boolean,
         openActive: () -> Boolean,
-        rebuildActive: (ByteArray, ByteArray?) -> Boolean = { _, _ -> false },
+        forgotten: Boolean = false,
         deviceCredential: suspend () -> Boolean,
     ): LostPinOutcome {
-        val checked = authed(deviceCredential) { check(mnemonic, passphrase) }
-        val match = when (checked) {
+        val checked = authed(deviceCredential) {
+            if (forgotten) checkForgotten(mnemonic, passphrase) else Forgotten.Checked(check(mnemonic, passphrase))
+        }
+        val result = when (checked) {
             Authed.Declined -> return LostPinOutcome.Unchecked
             Authed.KeyLost -> return LostPinOutcome.KeyLost
             is Authed.Ok -> when (val c = checked.value) {
-                is LostPinCheck.Matched -> c
-                LostPinCheck.Mismatch -> return LostPinOutcome.Mismatch
-                LostPinCheck.Unknown -> return LostPinOutcome.Unchecked
-                LostPinCheck.NotNeeded -> return LostPinOutcome.NotNeeded
-                // "Clear storage" erases every wallet on the phone: advised only when there is one.
-                is LostPinCheck.RecordUnreadable ->
-                    return if (onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.Unchecked
+                is Forgotten.Refused -> return c.outcome
+                is Forgotten.Checked -> c.result
             }
         }
-        if (!activeHasWallet) {
-            return if (accept(match)) LostPinOutcome.Opened(pinOnly = true) else LostPinOutcome.NotNeeded
+        val match = when (val c = result) {
+            is LostPinCheck.Matched -> c
+            LostPinCheck.Mismatch -> return LostPinOutcome.Mismatch
+            LostPinCheck.Unknown -> return LostPinOutcome.Unchecked
+            LostPinCheck.NotNeeded -> return LostPinOutcome.NotNeeded
+            // "Clear storage" erases every wallet on the phone: advised only when there is one.
+            is LostPinCheck.RecordUnreadable ->
+                return if (onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.Unchecked
         }
-        // PIN-LAYER, owner decision 2026-12-28: a layered record comes back only from its phrase.
-        val matchIsActive = match.entry.id == activeId && match.scope.testnet == activeTestnet
-        if (match.rebuild && matchIsActive) {
-            val rebuilt = when (val r = authed(deviceCredential) { rebuildActive(mnemonic, passphrase) }) {
+        val matched = managerFactory.forScope(match.scope)
+        // The new PIN gets a key of its own ([PinManager.replaceForgottenPin]), so one wallet's phrase opens
+        // no other wallet; the old key goes from memory now, and the old PIN still opens it from the store.
+        if (forgotten) pinManager.dropDataKeyFromMemory()
+        if (match.rebuild || (forgotten && matched.pinLayerState() != PinLayerState.NOT_LAYERED)) {
+            val rebuilt = when (val r = authed(deviceCredential) { matched.rebuildLayeredRecordFromPhrase(mnemonic, passphrase) }) {
                 Authed.Declined -> return LostPinOutcome.Unchecked
                 Authed.KeyLost -> return LostPinOutcome.KeyLost
                 is Authed.Ok -> r.value
             }
-            if (!rebuilt) return if (onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.ActiveUnreadable
+            if (!rebuilt) return if (onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.Unchecked
+        }
+        if (!activeHasWallet) {
+            return if (accept(match, forgotten)) LostPinOutcome.Opened(pinOnly = true) else LostPinOutcome.NotNeeded
+        }
+        // The legacy wallet is one record on both networks.
+        val activeScope = WalletScope(activeId, activeTestnet)
+        val matchIsActive = WalletStores.seedRecordPrefs(match.scope) == WalletStores.seedRecordPrefs(activeScope)
+        val openMatchAfterPin = {
+            if (accept(match, forgotten)) LostPinOutcome.OpenAfterPin(match.entry.id, match.scope.testnet) else LostPinOutcome.NotNeeded
+        }
+        if (!matchIsActive && managerFactory.forScope(activeScope).pinLayerState().let { it == PinLayerState.LOCKED || it == PinLayerState.NEEDS_PHRASE }) {
+            return openMatchAfterPin()
         }
         val opened = when (val o = authed(deviceCredential) { openActiveOrLayered(openActive) }) {
             Authed.Declined -> return LostPinOutcome.Unchecked
             Authed.KeyLost -> return LostPinOutcome.KeyLost
             is Authed.Ok -> o.value
         }
-        if (opened) return if (accept(match)) LostPinOutcome.Opened(pinOnly = false) else LostPinOutcome.NotNeeded
+        if (opened) return if (accept(match, forgotten)) LostPinOutcome.Opened(pinOnly = false) else LostPinOutcome.NotNeeded
         // The active wallet did not open. "Clear this app's storage" erases EVERY wallet on the phone,
         // so it is advised only when the phone holds one wallet, never on the proof of one phrase
         // beside others, even the active wallet's own.
         return when {
             onlyOneWallet() -> LostPinOutcome.Unreadable
+            // A restart into it would land on the PIN that was forgotten: the new PIN first.
+            forgotten && !matchIsActive -> openMatchAfterPin()
             match.entry.id != activeId && match.scope.testnet == activeTestnet -> LostPinOutcome.SwitchTo(match.entry.id)
             else -> LostPinOutcome.ActiveUnreadable
         }
+    }
+
+    /**
+     * PIN-LAYER: the right PIN was entered and a wallet is sealed under a data key it does not open. Its
+     * own phrase, and only that, writes its record again: under the key held, or, with the key itself
+     * gone, plain, and the next right PIN then makes a new key ([PinManager.allowNewDataKey]). Every
+     * such wallet of either network is looked at; a wallet that opens is never touched. No PIN changes.
+     * Nothing is counted: the PIN was right. The caller owns and zeroes the arrays.
+     */
+    suspend fun repair(mnemonic: ByteArray, passphrase: ByteArray?, deviceCredential: suspend () -> Boolean): LostPinOutcome {
+        if (!inForgottenPinState() || !(pinManager.holdsDataKey() || pinManager.layerKeyLost)) return LostPinOutcome.NotNeeded
+        return when (val r = authed(deviceCredential) { repairOnce(mnemonic, passphrase) }) {
+            Authed.Declined -> LostPinOutcome.Unchecked
+            Authed.KeyLost -> LostPinOutcome.KeyLost
+            is Authed.Ok -> r.value
+        }
+    }
+
+    private fun repairOnce(mnemonic: ByteArray, passphrase: ByteArray?): LostPinOutcome {
+        val pass = passphrase?.takeIf { it.isNotEmpty() }
+        val seed = try { deriveSeed(mnemonic, pass)?.takeIf { it.isNotEmpty() } } catch (t: Throwable) { null }
+            ?: return LostPinOutcome.Unchecked
+        val typed = try { SeedFingerprint.v2(seed) } finally { seed.fill(0) }
+        for ((entry, scope) in PinLayerWallets(registry, managerFactory).everyRecord()) {
+            val record = managerFactory.forScope(scope)
+            if (typed != record.layerIdentity() && typed != record.recordIdentity()) continue
+            val state = record.pinLayerState()
+            if (state == PinLayerState.NOT_LAYERED || state == PinLayerState.OPENS) continue
+            if (!record.rebuildLayeredRecordFromPhrase(mnemonic, passphrase)) return LostPinOutcome.Unchecked
+            if (!pinManager.holdsDataKey()) {
+                // Not landing leaves this wallet plain and opening; the next phrase sets it again.
+                runCatching { pinManager.allowNewDataKey() }.onFailure { runCatching { Log.w(TAG, "a new key is not allowed yet: the write did not land") } }
+            }
+            return LostPinOutcome.Repaired(entry.id, scope.testnet)
+        }
+        return LostPinOutcome.Mismatch
     }
 
     /** [openActive], with a record still closed by the PIN layer read as "did not open". */

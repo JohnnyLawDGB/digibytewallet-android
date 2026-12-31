@@ -494,7 +494,6 @@
     <string name="sec_change_pin">PIN बदलें</string>
     <string name="sec_change_pin_sub">अपना 6 अंकों का वॉलेट PIN अपडेट करें</string>
     <string name="sec_biometric">बायोमेट्रिक प्रमाणीकरण</string>
-    <string name="sec_biometric_yes">फ़िंगरप्रिंट / फ़ेस अनलॉक उपलब्ध</string>
     <string name="sec_biometric_no">इस डिवाइस पर उपलब्ध नहीं</string>
     <string name="sec_autolock">ऑटो-लॉक टाइमआउट</string>
     <string name="sec_wipe_after">%1$d बार गलत PIN के बाद मिटाएँ</string>
@@ -1184,4 +1183,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">आपका PIN अब आपके वॉलेट की कुंजियों को भी लॉक करता है। अगर आप इसे भूल जाते हैं, तो केवल आपका रिकवरी वाक्यांश ही वॉलेट को वापस ला सकता है। दोनों खो जाने पर धनराशि तक नहीं पहुँचा जा सकता।</string>
     <string name="unlock_pin_layer_locked">यह वॉलेट इस फ़ोन पर सेट PIN से नहीं खुल सकता। इसे इसके अपने रिकवरी वाक्यांश से पुनर्स्थापित करें।</string>
+    <string name="pin_key_not_ready">आपका PIN सही है, लेकिन फ़ोन अभी वॉलेट की कुंजी नहीं खोल सका, जैसे मेमोरी कम होने के कारण। कुछ भी नहीं बदला गया। दूसरे ऐप बंद करके फिर से कोशिश करें।</string>
+    <string name="wallet_phrase_done">वाक्यांश स्वीकार हो गया। वॉलेट खोलने के लिए अपना PIN दर्ज करें।</string>
+    <string name="unlock_enter_its_phrase">इसका रिकवरी वाक्यांश दर्ज करें</string>
+    <string name="unlock_other_wallets">दूसरा वॉलेट खोलें</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">इसके अपने रिकवरी वाक्यांश की ज़रूरत है</string>
+    <string name="unlock_forgot_pin">PIN भूल गए?</string>
+    <string name="forgot_pin_body">इस फ़ोन के किसी वॉलेट का रिकवरी वाक्यांश दर्ज करें, फिर नया PIN चुनें। अगर उस वॉलेट का पासफ़्रेज़ है, तो वह भी दर्ज करें। वाक्यांश स्वीकार होने तक कुछ नहीं बदलता। गलत वाक्यांश गलत PIN की तरह गिना जाता है। इसके बाद इस फ़ोन का हर दूसरा वॉलेट खुलने से पहले अपना रिकवरी वाक्यांश माँगेगा।</string>
+    <string name="wallet_phrase_body">आपका PIN सही है, लेकिन इससे इस वॉलेट की कुंजियाँ नहीं खुलतीं। इसे फिर से अपने PIN से खोलने के लिए इसी वॉलेट का रिकवरी वाक्यांश दर्ज करें। अगर इसका पासफ़्रेज़ है, तो वह भी दर्ज करें।</string>
+    <string name="pin_layer_notice_title">अपना रिकवरी वाक्यांश सुरक्षित रखें</string>
+    <string name="pin_layer_notice_body">आपका PIN अब आपके वॉलेट की कुंजियों को भी लॉक करता है। अगर आप इसे भूल जाते हैं, तो केवल आपका रिकवरी वाक्यांश ही वॉलेट को वापस लाता है।</string>
+    <string name="pin_layer_notice_have">मेरे पास है</string>
+    <string name="pin_layer_notice_view">वाक्यांश देखें</string>
+    <string name="sec_biometric_on">चालू: ऐप अनलॉक करता है और भेजने को मंज़ूरी देता है</string>
+    <string name="sec_biometric_off">बंद: हमेशा PIN माँगा जाता है</string>
+    <string name="sec_biometric_pin_sub">फ़िंगरप्रिंट / चेहरे से अनलॉक चालू करने के लिए अपना PIN दर्ज करें</string>
+    <string name="sec_biometric_not_saved">सेटिंग सहेजी नहीं जा सकी। कुछ भी नहीं बदला गया।</string>
+    <string name="sec_pin_change_key_lost">आपका PIN सही है, लेकिन इस फ़ोन के एक वॉलेट को पहले उसका अपना रिकवरी वाक्यांश चाहिए। वह वॉलेट खोलकर उसका वाक्यांश दर्ज करें, फिर PIN बदलें।</string>
 </resources>

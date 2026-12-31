@@ -128,7 +128,14 @@ class AuthGateViewModel @Inject constructor(
         false
     }
 
-    fun verifyPin(pin: String): PinVerifyResult = pinManager.verifyPin(pin)
+    /** Off the main thread; run inside [pinCheck], one at a time. */
+    suspend fun verifyPin(pin: String): PinVerifyResult = PinCheck.verifyPin(pinManager, pin)
+
+    /** In this ViewModel's scope: a check whose dialog is closed under it still counts, and still wipes. */
+    val pinCheck = SinglePinCheck(viewModelScope)
+
+    /** #217 and the owner's 2026-12-31 answer: turned on, and no wrong-PIN cooldown running ([PinManager.fingerprintAllowed]). */
+    fun fingerprintAllowed(): Boolean = pinManager.fingerprintAllowed()
 
     /**
      * Whether a spend-class action may start for the active wallet now: not while an account scan is
@@ -261,14 +268,15 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
 
     /** True only when the user presented a valid credential. Must be called on Main. */
     suspend fun authorize(activity: FragmentActivity?, title: String, subtitle: String): Boolean {
-        val biometricAvailable = activity != null && vm.biometricAuth.canAuthenticate(activity)
+        val biometricAvailable = activity != null && vm.biometricAuth.canAuthenticate(activity) && vm.fingerprintAllowed()
         return when (authMethodFor(biometricAvailable, vm.hasPin())) {
             AuthMethod.DENY -> {
                 Log.w(TAG, "spend action denied: no PIN set on a wallet screen")
                 false
             }
             AuthMethod.BIOMETRIC -> when (val r = vm.biometricAuth.authenticate(activity!!, title, subtitle)) {
-                is BiometricResult.Success -> true
+                // Asked again: a cooldown may have started under the prompt.
+                is BiometricResult.Success -> vm.fingerprintAllowed() || awaitPin(subtitle)
                 is BiometricResult.Error ->
                     if (biometricErrorFallsThroughToPin(r.errorCode)) awaitPin(subtitle) else false
             }
@@ -339,22 +347,27 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
             pinInput = input,
             pinError = error,
             onDigit = { d ->
-                if (input.length < PIN_VERIFY_LENGTH) {
+                if (!vm.pinCheck.running && input.length < PIN_VERIFY_LENGTH) {
                     input += d
                     error = null
                     if (input.length == PIN_VERIFY_LENGTH) {
                         val entered = input
-                        input = ""
-                        when (val r = vm.verifyPin(entered)) {
-                            is PinVerifyResult.Success -> req.outcome.complete(true)
-                            // Not checked, so nothing was counted: say so and keep the keypad open.
-                            is PinVerifyResult.Unavailable -> error = resources.getString(R.string.pin_check_unavailable)
-                            is PinVerifyResult.Wrong -> error = r.lockedUntil
-                                ?.let { pinLockedCountdownMessage(resources, it) } ?: incorrectPinMsg
-                            is PinVerifyResult.LockedOut -> error = pinLockedCountdownMessage(resources, r.until)
-                            is PinVerifyResult.ShouldWipe -> {
-                                req.outcome.complete(false)
-                                vm.wipeWallet()
+                        vm.pinCheck.launch {
+                            input = ""
+                            when (val r = vm.verifyPin(entered)) {
+                                // The wallet is open; whether another one's key is lost changes nothing here.
+                                is PinVerifyResult.Success, is PinVerifyResult.KeyLost -> req.outcome.complete(true)
+                                // Right PIN, but its key step failed: never taken for a yes.
+                                is PinVerifyResult.KeyNotReady -> error = resources.getString(R.string.pin_key_not_ready)
+                                // Not checked, so nothing was counted: say so and keep the keypad open.
+                                is PinVerifyResult.Unavailable -> error = resources.getString(R.string.pin_check_unavailable)
+                                is PinVerifyResult.Wrong -> error = r.lockedUntil
+                                    ?.let { pinLockedCountdownMessage(resources, it) } ?: incorrectPinMsg
+                                is PinVerifyResult.LockedOut -> error = pinLockedCountdownMessage(resources, r.until)
+                                is PinVerifyResult.ShouldWipe -> {
+                                    req.outcome.complete(false)
+                                    vm.wipeWallet()
+                                }
                             }
                         }
                     }

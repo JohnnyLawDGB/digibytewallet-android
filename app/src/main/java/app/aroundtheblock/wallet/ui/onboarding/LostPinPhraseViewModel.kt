@@ -20,6 +20,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+/** Why the phrase screen asks for a wallet's phrase. */
+enum class PhraseAsk {
+    /** A wallet is stored and no PIN is (LOST-PIN-PHRASE-FIRST). */
+    LOST_PIN,
+
+    /** "Forgot PIN?": a PIN is stored; every entry counts as a PIN entry, and a new PIN follows. */
+    FORGOT_PIN,
+
+    /** The PIN is right and a wallet is sealed under another key: its phrase repairs it, the PIN stays. */
+    REPAIR,
+}
+
 /**
  * LOST-PIN-PHRASE-FIRST: the phrase screen's work, off the main thread. Holds nothing typed: the
  * screen hands over one byte array for the words and one for the passphrase, and both are zeroed
@@ -52,7 +64,7 @@ class LostPinPhraseViewModel @Inject constructor(
      * ownership of both arrays and zeroes them. [deviceCredential] raises the system's device-lock
      * prompt (on the main thread) and answers whether the user confirmed it.
      */
-    fun submit(phrase: ByteArray, passphrase: ByteArray?, deviceCredential: suspend () -> Boolean) {
+    fun submit(phrase: ByteArray, passphrase: ByteArray?, asks: PhraseAsk = PhraseAsk.LOST_PIN, deviceCredential: suspend () -> Boolean) {
         if (_state.value is State.Checking) {
             phrase.fill(0)
             passphrase?.fill(0)
@@ -62,6 +74,8 @@ class LostPinPhraseViewModel @Inject constructor(
         viewModelScope.launch {
             val outcome = try {
                 withContext(Dispatchers.IO) {
+                    val onMain: suspend () -> Boolean = { withContext(Dispatchers.Main) { deviceCredential() } }
+                    if (asks == PhraseAsk.REPAIR) return@withContext lostPin.repair(phrase, passphrase, onMain)
                     val scope = ActiveWallet.scope(appContext)
                     lostPin.prove(
                         mnemonic = phrase,
@@ -69,12 +83,18 @@ class LostPinPhraseViewModel @Inject constructor(
                         activeHasWallet = walletManager.hasSavedWallet(),
                         activeId = scope.walletId,
                         activeTestnet = scope.testnet,
-                        // The unlock path's own restore, unchanged, inside the restore-crash bracket.
-                        openActive = { walletManager.restoreFromDisk(beforeNative = { BootGuard.beginRestore(appContext) }) },
-                        deviceCredential = { withContext(Dispatchers.Main) { deviceCredential() } },
-                        // PIN-LAYER: a layered record comes back from the phrase typed here, and only
-                        // when that phrase is this record's own wallet (checked again inside).
-                        rebuildActive = { m, p -> walletManager.rebuildLayeredRecordFromPhrase(m, p) },
+                        // The unlock path's own restore, unchanged, inside the restore-crash bracket. A
+                        // wallet this process already holds (a forgotten PIN after a lock) is only shown.
+                        openActive = {
+                            if (walletManager.isWalletReady()) {
+                                walletManager.unlockFromUi()
+                                true
+                            } else {
+                                walletManager.restoreFromDisk(beforeNative = { BootGuard.beginRestore(appContext) })
+                            }
+                        },
+                        forgotten = asks == PhraseAsk.FORGOT_PIN,
+                        deviceCredential = onMain,
                     )
                 }
             } catch (e: CancellationException) {

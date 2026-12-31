@@ -491,7 +491,6 @@
     <string name="sec_change_pin">PIN を変更</string>
     <string name="sec_change_pin_sub">ウォレットの 6 桁 PIN を更新します</string>
     <string name="sec_biometric">生体認証</string>
-    <string name="sec_biometric_yes">指紋・顔認証が利用できます</string>
     <string name="sec_biometric_no">この端末では利用できません</string>
     <string name="sec_autolock">自動ロックまでの時間</string>
     <string name="sec_wipe_after">PIN を %1$d 回間違えたら消去</string>
@@ -1172,4 +1171,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">PINはウォレットの鍵もロックします。PINを忘れた場合、ウォレットを戻せるのはリカバリーフレーズだけです。両方を失うと、資金にアクセスできなくなります。</string>
     <string name="unlock_pin_layer_locked">このウォレットは、この端末に設定されたPINでは開けません。このウォレット自身のリカバリーフレーズで復元してください。</string>
+    <string name="pin_key_not_ready">PINは正しいですが、メモリ不足などのため、端末が今はウォレットの鍵を開けませんでした。何も変更されていません。他のアプリを閉じて、もう一度お試しください。</string>
+    <string name="wallet_phrase_done">フレーズが確認されました。PINを入力してウォレットを開いてください。</string>
+    <string name="unlock_enter_its_phrase">このウォレットのリカバリーフレーズを入力</string>
+    <string name="unlock_other_wallets">別のウォレットを開く</string>
+    <string name="unlock_wallet_testnet">%1$s（テストネット）</string>
+    <string name="wallet_needs_phrase">このウォレット自身のリカバリーフレーズが必要です</string>
+    <string name="unlock_forgot_pin">PINを忘れた場合</string>
+    <string name="forgot_pin_body">この端末にあるウォレットのリカバリーフレーズを入力し、新しいPINを設定してください。そのウォレットにパスフレーズがある場合は、それも入力してください。フレーズが確認されるまで何も変更されません。間違ったフレーズは、間違ったPINとして数えられます。その後、この端末にある他のウォレットは、それぞれ開く前に自身のリカバリーフレーズを求めます。</string>
+    <string name="wallet_phrase_body">PINは正しいですが、このウォレットの鍵は開きません。再びPINで開けるようにするには、このウォレット自身のリカバリーフレーズを入力してください。パスフレーズがある場合は、それも入力してください。</string>
+    <string name="pin_layer_notice_title">リカバリーフレーズを安全に保管してください</string>
+    <string name="pin_layer_notice_body">PINはウォレットの鍵もロックするようになりました。PINを忘れた場合、ウォレットを戻せるのはリカバリーフレーズだけです。</string>
+    <string name="pin_layer_notice_have">持っています</string>
+    <string name="pin_layer_notice_view">フレーズを表示</string>
+    <string name="sec_biometric_on">オン：アプリのロック解除と送金の承認に使用</string>
+    <string name="sec_biometric_off">オフ：常にPINを求めます</string>
+    <string name="sec_biometric_pin_sub">指紋 / 顔認証でのロック解除をオンにするにはPINを入力してください</string>
+    <string name="sec_biometric_not_saved">設定を保存できませんでした。何も変更されていません。</string>
+    <string name="sec_pin_change_key_lost">PINは正しいですが、この端末のウォレットの一つに、先にそのウォレット自身のリカバリーフレーズが必要です。そのウォレットを開いてフレーズを入力してから、PINを変更してください。</string>
 </resources>

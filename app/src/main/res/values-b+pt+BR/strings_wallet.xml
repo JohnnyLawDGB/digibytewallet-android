@@ -497,7 +497,6 @@
     <string name="sec_change_pin">Alterar PIN</string>
     <string name="sec_change_pin_sub">Atualize o PIN de 6 dígitos da carteira</string>
     <string name="sec_biometric">Autenticação biométrica</string>
-    <string name="sec_biometric_yes">Desbloqueio por digital / rosto disponível</string>
     <string name="sec_biometric_no">Não disponível neste dispositivo</string>
     <string name="sec_autolock">Tempo de bloqueio automático</string>
     <string name="sec_wipe_after">Apagar após %1$d PINs errados</string>
@@ -1196,4 +1195,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Seu PIN também bloqueia as chaves da sua carteira. Se você esquecê-lo, só a sua frase de recuperação pode trazer a carteira de volta. Se perder os dois, os fundos não poderão ser acessados.</string>
     <string name="unlock_pin_layer_locked">Esta carteira não pode ser aberta com o PIN definido neste celular. Restaure-a com a própria frase de recuperação.</string>
+    <string name="pin_key_not_ready">Seu PIN está certo, mas o celular não conseguiu abrir a chave da carteira agora, por exemplo por falta de memória. Nada foi alterado. Feche outros apps e tente novamente.</string>
+    <string name="wallet_phrase_done">A frase foi aceita. Digite seu PIN para abrir a carteira.</string>
+    <string name="unlock_enter_its_phrase">Digitar a frase de recuperação dela</string>
+    <string name="unlock_other_wallets">Abrir outra carteira</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Precisa da própria frase de recuperação</string>
+    <string name="unlock_forgot_pin">Esqueceu o PIN?</string>
+    <string name="forgot_pin_body">Digite a frase de recuperação de uma carteira deste celular e depois escolha um novo PIN. Se essa carteira tiver uma senha adicional (passphrase), digite-a também. Nada muda até a frase ser aceita. Uma frase errada conta como um PIN errado. Depois disso, cada uma das outras carteiras deste celular pedirá a própria frase de recuperação antes de abrir.</string>
+    <string name="wallet_phrase_body">Seu PIN está certo, mas não abre as chaves desta carteira. Digite a frase de recuperação desta carteira para abri-la de novo com seu PIN. Se ela tiver uma senha adicional (passphrase), digite-a também.</string>
+    <string name="pin_layer_notice_title">Guarde bem sua frase de recuperação</string>
+    <string name="pin_layer_notice_body">Seu PIN agora também bloqueia as chaves da sua carteira. Se você esquecê-lo, só a sua frase de recuperação traz a carteira de volta.</string>
+    <string name="pin_layer_notice_have">Eu tenho a frase</string>
+    <string name="pin_layer_notice_view">Ver frase</string>
+    <string name="sec_biometric_on">Ativado: desbloqueia o app e aprova envios</string>
+    <string name="sec_biometric_off">Desativado: o PIN é sempre pedido</string>
+    <string name="sec_biometric_pin_sub">Digite seu PIN para ativar o desbloqueio por digital / rosto</string>
+    <string name="sec_biometric_not_saved">Não foi possível salvar a configuração. Nada foi alterado.</string>
+    <string name="sec_pin_change_key_lost">Seu PIN está certo, mas uma carteira deste celular precisa antes da própria frase de recuperação. Abra essa carteira e digite a frase dela; depois altere o PIN.</string>
 </resources>

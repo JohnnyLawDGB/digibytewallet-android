@@ -295,6 +295,8 @@ internal class FilePinStore private constructor(
     override fun getLong(key: String, def: Long): Long = get(key)?.let { it as Long } ?: def
     override fun getString(key: String): String? = get(key) as String?
     override fun getBoolean(key: String, def: Boolean): Boolean = get(key)?.let { it as Boolean } ?: def
+    /** From the file, opened afresh. */
+    @Synchronized override fun readBack(key: String): String? = read(file, cipher)[key] as String?
     @Synchronized override fun contains(key: String): Boolean = values.containsKey(key)
     override fun putInt(key: String, value: Int) = change { put(key, value) }
     override fun putLong(key: String, value: Long) = change { put(key, value) }

@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.core
 import android.util.Log
 import app.aroundtheblock.wallet.core.security.PinLayerKey
 import app.aroundtheblock.wallet.core.security.PinLayerLockedException
+import app.aroundtheblock.wallet.core.security.PinLayerState
 import app.aroundtheblock.wallet.core.security.PinSeedLayer
 import io.mockk.every
 import io.mockk.mockk
@@ -78,6 +79,11 @@ class SeedRecordPinLayerTest {
             rescanNative = { },
             birthHeightNative = { 21_500_000L },
             releaseDatabaseKey = { true },
+            restoreNative = { _, _, _, _ -> true },
+            stopSyncNative = { },
+            peerCountNative = { 0 },
+            loadTxNative = { 0 },
+            sleep = { },
         )
 
         val record get() = seedStore.inner.durable.toMap()
@@ -216,5 +222,100 @@ class SeedRecordPinLayerTest {
         val plain = Harness().walletManager()
         assertTrue(plain.createWallet(phrase, null))
         assertFalse("a rebuild replaced a plain record", plain.rebuildLayeredRecordFromPhrase(phrase.toByteArray(), null))
+    }
+
+    /** 4.1.6 opens the outer seal, takes the envelope for the mnemonic, and writes that nonsense's identity. */
+    private fun rewrittenBy416(h: Harness) {
+        h.seedStore.edit().putString("seed_fingerprint_v2", "f".repeat(64)).commit()
+    }
+
+    @Test fun `a passphrase wallet 4_1_6 rewrote still takes its own phrase, and no other`() {
+        PinLayerKey.hold(dataKey)
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, passphrase))
+        val identity = wm.recordIdentity()
+        rewrittenBy416(h)
+        PinLayerKey.drop()
+        assertFalse(wm.rebuildLayeredRecordFromPhrase(otherPhrase.toByteArray(), passphrase))
+        assertTrue("4.1.6 locked the wallet out of its own phrase", wm.rebuildLayeredRecordFromPhrase(phrase.toByteArray(), passphrase))
+        assertEquals(identity, wm.recordIdentity())
+        assertEquals(phrase, wm.words())
+    }
+
+    private fun stillPlain(h: Harness, wm: WalletManager, before: Map<String, Any?>, why: String) {
+        PinLayerKey.hold(dataKey)
+        wm.decryptStoredMnemonic()?.fill(0)
+        assertEquals(why, before, h.record)
+        assertFalse(why, wm.recordIsPinLayered())
+    }
+
+    @Test fun `a bound record is never layered onto the unbound key`() {
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, null))
+        h.vault.failure = { op, alias, _ -> if (op == "encrypt" && alias == BOUND_ALIAS) KeystoreHiccup() else null }
+        stillPlain(h, wm, h.record, "the record left the key bound to the device lock")
+    }
+
+    @Test fun `a record that names another wallet is not layered`() {
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, null))
+        h.seedStore.edit().putString("seed_fingerprint_v2", "0".repeat(64)).commit()
+        stillPlain(h, wm, h.record, "a record whose identity does not match was rewritten")
+    }
+
+    @Test fun `a record that cannot say whether it has a passphrase is not layered`() {
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, passphrase))
+        h.seedStore.edit().remove("has_passphrase").remove("encrypted_pass_v2").remove("encrypted_pass_iv_v2").commit()
+        stillPlain(h, wm, h.record, "a wallet's passphrase was dropped by the layering")
+    }
+
+    @Test fun `nothing is layered once a wipe has begun`() {
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, null))
+        try {
+            WipeGuard.begin()
+            stillPlain(h, wm, h.record, "a record was written during a wipe")
+        } finally {
+            WipeGuard.resetForTest()
+        }
+    }
+
+    @Test fun `the open repairs what 4_1_6 rewrote, and the record says again whose it is`() {
+        PinLayerKey.hold(dataKey)
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, passphrase))
+        val identity = wm.recordIdentity()
+        assertEquals(identity, wm.layerIdentity())
+        rewrittenBy416(h)
+        WipeGuard.resetForTest()
+        assertTrue(wm.restoreFromDisk())
+        assertEquals("the wallet still names one that does not exist", identity, wm.recordIdentity())
+        assertEquals(identity, wm.layerIdentity())
+        assertEquals(phrase, wm.words())
+    }
+
+    @Test fun `a plain record says nothing of the layer, a rebuilt one neither`() {
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, null))
+        assertEquals(null, wm.layerIdentity())
+        assertEquals(PinLayerState.NOT_LAYERED, wm.pinLayerState())
+        PinLayerKey.hold(dataKey); wm.layerIfPlain()
+        assertEquals(PinLayerState.OPENS, wm.pinLayerState())
+        PinLayerKey.drop()
+        assertEquals(PinLayerState.LOCKED, wm.pinLayerState())
+        PinLayerKey.hold(otherKey)
+        assertEquals(PinLayerState.NEEDS_PHRASE, wm.pinLayerState())
+        PinLayerKey.drop()
+        assertTrue(wm.rebuildLayeredRecordFromPhrase(phrase.toByteArray(), null))
+        assertEquals(PinLayerState.NOT_LAYERED, wm.pinLayerState())
+        assertEquals(null, wm.layerIdentity())
     }
 }

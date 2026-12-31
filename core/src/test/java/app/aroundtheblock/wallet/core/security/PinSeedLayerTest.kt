@@ -77,28 +77,6 @@ class PinSeedLayerTest {
         }
     }
 
-    @Test fun `a PIN change re-wraps the same key, so the old PIN stops opening it, the seed record is untouched`() {
-        val dk = PinSeedLayer.newDataKey()
-        val blob = PinSeedLayer.wrapDataKey(dk, pin("111111"), StandInKdf)
-        val inner = PinSeedLayer.sealInner(mnemonic, dk, walletA)
-
-        val r = PinSeedLayer.rewrapDataKey(blob, pin("111111"), pin("222222"), StandInKdf)
-        assertTrue(r is PinSeedLayer.Rewrap.Done)
-        val newBlob = (r as PinSeedLayer.Rewrap.Done).blob
-        assertFalse("the new blob reuses the old salt and IV", newBlob.contentEquals(blob))
-        assertEquals(PinSeedLayer.Unwrap.WrongPin, PinSeedLayer.unwrapDataKey(newBlob, pin("111111"), StandInKdf))
-        val opened = PinSeedLayer.unwrapDataKey(newBlob, pin("222222"), StandInKdf) as PinSeedLayer.Unwrap.Opened
-        assertArrayEquals("the record sealed before the change does not open after it", mnemonic, PinSeedLayer.openInner(inner, opened.dataKey, walletA))
-    }
-
-    @Test fun `a PIN change with the wrong old PIN, or no KDF, changes nothing`() {
-        val blob = PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("111111"), StandInKdf)
-        val wrong = PinSeedLayer.rewrapDataKey(blob, pin("999999"), pin("222222"), StandInKdf)
-        assertEquals(PinSeedLayer.Rewrap.Refused(PinSeedLayer.Unwrap.WrongPin), wrong)
-        val noKdf = PinSeedLayer.rewrapDataKey(blob, pin("111111"), pin("222222"), BrokenKdf)
-        assertEquals(PinSeedLayer.Rewrap.Refused(PinSeedLayer.Unwrap.KdfUnavailable), noKdf)
-    }
-
     @Test fun `an envelope copied into another wallet's record does not open there`() {
         val dk = PinSeedLayer.newDataKey()
         val inner = PinSeedLayer.sealInner(mnemonic, dk, walletA)
@@ -148,32 +126,6 @@ class PinSeedLayerTest {
         assertFalse(PinSeedLayer.isInnerEnvelope(byteArrayOf(0)))
     }
 
-    @Test fun `the migration table, every row`() {
-        fun step(layered: Boolean, dk: Boolean, pin: Boolean, long: Boolean = true) = pinLayerStepFor(layered, dk, pin, long)
-        assertEquals(PinLayerStep.OPEN_WITH_PIN, step(layered = true, dk = true, pin = true))
-        assertEquals(PinLayerStep.NEEDS_PIN, step(layered = true, dk = true, pin = false))
-        assertEquals(PinLayerStep.RESTORE_FROM_PHRASE, step(layered = true, dk = false, pin = true))
-        assertEquals(PinLayerStep.RESTORE_FROM_PHRASE, step(layered = true, dk = false, pin = false))
-        assertEquals(PinLayerStep.WRAP_WITH_STORED_DK, step(layered = false, dk = true, pin = true))
-        assertEquals(PinLayerStep.CREATE_DK_THEN_WRAP, step(layered = false, dk = false, pin = true))
-        assertEquals(PinLayerStep.OPEN_AS_TODAY, step(layered = false, dk = true, pin = false))
-        assertEquals(PinLayerStep.OPEN_AS_TODAY, step(layered = false, dk = false, pin = false))
-        // A PIN under 6 digits on a plain record: open as today and ask for a longer PIN, never wrap.
-        assertEquals(PinLayerStep.ASK_FOR_LONGER_PIN, step(layered = false, dk = true, pin = true, long = false))
-        assertEquals(PinLayerStep.ASK_FOR_LONGER_PIN, step(layered = false, dk = false, pin = true, long = false))
-        // On a layered record a short PIN is just a wrong PIN: the unwrap reports it.
-        assertEquals(PinLayerStep.OPEN_WITH_PIN, step(layered = true, dk = true, pin = true, long = false))
-    }
-
-    @Test fun `no step locks a plain record out, so a record not yet layered always opens as today or gets wrapped`() {
-        val opens = setOf(PinLayerStep.OPEN_AS_TODAY, PinLayerStep.WRAP_WITH_STORED_DK,
-            PinLayerStep.CREATE_DK_THEN_WRAP, PinLayerStep.ASK_FOR_LONGER_PIN)
-        for (dk in listOf(true, false)) for (pin in listOf(true, false)) for (long in listOf(true, false)) {
-            val s = pinLayerStepFor(recordLayered = false, dkBlobStored = dk, pinInHand = pin, pinMeetsRule = long)
-            assertTrue("dk=$dk pin=$pin long=$long -> $s", s in opens)
-        }
-    }
-
     @Test fun `the PIN rule is 6 or more ASCII digits`() {
         for (ok in listOf("123456", "000000", "1234567", "123456789012")) assertTrue(ok, PinSeedLayer.pinMeetsRule(pin(ok)))
         for (bad in listOf("", "1234", "12345", "12a456", "12345 ", "١٢٣٤٥٦")) {
@@ -191,35 +143,29 @@ class PinSeedLayerTest {
         }
     }
 
-    @Test fun `a PIN change to under 6 digits is refused and the old PIN still opens the key`() {
-        val dk = PinSeedLayer.newDataKey()
-        val blob = PinSeedLayer.wrapDataKey(dk, pin("482913"), StandInKdf)
-        val counting = CountingKdf(StandInKdf)
-        assertEquals(PinSeedLayer.Rewrap.NewPinTooShort, PinSeedLayer.rewrapDataKey(blob, pin("482913"), pin("4829"), counting))
-        assertEquals("no KDF run for a refused new PIN", 0, counting.calls)
-        val opened = PinSeedLayer.unwrapDataKey(blob, pin("482913"), StandInKdf)
-        assertTrue(opened is PinSeedLayer.Unwrap.Opened)
-        assertArrayEquals(dk, (opened as PinSeedLayer.Unwrap.Opened).dataKey)
+    @Test fun `a fingerprint only lifts the lock over a seed already open, and never while it is not allowed`() {
+        assertTrue(fingerprintMayUnlock(seedOpenInProcess = true, allowedNow = true))
+        assertFalse("a fresh process opened a wallet from disk by fingerprint", fingerprintMayUnlock(seedOpenInProcess = false, allowedNow = true))
+        assertFalse("a cooldown, or the switch, did not hold", fingerprintMayUnlock(seedOpenInProcess = true, allowedNow = false))
+        assertFalse(fingerprintMayUnlock(seedOpenInProcess = false, allowedNow = false))
     }
 
-    @Test fun `after a restart a layered wallet needs the PIN, and a fingerprint unlocks only a seed already open`() {
-        // Owner, 2026-12-28: PIN once after a restart, then fingerprint.
-        assertFalse("restart, layered: PIN", biometricMayUnlock(seedLoadedInProcess = false, recordLayered = true))
-        assertTrue("warm, layered: fingerprint", biometricMayUnlock(seedLoadedInProcess = true, recordLayered = true))
-        // While the layer is off (plain record), nothing changes from today.
-        assertTrue(biometricMayUnlock(seedLoadedInProcess = false, recordLayered = false))
-        assertTrue(biometricMayUnlock(seedLoadedInProcess = true, recordLayered = false))
-    }
-
-    private class CountingKdf(private val inner: Argon2idHash) : Argon2idHash {
-        var calls = 0
-        override fun hash(pin: ByteArray, salt: ByteArray): ByteArray { calls++; return inner.hash(pin, salt) }
+    @Test fun `no memory for the KDF is named where it happens, on both sides`() {
+        val none = Argon2idHash { _, _ -> throw OutOfMemoryError("64 MiB") }
+        val blob = PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("123456"), StandInKdf)
+        assertEquals(PinSeedLayer.Unwrap.KdfUnavailable, PinSeedLayer.unwrapDataKey(blob, pin("123456"), none))
+        try {
+            PinSeedLayer.wrapDataKey(PinSeedLayer.newDataKey(), pin("123456"), none)
+            fail("wrapped with no KDF")
+        } catch (e: KdfUnavailableException) {
+            assertTrue(e.cause is OutOfMemoryError)
+        }
     }
 
     @Test fun `the layer is reached only through the PIN store and the seed record`() {
         // Wired 2026-12-29, after the owner's three decisions: the PIN store wraps and opens the data
         // key (PinManager), the seed record seals and opens the inner envelope (WalletManager), and
-        // the unlock screen asks biometricMayUnlock. Any other caller is a way around the layer.
+        // the unlock screen asks fingerprintMayUnlock. Any other caller is a way around the layer.
         val root = java.io.File("src/main/java")
         assertTrue("source root moved: $root", root.isDirectory)
         val allowed = setOf("PinSeedLayer.kt", "PinManager.kt", "WalletManager.kt", "PinLayerKey.kt")

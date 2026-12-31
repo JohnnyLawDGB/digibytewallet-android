@@ -494,7 +494,6 @@
     <string name="sec_change_pin">PIN\'i değiştir</string>
     <string name="sec_change_pin_sub">6 haneli cüzdan PIN\'inizi güncelleyin</string>
     <string name="sec_biometric">Biyometrik kimlik doğrulama</string>
-    <string name="sec_biometric_yes">Parmak izi / yüz ile açma kullanılabilir</string>
     <string name="sec_biometric_no">Bu cihazda kullanılamıyor</string>
     <string name="sec_autolock">Otomatik kilit süresi</string>
     <string name="sec_wipe_after">%1$d hatalı PIN sonrası sil</string>
@@ -1184,4 +1183,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">PIN’iniz artık cüzdanınızın anahtarlarını da kilitler. Unutursanız cüzdanı yalnızca kurtarma ifadeniz geri getirebilir. İkisini de kaybederseniz fonlara erişilemez.</string>
     <string name="unlock_pin_layer_locked">Bu cüzdan, bu telefonda ayarlı PIN ile açılamıyor. Cüzdanı kendi kurtarma ifadesiyle geri yükleyin.</string>
+    <string name="pin_key_not_ready">PIN’iniz doğru, ancak telefon şu anda cüzdanın anahtarını açamadı; örneğin bellek yetersiz olabilir. Hiçbir şey değiştirilmedi. Diğer uygulamaları kapatıp tekrar deneyin.</string>
+    <string name="wallet_phrase_done">İfade kabul edildi. Cüzdanı açmak için PIN’inizi girin.</string>
+    <string name="unlock_enter_its_phrase">Bu cüzdanın kurtarma ifadesini gir</string>
+    <string name="unlock_other_wallets">Başka bir cüzdan aç</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Kendi kurtarma ifadesi gerekiyor</string>
+    <string name="unlock_forgot_pin">PIN’i mi unuttunuz?</string>
+    <string name="forgot_pin_body">Bu telefondaki bir cüzdanın kurtarma ifadesini girin, ardından yeni bir PIN seçin. O cüzdanın parolası (passphrase) varsa onu da girin. İfade kabul edilene kadar hiçbir şey değişmez. Yanlış bir ifade, yanlış PIN olarak sayılır. Sonrasında bu telefondaki diğer her cüzdan, açılmadan önce kendi kurtarma ifadesini ister.</string>
+    <string name="wallet_phrase_body">PIN’iniz doğru, ancak bu cüzdanın anahtarlarını açmıyor. Cüzdanı yeniden PIN’inizle açmak için bu cüzdanın kendi kurtarma ifadesini girin. Parolası (passphrase) varsa onu da girin.</string>
+    <string name="pin_layer_notice_title">Kurtarma ifadenizi güvende tutun</string>
+    <string name="pin_layer_notice_body">PIN’iniz artık cüzdanınızın anahtarlarını da kilitler. Unutursanız cüzdanı yalnızca kurtarma ifadeniz geri getirir.</string>
+    <string name="pin_layer_notice_have">İfade bende</string>
+    <string name="pin_layer_notice_view">İfadeyi görüntüle</string>
+    <string name="sec_biometric_on">Açık: uygulamanın kilidini açar ve gönderimleri onaylar</string>
+    <string name="sec_biometric_off">Kapalı: her zaman PIN istenir</string>
+    <string name="sec_biometric_pin_sub">Parmak izi / yüz ile kilit açmayı etkinleştirmek için PIN’inizi girin</string>
+    <string name="sec_biometric_not_saved">Ayar kaydedilemedi. Hiçbir şey değiştirilmedi.</string>
+    <string name="sec_pin_change_key_lost">PIN’iniz doğru, ancak bu telefondaki bir cüzdan için önce kendi kurtarma ifadesi gerekiyor. O cüzdanı açıp ifadesini girin, ardından PIN’i değiştirin.</string>
 </resources>

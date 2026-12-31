@@ -499,7 +499,6 @@
     <string name="sec_change_pin">Cambiar PIN</string>
     <string name="sec_change_pin_sub">Actualiza el PIN de 6 dígitos de tu billetera</string>
     <string name="sec_biometric">Autenticación biométrica</string>
-    <string name="sec_biometric_yes">Desbloqueo por huella o rostro disponible</string>
     <string name="sec_biometric_no">No disponible en este dispositivo</string>
     <string name="sec_autolock">Tiempo de bloqueo automático</string>
     <string name="sec_wipe_after">Borrar tras %1$d PIN fallidos</string>
@@ -1198,4 +1197,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Tu PIN también bloquea las claves de tu billetera. Si lo olvidas, solo tu frase de recuperación puede recuperar la billetera. Si pierdes ambos, no se podrá acceder a los fondos.</string>
     <string name="unlock_pin_layer_locked">Esta billetera no se puede abrir con el PIN configurado en este teléfono. Restáurala con su propia frase de recuperación.</string>
+    <string name="pin_key_not_ready">Tu PIN es correcto, pero el teléfono no pudo abrir la clave de la billetera en este momento, por ejemplo por falta de memoria. No se cambió nada. Cierra otras apps e inténtalo de nuevo.</string>
+    <string name="wallet_phrase_done">La frase fue aceptada. Introduce tu PIN para abrir la billetera.</string>
+    <string name="unlock_enter_its_phrase">Introducir su frase de recuperación</string>
+    <string name="unlock_other_wallets">Abrir otra billetera</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Necesita su propia frase de recuperación</string>
+    <string name="unlock_forgot_pin">¿Olvidaste el PIN?</string>
+    <string name="forgot_pin_body">Introduce la frase de recuperación de una billetera de este teléfono y luego elige un PIN nuevo. Si esa billetera tiene frase de contraseña (passphrase), introdúcela también. Nada cambia hasta que la frase sea aceptada. Una frase incorrecta cuenta como un PIN incorrecto. Después, cada una de las demás billeteras de este teléfono pedirá su propia frase de recuperación antes de abrirse.</string>
+    <string name="wallet_phrase_body">Tu PIN es correcto, pero no abre las claves de esta billetera. Introduce la frase de recuperación propia de esta billetera para volver a abrirla con tu PIN. Si tiene frase de contraseña (passphrase), introdúcela también.</string>
+    <string name="pin_layer_notice_title">Guarda bien tu frase de recuperación</string>
+    <string name="pin_layer_notice_body">Tu PIN ahora también bloquea las claves de tu billetera. Si lo olvidas, solo tu frase de recuperación puede recuperar la billetera.</string>
+    <string name="pin_layer_notice_have">La tengo</string>
+    <string name="pin_layer_notice_view">Ver la frase</string>
+    <string name="sec_biometric_on">Activado: desbloquea la app y aprueba envíos</string>
+    <string name="sec_biometric_off">Desactivado: siempre se pide el PIN</string>
+    <string name="sec_biometric_pin_sub">Introduce tu PIN para activar el desbloqueo con huella / rostro</string>
+    <string name="sec_biometric_not_saved">No se pudo guardar el ajuste. No se cambió nada.</string>
+    <string name="sec_pin_change_key_lost">Tu PIN es correcto, pero una billetera de este teléfono necesita antes su propia frase de recuperación. Abre esa billetera e introduce su frase; después cambia el PIN.</string>
 </resources>

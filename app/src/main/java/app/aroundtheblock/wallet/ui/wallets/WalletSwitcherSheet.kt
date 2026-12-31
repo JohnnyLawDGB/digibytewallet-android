@@ -139,6 +139,13 @@ private fun WalletRowItem(row: WalletRow, hidden: Boolean, onClick: () -> Unit) 
                 overflow = TextOverflow.Ellipsis,
             )
             WalletBalanceLine(row, hidden)
+            if (row.needsPhrase) {
+                Text(
+                    text = stringResource(R.string.wallet_needs_phrase),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (row.alsoTestnet) {
                 Text(
                     text = stringResource(R.string.wallet_switcher_both_networks),

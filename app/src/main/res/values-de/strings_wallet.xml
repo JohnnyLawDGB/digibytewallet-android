@@ -502,7 +502,6 @@
     <string name="sec_change_pin">PIN ändern</string>
     <string name="sec_change_pin_sub">Ihre 6-stellige Wallet-PIN aktualisieren</string>
     <string name="sec_biometric">Biometrische Authentifizierung</string>
-    <string name="sec_biometric_yes">Fingerabdruck-/Gesichtsentsperrung verfügbar</string>
     <string name="sec_biometric_no">Auf diesem Gerät nicht verfügbar</string>
     <string name="sec_autolock">Zeitlimit für automatische Sperre</string>
     <string name="sec_wipe_after">Löschen nach %1$d falschen PINs</string>
@@ -1192,4 +1191,22 @@
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Ihre PIN sperrt jetzt auch die Schlüssel Ihrer Wallet. Wenn Sie sie vergessen, bringt nur Ihre Wiederherstellungsphrase die Wallet zurück. Wenn Sie beides verlieren, sind die Guthaben nicht mehr erreichbar.</string>
     <string name="unlock_pin_layer_locked">Diese Wallet lässt sich mit der PIN auf diesem Telefon nicht öffnen. Stellen Sie sie mit ihrer eigenen Wiederherstellungsphrase wieder her.</string>
+    <string name="pin_key_not_ready">Ihre PIN ist richtig, aber das Telefon konnte den Schlüssel der Wallet gerade nicht öffnen, zum Beispiel weil der Speicher knapp ist. Es wurde nichts geändert. Schließen Sie andere Apps und versuchen Sie es erneut.</string>
+    <string name="wallet_phrase_done">Die Phrase wurde angenommen. Geben Sie Ihre PIN ein, um die Wallet zu öffnen.</string>
+    <string name="unlock_enter_its_phrase">Ihre Wiederherstellungsphrase eingeben</string>
+    <string name="unlock_other_wallets">Andere Wallet öffnen</string>
+    <string name="unlock_wallet_testnet">%1$s (Testnet)</string>
+    <string name="wallet_needs_phrase">Braucht ihre eigene Wiederherstellungsphrase</string>
+    <string name="unlock_forgot_pin">PIN vergessen?</string>
+    <string name="forgot_pin_body">Geben Sie die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein und wählen Sie dann eine neue PIN. Hat diese Wallet eine Passphrase, geben Sie sie ebenfalls ein. Es ändert sich nichts, bis die Phrase angenommen ist. Eine falsche Phrase zählt wie eine falsche PIN. Danach fragt jede andere Wallet auf diesem Telefon nach ihrer eigenen Wiederherstellungsphrase, bevor sie sich öffnet.</string>
+    <string name="wallet_phrase_body">Ihre PIN ist richtig, öffnet aber die Schlüssel dieser Wallet nicht. Geben Sie die eigene Wiederherstellungsphrase dieser Wallet ein, um sie wieder mit Ihrer PIN zu öffnen. Hat sie eine Passphrase, geben Sie sie ebenfalls ein.</string>
+    <string name="pin_layer_notice_title">Bewahren Sie Ihre Wiederherstellungsphrase sicher auf</string>
+    <string name="pin_layer_notice_body">Ihre PIN sperrt jetzt auch die Schlüssel Ihrer Wallet. Wenn Sie sie vergessen, bringt nur Ihre Wiederherstellungsphrase die Wallet zurück.</string>
+    <string name="pin_layer_notice_have">Ich habe sie</string>
+    <string name="pin_layer_notice_view">Phrase anzeigen</string>
+    <string name="sec_biometric_on">Ein: entsperrt die App und genehmigt Zahlungen</string>
+    <string name="sec_biometric_off">Aus: Es wird immer nach der PIN gefragt</string>
+    <string name="sec_biometric_pin_sub">Geben Sie Ihre PIN ein, um das Entsperren per Fingerabdruck / Gesicht einzuschalten</string>
+    <string name="sec_biometric_not_saved">Die Einstellung konnte nicht gespeichert werden. Es wurde nichts geändert.</string>
+    <string name="sec_pin_change_key_lost">Ihre PIN ist richtig, aber eine Wallet auf diesem Telefon braucht zuerst ihre eigene Wiederherstellungsphrase. Öffnen Sie diese Wallet, geben Sie ihre Phrase ein und ändern Sie dann die PIN.</string>
 </resources>
