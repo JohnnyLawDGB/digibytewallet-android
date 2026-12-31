@@ -115,6 +115,11 @@
     <string name="wallet_tor_timeout">Tor समय पर नेटवर्क तक नहीं पहुँचा, इसलिए इस सत्र में वॉलेट सीधे पीयर से जुड़ रहा है। जब तक आप ऐप पुनः प्रारंभ नहीं करते, आपका IP पीयर को दिखाई देता है।</string>
     <string name="wallet_node_offline">आपका नोड ऑफ़लाइन है</string>
     <string name="wallet_node_offline_body">युग्मित नोड पहुँच योग्य नहीं है या अभी कॉम्पैक्ट फ़िल्टर नहीं दे रहा है। जाँचें कि वह चल रहा है और पहुँच योग्य है, और उसमें peerblockfilters=1 सेट है।</string>
+    <string name="wallet_node_not_dialled">आपका नोड कनेक्ट नहीं है</string>
+    <string name="wallet_node_name_under_tor_body">Tor चालू है और आपका नोड नाम से सेट है। वॉलेट इस नाम को नहीं खोजता, क्योंकि वह खोज Tor के बाहर जाती। नोड का IPv4 पता दर्ज करें या Tor बंद करें।</string>
+    <string name="wallet_node_name_not_found_body">आपके नोड का नाम नहीं खोजा जा सका। वॉलेट कोशिश करता रहेगा। अपना कनेक्शन और नोड पता जाँचें।</string>
+    <string name="wallet_node_only_no_other_peer">\"केवल मेरा नोड\" चालू है, इसलिए वॉलेट किसी और पीयर से कनेक्ट नहीं होता।</string>
+    <string name="wallet_node_no_address_body">आपके नोड के लिए कोई उपयोग योग्य पता नहीं है। इसे नोड सेटिंग्स में दर्ज करें।</string>
     <string name="wallet_use_public_peers">सार्वजनिक पीयर उपयोग करें</string>
     <string name="wallet_node_settings">नोड सेटिंग्स</string>
     <string name="wallet_own_node_serving">✓ अपना नोड सक्रिय</string>
@@ -1164,4 +1169,16 @@
         <item quantity="one">इससे इस पर बना %1$d बाद का भुगतान भी रद्द हो जाता है। उस व्यक्ति को भुगतान नहीं मिलेगा:</item>
         <item quantity="other">इससे इस पर बने %1$d बाद के भुगतान भी रद्द हो जाते हैं। इन लोगों को भुगतान नहीं मिलेगा:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">नोट</string>
+    <string name="note_add">नोट जोड़ें</string>
+    <string name="note_edit">बदलें</string>
+    <string name="note_field">यह भुगतान किसलिए था?</string>
+    <string name="note_save">सहेजें</string>
+    <string name="note_empty_deletes">खाली नोट सहेजने से वह मिट जाता है।</string>
+    <string name="note_not_in_phrase">नोट केवल इस फ़ोन पर रखे जाते हैं। रिकवरी फ़्रेज़ से वे वापस नहीं आ सकते।</string>
+    <string name="note_unavailable">नोट अभी पढ़े नहीं जा सकते। जब तक वे फिर से पढ़े न जा सकें, कोई नोट सहेजा नहीं जा सकता।</string>
+    <string name="note_not_saved">नोट सहेजा नहीं गया। कुछ भी नहीं बदला गया।</string>
+    <string name="note_full">एक और नोट के लिए जगह नहीं है: %1$d सहेजे हुए हैं। पहले एक मिटाएँ।</string>
+    <string name="notes_erased_with_wallet">भुगतानों पर आपके नोट भी मिट जाते हैं। रिकवरी फ़्रेज़ से वे वापस नहीं आ सकते।</string>
 </resources>

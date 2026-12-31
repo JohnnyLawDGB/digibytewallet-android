@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.Collections
 import kotlin.concurrent.thread
 
@@ -33,17 +34,57 @@ internal object MediaTestFiles {
     fun mp4(vararg moov: ByteArray) = cat(ftyp(), box("moov", *moov), mdat)
     fun audioEntry(vararg inside: ByteArray, type: String = "mp4a") = table("stsd", 1, box(type, ByteArray(28), *inside))
     fun videoEntry(vararg inside: ByteArray, type: String = "avc1") = table("stsd", 1, box(type, ByteArray(78), *inside))
-    /** An `esds` whose decoder setup says it is [setup] bytes (under 2^28) and holds five. */
-    fun esds(setup: Int) = box("esds", u32(0),
-        byteArrayOf(3, 25, 0, 1, 0, 4, 17, 0x40), ByteArray(12),
+    /** An `esds` whose decoder setup says it is [setup] bytes (under 2^28) and holds [held], behind an [address] of that length. */
+    fun esds(setup: Int, held: Int = 5, address: Int? = null) = box("esds", u32(0),
+        byteArrayOf(3, 25, 0, 1, if (address == null) 0 else 0x40), address?.let { byteArrayOf(it.toByte()) + ByteArray(it) } ?: ByteArray(0),
+        byteArrayOf(4, 17, 0x40), ByteArray(12),
         byteArrayOf(5, (setup shr 21 or 0x80).toByte(), (setup shr 14 or 0x80).toByte(), (setup shr 7 or 0x80).toByte(), (setup and 0x7F).toByte()),
-        ByteArray(5))
+        ByteArray(held))
 
     val good: ByteArray get() = mp4(trak(stbl(audioEntry(esds(5)), table("stts", 1, ByteArray(8)), stsz(0, 2, u32(10), u32(20)))))
 
     /** An ID3v2.3 header that says its tag is [length] bytes, then [held] bytes. */
     fun id3(length: Int, held: Int) = cat(ascii("ID3"), byteArrayOf(3, 0, 0,
         (length shr 21 and 0x7F).toByte(), (length shr 14 and 0x7F).toByte(), (length shr 7 and 0x7F).toByte(), (length and 0x7F).toByte()), ByteArray(held))
+
+    fun le32(v: Long) = u32(v).reversedArray()
+    /** The first frame of `bare.mp3`, twice: 32 kbit/s at 48 kHz, layer III. */
+    val frames: ByteArray get() = byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x14, 0xC4.toByte()).let { cat(it, ByteArray(92), it, ByteArray(92)) }
+
+    /** A WAV of [chunks] behind the form type. */
+    fun wav(vararg chunks: ByteArray) = cat(*chunks).let { cat(ascii("RIFF"), le32(it.size + 4L), ascii("WAVE"), it) }
+    /** A RIFF chunk that says it is [declared] bytes and holds [body]. */
+    fun chunk(name: String, declared: Long, vararg body: ByteArray) = cat(ascii(name), le32(declared), *body)
+    /** 16 bytes of format: mono, 8 kHz, 16 bit, of [kind]. */
+    fun waveFormat(kind: Int) = cat(byteArrayOf(kind.toByte(), (kind shr 8).toByte(), 1, 0), le32(8_000), le32(16_000), byteArrayOf(2, 0, 16, 0))
+
+    /** A FLAC whose first block is right and is followed by [blocks]. */
+    fun flac(vararg blocks: ByteArray) = cat(ascii("fLaC"), block(0, 34, ByteArray(34)), *blocks)
+    /** A FLAC metadata block that says it is [declared] bytes and holds [body]. */
+    fun block(type: Int, declared: Int, body: ByteArray, last: Boolean = false) =
+        cat(u32((if (last) 0x80000000L else 0L) or (type.toLong() shl 24) or declared.toLong()), body)
+
+    /** A comment list that says it holds [count]. */
+    fun comments(count: Long, vararg each: ByteArray) = cat(le32(4), ascii("test"), le32(count), *each.map { cat(le32(it.size.toLong()), it) }.toTypedArray())
+    /** A cover picture in a comment. Its size field says [declared], and nothing is behind it. */
+    fun pictureComment(declared: Long) = cat(ascii("METADATA_BLOCK_PICTURE="),
+        Base64.getEncoder().encode(cat(u32(3), u32(0), u32(0), ByteArray(16), u32(declared))))
+
+    /** An Ogg file with each packet on pages of its own. */
+    fun ogg(vararg packets: ByteArray) = cat(*packets.mapIndexed { i, packet ->
+        val laces = ByteArray(packet.size / 255 + 1) { if (it < packet.size / 255) -1 else (packet.size % 255).toByte() }
+        val pages = laces.toList().chunked(255)
+        cat(*pages.mapIndexed { p, l ->
+            val from = p * 255 * 255
+            cat(ascii("OggS"), byteArrayOf(0, (if (i == 0) 2 else if (p > 0) 1 else 0).toByte()), ByteArray(20),
+                byteArrayOf(l.size.toByte()), l.toByteArray(), packet.copyOfRange(from, minOf(packet.size, from + 255 * 255)))
+        }.toTypedArray())
+    }.toTypedArray())
+    /** An Opus file with this comment header. */
+    fun opus(comments: ByteArray) = ogg(cat(ascii("OpusHead"), byteArrayOf(1, 1), ByteArray(9)), cat(ascii("OpusTags"), comments), ByteArray(40))
+    /** A Vorbis file with this comment header, and no real setup. */
+    fun vorbis(comments: ByteArray) = ogg(cat(byteArrayOf(1), ascii("vorbis"), ByteArray(23)), cat(byteArrayOf(3), ascii("vorbis"), comments, byteArrayOf(1)),
+        cat(byteArrayOf(5), ascii("vorbis"), ByteArray(40)), ByteArray(40))
 
     fun repeated(times: Int, part: ByteArray) = ByteArrayOutputStream().also { o -> repeat(times) { o.write(part) } }.toByteArray()
 

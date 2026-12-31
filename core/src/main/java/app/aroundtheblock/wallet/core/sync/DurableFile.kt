@@ -20,7 +20,8 @@ import java.nio.file.StandardOpenOption
  *    lets completeness be checked; otherwise the tmp is ignored.
  *
  * Used by [FilterHeaderStore], [SavedBlockStore], [CfScanLedgerStore], [SavedTransactionsStore] and the
- * PIN store (`core/security/FilePinStore.kt`, `writeWhole`).
+ * PIN store (`core/security/FilePinStore.kt`, `writeWhole`), and by the user's notes and contacts
+ * (`core/records/UserRecordsStore.kt`).
  * Callers hold their own store lock around these calls.
  */
 object DurableFile {

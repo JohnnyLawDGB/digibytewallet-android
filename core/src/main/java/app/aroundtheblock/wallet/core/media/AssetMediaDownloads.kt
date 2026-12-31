@@ -50,20 +50,21 @@ class AssetMediaDownloads internal constructor(
 
     private val turn = Mutex()
     private val lock = Any()
-    private var latest = 0L
-    private var running: MediaSession? = null
+
+    /** Every tap that has not ended. All but the newest have been stopped. */
+    private val live = LinkedHashSet<MediaSession>()
 
     /** While the server's "not here" for [cid] is remembered: when it is asked again (wall clock, milliseconds). */
     fun askAgainAt(cid: String): Long? = fetcher.askAgainAt(cid)
 
-    /** Stops the download under way, if there is one. Does not wait: safe on the main thread. */
-    fun stop(why: MediaStop) { synchronized(lock) { running }?.stop(why) }
+    /** Stops the download under way, or the tap still waiting for the one before it to end. Does not wait: safe on the main thread. */
+    fun stop(why: MediaStop) = synchronized(lock) { live.toList() }.forEach { it.stop(why) }
 
     override fun stopAndWait() {
-        val session = synchronized(lock) { running } ?: return
-        session.stop(MediaStop.CLOSED)
+        val sessions = synchronized(lock) { live.toList() }
+        sessions.forEach { it.stop(MediaStop.CLOSED) }
         // One that is still writing can keep nothing: its store is closed, and its open file is deleted under it.
-        if (!session.awaitWriter(STOP_WAIT_MS)) Log.w(TAG, "a stopped download was still writing after $STOP_WAIT_MS ms")
+        if (!sessions.all { it.awaitWriter(STOP_WAIT_MS) }) Log.w(TAG, "a stopped download was still writing after $STOP_WAIT_MS ms")
     }
 
     override fun stopForWipe() = AssetMediaStores.close(walletId)
@@ -75,20 +76,20 @@ class AssetMediaDownloads internal constructor(
     suspend fun fetch(cid: String, consent: MediaConsent, onBytes: (Long) -> Unit = {}): MediaOutcome {
         val check = if (IpfsClient.normalizeCid(cid) == cid) MediaCheck.of(cid, verifier) else null
         if (check == null) return MediaOutcome.CannotCheck
-        val mine = synchronized(lock) { running?.stop(MediaStop.REPLACED); ++latest }
-        return turn.withLock {
-            val session = MediaSession(routeNow(), routeNow)
-            synchronized(lock) {
-                if (mine != latest) return@withLock MediaOutcome.Stopped(MediaStop.REPLACED)
-                running = session
-            }
-            // From here on a file can go: one that changed on disk, or an older one to make room.
-            AssetMediaStores.endReaders(MediaStop.REPLACED)
-            try {
+        // Known from here on, so that a stop reaches a tap that is still waiting for its turn.
+        val session = MediaSession(routeNow(), routeNow)
+        synchronized(lock) {
+            live.forEach { it.stop(MediaStop.REPLACED) }
+            live += session
+        }
+        try {
+            return turn.withLock {
+                // From here on a file can go: one that changed on disk, or an older one to make room.
+                AssetMediaStores.endReaders(MediaStop.REPLACED)
                 watched(session) { run(cid, check, session, consent, onBytes) }
-            } finally {
-                synchronized(lock) { running = null }
             }
+        } finally {
+            synchronized(lock) { live -= session }
         }
     }
 
@@ -121,8 +122,10 @@ class AssetMediaDownloads internal constructor(
     private suspend fun run(
         cid: String, check: MediaCheck, session: MediaSession, consent: MediaConsent, onBytes: (Long) -> Unit,
     ): MediaOutcome {
+        session.whyStopped()?.let { return MediaOutcome.Stopped(it) }
         if (walletState.value !is WalletState.Unlocked) return MediaOutcome.Stopped(MediaStop.LOCKED)
-        withContext(Dispatchers.IO) { cache.open(cid) }?.let { (file, container) -> return MediaOutcome.Ready(file, container, check) }
+        withContext(Dispatchers.IO) { cache.open(cid) }?.let { (file, media) -> return MediaOutcome.Ready(file, media, check) }
+        if (!cache.isOpen()) return MediaOutcome.Stopped(MediaStop.CLOSED)
         fetcher.askAgainAt(cid)?.let { return MediaOutcome.NotHere(it) }
         // A route the user has agreed to is one there is. When Tor connects, it is another tap's.
         if (session.route == TorRoute.Blocked) return MediaOutcome.WaitingForTor
@@ -151,10 +154,10 @@ class AssetMediaDownloads internal constructor(
         try {
             val received = part.outputStream().use { fetcher.download(cid, size, session, it, onBytes) }
             if (!received.matchesCid) return MediaOutcome.WrongFile
-            val container = MediaFileCheck.containerOf(part) ?: return MediaOutcome.NotMedia
+            val media = MediaFileCheck.read(part) ?: return MediaOutcome.NotMedia
             val file = cache.accept(cid, received.size, received.sha256) { session.whyStopped() != null || !session.onAgreedRoute() }
                 ?: return MediaOutcome.Stopped(if (session.onAgreedRoute()) MediaStop.CLOSED else MediaStop.ROUTE_CHANGED)
-            return MediaOutcome.Ready(file, container, check)
+            return MediaOutcome.Ready(file, media, check)
         } finally {
             cache.discard(cid)
         }

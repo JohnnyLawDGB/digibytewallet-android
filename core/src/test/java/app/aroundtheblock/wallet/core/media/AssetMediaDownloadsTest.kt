@@ -10,6 +10,7 @@ import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -134,7 +137,7 @@ class AssetMediaDownloadsTest {
         val asked = Asked()
         val first = downloads.tap(consent = asked) as MediaOutcome.Ready
         assertArrayEquals(media, first.file.readBytes())
-        assertEquals(MediaContainer.MP4, first.container)
+        assertEquals(MediaFile(MediaContainer.MP4), first.media)
         assertEquals(listOf("HEAD /api/ipfs/$dagPb HTTP/1.1", "GET /api/ipfs/$dagPb HTTP/1.1"), server.log)
         assertEquals("the size asked about is the server's; Tor is off, so nothing about Tor", listOf("size ${media.size}"), asked.questions)
         assertTrue(server.headers.count { it == "Accept-Encoding: identity" } == 2)
@@ -515,6 +518,47 @@ class AssetMediaDownloadsTest {
         nothingKept()
     }
 
+    /** The first download's writer is held, so the second tap has not had its turn when it is stopped. */
+    private fun stopsWaiting(expected: MediaStop, stop: suspend (AssetMediaDownloads) -> Unit) = runBlocking {
+        val server = trickling(CompletableDeferred())
+        val downloads = downloads(server)
+        val held = CountDownLatch(1)
+        withTimeout(20_000) {
+            val started = CompletableDeferred<Unit>()
+            val first = async(Dispatchers.Default) { downloads.fetch(dagPb, Asked()) { started.complete(Unit); held.await() } }
+            started.await()
+            val asked = Asked()
+            val second = async(start = CoroutineStart.UNDISPATCHED) { downloads.fetch(raw, asked) }
+            val stopping = launch(Dispatchers.Default) { stop(downloads) }
+            Thread.sleep(200)
+            held.countDown()
+            stopping.join()
+            assertEquals(MediaOutcome.Stopped(expected), second.await())
+            assertEquals(MediaOutcome.Stopped(MediaStop.REPLACED), first.await())
+            assertEquals("the stopped tap went on", listOf("HEAD", "GET") to emptyList<String>(), server.methods to asked.questions)
+        }
+        nothingKept()
+    }
+
+    @Test fun `a stop reaches a tap that waits for the one before it`() = stopsWaiting(MediaStop.BACKGROUND) { it.stop(MediaStop.BACKGROUND) }
+    @Test fun `a wipe reaches a tap that waits, and has waited for the writer before it`() = stopsWaiting(MediaStop.CLOSED) { it.stopForWipe(); nothingKept() }
+
+    @Test fun `each request has its own time limit, and only a refused one is cut off`() {
+        val limits = ConcurrentLinkedQueue<Pair<String, Long>>()
+        val cancelled = ConcurrentLinkedQueue<String>()
+        val watched = shared.newBuilder()
+            .addInterceptor { limits += it.request().method to TimeUnit.NANOSECONDS.toSeconds(it.call().timeout().timeoutNanos()); it.proceed(it.request()) }
+            .eventListener(object : EventListener() { override fun canceled(call: Call) { cancelled += call.request().method } })
+            .build()
+        assertTrue(downloads(serving(), watched).tap() is MediaOutcome.Ready)
+        assertEquals(listOf("HEAD" to 45L, "GET" to 600L), limits.toList())
+        assertEquals(emptyList<String>(), cancelled.toList())
+
+        val other = server { method, out -> out.head("200 OK", "Content-Length: ${if (method == "HEAD") 100 else 200}") }
+        assertEquals(MediaOutcome.LargerThanSaid, downloads(other, watched).tap(raw))
+        assertEquals("a refused answer is not read on", listOf("GET"), cancelled.toList())
+    }
+
     @Test fun `a stop withdraws a question still on the screen`() {
         val server = serving()
         val downloads = downloads(server)
@@ -534,9 +578,11 @@ class AssetMediaDownloadsTest {
     }
 
     @Test fun `after a wipe has stopped it nothing is written again`() {
-        val downloads = downloads(serving())
+        val server = serving()
+        val downloads = downloads(server)
         downloads.stopForWipe()
         assertEquals(MediaOutcome.Stopped(MediaStop.CLOSED), downloads.tap())
         assertEquals(emptyList<String>(), tmp.root.everything())
+        assertEquals("nor asked for", emptyList<String>(), server.log)
     }
 }

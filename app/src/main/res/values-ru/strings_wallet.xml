@@ -115,6 +115,11 @@
     <string name="wallet_tor_timeout">Tor не подключился к сети вовремя, поэтому в этой сессии кошелёк соединяется с узлами напрямую. Ваш IP виден узлам, пока вы не перезапустите приложение.</string>
     <string name="wallet_node_offline">Ваш узел офлайн</string>
     <string name="wallet_node_offline_body">Связанный узел недоступен или сейчас не отдаёт compact filters. Проверьте, что он запущен и доступен и что задан параметр peerblockfilters=1.</string>
+    <string name="wallet_node_not_dialled">Ваш узел не подключён</string>
+    <string name="wallet_node_name_under_tor_body">Tor включён, а ваш узел задан по имени. Кошелёк не запрашивает адрес по имени, потому что такой запрос прошёл бы вне Tor. Укажите IPv4-адрес узла или выключите Tor.</string>
+    <string name="wallet_node_name_not_found_body">Не удалось найти адрес по имени вашего узла. Кошелёк продолжает попытки. Проверьте подключение и адрес узла.</string>
+    <string name="wallet_node_only_no_other_peer">Включён режим «Только мой узел», поэтому кошелёк не подключается к другим узлам.</string>
+    <string name="wallet_node_no_address_body">Нет пригодного адреса вашего узла. Укажите его в настройках узла.</string>
     <string name="wallet_use_public_peers">Использовать публичные узлы</string>
     <string name="wallet_node_settings">Настройки узла</string>
     <string name="wallet_own_node_serving">✓ Свой узел работает</string>
@@ -1188,4 +1193,16 @@
         <item quantity="many">Это также отменяет %1$d последующих переводов, основанных на этом. Эти люди не получат оплату:</item>
         <item quantity="other">Это также отменяет %1$d последующего перевода, основанного на этом. Эти люди не получат оплату:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Заметка</string>
+    <string name="note_add">Добавить заметку</string>
+    <string name="note_edit">Изменить</string>
+    <string name="note_field">За что был этот платёж?</string>
+    <string name="note_save">Сохранить</string>
+    <string name="note_empty_deletes">Если сохранить пустую заметку, она будет удалена.</string>
+    <string name="note_not_in_phrase">Заметки хранятся только на этом телефоне. Фраза восстановления их не вернёт.</string>
+    <string name="note_unavailable">Сейчас заметки не удаётся прочитать. Пока они не читаются, сохранить заметку нельзя.</string>
+    <string name="note_not_saved">Заметка не сохранена. Ничего не изменено.</string>
+    <string name="note_full">Нет места для ещё одной заметки: уже сохранено %1$d. Сначала удалите одну.</string>
+    <string name="notes_erased_with_wallet">Ваши заметки о платежах тоже удаляются. Фраза восстановления их не вернёт.</string>
 </resources>

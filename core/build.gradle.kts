@@ -104,6 +104,10 @@ dependencies {
     testImplementation(libs.mockk)
     // org.json real implementation for unit tests (Android stubs are empty)
     testImplementation(libs.org.json)
+    // A local HTTP/1.1 and HTTP/2 server for tests, at the version of the OkHttp that ships.
+    testImplementation(libs.okhttp.mockwebserver)
+    // The player's own container parsers, run on the JVM over what the file check lets through.
+    testImplementation(libs.androidx.media3.extractor)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.ext.junit)

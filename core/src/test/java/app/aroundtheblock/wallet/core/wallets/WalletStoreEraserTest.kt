@@ -113,6 +113,7 @@ class WalletStoreEraserTest {
                 "dgb_wallet_master", "dgb_wallet_master_v2",
                 "dgb_wallet_master_$idB", "dgb_wallet_master_${idB}_v2",
                 "dgb_wallet_master_${idC}_v2",
+                "dgb_user_records_key", "dgb_user_records_key_testnet", "dgb_user_records_key_$idB", "dgb_user_records_key_$idC",
             ).forEach(vault::createUnboundKey)
         }
 
@@ -145,7 +146,10 @@ class WalletStoreEraserTest {
         val filesOfB = (filesOf(scopeB).map { "files/$it" } + dbFilesOf(scopeB).map { "databases/$it" }).toSet()
         assertEquals(filesBefore - filesOfB, d.fileSnapshot())
         assertEquals(
-            setOf("dgb_wallet_master", "dgb_wallet_master_v2", "dgb_wallet_master_${idC}_v2"),
+            setOf(
+                "dgb_wallet_master", "dgb_wallet_master_v2", "dgb_wallet_master_${idC}_v2",
+                "dgb_user_records_key", "dgb_user_records_key_testnet", "dgb_user_records_key_$idC",
+            ),
             d.vault.keys.keys,
         )
     }
@@ -195,7 +199,13 @@ class WalletStoreEraserTest {
         assertFalse(File(d.filesDir, "saved_blocks_testnet.bin").exists())
         assertFalse(d.eraser.anythingLeft(legacyTest))
         assertTrue("B was touched", File(d.dbDir, "wallet_$idB.db").exists())
-        assertEquals(setOf("dgb_wallet_master_$idB", "dgb_wallet_master_${idB}_v2", "dgb_wallet_master_${idC}_v2"), d.vault.keys.keys)
+        assertEquals(
+            setOf(
+                "dgb_wallet_master_$idB", "dgb_wallet_master_${idB}_v2", "dgb_wallet_master_${idC}_v2",
+                "dgb_user_records_key_$idB", "dgb_user_records_key_$idC",
+            ),
+            d.vault.keys.keys,
+        )
     }
 
     @Test fun `legacy's key stays while the database record depends on it`() {
@@ -219,6 +229,21 @@ class WalletStoreEraserTest {
         assertFalse(d.eraser.storesLeft(scopeB))
         assertTrue(d.eraser.aliasesLeft(scopeB))
         assertTrue(d.eraser.anythingLeft(scopeB))
+    }
+
+    /** 4.1.7: the key that seals a wallet's notes and contacts goes with their file, and its erase is read back. */
+    @Test fun `a records key that will not go, or cannot be asked for, is reported`() {
+        for (broken in listOf("delete", "aliases")) {
+            val d = Device()
+            d.populateAll()
+            val keystore = object : app.aroundtheblock.wallet.core.KeystoreAliases by d.vault.asKeystoreAliases() {
+                override fun contains(alias: String) = if (broken == "aliases") throw IllegalStateException("busy") else alias in d.vault.keys
+                override fun delete(alias: String) { if (broken != "delete") d.vault.keys.remove(alias) }
+            }
+            val eraser = WalletStoreEraser(d.ctx, keystore, { true }, { name -> d.prefs.prefsFor(name).all.isNotEmpty() })
+            assertFalse(broken, eraser.eraseStores(scopeB))
+            assertFalse("$broken: the file goes all the same", File(d.filesDir, "user_records_$idB.bin").exists())
+        }
     }
 
     @Test fun `each phase runs alone`() {
@@ -315,7 +340,7 @@ class WalletStoreEraserTest {
         val filesOfB = listOf(scopeB, scopeBTest)
             .flatMap { s -> filesOf(s).map { "files/$it" } + dbFilesOf(s).map { "databases/$it" } }.toSet()
         assertEquals(filesBefore - filesOfB, d.fileSnapshot())
-        assertEquals("phase 3 deletes no key", keysBefore, d.vault.keys.keys.toSet())
+        assertEquals("phase 3 deletes no seed key, and no other wallet's", keysBefore - "dgb_user_records_key_$idB", d.vault.keys.keys.toSet())
         assertEquals("deleted a store of another wallet: ${d.deleted.toSet() - ofB}", ofB, d.deleted.toSet())
     }
 

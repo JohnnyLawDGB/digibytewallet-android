@@ -123,6 +123,11 @@
     <string name="wallet_tor_timeout">Tor hat das Netzwerk nicht rechtzeitig erreicht, daher verbindet sich die Wallet in dieser Sitzung direkt mit Peers. Ihre IP ist für Peers sichtbar, bis Sie die App neu starten.</string>
     <string name="wallet_node_offline">Ihr Knoten ist offline</string>
     <string name="wallet_node_offline_body">Der gekoppelte Knoten ist nicht erreichbar oder liefert derzeit keine Compact Filters. Prüfen Sie, ob er läuft und erreichbar ist und ob peerblockfilters=1 gesetzt ist.</string>
+    <string name="wallet_node_not_dialled">Ihr Knoten ist nicht verbunden</string>
+    <string name="wallet_node_name_under_tor_body">Tor ist eingeschaltet und Ihr Knoten ist per Name angegeben. Die Wallet löst den Namen nicht auf, weil die Abfrage außerhalb von Tor liefe. Geben Sie die IPv4-Adresse des Knotens ein oder schalten Sie Tor aus.</string>
+    <string name="wallet_node_name_not_found_body">Der Name Ihres Knotens konnte nicht aufgelöst werden. Die Wallet versucht es weiter. Prüfen Sie Ihre Verbindung und die Knotenadresse.</string>
+    <string name="wallet_node_only_no_other_peer">„Nur mein Knoten“ ist eingeschaltet, daher verbindet sich die Wallet mit keinem anderen Peer.</string>
+    <string name="wallet_node_no_address_body">Es gibt keine verwendbare Adresse für Ihren Knoten. Geben Sie sie in den Knoteneinstellungen ein.</string>
     <string name="wallet_use_public_peers">Öffentliche Peers verwenden</string>
     <string name="wallet_node_settings">Knoteneinstellungen</string>
     <string name="wallet_own_node_serving">✓ Eigener Knoten aktiv</string>
@@ -1172,4 +1177,16 @@
         <item quantity="one">Damit wird auch %1$d spätere Zahlung storniert, die darauf aufbaut. Diese Person wird nicht bezahlt:</item>
         <item quantity="other">Damit werden auch %1$d spätere Zahlungen storniert, die darauf aufbauen. Diese Personen werden nicht bezahlt:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Notiz</string>
+    <string name="note_add">Notiz hinzufügen</string>
+    <string name="note_edit">Bearbeiten</string>
+    <string name="note_field">Wofür war diese Zahlung?</string>
+    <string name="note_save">Speichern</string>
+    <string name="note_empty_deletes">Wenn du eine leere Notiz speicherst, wird sie gelöscht.</string>
+    <string name="note_not_in_phrase">Notizen werden nur auf diesem Telefon aufbewahrt. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
+    <string name="note_unavailable">Notizen können gerade nicht gelesen werden. Bis sie wieder lesbar sind, kann keine gespeichert werden.</string>
+    <string name="note_not_saved">Die Notiz wurde nicht gespeichert. Es wurde nichts geändert.</string>
+    <string name="note_full">Es ist kein Platz für eine weitere Notiz: %1$d sind gespeichert. Lösche zuerst eine.</string>
+    <string name="notes_erased_with_wallet">Auch deine Notizen zu Zahlungen werden gelöscht. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
 </resources>
