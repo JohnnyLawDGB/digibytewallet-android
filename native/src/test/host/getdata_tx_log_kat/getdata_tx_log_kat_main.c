@@ -1,14 +1,21 @@
 // Host KAT: serving our own transaction to a peer (TX-HEX-LOG, GETDATA-STACK).
 //   [A] the peer gets exactly the transaction's bytes, as "tx";
 //   [B] a stem transaction goes out as "dandeliontx", same bytes;
-//   [C] the log holds neither the transaction, nor any 16-character run of it, nor its txid
-//       (RED under GETDATA_TX_LOG_UNFIXED, where the whole transaction was printed);
-//   [D] a transaction near TX_MAX_SIZE is served on a thread with a 256 KiB stack
-//       (RED under GETDATA_TX_LOG_UNFIXED: about 300 KB of it was built on that stack);
-//   [E] a hash we do not hold is answered with "notfound".
+//   [C] the log of A and B is three known lines each and, for the transaction, its keyed tag alone: no
+//       byte of it, no txid or prefix, no size, amount or address (RED under GETDATA_TX_LOG_UNFIXED,
+//       where the whole transaction was printed);
+//   [D] a transaction near TX_MAX_SIZE is served on a thread with a 128 KiB stack: neither its bytes
+//       nor its hex may be on it, beside the 64 KiB the send itself keeps there (RED as above);
+//   [E] a hash we do not hold is answered with "notfound";
+//   [F] with no memory for the bytes the peer is told "notfound" too, and nothing leaks.
 // BRPeer.c is #included; the peer's socket is one end of a socketpair and stdout goes to a file, so
 // both what is sent and what is logged are read back. -DDEBUG makes peer_log print on the host.
+#include <stdlib.h>
+static size_t g_noMemoryFor;   // malloc of exactly this many bytes fails
+static void *katMalloc(size_t n) { return (g_noMemoryFor && n == g_noMemoryFor) ? NULL : malloc(n); }
+#define malloc(n) katMalloc(n)
 #include "BRPeer.c"
+#undef malloc
 #include "BRChainParams.h"
 #include <sys/socket.h>
 #include <poll.h>
@@ -46,18 +53,24 @@ static BRTransaction *makeTx(size_t outputs)
 }
 
 struct reader { int fd; uint8_t *buf; size_t len, cap; };
-static void *readAll(void *arg)   // reads until 300 ms of silence
+static void *readAll(void *arg)   // reads one whole message: its header says how long it is
 {
     struct reader *r = arg;
     struct pollfd pf = { r->fd, POLLIN, 0 };
+    size_t want = HEADER_LENGTH;
     ssize_t n;
-    while (r->len < r->cap && poll(&pf, 1, 300) > 0 && (n = read(r->fd, r->buf + r->len, r->cap - r->len)) > 0) r->len += (size_t)n;
+    while (r->len < want && poll(&pf, 1, 20000) > 0 && (n = read(r->fd, r->buf + r->len, r->cap - r->len)) > 0) {
+        r->len += (size_t)n;
+        if (r->len >= HEADER_LENGTH) want = HEADER_LENGTH + UInt32GetLE(&r->buf[16]);
+        if (want > r->cap) break;
+    }
     return NULL;
 }
 
 struct call { BRPeer *p; uint8_t msg[37]; int r; };
 static void *callGetdata(void *arg) { struct call *c = arg; c->r = _BRPeerAcceptGetdataMessage(c->p, c->msg, sizeof(c->msg)); return NULL; }
 
+static size_t g_stack = 1024*1024;
 static struct reader ask(BRPeer *p, int far, UInt256 h)
 {
     struct reader r = { far, malloc(1 << 20), 0, 1 << 20 };
@@ -67,12 +80,13 @@ static struct reader ask(BRPeer *p, int far, UInt256 h)
     UInt32SetLE(&c.msg[1], inv_tx);
     UInt256Set(&c.msg[5], h);
     pthread_attr_init(&a);
-    pthread_attr_setstacksize(&a, 256*1024);
+    pthread_attr_setstacksize(&a, g_stack);
     pthread_create(&rd, NULL, readAll, &r);
     pthread_create(&th, &a, callGetdata, &c);
     pthread_join(th, NULL);
     pthread_join(rd, NULL);
-    if (c.r != 1) r.len = 0;
+    struct pollfd more = { far, POLLIN, 0 };
+    if (c.r != 1 || poll(&more, 1, 0) != 0) r.len = 0;   // refused, or something follows the one answer
     return r;
 }
 
@@ -113,12 +127,15 @@ int main(int argc, char **argv)
     ctx->status = BRPeerStatusConnected;
     ctx->requestedTx = requested;
 
+    uint8_t key[32]; memset(key, 0x42, sizeof(key));
+    BRLogTagSetKey(key);
     g_serve = makeTx(big ? 2900 : 2);
     size_t size = BRTransactionSerialize(g_serve, NULL, 0);
     struct reader r;
 
     if (big) {
-        fprintf(g_out, "[D] a %zu byte transaction, 256 KiB of stack\n", size);
+        g_stack = 128*1024;
+        fprintf(g_out, "[D] a %zu byte transaction, 128 KiB of stack\n", size);
         ck(size > 95000 && BRTransactionSize(g_serve) < TX_MAX_SIZE, "the case is near the limit and is served");
         r = ask(p, sv[1], g_serve->txHash);
         ck(servedAs(&r, MSG_TX, g_serve), "the peer got exactly its bytes");
@@ -136,22 +153,29 @@ int main(int argc, char **argv)
         free(r.buf);
 
         fprintf(g_out, "[C] the log\n");
-        char *log = slurp(logPath), *hex = calloc(1, size*2 + 1), run[17] = { 0 }, id[65], rid[65];
-        uint8_t *b = malloc(size);
-        BRTransactionSerialize(g_serve, b, size);
-        for (size_t i = 0; i < size; i++) sprintf(&hex[i*2], "%02x", b[i]);
-        for (int i = 0; i < 32; i++) { sprintf(&id[i*2], "%02x", g_serve->txHash.u8[i]); sprintf(&rid[i*2], "%02x", g_serve->txHash.u8[31 - i]); }
-        int found = 0;
-        for (size_t i = 0; i + 16 <= size*2 && ! found; i += 2) { memcpy(run, &hex[i], 16); found = strstr(log, run) != NULL; }
-        id[12] = rid[12] = 0;   // even a prefix ties the log to the chain
-        ck(strstr(log, "publishing tx: ") != NULL, "it says that a transaction was served");
-        ck(! found, "it holds no part of the transaction");
-        ck(! strstr(log, id) && ! strstr(log, rid), "it holds no txid");
-        free(log); free(hex); free(b);
+        char *log = slurp(logPath), *save = NULL, want[3][64];
+        int lines = 0, bad = 0;
+        for (char *l = strtok_r(log, "\n", &save); l; l = strtok_r(NULL, "\n", &save), lines++) {
+            snprintf(want[0], 64, "got getdata with 1 item(s)");
+            snprintf(want[1], 64, "publishing tx: %s", BR_LOG_TX(g_serve->txHash));
+            snprintf(want[2], 64, "sending %s", lines < 3 ? MSG_TX : MSG_DANDELION_TX);
+            char *t = strchr(l, ' ');   // after "host:port "
+            if (! t || strcmp(t + 1, want[lines % 3]) != 0) bad++;
+        }
+        ck(strcmp(BR_LOG_TX(g_serve->txHash), "--------") != 0, "the tag is a keyed one");
+        ck(lines == 6 && bad == 0, "three known lines for each, the transaction by its tag alone");
+        free(log);
 
         fprintf(g_out, "[E] a hash we do not hold\n");
         UInt256 other; memset(&other, 0x11, sizeof(other));
         r = ask(p, sv[1], other);
+        ck(r.len == HEADER_LENGTH + 37 && strncmp((const char *)r.buf + 4, MSG_NOTFOUND, 12) == 0, "answered with notfound");
+        free(r.buf);
+
+        fprintf(g_out, "[F] no memory for the bytes\n");
+        g_noMemoryFor = size;
+        r = ask(p, sv[1], g_serve->txHash);
+        g_noMemoryFor = 0;
         ck(r.len == HEADER_LENGTH + 37 && strncmp((const char *)r.buf + 4, MSG_NOTFOUND, 12) == 0, "answered with notfound");
         free(r.buf);
     }

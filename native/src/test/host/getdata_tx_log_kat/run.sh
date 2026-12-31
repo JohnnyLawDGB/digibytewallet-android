@@ -2,8 +2,8 @@
 #
 # getdata_tx_log_kat — serving our own transaction logs none of it, and builds it off the stack. See the _main.c.
 #
-#   RED   -DGETDATA_TX_LOG_UNFIXED: case C must FAIL on "no part of the transaction", with A, B and E still passing;
-#         case D must die on its 256 KiB stack.
+#   RED   -DGETDATA_TX_LOG_UNFIXED: cases C and F must FAIL, with A, B and E still passing;
+#         case D must die on its 128 KiB stack.
 #   GREEN every case passes; no sanitizer report.
 # Case D's builds carry no AddressSanitizer: its report of an overflow on a small stack can hang. They carry
 # -fstack-clash-protection, so a frame larger than the guard page always faults instead of stepping over it.
@@ -47,9 +47,10 @@ export ASAN_OPTIONS="halt_on_error=1 abort_on_error=1"
 run() { set +e; OUT="$(timeout 60 "$BUILD_DIR/$1" "$BUILD_DIR/$1.log" ${2:-} 2>&1)"; RC=$?; set -e; }
 
 run red
-if [ "$RC" -eq 1 ] && ! <<<"$OUT" grep -Eq "$SAN_RE" && [ "$(<<<"$OUT" grep -c '  FAIL ')" -eq 1 ] && \
-   <<<"$OUT" grep -q "  FAIL it holds no part of the transaction"; then echo "  [red] case C failed, and only it, as required"
-else echo "GATE FAILURE: the red arm did not fail exactly case C (rc=$RC)"; echo "$OUT" | tail -15; FAIL=1; fi
+if [ "$RC" -eq 1 ] && ! <<<"$OUT" grep -Eq "$SAN_RE" && [ "$(<<<"$OUT" grep -c '  FAIL ')" -eq 2 ] && \
+   <<<"$OUT" grep -q "  FAIL three known lines for each" && <<<"$OUT" tail -3 | grep -q "  FAIL answered with notfound"; then
+    echo "  [red] cases C and F failed, and only they, as required"
+else echo "GATE FAILURE: the red arm did not fail exactly cases C and F (rc=$RC)"; echo "$OUT" | tail -15; FAIL=1; fi
 
 run red_big big
 if [ "$RC" -eq 139 ] || [ "$RC" -eq 138 ]; then echo "  [red] case D overflowed its stack, as required (rc=$RC)"

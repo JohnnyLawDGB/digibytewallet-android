@@ -36,10 +36,13 @@ for f in ("BRPeer.c", "BRPeerManager.c"):
         call = " ".join(m.group(1).split())
         if re.search(r'\b(tx|txid|transaction): %s', call) and "BR_LOG_TX(" not in call:
             bad.append(f + ": " + call[:120])
+    # Nor bytes turned to hex by hand: that is how a transaction, and one of the wallet's own scripts, got in.
+    for m in re.finditer(r'\bs?n?printf\([^;]*%02x[^;]*;', red):
+        bad.append(f + ": " + " ".join(m.group(0).split())[:120])
 print("\n".join(bad))
 PY
 )"
-if [ -n "$CORE_BAD" ]; then echo "GATE FAILURE: a core log line prints a full txid:"; echo "$CORE_BAD"; echo "FAIL: native_log_txid_kat"; exit 1; fi
+if [ -n "$CORE_BAD" ]; then echo "GATE FAILURE: a core log line prints a txid, a transaction or an address:"; echo "$CORE_BAD"; echo "FAIL: native_log_txid_kat"; exit 1; fi
 
 # The gate must see the shape it is written for.
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
