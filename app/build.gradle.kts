@@ -178,6 +178,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // For scripts/check-media-apk.py; the file says why.
+            if (providers.gradleProperty("keepMediaPlayer").orNull == "true") proguardFile("media-engine-check.pro")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("debug")
         }
@@ -227,6 +229,9 @@ android {
 kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
+
+// Robolectric would download its Android at test time, past Gradle's cache. It is an ordinary dependency here.
+val robolectricAndroid by configurations.creating { isTransitive = false }
 
 dependencies {
     implementation(project(":core"))
@@ -285,6 +290,10 @@ dependencies {
     // that routes ipfs:// URIs through our hash-verifying IpfsClient.
     implementation(libs.coil.compose)
 
+    // The player for a DigiAsset's video or song: ExoPlayer over one local file. This artifact and no other
+    // (no UI, session, OkHttp or streaming module); scripts/check-media-apk.py reads what is left in the APK.
+    implementation(libs.androidx.media3.exoplayer)
+
     // Room runtime (needed so app module can reference WalletDatabase from :core)
     implementation(libs.androidx.room.runtime)
 
@@ -299,6 +308,19 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     // A local HTTP/1.1 and HTTP/2 server for tests, at the version of the OkHttp that ships.
     testImplementation(libs.okhttp.mockwebserver)
+    // Runs the real player in a unit test (app/src/test/.../media).
+    testImplementation(libs.robolectric)
+    robolectricAndroid(libs.robolectric.android)
+}
+
+val robolectricAndroidDir = tasks.register<Sync>("robolectricAndroidDir") {
+    from(robolectricAndroid)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(robolectricAndroidDir)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
 }
 
 // ── AddressSanitizer runtime staging (opt-in: -PasanNative=true) ─────────────────────────────

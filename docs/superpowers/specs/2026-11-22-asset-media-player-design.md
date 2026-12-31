@@ -2,7 +2,7 @@
 
 > **2026-12-31: an item of 4.1.7 (owner).** Where this text says "4.1.6" for what is built or left out, read 4.1.7. The line cites are of 2026-11-22.
 
-**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; the rest is design
+**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; MEDIA-ENGINE (PR 3), section 13; the rest is design
 **Decision behind it:** the owner, 2026-11-22: "I think we should build a player." That is settled. The questions in section 10 A were answered on 2026-12-31.
 **Code read at:** `origin/develop` 99e74e803 (version 4.1.5). Every `file:line` below is at that commit. The prerequisite PR #308 was read at 97f5d92a8.
 **Evidence:** the ASSET-MEDIA-RENDER investigation of 2026-11-22 (private records; measured on an API 34 emulator against real mainnet assets), the measurements of revision 1 (marked "measured in revision 1"), and what this revision read from the published Media3 1.11.1 artifacts (marked "read from the published artifact").
@@ -153,7 +153,7 @@ The player is constructed with direct calls, not by reflection.
 
 Revision 1 proved "the parsers are not present" with a test that searched the app's own source for class names. That proves the wallet does not name them. It does not prove R8 removed them. The check moves to the artifact:
 
-`scripts/check-media-apk.sh <apk>` runs `apkanalyzer dex packages` on the minified APK and fails if any class is present under:
+(As built it is `scripts/check-media-apk.py`: section 13.) `scripts/check-media-apk.sh <apk>` runs `apkanalyzer dex packages` on the minified APK and fails if any class is present under:
 
 - `androidx.media3.extractor.ts`, `.flv`, `.avi`, `.amr`, `.jpeg`, `.png`, `.bmp`, `.webp`, `.heif`, `.avif`, `.text`
 - `androidx.media3.extractor.DefaultExtractorsFactory`
@@ -807,9 +807,9 @@ Revision 1 handed three jobs to "the prerequisite PR" in passing, in other secti
 | First-bytes and structure checks (4.2) | | PR 2, built | | | | |
 | Cache directories, both limits, the free-space floor, start-up cleanup (5.4) | | PR 2, built | | | | |
 | `WalletStores` entry, eraser handling of `cacheDir`, the full-wipe step, the session stop (5.5) | | PR 2, built | | | | |
-| The Media3 dependency; `WAKE_LOCK` removal; the dependency diff; the three size figures | | | PR 3 | | | |
-| The player wrapper: constructor, seven extractors, codec selector, first pass, no DRM, checks while playing, heap watch | | | PR 3 | | | |
-| `scripts/check-media-apk.sh` in CI | | | PR 3 | | | |
+| The Media3 dependency; the dependency diff; the size figures (`WAKE_LOCK`: section 13) | | | PR 3, built | | | |
+| The player wrapper: constructor, seven extractors, codec selector, first pass, no DRM, checks while playing, heap watch (section 13) | | | PR 3, built | | | |
+| `scripts/check-media-apk.py` in CI and in `build-release.sh` | | | PR 3, built | | | |
 | The start-up gate (`BootGuard` read-only function and the refusal, 4.8) | | | | PR 4 | | |
 | The media card, the confirmations, the screen and lock behaviour of question 6, errors, accessibility | | | | PR 4 | | |
 | Strings in 13 languages; the player file and `AssetMediaViewer.kt` added to the hardcoded-string gate (its "Close" and "Asset artwork, full screen" are still hardcoded English, `AssetMediaViewer.kt:70`, `:83`) | | | | PR 4 | | |
@@ -1018,3 +1018,35 @@ The PR 2 column of 8.3, in `core/.../media/`. Where this section and an earlier 
 | 5.5 | The full-wipe step is `WalletDataEraser.eraseAssetMedia`. A closed store stays closed until the process ends. That includes the rare launch that finishes an owed wipe and then makes a wallet in the same process: media plays there after the next start. |
 
 **For MEDIA-ENGINE.** `Ready(file, media, check)`, and `media` is `MediaFile(container, start, isProtected)`. Give the player only the extractor of `media.container`: each sniffs for itself, and could otherwise read a file as something the checks were not made for. Open the file from `media.start`. `isProtected` says an MP4 has an `encv`, `enca` or `sinf` box, which the parser of plain MP4 does not always report. Do not set the extractors' flags for auxiliary tracks or SEF data, which seek to an offset the file names, and make fragmented MP4 not seekable (`sidx` can point into `mdat`). Release the player before the next `fetch`: making room can delete the file it reads. A file is hashed again only by the next `fetch`.
+
+## 13. MEDIA-ENGINE (as built, 4.1.7)
+
+The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/media/`. No screen starts it. Where this section and an earlier one differ, this one is what the code does.
+
+**The version.** 1.11.1 still fits (checked 2026-12-31 in the published artifacts: compile SDK 36, no native code, no new R8 warning). 1.11.2 has one change, to offloaded audio, which this player does not use.
+
+**What it added,** measured on `minifiedDebug` with the player kept, while Ogg and FLAC were still in it (so a little less now): APK +249,122 bytes; dex +436,768 bytes (+236,872 compressed); `resources.arsc` +3,632 bytes; the same `lib/` entries and the same permissions. New on both release class paths: the seven Media3 modules, `guava` 33.7.2-android (33.3.1 asked; the project's own floor for a CVE), `failureaccess` 1.0.3, the empty `listenablefuture`, and `jspecify` 1.0.0 to 1.0.1. OSV knows nothing against any of them. The compiled-code size on a device was not measured.
+
+| Section | As built |
+|---|---|
+| 1.1 | **MP4, MP3 and WAV** (lead, 2026-12-31, after two hostile reviews). No parser for WebM, Ogg or FLAC is in the app, and `check-media-apk.py` refuses a build that has one. The codec list is unchanged: an MP4 can hold VP9, Opus or FLAC too. |
+| 2.2, question 14 | **`WAKE_LOCK` is not removed.** The premise was wrong: WorkManager declares it, and every release has had it. Removing it would take it from WorkManager. The player takes no wake lock (`MediaSourceGateTest`), and `check-media-apk.py` holds the APK to a list of permissions. |
+| 2.5 | The script is `scripts/check-media-apk.py` and reads the dex files itself, with the R8 mapping: without the mapping every name in a minified APK is a new one and the check would pass on anything. R8 also merges classes, and a merged one has no line of its own (Media3's MP3 parser is one today), so the names in front of members count too. It reads the AAB as well. Shown failing on a build made with `ExoPlayer.Builder(context)`. Nothing starts the player yet, so R8 would leave it all out: CI builds with `-PkeepMediaPlayer=true` (`app/media-engine-check.pro`) and `--expect-player`. |
+| 4.3 | The renderers are named too: Media3's video and audio renderer, and no `DefaultRenderersFactory`, so there is no text, metadata or picture renderer. No bandwidth meter (Media3's listens to the phone's network) and no platform diagnostics. |
+| 4.3 | **No second layer in the track selector, but for "exceed renderer capabilities", which is off.** As written the others refused good files: `setMaxVideoSize(1920, 1080)` refuses a portrait 1080x1920 video, a 60 fps file whose rate is worked out as 60.02 is over 60, and with "exceed audio constraints" off 5.1 sound is not played on a phone with two speakers. A track the selector leaves out ends playback with "cannot play this format"; the sound does not go on without the picture. |
+| 4.3 | Fragmented MP4 plays and cannot be moved in. Its index (`sidx`) can name any byte of the file as the start of a box. |
+| 4.4 | **B is replaced.** Every format passes `TrackRules` between the parser and the player's queues (`HeldOutput`), so the player never learns of a refused one, no second pass is needed, and a format that changes later in the file is held to the same rules. Only sound and pictures get past it; the text a file says about itself is taken off. A, the codec list in the `MediaCodecSelector`, stays behind it. H.264 names the size a second time in the decoder's setup, and both are checked. |
+| 4.4 | `drmInitData` does not show every protected track: Media3's parser for plain MP4 never sets it. The wallet's own look at the boxes does (`MediaFile.isProtected`). |
+| 4.4 | Two video tracks are refused. Of several sound tracks one is played. |
+| 4.5 | "No progress for 5 seconds" is Media3's own detection, set to 5 seconds. The end of the file releases the player; playing again is another tap. |
+| 4.7 | The numbers the design left open: 64 MiB of free heap to go on, 96 MiB to start. Heap over a limit is collected once and must still be over it 250 ms later, so garbage does not end a song. |
+| 4.7 | **The player's buffer limit does not bound memory by itself.** It is asked about now and then, and counts bytes, not samples. So the output guard ends playback over 32 MiB buffered, over 4 MiB in one sample (asked before any of it is read), and when samples come without time passing. |
+| 4.7 | **Chapter titles are read whole before anything plays, and there is no switch for it.** An MP4 can name a track of them that points at one place again and again. So a parser may read 8 MiB, twice the largest header, before the first sound or picture comes out. |
+| 5.5, 6.4 | The player registers with `AssetMediaStores` before it opens a file. A fetch, an erase and a wipe end it first: the file is closed at once from whatever thread asks, then the player is released on the main thread. It also ends when the wallet is not unlocked, when its screen's `Lifecycle` stops, and on `TRIM_MEMORY_RUNNING_CRITICAL`. A closed store takes no new player. A wallet switch restarts the process. |
+| 6.4 | "Rotation: playback continues" does not arise: the activity is portrait. A change that recreates it (dark mode, language) stops playback. |
+| 9.3 | The tests run the real player and the real parsers in the JVM (Robolectric, a test dependency; its Android comes through Gradle, not at test time). The phone's decoders are stand-ins: what a real one does with a file is MEDIA-CHECK's. |
+| 9.4 | `HostileFileMemoryTest` measures what each hostile file makes the thread allocate: with Media3 alone (about 100 to 200 MB for a small file) and as the wallet opens it. It also moves about in a file of each container whose media holds that container's own hostile header, which `MediaParserOracleTest` does not. |
+
+**For MEDIA-UI.** Make one `AssetMediaPlayer.create`. Ask `refusal()` before the download, so nothing is fetched for a phone or a heap that cannot play it. Give `play` the `Ready` and the screen's own `LifecycleOwner` (the navigation entry's), then `setView`. Show `state`: `Over` maps to the texts of 6.5, and `Ready.canSeek` says whether there is a scrubber. Hold the screen on and count as activity only while `Ready.playing`. Still to do there: the start-up gate of 4.8. Delete `app/media-engine-check.pro` and `keepMediaPlayer`, and add `--expect-player` in `build-release.sh`.
+
+**For MEDIA-CHECK.** Android 9 is off by one constant, `ANDROID_9_MEASURED`; Android 8 is off for good. Still unmeasured: everything about real decoders, hostile files during a sync, and audio focus with a real call.

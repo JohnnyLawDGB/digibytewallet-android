@@ -1,0 +1,117 @@
+package app.aroundtheblock.wallet.media
+
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.container.NalUnitUtil
+import java.io.IOException
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Why nothing plays any more. */
+enum class PlaybackEnd {
+    /** It played to its end. */
+    FINISHED,
+
+    /** Lock, leaving, another tap, a wallet switch, a wipe, or the user: nothing to explain. */
+    STOPPED,
+
+    /** A codec, or a kind of one, that this wallet or this phone does not play. */
+    CANNOT_PLAY_FORMAT,
+    PROTECTED,
+    PICTURE_TOO_LARGE,
+    TOO_LONG,
+
+    /** It had played for [MediaLimits.MAX_PLAY_MS]. */
+    TIME_LIMIT,
+    LOW_MEMORY,
+    BROKEN,
+}
+
+/** Ends the load. Carries no text: what a file says about itself is not repeated anywhere. */
+internal class MediaRefused(val why: PlaybackEnd) : IOException(why.name)
+
+object MediaLimits {
+    const val LONG_SIDE = 1_920
+    const val SHORT_SIDE = 1_080
+    const val MAX_FRAME_RATE = 60
+    const val MAX_CHANNELS = 8
+    val SAMPLE_RATES = 8_000..192_000
+    const val MAX_TRACKS = 8
+    const val MAX_PLAY_MS = 30L * 60_000
+
+    /** One coded picture or piece of sound, and what a parser may hold back before it hands one over. */
+    const val MAX_SAMPLE_BYTES = 4 * 1024 * 1024
+
+    /**
+     * What a parser may read before there is sound or a picture: twice the largest header. An MP4 can name a
+     * track of chapter titles, which Media3 reads whole first, as often as the track says; there is no switch for it.
+     */
+    const val MAX_PREPARE_BYTES = 8L * 1024 * 1024
+
+    /** What the player reads ahead, and what it can never go over, whatever a file does. */
+    const val BUFFER_BYTES = 16 * 1024 * 1024
+    const val MAX_BUFFERED_BYTES = 32 * 1024 * 1024
+
+    /** Free heap below this ends playback. Starting needs [MAX_BUFFERED_BYTES] more. */
+    const val HEAP_FLOOR = 64L * 1024 * 1024
+    const val MAX_HEAP_GROWTH = 64L * 1024 * 1024
+
+    const val OPEN_MS = 10_000L
+    const val NO_PROGRESS_MS = 5_000
+
+    fun fits(width: Int, height: Int) = max(width, height) <= LONG_SIDE && min(width, height) <= SHORT_SIDE
+}
+
+/**
+ * What a track may be. Asked for every format a container parser hands over, before the player sees it, so no
+ * decoder is made for a refused one; also for a format that changes later in the file.
+ */
+@OptIn(UnstableApi::class)
+internal object TrackRules {
+    private val VIDEO = setOf(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_VP8, MimeTypes.VIDEO_VP9)
+    private val AUDIO = setOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_VORBIS, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_FLAC)
+
+    /** Null when [format] may be played as a track of [type]. */
+    fun refusal(type: Int, format: Format): PlaybackEnd? = when {
+        format.drmInitData != null -> PlaybackEnd.PROTECTED
+        format.maxInputSize > MediaLimits.MAX_SAMPLE_BYTES -> PlaybackEnd.BROKEN
+        type == C.TRACK_TYPE_VIDEO -> video(format)
+        else -> audio(format)
+    }
+
+    private fun video(format: Format): PlaybackEnd? = when {
+        format.sampleMimeType !in VIDEO -> PlaybackEnd.CANNOT_PLAY_FORMAT
+        format.width <= 0 || format.height <= 0 -> PlaybackEnd.BROKEN
+        !MediaLimits.fits(format.width, format.height) || !setupFits(format) -> PlaybackEnd.PICTURE_TOO_LARGE
+        // A rate worked out from a rounded duration can be a little over. One not declared cannot be judged.
+        format.frameRate != Format.NO_VALUE.toFloat() && format.frameRate.roundToInt() > MediaLimits.MAX_FRAME_RATE -> PlaybackEnd.CANNOT_PLAY_FORMAT
+        else -> null
+    }
+
+    /** H.264 says the picture's size a second time, in the setup the decoder goes by. */
+    private fun setupFits(format: Format): Boolean = format.sampleMimeType != MimeTypes.VIDEO_H264 || format.initializationData.all { nal ->
+        // A start code of four bytes, then the unit; type 7 describes the picture.
+        nal.size < 5 || nal[4].toInt() and 0x1F != 7 ||
+            NalUnitUtil.parseSpsNalUnit(nal, 4, nal.size).let { MediaLimits.fits(it.width, it.height) }
+    }
+
+    private fun audio(format: Format): PlaybackEnd? = when {
+        format.sampleMimeType !in AUDIO && format.sampleMimeType != MimeTypes.AUDIO_RAW -> PlaybackEnd.CANNOT_PLAY_FORMAT
+        format.channelCount !in 1..MediaLimits.MAX_CHANNELS || format.sampleRate !in MediaLimits.SAMPLE_RATES -> PlaybackEnd.CANNOT_PLAY_FORMAT
+        else -> null
+    }
+
+    /**
+     * The phone's decoders for the codecs above, in the phone's own order, and none for anything else: a second
+     * lock behind [refusal]. PCM needs no decoder.
+     */
+    fun decoders(phone: MediaCodecSelector = MediaCodecSelector.DEFAULT) = MediaCodecSelector { mime, secure, tunneling ->
+        if (secure || tunneling || (mime !in VIDEO && mime !in AUDIO)) emptyList<MediaCodecInfo>() else phone.getDecoderInfos(mime, false, false)
+    }
+}
