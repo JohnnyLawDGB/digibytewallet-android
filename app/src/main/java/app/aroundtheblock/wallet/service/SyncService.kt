@@ -203,12 +203,16 @@ class SyncService : Service() {
      */
     @Volatile private var ownNodeAdditiveSessionOverride = false
 
-    /** True while injectCustomNode has the own node in the peer manager's pin slot. The sync
+    /** True while the peer manager's pin slot is the own node's: injectCustomNode pinned it there, or
+     *  "Only my node" is on and it has no address to pin yet ([OwnNodePlan.holdsPinSlot]). The sync
      *  watchdogs ask the core (BROwnNodeWatchdogMayPin) before they pin a canon peer or clear
      *  the slot, so an own node (exclusive or not) keeps its pin for the session. */
     @Volatile private var ownNodePinned = false
     /** The (ip, port) injectCustomNode pinned, or null: what the health poll asks the core about. */
     @Volatile private var ownNodePinnedAddr: Pair<String, Int>? = null
+
+    /** Held while the own-node decision is made and handed to the core. */
+    private val ownNodeApplyLock = Any()
 
     /** The core's run record for the own-node health poll (BROwnNodeHealthTrack: runStart,
      *  lastPoll, inRun), zeroed whenever the polled node changes. Guarded by itself. */
@@ -2217,6 +2221,9 @@ class SyncService : Service() {
      * NEVER blocks sync on Tor failure.
      */
     private suspend fun startSyncWithTor() {
+        // Before the creation gate below opens: from then on any startSync() (the wallet screen's
+        // wake, onResume) builds a manager and dials.
+        stateOwnNodeOnly()
         if (torManager.isEnabled) {
             val torResult = torManager.start()
             if (torResult is TorState.Connected) {
@@ -3408,6 +3415,7 @@ class SyncService : Service() {
     }
 
     private fun injectPeers() {
+        stateOwnNodeOnly()
         if (isTestnet(this@SyncService)) {
             // Testnet26 has no mainnet-shaped seeder infra — api.digiscope.me
             // only knows mainnet peers, so the mainnet filter-pool fetch AND the
@@ -3490,72 +3498,74 @@ class SyncService : Service() {
      * 0x41 = NODE_NETWORK|NODE_COMPACT_FILTERS). Re-run every sync start. Resolves
      * the hostname off the native peer lock (injectPeerByIp resolves under PEER_GUARD)
      * and passes an IPv4 literal (its live-manager re-add path uses inet_pton) — DNS
-     * never touches the native peer lock. No-op unless the toggle is on, the address
-     * parses, and it resolves to an IPv4. While the user's Tor setting is on only an
+     * never touches the native peer lock. Nothing is pinned unless the toggle is on, the address
+     * parses, and it resolves to an IPv4; what then holds is [OwnNodePlan]'s: with "Only my node" on
+     * nobody is dialled, and each 0-peer keepalive pass (10 s) comes back here and looks again. While the user's Tor setting is on only an
      * IPv4 address is used: a host name is not resolved (the lookup would leave Tor)
      * and the node is not pinned — see OwnNodeAddress.
      */
     private suspend fun injectCustomNode() {
-        if (!CustomNodePrefs.isEnabled(this@SyncService)) {
-            NativeBridge.clearPinnedPeer()
-            ownNodePinned = false; ownNodePinnedAddr = null
-            return
-        }
-        // On any enabled-but-can't-pin early return below, clear the pin: the pin
-        // is now remembered at the native bridge level (survives manager recreate),
-        // so a stale one would otherwise linger and be re-applied to future managers.
-        val raw = CustomNodePrefs.hostPort(this@SyncService) ?: run {
-            NativeBridge.clearPinnedPeer()
-            ownNodePinned = false; ownNodePinnedAddr = null
-            return
-        }
+        val enabled = CustomNodePrefs.isEnabled(this@SyncService)
+        val raw = if (enabled) CustomNodePrefs.hostPort(this@SyncService) else null
         val defaultPort = if (isTestnet(this@SyncService)) CustomNode.TESTNET_DEFAULT_PORT
                           else CustomNode.MAINNET_DEFAULT_PORT
-        val node = CustomNode.parse(raw, defaultPort) ?: run {
-            android.util.Log.w("SyncService", "custom node enabled but address unparseable: '$raw'")
-            NativeBridge.clearPinnedPeer()
-            ownNodePinned = false; ownNodePinnedAddr = null
-            return
-        }
+        val node = raw?.let { CustomNode.parse(it, defaultPort) }
         // While the user's Tor setting is on, a host name is refused rather than resolved: the
         // device's resolver would send the query beside Tor (OwnNodeAddress).
-        val found = withContext(Dispatchers.IO) {
+        val found = if (node == null) null else withContext(Dispatchers.IO) {
             OwnNodeAddress.resolve(node.host, torEnabled = torManager.isEnabled)
         }
-        val ip = when (found) {
-            is OwnNodeAddress.Result.Address -> found.ipv4
-            OwnNodeAddress.Result.RefusedUnderTor -> {
-                android.util.Log.w("SyncService",
-                    "own node is given by host name and Tor is on — not resolved (the lookup would " +
-                        "leave Tor), not pinned; an IPv4 address is needed while Tor is on")
+        // The settings and the session escape are read after the lookup, which can take seconds, and
+        // under the lock, so that of two calls at once the one that lands last has read the newest.
+        synchronized(ownNodeApplyLock) {
+            val plan = OwnNodePlan.of(
+                enabled = CustomNodePrefs.isEnabled(this@SyncService),
+                exclusive = CustomNodePrefs.isExclusive(this@SyncService),
+                publicPeersThisSession = ownNodeAdditiveSessionOverride,
+                node = node,
+                found = found,
+            )
+            // First, and apart from the pin: with no address to pin, an exclusive wallet dials nobody.
+            NativeBridge.setOwnNodeOnly(plan.only)
+            val target = plan.pin
+            ownNodePinned = plan.holdsPinSlot; ownNodePinnedAddr = target
+            _ownNodeNotDialled.value = plan.notDialled
+            if (target == null) {
+                // The pin is remembered at the native bridge level (it survives a manager recreate),
+                // so a stale one would otherwise be re-applied to future managers.
                 NativeBridge.clearPinnedPeer()
-                ownNodePinned = false; ownNodePinnedAddr = null
-                return
-            }
-            is OwnNodeAddress.Result.Unresolved -> {
-                android.util.Log.w("SyncService", "custom node DNS resolve failed: ${node.host} (${LogSafe.text(found.reason)})")
-                NativeBridge.clearPinnedPeer()
-                ownNodePinned = false; ownNodePinnedAddr = null
-                return
+                if (enabled) android.util.Log.w("SyncService",
+                    "own node enabled but not pinned (" + when (found) {
+                        null -> "no usable address"
+                        OwnNodeAddress.Result.RefusedUnderTor -> "given by host name while Tor is on, so not looked up"
+                        is OwnNodeAddress.Result.Unresolved -> "lookup failed: ${LogSafe.text(found.reason)}"
+                        is OwnNodeAddress.Result.Address -> "turned off meanwhile"
+                    } + ")" + if (plan.only) "; only the own node is allowed, so no peer is dialled" else "")
+            } else {
+                // Pinned before it is added: while only the own node is allowed, the bridge adds no
+                // address but the pinned one.
+                NativeBridge.setOwnNodePinnedPeer(target.first, target.second, plan.only)
+                NativeBridge.injectPeerByIp(target.first, target.second, 0x41L)
+                android.util.Log.i(
+                    "SyncService",
+                    "own node injected + pinned as priority CF peer: ${target.first}:${target.second} (${node?.host}) " +
+                        "exclusive=${plan.only}" +
+                        (if (ownNodeAdditiveSessionOverride) " (session escape active)" else "")
+                )
             }
         }
-        // Session escape hatch override: while ownNodeAdditiveSessionOverride is
-        // true (set by ACTION_OWN_NODE_ADDITIVE_SESSION, cleared by a deliberate
-        // ACTION_APPLY_OWN_NODE re-apply), stay non-exclusive here regardless of
-        // the persisted prefs value — otherwise ANY later call into this function
-        // (0-peer keepalive recovery, Tor fallback watchdog) would re-derive
-        // exclusive=true fresh from prefs and silently re-pin the node exclusive,
-        // defeating the escape mid-session.
-        val effectiveExclusive = CustomNodePrefs.isExclusive(this@SyncService) && !ownNodeAdditiveSessionOverride
-        NativeBridge.injectPeerByIp(ip, node.port, 0x41L)
-        NativeBridge.setOwnNodePinnedPeer(ip, node.port, effectiveExclusive)
-        ownNodePinned = true; ownNodePinnedAddr = ip to node.port
-        android.util.Log.i(
-            "SyncService",
-            "own node injected + pinned as priority CF peer: $ip:${node.port} (${node.host}) " +
-                "exclusive=$effectiveExclusive" +
-                (if (ownNodeAdditiveSessionOverride) " (session escape active)" else "")
-        )
+    }
+
+    /**
+     * Tell the core whether the own node is the only peer allowed, before anything is known of the
+     * node's address: ahead of the first peer added or dialled, not after the lookup in
+     * [injectCustomNode], which can take seconds. Also what lets the peers in after "Use public
+     * peers". Takes the native peer lock.
+     */
+    private fun stateOwnNodeOnly() {
+        synchronized(ownNodeApplyLock) {
+            NativeBridge.setOwnNodeOnly(OwnNodePlan.only(this@SyncService, ownNodeAdditiveSessionOverride))
+        }
     }
 
     /**
@@ -4717,6 +4727,11 @@ class SyncService : Service() {
          *  a soft "connecting" is the point: it's the failure mode operators actually
          *  hit when pairing a node they forgot to reconfigure. */
         enum class OwnNodeHealth { UNPAIRED, CONNECTING, SERVING, DARK }
+        /** Why the own node is not dialled while it is the only peer allowed, or null: the dark banner says it. */
+        val ownNodeNotDialled: kotlinx.coroutines.flow.StateFlow<OwnNodePlan.NotDialled?>
+            get() = _ownNodeNotDialled
+        private val _ownNodeNotDialled =
+            kotlinx.coroutines.flow.MutableStateFlow<OwnNodePlan.NotDialled?>(null)
         val ownNodeHealth: kotlinx.coroutines.flow.StateFlow<OwnNodeHealth>
             get() = _ownNodeHealth
         private val _ownNodeHealth =

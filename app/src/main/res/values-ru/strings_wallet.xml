@@ -115,6 +115,10 @@
     <string name="wallet_tor_timeout">Tor не подключился к сети вовремя, поэтому в этой сессии кошелёк соединяется с узлами напрямую. Ваш IP виден узлам, пока вы не перезапустите приложение.</string>
     <string name="wallet_node_offline">Ваш узел офлайн</string>
     <string name="wallet_node_offline_body">Связанный узел недоступен или сейчас не отдаёт compact filters. Проверьте, что он запущен и доступен и что задан параметр peerblockfilters=1.</string>
+    <string name="wallet_node_not_dialled">Ваш узел не подключён</string>
+    <string name="wallet_node_name_under_tor_body">Tor включён, а ваш узел задан по имени. Кошелёк не запрашивает адрес по имени, потому что такой запрос прошёл бы вне Tor. Укажите IPv4-адрес узла или выключите Tor. Включён режим «Только мой узел», поэтому кошелёк не подключается к другим узлам.</string>
+    <string name="wallet_node_name_not_found_body">Не удалось найти адрес по имени вашего узла. Кошелёк продолжает попытки. Проверьте подключение и адрес узла. Включён режим «Только мой узел», поэтому кошелёк не подключается к другим узлам.</string>
+    <string name="wallet_node_no_address_body">Нет пригодного адреса вашего узла. Укажите его в настройках узла. Включён режим «Только мой узел», поэтому кошелёк не подключается к другим узлам.</string>
     <string name="wallet_use_public_peers">Использовать публичные узлы</string>
     <string name="wallet_node_settings">Настройки узла</string>
     <string name="wallet_own_node_serving">✓ Свой узел работает</string>

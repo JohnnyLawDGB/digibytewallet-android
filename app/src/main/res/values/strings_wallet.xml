@@ -152,6 +152,10 @@
     <string name="wallet_node_offline">Your node is offline</string>
     <!-- peerblockfilters=1 is a config key in the user\'s node file - do NOT translate it. -->
     <string name="wallet_node_offline_body">The paired node isn\'t reachable or isn\'t serving compact filters right now. Check that it\'s running and reachable, and that it has peerblockfilters=1 set.</string>
+    <string name="wallet_node_not_dialled">Your node isn\'t connected</string>
+    <string name="wallet_node_name_under_tor_body">Tor is on and your node is set by name. The wallet doesn\'t look the name up, because the lookup would go outside Tor. Enter the node\'s IPv4 address, or turn Tor off. \"Only my node\" is on, so the wallet connects to no other peer.</string>
+    <string name="wallet_node_name_not_found_body">The name of your node couldn\'t be looked up. The wallet keeps trying. Check your connection and the node address. \"Only my node\" is on, so the wallet connects to no other peer.</string>
+    <string name="wallet_node_no_address_body">There is no usable address for your node. Enter it in the node settings. \"Only my node\" is on, so the wallet connects to no other peer.</string>
     <string name="wallet_use_public_peers">Use public peers</string>
     <string name="wallet_node_settings">Node settings</string>
     <string name="wallet_own_node_serving">✓ Own node serving</string>

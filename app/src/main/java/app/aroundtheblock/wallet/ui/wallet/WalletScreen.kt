@@ -29,6 +29,7 @@ import app.aroundtheblock.wallet.core.model.SyncProgressInfo
 import app.aroundtheblock.wallet.core.model.SyncStage
 import app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade
 import app.aroundtheblock.wallet.core.tor.TorState
+import app.aroundtheblock.wallet.service.OwnNodePlan
 import app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth
 import app.aroundtheblock.wallet.ui.components.BalanceDisplay
 import app.aroundtheblock.wallet.ui.components.TransactionItem
@@ -100,6 +101,7 @@ fun WalletScreen(
     val reconcileFailed by viewModel.postUpgradeReconcileFailed.collectAsStateWithLifecycle()
     val torFailure by viewModel.torFailureActive.collectAsStateWithLifecycle()
     val ownNodeHealth by viewModel.ownNodeHealth.collectAsStateWithLifecycle()
+    val ownNodeNotDialled by viewModel.ownNodeNotDialled.collectAsStateWithLifecycle()
     // The one-time history rebuild's outcome in this process, and the notices dismissed in it.
     val rebuildOutcome by HistoryRebuildOnUpgrade.lastOutcome.collectAsStateWithLifecycle()
     val rebuildDismissed by HistoryRebuildNoticeDismissals.dismissed.collectAsStateWithLifecycle()
@@ -319,6 +321,7 @@ fun WalletScreen(
         if (ownNodeHealth == OwnNodeHealth.DARK) {
             item {
                 OwnNodeDarkBanner(
+                    notDialled = ownNodeNotDialled,
                     showUsePublicPeers = viewModel.customNodeExclusive,
                     onUsePublicPeers = { viewModel.temporarilyUsePublicPeers() },
                     onOpenSettings = onNavigateNetworkInfo,
@@ -1336,6 +1339,14 @@ private fun TorFailureBanner(onRetry: () -> Unit) {
     }
 }
 
+/** What the banner and Network Info say when nothing is dialled because the own node has no address to dial. */
+@androidx.annotation.StringRes
+internal fun OwnNodePlan.NotDialled.bodyRes(): Int = when (this) {
+    OwnNodePlan.NotDialled.NAME_UNDER_TOR -> R.string.wallet_node_name_under_tor_body
+    OwnNodePlan.NotDialled.NAME_NOT_FOUND -> R.string.wallet_node_name_not_found_body
+    OwnNodePlan.NotDialled.NO_ADDRESS -> R.string.wallet_node_no_address_body
+}
+
 /**
  * Own-node-pairing track: shown when the paired node is DARK — either
  * unreachable, or connected but not serving compact filters now (a node missing
@@ -1347,6 +1358,8 @@ private fun TorFailureBanner(onRetry: () -> Unit) {
  */
 @androidx.compose.runtime.Composable
 private fun OwnNodeDarkBanner(
+    /** Set when the node was never tried ("Only my node" with no address to dial): "offline" would be untrue. */
+    notDialled: OwnNodePlan.NotDialled?,
     showUsePublicPeers: Boolean,
     onUsePublicPeers: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -1374,14 +1387,14 @@ private fun OwnNodeDarkBanner(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.wallet_node_offline),
+                    text = stringResource(if (notDialled == null) R.string.wallet_node_offline else R.string.wallet_node_not_dialled),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = androidx.compose.ui.graphics.Color(0xFFFFD580),
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.wallet_node_offline_body),
+                text = stringResource(notDialled?.bodyRes() ?: R.string.wallet_node_offline_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )

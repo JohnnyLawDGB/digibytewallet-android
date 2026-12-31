@@ -534,6 +534,10 @@ class WalletViewModel @Inject constructor(
     val ownNodeHealth: StateFlow<app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth> =
         app.aroundtheblock.wallet.service.SyncService.ownNodeHealth
 
+    /** Why the own node is not dialled at all while it is the only peer allowed, or null. */
+    val ownNodeNotDialled: StateFlow<app.aroundtheblock.wallet.service.OwnNodePlan.NotDialled?> =
+        app.aroundtheblock.wallet.service.SyncService.ownNodeNotDialled
+
     /** Whether the configured own node is currently the EXCLUSIVE peer (all
      *  public peers refused). Read fresh from prefs each access rather than a
      *  dedicated StateFlow — Settings is the only place this changes, and this

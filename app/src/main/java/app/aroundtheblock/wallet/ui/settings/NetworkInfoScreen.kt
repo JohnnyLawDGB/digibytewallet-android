@@ -26,6 +26,7 @@ import app.aroundtheblock.wallet.core.model.SyncState
 import app.aroundtheblock.wallet.core.tor.TorState
 import app.aroundtheblock.wallet.service.SyncService
 import app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth
+import app.aroundtheblock.wallet.ui.wallet.bodyRes
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteGreen
 import app.aroundtheblock.wallet.ui.theme.DigiByteRed
@@ -65,6 +66,7 @@ fun NetworkInfoScreen(
     val customNodeLabel by viewModel.customNodeLabel.collectAsStateWithLifecycle()
     val customNodeExclusive by viewModel.customNodeExclusive.collectAsStateWithLifecycle()
     val ownNodeHealth by SyncService.ownNodeHealth.collectAsStateWithLifecycle()
+    val ownNodeNotDialled by SyncService.ownNodeNotDialled.collectAsStateWithLifecycle()
     val cfLedgerCounts by viewModel.cfLedgerCounts.collectAsStateWithLifecycle()
     val cfLedgerHoles by viewModel.cfLedgerHoles.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -456,7 +458,7 @@ fun NetworkInfoScreen(
                             val (healthText, healthColor) = when (ownNodeHealth) {
                                 OwnNodeHealth.SERVING    -> stringResource(R.string.ni_node_serving) to DigiByteGreen
                                 OwnNodeHealth.CONNECTING -> stringResource(R.string.ni_state_connecting) to MaterialTheme.colorScheme.onSurfaceVariant
-                                OwnNodeHealth.DARK       -> stringResource(R.string.ni_node_unreachable) to Color(0xFFFFCC66)
+                                OwnNodeHealth.DARK       -> stringResource(ownNodeNotDialled?.bodyRes() ?: R.string.ni_node_unreachable) to Color(0xFFFFCC66)
                                 OwnNodeHealth.UNPAIRED   -> "" to MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             if (healthText.isNotEmpty()) {

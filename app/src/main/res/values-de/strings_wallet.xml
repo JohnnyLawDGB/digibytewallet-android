@@ -123,6 +123,10 @@
     <string name="wallet_tor_timeout">Tor hat das Netzwerk nicht rechtzeitig erreicht, daher verbindet sich die Wallet in dieser Sitzung direkt mit Peers. Ihre IP ist für Peers sichtbar, bis Sie die App neu starten.</string>
     <string name="wallet_node_offline">Ihr Knoten ist offline</string>
     <string name="wallet_node_offline_body">Der gekoppelte Knoten ist nicht erreichbar oder liefert derzeit keine Compact Filters. Prüfen Sie, ob er läuft und erreichbar ist und ob peerblockfilters=1 gesetzt ist.</string>
+    <string name="wallet_node_not_dialled">Ihr Knoten ist nicht verbunden</string>
+    <string name="wallet_node_name_under_tor_body">Tor ist eingeschaltet und Ihr Knoten ist per Name angegeben. Die Wallet löst den Namen nicht auf, weil die Abfrage außerhalb von Tor liefe. Geben Sie die IPv4-Adresse des Knotens ein oder schalten Sie Tor aus. „Nur mein Knoten“ ist eingeschaltet, daher verbindet sich die Wallet mit keinem anderen Peer.</string>
+    <string name="wallet_node_name_not_found_body">Der Name Ihres Knotens konnte nicht aufgelöst werden. Die Wallet versucht es weiter. Prüfen Sie Ihre Verbindung und die Knotenadresse. „Nur mein Knoten“ ist eingeschaltet, daher verbindet sich die Wallet mit keinem anderen Peer.</string>
+    <string name="wallet_node_no_address_body">Es gibt keine verwendbare Adresse für Ihren Knoten. Geben Sie sie in den Knoteneinstellungen ein. „Nur mein Knoten“ ist eingeschaltet, daher verbindet sich die Wallet mit keinem anderen Peer.</string>
     <string name="wallet_use_public_peers">Öffentliche Peers verwenden</string>
     <string name="wallet_node_settings">Knoteneinstellungen</string>
     <string name="wallet_own_node_serving">✓ Eigener Knoten aktiv</string>

@@ -50,10 +50,47 @@ class OwnNodeCoreRulesGateTest {
 
     @Test fun `injectCustomNode records whether the own node holds the pin`() {
         val own = body("injectCustomNode")
-        val code = sync.code.substring(own)
-        assertEquals("every clear in injectCustomNode must record ownNodePinned = false",
-            sync.calls("NativeBridge.clearPinnedPeer", own).size, Regex("""ownNodePinned\s*=\s*false""").findAll(code).count())
-        assertEquals(1, Regex("""ownNodePinned\s*=\s*true""").findAll(code).count())
+        val writes = Regex("""(?<!\w)ownNodePinned\s*=(?!=)\s*([\w.]+)""").findAll(sync.code.substring(own)).toList()
+        assertEquals("injectCustomNode must record the plan's holdsPinSlot, once (OwnNodePlanTest has its values)",
+            listOf("plan.holdsPinSlot"), writes.map { it.groupValues[1] })
+    }
+
+    // OWN-NODE-EXCLUSIVE-UNRESOLVED: "Only my node" is said to the core apart from the pin, before any
+    // peer is added or dialled, so a missing address leaves the wallet dialling nobody.
+    @Test fun `only my node is said before the pin and whatever the address`() {
+        val own = body("injectCustomNode")
+        val says = sync.calls("NativeBridge.setOwnNodeOnly", own)
+        assertEquals("injectCustomNode must say it exactly once", listOf(listOf("plan.only")), says.map { it.arguments })
+        val at = says.single().range.first
+        for (c in listOf("NativeBridge.clearPinnedPeer", "NativeBridge.setOwnNodePinnedPeer", "NativeBridge.injectPeerByIp")) {
+            val calls = sync.calls(c, own)
+            assertEquals("injectCustomNode calls $c once", 1, calls.size)
+            assertTrue("$c comes before setOwnNodeOnly", at < calls.single().range.first)
+        }
+        val noAddress = sync.branchesOn("target == null", own)
+        assertTrue("injectCustomNode has no branch for no address: update the gate", noAddress.isNotEmpty())
+        assertTrue("setOwnNodeOnly must not depend on the pin", noAddress.none { at in it })
+        assertTrue("injectCustomNode returns before it says so",
+            !Regex("""(?<!\w)return(?!\w)""").containsMatchIn(sync.code.substring(own.first, at)))
+        assertTrue("the own node must be pinned before it is added: the bridge adds no address but the pin",
+            sync.calls("NativeBridge.setOwnNodePinnedPeer", own).single().range.first <
+                sync.calls("NativeBridge.injectPeerByIp", own).single().range.first)
+    }
+
+    @Test fun `only my node is said before the creation gate opens and before peers are added`() {
+        val start = body("startSyncWithTor")
+        val says = sync.calls("stateOwnNodeOnly", start)
+        assertEquals(1, says.size)
+        assertTrue("startSyncWithTor may leave or wait before it says so",
+            !Regex("""(?<!\w)(return|delay|torManager)(?!\w)""").containsMatchIn(sync.code.substring(start.first, says.single().range.first)))
+        assertTrue(says.single().range.first < sync.calls("NativeBridge.markSavedBlocksLoadComplete", start).single().range.first)
+        val inject = body("injectPeers")
+        val first = sync.code.substring(inject).removePrefix("{").trim()
+        assertTrue("injectPeers must say it first", first.startsWith("stateOwnNodeOnly()"))
+        val worker = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/service/SyncWorker.kt").readText())
+        val said = worker.calls("NativeBridge.setOwnNodeOnly").single().range.first
+        assertTrue("SyncWorker adds peers before it says so", said < worker.calls("injectCachedPeers").first().range.first)
+        assertTrue("SyncWorker dials before it says so", said < worker.calls("NativeBridge.startSync").single().range.first)
     }
 
     /* RESCAN-KEEPS-PINNED-PEER: a rescan keeps a pinned download peer only when the bridge was told the pin is the
