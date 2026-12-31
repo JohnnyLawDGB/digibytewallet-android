@@ -115,6 +115,11 @@
     <string name="wallet_tor_timeout">Tor が時間内にネットワークへ到達しなかったため、このセッションではウォレットがピアへ直接接続します。アプリを再起動するまで、IP アドレスはピアに見えます。</string>
     <string name="wallet_node_offline">ノードがオフラインです</string>
     <string name="wallet_node_offline_body">ペアリングされたノードに到達できないか、現在 compact filters を提供していません。稼働・到達可能であること、peerblockfilters=1 が設定されていることを確認してください。</string>
+    <string name="wallet_node_not_dialled">ノードに接続していません</string>
+    <string name="wallet_node_name_under_tor_body">Tor がオンで、ノードが名前で設定されています。名前の検索は Tor の外に出てしまうため、ウォレットは検索しません。ノードの IPv4 アドレスを入力するか、Tor をオフにしてください。</string>
+    <string name="wallet_node_name_not_found_body">ノードの名前を検索できませんでした。ウォレットは再試行を続けます。接続とノードアドレスを確認してください。</string>
+    <string name="wallet_node_only_no_other_peer">「自分のノードのみ」がオンのため、ウォレットは他のピアに接続しません。</string>
+    <string name="wallet_node_no_address_body">使用できるノードアドレスがありません。ノード設定で入力してください。</string>
     <string name="wallet_use_public_peers">公開ピアを使用</string>
     <string name="wallet_node_settings">ノード設定</string>
     <string name="wallet_own_node_serving">✓ 自分のノードが稼働中</string>
@@ -1152,6 +1157,19 @@
     <plurals name="send_cancel_later">
         <item quantity="other">これにより、この送金をもとにした後の送金 %1$d 件もキャンセルされます。次の相手には支払われません：</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">メモ</string>
+    <string name="note_add">メモを追加</string>
+    <string name="note_edit">編集</string>
+    <string name="note_field">この支払いは何のためでしたか？</string>
+    <string name="note_save">保存</string>
+    <string name="note_empty_deletes">空のメモを保存すると、メモは削除されます。</string>
+    <string name="note_not_in_phrase">メモはこのスマートフォンにのみ保存されます。リカバリーフレーズでは元に戻せません。</string>
+    <string name="note_unavailable">現在メモを読み取れません。再び読み取れるようになるまで、メモは保存できません。</string>
+    <string name="note_not_saved">メモは保存されませんでした。何も変更されていません。</string>
+    <string name="note_full">これ以上メモを保存できません（保存済み %1$d 件）。先に 1 件削除してください。</string>
+    <string name="notes_erased_with_wallet">支払いに付けたメモも消去されます。リカバリーフレーズでは元に戻せません。</string>
+    <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">PINはウォレットの鍵もロックします。PINを忘れた場合、ウォレットを戻せるのはリカバリーフレーズだけです。両方を失うと、資金にアクセスできなくなります。</string>
     <string name="unlock_pin_layer_locked">このウォレットは、この端末に設定されたPINでは開けません。このウォレット自身のリカバリーフレーズで復元してください。</string>
 </resources>

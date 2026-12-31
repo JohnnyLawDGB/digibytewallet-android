@@ -390,6 +390,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             if (created) {
                 _walletState.value = WalletState.Unlocked
                 clearSyncData(keepSendEvidence = false)
+                deleteUserRecords()
                 rescanNative()
             } else {
                 unnameRecords()
@@ -468,6 +469,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 val keepSendEvidence = identityNow == null || identityNow in ownersBefore || sameByV1
                 if (sameByV1 && identityNow != null) OutgoingTxStore(context, scope).judgedMine(identityNow)
                 clearSyncData(keepAccountsFloor = watchedAccounts.isNotEmpty(), keepSendEvidence = keepSendEvidence)
+                if (identityNow != null) deleteForeignUserRecords(identityNow, replaced = !keepSendEvidence)
                 if (!keepSendEvidence) markRestored() else if (identityNow != null) dropForeignSendEvidence(identityNow, keepRecords = sameByV1)
                 // Nothing is stored for this network now, and its first scan starts at the chosen date
                 // with every tree the wallet opened with (design 7.1). Not landing costs nothing: the
@@ -786,6 +788,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                     prefs.edit().putString("seed_fingerprint_v2", verdict.v2ToWrite).apply()
                 }
                 settleSendEvidence(verdict.v2ToWrite, recordsAreMine)
+                deleteForeignUserRecords(verdict.v2ToWrite, replaced = false)
             }
 
             // BIP84 upgrade detection: mark migration complete.
@@ -2890,6 +2893,23 @@ class WalletManager @Suppress("LongParameterList") constructor(
             if (waitingOwner != null && waitingOwner != identity && waiting.clear()) dropped = true
         }
         return dropped
+    }
+
+    /** A wallet was created here: no notes or contacts on this record's networks are its own. */
+    private fun deleteUserRecords() = eachUserRecords { it.delete() }
+
+    /**
+     * The wallet here is [identity]: notes and contacts of another one go, unread, on each network. [replaced]: it took
+     * another wallet's place, so a file that cannot say whose it is goes too. One that will not go is shown to nobody
+     * (its owner is not this wallet) and is tried again at the next unlock.
+     */
+    private fun deleteForeignUserRecords(identity: String, replaced: Boolean) = eachUserRecords { it.deleteUnlessOf(identity, replaced) }
+
+    private fun eachUserRecords(gone: (app.aroundtheblock.wallet.core.records.UserRecordsStore) -> Boolean) {
+        for (network in networksOfRecord()) {
+            val done = runCatching { gone(app.aroundtheblock.wallet.core.records.UserRecordsStore(context, network)) }.getOrDefault(false)
+            if (!done) android.util.Log.w("WalletManager", "an earlier wallet's notes were not deleted; tried again at the next unlock")
+        }
     }
 
     /** PR 6: a waiting send of this record's networks opens with the "history was rebuilt" notice. True when it was

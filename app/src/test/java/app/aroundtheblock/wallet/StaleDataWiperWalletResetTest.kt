@@ -132,6 +132,23 @@ class StaleDataWiperWalletResetTest {
         }
     }
 
+    /** 4.1.7: the user's notes and contacts have no other copy. Both tiers leave their file as it is. */
+    @Test
+    fun `the crash-loop breaker keeps the notes and contacts`() {
+        for (boots in listOf(BootGuard.THRESHOLD_BLOBS, BootGuard.THRESHOLD_DB)) {
+            val h = Harness()
+            h.syncState()
+            val file = app.aroundtheblock.wallet.core.records.UserRecordsStore.file(h.context, WalletScope.legacy(false))
+            file.writeBytes(byteArrayOf(1, 2, 3))
+            h.prefs.store("dgb_boot_guard")["pending_boots"] = boots
+
+            BootGuard.beginBoot(h.context)
+
+            h.assertWalletReset("the crash-loop breaker")
+            assertEquals(listOf<Byte>(1, 2, 3), file.readBytes().toList())
+        }
+    }
+
     @Test
     fun `the crash-loop breaker's escalated cleanup takes what a wallet reset takes`() {
         val h = Harness()

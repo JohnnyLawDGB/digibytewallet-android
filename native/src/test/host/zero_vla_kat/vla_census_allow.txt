@@ -17,7 +17,6 @@ BRCrypto.c|uint32_t i, j, U[hashLen/sizeof(uint32_t)], T[hashLen/sizeof(uint32_t
 BRCrypto.c|uint64_t x[16*r], y[16*r], z[8], *v = malloc(vLen), m;|scrypt r: every caller passes a constant >= 1
 BRCrypto.c|uint32_t b[32*r*p];|scrypt r, p: every caller passes constants >= 1
 BRKey.c|char s[strLen + 2];|+ 2
-BRPeer.c|char txHex[bufLen*2 + 1];|+ 1
 BRPeer.c|char type[(strLen < 0x1000) ? strLen + 1 : 0x1000];|at least 1
 BRPeer.c|char reason[(strLen < 0x1000) ? strLen + 1 : 0x1000];|at least 1
 BRPeer.c|uint8_t msg[80 + BRVarIntSize(userAgentLen) + userAgentLen + 5];|at least 86

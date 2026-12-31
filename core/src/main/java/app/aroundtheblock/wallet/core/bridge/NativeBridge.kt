@@ -362,9 +362,21 @@ object NativeBridge {
      *  Called only by SyncService.injectCustomNode. */
     external fun setOwnNodePinnedPeer(ip: String, port: Int, exclusive: Boolean)
 
+    /** Whether the user's own node is the ONLY peer allowed ("Only my node", and no session
+     *  escape). Said apart from the pin: while it is on and no own node is pinned (its address is
+     *  not known), the wallet dials nobody. Remembered for every later peer manager; turning it on
+     *  hangs up on every other peer at once. Say it before the first startSync() and before adding
+     *  peers. Takes the native peer lock: never on the main thread. */
+    external fun setOwnNodeOnly(only: Boolean)
+
     /** Clear the pinned own-node and exclusive-dialing flag — resumes normal
-     *  priority-peer + seeder-sourced pool behavior on the next startSync(). */
+     *  priority-peer + seeder-sourced pool behavior on the next startSync(), unless
+     *  [setOwnNodeOnly] is on: then nobody is dialled until the own node is pinned again. */
     external fun clearPinnedPeer()
+
+    /** [clearPinnedPeer], but only when the pin is the own node's ([setOwnNodePinnedPeer]): a peer a
+     *  watchdog pinned stays. */
+    external fun releaseOwnNodePin()
 
     /** 0=UNKNOWN, 1=CONNECTING, 2=CONNECTED_NOT_SERVING, 3=SERVING (BRComputeCFPeerStatus). */
     external fun compactFilterPeerStatus(ip: String, port: Int): Int

@@ -33,6 +33,7 @@ import app.aroundtheblock.wallet.core.tor.TorState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.text.NumberFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -68,6 +69,25 @@ class WalletViewModel @Inject constructor(
      */
     private val _unverified = MutableStateFlow<app.aroundtheblock.wallet.core.wallets.QuickStart?>(null)
     val unverified: StateFlow<app.aroundtheblock.wallet.core.wallets.QuickStart?> = _unverified.asStateFlow()
+
+    private val userRecordsStore = app.aroundtheblock.wallet.core.records.UserRecordsStore(application, activeScope)
+
+    /** The user's own notes on this wallet's payments, as last read; null until the first read. */
+    private val _userRecords = MutableStateFlow<app.aroundtheblock.wallet.core.records.UserRecordsStore.Read?>(null)
+    val userRecords: StateFlow<app.aroundtheblock.wallet.core.records.UserRecordsStore.Read?> = _userRecords.asStateFlow()
+
+    /** Reads them again. A read and the publishing of it are one step, so an older read never replaces a newer one. */
+    private val userRecordsLock = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun refreshUserRecords() = withContext(Dispatchers.IO) {
+        userRecordsLock.withLock { _userRecords.value = userRecordsStore.read() }
+    }
+
+    /** Sets, or with no text removes, the note on [txid]. A save that has begun ends, whatever becomes of the screen. */
+    suspend fun savePaymentNote(txid: String, text: String): app.aroundtheblock.wallet.core.records.UserRecordsStore.Save =
+        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+            userRecordsStore.setNote(txid, text).also { refreshUserRecords() }
+        }
 
     /** Clears the quick start once this wallet has synced; otherwise publishes what is stored. */
     private fun refreshUnverified() {
@@ -408,6 +428,10 @@ class WalletViewModel @Inject constructor(
     /** Reports the wallet screen's RESUMED state into the poll loop. */
     fun setScreenActive(active: Boolean) {
         screenActive = active
+        // Notes that could not be read are asked for again each time the screen comes back.
+        if (active && _userRecords.value !is app.aroundtheblock.wallet.core.records.UserRecordsStore.Read.Known) {
+            viewModelScope.launch { refreshUserRecords() }
+        }
     }
 
     /** Composite UI-facing sync progress object — consumed by WalletScreen
@@ -533,6 +557,10 @@ class WalletViewModel @Inject constructor(
      *  toggle is off; DARK drives the dark-node banner below. */
     val ownNodeHealth: StateFlow<app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth> =
         app.aroundtheblock.wallet.service.SyncService.ownNodeHealth
+
+    /** What was last decided about the own node: why it is not dialled, and whether others are. */
+    val ownNodePlan: StateFlow<app.aroundtheblock.wallet.service.OwnNodePlan?> =
+        app.aroundtheblock.wallet.service.SyncService.ownNodePlan
 
     /** Whether the configured own node is currently the EXCLUSIVE peer (all
      *  public peers refused). Read fresh from prefs each access rather than a
@@ -703,6 +731,7 @@ class WalletViewModel @Inject constructor(
         adoptLegacyCurrencyIfUnset()
         fetchPricePeriodically()
         viewModelScope.launch(Dispatchers.IO) { refreshUnverified() }
+        viewModelScope.launch { refreshUserRecords() }
         pollNativeBalance()
         loadRecoveryTimestamp()
         // The stable sync-target tip ([_externalTip]) is now derived natively in
@@ -859,7 +888,7 @@ class WalletViewModel @Inject constructor(
                 val torState = torManager.state.value
                 val torComingUp = torManager.isEnabled &&
                     (torState is TorState.Starting || torState is TorState.Connecting)
-                if (shouldWakePeers(screenActive, torComingUp, peers)) {
+                if (shouldWakePeers(screenActive, torComingUp, peers, ownNodePlan.value?.nobodyDialled == true)) {
                     android.util.Log.i("WalletVM", "active screen + 0 peers — gentle startSync wake")
                     try {
                         NativeBridge.startSync()

@@ -60,8 +60,8 @@ class UpgradeFrom414Test {
     private val NEW_SINCE_414 = setOf("dgb_quickstart", "dgb_restore_nudge", "dgb_send_marks", "dgb_waiting_send")
 
     /** File stores 4.1.4 never wrote: TX-QUEUE D7's in-flight record (only a wallet above the checkpoint limit
-     *  that sent with this build has one). */
-    private val NEW_FILES_SINCE_414 = setOf("in_flight_send")
+     *  that sent with this build has one), and the user's notes and contacts (4.1.7). */
+    private val NEW_FILES_SINCE_414 = setOf("in_flight_send", "user_records")
 
     private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 

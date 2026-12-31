@@ -68,6 +68,27 @@ class PinStoreMigrationTest {
         }
     }
 
+    /**
+     * A PIN store as 4.1.6 wrote it, made outside this code (AES-256-GCM, authenticated data "dgb_pin_store/v1") from
+     * its published layout. An update must open it: one that cannot leaves the user with no way past the lock screen.
+     * Never regenerated: a change that needs that is one that locks users out.
+     */
+    @Test fun `a PIN store sealed by 4-1-6 opens, and what is sealed now opens there`() {
+        val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+        val sealed = ("01a0a1a2a3a4a5a6a7a8a9aaaba2482f1c45cb02bd626ae1b26e16a5ba2fcd2d64f7da3218ef0f26867fa87509a21f29a0c74320555b9c0" +
+            "0a96b4bb16592d44d8c29ccc8eebdba771dae6314").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val held = mapOf<String, Any>("failed_attempts" to 3, "pin_hash" to "ab12")
+        assertEquals(held, PinStoreCodec.decode(KeystorePinStoreCipher.openWith(key, sealed)))
+
+        // The other way, for a downgrade: read with 4.1.6's parameters spelled out.
+        val now = KeystorePinStoreCipher.sealWith(key, PinStoreCodec.encode(held))
+        assertEquals(1.toByte(), now[0])
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, now, 1, 12))
+        c.updateAAD("dgb_pin_store/v1".toByteArray(Charsets.US_ASCII))
+        assertEquals(held, PinStoreCodec.decode(c.doFinal(now, 13, now.size - 13)))
+    }
+
     /** The old store, in memory. [open] hands out a view of [map], as the real prefs would. */
     private class FakeLegacy(val map: MutableMap<String, Any?> = LinkedHashMap()) : LegacyPinStore {
         var present = true

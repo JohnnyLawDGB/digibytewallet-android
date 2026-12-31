@@ -11,7 +11,7 @@ a node you already run breaks it, for you and for everyone else.
 
 ## What you need
 
-- **DigiByte Core 9.26** (9.26.5 is the current release). `digibyte-cli getnetworkinfo | grep subversion`
+- **DigiByte Core 9.26**, the newest 9.26.x release. `digibyte-cli getnetworkinfo | grep subversion`
   should report `/DigiByte:9.26.x/`. Older 8.x nodes are no longer enough: they predate the retirement
   of Groestl mining at block 23,808,000 and the DigiDollar rules active since block 23,869,440, so
   they can accept blocks the rest of the network rejects. The wallet checks each header's mining
@@ -92,6 +92,10 @@ dgbnode://192.168.1.50:12024?net=mainnet&label=Home%20node
 `label` is cosmetic. `net` is `mainnet` or `testnet`. A bare `host:port` works too. Hostnames and
 IPv4 are accepted; IPv6 and `.onion` are not yet.
 
+**Give the node by its IPv4 address** if you use exclusive mode or Tor routing. With Tor on, the connection to your node goes through Tor as
+well, and Tor does not normally carry connections to private addresses such as `192.168.x.x`. For a node on your
+own LAN, leave Tor off.
+
 ### Before you turn on exclusive mode
 
 Exclusive means **no fallback, by design**. If your node reboots, goes offline, or fills its
@@ -99,6 +103,10 @@ connection slots, the wallet has nowhere else to go and will simply stop syncing
 back. That is the correct behaviour for a privacy setting, but it is worth knowing:
 
 - Leave exclusive **off** while you are still confirming the node works.
+- The same holds when the node's address is not known: a host name that does not resolve, or a host
+  name while Tor is on (the wallet does not look names up outside Tor). The wallet then connects to
+  nobody, says why on the main screen, and looks the name up again by itself. An IPv4 address needs no
+  lookup.
 - If your node is also serving other things, make sure it is not at its `maxconnections` ceiling.
   A node at its limit does not refuse cleanly — it accepts, completes the handshake, then sheds the
   connection, which looks like a flaky network rather than a full node.

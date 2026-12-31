@@ -115,6 +115,11 @@
     <string name="wallet_tor_timeout">Tor tidak mencapai jaringan tepat waktu, jadi dompet terhubung langsung ke peer untuk sesi ini. IP Anda terlihat oleh peer sampai Anda memulai ulang aplikasi.</string>
     <string name="wallet_node_offline">Node Anda offline</string>
     <string name="wallet_node_offline_body">Node yang dipasangkan tidak dapat dijangkau atau sedang tidak menyajikan compact filters. Pastikan node berjalan dan dapat dijangkau, serta memiliki peerblockfilters=1.</string>
+    <string name="wallet_node_not_dialled">Node Anda tidak terhubung</string>
+    <string name="wallet_node_name_under_tor_body">Tor aktif dan node Anda diatur dengan nama. Dompet tidak mencari nama itu karena pencariannya akan keluar dari Tor. Masukkan alamat IPv4 node atau matikan Tor.</string>
+    <string name="wallet_node_name_not_found_body">Nama node Anda tidak dapat ditemukan. Dompet terus mencoba. Periksa koneksi Anda dan alamat node.</string>
+    <string name="wallet_node_only_no_other_peer">\"Hanya node saya\" aktif, jadi dompet tidak terhubung ke peer lain.</string>
+    <string name="wallet_node_no_address_body">Tidak ada alamat yang dapat digunakan untuk node Anda. Masukkan di pengaturan node.</string>
     <string name="wallet_use_public_peers">Gunakan peer publik</string>
     <string name="wallet_node_settings">Pengaturan node</string>
     <string name="wallet_own_node_serving">✓ Node sendiri melayani</string>
@@ -1152,6 +1157,19 @@
     <plurals name="send_cancel_later">
         <item quantity="other">Ini juga membatalkan %1$d kiriman berikutnya yang dibuat di atasnya. Orang-orang itu tidak akan dibayar:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Catatan</string>
+    <string name="note_add">Tambah catatan</string>
+    <string name="note_edit">Ubah</string>
+    <string name="note_field">Untuk apa pembayaran ini?</string>
+    <string name="note_save">Simpan</string>
+    <string name="note_empty_deletes">Menyimpan catatan kosong akan menghapusnya.</string>
+    <string name="note_not_in_phrase">Catatan hanya disimpan di ponsel ini. Catatan tidak dapat dikembalikan dengan frasa pemulihan.</string>
+    <string name="note_unavailable">Catatan tidak dapat dibaca saat ini. Catatan baru tidak dapat disimpan sampai catatan dapat dibaca lagi.</string>
+    <string name="note_not_saved">Catatan tidak tersimpan. Tidak ada yang diubah.</string>
+    <string name="note_full">Tidak ada ruang untuk catatan lain: %1$d sudah tersimpan. Hapus satu dahulu.</string>
+    <string name="notes_erased_with_wallet">Catatan Anda tentang pembayaran juga dihapus. Catatan tidak dapat dikembalikan dengan frasa pemulihan.</string>
+    <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">PIN Anda juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet. Jika keduanya hilang, dana tidak dapat diakses.</string>
     <string name="unlock_pin_layer_locked">Dompet ini tidak dapat dibuka dengan PIN yang diatur di ponsel ini. Pulihkan dengan frasa pemulihannya sendiri.</string>
 </resources>
