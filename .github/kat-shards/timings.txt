@@ -3,7 +3,7 @@
 # runs, so a new suite needs no entry.
 #
 # Refreshed 2026-12-31 from the kat-timings artifact of CI run 53018476243 (develop, all suites green), when the
-# suites went from 8 shards to 12: a shard on a slow runner took 48 of its 60 minutes.
+# suites went from 8 shards to 12: a shard on a slow runner took 50 of its 60 minutes.
 #
 # To refresh, replace the lines below with the kat-timings artifact of a recent green CI run's
 # `build` job (it is this file's format). The same suite varies up to twofold between runners, so

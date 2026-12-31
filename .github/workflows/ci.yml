@@ -25,8 +25,8 @@ on:
 env:
   # How many parallel jobs the suites are split across. Chosen from the timings (2026-12-31): the
   # suites add up to about 250 runner-minutes, and the longest single suite
-  # (cf_scan_ledger_drive_kat) takes about 19, which no split can go below. 12 lists plan at 21
-  # minutes each. With 8 they planned at 31, and a slow runner needed 48 of the 60 a shard has.
+  # (outpoint_classify_kat) took 11.5, which no split can go below. 12 lists plan at 21 minutes
+  # each. With 8 they planned at 31, and a slow runner needed 50 of the 60 a shard has.
   KAT_SHARDS: 12
   # The gate fails if fewer suites than this passed. The plan is already compared with the
   # runner's own list, so this only catches both being wrong together (the suite directory
