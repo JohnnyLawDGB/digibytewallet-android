@@ -185,6 +185,9 @@ class MainActivity : FragmentActivity() {
             android.util.Log.e("MainActivity", "the wipe owed at this launch did not complete")
             app.aroundtheblock.wallet.ui.components.showWipeIncompleteNotice(this)
         }
+        if (FreshStartAfterWipe.exportLeft(intent, recreated = savedInstanceState != null)) {
+            app.aroundtheblock.wallet.ui.components.showAfterWipeNotice(this, R.string.export_left_unnamed)
+        }
 
         // Capture digiid:// deep link from launching intent
         handleDigiIdIntent(intent)
@@ -469,6 +472,11 @@ class MainActivity : FragmentActivity() {
                             showNoLockNotice = false
                         },
                     )
+                }
+
+                // 4.1.7: a CSV file an earlier process left incomplete. Named only behind the lock.
+                if (walletState is app.aroundtheblock.wallet.core.WalletState.Unlocked) {
+                    app.aroundtheblock.wallet.ui.export.LeftBeforeNotice(historyExport)
                 }
 
                 AppNavigation(

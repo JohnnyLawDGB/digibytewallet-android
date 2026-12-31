@@ -1218,6 +1218,7 @@
     <string name="export_left">Le fichier « %1$s » est incomplet et le portefeuille n’a pas pu le supprimer. Veuillez le supprimer vous-même.</string>
     <string name="export_left_unnamed">Un fichier incomplet est resté à l’emplacement choisi et le portefeuille n’a pas pu le supprimer. Veuillez le supprimer vous-même.</string>
     <string name="export_no_picker">Ce téléphone n’a aucune application permettant de choisir où enregistrer un fichier.</string>
+    <string name="export_add_up">Pour additionner vos paiements, utilisez la colonne wallet_change_dgb, pas amount_dgb, sans les lignes à 0 confirmation.</string>
     <string name="export_restore_date">Si vous avez restauré ce portefeuille avec une date, des paiements antérieurs à celle-ci peuvent manquer.</string>
     <string name="export_app_closed">Si l’application est fermée avant la fin de l’écriture, un fichier incomplet peut subsister.</string>
 </resources>

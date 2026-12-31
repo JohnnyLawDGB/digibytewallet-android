@@ -6,8 +6,17 @@ import app.aroundtheblock.wallet.ui.export.HistoryExport.Left
 import app.aroundtheblock.wallet.ui.export.HistoryExport.Phase
 import app.aroundtheblock.wallet.ui.navigation.routeToResumeAfterUnlock
 import app.aroundtheblock.wallet.ui.navigation.shouldRouteToUnlock
+import app.aroundtheblock.wallet.core.asset.AssetManager
+import app.aroundtheblock.wallet.core.asset.AssetTxAmount
+import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
+import app.aroundtheblock.wallet.ui.wallet.RowDetails
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -49,6 +58,50 @@ class HistoryExportWiringTest {
             all.copy(nothingToRecheck = false), all.copy(noRebuildOwed = false), all.copy(ownDatabase = false))) assertFalse("$one", one.complete)
     }
 
+    @Test fun `a fact that cannot be read is no complete history`() {
+        assertTrue(complete { HistoryFacts(true, true, true, true, true, true) })
+        assertFalse(complete { throw IllegalStateException() })
+        val facts = wiring.replace(Regex("\\s+"), " ")
+        assertTrue("override fun historyComplete(): Boolean = complete { HistoryFacts( atTip = SyncService.atSendTip(context, scope), saidComplete = NativeBridge.isSendHistoryComplete()," in facts)
+    }
+
+    @Test fun `records that could not be read are told, and leave no name`() {
+        assertTrue("as? UserRecordsStore.Read.Known)?.records" in wiring)
+        assertTrue("HistoryRows(list, held, recordsUnread = records == null)" in wiring)
+    }
+
+    @Test fun `an asset row says how sure its amount is`() = runBlocking {
+        val txid = "ab".repeat(32)
+        val tx = TransactionEntity(txid = txid, amount = 600, fee = 1, blockHeight = 1, timestamp = 1, toAddress = "", fromAddress = "", confirmations = 1)
+        suspend fun read(shown: Int, proven: Int?, several: Boolean = false, id: String? = "La1", owned: Set<String> = setOf("00")): RowDetails {
+            val assets = mockk<AssetManager> {
+                coEvery { assetAmountForTx(txid, false, owned) } returns AssetTxAmount(5_000, shown, null, null, id)
+                coEvery { provenDecimals("La1") } returns proven
+                coEvery { movesSeveralAssets(txid) } returns several
+                every { buildOwnedScriptHexes() } returns owned
+            }
+            return AssetReads(assets, setOf(txid)).detailsOf(tx)
+        }
+        assertTrue(read(shown = 2, proven = 2).assetScaleKnown)
+        assertFalse(read(shown = 0, proven = null).assetScaleKnown)
+        assertFalse(read(shown = 0, proven = 2).assetScaleKnown)
+        assertFalse(read(shown = 2, proven = 2, id = null).assetScaleKnown)
+        assertTrue(read(shown = 2, proven = 2, several = true).severalAssets)
+        assertFalse(read(shown = 2, proven = 2).severalAssets)
+        assertNull("a send's change would count as sent", read(shown = 2, proven = 2, owned = emptySet()).assetAmount)
+    }
+
+    @Test fun `a restart and a wipe end it first`() {
+        val restart = code(File(main, "AppRestart.kt"))
+        val end = restart.indexOf("HistoryExport.current?.endNow()")
+        assertTrue(end in 0 until restart.indexOf("startFreshWithoutHandOver("))
+        assertTrue("walletManager.addSessionStop(it::endForWipe)" in wiring && "HistoryExport.current = it" in wiring)
+        assertTrue("putExtra(FreshStartAfterWipe.EXTRA_EXPORT_LEFT, HistoryExport.leftAtWipe)" in code(File(main, "FreshStartAfterWipe.kt")))
+        val activity = code(File(main, "MainActivity.kt")).replace(Regex("\\s+"), " ")
+        assertTrue("if (walletState is app.aroundtheblock.wallet.core.WalletState.Unlocked) { app.aroundtheblock.wallet.ui.export.LeftBeforeNotice(historyExport) }" in activity)
+        assertTrue("if (FreshStartAfterWipe.exportLeft(intent, recreated = savedInstanceState != null)) {" in activity)
+    }
+
     @Test fun `the dialog is the activity's, asks for no permission, and the screen is reopened after its lock`() {
         val activity = code(File(main, "MainActivity.kt")).replace(Regex("\\s+"), " ")
         assertTrue("CreateDocument(app.aroundtheblock.wallet.ui.export.HistoryCsv.MIME), ) { uri -> historyExport.picked(uri?.toString()) }" in activity)
@@ -64,6 +117,7 @@ class HistoryExportWiringTest {
     @Test fun `it takes the list's rows, all of them, and one wallet's`() {
         assertTrue("NativeBridge.getTransactionRows(System.currentTimeMillis() / 1000L, Int.MAX_VALUE)" in wiring)
         assertTrue("TransactionRows.entity(row, confTip, sent.lookup(row.txid)?.toAddress)" in wiring)
+        assertTrue("HistoryCsv.line(tx, TransactionRows.walletChange(row)," in wiring)
         assertTrue("{ !wiped() && now == scope to fingerprint() }" in wiring)
         for ((name, text) in files) for (banned in listOf(".sorted", "sortBy", "getTransactionDetails", "OkHttp", "DgbNodeClient", "Http"))
             assertFalse("$name: $banned", banned in text)

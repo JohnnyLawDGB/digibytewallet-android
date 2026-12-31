@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import app.aroundtheblock.wallet.core.digiscope.HubTokenStore
 import app.aroundtheblock.wallet.core.settings.AutoLockPrefs
+import app.aroundtheblock.wallet.core.settings.UnfinishedExport
 import app.aroundtheblock.wallet.core.sync.CfAbandonmentStore
 import app.aroundtheblock.wallet.core.sync.CfScanLedgerStore
 import app.aroundtheblock.wallet.core.sync.FilterHeaderStore
@@ -138,6 +139,7 @@ interface WalletDataEraser {
      * else in `dgb_settings` is wallet state — the language and the network selection stay.
      * Also the auto-lock timeout ([AutoLockPrefs], `dgb_auto_lock`): app-wide lock policy that goes
      * with the one PIN, as it went with the wallet database before it was app-wide.
+     * Also the name of a history export's unfinished file ([UnfinishedExport], `dgb_unfinished_export`).
      * Also the two reserved names of the key records: legacy's `dgb_wallet_keys` (deleted, not only
      * cleared) and the Keystore alias `dgb_wallet_keys_wrap`. That alias is not a seed key (it will
      * wrap public master keys, for every wallet at once), so it goes here, with the stores, and
@@ -560,6 +562,8 @@ class AndroidWalletDataEraser internal constructor(
         // The auto-lock timeout is app-wide lock policy: it goes with the PIN store the wipe releases.
         // It went with the wallet database while it lived there, so a wipe resets it as it always did.
         val autoLock = clearPrefs(AutoLockPrefs.PREFS)
+        // The name of a CSV file an export left unfinished. The launch after the wipe still says that there is one.
+        val unfinishedExport = clearPrefs(UnfinishedExport.PREFS)
         // NOT Settings → Display → Show prices (PricePrefs, "dgb_price"): a device setting, like the
         // own node (dgb_settings) and the balance mask (dgb_privacy), it survives a wipe or a restore
         // (owner decision, 2026-11-09). The cached price itself is in the database erased above.
@@ -584,7 +588,7 @@ class AndroidWalletDataEraser internal constructor(
         // step, and that step leaves the file so that "the seed is gone" waits on no removal). A
         // record that still holds a seed keeps its file: nothing is written or erased here.
         val emptiedRecord = creatingNoFile(listOf(SEED_RECORD)) { true }
-        return emptiedRecord && filterPeers && dandelionPeers && reconcile && assetBackfill && assetHeal && diag && logTag && quickstart && restoreNudge && autoLock && scanFloor && reservedKeys && userRecords
+        return emptiedRecord && filterPeers && dandelionPeers && reconcile && assetBackfill && assetHeal && diag && logTag && quickstart && restoreNudge && autoLock && unfinishedExport && scanFloor && reservedKeys && userRecords
     }
 
     // The encrypted store writes its keyset into its file when it is opened: on a device where it

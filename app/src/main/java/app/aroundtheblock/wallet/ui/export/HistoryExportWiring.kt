@@ -15,6 +15,7 @@ import app.aroundtheblock.wallet.core.db.WalletDatabase
 import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
 import app.aroundtheblock.wallet.core.records.UserRecords
 import app.aroundtheblock.wallet.core.records.UserRecordsStore
+import app.aroundtheblock.wallet.core.settings.UnfinishedExport
 import app.aroundtheblock.wallet.core.sync.AccountScan
 import app.aroundtheblock.wallet.core.sync.CfAbandonmentStore
 import app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade
@@ -50,7 +51,11 @@ object HistoryExportModule {
         ActiveExportWallet(context, walletManager, assets, sent, database),
         SystemDocuments(context),
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    )
+        StoredMark(context),
+    ).also {
+        HistoryExport.current = it
+        walletManager.addSessionStop(it::endForWipe)
+    }
 }
 
 /** What says that the history the wallet shows is all of it. One that is false, and the user is told. */
@@ -73,6 +78,9 @@ internal data class HistoryFacts(
     private companion object { val ALL = HistoryFacts(true, true, true, true, true, true) }
 }
 
+/** A fact that cannot be read is one that does not hold. */
+internal fun complete(facts: () -> HistoryFacts): Boolean = runCatching { facts().complete }.getOrDefault(false)
+
 /** The wallet this process runs. */
 internal class ActiveExportWallet(
     private val context: Context,
@@ -94,7 +102,7 @@ internal class ActiveExportWallet(
     private fun fingerprint(): String? =
         context.getSharedPreferences(WalletStores.seedRecordPrefs(scope), Context.MODE_PRIVATE).getString("seed_fingerprint_v2", null)
 
-    override fun historyComplete(): Boolean = runCatching {
+    override fun historyComplete(): Boolean = complete {
         HistoryFacts(
             atTip = SyncService.atSendTip(context, scope),
             saidComplete = NativeBridge.isSendHistoryComplete(),
@@ -102,8 +110,8 @@ internal class ActiveExportWallet(
             nothingToRecheck = CfAbandonmentStore.recheckBand(context) == null,
             noRebuildOwed = HistoryRebuildOnUpgrade.lastOutcome.value?.kind != HistoryRebuildOnUpgrade.OutcomeKind.DEFERRED,
             ownDatabase = database.openHelper.databaseName != null,
-        ).complete
-    }.getOrDefault(false)
+        )
+    }
 
     override suspend fun rows(): HistoryRows? {
         if (!NativeBridge.isWalletLoaded()) return null
@@ -116,7 +124,7 @@ internal class ActiveExportWallet(
         val assetReads = AssetReads(assets, assets.assetTxids())
         return HistoryRows(list, held, recordsUnread = records == null) { row ->
             val tx = TransactionRows.entity(row, confTip, sent.lookup(row.txid)?.toAddress)
-            HistoryCsv.line(tx, assetReads.detailsOf(tx), name = nameOf(records, tx.toAddress), note = records?.notes?.get(tx.txid).orEmpty())
+            HistoryCsv.line(tx, TransactionRows.walletChange(row), assetReads.detailsOf(tx), name = nameOf(records, tx.toAddress), note = records?.notes?.get(tx.txid).orEmpty())
         }
     }
 
@@ -124,14 +132,18 @@ internal class ActiveExportWallet(
 }
 
 /** What [ActivityRowReads] tells of a row, with what the reads of one export have in common kept between them. */
-private class AssetReads(private val assets: AssetManager, private val assetTxids: Set<String>) {
+internal class AssetReads(private val assets: AssetManager, private val assetTxids: Set<String>) {
     private val proven = HashMap<String, Int?>()
     private var ownedScripts: Set<String>? = null
 
     suspend fun detailsOf(tx: TransactionEntity): RowDetails {
         val kind = ActivityRowReads.kind(tx.txid, assetTxids)
         val amount = if (kind == TxKind.DIGIASSET) amountOf(tx) else null
-        return RowDetails(kind, ActivityRowReads.ddEvent(tx.txid, kind), amount, amount != null && scaleKnown(amount))
+        return RowDetails(
+            kind, ActivityRowReads.ddEvent(tx.txid, kind), amount,
+            assetScaleKnown = amount != null && scaleKnown(amount),
+            severalAssets = kind == TxKind.DIGIASSET && assets.movesSeveralAssets(tx.txid),
+        )
     }
 
     private suspend fun amountOf(tx: TransactionEntity): AssetTxAmount? {
@@ -145,6 +157,13 @@ private class AssetReads(private val assets: AssetManager, private val assetTxid
         if (id !in proven) proven[id] = assets.provenDecimals(id)
         return ActivityRowReads.scaleKnown(amount.decimals, proven[id])
     }
+}
+
+/** [UnfinishedExport], for the export under way. */
+private class StoredMark(private val context: Context) : ExportMark {
+    override fun name(): String? = UnfinishedExport.name(context)
+    override fun set(name: String): Boolean = UnfinishedExport.set(context, name)
+    override fun clear(): Boolean = UnfinishedExport.clear(context)
 }
 
 /** Documents through Android's document providers. No permission is needed for one the user has just chosen. */

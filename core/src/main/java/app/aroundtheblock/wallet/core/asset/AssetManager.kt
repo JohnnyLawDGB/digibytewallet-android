@@ -3180,6 +3180,24 @@ class AssetManager(
         return if (total > 0L) total else null
     }
 
+    /**
+     * Whether [txHashHex] is seen to move more than one asset, from the resolved ids of the wallet's own asset outputs it
+     * makes and spends. False also when that cannot be told: a send that keeps nothing of its second asset, whose spent
+     * outputs the wallet no longer has rows for.
+     */
+    suspend fun movesSeveralAssets(txHashHex: String): Boolean =
+        movesSeveralAssets(txHashHex, runCatching { NativeBridge.getTransactionInputsForHash(txHashHex)?.toList() }.getOrNull().orEmpty())
+
+    /** [inputs] as the bridge lists them, "prevTxid|prevVout". */
+    internal suspend fun movesSeveralAssets(txHashHex: String, inputs: List<String>): Boolean {
+        val made = utxoDao.getAssetUtxosForTxNow(txHashHex).map { it.assetId }
+        val spent = inputs.map { line ->
+            val vout = line.substringAfter('|').toIntOrNull() ?: return@map null
+            utxoDao.getAssetUtxoAt(line.substringBefore('|'), vout)?.assetId
+        }
+        return (made + spent).filterNotNull().filterNot { it.isBlank() || it.startsWith("unresolved:") }.distinct().size > 1
+    }
+
     /** The units a receive delivered, as its backed rows record them; null when none are. */
     internal fun receivedBackedUnits(rows: List<UtxoEntity>): Long? {
         val total = AssetSums.saturating(rows.filter { AssetCredit.counts(it.assetCredit) }.map { it.assetQuantity })

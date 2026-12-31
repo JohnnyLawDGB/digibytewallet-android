@@ -19,6 +19,8 @@ internal class RowDetails(
     val assetAmount: AssetTxAmount? = null,
     /** [assetAmount] is at the asset's own decimals, not at a 0 that stands in for them ([scaleKnown]). */
     val assetScaleKnown: Boolean = false,
+    /** It moves more than one asset: [assetAmount] is their combined count under one of their names. */
+    val severalAssets: Boolean = false,
 )
 
 /**

@@ -6,17 +6,24 @@ import app.aroundtheblock.wallet.core.WalletState.NoWallet
 import app.aroundtheblock.wallet.core.WalletState.Unlocked
 import app.aroundtheblock.wallet.ui.export.HistoryExport.Left
 import app.aroundtheblock.wallet.ui.export.HistoryExport.Phase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** One export from the tap to its end: the lock, the wallet it belongs to, and what is left when it does not end well. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -70,9 +77,20 @@ class HistoryExportTest {
         fun text(uri: String = NEW) = files.getValue(uri).toString("UTF-8")
     }
 
+    private class Mark : ExportMark {
+        var name: String? = null
+        var lands = true
+        override fun name() = name
+        override fun set(name: String): Boolean { if (lands) this.name = name; return lands }
+        override fun clear(): Boolean { name = null; return true }
+    }
+
+    @After fun reset() { HistoryExport.leftAtWipe = false }
+
+    private val mark = Mark()
     private val wallet = Wallet()
     private val documents = Documents()
-    private val export = HistoryExport(wallet, documents, TestScope(UnconfinedTestDispatcher()))
+    private val export = HistoryExport(wallet, documents, TestScope(UnconfinedTestDispatcher()), mark)
     private val phase get() = export.phase.value
     private fun whole(rows: Int) = HistoryCsv.BOM + HistoryCsv.HEADER + "\r\n" + (1..rows).joinToString("") { "row $it\r\n" }
     private fun choose(uri: String? = NEW) { assertTrue(export.asked()); export.picked(uri) }
@@ -219,12 +237,102 @@ class HistoryExportTest {
         assertTrue(documents.files.isEmpty())
     }
 
+    @Test fun `stopped before it was started, it still ends`() {
+        val scope = TestScope(StandardTestDispatcher())
+        val e = HistoryExport(wallet, documents, scope, mark)
+        assertTrue(e.asked()); e.picked(NEW)
+        e.stop()
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(Phase.Cancelled(), e.phase.value)
+        assertTrue(documents.files.isEmpty())
+    }
+
+    // ── the process ends ─────────────────────────────────────────────────
+
+    /** An export that has written a part and waits for an unlock. */
+    private fun halfWritten() {
+        wallet.rowCount = 20_000
+        wallet.onRow = { if (it == 10_000) wallet.state.value = Locked }
+        choose()
+        assertTrue(phase is Phase.Writing && documents.writes.isNotEmpty())
+    }
+
+    @Test fun `the file is marked from before its first byte until it is whole or gone`() {
+        documents.onWrite = { assertEquals("new.csv", mark.name) }
+        choose()
+        assertTrue(phase is Phase.Saved)
+        assertNull(mark.name)
+        documents.files[NEW] = ByteArrayOutputStream()
+        documents.onWrite = { throw IOException("full") }
+        choose()
+        assertEquals(Phase.Failed(), phase)
+        assertNull("the file is gone and still marked", mark.name)
+    }
+
+    @Test fun `a mark that does not land writes nothing`() {
+        mark.lands = false
+        choose()
+        assertEquals(Phase.Failed(), phase)
+        assertEquals(0, documents.writes.size)
+        assertTrue(documents.files.isEmpty())
+    }
+
+    @Test fun `a restart ends the export and deletes its part first`() {
+        halfWritten()
+        export.endNow()
+        assertTrue(documents.files.isEmpty())
+        assertNull(mark.name)
+        assertEquals(Phase.Cancelled(), phase)
+    }
+
+    @Test fun `a part that cannot be deleted is named by the next start, until the user has read it`() {
+        documents.deletes = false
+        halfWritten()
+        export.endNow()
+        assertEquals("new.csv", mark.name)
+        val next = HistoryExport(Wallet(), Documents(), TestScope(UnconfinedTestDispatcher()), mark)
+        assertEquals(Left("new.csv"), next.leftBefore.value)
+        next.leftBeforeSeen()
+        assertNull(next.leftBefore.value)
+        assertNull(mark.name)
+    }
+
+    @Test fun `a wipe ends it before anything else, on the lock screen too, and is told only what is left`() {
+        halfWritten()
+        export.endForWipe()
+        assertTrue(documents.files.isEmpty())
+        assertFalse(HistoryExport.leftAtWipe)
+    }
+
+    @Test fun `a wipe that cannot see the part deleted goes on and keeps the fact for the start after it`() {
+        documents.deletes = false
+        halfWritten()
+        export.endForWipe()
+        assertTrue(HistoryExport.leftAtWipe)
+        assertNull("a name shown after the wipe", export.leftBefore.value)
+    }
+
+    @Test fun `a provider that does not answer holds nobody up`() {
+        val stuck = CountDownLatch(1)
+        val writing = CountDownLatch(1)
+        documents.onWrite = { writing.countDown(); stuck.await(30, TimeUnit.SECONDS) }
+        val e = HistoryExport(wallet, documents, CoroutineScope(Dispatchers.IO), mark)
+        assertTrue(e.asked()); e.picked(NEW)
+        assertTrue(writing.await(10, TimeUnit.SECONDS))
+        val from = System.nanoTime()
+        e.endForWipe()
+        val waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - from)
+        stuck.countDown()
+        assertTrue("waited $waited ms", waited in 1_000..10_000)
+        assertTrue(HistoryExport.leftAtWipe)
+    }
+
     // ── what the user is told ────────────────────────────────────────────
 
     @Test fun `a history that is not whole is said, whenever that was seen`() {
         fun incomplete(set: Wallet.() -> Unit): Boolean {
             val w = Wallet().apply(set)
-            val e = HistoryExport(w, Documents(), TestScope(UnconfinedTestDispatcher()))
+            val e = HistoryExport(w, Documents(), TestScope(UnconfinedTestDispatcher()), Mark())
             assertTrue(e.asked()); e.picked(NEW)
             return (e.phase.value as Phase.Saved).mayBeIncomplete
         }

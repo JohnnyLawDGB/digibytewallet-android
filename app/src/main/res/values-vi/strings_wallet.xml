@@ -1214,6 +1214,7 @@
     <string name="export_left">Tệp “%1$s” chưa đầy đủ và ví không xóa được. Vui lòng tự xóa tệp.</string>
     <string name="export_left_unnamed">Một tệp chưa đầy đủ còn lại ở nơi bạn đã chọn và ví không xóa được. Vui lòng tự xóa tệp.</string>
     <string name="export_no_picker">Điện thoại này không có ứng dụng để chọn nơi lưu tệp.</string>
+    <string name="export_add_up">Để cộng các khoản thanh toán, hãy dùng cột wallet_change_dgb, không dùng amount_dgb, và bỏ qua các dòng có 0 xác nhận.</string>
     <string name="export_restore_date">Nếu bạn đã khôi phục ví này với một ngày cụ thể, các khoản thanh toán trước ngày đó có thể bị thiếu.</string>
     <string name="export_app_closed">Nếu ứng dụng bị đóng trước khi ghi xong, một tệp chưa đầy đủ có thể còn lại.</string>
 </resources>

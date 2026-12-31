@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,6 +23,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +76,19 @@ private fun leftLine(left: Left?): Line = when {
     else -> Line(R.string.export_left, left.name, warning = true)
 }
 
+/** Names the file an earlier process left incomplete, until the user has read it. */
+@Composable
+fun LeftBeforeNotice(export: HistoryExport) {
+    val left by export.leftBefore.collectAsStateWithLifecycle()
+    val line = leftLine(left ?: return)
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(stringResource(R.string.export_title)) },
+        text = { Text(if (line.arg == null) stringResource(line.text) else stringResource(line.text, line.arg)) },
+        confirmButton = { TextButton(onClick = export::leftBeforeSeen) { Text(stringResource(R.string.waiting_ok)) } },
+    )
+}
+
 /** Settings, "Export history". What the file is not (encrypted, erased with the wallet) stands before anything else. */
 @Composable
 fun HistoryExportScreen(onNavigateBack: () -> Unit, viewModel: HistoryExportViewModel = hiltViewModel()) {
@@ -112,6 +127,7 @@ fun HistoryExportScreen(onNavigateBack: () -> Unit, viewModel: HistoryExportView
                 )
             }
             Text(stringResource(R.string.export_about), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.export_add_up), style = MaterialTheme.typography.bodyMedium)
             Text(stringResource(R.string.export_restore_date), style = MaterialTheme.typography.bodyMedium)
             if (complete == false) Text(stringResource(R.string.export_incomplete_now), style = MaterialTheme.typography.bodyMedium, color = WARNING)
             when (val now = phase) {

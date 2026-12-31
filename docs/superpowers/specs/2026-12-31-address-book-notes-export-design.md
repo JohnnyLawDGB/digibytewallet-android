@@ -114,7 +114,7 @@ wipe and the removal of a wallet erase it as they do the others (and its `.tmp`)
 
 UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in every language so that tools can rely on it. (lead)
 
-`date_utc,type,amount_dgb,fee_dgb,digidollar,asset_id,asset_amount,address,name,note,txid,confirmations`
+`date_utc,type,amount_dgb,fee_dgb,wallet_change_dgb,digidollar,asset_id,asset_amount,address,name,note,txid,confirmations`
 
 - Date `2026-12-31T14:05:00Z`; amounts with a dot and no grouping; sent is negative; an unconfirmed row has 0 confirmations.
 - **A text cell that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`**, so a spreadsheet does not run a note or an
@@ -127,12 +127,20 @@ UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in ever
   exactly the reverse order. Kind, DigiDollar event, asset amount and confirmations are read by one copy for both (`ActivityRowReads`).
 - **`type`** is one of `sent`, `received`, `asset_sent`, `asset_received`, `digidollar_minted`, `digidollar_sent`, `digidollar_received`,
   `digidollar_to_self`, `digidollar_redeemed`, or `digidollar` when what it did cannot be told. iOS uses the same words.
+- **`amount_dgb` is the list's figure and cannot be added up:** a send leaves its fee out, every other row has a fee the wallet paid in it.
+  **`wallet_change_dgb` can** (lead): the core's received minus sent for the transaction, on every kind of row, `unknown` when a figure is
+  past what can be subtracted.
+- **Add up confirmed rows only.** An unconfirmed row reads like any other, with 0 confirmations. One that lost its coins to another
+  transaction, as a cancelled send does to its cancel, can still be in the list and would count twice; one the wallet has let go of is not
+  in the file. The sum also has the DGB that lies in asset outputs and in mined coins not yet mature, which the balance leaves out.
 - **`digidollar` and `asset_amount`** are signed by which way they moved, which for a mint or a redemption is not the way its DGB moved.
   They carry no unit sign. `amount_dgb` is on every row, also on those the list shows in dollars or units.
 - **`unknown`** is a figure the payment has and the wallet does not know: the fee, the dollars, the asset's id or amount. An empty cell is one
   the payment does not have, or that the app shows nowhere (the address of a received payment and of a DigiDollar send).
 - **An asset amount whose decimals are not certain is `unknown`.** The list shows it at none, 100 times too much for an asset with two.
-- **A transaction that moves several assets is one row**, with the one id and the count the list shows.
+- **A transaction seen to move several assets has an empty `asset_id` and `unknown` as `asset_amount`** (lead). The list shows their combined
+  count under one of their names. Seen from the ids of the wallet's own outputs it makes and spends; a send that kept nothing of its
+  second asset can still read as one.
 - **A payment that is not confirmed has the date the list shows**, which can be the time of the export; its 0 confirmations say so.
 - **Formula characters:** also the full-width `＝`, `＋`, `－`, `＠`.
 - **They are defused inside a text cell too (lead).** Our quotes mean nothing to a reader that splits on semicolons (Excel in many languages)
@@ -144,8 +152,13 @@ UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in ever
   writing where it is; the unlock goes on with it. A wipe or another wallet ends it.
 - **Not finished means deleted**, or named as incomplete when the provider cannot delete it. A document that was never opened is deleted only
   if it is certainly empty: the dialog also lets the user choose a file that was there before.
-- **If Android ends the process** while the dialog is open or the file is being written, nobody is left to clean up: an empty or a partial
-  file stays, and the app never said that it was saved. The screen says so.
+- **Before this process ends itself the export ends** (lead): a wallet or network switch and the start of a wipe stop the writer and wait for its
+  file to be deleted, two seconds at most, then go on. The file's name is stored (`dgb_unfinished_export`, one for the device) from before the
+  first byte until the file is whole or gone, so whatever ends the process, the next unlocked start names the file. Nothing deletes a
+  file by that mark.
+- **The wipe erases the mark** like its other stores. If the file could not be deleted, the start after the wipe says that there is one, without
+  its name: that fact travels in memory and in the restart's own launch, never on the disk.
+- **An empty file can still stay** when Android ends the process while the dialog is open.
 - **"May be incomplete"** is said on the screen and again with the result, when any of these does not hold: the scan is at the tip, "history
   complete" is set, no account search is owed, no gap is open or waiting to be checked again, no rebuild is put off, and the session has its
   own database. Without a connection the first cannot be told, so it is said then too. A restore date set too late is not detected; the screen

@@ -1,5 +1,6 @@
 package app.aroundtheblock.wallet.ui.export
 
+import app.aroundtheblock.wallet.core.TransactionRows
 import app.aroundtheblock.wallet.core.asset.AssetTxAmount
 import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
 import app.aroundtheblock.wallet.core.model.DigiDollarEvent
@@ -10,9 +11,12 @@ import app.aroundtheblock.wallet.ui.wallet.RowDetails
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.Locale
 import java.util.TimeZone
@@ -35,7 +39,7 @@ class HistoryCsvTest {
     private fun dd(kind: Kind?, cents: Long = 1_234) = RowDetails(TxKind.DIGIDOLLAR, ddEvent = kind?.let { DigiDollarEvent(it, cents, 0) })
     private fun asset(units: Long, decimals: Int, id: String? = "La1", known: Boolean = true) =
         RowDetails(TxKind.DIGIASSET, assetAmount = AssetTxAmount(units, decimals, "CHANG", "Chang", id), assetScaleKnown = known)
-    private fun line(tx: TransactionEntity, d: RowDetails = dgb, name: String = "", note: String = "") = HistoryCsv.line(tx, d, name, note)
+    private fun line(tx: TransactionEntity, d: RowDetails = dgb, name: String = "", note: String = "", change: Long? = 0) = HistoryCsv.line(tx, change, d, name, note)
 
     /** What an RFC 4180 reader makes of [csv]. */
     private fun read(csv: String): List<List<String>> {
@@ -57,17 +61,17 @@ class HistoryCsvTest {
     }
 
     @Test fun `the columns are the contract's`() {
-        assertEquals("date_utc,type,amount_dgb,fee_dgb,digidollar,asset_id,asset_amount,address,name,note,txid,confirmations", HistoryCsv.HEADER)
+        assertEquals("date_utc,type,amount_dgb,fee_dgb,wallet_change_dgb,digidollar,asset_id,asset_amount,address,name,note,txid,confirmations", HistoryCsv.HEADER)
         assertEquals("\uFEFF", HistoryCsv.BOM)
         val rows = read(HistoryCsv.HEADER + "\r\n" + line(tx(-1, to = address), name = "Ana, \"A\"", note = "one\ntwo"))
         assertEquals(rows[0].size, rows[1].size)
-        assertEquals(listOf("Ana, \"A\"", "one\ntwo", txid, "7"), rows[1].drop(8))
+        assertEquals(listOf("Ana, \"A\"", "one\ntwo", txid, "7"), rows[1].drop(9))
     }
 
     @Test fun `a row of each kind`() {
-        assertEquals("2026-12-31T14:05:00Z,sent,-12.50000000,0.00022500,,,,$address,Ana,rent,$txid,7", line(tx(-1_250_000_000, to = address), name = "Ana", note = "rent"))
-        assertEquals("2026-12-31T14:05:00Z,received,0.00000001,unknown,,,,,,,$txid,0", line(tx(1, fee = TransactionEntity.FEE_UNKNOWN, confirmations = 0)))
-        fun cells(t: TransactionEntity, d: RowDetails) = line(t, d).split(",").let { listOf(it[1], it[4], it[5], it[6]) }
+        assertEquals("2026-12-31T14:05:00Z,sent,-12.50000000,0.00022500,-12.50022500,,,,$address,Ana,rent,$txid,7", line(tx(-1_250_000_000, to = address), name = "Ana", note = "rent", change = -1_250_022_500))
+        assertEquals("2026-12-31T14:05:00Z,received,0.00000001,unknown,unknown,,,,,,,$txid,0", line(tx(1, fee = TransactionEntity.FEE_UNKNOWN, confirmations = 0), change = null))
+        fun cells(t: TransactionEntity, d: RowDetails) = line(t, d).split(",").let { listOf(it[1], it[5], it[6], it[7]) }
         // The sign of its DGB says the opposite of what a mint or a redemption did.
         assertEquals(listOf("digidollar_minted", "12.34", "", ""), cells(tx(-100), dd(Kind.MINTED)))
         assertEquals(listOf("digidollar_redeemed", "-12.34", "", ""), cells(tx(100), dd(Kind.REDEEMED)))
@@ -79,7 +83,7 @@ class HistoryCsvTest {
     }
 
     @Test fun `what the wallet does not know is said, never a figure`() {
-        fun cells(d: RowDetails) = line(tx(-600), d).split(",").let { listOf(it[1], it[4], it[5], it[6]) }
+        fun cells(d: RowDetails) = line(tx(-600), d).split(",").let { listOf(it[1], it[5], it[6], it[7]) }
         assertEquals(listOf("digidollar", "unknown", "", ""), cells(dd(null)))
         assertEquals(listOf("digidollar_sent", "unknown", "", ""), cells(dd(Kind.SENT, cents = 0)))
         assertEquals(listOf("asset_sent", "", "unknown", "unknown"), cells(RowDetails(TxKind.DIGIASSET)))
@@ -92,11 +96,62 @@ class HistoryCsvTest {
         for (c in listOf("=", "+", "-", "@", "\t", "\r", "\uFF1D", "\uFF0B", "\uFF0D", "\uFF20")) {
             val evil = c + "HYPERLINK(\"http://x\",\"y\")"
             val row = read(line(tx(-1, to = evil), asset(1, 0, id = evil), name = evil, note = evil)).single()
-            for (column in listOf(5, 7, 8, 9)) assertEquals("'$evil", row[column])
+            for (column in listOf(6, 8, 9, 10)) assertEquals("'$evil", row[column])
         }
         assertEquals("a=b", HistoryCsv.text("a=b"))
         // The figures are the app's own, and a sent one starts with a minus.
         assertTrue(line(tx(-1)).contains(",-0.00000001,"))
+    }
+
+    @Test fun `a semicolon or a tab puts a cell in quotes`() {
+        for (note in listOf("a;b", "a\tb")) assertEquals("\"$note\"", HistoryCsv.text(note))
+    }
+
+    /**
+     * A small wallet's life as the core reports it (BRTxRows.h): each transaction spends coins of the wallet and makes some,
+     * and its amount follows its rule. What is left unspent is the balance, which the column must add up to.
+     */
+    @Test fun `the wallet's change adds up to the balance over rows of every kind, and the amount does not`() {
+        val coins = HashMap<String, Long>()
+        val rows = mutableListOf<List<String>>()
+        fun move(spends: List<String>, makes: Map<String, Long>, toOthers: Long, details: RowDetails = dgb, feeKnown: Boolean = true, confirmed: Boolean = true) {
+            val sent = spends.sumOf { coins.getValue(it) }
+            val received = makes.values.sum()
+            val rule = when { details.kind == TxKind.DIGIDOLLAR -> 2; sent > 0 && toOthers > 0 -> 1; else -> 0 }
+            val amount = if (rule == 1) -toOthers else received - sent
+            val fee = if (feeKnown) (sent - received - toOthers).toString() else "18446744073709551615"
+            val row = TransactionRows.parseLine("$txid|$amount|$fee|${if (confirmed) 100 else Int.MAX_VALUE}|$at|$sent|$received|$rule")!!
+            rows += read(HistoryCsv.line(TransactionRows.entity(row, 200, null), TransactionRows.walletChange(row), details, "", "")).single()
+            if (confirmed) { spends.forEach(coins::remove); coins += makes }
+        }
+        move(emptyList(), mapOf("a" to 5_000_000_000), 0, feeKnown = false)                     // received
+        move(listOf("a"), mapOf("b" to 3_999_977_500), 1_000_000_000)                           // sent, with change
+        move(listOf("b"), mapOf("c" to 1_000_000_000, "d" to 2_999_955_000), 0)                 // to itself
+        move(listOf("c"), mapOf("e" to 899_000_000), 100_000_000, dd(Kind.MINTED))              // collateral locked away
+        move(listOf("e"), mapOf("f" to 889_000_000), 0, dd(Kind.SENT))
+        move(emptyList(), mapOf("g" to 0), 0, dd(Kind.RECEIVED), feeKnown = false)
+        move(listOf("f", "g"), mapOf("h" to 879_000_000), 0, dd(Kind.SELF_TRANSFER))
+        move(emptyList(), mapOf("i" to 600), 0, asset(3, 0), feeKnown = false)
+        move(listOf("i", "d"), mapOf("j" to 600, "k" to 2_999_900_000), 600, asset(1, 0))
+        move(listOf("k"), mapOf("l" to 1_999_000_000), 1_000_000_000, confirmed = false)        // never confirmed: no part of it
+        val confirmed = rows.filter { it[12] != "0" }
+        assertEquals(rows.size - 1, confirmed.size)
+        val balance = BigDecimal.valueOf(coins.values.sum(), 8)
+        assertEquals(balance, confirmed.sumOf { BigDecimal(it[4]) })
+        assertNotEquals("the amounts add up too, so this shows nothing", balance, confirmed.sumOf { BigDecimal(it[2]) })
+    }
+
+    @Test fun `a change that cannot be subtracted is unknown`() {
+        fun change(sent: String, received: String) = TransactionRows.walletChange(TransactionRows.parseLine("$txid|0|0|100|$at|$sent|$received|0")!!)
+        assertNull(change("18446744073709551615", "1"))
+        assertNull(change("1", "9223372036854775808"))
+        assertEquals(-Long.MAX_VALUE, change("9223372036854775807", "0"))
+        assertEquals("unknown", line(tx(-1), change = change("18446744073709551615", "1")).split(",")[4])
+    }
+
+    @Test fun `several assets have no one id and no amount`() {
+        val both = RowDetails(TxKind.DIGIASSET, assetAmount = AssetTxAmount(7, 0, "CHANG", "Chang", "La1"), assetScaleKnown = true, severalAssets = true)
+        assertEquals(listOf("asset_sent", "", "", "unknown"), line(tx(-600), both).split(",").let { listOf(it[1], it[5], it[6], it[7]) })
     }
 
     /**
@@ -120,7 +175,7 @@ class HistoryCsvTest {
     private fun assertNoFormula(text: String) {
         val formula = "=+-@\uFF1D\uFF0B\uFF0D\uFF20"
         val file = HistoryCsv.HEADER + "\r\n" + line(tx(-1, to = text), asset(5, 0, id = text), name = text, note = text) + "\r\n" + line(tx(-2)) + "\r\n"
-        val made = read(file)[1].let { listOf(it[5], it[7], it[8], it[9]) } + cells(file, ';') + cells(file, '\t')
+        val made = read(file)[1].let { listOf(it[6], it[8], it[9], it[10]) } + cells(file, ';') + cells(file, '\t')
         // Stronger than what the readers make of it: also with the spaces and quotes a reader may drop.
         for (cell in made) assertFalse("<$text> makes a cell <$cell>", cell.trimStart(' ', '"', '\u00A0').firstOrNull()?.let { it in formula } ?: false)
     }
@@ -129,7 +184,12 @@ class HistoryCsvTest {
         for (f in listOf("=1+1", "+1", "-1", "@SUM(A1)", "\uFF1D1")) for (split in listOf(";", "\t", "\n", "\r", "\r\n")) {
             for (between in listOf("", " ", "\"", " \" \"", "\u00A0")) assertNoFormula("x$split$between$f;y")
         }
-        assertEquals("a;'=1;b-c", HistoryCsv.text("a;=1;b-c"))
+        assertEquals("\"a;'=1;b-c\"", HistoryCsv.text("a;=1;b-c"))
+        // What joins or shapes characters shows nothing, and a reader may drop it.
+        for (unseen in listOf("\u200D", "\u200C", "\uFEFF \u200D")) {
+            assertEquals("$unseen'=1", HistoryCsv.text("$unseen=1"))
+            assertEquals("\"a;$unseen'=1\"", HistoryCsv.text("a;$unseen=1"))
+        }
         val random = java.util.Random(417)
         val signs = "=+-@;\t\r\n \"',a\uFF1D"
         repeat(50_000) { assertNoFormula(String(CharArray(1 + random.nextInt(9)) { signs[random.nextInt(signs.length)] })) }
@@ -139,7 +199,7 @@ class HistoryCsvTest {
         for (note in listOf("a,b", "say \"hi\"", "one\ntwo", "one\r\ntwo", "\"", "=\"x\"\n,", "नमस्ते 👨‍👩‍👧")) {
             val row = read(line(tx(-1), note = note) + "\r\n" + line(tx(-2)))
             assertEquals(2, row.size)
-            assertEquals(if (note.startsWith("=")) "'$note" else note, row[0][9])
+            assertEquals(if (note.startsWith("=")) "'$note" else note, row[0][10])
         }
     }
 

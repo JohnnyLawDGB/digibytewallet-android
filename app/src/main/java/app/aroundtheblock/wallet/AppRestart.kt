@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet
 
 import android.content.Context
+import app.aroundtheblock.wallet.ui.export.HistoryExport
 
 /**
  * The one restart path outside the wipe hand-over: the counter is reset durably (the process is
@@ -12,6 +13,8 @@ fun interface AppRestart {
 
     companion object : AppRestart {
         override fun restart(context: Context) {
+            // A history export under way ends first, bounded: its file is deleted, or the next start names it.
+            runCatching { HistoryExport.current?.endNow() }
             val app = context.applicationContext ?: context
             BootGuard.markBootHealthy(app, sync = true)
             RelaunchInFreshProcess.startFreshWithoutHandOver(app)

@@ -5,6 +5,8 @@ import app.aroundtheblock.wallet.core.TransactionRows
 import app.aroundtheblock.wallet.core.WalletState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -13,7 +15,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import java.io.OutputStream
 
@@ -29,6 +33,16 @@ internal interface ExportWallet {
 
     /** Whether the history is complete now. Anything that cannot be read is "no". */
     fun historyComplete(): Boolean
+}
+
+/** The name of the file being written, kept where the next process finds it. */
+internal interface ExportMark {
+    /** "" when it has no name to show, null when there is no mark. */
+    fun name(): String?
+
+    /** Whether it is on the disk. */
+    fun set(name: String): Boolean
+    fun clear(): Boolean
 }
 
 /** Documents another app keeps for the user, each named by the address the system's dialog gave. */
@@ -84,13 +98,16 @@ internal class HistoryRows(
  * goes on with it. Nor for another wallet than the one it was asked for, nor once a wipe has begun.
  *
  * What is not finished is not left behind: the document is deleted, or, where its provider cannot do that, named as
- * incomplete ([Left]). [asked], [picked], [stop] and [dismiss] are called on the main thread.
+ * incomplete ([Left]). A process that is about to end stops it first ([endNow]: a wallet or network switch; [endForWipe]).
+ * One that ends without that, or before a provider has answered, leaves the file's name ([ExportMark]) and the next start
+ * says it ([leftBefore]). [asked], [picked], [stop] and [dismiss] are called on the main thread.
  */
 class HistoryExport internal constructor(
     private val wallet: ExportWallet,
     private val documents: ExportDocuments,
     /** Runs off the main thread. */
     private val scope: CoroutineScope,
+    private val mark: ExportMark,
 ) {
     sealed interface Phase {
         data object Idle : Phase
@@ -117,7 +134,17 @@ class HistoryExport internal constructor(
     val phase: StateFlow<Phase> = _phase.asStateFlow()
 
     private var sameWallet: () -> Boolean = { false }
-    private var job: Job? = null
+    @Volatile private var job: Job? = null
+
+    private val _leftBefore = MutableStateFlow(mark.name()?.let(::leftNamed))
+
+    /** The file an earlier process left incomplete, until the user has read it. */
+    val leftBefore: StateFlow<Left?> = _leftBefore.asStateFlow()
+
+    fun leftBeforeSeen() {
+        _leftBefore.value = null
+        scope.launch { mark.clear() }
+    }
 
     /** Asks the wallet's stores and the core: not for the main thread. */
     fun historyComplete(): Boolean = wallet.historyComplete()
@@ -142,13 +169,39 @@ class HistoryExport internal constructor(
         if (uri == null) { _phase.value = Phase.Cancelled(); return }
         _phase.value = Phase.Writing()
         val same = sameWallet
-        job = scope.launch { _phase.value = export(uri, same) }
+        // ATOMIC: one stopped before it was started must still run to its end, which is where it says how it ended.
+        @OptIn(DelicateCoroutinesApi::class)
+        job = scope.launch(start = CoroutineStart.ATOMIC) { _phase.value = export(uri, same) }
     }
 
     fun stop() { job?.cancel() }
 
     /** The user has read how it ended. */
-    fun dismiss() { if (_phase.value is Phase.Ended) _phase.value = Phase.Idle }
+    fun dismiss() {
+        if (_phase.value !is Phase.Ended) return
+        _phase.value = Phase.Idle
+        if (_leftBefore.value == null) scope.launch { mark.clear() }
+    }
+
+    /**
+     * This process is about to end: stops what is under way and waits until its file is deleted or known to be left, but
+     * not longer than [timeoutMs]. A provider that does not answer by then leaves the mark. Never throws.
+     */
+    fun endNow(timeoutMs: Long = END_MS) {
+        val running = job ?: return
+        running.cancel()
+        runCatching { runBlocking { withTimeoutOrNull(timeoutMs) { running.join() } } }
+    }
+
+    /**
+     * The start of a wipe, on its thread: [endNow], and the wipe goes on whatever came of it. The mark goes with the
+     * wipe, so that an incomplete file is left is kept in memory only, for the start that follows ([leftAtWipe]).
+     */
+    fun endForWipe() {
+        endNow()
+        if (runCatching { mark.name() }.getOrNull() != null) leftAtWipe = true
+        _leftBefore.value = null
+    }
 
     private suspend fun export(uri: String, same: () -> Boolean): Phase {
         var out: OutputStream? = null
@@ -161,6 +214,8 @@ class HistoryExport internal constructor(
             mayWrite(same)
             val file = documents.open(uri).also { out = it }
             opened = true
+            // Before anything is in it: from here on a process that ends leaves a part of the history behind.
+            if (!mark.set(runCatching { documents.nameOf(uri) }.getOrNull().orEmpty())) throw IllegalStateException("not marked")
 
             val text = StringBuilder(CHUNK + 1_000).append(HistoryCsv.BOM).append(HistoryCsv.HEADER).append(HistoryCsv.EOL)
             suspend fun put() {
@@ -184,6 +239,7 @@ class HistoryExport internal constructor(
             mayWrite(same)
             out = null
             file.close()   // a provider may only say here that it could not keep it
+            mark.clear() || mark.clear()
             return Phase.Saved(done, incomplete, rows.recordsUnread)
         } catch (t: Throwable) {
             return withContext(NonCancellable) {
@@ -210,14 +266,26 @@ class HistoryExport internal constructor(
      */
     private fun discard(uri: String, opened: Boolean): Left? {
         if (!opened && !runCatching { documents.isEmpty(uri) }.getOrDefault(false)) return null
-        if (runCatching { documents.delete(uri) }.getOrDefault(false)) return null
+        if (runCatching { documents.delete(uri) }.getOrDefault(false)) {
+            if (opened) mark.clear()
+            return null
+        }
         return Left(runCatching { documents.nameOf(uri) }.getOrNull())
     }
 
-    private companion object {
-        const val TAG = "HistoryExport"
+    private fun leftNamed(name: String) = Left(name.ifEmpty { null })
+
+    companion object {
+        /** This process's, for the restart, which nothing hands it to. */
+        @Volatile internal var current: HistoryExport? = null
+
+        /** A wipe of this process has gone on over a file it could not see deleted. */
+        @Volatile internal var leftAtWipe = false
+
+        private const val END_MS = 2_000L
+        private const val TAG = "HistoryExport"
 
         /** Characters gathered before they are written. */
-        const val CHUNK = 32 * 1024
+        private const val CHUNK = 32 * 1024
     }
 }
