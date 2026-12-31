@@ -8,6 +8,11 @@ package app.aroundtheblock.wallet.core.sync
  * Most valuable and smallest first: if a bounded teardown flush runs out of time, it is the
  * multi-MB header chain (a restore optimization) that is left one interval stale.
  *
+ * CF-WINDOW-RESCAN: the headers land only beside a ledger at least as new. When the pending ledger did
+ * not land, the headers are not written either and count as failed, so both are retried together. A
+ * rebuild of the filter-header chain moves the ledger back first; new headers beside the old ledger
+ * would make a restart read the heights still owed a scan as scanned.
+ *
  * STORE-DURABILITY: a store write answers [StoreWrite]. Only [StoreWrite.FAILED] means the latest
  * state is not on disk; the service's coalesced writer and its synchronous flush both run this one
  * copy and re-mark their state dirty only then. A snapshot a delete made stale ([StoreWrite.OBSOLETE])
@@ -32,6 +37,7 @@ object CfStateFlush {
      * [ledger] / [headers] are null when nothing of that kind is pending. [checkpointGate] is asked
      * only for a pending ledger that is not already stale; a shut gate counts as the ledger failing.
      * [beforeHeaders] runs after the ledger and before the headers, whatever is pending.
+     * [headers] is not run when the pending ledger failed.
      */
     fun flush(
         ledger: PendingLedger?,
@@ -45,7 +51,11 @@ object CfStateFlush {
             else -> runCatching { if (checkpointGate()) ledger.write() else StoreWrite.FAILED }.getOrDefault(StoreWrite.FAILED)
         }
         runCatching(beforeHeaders)
-        val headersResult = headers?.let { runCatching(it).getOrDefault(StoreWrite.FAILED) } ?: StoreWrite.NONE
+        val headersResult = when {
+            headers == null -> StoreWrite.NONE
+            ledgerResult.failed -> StoreWrite.FAILED
+            else -> runCatching(headers).getOrDefault(StoreWrite.FAILED)
+        }
         return Outcome(ledgerResult, headersResult)
     }
 }

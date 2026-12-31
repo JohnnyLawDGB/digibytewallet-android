@@ -344,6 +344,27 @@ static void case_reorg_while_chain_rebuilds_rescans_replaced(void)
     fxFree(&f);
 }
 
+// The same with no second host behind the chain: the re-anchor already restarts at the chain's start, below the fork.
+// The reorg must not move that restart up, and every block of the new branch is scanned.
+static void case_reorg_while_unbacked_chain_rebuilds(void)
+{
+    Fx f; fxInit(&f, CF_START + 8);
+    uint32_t T = f.T;
+    extend(&f, 0xA1);
+    quorumDisagree(&f, 0xDA);
+    check(f.m->compactFilterChain == NULL && f.m->autoFetchCFiltersStart == CF_START,
+          "a re-anchor of a chain nobody else stood behind restarts at its start");
+    int mb = f.m->misbehavinCount;
+    reorgFrom(&f, T - 2, T + 2, 0xA2);
+    check(f.m->autoFetchCFiltersStart == CF_START && BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == CF_START,
+          "a reorg above the restart point leaves it where it is");
+    rebuildAfterReanchor(&f, 1);
+    serveOutstanding(&f, 2);
+    check(BRCFScanLedgerScannedThrough(&f.m->cfLedger) == f.T, "every block of the new branch is scanned");
+    check(f.m->misbehavinCount == mb && BRPeerManagerAbandonedBelow(f.m) == 0, "no peer closed as misbehaving, no gap");
+    fxFree(&f);
+}
+
 // The scan sits below the resident block floor when a reorg forks below the chain start: the first
 // floor re-anchor surfaces the band, the second rebuilds the chain. The band must still be readable.
 static void case_reorg_rebuild_keeps_surfaced_band(void)
@@ -617,6 +638,7 @@ static const Case CASES[] = {
     { "four_reorgs_no_park",                            case_four_reorgs_no_park },
     { "deep_reorg_below_chain_start_reanchors",         case_deep_reorg_below_chain_start_reanchors },
     { "reorg_while_chain_rebuilds_rescans_replaced",    case_reorg_while_chain_rebuilds_rescans_replaced },
+    { "reorg_while_unbacked_chain_rebuilds",            case_reorg_while_unbacked_chain_rebuilds },
     { "reorg_rebuild_keeps_surfaced_band",              case_reorg_rebuild_keeps_surfaced_band },
     { "stale_cfheaders_for_replaced_block_ignored",     case_stale_cfheaders_for_replaced_block_ignored },
     { "orphan_credited_tx_unconfirmed",                 case_orphan_credited_tx_unconfirmed },

@@ -45,7 +45,7 @@ ARMS=(CF_REORG_REWIND_UNFIXED CF_OUTSIDE_CHAIN_PENALTY_UNFIXED CF_REANCHOR_REFUN
       CF_PARK_BELOW_START_UNFIXED CF_BAND_SCANNED_UNFIXED CF_DISAGREER_PORT_UNFIXED
       CF_REORG_CHAINLESS_UNFIXED CF_REORG_BAND_KEPT_UNFIXED)
 GUARD_CASES=(cfilter_contradicting_held_header_penalised reanchor_budget_bounds_a_run_of_failures ledger_rewind_unit
-             orphan_credited_tx_unconfirmed)
+             orphan_credited_tx_unconfirmed reorg_while_unbacked_chain_rebuilds)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)

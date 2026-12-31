@@ -47,6 +47,20 @@ class CfStateFlushTest {
         assertFalse(o.allLanded)
     }
 
+    @Test fun `headers never land without their ledger`() {
+        var written = 0
+        val headers = { written++; StoreWrite.LANDED }
+        val failed = CfStateFlush.flush(ledger(StoreWrite.FAILED), { true }, headers)
+        val gated = CfStateFlush.flush(ledger(), { false }, headers)
+        val threw = CfStateFlush.flush(CfStateFlush.PendingLedger({ false }, { error("x") }), { true }, headers)
+        assertEquals(0, written)
+        for (o in listOf(failed, gated, threw)) assertEquals("kept for the retry", StoreWrite.FAILED, o.headers)
+        // a stale ledger, or none pending, holds nothing back
+        CfStateFlush.flush(ledger(obsolete = true), { true }, headers)
+        CfStateFlush.flush(null, { true }, headers)
+        assertEquals(2, written)
+    }
+
     @Test fun `a shut checkpoint gate does not write the ledger and counts as failed`() {
         val writes = mutableListOf<String>()
         val o = CfStateFlush.flush(ledger(writes = writes), { false }, null)

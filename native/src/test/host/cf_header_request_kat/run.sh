@@ -8,6 +8,8 @@
 #   -DCF_UNSOLICITED_UNFIXED     any peer's batch that continues the chain is appended
 #   -DCF_WINDOW_RESCAN_UNFIXED   a rebuild resumes at the scan frontier
 #   -DCF_RESCAN_BOUND_UNFIXED    a rebuild always goes back, however often
+# never_less prints one line per random script; every payment the CF_WINDOW_RESCAN_UNFIXED build finds, green must
+# find. It runs in those two builds only (it is slow).
 # Green has no -D. No arm may give a sanitizer report. A build error is never evidence.
 set -uo pipefail
 
@@ -21,9 +23,9 @@ export UBSAN_OPTIONS="print_stacktrace=0"
 SAN_RE='ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:'
 
 declare -A RED=(
-    [CF_UNSOLICITED_UNFIXED]="unrequested_batch_dropped other_peer_dropped first_anchor_dropped short_answer_dropped_and_rotated"
-    [CF_WINDOW_RESCAN_UNFIXED]="quorum_rebuild_rescans corroborated_rebuild_rescans lone_hatch_rescans backed_heights_not_rescanned below_floor_is_surfaced"
-    [CF_RESCAN_BOUND_UNFIXED]="rescans_are_bounded backed_window_rewinds_bounded"
+    [CF_UNSOLICITED_UNFIXED]="unrequested_batch_dropped other_peer_dropped first_anchor_dropped short_answer_dropped_and_rotated answer_counts_once source_is_who_answered old_requests_forgotten"
+    [CF_WINDOW_RESCAN_UNFIXED]="quorum_rebuild_rescans corroborated_rebuild_rescans lone_hatch_rescans backed_heights_not_rescanned below_floor_is_surfaced spent_bound_keeps_disputed_window backing_ends_at_a_fork backing_ends_with_the_chain pin_backs_what_is_below_it rescans_are_bounded bound_forgets_what_was_replaced"
+    [CF_RESCAN_BOUND_UNFIXED]="rescans_are_bounded"
 )
 ARMS=(CF_UNSOLICITED_UNFIXED CF_WINDOW_RESCAN_UNFIXED CF_RESCAN_BOUND_UNFIXED)
 
@@ -61,7 +63,9 @@ run_arm() {   # run_arm <bits> <arm|green>
     [ "$arm" != green ] && { flags=("-D$arm"); red=" ${RED[$arm]} "; }
     if ! build "$bin" "$bits" "${flags[@]}"; then echo "GATE FAILURE: [$bits $arm] did not compile."; FAIL=1; return; fi
     for c in $("$bin"); do
+        [ "$c" = never_less ] && [ "$arm" != green ] && [ "$arm" != CF_WINDOW_RESCAN_UNFIXED ] && continue
         out="$("$bin" "$c" 2>&1)"; rc=$?
+        [ "$c" = never_less ] && <<<"$out" grep '^SCRIPT ' > "$BUILD_DIR/scripts.$arm.$bits"
         if <<<"$out" grep -Eq "$SAN_RE"; then
             echo "  [$bits $arm $c] GATE FAILURE: sanitizer report"; <<<"$out" grep -E "$SAN_RE" | head -3; FAIL=1
         elif [ "${red/ $c /}" != "$red" ]; then
@@ -75,6 +79,12 @@ run_arm() {   # run_arm <bits> <arm|green>
 for bits in 64 32; do
     units "$bits" || { echo "GATE FAILURE: the $bits-bit units did not compile."; exit 1; }
     for arm in green "${ARMS[@]}"; do echo "=== $bits-bit $arm ==="; run_arm "$bits" "$arm"; done
+    old="$BUILD_DIR/scripts.CF_WINDOW_RESCAN_UNFIXED.$bits"; new="$BUILD_DIR/scripts.green.$bits"
+    lost="$(comm -23 <(grep found "$old" | sort) <(grep found "$new" | sort))"
+    n="$(grep -c . "$new")"; a="$(grep -c found "$old")"; b="$(grep -c found "$new")"
+    if [ "$n" -eq 0 ] || [ "$n" != "$(grep -c . "$old")" ] || [ -n "$lost" ]; then
+        echo "  [$bits never_less] GATE FAILURE: found by the frontier-resume build and not here: ${lost:-(no scripts ran)}"; FAIL=1
+    else echo "  [$bits never_less] $n scripts: $a payments found resuming at the frontier, $b here, none lost"; fi
 done
 
 echo
