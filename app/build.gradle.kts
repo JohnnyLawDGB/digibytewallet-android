@@ -297,6 +297,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    // A local HTTP/1.1 and HTTP/2 server for tests, at the version of the OkHttp that ships.
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 // ── AddressSanitizer runtime staging (opt-in: -PasanNative=true) ─────────────────────────────
