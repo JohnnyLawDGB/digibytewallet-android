@@ -38,7 +38,8 @@ class LegacyStoreNameParityTest {
             assertEquals(it + "_testnet", WalletStores.prefsName(it, test))
         }
         // in_flight_send (TX-QUEUE D7) is new: 4.1.4 never wrote it, and it is named the same way.
-        val files = listOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions", "in_flight_send")
+        // Nor user_records (4.1.7: payment notes and contacts).
+        val files = listOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions", "in_flight_send", "user_records")
         assertEquals(files, WalletStores.WALLET_AND_NETWORK_FILES)
         files.forEach {
             assertEquals("$it.bin", WalletStores.fileName(it, main))
@@ -77,8 +78,9 @@ class LegacyStoreNameParityTest {
         assertEquals(expectedPrefs, all.toSet())
         assertEquals("a base is in exactly one list", expectedPrefs.size, all.size)
         assertEquals(
-            // The 4.1.4 files, plus TX-QUEUE D7's in-flight record (new: cleared with the saved transactions).
-            setOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions", "in_flight_send"),
+            // The 4.1.4 files, plus TX-QUEUE D7's in-flight record (new: cleared with the saved transactions)
+            // and 4.1.7's user records (new: kept by every rebuild).
+            setOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions", "in_flight_send", "user_records"),
             WalletStores.WALLET_AND_NETWORK_FILES.toSet(),
         )
     }

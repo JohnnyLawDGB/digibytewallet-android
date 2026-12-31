@@ -65,6 +65,8 @@ fun TransactionDetailScreen(
     val txTypedAmounts by viewModel.txTypedAmounts.collectAsStateWithLifecycle()
     val unconfirmedSends by viewModel.unconfirmedSends.collectAsStateWithLifecycle()
     val sendActions by viewModel.sendActions.collectAsStateWithLifecycle()
+    val userRecords by viewModel.userRecords.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.refreshUserRecords() }
     // TX-QUEUE PR 8: "Cancel this send", opened from a row's panel.
     app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
 
@@ -115,6 +117,13 @@ fun TransactionDetailScreen(
                     modifier = Modifier.padding(top = 16.dp),
                 )
             },
+            note = {
+                PaymentNoteCard(
+                    card = NoteCard.of(userRecords, tx.txid),
+                    onSave = { viewModel.savePaymentNote(tx.txid, it) },
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            },
         )
     }
 }
@@ -127,6 +136,8 @@ private fun TransactionDetailContent(
     onNavigateBack: () -> Unit,
     /** Under the status: what the wallet says of a send that has not confirmed. */
     unconfirmed: @Composable () -> Unit,
+    /** The user's own note on this payment. */
+    note: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -215,6 +226,8 @@ private fun TransactionDetailContent(
         }
 
         unconfirmed()
+
+        note()
 
         Spacer(modifier = Modifier.height(16.dp))
 

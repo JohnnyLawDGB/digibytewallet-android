@@ -1188,4 +1188,16 @@
         <item quantity="many">Это также отменяет %1$d последующих переводов, основанных на этом. Эти люди не получат оплату:</item>
         <item quantity="other">Это также отменяет %1$d последующего перевода, основанного на этом. Эти люди не получат оплату:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Заметка</string>
+    <string name="note_add">Добавить заметку</string>
+    <string name="note_edit">Изменить</string>
+    <string name="note_field">За что был этот платёж?</string>
+    <string name="note_save">Сохранить</string>
+    <string name="note_empty_deletes">Если сохранить пустую заметку, она будет удалена.</string>
+    <string name="note_not_in_phrase">Заметки хранятся только на этом телефоне. Фраза восстановления их не вернёт.</string>
+    <string name="note_unavailable">Сейчас заметки не удаётся прочитать. Пока они не читаются, сохранить заметку нельзя.</string>
+    <string name="note_not_saved">Заметка не сохранена. Ничего не изменено.</string>
+    <string name="note_full">Нет места для ещё одной заметки: уже сохранено %1$d. Сначала удалите одну.</string>
+    <string name="notes_erased_with_wallet">Ваши заметки о платежах тоже удаляются. Фраза восстановления их не вернёт.</string>
 </resources>

@@ -1164,4 +1164,16 @@
         <item quantity="one">Kinakansela rin nito ang %1$d susunod na padalang nakabatay rito. Hindi mababayaran ang taong ito:</item>
         <item quantity="other">Kinakansela rin nito ang %1$d susunod na padalang nakabatay rito. Hindi mababayaran ang mga taong ito:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Tala</string>
+    <string name="note_add">Magdagdag ng tala</string>
+    <string name="note_edit">I-edit</string>
+    <string name="note_field">Para saan ang bayad na ito?</string>
+    <string name="note_save">I-save</string>
+    <string name="note_empty_deletes">Mabubura ang tala kapag nag-save ka ng walang laman.</string>
+    <string name="note_not_in_phrase">Sa teleponong ito lang nakatago ang mga tala. Hindi maibabalik ng recovery phrase ang mga ito.</string>
+    <string name="note_unavailable">Hindi mabasa ang mga tala ngayon. Walang maise-save na tala hangga\'t hindi muling nababasa ang mga ito.</string>
+    <string name="note_not_saved">Hindi na-save ang tala. Walang binago.</string>
+    <string name="note_full">Wala nang lugar para sa isa pang tala: %1$d na ang naka-save. Magbura muna ng isa.</string>
+    <string name="notes_erased_with_wallet">Buburahin din ang mga tala mo sa mga bayad. Hindi maibabalik ng recovery phrase ang mga ito.</string>
 </resources>

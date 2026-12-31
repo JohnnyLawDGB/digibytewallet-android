@@ -60,6 +60,8 @@ class OnboardingHardcodedStringTest {
         "ui/wallet/WalletScreen.kt",
         "ui/wallet/ReceiveScreen.kt",
         "ui/wallet/TransactionDetailScreen.kt",
+        // 4.1.7: the note on a payment, and where notes are kept.
+        "ui/wallet/PaymentNote.kt",
         "ui/wallet/SendScreen.kt",
         "ui/settings/SettingsScreen.kt",
         "ui/locale/LanguagePickerSheet.kt",

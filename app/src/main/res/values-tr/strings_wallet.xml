@@ -1164,4 +1164,16 @@
         <item quantity="one">Bu, üzerine kurulan %1$d sonraki gönderimi de iptal eder. Bu kişiye ödeme yapılmaz:</item>
         <item quantity="other">Bu, üzerine kurulan %1$d sonraki gönderimi de iptal eder. Bu kişilere ödeme yapılmaz:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Not</string>
+    <string name="note_add">Not ekle</string>
+    <string name="note_edit">Düzenle</string>
+    <string name="note_field">Bu ödeme ne içindi?</string>
+    <string name="note_save">Kaydet</string>
+    <string name="note_empty_deletes">Boş bir not kaydetmek onu siler.</string>
+    <string name="note_not_in_phrase">Notlar yalnızca bu telefonda saklanır. Kurtarma ifadesiyle geri getirilemezler.</string>
+    <string name="note_unavailable">Notlar şu anda okunamıyor. Yeniden okunabilene kadar hiçbir not kaydedilemez.</string>
+    <string name="note_not_saved">Not kaydedilmedi. Hiçbir şey değiştirilmedi.</string>
+    <string name="note_full">Başka bir not için yer yok: %1$d not kayıtlı. Önce birini silin.</string>
+    <string name="notes_erased_with_wallet">Ödemelerle ilgili notlarınız da silinir. Kurtarma ifadesiyle geri getirilemezler.</string>
 </resources>

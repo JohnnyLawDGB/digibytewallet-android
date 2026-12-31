@@ -47,6 +47,8 @@ fun RemoveWalletDialog(
             Column {
                 if (!warned) {
                     Text(stringResource(R.string.wallet_remove_backup_warning))
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(R.string.notes_erased_with_wallet))
                     if (row.alsoTestnet) {
                         Spacer(Modifier.height(12.dp))
                         Text(stringResource(R.string.wallet_remove_both_networks))

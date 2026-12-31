@@ -1,7 +1,9 @@
 # Address book, payment notes and CSV export (4.1.7)
 
-**Status: design approved by the owner, 2026-12-31**, with a separate address book for each wallet. Not built.
-Marked "(lead)" below: settled by the lead session, not put to the owner one by one.
+**Status: design approved by the owner, 2026-12-31**, with a separate address book for each wallet.
+Part 1 is built (branch `feat/payment-notes`); parts 2 and 3 are not.
+Marked "(lead)" below: settled by the lead session, not put to the owner one by one. Marked "(as built)": settled while
+building, where the code said otherwise or the design said nothing.
 
 ## Why
 
@@ -46,6 +48,33 @@ wipe and the removal of a wallet erase it as they do the others (and its `.tmp`)
   The wipe also deletes the key.
 - **Failure:** a file that cannot be read is never overwritten or deleted by itself. The screens say that names and notes cannot
   be read now, and saving is off until it can be. A payment never depends on this file.
+
+### What the code asked for (as built)
+
+- **One key for each file, not one for all:** `dgb_user_records_key<suffix>`, the file's own suffix (`WalletStores.userRecordsAlias`).
+  With one shared key a removal could not delete it, since the other wallets' files need it. Now the removal takes the
+  removed wallet's key, and the wipe deletes every alias of that name, also that of a wallet nothing else names.
+- **The owner is in a clear header** ("DGBR", version, fingerprint), authenticated with the contents. "Deletes it unread" needs the
+  owner to be known without the key. The same fingerprint is in clear in the seed record already. The header keeps this layout
+  in every later version.
+- **`FilePinStore` makes a key whenever it finds none.** Here that could replace the key of a file that is still on disk. A key is
+  made only when there is no file; with one, a missing key fails the save.
+- **A read deletes nothing.** Another wallet's file is deleted at a create, a restore and an unlock (a restore may have stopped before
+  its delete); until then it reads as "cannot be read". A file whose header is damaged stays at an unlock and at a restore of the
+  same phrase, and goes at a create and a restore of another. A create or restore that made no wallet deletes nothing.
+- **No v2 fingerprint** (a wallet from before it, not yet unlocked; a seed that could not be derived): nothing is shown or saved. The
+  next unlock writes the fingerprint.
+- **A `.tmp` is never recovered:** its save was never reported as done. The next save replaces it.
+- **Writes hold the wallet's save lock**, which a wipe waits for (3 s), and ask `WipeGuard` before and after sealing.
+- **An empty note is a deletion**, and the last record's deletion deletes the file. At the bound a new note is refused and said so.
+- **"First save" is "nothing is saved in this wallet yet"**, so nothing is stored to remember it, and it is said again after the last
+  note is deleted.
+- **The loss is also said where wipe-after-N is turned on:** that wipe asks nothing when it comes.
+- **Wallet or network switch with the detail screen open:** a switch ends the process, so an open screen always belongs to the wallet it
+  saves to. What is typed and not saved is kept in memory only, and is lost when the app locks.
+- A session on the temporary in-memory database reads and saves notes as usual: they do not depend on it.
+- Joining characters (U+200D, U+200C) are format characters, so rule 4 removes them from notes: a joined emoji comes apart, and some
+  Hindi spellings change.
 
 ### Approaches
 

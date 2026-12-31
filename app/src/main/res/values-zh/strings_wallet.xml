@@ -1152,4 +1152,16 @@
     <plurals name="send_cancel_later">
         <item quantity="other">这也会取消基于它的 %1$d 笔后续发送。这些人不会收到付款：</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">备注</string>
+    <string name="note_add">添加备注</string>
+    <string name="note_edit">编辑</string>
+    <string name="note_field">这笔付款是做什么用的？</string>
+    <string name="note_save">保存</string>
+    <string name="note_empty_deletes">保存空备注会将其删除。</string>
+    <string name="note_not_in_phrase">备注只保存在这部手机上，无法通过恢复短语找回。</string>
+    <string name="note_unavailable">目前无法读取备注。在能够重新读取之前，无法保存任何备注。</string>
+    <string name="note_not_saved">备注未保存。没有任何更改。</string>
+    <string name="note_full">没有空间保存更多备注：已保存 %1$d 条。请先删除一条。</string>
+    <string name="notes_erased_with_wallet">您为付款写的备注也会被删除，无法通过恢复短语找回。</string>
 </resources>
