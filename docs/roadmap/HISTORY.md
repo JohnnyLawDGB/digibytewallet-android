@@ -172,7 +172,7 @@ next step as it was seen on its date. The plan is `ROADMAP.md`, and only there.
 > **NEXT: 4.1.4, a security and reliability train.** Its scope stays private until the release
 > ships; until then a finding is named by ID, never by its mechanism. The public part:
 >
-> - The known issues listed for 4.1.4 in [`BUG-BOUNTY.md`](../../BUG-BOUNTY.md#known-issues-being-addressed-after-415),
+> - The known issues listed for 4.1.4 in [`BUG-BOUNTY.md`](../../BUG-BOUNTY.md),
 >   including **seed-key binding from creation** (the Phase 2 Keystore item below).
 > - **Restore with a passphrase, verified end to end.** Host KATs already pin the 12+1 and 24+1
 >   derivations against the official BIP39 vectors and an independent generator. In 4.1.4 the
@@ -615,3 +615,45 @@ not — but the coupling ran through the duress PIN, which was cancelled
 **Effort:** S–M, reduced by the duress cancellation. Item 1 is shipped;
 5 is days; 3 is the riskiest (device-matrix testing); 4 is
 coordination-heavy and is now the phase's centre of gravity.
+
+---
+
+## Other passages replaced on 2026-12-31
+
+Phase summary, row 2:
+
+| 2 | Key & trust hardening | S–M | 🚧 PIN rate-limit ✅ **shipped** (v3.10.35); in-app spend gate + inactivity lock ✅ (on `develop`: `LockGatePolicy`, and every spend-class action asks for the PIN or a biometric); Keystore hardware-backing **probed/logged, not enforced**; duress PIN **cancelled** (2026-08-16); next: Digi-ID key isolation ✅ (PR #66, device-verified) → Keystore auth-binding ✅ (PR #67, merged + Note 8 device-verified) → loud Tor fallback ✅ (item 5 of Phase 2 below) |
+
+Phase 0, the end of its text:
+
+> Immediate debts under that rule: THREAT_MODEL's peer/
+> observer adversary rows must reflect bloom removal as *complete*
+> mitigation with filter-header-source trust as the named residual, and
+> BIP_COMPLIANCE must show 37 as **Removed** (not Implemented), 157/158
+> as Implemented-and-only, 341/342 as Partial (receive + DigiDollar
+> paths), 174 as Planned (Phase 3).
+
+Phase 1, item 3:
+
+3. ~~**`cfcheckpt` checkpoint verification.**~~ **SHIPPED v4.0.41.** Filter
+   headers are validated against the pinned table BEFORE commit; a divergent
+   batch is rejected and the peer banned, and a checkpoint-confirmed chain
+   vetoes the re-anchor. Landed after v4.0.0 rather than before it, so the
+   major version shipped its trust story incomplete — noted for honesty. A
+   regression in the same release (acting on ONE disagreeing peer) was fixed
+   in v4.0.43.
+
+Phase 4, the audit gate:
+
+**The third-party audit is a gate, not a deliverable.** Two things do
+not ship to general users before an independent audit completes:
+
+- **DigiDollar on mainnet in this wallet.** The moment balances are
+  dollar-denominated, the trust bar changes category. Wallet-side
+  mainnet activation of Phase 3's vault features waits for the audit
+  even if the softfork activates first (testnet + expert-mode mainnet
+  behind a flag are acceptable in the interim).
+- ~~**Public promotion of the duress PIN.**~~ Moot — the feature was
+  cancelled 2026-08-16. The underlying rule still binds anything like it:
+  a coercion-safety feature that fails adversarial review is worse than
+  its absence.

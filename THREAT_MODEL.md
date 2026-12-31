@@ -1,5 +1,8 @@
 # Threat Model
 
+The short form, last checked against the code of 4.1.6 (2026-12-31). The detailed one, with adversaries, the network
+layer and the numbered residual risks, is [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
 ## Assets Protected
 - BIP39 seed phrase (master secret)
 - Derived private keys
@@ -10,23 +13,25 @@
 
 ### Device Theft (locked device)
 - Seed encrypted with AES-256-GCM via AndroidKeyStore, hardware-backed where the device provides it; `KeyInfo.isInsideSecureHardware` is probed and logged at key creation, not enforced (a software-only Keystore still gets a key)
+- The key that seals the seed needs device authentication within the last 300 seconds, where the device has a secure lock screen (shipped v4.0.77; bound from wallet creation since 4.1.4). A device with no lock screen keeps an unbound key and the app warns about it. A record sealed before the bound key existed moves at a later unlock; Settings → Security, "Wallet key", shows whether it has. Spec: `docs/specs/keystore-auth-binding.md`
 - PIN required (Argon2id hashed, 600k PBKDF2 iterations fallback); rate-limited (3 free attempts, then 1/5/30/60-minute cooldowns, backward-clock guard)
-- Biometric authentication as a UI gate (the Keystore key is not auth-bound; see "Threats NOT Resisted")
+- Biometric unlock is a gate in the app's screens only: the prompt's result is not tied to a Keystore key. See "Biometric unlock" under "Threats NOT Resisted"
 - Lock: immediate on background (`MainActivity.onStop()` → `lockUi()`), enforced by a reactive re-route to the PIN screen whenever the wallet state flips to Locked (`AppNavigation` + `LockGatePolicy`), plus an in-foreground inactivity timeout honouring the Security-settings value (as of the 2026-08-30 follow-ups)
-- Spend gate (as of the 2026-08-30 follow-ups): in-app PIN or biometric before DGB / DigiDollar / DigiAsset sends, Digi-ID approve, foreign-seed sweeps, Hub quickLogin and own-node pairing — unlocking the app does not by itself authorise a spend
-- The Keystore key is NOT invalidated on new biometric enrollment — that property belongs to auth-bound keys, which this app deliberately does not use (`setUserAuthenticationRequired` crashed inconsistently on API 28/33/35)
+- Spend gate (as of the 2026-08-30 follow-ups): in-app PIN or biometric before DGB / DigiDollar / DigiAsset sends, cancelling a send, Digi-ID approve, foreign-seed sweeps, Hub quickLogin and own-node pairing — unlocking the app does not by itself authorise a spend
+- Lost PIN (since 4.1.6): with a wallet stored and no PIN, a new PIN can be set only after a stored wallet's recovery phrase has been entered. A PIN store that cannot be read is treated as a PIN that is set, never as "no PIN". A first-run restore stores its PIN before it writes the wallet, so a stop part-way leaves no wallet without a PIN
+- The seed key is NOT invalidated when a new biometric is enrolled: it is a time-window key that also accepts the device's PIN, pattern or password, and Android applies enrolment invalidation only to keys that need authentication on every use. Removing the device's lock screen does invalidate it; the wallet is then restored from its phrase
 
 ### Man-in-the-Middle
 - TLS 1.2+ enforced (cleartext blocked via network security config)
-- Certificate pinning for DigiScope API (Phase 3)
+- Certificate pinning (the issuer's roots) for `api.digiscope.me` and for DigiStamp's two hosts, `assets.digistamp.co` and `id.digistamp.co`. Other hosts get ordinary TLS validation
 - SPV peer connections are protocol-level (no TLS, but transaction integrity is cryptographic)
 
 ### Malicious Peers / Eclipse Attack
-- Connect to 4-8 peers across diverse IP ranges
-- DNS seeds from 8 independent operators
-- Bloom filter FPR 0.005 for privacy
-- Merkle proof verification for all transactions (CVE-2012-2459 protected)
-- Chain-split detection (4-peer agreement, 100-block reorg alert)
+- At most 8 peers (`PEER_MAX_CONNECTIONS`): a short built-in list first, then the seeder's list and the DNS seeds. The lists are in [docs/network-destinations.md](docs/network-destinations.md)
+- No address data is sent to peers: compact filters (BIP157/158) only, bloom filters were removed in v4.0.0
+- The filter-header chain is checked against checkpoints compiled into the app, and a batch that disagrees with one is rejected; above the newest checkpoint it is cross-checked between peers
+- Every block fetched is checked against its header's merkle root (CVE-2012-2459 protected)
+- Choosing between competing chains by accumulated work is not done yet ("Chain trust" in [BUG-BOUNTY.md](BUG-BOUNTY.md), known issues)
 
 ### Supply Chain Attack
 - One release key signs every build (Play and sideload); installs are verified by its
@@ -38,7 +43,7 @@
 - No proprietary dependencies (no Play Services, Firebase, Crashlytics)
 
 ### Key Extraction via App
-- Raw keys never cross JNI boundary during normal operation
+- Raw keys never cross JNI boundary during normal operation (the recovery phrase does, as bytes, when a wallet is opened)
 - C core zeros key material after use (secure_zero)
 - FLAG_SECURE on seed display screens
 - No clipboard for seed phrases
@@ -58,11 +63,19 @@ If Docker itself or the base Ubuntu image is compromised, builds are compromised
 ### Malicious IME / accessibility service during phrase entry
 A user-installed keyboard or accessibility service can observe the recovery phrase and passphrase as they are typed. Bounded, not eliminated: `FLAG_SECURE` on the entry screens (no screenshots/screen-share) and a password-type IME (no learning, no suggestions) as of the 2026-08-30 follow-ups. Only a system keyboard the user trusts closes this fully; the app cannot pick the keyboard for them.
 
-### Lost-PIN branch (accepted residual, 2026-08-30)
+### Biometric unlock (public issue #217)
+The unlock screen and the spend gate offer a biometric whenever the device has a strong one enrolled. The choice made at setup ("Enable" or "Skip for now") is not stored, the switch in Security settings shows whether a biometric is available and cannot be turned off, and anyone whose fingerprint or face is enrolled on the device, later enrolments included, can unlock the app and approve a send. A biometric also works while a wrong-PIN cooldown is running, and a successful one resets the wrong-PIN count. To keep biometrics out of the wallet, remove them from the device. Status: [issue #217](https://github.com/JohnnyLawDGB/digibytewallet-android/issues/217). Its item 5, the order of PIN and wallet in a restore and the lost-PIN branch, is fixed in 4.1.6.
+
+### Tor failing
+Tor is optional and off by default. **If Tor is on and fails, the wallet falls back to direct connections**, for peers and for its own web requests, after raising a "Tor unavailable" banner. Peers and servers then see the device's IP address. There is no setting that keeps the wallet offline instead. The in-app Market and links opened in the browser never go through Tor.
+
+### Lost-PIN branch (accepted residual, 2026-08-30; closed in 4.1.6)
+History. Since 4.1.6 this state asks for a stored wallet's recovery phrase first, and a PIN store that cannot be read no longer counts as "no PIN". What follows describes the versions before that.
+
 If no PIN hash is on disk the app routes to PIN setup over the existing seed rather than demanding the seed phrase. An attacker reaches that state only by deleting `dgb_pin_store`, which on release builds needs root: `isDebuggable=false` kills `run-as`, `allowBackup=false` kills `adb backup`, and `dataExtractionRules` exclude the store from cloud backup and device transfer. Root already defeats every control above. The same branch is also reachable without an attacker: `AppNavigation` treats any exception from `pinManager.hasPin()` as "no PIN" (`AppNavigation.kt` `hasPin` try/catch), so a Keystore eviction of the `dgb_pin_store` master key (OEM keystore reset) while the seed alias survives routes to PIN setup over the live seed — a device-fault availability path, not an attacker-reachable one. Both are recorded rather than closed.
 
 ### Compromised app process
-The seed key is not bound to device unlock (no `setUserAuthenticationRequired`), so code running inside the app's process can decrypt the seed without the user's PIN or biometric. Keystore auth-binding is ROADMAP Phase 2.
+Code running inside the app's process can decrypt the seed without the app's PIN: at any time on a device with no secure lock screen or while the record has not moved to the bound key yet, and otherwise within 300 seconds of a device unlock. The app's PIN and biometric are checks in the app, not part of the key.
 
 ## Trust Boundaries
 
@@ -71,4 +84,4 @@ The seed key is not bound to device unlock (no `setUserAuthenticationRequired`),
 | Cryptography | C core (secp256k1, BIP32/39), Android Keystore | Managed-code crypto |
 | Network | None — all peers untrusted | SPV peers, DNS seeds, IPFS gateways |
 | Storage | SQLCipher-encrypted Room DB, Keystore-backed keys | Cleartext files |
-| Backend | DigiScope API (authenticated, cert-pinned) | Third-party price APIs |
+| Backend | DigiScope API for the Hub, the peer list and lookups (cert-pinned). Its answers never sign or move coins, but a lookup shows it transaction IDs or addresses | Third-party price APIs |

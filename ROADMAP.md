@@ -22,7 +22,7 @@ cut ([`RELEASING.md`](RELEASING.md) §1).
 | Item | What it means | State |
 |---|---|---|
 | **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted for 4.1.7 (owner, 2026-12-24); built, draft PR #345, not merged; the owner merges it |
-| **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 and 2; items 3 and 4 are decided together with PIN-LAYER. Item 5 shipped in 4.1.6 | proposed |
+| **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 to 4. Item 5 shipped in 4.1.6. PIN-LAYER touches the same screens | proposed |
 | **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | accepted (owner, 2026-12-27) |
 | **DigiAsset media player** | Play a DigiAsset's video or audio in the app. Design: PR #307, seven owner decisions open | moved to 4.1.7 (owner, 2026-12-02); not started |
 | **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | proposed |
@@ -43,7 +43,6 @@ cut ([`RELEASING.md`](RELEASING.md) §1).
 | By | What |
 |---|---|
 | 2027-01-15 | Refresh the block and filter checkpoints, or `checkpoint_staleness_kat` fails CI ([`RELEASING.md`](RELEASING.md) §2). It warns about two weeks earlier |
-| February 2027 | Google Play trader status declared by the owner, or Google removes the app |
 | about 2027-02-21 | DigiScope's certificate renews. 4.1.6 accepts the renewed one; 4.1.5 and older may lose DigiScope |
 
 ## Principles, in priority order
@@ -76,11 +75,13 @@ Rewritten 2026-12-31 for 4.1.6. The long form with its reasoning is in
 **What is sovereign today**
 
 - **The data layer.** Compact block filters (BIP 157/158) are the only sync path. The code that could hand the
-  wallet's addresses to a peer is gone. Filter headers are checked against built-in checkpoints before they are taken.
+  wallet's addresses to a peer is gone. A chain that contradicts a built-in checkpoint is refused at
+  that checkpoint.
 - **Keys.** The recovery phrase is sealed under a Keystore key bound to the screen lock from creation, where the phone
   has one. The PIN has a rate limit. Digi-ID uses a separate identity per site.
 - **Balances.** Computed on the phone from block data, never fetched from an explorer. "Scan for missing funds" and
-  Recover funds are labelled lookups that the user starts.
+  Recover funds are labelled lookups that the user starts. By itself the wallet asks a server about its own
+  unconfirmed transactions and its DigiAssets, by transaction ID, never by address.
 - **DigiDollar** send, receive and balance on mainnet.
 - **Your own node.** Pair it by QR code, alone or next to the public peers.
 
@@ -300,7 +301,9 @@ S–M; the rest are each S.
 - **DigiDollar vaults on mainnet in this wallet** (lock collateral, mint,
   redeem). DigiDollar send, receive and balance are already on mainnet.
   Vault features on testnet, or on mainnet behind an expert flag, are
-  acceptable before the audit.
+  acceptable before the audit. (Until 2026-12-31 this page said "DigiDollar
+  on mainnet"; send, receive and balance had already shipped there. The
+  owner has not ruled on the narrower wording.)
 - ~~**Public promotion of the duress PIN.**~~ Moot — the feature was
   cancelled 2026-08-16. The underlying rule still binds anything like it:
   a coercion-safety feature that fails adversarial review is worse than
