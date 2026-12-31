@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,22 +54,29 @@ fun SendScreen(
     /** TX-QUEUE PR 6 (G1): Review in the entry dialog's sheet opens the one review path, a Send screen of its own. */
     onReviewWaitingSend: (app.aroundtheblock.wallet.core.send.WaitingSend) -> Unit = {},
     viewModel: SendViewModel = hiltViewModel(),
-    walletViewModel: WalletViewModel = hiltViewModel()
+    walletViewModel: WalletViewModel = hiltViewModel(),
+    contactsViewModel: app.aroundtheblock.wallet.ui.contacts.ContactsViewModel = hiltViewModel(),
 ) {
+    // The user's names for addresses: shown beside an address, and picked from into the address field. Nothing below
+    // that reviews or sends reads them: a send has the address its review shows.
+    val contacts by contactsViewModel.records.collectAsStateWithLifecycle()
+    var choosingContact by remember { mutableStateOf(false) }
+    val contactEditor = remember { app.aroundtheblock.wallet.ui.contacts.ContactEditorState() }
+    app.aroundtheblock.wallet.ui.contacts.ContactEditor(contactEditor, contactsViewModel::save)
     // TX-QUEUE PR 6: the waiting send this screen reviews, if any, and the step for its own notices (design 5.7).
     LaunchedEffect(reviewWaiting) { viewModel.open(reviewWaiting) }
     val fromRequest by viewModel.fromRequest.collectAsStateWithLifecycle()
     val requestNoticeStep = remember { app.aroundtheblock.wallet.ui.components.RequestNoticeStep() }
     requestNoticeStep.pending?.let { app.aroundtheblock.wallet.ui.components.RequestNoticesDialog(it) }
-    // Pre-fill address from QR scan
-    LaunchedEffect(prefillAddress) {
-        if (prefillAddress.isNotBlank()) {
-            viewModel.onAddressChanged(prefillAddress)
-        }
-    }
-    // Pre-fill amount from QR scan. Pre-filled, NOT locked: the request is untrusted input,
-    // so the user must still see and be able to change what leaves the wallet.
-    LaunchedEffect(prefillAmountSats) {
+    // Pre-fill address and amount from a QR scan, once: the effect runs again on every way back to this screen (a
+    // cancelled scan, a rotation), and must not replace what the user typed or chose since. A new scan opens a screen of
+    // its own. Pre-filled, NOT locked: the request is untrusted input, so the user must still see and be able to change
+    // what leaves the wallet.
+    var prefillUsed by rememberSaveable(prefillAddress, prefillAmountSats) { mutableStateOf(false) }
+    LaunchedEffect(prefillAddress, prefillAmountSats) {
+        if (prefillUsed) return@LaunchedEffect
+        prefillUsed = true
+        if (prefillAddress.isNotBlank()) viewModel.onAddressChanged(prefillAddress)
         prefillAmountSats.toLongOrNull()?.takeIf { it > 0 }?.let { viewModel.applyPrefillAmountSats(it) }
     }
     val context = LocalContext.current
@@ -225,6 +233,7 @@ fun SendScreen(
         val approved = confirming.approved
         SendConfirmationDialog(
             address = approved.address,
+            contactName = app.aroundtheblock.wallet.ui.contacts.contactName(contacts, approved.address),
             amountDgb = approved.amountText,
             amountFiat = approved.approxUsdText,
             feeEstimate = approved.feeEstimateSats,
@@ -255,6 +264,7 @@ fun SendScreen(
     ddApproved?.let { approvedDd ->
         DigiDollarConfirmationDialog(
             address = approvedDd.address,
+            contactName = app.aroundtheblock.wallet.ui.contacts.contactName(contacts, approvedDd.address),
             amountUsd = approvedDd.amountText,
             feeSats = approvedDd.feeSats,
             askedLine = askedLine,
@@ -297,6 +307,22 @@ fun SendScreen(
                 viewModel.cancelDigiDollar()
             }
         )
+    }
+
+    // ── Contacts, over the form ───────────────────────────────────────────
+    if (choosingContact) {
+        app.aroundtheblock.wallet.ui.contacts.ContactsScreen(
+            onNavigateBack = { choosingContact = false },
+            pickFor = if (effectiveDdMode) app.aroundtheblock.wallet.ui.contacts.PickFor.DIGIDOLLAR else app.aroundtheblock.wallet.ui.contacts.PickFor.DGB,
+            onPick = { picked, switchesKind ->
+                choosingContact = false
+                viewModel.onAddressChanged(picked)
+                // An amount typed for the other kind means something else here: both fields are emptied.
+                if (switchesKind) viewModel.onAmountDgbChanged("")
+            },
+            viewModel = contactsViewModel,
+        )
+        return
     }
 
     // ── Send form ─────────────────────────────────────────────────────────
@@ -383,8 +409,13 @@ fun SendScreen(
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
             )
         }
+        app.aroundtheblock.wallet.ui.contacts.ContactActions(
+            contacts, address, valid = effectiveAddressValid == true, canChoose = !quoting && !ddReviewing,
+            onSave = { contactEditor.openFor(address, it) },
+            onChoose = { choosingContact = true },
+        )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // ── Amount input ──────────────────────────────────────────────────
         if (effectiveDdMode) {
@@ -739,6 +770,8 @@ fun SendScreen(
 @Composable
 private fun SendConfirmationDialog(
     address: String,
+    /** The name saved for [address], shown above it; null for none. */
+    contactName: String?,
     amountDgb: String,
     amountFiat: String,
     /** The fee of the transaction review built: the fee signed. */
@@ -773,6 +806,7 @@ private fun SendConfirmationDialog(
                 askedLine?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
+                contactName?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(it) }
                 ConfirmRow(label = stringResource(R.string.send_to), value = address) // FULL address — never truncated
                 ConfirmRow(label = stringResource(R.string.send_amount), value = "$amountDgb DGB")
                 if (amountFiat.isNotBlank()) {
@@ -846,6 +880,8 @@ private fun SendConfirmationDialog(
 @Composable
 private fun DigiDollarConfirmationDialog(
     address: String,
+    /** The name saved for [address], shown above it; null for none. */
+    contactName: String?,
     amountUsd: String,
     /** The fee of the transfer review built: the fee signed. */
     feeSats: Long,
@@ -877,6 +913,7 @@ private fun DigiDollarConfirmationDialog(
                 askedLine?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
+                contactName?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(it) }
                 ConfirmRow(label = stringResource(R.string.send_to), value = address) // FULL address — never truncated
                 ConfirmRow(label = stringResource(R.string.send_amount), value = stringResource(R.string.send_amount_dd, amountUsd))
                 // The fee of the transfer review built — its inputs minus its outputs — which is the fee

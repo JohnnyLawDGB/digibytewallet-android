@@ -115,7 +115,8 @@ private val fullScreenRoutes = setOf(
     "digirunner",
     "digirunner_leaderboard",
     "recover_funds",
-    "watch_accounts"
+    "watch_accounts",
+    "settings_contacts"
 )
 
 @Composable
@@ -681,6 +682,10 @@ fun AppNavigation(
                     navController = navController,
                     onScanNode = { navController.navigate("qr_scanner") }
                 )
+            }
+
+            composable("settings_contacts") {
+                app.aroundtheblock.wallet.ui.contacts.ContactsScreen(onNavigateBack = { navController.popBackStack() })
             }
 
             composable("settings_display") {
