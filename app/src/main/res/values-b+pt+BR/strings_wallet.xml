@@ -1187,11 +1187,10 @@
     <string name="note_field">Para que foi este pagamento?</string>
     <string name="note_save">Salvar</string>
     <string name="note_empty_deletes">Salvar uma nota vazia a apaga.</string>
-    <string name="note_not_in_phrase">As notas ficam guardadas só neste telefone. A frase de recuperação não as traz de volta.</string>
+    <string name="note_not_in_phrase">Os contatos e as notas ficam guardados só neste telefone. A frase de recuperação não os traz de volta.</string>
     <string name="note_unavailable">As notas não podem ser lidas agora. Nenhuma pode ser salva até que possam ser lidas de novo.</string>
     <string name="note_not_saved">A nota não foi salva. Nada foi alterado.</string>
     <string name="note_full">Não há espaço para outra nota: há %1$d salvas. Apague uma primeiro.</string>
-    <string name="notes_erased_with_wallet">Suas notas sobre pagamentos também são apagadas. A frase de recuperação não as traz de volta.</string>
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Seu PIN também bloqueia as chaves da sua carteira. Se você esquecê-lo, só a sua frase de recuperação pode trazer a carteira de volta. Se perder os dois, os fundos não poderão ser acessados.</string>
     <string name="unlock_pin_layer_locked">Esta carteira não pode ser aberta com o PIN definido neste celular. Restaure-a com a própria frase de recuperação.</string>
@@ -1213,4 +1212,32 @@
     <string name="sec_biometric_pin_sub">Digite seu PIN para ativar o desbloqueio por digital / rosto</string>
     <string name="sec_biometric_not_saved">Não foi possível salvar a configuração. Nada foi alterado.</string>
     <string name="sec_pin_change_key_lost">Seu PIN está certo, mas uma carteira deste celular precisa antes da própria frase de recuperação. Abra essa carteira e digite a frase dela; depois altere o PIN.</string>
+    <string name="notes_erased_with_wallet">Seus contatos e suas notas sobre pagamentos também são apagados. A frase de recuperação não os traz de volta.</string>
+    <string name="contacts_title">Contatos</string>
+    <string name="contacts_sub">Seus próprios nomes para endereços</string>
+    <string name="contacts_choose">Escolher dos contatos</string>
+    <string name="contacts_save">Salvar nos contatos</string>
+    <string name="contact_label">Seu nome para este endereço</string>
+    <string name="contact_name_is_address">Um nome não pode ser um endereço. Escolha outro nome.</string>
+    <string name="contact_saved_as">Contato: %1$s</string>
+    <string name="contact_add">Adicionar um contato</string>
+    <string name="contact_edit">Editar contato</string>
+    <string name="contact_name">Nome</string>
+    <string name="contact_address">Endereço</string>
+    <string name="contact_kind_dgb">Endereço DigiByte</string>
+    <string name="contact_kind_dd">Endereço DigiDollar</string>
+    <string name="contacts_empty">Nenhum contato salvo. Um endereço só é salvo aqui quando você mesmo o salva.</string>
+    <string name="contacts_unavailable">Os contatos não podem ser lidos agora. Nenhum pode ser salvo até que possam ser lidos de novo. Você ainda pode enviar digitando o endereço.</string>
+    <string name="contact_not_saved">O contato não foi salvo. Nada foi alterado.</string>
+    <string name="contact_full">Não há espaço para outro contato: há %1$d salvos. Apague um primeiro.</string>
+    <string name="contact_invalid">Este não é um endereço que esta carteira possa pagar.</string>
+    <string name="contact_taken">Outro contato já tem este endereço.</string>
+    <string name="contact_delete">Apagar</string>
+    <string name="contact_delete_title">Apagar este contato?</string>
+    <string name="contact_delete_body">Os pagamentos já feitos e um envio em espera não mudam. Um nome apagado não pode ser recuperado.</string>
+    <string name="contact_not_deleted">O contato não foi apagado. Nada foi alterado.</string>
+    <string name="contact_switch_dd">Este contato tem um endereço DigiDollar. Enviar DigiDollar para ele em vez de DGB? O valor digitado é apagado.</string>
+    <string name="contact_switch_dgb">Este contato tem um endereço DigiByte. Enviar DGB para ele em vez de DigiDollar? O valor digitado é apagado.</string>
+    <string name="contact_switch_use">Usar este endereço</string>
+    <string name="contact_not_for_asset">Este contato tem um endereço DigiDollar. Não é possível enviar um ativo para ele.</string>
 </resources>

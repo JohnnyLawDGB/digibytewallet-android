@@ -1183,11 +1183,10 @@
     <string name="note_field">Wofür war diese Zahlung?</string>
     <string name="note_save">Speichern</string>
     <string name="note_empty_deletes">Wenn du eine leere Notiz speicherst, wird sie gelöscht.</string>
-    <string name="note_not_in_phrase">Notizen werden nur auf diesem Telefon aufbewahrt. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
+    <string name="note_not_in_phrase">Kontakte und Notizen werden nur auf diesem Telefon aufbewahrt. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
     <string name="note_unavailable">Notizen können gerade nicht gelesen werden. Bis sie wieder lesbar sind, kann keine gespeichert werden.</string>
     <string name="note_not_saved">Die Notiz wurde nicht gespeichert. Es wurde nichts geändert.</string>
     <string name="note_full">Es ist kein Platz für eine weitere Notiz: %1$d sind gespeichert. Lösche zuerst eine.</string>
-    <string name="notes_erased_with_wallet">Auch deine Notizen zu Zahlungen werden gelöscht. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Ihre PIN sperrt jetzt auch die Schlüssel Ihrer Wallet. Wenn Sie sie vergessen, bringt nur Ihre Wiederherstellungsphrase die Wallet zurück. Wenn Sie beides verlieren, sind die Guthaben nicht mehr erreichbar.</string>
     <string name="unlock_pin_layer_locked">Diese Wallet lässt sich mit der PIN auf diesem Telefon nicht öffnen. Stellen Sie sie mit ihrer eigenen Wiederherstellungsphrase wieder her.</string>
@@ -1209,4 +1208,32 @@
     <string name="sec_biometric_pin_sub">Geben Sie Ihre PIN ein, um das Entsperren per Fingerabdruck / Gesicht einzuschalten</string>
     <string name="sec_biometric_not_saved">Die Einstellung konnte nicht gespeichert werden. Es wurde nichts geändert.</string>
     <string name="sec_pin_change_key_lost">Ihre PIN ist richtig, aber eine Wallet auf diesem Telefon braucht zuerst ihre eigene Wiederherstellungsphrase. Öffnen Sie diese Wallet, geben Sie ihre Phrase ein und ändern Sie dann die PIN.</string>
+    <string name="notes_erased_with_wallet">Auch deine Kontakte und deine Notizen zu Zahlungen werden gelöscht. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
+    <string name="contacts_title">Kontakte</string>
+    <string name="contacts_sub">Deine eigenen Namen für Adressen</string>
+    <string name="contacts_choose">Aus Kontakten wählen</string>
+    <string name="contacts_save">In Kontakten speichern</string>
+    <string name="contact_label">Dein Name für diese Adresse</string>
+    <string name="contact_name_is_address">Ein Name darf keine Adresse sein. Wähle einen anderen Namen.</string>
+    <string name="contact_saved_as">Kontakt: %1$s</string>
+    <string name="contact_add">Kontakt hinzufügen</string>
+    <string name="contact_edit">Kontakt bearbeiten</string>
+    <string name="contact_name">Name</string>
+    <string name="contact_address">Adresse</string>
+    <string name="contact_kind_dgb">DigiByte-Adresse</string>
+    <string name="contact_kind_dd">DigiDollar-Adresse</string>
+    <string name="contacts_empty">Es sind keine Kontakte gespeichert. Eine Adresse wird hier nur gespeichert, wenn du sie selbst speicherst.</string>
+    <string name="contacts_unavailable">Kontakte können gerade nicht gelesen werden. Bis sie wieder lesbar sind, kann keiner gespeichert werden. Du kannst trotzdem senden, indem du die Adresse eingibst.</string>
+    <string name="contact_not_saved">Der Kontakt wurde nicht gespeichert. Es wurde nichts geändert.</string>
+    <string name="contact_full">Es ist kein Platz für einen weiteren Kontakt: %1$d sind gespeichert. Lösche zuerst einen.</string>
+    <string name="contact_invalid">Das ist keine Adresse, an die diese Wallet zahlen kann.</string>
+    <string name="contact_taken">Ein anderer Kontakt hat diese Adresse bereits.</string>
+    <string name="contact_delete">Löschen</string>
+    <string name="contact_delete_title">Diesen Kontakt löschen?</string>
+    <string name="contact_delete_body">Bereits getätigte Zahlungen und eine wartende Sendung werden nicht geändert. Ein gelöschter Name lässt sich nicht zurückholen.</string>
+    <string name="contact_not_deleted">Der Kontakt wurde nicht gelöscht. Es wurde nichts geändert.</string>
+    <string name="contact_switch_dd">Dieser Kontakt hat eine DigiDollar-Adresse. DigiDollar statt DGB dorthin senden? Der eingegebene Betrag wird gelöscht.</string>
+    <string name="contact_switch_dgb">Dieser Kontakt hat eine DigiByte-Adresse. DGB statt DigiDollar dorthin senden? Der eingegebene Betrag wird gelöscht.</string>
+    <string name="contact_switch_use">Diese Adresse verwenden</string>
+    <string name="contact_not_for_asset">Dieser Kontakt hat eine DigiDollar-Adresse. Ein Asset kann nicht dorthin gesendet werden.</string>
 </resources>

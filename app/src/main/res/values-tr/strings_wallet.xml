@@ -1175,11 +1175,10 @@
     <string name="note_field">Bu ödeme ne içindi?</string>
     <string name="note_save">Kaydet</string>
     <string name="note_empty_deletes">Boş bir not kaydetmek onu siler.</string>
-    <string name="note_not_in_phrase">Notlar yalnızca bu telefonda saklanır. Kurtarma ifadesiyle geri getirilemezler.</string>
+    <string name="note_not_in_phrase">Kişiler ve notlar yalnızca bu telefonda saklanır. Kurtarma ifadesiyle geri getirilemezler.</string>
     <string name="note_unavailable">Notlar şu anda okunamıyor. Yeniden okunabilene kadar hiçbir not kaydedilemez.</string>
     <string name="note_not_saved">Not kaydedilmedi. Hiçbir şey değiştirilmedi.</string>
     <string name="note_full">Başka bir not için yer yok: %1$d not kayıtlı. Önce birini silin.</string>
-    <string name="notes_erased_with_wallet">Ödemelerle ilgili notlarınız da silinir. Kurtarma ifadesiyle geri getirilemezler.</string>
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">PIN’iniz artık cüzdanınızın anahtarlarını da kilitler. Unutursanız cüzdanı yalnızca kurtarma ifadeniz geri getirebilir. İkisini de kaybederseniz fonlara erişilemez.</string>
     <string name="unlock_pin_layer_locked">Bu cüzdan, bu telefonda ayarlı PIN ile açılamıyor. Cüzdanı kendi kurtarma ifadesiyle geri yükleyin.</string>
@@ -1201,4 +1200,32 @@
     <string name="sec_biometric_pin_sub">Parmak izi / yüz ile kilit açmayı etkinleştirmek için PIN’inizi girin</string>
     <string name="sec_biometric_not_saved">Ayar kaydedilemedi. Hiçbir şey değiştirilmedi.</string>
     <string name="sec_pin_change_key_lost">PIN’iniz doğru, ancak bu telefondaki bir cüzdan için önce kendi kurtarma ifadesi gerekiyor. O cüzdanı açıp ifadesini girin, ardından PIN’i değiştirin.</string>
+    <string name="notes_erased_with_wallet">Kişileriniz ve ödemelerle ilgili notlarınız da silinir. Kurtarma ifadesiyle geri getirilemezler.</string>
+    <string name="contacts_title">Kişiler</string>
+    <string name="contacts_sub">Adresler için kendi verdiğiniz adlar</string>
+    <string name="contacts_choose">Kişilerden seç</string>
+    <string name="contacts_save">Kişilere kaydet</string>
+    <string name="contact_label">Bu adres için verdiğiniz ad</string>
+    <string name="contact_name_is_address">Ad bir adres olamaz. Başka bir ad seçin.</string>
+    <string name="contact_saved_as">Kişi: %1$s</string>
+    <string name="contact_add">Kişi ekle</string>
+    <string name="contact_edit">Kişiyi düzenle</string>
+    <string name="contact_name">Ad</string>
+    <string name="contact_address">Adres</string>
+    <string name="contact_kind_dgb">DigiByte adresi</string>
+    <string name="contact_kind_dd">DigiDollar adresi</string>
+    <string name="contacts_empty">Kayıtlı kişi yok. Bir adres buraya yalnızca siz kaydettiğinizde kaydedilir.</string>
+    <string name="contacts_unavailable">Kişiler şu anda okunamıyor. Yeniden okunabilene kadar hiçbir kişi kaydedilemez. Adresi girerek yine de gönderebilirsiniz.</string>
+    <string name="contact_not_saved">Kişi kaydedilmedi. Hiçbir şey değiştirilmedi.</string>
+    <string name="contact_full">Başka bir kişi için yer yok: %1$d kişi kayıtlı. Önce birini silin.</string>
+    <string name="contact_invalid">Bu, bu cüzdanın ödeme yapabileceği bir adres değil.</string>
+    <string name="contact_taken">Bu adres zaten başka bir kişide kayıtlı.</string>
+    <string name="contact_delete">Sil</string>
+    <string name="contact_delete_title">Bu kişi silinsin mi?</string>
+    <string name="contact_delete_body">Yaptığınız ödemeler ve bekleyen gönderim değişmez. Silinen bir ad geri getirilemez.</string>
+    <string name="contact_not_deleted">Kişi silinmedi. Hiçbir şey değiştirilmedi.</string>
+    <string name="contact_switch_dd">Bu kişinin adresi bir DigiDollar adresi. DGB yerine DigiDollar gönderilsin mi? Girdiğiniz tutar silinir.</string>
+    <string name="contact_switch_dgb">Bu kişinin adresi bir DigiByte adresi. DigiDollar yerine DGB gönderilsin mi? Girdiğiniz tutar silinir.</string>
+    <string name="contact_switch_use">Bu adresi kullan</string>
+    <string name="contact_not_for_asset">Bu kişinin adresi bir DigiDollar adresi. Bu adrese varlık gönderilemez.</string>
 </resources>

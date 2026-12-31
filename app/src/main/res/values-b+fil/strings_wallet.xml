@@ -1175,11 +1175,10 @@
     <string name="note_field">Para saan ang bayad na ito?</string>
     <string name="note_save">I-save</string>
     <string name="note_empty_deletes">Mabubura ang tala kapag nag-save ka ng walang laman.</string>
-    <string name="note_not_in_phrase">Sa teleponong ito lang nakatago ang mga tala. Hindi maibabalik ng recovery phrase ang mga ito.</string>
+    <string name="note_not_in_phrase">Sa teleponong ito lang nakatago ang mga contact at tala. Hindi maibabalik ng recovery phrase ang mga ito.</string>
     <string name="note_unavailable">Hindi mabasa ang mga tala ngayon. Walang maise-save na tala hangga\'t hindi muling nababasa ang mga ito.</string>
     <string name="note_not_saved">Hindi na-save ang tala. Walang binago.</string>
     <string name="note_full">Wala nang lugar para sa isa pang tala: %1$d na ang naka-save. Magbura muna ng isa.</string>
-    <string name="notes_erased_with_wallet">Buburahin din ang mga tala mo sa mga bayad. Hindi maibabalik ng recovery phrase ang mga ito.</string>
     <!-- PIN-LAYER (4.1.7) -->
     <string name="pin_layer_warning">Ang iyong PIN ay nagla-lock din sa mga susi ng iyong wallet. Kung makalimutan mo ito, ang iyong recovery phrase lang ang makakapagbalik sa wallet. Kapag nawala ang dalawa, hindi na maaabot ang pondo.</string>
     <string name="unlock_pin_layer_locked">Hindi mabubuksan ang wallet na ito gamit ang PIN na naka-set sa phone na ito. I-restore ito gamit ang sarili nitong recovery phrase.</string>
@@ -1201,4 +1200,32 @@
     <string name="sec_biometric_pin_sub">Ilagay ang PIN mo para i-on ang fingerprint / face unlock</string>
     <string name="sec_biometric_not_saved">Hindi na-save ang setting. Walang binago.</string>
     <string name="sec_pin_change_key_lost">Tama ang PIN mo, pero may wallet sa teleponong ito na kailangan muna ang sarili nitong recovery phrase. Buksan ang wallet na iyon at ilagay ang phrase nito, saka palitan ang PIN.</string>
+    <string name="notes_erased_with_wallet">Buburahin din ang mga contact mo at ang mga tala mo sa mga bayad. Hindi maibabalik ng recovery phrase ang mga ito.</string>
+    <string name="contacts_title">Mga contact</string>
+    <string name="contacts_sub">Sarili mong mga pangalan para sa mga address</string>
+    <string name="contacts_choose">Pumili sa mga contact</string>
+    <string name="contacts_save">I-save sa mga contact</string>
+    <string name="contact_label">Pangalan mo para sa address na ito</string>
+    <string name="contact_name_is_address">Hindi puwedeng address ang pangalan. Pumili ng ibang pangalan.</string>
+    <string name="contact_saved_as">Contact: %1$s</string>
+    <string name="contact_add">Magdagdag ng contact</string>
+    <string name="contact_edit">I-edit ang contact</string>
+    <string name="contact_name">Pangalan</string>
+    <string name="contact_address">Address</string>
+    <string name="contact_kind_dgb">DigiByte address</string>
+    <string name="contact_kind_dd">DigiDollar address</string>
+    <string name="contacts_empty">Walang naka-save na contact. Nase-save lang dito ang isang address kapag ikaw mismo ang nag-save nito.</string>
+    <string name="contacts_unavailable">Hindi mabasa ang mga contact ngayon. Walang maise-save hangga\'t hindi muling nababasa ang mga ito. Makakapagpadala ka pa rin sa pamamagitan ng paglalagay ng address.</string>
+    <string name="contact_not_saved">Hindi na-save ang contact. Walang binago.</string>
+    <string name="contact_full">Wala nang lugar para sa isa pang contact: %1$d na ang naka-save. Magbura muna ng isa.</string>
+    <string name="contact_invalid">Hindi ito address na mababayaran ng wallet na ito.</string>
+    <string name="contact_taken">May ibang contact nang gumagamit ng address na ito.</string>
+    <string name="contact_delete">Burahin</string>
+    <string name="contact_delete_title">Burahin ang contact na ito?</string>
+    <string name="contact_delete_body">Hindi mababago ang mga nagawa mo nang bayad at ang padalang naghihintay. Hindi na maibabalik ang nabura nang pangalan.</string>
+    <string name="contact_not_deleted">Hindi nabura ang contact. Walang binago.</string>
+    <string name="contact_switch_dd">DigiDollar address ang nasa contact na ito. Magpadala ng DigiDollar dito sa halip na DGB? Buburahin ang inilagay mong halaga.</string>
+    <string name="contact_switch_dgb">DigiByte address ang nasa contact na ito. Magpadala ng DGB dito sa halip na DigiDollar? Buburahin ang inilagay mong halaga.</string>
+    <string name="contact_switch_use">Gamitin ang address na ito</string>
+    <string name="contact_not_for_asset">DigiDollar address ang nasa contact na ito. Hindi ito mapapadalhan ng asset.</string>
 </resources>

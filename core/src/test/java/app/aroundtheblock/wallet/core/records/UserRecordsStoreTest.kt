@@ -373,8 +373,9 @@ class UserRecordsStoreTest {
     /** Rule 9 of the design: a log call in the files that handle them takes fixed words and an exception's class. */
     @Test fun `no log call can carry a note or a name`() {
         val files = File("src/main/java/app/aroundtheblock/wallet/core/records").listFiles().orEmpty().toList() +
+            File("../app/src/main/java/app/aroundtheblock/wallet/ui/contacts").listFiles().orEmpty().toList() +
             File("../app/src/main/java/app/aroundtheblock/wallet/ui/wallet/PaymentNote.kt")
-        assertTrue("cannot see the files", files.size >= 3 && files.all { it.isFile })
+        assertTrue("cannot see the files", files.size >= 6 && files.all { it.isFile })
         val inserted = Regex("""\$(\{[^}]*}|\w+)""")
         for (f in files) for (line in f.readLines().filter { "Log." in it }) {
             val odd = inserted.findAll(line).map { it.value }.filterNot { it == "\${t.javaClass.simpleName}" }.toList()
