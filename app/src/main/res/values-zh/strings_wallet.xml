@@ -116,9 +116,10 @@
     <string name="wallet_node_offline">您的节点已离线</string>
     <string name="wallet_node_offline_body">配对的节点当前不可达，或未提供 compact filters。请检查它是否正在运行且可达，并已设置 peerblockfilters=1。</string>
     <string name="wallet_node_not_dialled">您的节点未连接</string>
-    <string name="wallet_node_name_under_tor_body">Tor 已开启，而您的节点是按名称设置的。钱包不会查询该名称，因为查询会绕过 Tor。请输入节点的 IPv4 地址，或关闭 Tor。“仅使用我的节点”已开启，因此钱包不会连接任何其他节点。</string>
-    <string name="wallet_node_name_not_found_body">无法解析您的节点名称。钱包会继续尝试。请检查网络连接和节点地址。“仅使用我的节点”已开启，因此钱包不会连接任何其他节点。</string>
-    <string name="wallet_node_no_address_body">您的节点没有可用的地址。请在节点设置中输入。“仅使用我的节点”已开启，因此钱包不会连接任何其他节点。</string>
+    <string name="wallet_node_name_under_tor_body">Tor 已开启，而您的节点是按名称设置的。钱包不会查询该名称，因为查询会绕过 Tor。请输入节点的 IPv4 地址，或关闭 Tor。</string>
+    <string name="wallet_node_name_not_found_body">无法解析您的节点名称。钱包会继续尝试。请检查网络连接和节点地址。</string>
+    <string name="wallet_node_only_no_other_peer">“仅使用我的节点”已开启，因此钱包不会连接任何其他节点。</string>
+    <string name="wallet_node_no_address_body">您的节点没有可用的地址。请在节点设置中输入。</string>
     <string name="wallet_use_public_peers">使用公共节点</string>
     <string name="wallet_node_settings">节点设置</string>
     <string name="wallet_own_node_serving">✓ 自有节点服务中</string>

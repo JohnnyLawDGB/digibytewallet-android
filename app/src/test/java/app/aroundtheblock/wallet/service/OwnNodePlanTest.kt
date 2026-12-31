@@ -32,6 +32,7 @@ class OwnNodePlanTest {
             assertNull(p.pin)
             assertTrue("$found would let a watchdog pin a public peer", p.holdsPinSlot)
             assertEquals(why, p.notDialled)
+            assertTrue(p.nobodyDialled)
         }
     }
 
@@ -40,7 +41,11 @@ class OwnNodePlanTest {
     }
 
     @Test fun `use public peers lets the others in, with or without an address`() {
-        for ((n, found, _) in unknown) assertEquals(OwnNodePlan(false, null, null), plan(n, found, escape = true))
+        for ((n, found, why) in unknown) {
+            val p = plan(n, found, escape = true)
+            assertEquals("the node was not tried, and that is still said", OwnNodePlan(false, null, why), p)
+            assertFalse(p.nobodyDialled || p.holdsPinSlot)
+        }
         assertEquals(OwnNodePlan(false, "10.0.0.5" to 12024, null), plan(escape = true))
     }
 

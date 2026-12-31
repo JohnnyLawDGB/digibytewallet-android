@@ -213,6 +213,9 @@ class SyncService : Service() {
 
     /** Held while the own-node decision is made and handed to the core. */
     private val ownNodeApplyLock = Any()
+    private val ownNodeRetry = OwnNodeRetry()
+    /** The validated network last seen, null once it is lost: another one asks the own node's name again. */
+    @Volatile private var lastValidatedNetwork: android.net.Network? = null
 
     /** The core's run record for the own-node health poll (BROwnNodeHealthTrack: runStart,
      *  lastPoll, inRun), zeroed whenever the polled node changes. Guarded by itself. */
@@ -486,7 +489,9 @@ class SyncService : Service() {
                 serviceScope.launch(Dispatchers.IO) {
                     val p = runCatching { NativeBridge.getPeerCount() }.getOrDefault(-1)
                     val loaded = runCatching { NativeBridge.isWalletLoaded() }.getOrDefault(false)
-                    if (p == 0 && loaded) {
+                    if (p == 0 && loaded && peersWithheld()) {
+                        lookForOwnNodeAgain()
+                    } else if (p == 0 && loaded) {
                         android.util.Log.w(
                             "SyncService",
                             "loop-revival: 0 peers with sync setup complete — full recovery " +
@@ -669,6 +674,11 @@ class SyncService : Service() {
                 // not-yet-usable network. NET_CAPABILITY_VALIDATED means the OS has confirmed
                 // real connectivity. Cheap: onNetworkRegained is throttled + gated on peers<=0.
                 if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    // This also fires for every change of signal: only another network is news to the name lookup.
+                    if (network != lastValidatedNetwork) {
+                        lastValidatedNetwork = network
+                        ownNodeRetry.reset()
+                    }
                     onNetworkRegained()
                 }
             }
@@ -770,6 +780,10 @@ class SyncService : Service() {
         val peers = runCatching { NativeBridge.getPeerCount() }.getOrDefault(-1)
         val loaded = runCatching { NativeBridge.isWalletLoaded() }.getOrDefault(false)
         if (peers > 0 || !loaded) return
+        if (peersWithheld()) {
+            launchBoundedRecovery("network-regained own-node lookup") { lookForOwnNodeAgain() }
+            return
+        }
 
         android.util.Log.w("SyncService",
             "network regained + $peers peers — forcing clean reconnect to canon peers")
@@ -1286,12 +1300,14 @@ class SyncService : Service() {
             try {
                 val peers = NativeBridge.getPeerCount()
                 if (peers == 0) {
+                    // Nobody is dialled by choice: neither Tor nor the peer manager has failed.
+                    val withheld = peersWithheld()
                     // If Tor proxy is active and we've failed to connect for
                     // several cycles, the SOCKS port is likely dead (Tor daemon
                     // crashed but kmp-tor state wasn't updated). Clear the proxy
                     // so the C core can connect directly, then try to restart Tor.
                     if (torProxyActive) {
-                        torReconnectFailures++
+                        torReconnectFailures = WithheldPeers.counted(torReconnectFailures.toLong(), 1L, withheld).toInt()
                         if (torReconnectFailures >= MAX_TOR_RECONNECT_FAILURES) {
                             android.util.Log.w("SyncService",
                                 "Tor proxy appears dead ($torReconnectFailures failures) — clearing proxy, connecting directly")
@@ -1324,6 +1340,9 @@ class SyncService : Service() {
                     if (torComingUp) {
                         android.util.Log.d("SyncService",
                             "Tor enabled but proxy not ready — deferring peer connect to avoid a direct-before-Tor leak")
+                    } else if (withheld) {
+                        zeroPeerStreak = 0
+                        lookForOwnNodeAgain()
                     } else {
                         var recreatedThisPass = false
                         zeroPeerStreak++
@@ -1351,6 +1370,10 @@ class SyncService : Service() {
                 } else {
                     zeroPeerStreak = 0
                     if (torProxyActive) torReconnectFailures = 0
+                    // "Use public peers" with a node that has no address yet: its name is still looked up.
+                    if (_ownNodePlan.value?.notDialled != null &&
+                        ownNodeRetry.due(android.os.SystemClock.elapsedRealtime(), ownNodeSettings().lookup)
+                    ) injectCustomNode()
                     // Peers connected but sync may have stalled (download peer
                     // disconnected, remaining peers aren't driving the sync).
                     // Kick startSync to reassign a download peer.
@@ -1618,6 +1641,8 @@ class SyncService : Service() {
                     rescanEndsSeen = rescanEndsNow
                     state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
                 }
+                // Nobody is dialled by choice: nothing is stalled, and the clocks start when that ends.
+                if (peersWithheld()) state = initialTipStallState(tip = tip, scan = scan, nowMs = nowMs)
                 state = state.step(tipNow = tip, scanNow = scan, nowMs = nowMs)
                 if (state.progressed) {
                     // Recovered (or legitimately re-initialised at a new floor) — release
@@ -1805,7 +1830,7 @@ class SyncService : Service() {
         // Must be invoked AFTER NativeBridge.startSync(); otherwise the
         // peer manager doesn't exist and getCFChainTipHeight returns 0.
         bip158WatchdogJob = serviceScope.launch {
-            val startedAt = System.currentTimeMillis()
+            var startedAt = System.currentTimeMillis()
             // Testnet26 nodes have bloom disabled and RESET on a bloom filterload, so
             // bloom is never a valid fallback there — the watchdog must stay on compact
             // filters (re-anchor recovery below still applies). Mainnet is unchanged.
@@ -1877,6 +1902,14 @@ class SyncService : Service() {
                     val endedMs = System.currentTimeMillis()
                     cfNetProgressMs = endedMs; scanProgressMs = endedMs; lastBlockProgressMs = endedMs
                 }
+                // Nobody is dialled by choice: the filter chain is not stuck, and every clock starts when that ends.
+                val withheld = peersWithheld()
+                val lookMs = System.currentTimeMillis()
+                startedAt = WithheldPeers.since(startedAt, lookMs, withheld)
+                cfNetProgressMs = WithheldPeers.since(cfNetProgressMs, lookMs, withheld)
+                scanProgressMs = WithheldPeers.since(scanProgressMs, lookMs, withheld)
+                lastBlockProgressMs = WithheldPeers.since(lastBlockProgressMs, lookMs, withheld)
+                if (reanchorAtMs != 0L) reanchorAtMs = WithheldPeers.since(reanchorAtMs, lookMs, withheld)
                 val destructiveOk = destructiveRecoveryAllowed(app.aroundtheblock.wallet.core.send.UserRescan.PROCESS.from())
                 val cfTipNow = try { NativeBridge.getCFChainTipHeight() } catch (_: Throwable) { 0 }
                 val blockTip = try { NativeBridge.getLastBlockHeight() } catch (_: Throwable) { 0L }
@@ -2181,7 +2214,8 @@ class SyncService : Service() {
      * is solely about clearnet degradation.
      */
     private suspend fun runTorFallbackWatchdog() {
-        val startedAt = System.currentTimeMillis()
+        var elapsedMs = 0L
+        var lastLookMs = System.currentTimeMillis()
         while (true) {
             kotlinx.coroutines.delay(10_000L)
             // Healthy — peers connected. Nothing more to do.
@@ -2189,7 +2223,10 @@ class SyncService : Service() {
             // User toggled Tor off via Settings; let the keepalive path handle it.
             if (!torManager.isEnabled) return
 
-            val elapsedMs = System.currentTimeMillis() - startedAt
+            // 0 peers by choice says nothing about Tor: that time does not count.
+            val lookMs = System.currentTimeMillis()
+            elapsedMs = WithheldPeers.counted(elapsedMs, lookMs - lastLookMs, peersWithheld())
+            lastLookMs = lookMs
             if (elapsedMs < TOR_FALLBACK_TIMEOUT_MS) continue
 
             android.util.Log.w(
@@ -3500,59 +3537,82 @@ class SyncService : Service() {
      * and passes an IPv4 literal (its live-manager re-add path uses inet_pton) — DNS
      * never touches the native peer lock. Nothing is pinned unless the toggle is on, the address
      * parses, and it resolves to an IPv4; what then holds is [OwnNodePlan]'s: with "Only my node" on
-     * nobody is dialled, and each 0-peer keepalive pass (10 s) comes back here and looks again. While the user's Tor setting is on only an
+     * nobody is dialled, and the keepalive looks again ([OwnNodeRetry]). While the user's Tor setting is on only an
      * IPv4 address is used: a host name is not resolved (the lookup would leave Tor)
      * and the node is not pinned — see OwnNodeAddress.
      */
     private suspend fun injectCustomNode() {
-        val enabled = CustomNodePrefs.isEnabled(this@SyncService)
-        val raw = if (enabled) CustomNodePrefs.hostPort(this@SyncService) else null
-        val defaultPort = if (isTestnet(this@SyncService)) CustomNode.TESTNET_DEFAULT_PORT
-                          else CustomNode.MAINNET_DEFAULT_PORT
-        val node = raw?.let { CustomNode.parse(it, defaultPort) }
-        // While the user's Tor setting is on, a host name is refused rather than resolved: the
-        // device's resolver would send the query beside Tor (OwnNodeAddress).
-        val found = if (node == null) null else withContext(Dispatchers.IO) {
-            OwnNodeAddress.resolve(node.host, torEnabled = torManager.isEnabled)
+        if (!ownNodeApply.run()) android.util.Log.w("SyncService", "own node: the settings kept changing; left to the last change's own call")
+    }
+
+    private val ownNodeApply by lazy {
+        OwnNodeApply(
+            lock = ownNodeApplyLock,
+            read = ::ownNodeSettings,
+            // While the user's Tor setting is on, a host name is refused rather than resolved: the
+            // device's resolver would send the query beside Tor (OwnNodeAddress).
+            resolve = { node, underTor ->
+                withContext(Dispatchers.IO) { OwnNodeAddress.resolve(node.host, torEnabled = underTor) }
+            },
+            commit = ::commitOwnNode,
+        )
+    }
+
+    private fun ownNodeSettings() = OwnNodeSettings(
+        enabled = CustomNodePrefs.isEnabled(this),
+        exclusive = CustomNodePrefs.isExclusive(this),
+        publicPeersThisSession = ownNodeAdditiveSessionOverride,
+        hostPort = CustomNodePrefs.hostPort(this),
+        defaultPort = if (isTestnet(this)) CustomNode.TESTNET_DEFAULT_PORT else CustomNode.MAINNET_DEFAULT_PORT,
+        underTor = torManager.isEnabled,
+    )
+
+    /** 0 peers because the wallet dials nobody by the user's choice: no fault, see [WithheldPeers]. */
+    private fun peersWithheld(): Boolean = OwnNodePlan.withheld(ownNodeSettings(), pinned = ownNodePinnedAddr != null)
+
+    /**
+     * Nobody is dialled because the own node has no address: look it up again when that is due
+     * ([OwnNodeRetry]), and dial once there is one. The peer manager is left alone: rebuilding it
+     * finds no address.
+     */
+    private suspend fun lookForOwnNodeAgain() {
+        if (!ownNodeRetry.due(android.os.SystemClock.elapsedRealtime(), ownNodeSettings().lookup)) return
+        injectCustomNode()
+        if (!peersWithheld()) {
+            injectPeers()
+            runInterruptible(Dispatchers.IO) { NativeBridge.startSync() }
         }
-        // The settings and the session escape are read after the lookup, which can take seconds, and
-        // under the lock, so that of two calls at once the one that lands last has read the newest.
-        synchronized(ownNodeApplyLock) {
-            val plan = OwnNodePlan.of(
-                enabled = CustomNodePrefs.isEnabled(this@SyncService),
-                exclusive = CustomNodePrefs.isExclusive(this@SyncService),
-                publicPeersThisSession = ownNodeAdditiveSessionOverride,
-                node = node,
-                found = found,
+    }
+
+    /** Hand the decision to the core. Called by [ownNodeApply] only, under [ownNodeApplyLock]. */
+    private fun commitOwnNode(plan: OwnNodePlan, settings: OwnNodeSettings, found: OwnNodeAddress.Result?) {
+        // First, and apart from the pin: with no address to pin, an exclusive wallet dials nobody.
+        NativeBridge.setOwnNodeOnly(plan.only)
+        val target = plan.pin
+        ownNodePinned = plan.holdsPinSlot; ownNodePinnedAddr = target
+        _ownNodePlan.value = plan
+        if (target == null) {
+            // The pin is remembered at the native bridge level (it survives a manager recreate),
+            // so a stale one would otherwise be re-applied to future managers.
+            NativeBridge.clearPinnedPeer()
+            if (settings.enabled) android.util.Log.w("SyncService",
+                "own node enabled but not pinned (" + when (found) {
+                    null -> "no usable address"
+                    OwnNodeAddress.Result.RefusedUnderTor -> "given by host name while Tor is on, so not looked up"
+                    is OwnNodeAddress.Result.Unresolved -> "lookup failed: ${LogSafe.text(found.reason)}"
+                    is OwnNodeAddress.Result.Address -> "off"
+                } + ")" + if (plan.only) "; only the own node is allowed, so no peer is dialled" else "")
+        } else {
+            // Pinned before it is added: while only the own node is allowed, the bridge adds no
+            // address but the pinned one.
+            NativeBridge.setOwnNodePinnedPeer(target.first, target.second, plan.only)
+            NativeBridge.injectPeerByIp(target.first, target.second, 0x41L)
+            android.util.Log.i(
+                "SyncService",
+                "own node injected + pinned as priority CF peer: ${target.first}:${target.second} (${settings.node?.host}) " +
+                    "exclusive=${plan.only}" +
+                    (if (settings.publicPeersThisSession) " (session escape active)" else "")
             )
-            // First, and apart from the pin: with no address to pin, an exclusive wallet dials nobody.
-            NativeBridge.setOwnNodeOnly(plan.only)
-            val target = plan.pin
-            ownNodePinned = plan.holdsPinSlot; ownNodePinnedAddr = target
-            _ownNodeNotDialled.value = plan.notDialled
-            if (target == null) {
-                // The pin is remembered at the native bridge level (it survives a manager recreate),
-                // so a stale one would otherwise be re-applied to future managers.
-                NativeBridge.clearPinnedPeer()
-                if (enabled) android.util.Log.w("SyncService",
-                    "own node enabled but not pinned (" + when (found) {
-                        null -> "no usable address"
-                        OwnNodeAddress.Result.RefusedUnderTor -> "given by host name while Tor is on, so not looked up"
-                        is OwnNodeAddress.Result.Unresolved -> "lookup failed: ${LogSafe.text(found.reason)}"
-                        is OwnNodeAddress.Result.Address -> "turned off meanwhile"
-                    } + ")" + if (plan.only) "; only the own node is allowed, so no peer is dialled" else "")
-            } else {
-                // Pinned before it is added: while only the own node is allowed, the bridge adds no
-                // address but the pinned one.
-                NativeBridge.setOwnNodePinnedPeer(target.first, target.second, plan.only)
-                NativeBridge.injectPeerByIp(target.first, target.second, 0x41L)
-                android.util.Log.i(
-                    "SyncService",
-                    "own node injected + pinned as priority CF peer: ${target.first}:${target.second} (${node?.host}) " +
-                        "exclusive=${plan.only}" +
-                        (if (ownNodeAdditiveSessionOverride) " (session escape active)" else "")
-                )
-            }
         }
     }
 
@@ -4727,11 +4787,10 @@ class SyncService : Service() {
          *  a soft "connecting" is the point: it's the failure mode operators actually
          *  hit when pairing a node they forgot to reconfigure. */
         enum class OwnNodeHealth { UNPAIRED, CONNECTING, SERVING, DARK }
-        /** Why the own node is not dialled while it is the only peer allowed, or null: the dark banner says it. */
-        val ownNodeNotDialled: kotlinx.coroutines.flow.StateFlow<OwnNodePlan.NotDialled?>
-            get() = _ownNodeNotDialled
-        private val _ownNodeNotDialled =
-            kotlinx.coroutines.flow.MutableStateFlow<OwnNodePlan.NotDialled?>(null)
+        /** What was last decided about the own node, or null before that: the dark banner says why it is not dialled. */
+        val ownNodePlan: kotlinx.coroutines.flow.StateFlow<OwnNodePlan?>
+            get() = _ownNodePlan
+        private val _ownNodePlan = kotlinx.coroutines.flow.MutableStateFlow<OwnNodePlan?>(null)
         val ownNodeHealth: kotlinx.coroutines.flow.StateFlow<OwnNodeHealth>
             get() = _ownNodeHealth
         private val _ownNodeHealth =

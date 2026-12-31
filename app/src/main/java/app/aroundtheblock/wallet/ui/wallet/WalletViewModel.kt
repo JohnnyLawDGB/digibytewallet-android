@@ -534,9 +534,9 @@ class WalletViewModel @Inject constructor(
     val ownNodeHealth: StateFlow<app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth> =
         app.aroundtheblock.wallet.service.SyncService.ownNodeHealth
 
-    /** Why the own node is not dialled at all while it is the only peer allowed, or null. */
-    val ownNodeNotDialled: StateFlow<app.aroundtheblock.wallet.service.OwnNodePlan.NotDialled?> =
-        app.aroundtheblock.wallet.service.SyncService.ownNodeNotDialled
+    /** What was last decided about the own node: why it is not dialled, and whether others are. */
+    val ownNodePlan: StateFlow<app.aroundtheblock.wallet.service.OwnNodePlan?> =
+        app.aroundtheblock.wallet.service.SyncService.ownNodePlan
 
     /** Whether the configured own node is currently the EXCLUSIVE peer (all
      *  public peers refused). Read fresh from prefs each access rather than a
@@ -863,7 +863,7 @@ class WalletViewModel @Inject constructor(
                 val torState = torManager.state.value
                 val torComingUp = torManager.isEnabled &&
                     (torState is TorState.Starting || torState is TorState.Connecting)
-                if (shouldWakePeers(screenActive, torComingUp, peers)) {
+                if (shouldWakePeers(screenActive, torComingUp, peers, ownNodePlan.value?.nobodyDialled == true)) {
                     android.util.Log.i("WalletVM", "active screen + 0 peers — gentle startSync wake")
                     try {
                         NativeBridge.startSync()

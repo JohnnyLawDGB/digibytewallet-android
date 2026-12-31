@@ -53,4 +53,9 @@ class ForegroundReadinessPolicyTest {
             shouldWakePeers(isScreenActive = true, torComingUp = true, peerCount = 0),
         )
     }
+
+    @Test
+    fun `does not wake when nobody may be dialled`() {
+        org.junit.Assert.assertFalse(shouldWakePeers(isScreenActive = true, torComingUp = false, peerCount = 0, nobodyDialled = true))
+    }
 }

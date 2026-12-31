@@ -101,7 +101,7 @@ fun WalletScreen(
     val reconcileFailed by viewModel.postUpgradeReconcileFailed.collectAsStateWithLifecycle()
     val torFailure by viewModel.torFailureActive.collectAsStateWithLifecycle()
     val ownNodeHealth by viewModel.ownNodeHealth.collectAsStateWithLifecycle()
-    val ownNodeNotDialled by viewModel.ownNodeNotDialled.collectAsStateWithLifecycle()
+    val ownNodePlan by viewModel.ownNodePlan.collectAsStateWithLifecycle()
     // The one-time history rebuild's outcome in this process, and the notices dismissed in it.
     val rebuildOutcome by HistoryRebuildOnUpgrade.lastOutcome.collectAsStateWithLifecycle()
     val rebuildDismissed by HistoryRebuildNoticeDismissals.dismissed.collectAsStateWithLifecycle()
@@ -321,8 +321,10 @@ fun WalletScreen(
         if (ownNodeHealth == OwnNodeHealth.DARK) {
             item {
                 OwnNodeDarkBanner(
-                    notDialled = ownNodeNotDialled,
-                    showUsePublicPeers = viewModel.customNodeExclusive,
+                    notice = ownNodePlan?.noticeText(),
+                    // Not once it has been taken for a node that was never tried: it is what is running.
+                    showUsePublicPeers = viewModel.customNodeExclusive &&
+                        ownNodePlan?.let { it.notDialled == null || it.only } != false,
                     onUsePublicPeers = { viewModel.temporarilyUsePublicPeers() },
                     onOpenSettings = onNavigateNetworkInfo,
                 )
@@ -1339,9 +1341,16 @@ private fun TorFailureBanner(onRetry: () -> Unit) {
     }
 }
 
-/** What the banner and Network Info say when nothing is dialled because the own node has no address to dial. */
+/** What the banner and Network Info say of an own node that has no address to dial: why, and that nobody
+ *  else is dialled, when that is so. Null when the node is dialled. */
+@androidx.compose.runtime.Composable
+internal fun OwnNodePlan.noticeText(): String? {
+    val why = stringResource((notDialled ?: return null).bodyRes())
+    return if (only) why + '\n' + stringResource(R.string.wallet_node_only_no_other_peer) else why
+}
+
 @androidx.annotation.StringRes
-internal fun OwnNodePlan.NotDialled.bodyRes(): Int = when (this) {
+private fun OwnNodePlan.NotDialled.bodyRes(): Int = when (this) {
     OwnNodePlan.NotDialled.NAME_UNDER_TOR -> R.string.wallet_node_name_under_tor_body
     OwnNodePlan.NotDialled.NAME_NOT_FOUND -> R.string.wallet_node_name_not_found_body
     OwnNodePlan.NotDialled.NO_ADDRESS -> R.string.wallet_node_no_address_body
@@ -1358,8 +1367,8 @@ internal fun OwnNodePlan.NotDialled.bodyRes(): Int = when (this) {
  */
 @androidx.compose.runtime.Composable
 private fun OwnNodeDarkBanner(
-    /** Set when the node was never tried ("Only my node" with no address to dial): "offline" would be untrue. */
-    notDialled: OwnNodePlan.NotDialled?,
+    /** Set when the node was never tried ([noticeText]): "offline" would be untrue. */
+    notice: String?,
     showUsePublicPeers: Boolean,
     onUsePublicPeers: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -1387,14 +1396,14 @@ private fun OwnNodeDarkBanner(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(if (notDialled == null) R.string.wallet_node_offline else R.string.wallet_node_not_dialled),
+                    text = stringResource(if (notice == null) R.string.wallet_node_offline else R.string.wallet_node_not_dialled),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = androidx.compose.ui.graphics.Color(0xFFFFD580),
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(notDialled?.bodyRes() ?: R.string.wallet_node_offline_body),
+                text = notice ?: stringResource(R.string.wallet_node_offline_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )

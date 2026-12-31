@@ -18,7 +18,8 @@ data class OwnNodePlan(
     val only: Boolean,
     /** The (IPv4, port) to pin, or null when there is none to dial. */
     val pin: Pair<String, Int>?,
-    /** Why nothing is dialled at all: [only] with no [pin]. Null otherwise. */
+    /** "Only my node" is saved and there is no [pin]: why the node is not tried. Set after "Use public
+     *  peers" too, when [only] is off and other peers are dialled. Null otherwise. */
     val notDialled: NotDialled?,
 ) {
     enum class NotDialled {
@@ -29,6 +30,9 @@ data class OwnNodePlan(
         /** No address is saved, or it cannot be read. */
         NO_ADDRESS,
     }
+
+    /** Nobody is dialled, by the user's choice. */
+    val nobodyDialled: Boolean get() = only && pin == null
 
     /** The own node has the peer manager's pin slot, or would have it: no watchdog may pin over it. */
     val holdsPinSlot: Boolean get() = pin != null || only
@@ -41,6 +45,19 @@ data class OwnNodePlan(
         /** [only] from the saved settings. */
         fun only(context: Context, publicPeersThisSession: Boolean): Boolean =
             only(CustomNodePrefs.isEnabled(context), CustomNodePrefs.isExclusive(context), publicPeersThisSession)
+
+        /**
+         * Whether the wallet has 0 peers because it dials nobody, by the user's choice, and not because
+         * anything failed. Asked before a lookup has ended too (the app is starting, Tor is coming up): a
+         * node given by IPv4 address is dialled as soon as it can be, so for it this is false.
+         */
+        fun withheld(settings: OwnNodeSettings, pinned: Boolean): Boolean =
+            only(settings.enabled, settings.exclusive, settings.publicPeersThisSession) && !pinned &&
+                settings.node?.let { OwnNodeAddress.ipv4Literal(it.host) } == null
+
+        /** The plan for [settings], with what the lookup of their node answered. */
+        fun of(settings: OwnNodeSettings, found: OwnNodeAddress.Result?): OwnNodePlan = of(
+            settings.enabled, settings.exclusive, settings.publicPeersThisSession, settings.node, found)
 
         /**
          * @param node the saved address, or null when there is none or it does not parse.
@@ -57,7 +74,7 @@ data class OwnNodePlan(
             val address = (found as? OwnNodeAddress.Result.Address)?.ipv4
             if (enabled && node != null && address != null) return OwnNodePlan(only, address to node.port, null)
             val why = when {
-                !only -> null
+                !enabled || !exclusive -> null
                 node == null -> NotDialled.NO_ADDRESS
                 found == OwnNodeAddress.Result.RefusedUnderTor -> NotDialled.NAME_UNDER_TOR
                 else -> NotDialled.NAME_NOT_FOUND

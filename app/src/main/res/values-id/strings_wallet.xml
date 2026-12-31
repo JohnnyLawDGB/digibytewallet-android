@@ -116,9 +116,10 @@
     <string name="wallet_node_offline">Node Anda offline</string>
     <string name="wallet_node_offline_body">Node yang dipasangkan tidak dapat dijangkau atau sedang tidak menyajikan compact filters. Pastikan node berjalan dan dapat dijangkau, serta memiliki peerblockfilters=1.</string>
     <string name="wallet_node_not_dialled">Node Anda tidak terhubung</string>
-    <string name="wallet_node_name_under_tor_body">Tor aktif dan node Anda diatur dengan nama. Dompet tidak mencari nama itu karena pencariannya akan keluar dari Tor. Masukkan alamat IPv4 node atau matikan Tor. \"Hanya node saya\" aktif, jadi dompet tidak terhubung ke peer lain.</string>
-    <string name="wallet_node_name_not_found_body">Nama node Anda tidak dapat ditemukan. Dompet terus mencoba. Periksa koneksi Anda dan alamat node. \"Hanya node saya\" aktif, jadi dompet tidak terhubung ke peer lain.</string>
-    <string name="wallet_node_no_address_body">Tidak ada alamat yang dapat digunakan untuk node Anda. Masukkan di pengaturan node. \"Hanya node saya\" aktif, jadi dompet tidak terhubung ke peer lain.</string>
+    <string name="wallet_node_name_under_tor_body">Tor aktif dan node Anda diatur dengan nama. Dompet tidak mencari nama itu karena pencariannya akan keluar dari Tor. Masukkan alamat IPv4 node atau matikan Tor.</string>
+    <string name="wallet_node_name_not_found_body">Nama node Anda tidak dapat ditemukan. Dompet terus mencoba. Periksa koneksi Anda dan alamat node.</string>
+    <string name="wallet_node_only_no_other_peer">\"Hanya node saya\" aktif, jadi dompet tidak terhubung ke peer lain.</string>
+    <string name="wallet_node_no_address_body">Tidak ada alamat yang dapat digunakan untuk node Anda. Masukkan di pengaturan node.</string>
     <string name="wallet_use_public_peers">Gunakan peer publik</string>
     <string name="wallet_node_settings">Pengaturan node</string>
     <string name="wallet_own_node_serving">✓ Node sendiri melayani</string>

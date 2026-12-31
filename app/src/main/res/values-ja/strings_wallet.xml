@@ -116,9 +116,10 @@
     <string name="wallet_node_offline">ノードがオフラインです</string>
     <string name="wallet_node_offline_body">ペアリングされたノードに到達できないか、現在 compact filters を提供していません。稼働・到達可能であること、peerblockfilters=1 が設定されていることを確認してください。</string>
     <string name="wallet_node_not_dialled">ノードに接続していません</string>
-    <string name="wallet_node_name_under_tor_body">Tor がオンで、ノードが名前で設定されています。名前の検索は Tor の外に出てしまうため、ウォレットは検索しません。ノードの IPv4 アドレスを入力するか、Tor をオフにしてください。「自分のノードのみ」がオンのため、ウォレットは他のピアに接続しません。</string>
-    <string name="wallet_node_name_not_found_body">ノードの名前を検索できませんでした。ウォレットは再試行を続けます。接続とノードアドレスを確認してください。「自分のノードのみ」がオンのため、ウォレットは他のピアに接続しません。</string>
-    <string name="wallet_node_no_address_body">使用できるノードアドレスがありません。ノード設定で入力してください。「自分のノードのみ」がオンのため、ウォレットは他のピアに接続しません。</string>
+    <string name="wallet_node_name_under_tor_body">Tor がオンで、ノードが名前で設定されています。名前の検索は Tor の外に出てしまうため、ウォレットは検索しません。ノードの IPv4 アドレスを入力するか、Tor をオフにしてください。</string>
+    <string name="wallet_node_name_not_found_body">ノードの名前を検索できませんでした。ウォレットは再試行を続けます。接続とノードアドレスを確認してください。</string>
+    <string name="wallet_node_only_no_other_peer">「自分のノードのみ」がオンのため、ウォレットは他のピアに接続しません。</string>
+    <string name="wallet_node_no_address_body">使用できるノードアドレスがありません。ノード設定で入力してください。</string>
     <string name="wallet_use_public_peers">公開ピアを使用</string>
     <string name="wallet_node_settings">ノード設定</string>
     <string name="wallet_own_node_serving">✓ 自分のノードが稼働中</string>

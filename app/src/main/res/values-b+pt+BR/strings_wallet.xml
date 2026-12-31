@@ -116,9 +116,10 @@
     <string name="wallet_node_offline">Seu nó está offline</string>
     <string name="wallet_node_offline_body">O nó pareado não está acessível ou não está servindo compact filters no momento. Verifique se ele está em execução e acessível e se tem peerblockfilters=1 configurado.</string>
     <string name="wallet_node_not_dialled">Seu nó não está conectado</string>
-    <string name="wallet_node_name_under_tor_body">O Tor está ativado e seu nó está definido por nome. A carteira não consulta o nome, porque a consulta sairia do Tor. Informe o endereço IPv4 do nó ou desative o Tor. \"Somente meu nó\" está ativado, então a carteira não se conecta a nenhum outro par.</string>
-    <string name="wallet_node_name_not_found_body">Não foi possível encontrar o nome do seu nó. A carteira continua tentando. Verifique sua conexão e o endereço do nó. \"Somente meu nó\" está ativado, então a carteira não se conecta a nenhum outro par.</string>
-    <string name="wallet_node_no_address_body">Não há um endereço utilizável para seu nó. Informe-o nas configurações do nó. \"Somente meu nó\" está ativado, então a carteira não se conecta a nenhum outro par.</string>
+    <string name="wallet_node_name_under_tor_body">O Tor está ativado e seu nó está definido por nome. A carteira não consulta o nome, porque a consulta sairia do Tor. Informe o endereço IPv4 do nó ou desative o Tor.</string>
+    <string name="wallet_node_name_not_found_body">Não foi possível encontrar o nome do seu nó. A carteira continua tentando. Verifique sua conexão e o endereço do nó.</string>
+    <string name="wallet_node_only_no_other_peer">\"Somente meu nó\" está ativado, então a carteira não se conecta a nenhum outro par.</string>
+    <string name="wallet_node_no_address_body">Não há um endereço utilizável para seu nó. Informe-o nas configurações do nó.</string>
     <string name="wallet_use_public_peers">Usar pares públicos</string>
     <string name="wallet_node_settings">Configurações do nó</string>
     <string name="wallet_own_node_serving">✓ Nó próprio servindo</string>

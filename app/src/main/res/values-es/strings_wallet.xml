@@ -118,9 +118,10 @@
     <string name="wallet_node_offline">Tu nodo está desconectado</string>
     <string name="wallet_node_offline_body">El nodo emparejado no está accesible o no está sirviendo filtros compactos ahora mismo. Comprueba que esté en marcha y accesible, y que tenga peerblockfilters=1 configurado.</string>
     <string name="wallet_node_not_dialled">Tu nodo no está conectado</string>
-    <string name="wallet_node_name_under_tor_body">Tor está activado y tu nodo está indicado por nombre. La billetera no consulta el nombre, porque la consulta saldría de Tor. Introduce la dirección IPv4 del nodo o desactiva Tor. «Solo mi nodo» está activado, así que la billetera no se conecta a ningún otro par.</string>
-    <string name="wallet_node_name_not_found_body">No se pudo encontrar el nombre de tu nodo. La billetera sigue intentándolo. Comprueba tu conexión y la dirección del nodo. «Solo mi nodo» está activado, así que la billetera no se conecta a ningún otro par.</string>
-    <string name="wallet_node_no_address_body">No hay una dirección utilizable para tu nodo. Introdúcela en los ajustes del nodo. «Solo mi nodo» está activado, así que la billetera no se conecta a ningún otro par.</string>
+    <string name="wallet_node_name_under_tor_body">Tor está activado y tu nodo está indicado por nombre. La billetera no consulta el nombre, porque la consulta saldría de Tor. Introduce la dirección IPv4 del nodo o desactiva Tor.</string>
+    <string name="wallet_node_name_not_found_body">No se pudo encontrar el nombre de tu nodo. La billetera sigue intentándolo. Comprueba tu conexión y la dirección del nodo.</string>
+    <string name="wallet_node_only_no_other_peer">«Solo mi nodo» está activado, así que la billetera no se conecta a ningún otro par.</string>
+    <string name="wallet_node_no_address_body">No hay una dirección utilizable para tu nodo. Introdúcela en los ajustes del nodo.</string>
     <string name="wallet_use_public_peers">Usar pares públicos</string>
     <string name="wallet_node_settings">Ajustes del nodo</string>
     <string name="wallet_own_node_serving">✓ Nodo propio sirviendo</string>

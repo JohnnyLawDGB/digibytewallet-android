@@ -30,10 +30,22 @@ class OwnNodeLookupGateTest {
     }
 
     @Test fun `the pin asks for the address with the Tor setting`() {
-        val asks = sync.calls("OwnNodeAddress.resolve", body("injectCustomNode"))
-        assertEquals("injectCustomNode does not ask OwnNodeAddress exactly once", 1, asks.size)
-        assertEquals("injectCustomNode does not pass the user's Tor setting",
-            "torManager.isEnabled", asks.single().named["torEnabled"])
+        val asks = sync.calls("OwnNodeAddress.resolve")
+        assertEquals("SyncService does not ask OwnNodeAddress exactly once", 1, asks.size)
+        assertEquals("the lookup is not given the Tor setting it was asked under (OwnNodeApply)",
+            "underTor", asks.single().named["torEnabled"])
+        val settings = sync.calls("OwnNodeSettings").single()
+        assertEquals("the settings do not carry the user's Tor setting", "torManager.isEnabled", settings.named["underTor"])
+    }
+
+    // OwnNodeApplyTest covers what it does with overlapping calls; here, that nothing goes round it.
+    @Test fun `the decision reaches the core only through OwnNodeApply`() {
+        assertEquals("injectCustomNode must run OwnNodeApply", 1, sync.calls("ownNodeApply.run", body("injectCustomNode")).size)
+        val apply = sync.calls("OwnNodeApply").single()
+        assertEquals("ownNodeApplyLock", apply.named["lock"])
+        assertEquals("::ownNodeSettings", apply.named["read"])
+        assertEquals("::commitOwnNode", apply.named["commit"])
+        assertTrue("commitOwnNode is called directly", sync.calls("commitOwnNode").isEmpty())
     }
 
     // The health poll reads the address the pin used, as iOS does: a second lookup could land on

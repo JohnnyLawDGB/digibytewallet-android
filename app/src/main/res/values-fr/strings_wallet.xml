@@ -113,9 +113,10 @@
     <string name="wallet_node_offline">Votre nœud est hors ligne</string>
     <string name="wallet_node_offline_body">Le nœud associé est injoignable ou ne fournit pas de compact filters pour le moment. Vérifiez qu\'il fonctionne, qu\'il est joignable et que peerblockfilters=1 est défini.</string>
     <string name="wallet_node_not_dialled">Votre nœud n\'est pas connecté</string>
-    <string name="wallet_node_name_under_tor_body">Tor est activé et votre nœud est indiqué par son nom. Le portefeuille ne recherche pas ce nom, car la requête sortirait de Tor. Saisissez l\'adresse IPv4 du nœud ou désactivez Tor. « Uniquement mon nœud » est activé : le portefeuille ne se connecte à aucun autre pair.</string>
-    <string name="wallet_node_name_not_found_body">Le nom de votre nœud est introuvable pour le moment. Le portefeuille continue d\'essayer. Vérifiez votre connexion et l\'adresse du nœud. « Uniquement mon nœud » est activé : le portefeuille ne se connecte à aucun autre pair.</string>
-    <string name="wallet_node_no_address_body">Aucune adresse utilisable pour votre nœud. Saisissez-la dans les paramètres du nœud. « Uniquement mon nœud » est activé : le portefeuille ne se connecte à aucun autre pair.</string>
+    <string name="wallet_node_name_under_tor_body">Tor est activé et votre nœud est indiqué par son nom. Le portefeuille ne recherche pas ce nom, car la requête sortirait de Tor. Saisissez l\'adresse IPv4 du nœud ou désactivez Tor.</string>
+    <string name="wallet_node_name_not_found_body">Le nom de votre nœud est introuvable pour le moment. Le portefeuille continue d\'essayer. Vérifiez votre connexion et l\'adresse du nœud.</string>
+    <string name="wallet_node_only_no_other_peer">« Uniquement mon nœud » est activé : le portefeuille ne se connecte à aucun autre pair.</string>
+    <string name="wallet_node_no_address_body">Aucune adresse utilisable pour votre nœud. Saisissez-la dans les paramètres du nœud.</string>
     <string name="wallet_use_public_peers">Utiliser des pairs publics</string>
     <string name="wallet_node_settings">Paramètres du nœud</string>
     <string name="wallet_own_node_serving">✓ Votre nœud est actif</string>

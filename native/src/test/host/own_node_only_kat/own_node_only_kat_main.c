@@ -187,6 +187,18 @@ int main(void)
     }
     done(m);
 
+    section("[core] the pin moves to another address: the old one is hung up on, the new one stays");
+    m = manager(); pool(m, 6, 6);
+    {
+        BRPeerManagerSetPinnedPeer(m, addr(OWN), 12024, 1);
+        BRPeerManagerSetPinnedOnly(m, 1);
+        BRPeer *old = connected(m, OWN), *new = connected(m, OWN + 1);
+        BRPeerManagerSetPinnedPeer(m, addr(OWN + 1), 12024, 1);
+        check(hungUp(old), "the address no longer pinned is hung up on");
+        check(! hungUp(new), "the pinned one is not");
+    }
+    done(m);
+
     section("[core] a dial already under way when it is turned on ends at the handshake");
     m = manager(); pool(m, 6, 6);
     {
