@@ -77,6 +77,16 @@ class AssetMediaDownloadsTest {
         every { Log.w(any(), any<String>()) } returns 0
     }
 
+    @Test fun `whatever plays lets go of its file before a fetch can delete one`() = runBlocking<Unit> {
+        val downloads = downloads(serving())
+        val first = downloads.fetch(dagPb, Asked()) as MediaOutcome.Ready
+        first.file.appendBytes(byteArrayOf(0)) // changed on disk: the next fetch deletes it
+        val seen = ArrayList<Pair<MediaStop, Boolean>>()
+        assertTrue(AssetMediaStores.register({ why -> seen += why to first.file.exists() }, "legacy"))
+        downloads.fetch(dagPb, Asked())
+        assertEquals("asked to let go, while the file was there", listOf(MediaStop.REPLACED to true), seen)
+    }
+
     @After fun tearDown() {
         servers.forEach { it.close() }
         unmockkStatic(Log::class)

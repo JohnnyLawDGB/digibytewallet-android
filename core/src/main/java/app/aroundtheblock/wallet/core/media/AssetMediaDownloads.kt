@@ -33,7 +33,7 @@ import java.io.IOException
  * One [fetch] is one consent: at most one `HEAD` and one `GET`, of at most the agreed size, on the route in
  * force at the tap. Nothing is retried; "try again" is another [fetch]. It is stopped, and its file deleted,
  * when the route changes, the wallet is no longer unlocked, the caller's coroutine is cancelled, another
- * [fetch] begins, [stop] is called, or the wallet is wiped or removed.
+ * [fetch] begins, [stop] is called, or the wallet is wiped or removed. A [fetch] ends whatever is playing.
  */
 class AssetMediaDownloads internal constructor(
     override val walletId: String,
@@ -82,6 +82,8 @@ class AssetMediaDownloads internal constructor(
                 if (mine != latest) return@withLock MediaOutcome.Stopped(MediaStop.REPLACED)
                 running = session
             }
+            // From here on a file can go: one that changed on disk, or an older one to make room.
+            AssetMediaStores.endReaders(MediaStop.REPLACED)
             try {
                 watched(session) { run(cid, check, session, consent, onBytes) }
             } finally {
