@@ -53,7 +53,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
 
@@ -62,7 +62,7 @@ jobs:
       - name: Gradle wrapper is an official release
         uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -74,7 +74,7 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Cache Gradle
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -157,7 +157,7 @@ jobs:
           ./scripts/check-play-device-reach.sh
 
       - name: Upload Debug APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: debug-apk
           path: app/build/outputs/apk/mainnet*/debug/*.apk
@@ -174,7 +174,7 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # plan.py takes every *_kat directory, so a new suite is planned without anyone adding it to
       # a list; one with no recorded timing is planned at a default weight. The plan is then
@@ -194,7 +194,7 @@ jobs:
           echo "shards=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' "$KAT_SHARDS")" >> "$GITHUB_OUTPUT"
 
       - name: Upload the plan
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kat-plan
           path: plan/
@@ -233,7 +233,7 @@ jobs:
     steps:
       # Full history, as the core's shards have: two suites compare with an earlier commit and
       # skip that part when the commit is not in the checkout.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           fetch-depth: 0
@@ -241,7 +241,7 @@ jobs:
       # Outside the checkout, like the results below: the suites that scan the tree should find
       # in it only what the repository has.
       - name: Download the plan
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kat-plan
           path: ${{ runner.temp }}/kat-plan
@@ -272,7 +272,7 @@ jobs:
       # After a failure too: the gate names every suite that did not pass from these.
       - name: Upload the shard's results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kat-results-${{ matrix.shard }}
           path: ${{ runner.temp }}/kat-results/
@@ -308,19 +308,19 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: always()
 
       - name: Download the plan
         if: always()
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: kat-plan
           path: ${{ runner.temp }}/kat-plan
 
       - name: Download the shards' results
         if: always()
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: kat-results-*
           path: ${{ runner.temp }}/kat-results
@@ -354,7 +354,7 @@ jobs:
       # What .github/kat-shards/timings.txt is refreshed from.
       - name: Upload the timings
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kat-timings
           path: ${{ runner.temp }}/kat-results/timings.txt
@@ -375,7 +375,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
 
