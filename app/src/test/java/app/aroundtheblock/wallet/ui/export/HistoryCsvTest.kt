@@ -99,6 +99,42 @@ class HistoryCsvTest {
         assertTrue(line(tx(-1)).contains(",-0.00000001,"))
     }
 
+    /**
+     * The first characters of every cell a reader makes of [text] that splits on [separator]: one that knows no quotes, one
+     * for which a quote counts only where a cell begins, and one that takes a quote anywhere.
+     */
+    private fun cells(text: String, separator: Char): List<String> = (0..2).flatMap { quotes ->
+        val out = mutableListOf<String>(); val cell = StringBuilder(); var quoted = false; var i = 0
+        while (i < text.length) {
+            val c = text[i++]
+            when {
+                quotes > 0 && quoted && c == '"' && text.getOrNull(i) == '"' -> { cell.append('"'); i++ }
+                quotes > 0 && c == '"' && (quoted || quotes == 2 || cell.isBlank()) -> quoted = !quoted
+                !quoted && (c == separator || c == '\n' || c == '\r') -> { out += cell.toString(); cell.clear() }
+                else -> cell.append(c)
+            }
+        }
+        out + cell.toString()
+    }
+
+    private fun assertNoFormula(text: String) {
+        val formula = "=+-@\uFF1D\uFF0B\uFF0D\uFF20"
+        val file = HistoryCsv.HEADER + "\r\n" + line(tx(-1, to = text), asset(5, 0, id = text), name = text, note = text) + "\r\n" + line(tx(-2)) + "\r\n"
+        val made = read(file)[1].let { listOf(it[5], it[7], it[8], it[9]) } + cells(file, ';') + cells(file, '\t')
+        // Stronger than what the readers make of it: also with the spaces and quotes a reader may drop.
+        for (cell in made) assertFalse("<$text> makes a cell <$cell>", cell.trimStart(' ', '"', '\u00A0').firstOrNull()?.let { it in formula } ?: false)
+    }
+
+    @Test fun `no reader makes a cell that starts as a formula, whatever it splits on`() {
+        for (f in listOf("=1+1", "+1", "-1", "@SUM(A1)", "\uFF1D1")) for (split in listOf(";", "\t", "\n", "\r", "\r\n")) {
+            for (between in listOf("", " ", "\"", " \" \"", "\u00A0")) assertNoFormula("x$split$between$f;y")
+        }
+        assertEquals("a;'=1;b-c", HistoryCsv.text("a;=1;b-c"))
+        val random = java.util.Random(417)
+        val signs = "=+-@;\t\r\n \"',a\uFF1D"
+        repeat(50_000) { assertNoFormula(String(CharArray(1 + random.nextInt(9)) { signs[random.nextInt(signs.length)] })) }
+    }
+
     @Test fun `quotes, commas and line breaks stay inside their cell`() {
         for (note in listOf("a,b", "say \"hi\"", "one\ntwo", "one\r\ntwo", "\"", "=\"x\"\n,", "नमस्ते 👨‍👩‍👧")) {
             val row = read(line(tx(-1), note = note) + "\r\n" + line(tx(-2)))

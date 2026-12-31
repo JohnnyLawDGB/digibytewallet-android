@@ -1235,4 +1235,6 @@
     <string name="export_left">El archivo «%1$s» está incompleto y la billetera no pudo eliminarlo. Elimínalo tú.</string>
     <string name="export_left_unnamed">Quedó un archivo incompleto en el lugar que elegiste y la billetera no pudo eliminarlo. Elimínalo tú.</string>
     <string name="export_no_picker">Este teléfono no tiene ninguna aplicación para elegir dónde guardar un archivo.</string>
+    <string name="export_restore_date">Si restauraste esta billetera con una fecha, pueden faltar pagos anteriores a ella.</string>
+    <string name="export_app_closed">Si la aplicación se cierra antes de terminar el archivo, puede quedar un archivo incompleto.</string>
 </resources>

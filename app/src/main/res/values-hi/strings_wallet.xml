@@ -1221,4 +1221,6 @@
     <string name="export_left">फ़ाइल “%1$s” अधूरी है और वॉलेट उसे हटा नहीं सका। कृपया उसे खुद हटाएँ।</string>
     <string name="export_left_unnamed">आपकी चुनी हुई जगह पर एक अधूरी फ़ाइल रह गई है और वॉलेट उसे हटा नहीं सका। कृपया उसे खुद हटाएँ।</string>
     <string name="export_no_picker">इस फ़ोन में फ़ाइल सहेजने की जगह चुनने वाला कोई ऐप नहीं है।</string>
+    <string name="export_restore_date">अगर आपने यह वॉलेट किसी तारीख के साथ पुनर्स्थापित किया है, तो उससे पहले के भुगतान छूट सकते हैं।</string>
+    <string name="export_app_closed">अगर फ़ाइल पूरी होने से पहले ऐप बंद हो जाए, तो अधूरी फ़ाइल रह सकती है।</string>
 </resources>

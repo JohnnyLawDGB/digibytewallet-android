@@ -1233,4 +1233,6 @@
     <string name="export_left">O arquivo “%1$s” está incompleto e a carteira não conseguiu excluí-lo. Exclua-o você mesmo.</string>
     <string name="export_left_unnamed">Um arquivo incompleto ficou no local escolhido e a carteira não conseguiu excluí-lo. Exclua-o você mesmo.</string>
     <string name="export_no_picker">Este telefone não tem nenhum aplicativo para escolher onde salvar um arquivo.</string>
+    <string name="export_restore_date">Se você restaurou esta carteira com uma data, podem faltar pagamentos anteriores a ela.</string>
+    <string name="export_app_closed">Se o aplicativo for fechado antes de o arquivo ficar pronto, pode restar um arquivo incompleto.</string>
 </resources>

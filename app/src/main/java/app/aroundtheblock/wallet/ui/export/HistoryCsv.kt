@@ -81,15 +81,18 @@ internal object HistoryCsv {
     private fun minus(direction: RowDirection) = if (direction == RowDirection.OUT) "-" else ""
 
     /**
-     * A text cell: one a spreadsheet would run as a formula gets a leading `'`, and one that would break the line is
-     * quoted, with its own quotes doubled.
+     * A text cell: one that would break the line is quoted, with its own quotes doubled, and one a spreadsheet would run
+     * as a formula gets a `'`. So does a formula character further in that a reader could make the start of a cell: our
+     * quotes mean nothing to one that splits on semicolons (Excel in many languages) or tabs, so after a `;`, a tab or a
+     * line break, whatever spaces and quotes lie between, the `'` stands right before it.
      */
     internal fun text(value: String): String {
-        val safe = if (value.isNotEmpty() && value[0] in FORMULA) "'$value" else value
+        val whole = if (value.startsWith("\t") || value.startsWith("\r")) "'$value" else value
+        val safe = CELL_START.replace(whole) { it.value + "'" }
         return if (safe.any { it in BREAKS }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
     }
 
-    /** The last four are the full-width forms, which a Chinese or Japanese spreadsheet reads as the plain ones. */
-    private const val FORMULA = "=+-@\t\r\uFF1D\uFF0B\uFF0D\uFF20"
+    /** Up to a formula character. Its last four are the full-width forms, which a Chinese or Japanese spreadsheet reads as the plain ones. */
+    private val CELL_START = Regex("(?:^|[;\\t\\r\\n\\x0B\\f\\x85\\u2028\\u2029])[\\p{Z}\\p{Cf}\\t\\r\\n\"]*(?=[=+\\-@\\uFF1D\\uFF0B\\uFF0D\\uFF20])")
     private const val BREAKS = "\",\r\n"
 }

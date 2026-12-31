@@ -1209,4 +1209,6 @@
     <string name="export_left">ファイル「%1$s」は不完全で、ウォレットでは削除できませんでした。ご自身で削除してください。</string>
     <string name="export_left_unnamed">選んだ保存先に不完全なファイルが残っていますが、ウォレットでは削除できませんでした。ご自身で削除してください。</string>
     <string name="export_no_picker">この端末には、ファイルの保存先を選ぶアプリがありません。</string>
+    <string name="export_restore_date">日付を指定してこのウォレットを復元した場合、それより前の支払いが欠けている可能性があります。</string>
+    <string name="export_app_closed">ファイルが完成する前にアプリが終了すると、不完全なファイルが残ることがあります。</string>
 </resources>

@@ -112,6 +112,7 @@ fun HistoryExportScreen(onNavigateBack: () -> Unit, viewModel: HistoryExportView
                 )
             }
             Text(stringResource(R.string.export_about), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.export_restore_date), style = MaterialTheme.typography.bodyMedium)
             if (complete == false) Text(stringResource(R.string.export_incomplete_now), style = MaterialTheme.typography.bodyMedium, color = WARNING)
             when (val now = phase) {
                 is Phase.Writing -> {
@@ -130,7 +131,9 @@ fun HistoryExportScreen(onNavigateBack: () -> Unit, viewModel: HistoryExportView
                             color = if (line.warning) WARNING else MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    Text(stringResource(R.string.export_locks), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    for (text in listOf(R.string.export_locks, R.string.export_app_closed)) {
+                        Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Button(
                         enabled = activity != null && !(opened && now == Phase.Choosing),
                         onClick = { opened = true; activity?.chooseExportFile(HistoryCsv.fileName(Instant.now())) },

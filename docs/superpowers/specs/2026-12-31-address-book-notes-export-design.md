@@ -135,16 +135,21 @@ UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in ever
 - **A transaction that moves several assets is one row**, with the one id and the count the list shows.
 - **A payment that is not confirmed has the date the list shows**, which can be the time of the export; its 0 confirmations say so.
 - **Formula characters:** also the full-width `＝`, `＋`, `－`, `＠`.
+- **They are defused inside a text cell too (lead).** Our quotes mean nothing to a reader that splits on semicolons (Excel in many languages)
+  or tabs: there a `;`, a tab or a line break in a note starts a new cell. A formula character after one of these, whatever spaces and
+  quotes lie between, gets a `'` right before it. The rule holds for every text cell, and is tested with a comma, a semicolon and a tab
+  reader. Such a reader still shows the columns wrongly: the separator is the comma.
 - **The export belongs to the process, not to its screen.** The dialog is another app: opening it locks the wallet and takes the screen away.
   The dialog is therefore the activity's, and the answer waits for the unlock, which reopens the screen. A lock in the middle stops the
   writing where it is; the unlock goes on with it. A wipe or another wallet ends it.
 - **Not finished means deleted**, or named as incomplete when the provider cannot delete it. A document that was never opened is deleted only
   if it is certainly empty: the dialog also lets the user choose a file that was there before.
 - **If Android ends the process** while the dialog is open or the file is being written, nobody is left to clean up: an empty or a partial
-  file stays, and the app never said that it was saved.
+  file stays, and the app never said that it was saved. The screen says so.
 - **"May be incomplete"** is said on the screen and again with the result, when any of these does not hold: the scan is at the tip, "history
   complete" is set, no account search is owed, no gap is open or waiting to be checked again, no rebuild is put off, and the session has its
-  own database. Without a connection the first cannot be told, so it is said then too. A restore date set too late is not detected.
+  own database. Without a connection the first cannot be told, so it is said then too. A restore date set too late is not detected; the screen
+  says that payments from before that date may be missing.
 - **Memory:** the core's list is one string (about 13 MB at 100,000 payments) for the time of the export. The file is written in parts of
   about 32 KB and is never in memory or in the app's storage.
 

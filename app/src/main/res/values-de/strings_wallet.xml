@@ -1229,4 +1229,6 @@
     <string name="export_left">Die Datei „%1$s“ ist unvollständig, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
     <string name="export_left_unnamed">Am gewählten Speicherort liegt eine unvollständige Datei, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
     <string name="export_no_picker">Auf diesem Telefon gibt es keine App, mit der ein Speicherort ausgewählt werden kann.</string>
+    <string name="export_restore_date">Wenn du diese Wallet mit einem Datum wiederhergestellt hast, können Zahlungen von davor fehlen.</string>
+    <string name="export_app_closed">Wird die App beendet, bevor die Datei fertig ist, kann eine unvollständige Datei zurückbleiben.</string>
 </resources>
