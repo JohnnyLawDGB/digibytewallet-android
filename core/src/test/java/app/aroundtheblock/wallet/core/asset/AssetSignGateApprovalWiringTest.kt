@@ -44,6 +44,8 @@ class AssetSignGateApprovalWiringTest {
         assertTrue("the plan's fee is not handed as the plan's fee", call.contains("planFeeSats = plan.paidFeeSats"))
         assertTrue("the recipient's amount is not the DigiAsset marker", Regex("""approvedRecipientSats = [\w.]*DA_MARKER_SATS""").containsMatchIn(call))
         assertFalse("the plan's own fee is handed as the approved fee", call.contains("approvedMaxFeeSats = plan.paidFeeSats"))
+        // The address the user approved, not one read back from the outputs being checked: native would compare it with itself.
+        assertTrue("the approved recipient is not the address sendAsset was given", call.contains("approvedToAddress = toAddress,"))
     }
 
     /** The signer is a seam for a test only: in production it hands native what sendAsset handed it, in order. */
@@ -71,8 +73,9 @@ class AssetSignGateApprovalWiringTest {
         }
         val sources = listOf("core/src/main/java", "app/src/main/java").flatMap { File(repo, it).walkTopDown().toList() }.filter { it.extension == "kt" }
         for (seam in listOf("signAssetTransfer", "isPayable", "plainCoins", "dgbChangeAddress")) {
-            val set = sources.sumOf { Regex("""\b$seam\b(: [^=\n]+)? = """).findAll(kotlin(it)).count() }
+            val set = sources.sumOf { Regex("""\b$seam\b(\s*:[^=\n]+)?\s*=(?!=)""").findAll(kotlin(it)).count() }
             assertEquals("$seam is set somewhere else than its declaration", 1, set)
+            assertFalse("$seam is reached by reference", sources.any { Regex("""::\s*$seam\b""").containsMatchIn(kotlin(it)) })
         }
         assertTrue("isPayable: (String) -> Boolean = { NativeBridge.isValidAddress(it) }" in kotlin(manager))
         assertTrue("dgbChangeAddress: () -> String? = { NativeBridge.getChangeAddress(0, 0) }" in kotlin(manager))

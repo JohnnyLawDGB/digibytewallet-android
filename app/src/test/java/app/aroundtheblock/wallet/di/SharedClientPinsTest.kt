@@ -52,6 +52,20 @@ class SharedClientPinsTest {
         // The same clients refuse a server that holds a compromised key (CompromisedKeyTlsTest shows
         // what the check does on the wire); one that set its own verifier would have lost it.
         assertSame("$what does not refuse the compromised keys", CompromisedKeys.hostnameVerifier, client.hostnameVerifier)
+        assertKeepsTheRoute(what, client)
+    }
+
+    /**
+     * TOR-POOL-REUSE: what keeps a request off a connection from an earlier route is on every client
+     * the app builds (SharedClientRouteChangeTest shows what it does on the wire).
+     */
+    private fun assertKeepsTheRoute(what: String, client: OkHttpClient) {
+        assertEquals("the shared client checks no connection's route", 1, shared.networkInterceptors.size)
+        assertTrue("$what does not check a connection's route", client.networkInterceptors.containsAll(shared.networkInterceptors))
+        assertTrue("$what does not wait for Tor", client.interceptors.any { it is NetworkModule.TorWaitInterceptor })
+        assertSame("$what makes direct sockets its own way", shared.socketFactory, client.socketFactory)
+        assertSame("$what selects its own route", shared.proxySelector, client.proxySelector)
+        assertEquals("$what sets a proxy", null, client.proxy)
     }
 
     /** The field a component keeps its client in. Read reflectively: the components keep it private. */
@@ -84,8 +98,9 @@ class SharedClientPinsTest {
 
     /**
      * HUB-WS-NO-REDIRECT: the Hub socket's client follows no redirect, and is the shared client in
-     * every other respect: the same route selection, name lookups, connection pool, pins and
-     * interceptors (the Tor wait among them). The shared client itself is unchanged, so no other
+     * every other respect but one: the same route selection, name lookups, pins and interceptors
+     * (the Tor wait among them). The one is its connection pool, which keeps no idle connection
+     * (TOR-POOL-REUSE; HubSocketFreshConnectionTest). The shared client itself is unchanged, so no other
      * request's redirect behaviour moved.
      */
     @Test fun `the Hub WebSocket's client follows no redirect and keeps the shared client's routing`() {
@@ -98,7 +113,7 @@ class SharedClientPinsTest {
 
         assertTrue("another proxy selector", client.proxySelector === shared.proxySelector)
         assertTrue("another Dns", client.dns === shared.dns)
-        assertTrue("another connection pool", client.connectionPool === shared.connectionPool)
+        assertTrue("the shared connection pool", client.connectionPool !== shared.connectionPool)
         assertTrue("another dispatcher", client.dispatcher === shared.dispatcher)
         assertEquals(shared.certificatePinner, client.certificatePinner)
         assertEquals(shared.interceptors.size, client.interceptors.size)
