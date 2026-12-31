@@ -169,6 +169,47 @@ class WipeLeavesNoWalletNamesTest {
         assertFalse("the PIN store was not cleared", pin.hasPin())
     }
 
+    // ── what the user wrote: payment notes and contacts (4.1.7) ──
+
+    private fun Device.recordsNames(): List<String> = listOf("", "_testnet", "_${b.walletId}", "_${b.walletId}_testnet")
+    private fun Device.plantUserRecords() = recordsNames().forEach { s ->
+        File(ctx.filesDir, "user_records$s.bin").writeBytes(byteArrayOf(1))
+        File(ctx.filesDir, "user_records$s.bin.tmp").writeBytes(byteArrayOf(1))
+        vault.createUnboundKey("dgb_user_records_key$s")
+    }
+    private fun Device.userRecordsLeft(): List<String> =
+        root.walkTopDown().map { it.name }.filter { "user_records" in it }.toList() + vault.keys.keys.filter { "user_records" in it }
+
+    @Test fun `a verified wipe leaves no notes or contacts, no tmp of them and no key of them, of any wallet`() = runTest {
+        val d = Device().apply { populate(); plantUserRecords() }
+        assertEquals("precondition: planted", 12, d.userRecordsLeft().size)
+        val pin = PinManager(RecordingPinStore().apply { map["pin_hash"] = "00"; map["pin_salt"] = "00"; map["pin_method"] = "pbkdf2" })
+
+        val report = d.walletManager().wipeThenReleasePin(pin)
+
+        assertEquals(emptyList<String>(), d.userRecordsLeft())
+        assertTrue("$report", report.verified)
+    }
+
+    @Test fun `a records file, tmp or key that will not go keeps the wipe unverified, and no seed step waits on it`() = runTest {
+        for (stuck in listOf("user_records.bin", "user_records_testnet.bin.tmp", "dgb_user_records_key", "dgb_user_records_key_testnet")) {
+            val d = Device().apply { populate(); plantUserRecords() }
+            if (stuck.startsWith("user_")) File(d.ctx.filesDir, stuck).apply { delete(); mkdirs() }.resolve("held").writeBytes(byteArrayOf(1))
+            val keeps = object : KeystoreAliases by d.aliases {
+                override fun delete(alias: String) { if (alias != stuck) d.aliases.delete(alias) }
+            }
+            val pin = PinManager(RecordingPinStore().apply { map["pin_hash"] = "00"; map["pin_salt"] = "00"; map["pin_method"] = "pbkdf2" })
+
+            val report = d.walletManager(eraserAliases = keeps).wipeThenReleasePin(pin)
+
+            assertEquals("$stuck: precondition: only it is left", listOf(stuck), d.userRecordsLeft())
+            assertTrue(stuck, report.seedGone)
+            assertFalse("$stuck is left, yet the wipe verified", report.verified)
+            assertTrue("$stuck: the PIN store must be kept", pin.hasPin())
+            ActiveWallet.resetForTest()
+        }
+    }
+
     /**
      * "Deleted" is the file AND its backup: the platform restores a preferences file from
      * `<name>.xml.bak` on the next open, so a backup left behind is the store left behind.

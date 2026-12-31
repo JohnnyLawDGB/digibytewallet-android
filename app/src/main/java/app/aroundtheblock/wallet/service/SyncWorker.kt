@@ -93,6 +93,11 @@ class SyncWorker @AssistedInject constructor(
                 return Result.retry()
             }
 
+            // "Only my node" holds here too: said before a peer is added or dialled. The own node's pin is
+            // the one SyncService left in the bridge; with none, nobody is dialled. The session's "Use
+            // public peers" ends with the service that took it.
+            NativeBridge.setOwnNodeOnly(OwnNodePlan.only(applicationContext, publicPeersThisSession = false))
+
             // The cached seeder peers go in now; a stale list is refreshed only after startSync(),
             // beside the catch-up, so the seeder never delays it (as SyncService and iOS).
             val refreshWanted = injectCachedPeers()

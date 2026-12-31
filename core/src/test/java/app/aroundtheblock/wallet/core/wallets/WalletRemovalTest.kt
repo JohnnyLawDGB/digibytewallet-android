@@ -63,7 +63,11 @@ class WalletRemovalTest {
         WalletStores.WALLET_AND_NETWORK_FILES.map { "files/" + WalletStores.fileName(it, scope) }.toSet() +
             "databases/${WalletStores.databaseName(scope)}"
 
-    private fun aliasesOf(scope: WalletScope) = setOf(WalletStores.keyAlias(scope), WalletStores.keyAliasV2(scope))
+    private fun aliasesOf(scope: WalletScope) = setOf(WalletStores.keyAlias(scope), WalletStores.keyAliasV2(scope)) + recordsAliasesOf(scope)
+
+    /** The keys of its notes and contacts, one for each file: legacy's on both networks. */
+    private fun recordsAliasesOf(scope: WalletScope) =
+        (if (scope.isLegacy) listOf(legacyMain, legacyTest) else listOf(scope)).map(WalletStores::userRecordsAlias)
 
     private inner class Device(
         val releaseLegacyDbWrap: () -> Boolean = { true },

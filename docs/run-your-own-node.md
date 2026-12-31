@@ -103,6 +103,10 @@ connection slots, the wallet has nowhere else to go and will simply stop syncing
 back. That is the correct behaviour for a privacy setting, but it is worth knowing:
 
 - Leave exclusive **off** while you are still confirming the node works.
+- The same holds when the node's address is not known: a host name that does not resolve, or a host
+  name while Tor is on (the wallet does not look names up outside Tor). The wallet then connects to
+  nobody, says why on the main screen, and looks the name up again by itself. An IPv4 address needs no
+  lookup.
 - If your node is also serving other things, make sure it is not at its `maxconnections` ceiling.
   A node at its limit does not refuse cleanly — it accepts, completes the handshake, then sheds the
   connection, which looks like a flaky network rather than a full node.

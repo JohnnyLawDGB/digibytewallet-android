@@ -126,6 +126,8 @@ fun TransactionItem(
     // What a DigiDollar transaction did (minted, sent, received, to itself, redeemed): its label and
     // direction. Null → the row reads from the sign of its DGB amount.
     ddEvent: DigiDollarEvent? = null,
+    // The user's own note on this payment, on one line. Null → no line for it.
+    note: String? = null,
 ) {
     val look = rowLook(tx.amount, kind, ddEvent)
     val amountAbs = kotlin.math.abs(tx.amount)
@@ -236,6 +238,15 @@ fun TransactionItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (note != null) {
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     text = dateStr,
                     style = MaterialTheme.typography.labelSmall,

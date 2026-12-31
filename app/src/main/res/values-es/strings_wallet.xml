@@ -117,6 +117,11 @@
     <string name="wallet_tor_timeout">Tor no alcanzó la red a tiempo, así que la billetera se conecta directamente a los pares en esta sesión. Tu IP es visible para los pares hasta que reinicies la app.</string>
     <string name="wallet_node_offline">Tu nodo está desconectado</string>
     <string name="wallet_node_offline_body">El nodo emparejado no está accesible o no está sirviendo filtros compactos ahora mismo. Comprueba que esté en marcha y accesible, y que tenga peerblockfilters=1 configurado.</string>
+    <string name="wallet_node_not_dialled">Tu nodo no está conectado</string>
+    <string name="wallet_node_name_under_tor_body">Tor está activado y tu nodo está indicado por nombre. La billetera no consulta el nombre, porque la consulta saldría de Tor. Introduce la dirección IPv4 del nodo o desactiva Tor.</string>
+    <string name="wallet_node_name_not_found_body">No se pudo encontrar el nombre de tu nodo. La billetera sigue intentándolo. Comprueba tu conexión y la dirección del nodo.</string>
+    <string name="wallet_node_only_no_other_peer">«Solo mi nodo» está activado, así que la billetera no se conecta a ningún otro par.</string>
+    <string name="wallet_node_no_address_body">No hay una dirección utilizable para tu nodo. Introdúcela en los ajustes del nodo.</string>
     <string name="wallet_use_public_peers">Usar pares públicos</string>
     <string name="wallet_node_settings">Ajustes del nodo</string>
     <string name="wallet_own_node_serving">✓ Nodo propio sirviendo</string>
@@ -1178,4 +1183,16 @@
         <item quantity="many">Esto también cancela %1$d envíos posteriores basados en este. Esas personas no recibirán el pago:</item>
         <item quantity="other">Esto también cancela %1$d envíos posteriores basados en este. Esas personas no recibirán el pago:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Nota</string>
+    <string name="note_add">Añadir una nota</string>
+    <string name="note_edit">Editar</string>
+    <string name="note_field">¿Para qué fue este pago?</string>
+    <string name="note_save">Guardar</string>
+    <string name="note_empty_deletes">Si guardas una nota vacía, se elimina.</string>
+    <string name="note_not_in_phrase">Las notas se guardan solo en este teléfono. No se pueden recuperar con la frase de recuperación.</string>
+    <string name="note_unavailable">Las notas no se pueden leer en este momento. No se puede guardar ninguna hasta que se puedan leer de nuevo.</string>
+    <string name="note_not_saved">La nota no se guardó. No se cambió nada.</string>
+    <string name="note_full">No hay espacio para otra nota: hay %1$d guardadas. Elimina una primero.</string>
+    <string name="notes_erased_with_wallet">Tus notas sobre los pagos también se borran. No se pueden recuperar con la frase de recuperación.</string>
 </resources>
