@@ -35,10 +35,10 @@ class PaymentNoteTest {
         assertNull(noteLine(null, txid))
     }
 
-    @Test fun `typing stops at 200 characters and never cuts one in half`() {
-        assertEquals("a".repeat(200), cutToNote("a".repeat(201)))
-        assertEquals("🏠".repeat(200), cutToNote("🏠".repeat(201)))
-        assertEquals("short", cutToNote("short"))
+    @Test fun `typing stops at the store's own limit`() {
+        val typed = gate("ui/wallet/PaymentNote.kt").calls("UserRecords.cutToNote")
+        assertEquals(listOf(listOf("it")), typed.map { it.arguments })
+        assertEquals("a".repeat(200), UserRecords.cutToNote("a".repeat(201)))
     }
 
     private fun gate(path: String) = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/$path").readText())

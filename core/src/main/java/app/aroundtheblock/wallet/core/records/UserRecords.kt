@@ -31,11 +31,53 @@ data class UserRecords(val notes: Map<String, String> = emptyMap(), val contacts
         const val MAX_NAME_LEN = 40
 
         /**
-         * A note as it is stored: plain text by the rule asset names use ([AssetMetadataService.sanitize]),
-         * line breaks kept, a tab read as a space. Empty when nothing is left: there is no note then.
+         * A note as it is stored: the user's own text, by the rule asset names use
+         * ([AssetMetadataService.isDisplaySafe]) with one difference: what joins or shapes the characters beside it
+         * ([shapes]) is kept, so that joined emoji and the spellings of Hindi and other scripts come back as typed.
+         * An asset's name is an issuer's text, where such a character can hide a difference; a note is not.
+         * Line breaks are kept, a tab is read as a space. Empty when nothing visible is left: there is no note then.
          */
-        fun cleanNote(text: String): String =
-            AssetMetadataService.sanitize(text.replace('\t', ' ').trim(), MAX_NOTE_LEN, allowNewlines = true)?.trim().orEmpty()
+        fun cleanNote(text: String): String {
+            val kept = StringBuilder(minOf(text.length, 2 * MAX_NOTE_LEN))
+            var visible = false
+            var at = 0
+            while (at < text.length) {
+                val cp = text.codePointAt(at)
+                at += Character.charCount(cp)
+                when {
+                    cp == '\t'.code -> kept.append(' ')
+                    cp == '\n'.code || shapes(cp) -> kept.appendCodePoint(cp)
+                    AssetMetadataService.isDisplaySafe(cp) -> { kept.appendCodePoint(cp); if (!Character.isWhitespace(cp)) visible = true }
+                }
+            }
+            return if (visible) cutToNote(kept.toString().trim()).trim() else ""
+        }
+
+        /** Zero-width non-joiner and joiner, and the two selectors of an emoji's text or colour form. */
+        private fun shapes(cp: Int): Boolean = cp == 0x200C || cp == 0x200D || cp == 0xFE0E || cp == 0xFE0F
+
+        /**
+         * [text] cut to the length a note may have, never inside what the user sees as one character. Only a single
+         * such character longer than a whole note is cut inside: an empty note would delete the one there.
+         */
+        fun cutToNote(text: String): String {
+            if (text.codePointCount(0, text.length) <= MAX_NOTE_LEN) return text
+            val limit = text.offsetByCodePoints(0, MAX_NOTE_LEN)
+            // A few characters past the limit are enough to tell whether it falls between two.
+            val clusters = CLUSTER.matcher(text.substring(0, minOf(text.length, limit + LOOK_AHEAD)))
+            var cut = 0
+            while (clusters.find() && clusters.end() <= limit) {
+                // A conjunct goes on past a joiner or a virama, which older Unicode versions count as an end.
+                if (text[clusters.end() - 1] !in CONJOINS) cut = clusters.end()
+            }
+            return text.substring(0, if (cut > 0) cut else limit)
+        }
+
+        private val CLUSTER = java.util.regex.Pattern.compile("\\X")
+        private const val LOOK_AHEAD = 16
+
+        /** U+200D, and the viramas that join two consonants (Unicode's Indic conjunct linkers). */
+        private const val CONJOINS = "\u200D\u094D\u09CD\u0ACD\u0B4D\u0C4D\u0D4D"
 
         internal fun isTxid(s: String): Boolean = s.length == 64 && s.all { it in '0'..'9' || it in 'a'..'f' }
     }

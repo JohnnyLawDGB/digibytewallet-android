@@ -56,11 +56,6 @@ internal sealed interface NoteCard {
 internal fun noteLine(read: UserRecordsStore.Read?, txid: String): String? =
     (read as? UserRecordsStore.Read.Known)?.records?.notes?.get(txid)?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.joinToString(" ")
 
-/** What was typed, cut to the length a note may have, counted as the store counts it. */
-internal fun cutToNote(typed: String): String =
-    if (typed.codePointCount(0, typed.length) <= UserRecords.MAX_NOTE_LEN) typed
-    else typed.substring(0, typed.offsetByCodePoints(0, UserRecords.MAX_NOTE_LEN))
-
 /**
  * The note of one payment on its detail screen, and its editor. [onSave] answers what became of it.
  * What is typed lives in memory only until it is saved: never in the saved instance state.
@@ -118,7 +113,7 @@ private fun NoteEditor(card: NoteCard.Shown, onSave: suspend (String) -> UserRec
             Column {
                 OutlinedTextField(
                     value = typed,
-                    onValueChange = { typed = cutToNote(it); failed = null },
+                    onValueChange = { typed = UserRecords.cutToNote(it); failed = null },
                     enabled = !saving,
                     label = { Text(stringResource(R.string.note_field)) },
                     supportingText = {

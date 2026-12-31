@@ -26,7 +26,7 @@ their books. None of the three exists in 4.1.6. They must not cost privacy: noth
 3. **An address is checked before it is saved**, by the same rule Send uses for its kind (DGB, DigiDollar) and network. (lead)
    Two entries cannot hold one address; two may hold one name, and then the list shows the addresses.
 4. **A name is plain text**: control, format and direction-changing characters are removed, by the rule asset names already
-   use; at most 40 characters. (lead) The same for a note, which may keep line breaks.
+   use; at most 40 characters. (lead) The same for a note, which may keep line breaks. Both keep joining characters (as built, below).
 5. **Per wallet and per network.** Another wallet never shows, offers or exports them.
 6. **They cannot come back from the recovery phrase.** Said where the first name or note is saved, and in the wipe's and the
    removal's confirmation text.
@@ -71,10 +71,12 @@ wipe and the removal of a wallet erase it as they do the others (and its `.tmp`)
   note is deleted.
 - **The loss is also said where wipe-after-N is turned on:** that wipe asks nothing when it comes.
 - **Wallet or network switch with the detail screen open:** a switch ends the process, so an open screen always belongs to the wallet it
-  saves to. What is typed and not saved is kept in memory only, and is lost when the app locks.
+  saves to. What is typed and not saved is kept in memory only, and is lost when the app locks: accepted (lead).
 - A session on the temporary in-memory database reads and saves notes as usual: they do not depend on it.
-- Joining characters (U+200D, U+200C) are format characters, so rule 4 removes them from notes: a joined emoji comes apart, and some
-  Hindi spellings change.
+- **A note is the user's own text** (lead): what joins or shapes characters is kept (U+200C, U+200D and the emoji selectors U+FE0E and
+  U+FE0F), so joined emoji and Hindi and other spellings come back exactly. Everything else the asset-name rule removes still goes.
+  Contact names (part 2) follow the note rule too, since the full address is always shown (lead). The asset-name rule is unchanged.
+- The limit of 200 counts code points and never cuts inside what the user sees as one character.
 
 ### Approaches
 

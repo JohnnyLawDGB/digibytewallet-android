@@ -123,6 +123,44 @@ class UserRecordsStoreTest {
         assertEquals("🏠".repeat(200), UserRecords.cleanNote(emoji))
     }
 
+    private val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66"
+    private val conjunct = "\u0915\u094D\u200D\u0937"
+    private val heart = "\u2764\uFE0F"
+
+    /** The note is the user's own text: what joins or shapes its characters is saved with it. */
+    @Test fun `joined emoji, conjuncts and shaped emoji come back exactly`() {
+        for (text in listOf(family, conjunct, heart, "\u0915\u094D\u200C\u0937", "\u2764\uFE0E", "a $family b\n$conjunct $heart")) {
+            val d = Disk().with(t1 to text)
+            assertEquals(mapOf(t1 to text), d.notes())
+        }
+    }
+
+    @Test fun `a note still loses what hides or turns text, and one of joiners alone is no note`() {
+        for (c in listOf("\u200B", "\u200E", "\u200F", "\u061C", "\u202A", "\u202E", "\u2066", "\u2069", "\u2028", "\uFEFF", "\u00AD", "\u0007", "\uE000", "\u180B", "\uD800")) {
+            assertEquals("U+%04X".format(c[0].code), "ab", UserRecords.cleanNote("a${c}b"))
+        }
+        assertEquals("", UserRecords.cleanNote("\u200D\u200C \uFE0F"))
+    }
+
+    @Test fun `the limit never cuts inside what the user sees as one character`() {
+        val flag = "\uD83C\uDDE9\uD83C\uDDEA"
+        for (one in listOf(family, conjunct, heart, "e\u0301", flag, "\uD83D\uDC4D\uD83C\uDFFD")) {
+            val size = one.codePointCount(0, one.length)
+            for (room in 0..size) {
+                val before = "a".repeat(UserRecords.MAX_NOTE_LEN - room)
+                val expected = if (room == size) before + one else before
+                assertEquals("$size in $room", expected, UserRecords.cutToNote(before + one + "z"))
+                assertEquals("$size in $room", expected, UserRecords.cleanNote(before + one + "z"))
+            }
+        }
+        // One character longer than a whole note: cut, never turned into an empty note, which would delete it.
+        assertEquals(200, UserRecords.cutToNote("e" + "\u0301".repeat(400)).length)
+    }
+
+    @Test fun `asset names still lose the joiners`() {
+        assertEquals("ab", app.aroundtheblock.wallet.core.ipfs.AssetMetadataService.sanitize("a\u200D\u200C\uFE0Fb", 200, allowNewlines = true))
+    }
+
     @Test fun `only a transaction id can carry a note`() {
         val d = Disk()
         for (bad in listOf("", "xyz", "A".repeat(64), t1 + "1")) assertEquals(Save.FAILED, d.store().setNote(bad, "x"))
