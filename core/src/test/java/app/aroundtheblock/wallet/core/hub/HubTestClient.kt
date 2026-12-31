@@ -14,6 +14,7 @@ fun OkHttpClient.derivesItselfWithoutRedirects() {
     val builder = mockk<OkHttpClient.Builder>()
     every { builder.followRedirects(false) } returns builder
     every { builder.followSslRedirects(false) } returns builder
+    every { builder.connectionPool(any()) } returns builder
     every { builder.build() } returns this
     every { newBuilder() } returns builder
 }

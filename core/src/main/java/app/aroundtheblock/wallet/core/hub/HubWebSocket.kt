@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -21,6 +22,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.utf8Size
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 /**
  * The Hub chat socket. At most one runs at a time, and none outlives the route it was opened on
@@ -34,7 +36,12 @@ import org.json.JSONObject
  * a client derived from the shared one with both redirect switches off, so an answer other than the
  * upgrade itself is a failed connect, the ordinary retry applies, and no socket is ever opened at
  * a Location. The derived client keeps everything else the shared one sets: its routing, name
- * lookups, certificate pins, Tor wait and connection pool.
+ * lookups, certificate pins and Tor wait.
+ *
+ * Every upgrade is made on a connection opened for it (TOR-POOL-REUSE). The shared client checks a
+ * connection's route just before an HTTP request is written to it, but OkHttp skips that check for
+ * an upgrade, so this client has a pool of its own that keeps no idle connection: there is none
+ * from an earlier route to be handed.
  */
 class HubWebSocket internal constructor(
     /** The shared client; the socket is opened on [httpClient], derived from it. */
@@ -57,10 +64,14 @@ class HubWebSocket internal constructor(
     constructor(sharedClient: OkHttpClient, digiScopeClient: DigiScopeClient, route: () -> TorRoute) :
         this(sharedClient, digiScopeClient, route, url = WS_URL)
 
-    /** The client the socket is opened on: the shared one, following no redirect (HUB-WS-NO-REDIRECT). */
+    /**
+     * The client the socket is opened on: the shared one, following no redirect (HUB-WS-NO-REDIRECT)
+     * and reusing no connection (TOR-POOL-REUSE).
+     */
     private val httpClient: OkHttpClient = sharedClient.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
+        .connectionPool(ConnectionPool(maxIdleConnections = 0, keepAliveDuration = 1, timeUnit = TimeUnit.SECONDS))
         .build()
 
     companion object {

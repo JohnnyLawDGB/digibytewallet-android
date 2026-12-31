@@ -107,9 +107,11 @@ class WalletStoreEraser internal constructor(
         val reconcile = scopes.filter { it.isLegacy }.map { clearReconcileKeepingEndpoint(legacyReconcile(it)) }
         val floor = removeFloorKey(scope)
         val files = filesOf(scope).map(::deleteFile)
+        // The key that seals the scope's notes and contacts: one for each file, so it goes with the file.
+        val recordsKeys = scopes.map(::deleteUserRecordsKey)
         val databases = scopes.map(::deleteDatabase)
         scopes.forEach(ChainTipStore::invalidateCache)
-        val cleared = (prefs + reconcile + files + databases).all { it } && floor
+        val cleared = (prefs + reconcile + files + recordsKeys + databases).all { it } && floor
         return cleared && !otherStoresLeft(scope)
     }
 
@@ -146,7 +148,8 @@ class WalletStoreEraser internal constructor(
 
     /**
      * READ-BACK, deletes nothing: any prefs file (the seed record included), file or database file of
-     * [scope] is still present, or its floor key. Keystore aliases are not stores ([aliasesLeft]).
+     * [scope] is still present, or its floor key. Keystore aliases are not stores ([aliasesLeft]); the key of
+     * its notes and contacts is read back by [eraseStores] itself.
      * What cannot be read counts as present.
      */
     fun storesLeft(scope: WalletScope): Boolean = recordLeft(scope) || otherStoresLeft(scope)
@@ -284,6 +287,13 @@ class WalletStoreEraser internal constructor(
     private fun deleteFile(file: File): Boolean = step("delete ${file.name}") {
         file.delete()
         !file.exists()
+    }
+
+    /** Judged by asking the Keystore again; one that cannot answer has not said the key is gone. */
+    private fun deleteUserRecordsKey(scope: WalletScope): Boolean = step("user records key") {
+        val alias = WalletStores.userRecordsAlias(scope)
+        if (keystore.contains(alias)) keystore.delete(alias)
+        !keystore.contains(alias)
     }
 
     private fun deleteDatabase(scope: WalletScope): Boolean = step("database") {

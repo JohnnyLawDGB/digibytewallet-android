@@ -186,14 +186,15 @@ static int g_isRescanning = 0;
  * _applyPendingBip158State defer-and-apply pattern): the address and port (port 0 is "no pin"), whether it is
  * exclusive (startSync then suppresses the mainnet canon / testnet26 priority-peer prepend and injectPeerByIp drops
  * every other peer, so the wallet dials ONLY the own node), and who set it (ownNode: 1 for setOwnNodePinnedPeer, 0
- * for setPinnedPeer, the tip-stall and BIP158 watchdogs' pick from the seeder's pool). setPinnedPeer stores it
+ * for setPinnedPeer, the tip-stall and BIP158 watchdogs' pick from the seeder's pool). `only` is "Only my node",
+ * said on its own (setOwnNodeOnly): it holds with no pin too, and then nobody is dialled. setPinnedPeer stores the pin
  * UNCONDITIONALLY, even when g_peerManager==NULL (cold start) or is about to be freed (immediate-apply
  * forceReconnect), and startSync re-applies it after every manager creation.
  *
  * Read and written only through bridge_pin_state.h, under g_pinMutex: the release before the first-sync rescan runs
  * in bridge_syncStopped without PEER_GUARD. g_pinMutex is a leaf: held, it takes only manager->lock (inside
  * _applyPinToManager), and no path takes it while holding manager->lock. The header has the whole lock order. */
-static BridgePin g_pin = { .addr = { .u64 = {0, 0} }, .port = 0, .exclusive = 0, .ownNode = 0 };
+static BridgePin g_pin = { .addr = { .u64 = {0, 0} }, .port = 0, .exclusive = 0, .ownNode = 0, .only = 0 };
 static pthread_mutex_t g_pinMutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* BridgePinApply for the live manager (ctx), under g_pinMutex. */
@@ -202,6 +203,7 @@ static void _applyPinToManager(void *ctx, const BridgePin *pin) {
     if (! manager) return;
     if (pin->port != 0) BRPeerManagerSetPinnedPeer(manager, pin->addr, pin->port, pin->exclusive);
     else BRPeerManagerClearPinnedPeer(manager);
+    BRPeerManagerSetPinnedOnly(manager, pin->only);   /* after the pin: turning it on hangs up on every other peer */
 }
 
 /* Before a rescan: release the pin unless it is the own node's (rescan_pin_policy.h), deciding and clearing under
@@ -807,13 +809,10 @@ NativeBridge_injectPeerByIp(JNIEnv *env, jobject thiz,
      * is itself injected through this same path (see setPinnedPeer's contract),
      * so it MUST be allowed through — the guard drops only NON-pin peers. */
     BridgePin pin = bridge_pin_snapshot(&g_pinMutex, &g_pin);
-    if (pin.exclusive) {
-        int isPin = UInt128Eq(addr, pin.addr) && (uint16_t)port == pin.port;
-        if (! isPin) {
-            LOGD("injectPeerByIp: exclusive mode — dropping non-pin peer %s", ip);
-            (*env)->ReleaseStringUTFChars(env, ipStr, ip);
-            return;
-        }
+    if (! bridge_pin_admits(&pin, addr, (uint16_t)port)) {
+        LOGD("injectPeerByIp: exclusive mode — dropping non-pin peer %s", ip);
+        (*env)->ReleaseStringUTFChars(env, ipStr, ip);
+        return;
     }
 
     /* Update g_savedPeers for the cold-start case when peer manager doesn't
@@ -866,7 +865,8 @@ NativeBridge_setOwnNodePinnedPeer(JNIEnv *env, jobject thiz,
 
 /* Caller holds PEER_GUARD. */
 static void _setPinnedPeerLocked(JNIEnv *env, jstring ipStr, jint port, jboolean exclusive, int ownNode) {
-    /* INVARIANT: exclusivity must never be live without a matching pin. bridge_pin_store turns it OFF first and
+    /* INVARIANT: the pin's exclusive flag must never be live without a matching pin ("only my node" with
+     * no pin is said apart, setOwnNodeOnly). bridge_pin_store turns it OFF first and
      * arms it only together with a valid IPv4 pin. Otherwise a malformed IP with exclusive=true would leave
      * exclusive=1 against a stale/zero pin, and injectPeerByIp's exclusive guard would then drop EVERY peer (incl. the
      * own-node's own re-injection) → 0 peers → sync never starts. (Near-zero in practice — the only caller passes a
@@ -880,8 +880,19 @@ static void _setPinnedPeerLocked(JNIEnv *env, jstring ipStr, jint port, jboolean
     UInt128 addr = UINT128_ZERO;
     if (valid) { addr.u16[5] = 0xffff; addr.u32[3] = ip4.s_addr; }
     if (ip) (*env)->ReleaseStringUTFChars(env, ipStr, ip);
-    bridge_pin_store(&g_pinMutex, &g_pin, valid, addr, (uint16_t)port, exclusive ? 1 : 0, ownNode,
-                     _applyPinToManager, g_peerManager);
+    int taken = bridge_pin_store(&g_pinMutex, &g_pin, valid, addr, (uint16_t)port, exclusive ? 1 : 0, ownNode,
+                                 _applyPinToManager, g_peerManager);
+    if (! taken) LOGI("setPinnedPeer: only the own node is allowed; not pinned");
+    _refreshBridgeStatusMirror();
+}
+
+/* "Only my node" (OWN-NODE-EXCLUSIVE-UNRESOLVED): remembered like the pin, but apart from it, so clearing the pin
+ * when the node's address is not known leaves the wallet dialling nobody. The live manager hangs up at once. */
+void JNICALL
+NativeBridge_setOwnNodeOnly(JNIEnv *env, jobject thiz, jboolean only) {
+    (void)env; (void)thiz;
+    PEER_GUARD();
+    bridge_pin_set_only(&g_pinMutex, &g_pin, only ? 1 : 0, _applyPinToManager, g_peerManager);
     _refreshBridgeStatusMirror();
 }
 
@@ -892,6 +903,14 @@ NativeBridge_clearPinnedPeer(JNIEnv *env, jobject thiz) {
     /* Forget the remembered pin unconditionally so it is NOT re-applied to any
      * future manager by startSync; also clear the live manager if present. */
     bridge_pin_forget(&g_pinMutex, &g_pin, _applyPinToManager, g_peerManager);
+}
+
+/* As clearPinnedPeer, for the own node's pin only: a watchdog's pick stays. */
+void JNICALL
+NativeBridge_releaseOwnNodePin(JNIEnv *env, jobject thiz) {
+    (void)env; (void)thiz;
+    PEER_GUARD();
+    bridge_pin_forget_own(&g_pinMutex, &g_pin, _applyPinToManager, g_peerManager);
 }
 
 /* 0=UNKNOWN, 1=CONNECTING, 2=CONNECTED_NOT_SERVING, 3=SERVING. */
@@ -1073,7 +1092,8 @@ NativeBridge_startSync(JNIEnv *env, jobject thiz) {
          * selection dials them and the wallet always holds several filter peers,
          * never stranded on one seeder or one peer.
          * Testnet: the hardcoded testnet26 peers in place of the oracle set. */
-        if (! bridge_pin_snapshot(&g_pinMutex, &g_pin).exclusive) {
+        BridgePin pin = bridge_pin_snapshot(&g_pinMutex, &g_pin);
+        if (! pin.exclusive && ! pin.only) {
             if (BRNetworkIsTestnet()) {
                 for (size_t i = 0; i < TESTNET_PRIORITY_PEER_COUNT; i++) {
                     if (haveTestnetPrio[i]) {

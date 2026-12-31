@@ -114,7 +114,7 @@ class RescanPinReleaseGateTest {
             assertTrue("&g_pin at offset ${u.range.first} is not passed with &g_pinMutex just before it",
                 call.endsWith("&g_pinMutex,"))
         }
-        for (op in listOf("bridge_pin_store", "bridge_pin_forget", "bridge_pin_release_for_rescan", "bridge_pin_reapply",
+        for (op in listOf("bridge_pin_store", "bridge_pin_forget", "bridge_pin_forget_own", "bridge_pin_set_only", "bridge_pin_release_for_rescan", "bridge_pin_reapply",
                           "bridge_pin_snapshot")) {
             val b = squash(body(op, pinState))
             assertTrue("$op must take the pin lock", b.contains("bridge_pin_lock(lock);"))
@@ -123,6 +123,21 @@ class RescanPinReleaseGateTest {
             if (op != "bridge_pin_snapshot") assertTrue("$op must hand the pin to the manager while it holds the lock",
                 apply > b.indexOf("bridge_pin_lock(lock);") && apply < b.lastIndexOf("bridge_pin_unlock(lock);"))
         }
+    }
+
+    // OWN-NODE-EXCLUSIVE-UNRESOLVED: own_node_only_kat mirrors _applyPinToManager, so the real one is held here.
+    @Test fun `every pin handed to the manager comes with only my node, after the pin and with or without one`() {
+        assertEquals("_applyPinToManager must end by handing pin->only to the core, outside the pin's if/else",
+            "{BRPeerManager*manager=(BRPeerManager*)ctx;if(!manager)return;" +
+                "if(pin->port!=0)BRPeerManagerSetPinnedPeer(manager,pin->addr,pin->port,pin->exclusive);" +
+                "elseBRPeerManagerClearPinnedPeer(manager);BRPeerManagerSetPinnedOnly(manager,pin->only);}",
+            squash(body("_applyPinToManager")))
+        val set = Regex("""\bbridge_pin_set_only\s*\(([^;]*)\)\s*;""").findAll(body("NativeBridge_setOwnNodeOnly")).toList()
+        assertEquals("setOwnNodeOnly goes through bridge_pin_set_only once", 1, set.size)
+        assertEquals("&g_pinMutex,&g_pin,only?1:0,_applyPinToManager,g_peerManager", squash(set[0].groupValues[1]))
+        val reapply = Regex("""\bbridge_pin_reapply\s*\(([^;{)]*)\)""").findAll(body("NativeBridge_startSync")).toList()
+        assertEquals("a new manager is handed the pin and only my node once", 1, reapply.size)
+        assertEquals("&g_pinMutex,&g_pin,_applyPinToManager,g_peerManager", squash(reapply[0].groupValues[1]))
     }
 
     @Test fun `both setters and the clear store under the pin lock`() {

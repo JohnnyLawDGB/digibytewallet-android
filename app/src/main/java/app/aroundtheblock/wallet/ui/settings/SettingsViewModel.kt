@@ -25,6 +25,7 @@ import app.aroundtheblock.wallet.core.settings.CustomNodePrefs
 import app.aroundtheblock.wallet.core.settings.OwnNodeUri
 import app.aroundtheblock.wallet.core.tor.TorManager
 import app.aroundtheblock.wallet.core.tor.TorState
+import app.aroundtheblock.wallet.service.OwnNodePlan
 import app.aroundtheblock.wallet.service.SyncService
 import app.aroundtheblock.wallet.ui.navigation.autoLockTimeoutOrDefault
 import kotlinx.coroutines.Dispatchers
@@ -294,6 +295,13 @@ class SettingsViewModel @Inject constructor(
      *  ACTION_APPLY_OWN_NODE — the same forceReconnect → re-inject → startSync triple
      *  the keepalive coroutine uses to recover a stalled peer pool. */
     fun applyOwnNodeNow() {
+        // Said to the core here too, so "Only my node" holds from the tap even when the service start
+        // below is refused. Off the main thread: it takes the native peer lock.
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                NativeBridge.setOwnNodeOnly(OwnNodePlan.only(context, publicPeersThisSession = false))
+            }
+        }
         // Caller-side FGS starts can throw ForegroundServiceStartNotAllowedException on Android
         // 12+ — e.g. the dataSync 6h/24h budget is spent on a long-syncing device — which crashed
         // the app when the user flicked "Use my own node" (DGB-1006, Pixel 10 / Android 17). The
