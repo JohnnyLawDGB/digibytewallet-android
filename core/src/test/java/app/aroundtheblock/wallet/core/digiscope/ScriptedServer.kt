@@ -38,8 +38,9 @@ internal class ScriptedServer(private val script: (Request) -> Answer) : Interce
         val authorization: String? = null,
     )
 
-    val seen = mutableListOf<Seen>()
-    val answers = mutableListOf<TrackedBody>()
+    // Written from OkHttp's threads, two at a time when two calls are queued: a plain list loses entries.
+    val seen: MutableList<Seen> = java.util.concurrent.CopyOnWriteArrayList()
+    val answers: MutableList<TrackedBody> = java.util.concurrent.CopyOnWriteArrayList()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
