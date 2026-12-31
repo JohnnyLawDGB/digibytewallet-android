@@ -278,6 +278,16 @@ int main(void)
         check(bridge_pin_admits(&pin, addr(1), 12024), "public peers may be added before the next pin");
     }
 
+    section("[bridge] no address after \"Use public peers\": the own node's pin is released, a watchdog's is not");
+    {
+        BridgePin pin; memset(&pin, 0, sizeof(pin));
+        bridge_pin_store(&L, &pin, 1, addr(1), 12024, 0, 0, applyPin, NULL);
+        check(bridge_pin_forget_own(&L, &pin, applyPin, NULL) == 0 && pin.port == 12024, "a watchdog's pick stays");
+        bridge_pin_store(&L, &pin, 1, addr(OWN), 12024, 0, 1, applyPin, NULL);
+        check(bridge_pin_forget_own(&L, &pin, applyPin, NULL) == 1 && pin.port == 0 && pin.ownNode == 0,
+              "the own node's goes");
+    }
+
     section("[guard] never turned on: the pin's exclusive flag is the only rule, as before");
     m = manager(); pool(m, 6, 6);
     BRPeerManagerConnect(m);

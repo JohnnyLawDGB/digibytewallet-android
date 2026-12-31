@@ -905,6 +905,14 @@ NativeBridge_clearPinnedPeer(JNIEnv *env, jobject thiz) {
     bridge_pin_forget(&g_pinMutex, &g_pin, _applyPinToManager, g_peerManager);
 }
 
+/* As clearPinnedPeer, for the own node's pin only: a watchdog's pick stays. */
+void JNICALL
+NativeBridge_releaseOwnNodePin(JNIEnv *env, jobject thiz) {
+    (void)env; (void)thiz;
+    PEER_GUARD();
+    bridge_pin_forget_own(&g_pinMutex, &g_pin, _applyPinToManager, g_peerManager);
+}
+
 /* 0=UNKNOWN, 1=CONNECTING, 2=CONNECTED_NOT_SERVING, 3=SERVING. */
 jint JNICALL
 NativeBridge_compactFilterPeerStatus(JNIEnv *env, jobject thiz,

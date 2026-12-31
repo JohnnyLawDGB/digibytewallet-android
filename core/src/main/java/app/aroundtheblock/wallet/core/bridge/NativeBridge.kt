@@ -374,6 +374,10 @@ object NativeBridge {
      *  [setOwnNodeOnly] is on: then nobody is dialled until the own node is pinned again. */
     external fun clearPinnedPeer()
 
+    /** [clearPinnedPeer], but only when the pin is the own node's ([setOwnNodePinnedPeer]): a peer a
+     *  watchdog pinned stays. */
+    external fun releaseOwnNodePin()
+
     /** 0=UNKNOWN, 1=CONNECTING, 2=CONNECTED_NOT_SERVING, 3=SERVING (BRComputeCFPeerStatus). */
     external fun compactFilterPeerStatus(ip: String, port: Int): Int
 

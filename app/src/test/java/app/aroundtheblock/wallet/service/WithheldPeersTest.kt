@@ -84,7 +84,31 @@ class WithheldPeersTest {
         assertTrue(leaves.last < sync.calls("NativeBridge.forceReconnect", regained).single().range.first)
         assertEquals("the re-kick must not rebuild either", 1,
             sync.calls("lookForOwnNodeAgain", sync.branchesOn("p == 0 && loaded && peersWithheld()").single()).size)
-        assertTrue(sync.calls("NativeBridge.forceReconnect", body("lookForOwnNodeAgain")).isEmpty())
+        assertTrue(sync.calls("NativeBridge.forceReconnect", sync.trailingOrArgs()).isEmpty())
+    }
+
+    /** Everything handed to [OwnNodeLink], its `dial` included. */
+    private fun KotlinSourceGate.trailingOrArgs(): IntRange = calls("OwnNodeLink").single().range
+
+    // OwnNodeLinkTest has the behaviour; here, that SyncService goes by it and hands it the real things.
+    @Test fun `SyncService asks OwnNodeLink, and tells it of networks and their loss`() {
+        val code = sync.code
+        assertTrue(Regex("""fun\s+peersWithheld\(\)\s*:\s*Boolean\s*=\s*ownNode\.withheld\(\)""").containsMatchIn(code))
+        assertTrue(Regex("""fun\s+lookForOwnNodeAgain\(\)\s*=\s*ownNode\.lookAgain\(\)""").containsMatchIn(code))
+        val dial = sync.trailingOrArgs()
+        assertEquals("dial must add the peers and start the sync", 1, sync.calls("injectPeers", dial).size)
+        assertEquals(1, sync.calls("NativeBridge.startSync", dial).size)
+        val callback = body("registerNetworkRegainedCallback")
+        assertEquals(1, sync.calls("ownNode.networkUsable", callback).size)
+        assertEquals("the loss of a network is not told", 1, sync.calls("ownNode.networkLost", body("onLost")).size)
+    }
+
+    @Test fun `beside public peers only the own node's pin is released`() {
+        val commit = body("commitOwnNode")
+        val own = sync.branchesOn("plan.notDialled != null && !plan.only", commit).single()
+        assertEquals(1, sync.calls("NativeBridge.releaseOwnNodePin", own).size)
+        assertTrue("clearPinnedPeer would release a watchdog's pin",
+            sync.calls("NativeBridge.clearPinnedPeer", own).isEmpty())
     }
 
     @Test fun `the sync watchdogs' clocks do not run while peers are withheld`() {

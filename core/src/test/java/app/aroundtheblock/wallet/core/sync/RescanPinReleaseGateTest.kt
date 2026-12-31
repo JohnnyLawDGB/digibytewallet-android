@@ -114,7 +114,7 @@ class RescanPinReleaseGateTest {
             assertTrue("&g_pin at offset ${u.range.first} is not passed with &g_pinMutex just before it",
                 call.endsWith("&g_pinMutex,"))
         }
-        for (op in listOf("bridge_pin_store", "bridge_pin_forget", "bridge_pin_release_for_rescan", "bridge_pin_reapply",
+        for (op in listOf("bridge_pin_store", "bridge_pin_forget", "bridge_pin_forget_own", "bridge_pin_set_only", "bridge_pin_release_for_rescan", "bridge_pin_reapply",
                           "bridge_pin_snapshot")) {
             val b = squash(body(op, pinState))
             assertTrue("$op must take the pin lock", b.contains("bridge_pin_lock(lock);"))

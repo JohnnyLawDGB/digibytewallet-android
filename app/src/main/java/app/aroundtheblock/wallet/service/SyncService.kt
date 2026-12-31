@@ -209,13 +209,10 @@ class SyncService : Service() {
      *  the slot, so an own node (exclusive or not) keeps its pin for the session. */
     @Volatile private var ownNodePinned = false
     /** The (ip, port) injectCustomNode pinned, or null: what the health poll asks the core about. */
-    @Volatile private var ownNodePinnedAddr: Pair<String, Int>? = null
+    private val ownNodePinnedAddr: Pair<String, Int>? get() = ownNode.pinned
 
     /** Held while the own-node decision is made and handed to the core. */
     private val ownNodeApplyLock = Any()
-    private val ownNodeRetry = OwnNodeRetry()
-    /** The validated network last seen, null once it is lost: another one asks the own node's name again. */
-    @Volatile private var lastValidatedNetwork: android.net.Network? = null
 
     /** The core's run record for the own-node health poll (BROwnNodeHealthTrack: runStart,
      *  lastPoll, inRun), zeroed whenever the polled node changes. Guarded by itself. */
@@ -674,13 +671,13 @@ class SyncService : Service() {
                 // not-yet-usable network. NET_CAPABILITY_VALIDATED means the OS has confirmed
                 // real connectivity. Cheap: onNetworkRegained is throttled + gated on peers<=0.
                 if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                    // This also fires for every change of signal: only another network is news to the name lookup.
-                    if (network != lastValidatedNetwork) {
-                        lastValidatedNetwork = network
-                        ownNodeRetry.reset()
-                    }
+                    ownNode.networkUsable(network)
                     onNetworkRegained()
                 }
+            }
+
+            override fun onLost(network: android.net.Network) {
+                ownNode.networkLost(network)
             }
         }
         if (runCatching { cm.registerDefaultNetworkCallback(cb) }.isSuccess) {
@@ -1371,9 +1368,7 @@ class SyncService : Service() {
                     zeroPeerStreak = 0
                     if (torProxyActive) torReconnectFailures = 0
                     // "Use public peers" with a node that has no address yet: its name is still looked up.
-                    if (_ownNodePlan.value?.notDialled != null &&
-                        ownNodeRetry.due(android.os.SystemClock.elapsedRealtime(), ownNodeSettings().lookup)
-                    ) injectCustomNode()
+                    if (_ownNodePlan.value?.notDialled != null) ownNode.injectIfDue()
                     // Peers connected but sync may have stalled (download peer
                     // disconnected, remaining peers aren't driving the sync).
                     // Kick startSync to reassign a download peer.
@@ -3542,11 +3537,11 @@ class SyncService : Service() {
      * and the node is not pinned — see OwnNodeAddress.
      */
     private suspend fun injectCustomNode() {
-        if (!ownNodeApply.run()) android.util.Log.w("SyncService", "own node: the settings kept changing; left to the last change's own call")
+        if (!ownNode.inject()) android.util.Log.w("SyncService", "own node: the settings kept changing; left to the last change's own call")
     }
 
-    private val ownNodeApply by lazy {
-        OwnNodeApply(
+    private val ownNode by lazy {
+        OwnNodeLink(
             lock = ownNodeApplyLock,
             read = ::ownNodeSettings,
             // While the user's Tor setting is on, a host name is refused rather than resolved: the
@@ -3555,6 +3550,11 @@ class SyncService : Service() {
                 withContext(Dispatchers.IO) { OwnNodeAddress.resolve(node.host, torEnabled = underTor) }
             },
             commit = ::commitOwnNode,
+            dial = {
+                injectPeers()
+                runInterruptible(Dispatchers.IO) { NativeBridge.startSync() }
+            },
+            now = { android.os.SystemClock.elapsedRealtime() },
         )
     }
 
@@ -3568,33 +3568,24 @@ class SyncService : Service() {
     )
 
     /** 0 peers because the wallet dials nobody by the user's choice: no fault, see [WithheldPeers]. */
-    private fun peersWithheld(): Boolean = OwnNodePlan.withheld(ownNodeSettings(), pinned = ownNodePinnedAddr != null)
+    private fun peersWithheld(): Boolean = ownNode.withheld()
 
-    /**
-     * Nobody is dialled because the own node has no address: look it up again when that is due
-     * ([OwnNodeRetry]), and dial once there is one. The peer manager is left alone: rebuilding it
-     * finds no address.
-     */
-    private suspend fun lookForOwnNodeAgain() {
-        if (!ownNodeRetry.due(android.os.SystemClock.elapsedRealtime(), ownNodeSettings().lookup)) return
-        injectCustomNode()
-        if (!peersWithheld()) {
-            injectPeers()
-            runInterruptible(Dispatchers.IO) { NativeBridge.startSync() }
-        }
-    }
+    /** [OwnNodeLink.lookAgain]. The peer manager is left alone: rebuilding it finds no address. */
+    private suspend fun lookForOwnNodeAgain() = ownNode.lookAgain()
 
-    /** Hand the decision to the core. Called by [ownNodeApply] only, under [ownNodeApplyLock]. */
+    /** Hand the decision to the core. Called by [ownNode] only, under [ownNodeApplyLock]. */
     private fun commitOwnNode(plan: OwnNodePlan, settings: OwnNodeSettings, found: OwnNodeAddress.Result?) {
         // First, and apart from the pin: with no address to pin, an exclusive wallet dials nobody.
         NativeBridge.setOwnNodeOnly(plan.only)
         val target = plan.pin
-        ownNodePinned = plan.holdsPinSlot; ownNodePinnedAddr = target
+        ownNodePinned = plan.holdsPinSlot
         _ownNodePlan.value = plan
         if (target == null) {
             // The pin is remembered at the native bridge level (it survives a manager recreate),
             // so a stale one would otherwise be re-applied to future managers.
-            NativeBridge.clearPinnedPeer()
+            // After "Use public peers" this runs on every retry beside connected peers, where the slot can
+            // hold a watchdog's pick: that one is not ours to release.
+            if (plan.notDialled != null && !plan.only) NativeBridge.releaseOwnNodePin() else NativeBridge.clearPinnedPeer()
             if (settings.enabled) android.util.Log.w("SyncService",
                 "own node enabled but not pinned (" + when (found) {
                     null -> "no usable address"

@@ -40,8 +40,8 @@ class OwnNodeLookupGateTest {
 
     // OwnNodeApplyTest covers what it does with overlapping calls; here, that nothing goes round it.
     @Test fun `the decision reaches the core only through OwnNodeApply`() {
-        assertEquals("injectCustomNode must run OwnNodeApply", 1, sync.calls("ownNodeApply.run", body("injectCustomNode")).size)
-        val apply = sync.calls("OwnNodeApply").single()
+        assertEquals("injectCustomNode must run OwnNodeLink", 1, sync.calls("ownNode.inject", body("injectCustomNode")).size)
+        val apply = sync.calls("OwnNodeLink").single()
         assertEquals("ownNodeApplyLock", apply.named["lock"])
         assertEquals("::ownNodeSettings", apply.named["read"])
         assertEquals("::commitOwnNode", apply.named["commit"])

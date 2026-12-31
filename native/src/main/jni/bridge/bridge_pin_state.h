@@ -125,6 +125,28 @@ static inline void bridge_pin_forget(pthread_mutex_t *lock, BridgePin *g, Bridge
     bridge_pin_unlock(lock);
 }
 
+/* releaseOwnNodePin: as bridge_pin_forget, for the own node's pin only. 1: released. */
+static inline int bridge_pin_forget_own(pthread_mutex_t *lock, BridgePin *g, BridgePinApply apply, void *ctx)
+{
+    int released = 0;
+
+    bridge_pin_lock(lock);
+    int ours = g->ownNode;
+#ifdef PIN_ONLY_BRIDGE_UNFIXED
+    ours = 1;   /* red arm only: whoever set it */
+#endif
+    if (g->port != 0 && ours) {
+        g->exclusive = 0;
+        g->addr = UINT128_ZERO;
+        g->port = 0;
+        g->ownNode = 0;
+        if (apply) apply(ctx, g);
+        released = 1;
+    }
+    bridge_pin_unlock(lock);
+    return released;
+}
+
 /* Before a rescan: release the pin unless it is the own node's (rescan_clears_pin), deciding and clearing under one
  * hold of the lock. 1: released. */
 static inline int bridge_pin_release_for_rescan(pthread_mutex_t *lock, BridgePin *g, BridgePinApply apply, void *ctx)
