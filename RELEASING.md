@@ -53,6 +53,10 @@ items were found spread over five places, two of which had already drifted apart
 - **A release can be held open.** The owner may hold a release until its scope is complete
   (4.1.6: decided 2026-12-01). The scope file still freezes at the branch cut. Until the cut,
   the "Next" section of `ROADMAP.md` carries the public state.
+- **An outside scanner reads the code before the cut** (owner, 2026-12-31). The owner runs OpenAI's Daybreak Blue on
+  `develop` once the last scope item has merged and saves its export; each finding is checked against the code and
+  matched to the records like a report, in the private repo. It is one more reader: it replaces neither the review of
+  each PR nor the outside audit that DigiDollar vaults wait for.
 
 ## 2. Branch
 
@@ -262,7 +266,7 @@ is written. Output, under `dist/vX.Y.Z/`:
 ## Checklist
 
 ```
-[ ] 1  RELEASE-X.Y.Z-SCOPE.md complete; frozen at cut
+[ ] 1  RELEASE-X.Y.Z-SCOPE.md complete; outside scanner run on develop and its findings settled; frozen at cut
 [ ] 2  release/digibyte-mobile-X.Y.Z cut; version + versionCode bumped (README.md and CLAUDE.md lines too); checkpoints refreshed
 [ ] 3  core landed by merge; check-submodule-pin.sh OK
 [ ] 4  KATs all green · unit tests ×3 · JNI registry · check-pins-live.sh exit 0 (exit 3 only if the owner accepted it by host name in the scope file) · upgrade test PASS · pre-publish suite `Overall: PASS` (no SKIP; INCOMPLETE is not a pass) — at the release commit

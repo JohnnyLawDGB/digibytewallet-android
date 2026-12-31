@@ -15,24 +15,26 @@ Coinomi-compatible Digi-ID, a lost PIN that needs the recovery phrase, and "coul
 
 ## Next: 4.1.7
 
-**Status: scope open.** "Accepted" means the owner has said so. "Proposed" waits for that. Security rows are not
-listed: the private scope file (`RELEASE-4.1.7-SCOPE.md`) is the full list, and it freezes when the release branch is
-cut ([`RELEASING.md`](RELEASING.md) §1).
+**Status: scope set by the owner on 2026-12-31.** Theme: locks you can trust, and screens that say what is true.
+Security rows are not listed: the private scope file (`RELEASE-4.1.7-SCOPE.md`) is the full list, and it freezes when
+the release branch is cut ([`RELEASING.md`](RELEASING.md) §1). "If ready" rows do not hold the release.
 
 | Item | What it means | State |
 |---|---|---|
-| **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted for 4.1.7 (owner, 2026-12-24); built, draft PR #345, not merged; the owner merges it |
-| **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 to 4. Item 5 shipped in 4.1.6. PIN-LAYER touches the same screens | proposed |
-| **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | accepted (owner, 2026-12-27) |
-| **DigiAsset media player** | Play a DigiAsset's video or audio in the app. Design: PR #307, seven owner decisions open | moved to 4.1.7 (owner, 2026-12-02); not started |
-| **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | proposed |
-| **SCAN-413-WORDS** | The same scan tells the owner of a very large wallet that the server will not take it, instead of "check network" | proposed |
-| **RECOVERY-EMPTY-ASSET-CHANGE** | Recover funds also moves plain DGB that an earlier asset send left as change on the other phrase | proposed |
-| **Tor wording** | The Tor setting says up front that the app goes back to a direct connection when Tor fails | proposed |
-| **Host suites in CI** | One flaky red arm, and shards that a slow runner cannot push over the time limit | proposed |
+| **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted; built, draft PR #345, not merged; the owner merges it |
+| **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 to 4. Item 5 shipped in 4.1.6. PIN-LAYER touches the same screens | accepted; not started |
+| **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | accepted; not started |
+| **Address book, payment notes, CSV export** | Names for addresses, a note on a payment, and the history as a file. Kept on the phone only, erased by a wipe | accepted; design first |
+| **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | accepted; not started |
+| **SCAN-413-WORDS** | The same scan tells the owner of a very large wallet that the server will not take it, instead of "check network" | accepted; not started |
+| **RECOVERY-EMPTY-ASSET-CHANGE** | Recover funds also moves plain DGB that an earlier asset send left as change on the other phrase | if ready |
+| **Screens that match the app** | The Tor setting says up front that the app goes back to a direct connection when Tor fails. The Tor banner, "Use my own node", About and "View recovery phrase" say what the app does | accepted; not started |
+| **Host suites in CI** | One flaky red arm, and shards that a slow runner cannot push over the time limit | if ready |
 
 ## After 4.1.7
 
+- **4.1.8 (planned):** the DigiAsset media player (design PR #307, seven owner decisions open; moved from 4.1.7 on
+  2026-12-31), combining small coins, and the paper wallet sweep.
 - **Multi-wallet step 2** is its own release: one sync engine for every wallet and an instant switch. Plan:
   [`docs/superpowers/plans/2026-11-17-multi-wallet-step2.md`](docs/superpowers/plans/2026-11-17-multi-wallet-step2.md).
 - **Choosing chains by accumulated work** is still the scheduled structural change under Phase 1.
@@ -211,10 +213,10 @@ Mostly done. The detailed record of each item is in [`docs/roadmap/HISTORY.md`](
 | 2 | Duress / decoy PIN | ⛔ Cancelled 2026-08-16. Do not build it, or the on-chain beacon it proposed, under another name |
 | 3 | Recovery-phrase key bound to the screen lock | ✅ v4.0.77; from wallet creation since 4.1.4. What remains open: CRITICAL-1 in `CLAUDE.md` |
 | 4 | Digi-ID key per site | ✅ The shared key signs only for DigiScope's two hosts (4.1.5). What remains open: CRITICAL-4 in `CLAUDE.md`. Any new key path is recorded in `docs/derivation/` before it ships |
-| 5 | Tor failure is visible | ✅ Banner with "Retry now". Saying so before Tor is turned on is a 4.1.7 proposal |
+| 5 | Tor failure is visible | ✅ Banner with "Retry now". Saying so before Tor is turned on is in 4.1.7 |
 | 6 | Coinomi-compatible Digi-ID | ✅ 4.1.6 |
 | 7 | The PIN takes part in the encryption (PIN-LAYER) | 4.1.7, PR #345 |
-| 8 | Fingerprint opt-in and binding (issue #217) | 4.1.7 proposal |
+| 8 | Fingerprint opt-in and binding (issue #217) | 4.1.7 |
 
 ---
 
@@ -301,9 +303,8 @@ S–M; the rest are each S.
 - **DigiDollar vaults on mainnet in this wallet** (lock collateral, mint,
   redeem). DigiDollar send, receive and balance are already on mainnet.
   Vault features on testnet, or on mainnet behind an expert flag, are
-  acceptable before the audit. (Until 2026-12-31 this page said "DigiDollar
-  on mainnet"; send, receive and balance had already shipped there. The
-  owner has not ruled on the narrower wording.)
+  acceptable before the audit. (Owner,
+  2026-12-31: the gate is for vaults only.)
 - ~~**Public promotion of the duress PIN.**~~ Moot — the feature was
   cancelled 2026-08-16. The underlying rule still binds anything like it:
   a coercion-safety feature that fails adversarial review is worse than
@@ -368,7 +369,7 @@ was searched for in the code and nothing was found; "Shipped" rows older than 4.
 | Coin control | Not started | Phase 3 |
 | RBF | Not started | Phase 3. "Cancel this send" (4.1.6) replaces a stuck send with a payment to yourself; there is no fee bump |
 | Sweep paper wallet | Not started | Phase 3 |
-| Address book | Not started | Phase 3, local-only |
+| Address book | Not started | 4.1.7, local only |
 | Multisig | Not started | Phase 3, last — post-PSBT/vaults |
 | Hardware wallet (Coldcard QR) | Not started | Phase 4 |
 | Hardware wallet (USB) | Out of scope | QR preferred |
@@ -381,10 +382,10 @@ was searched for in the code and nothing was found; "Shipped" rows older than 4.
 | Tor as transport | Shipped, opt-in OFF | 2026-07-02 decision; loud fallback shipped (v3.5.42, v3.6.6; Phase 2 item 5) |
 | Own-node pairing | **Shipped**: first-class flow | Primitive v3.10.1 + QR-scan/verify/pin/health (Seq 1.1/1.2), additive default + exclusive mode. Clearnet only: onion pairing and oracle-bootstrap remain Phase 1 remainder (`cfcheckpt` rejection shipped v4.0.41) |
 | In-app bug reporting | Shipped v3.10.26 | Pre-filled device/sync context; DGB bounties |
-| CSV export | Not started | Phase 3 small increment |
+| CSV export | Not started | 4.1.7 |
 | Google Play | **Shipped** (open testing) | Same package and signing key as the sideload APK |
 | F-Droid | Not started | Phase 4, after Play; reproducible-build verification ~90% |
-| Transaction notes | Not started | Local only |
+| Payment notes | Not started | 4.1.7, local only |
 | Combine small coins | Not started | A wallet of very many small coins cannot send them in one transaction (a known issue in `BUG-BOUNTY.md`) |
 | Third-party audit | Not started | Phase 4 **gate** for DigiDollar vaults on mainnet |
 

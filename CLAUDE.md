@@ -402,7 +402,7 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
 ## Roadmap
 `ROADMAP.md` is authoritative and **sovereignty-first** (removing trusted third parties from the data path comes before feature breadth). Its first two sections, "Where we are" and "Next", are the current state; `docs/roadmap/HISTORY.md` holds the older banners and is never a plan. The list below is a pointer only: do **not** maintain a second copy here.
 
-**Working next (2026-12-31):** 4.1.7. Its public items, accepted and proposed, are the table under "Next: 4.1.7" in `ROADMAP.md`. The private scope file (one per version, `RELEASE-<version>-SCOPE.md` in the private repo) is the full list, and the security rows stay private. Multi-wallet step 2 follows as its own release. The **duress PIN is cancelled**: do not resurrect it or build against it.
+**Working next (2026-12-31):** 4.1.7. Its scope was set on 2026-12-31; the public items are the table under "Next: 4.1.7" in `ROADMAP.md`. The private scope file (one per version, `RELEASE-<version>-SCOPE.md` in the private repo) is the full list, and the security rows stay private. Multi-wallet step 2 follows as its own release. The **duress PIN is cancelled**: do not resurrect it or build against it.
 
 - Phase 0: Legibility (ARCHITECTURE / THREAT_MODEL / BIP-compliance docs)
 - Phase 1: Sovereign data layer — BIP157/158 (**client shipped & default since v3.5.39**; remaining: peer diversity beyond author infra)
