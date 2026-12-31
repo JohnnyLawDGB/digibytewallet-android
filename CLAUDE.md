@@ -290,7 +290,7 @@ ln -sf ../../scripts/check-worktree-target.sh .git/hooks/pre-commit   # once per
 A push or pull-request run is four kinds of job. **`build` is the one to wait on.**
 
 - `app`: the Gradle side (guard scripts, unit tests, debug APKs, `check-play-device-reach.sh`; the `debug-apk` artifact). Core unit tests run with a 1536m heap (`core/build.gradle.kts`, #312).
-- `kat-plan`: lists the host KAT suites and splits them into `KAT_SHARDS` (8) lists.
+- `kat-plan`: lists the host KAT suites and splits them into `KAT_SHARDS` (12) lists.
 - `kat-shard N`: one job per list, in parallel. Each suite still runs through
   `scripts/run-host-kats.sh <name>`, one at a time, with the 32-bit toolchain and LeakSanitizer.
 - `build`: the gate. Fails unless all of the above succeeded and the suites that passed are
