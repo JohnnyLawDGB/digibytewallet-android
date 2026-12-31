@@ -1353,4 +1353,23 @@
     <string name="contact_switch_dgb">This contact has a DigiByte address. Send DGB to it instead of DigiDollar? The amount you entered is cleared.</string>
     <string name="contact_switch_use">Use this address</string>
     <string name="contact_not_for_asset">This contact has a DigiDollar address. An asset cannot be sent to it.</string>
+    <!-- Export history (4.1.7): the CSV file. “unknown” is the word the file itself uses. -->
+    <string name="export_title">Export history</string>
+    <string name="export_sub">Save your payments as a CSV file</string>
+    <string name="export_warning">The file is not encrypted. Anyone who can open it can read your payments, addresses, contact names and notes, and so can a cloud service if you save it there. Erasing the wallet does not delete the file.</string>
+    <string name="export_about">The file holds every payment this wallet has found on this network, oldest first, for use in a spreadsheet. Column names, payment types and the word “unknown” are in English in every language. Dates are in UTC. No prices are in it.</string>
+    <string name="export_incomplete_now">This wallet’s history is not complete right now. The file may be missing payments or details.</string>
+    <string name="export_locks">The wallet locks while you choose a place. Unlock it afterwards, and the file is written.</string>
+    <string name="export_choose">Choose where to save</string>
+    <string name="export_writing">Writing payments: %1$d of %2$d</string>
+    <string name="export_stop">Stop</string>
+    <string name="export_saved">The file was saved. Payments in it: %1$d</string>
+    <string name="export_saved_incomplete">The wallet’s history was not complete when the file was written. It may be missing payments or details.</string>
+    <string name="export_records_unread">Contacts and notes could not be read, so their columns are empty.</string>
+    <string name="export_cancelled">The export was cancelled.</string>
+    <string name="export_failed">The file could not be written.</string>
+    <string name="export_nothing_saved">Nothing was saved.</string>
+    <string name="export_left">The file “%1$s” is incomplete, and the wallet could not delete it. Please delete it yourself.</string>
+    <string name="export_left_unnamed">An incomplete file was left where you chose to save, and the wallet could not delete it. Please delete it yourself.</string>
+    <string name="export_no_picker">This phone has no app to choose where to save a file.</string>
 </resources>

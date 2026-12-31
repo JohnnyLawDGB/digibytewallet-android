@@ -1,7 +1,7 @@
 # Address book, payment notes and CSV export (4.1.7)
 
 **Status: design approved by the owner, 2026-12-31**, with a separate address book for each wallet.
-Parts 1 and 2 are built (branches `feat/payment-notes`, `feat/address-book`); part 3 is not.
+All three parts are built (branches `feat/payment-notes`, `feat/address-book`, `feat/csv-export`).
 Marked "(lead)" below: settled by the lead session, not put to the owner one by one. Marked "(as built)": settled while
 building, where the code said otherwise or the design said nothing.
 
@@ -120,6 +120,33 @@ UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in ever
 - **A text cell that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`**, so a spreadsheet does not run a note or an
   asset's text as a formula. The numeric columns are ours and are left alone.
 - Oldest first, one network, the active wallet. The offered name is `holdfast-history-YYYY-MM-DD.csv`: no wallet name in it.
+
+### The export (as built, part 3)
+
+- **All payments, not the newest 100.** The activity list reads its newest 100 rows; the file takes every row of the same core list, in
+  exactly the reverse order. Kind, DigiDollar event, asset amount and confirmations are read by one copy for both (`ActivityRowReads`).
+- **`type`** is one of `sent`, `received`, `asset_sent`, `asset_received`, `digidollar_minted`, `digidollar_sent`, `digidollar_received`,
+  `digidollar_to_self`, `digidollar_redeemed`, or `digidollar` when what it did cannot be told. iOS uses the same words.
+- **`digidollar` and `asset_amount`** are signed by which way they moved, which for a mint or a redemption is not the way its DGB moved.
+  They carry no unit sign. `amount_dgb` is on every row, also on those the list shows in dollars or units.
+- **`unknown`** is a figure the payment has and the wallet does not know: the fee, the dollars, the asset's id or amount. An empty cell is one
+  the payment does not have, or that the app shows nowhere (the address of a received payment and of a DigiDollar send).
+- **An asset amount whose decimals are not certain is `unknown`.** The list shows it at none, 100 times too much for an asset with two.
+- **A transaction that moves several assets is one row**, with the one id and the count the list shows.
+- **A payment that is not confirmed has the date the list shows**, which can be the time of the export; its 0 confirmations say so.
+- **Formula characters:** also the full-width `＝`, `＋`, `－`, `＠`.
+- **The export belongs to the process, not to its screen.** The dialog is another app: opening it locks the wallet and takes the screen away.
+  The dialog is therefore the activity's, and the answer waits for the unlock, which reopens the screen. A lock in the middle stops the
+  writing where it is; the unlock goes on with it. A wipe or another wallet ends it.
+- **Not finished means deleted**, or named as incomplete when the provider cannot delete it. A document that was never opened is deleted only
+  if it is certainly empty: the dialog also lets the user choose a file that was there before.
+- **If Android ends the process** while the dialog is open or the file is being written, nobody is left to clean up: an empty or a partial
+  file stays, and the app never said that it was saved.
+- **"May be incomplete"** is said on the screen and again with the result, when any of these does not hold: the scan is at the tip, "history
+  complete" is set, no account search is owed, no gap is open or waiting to be checked again, no rebuild is put off, and the session has its
+  own database. Without a connection the first cannot be told, so it is said then too. A restore date set too late is not detected.
+- **Memory:** the core's list is one string (about 13 MB at 100,000 payments) for the time of the export. The file is written in parts of
+  about 32 KB and is never in memory or in the app's storage.
 
 ## Not in this
 

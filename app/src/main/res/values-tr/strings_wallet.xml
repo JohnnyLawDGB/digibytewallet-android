@@ -1203,4 +1203,22 @@
     <string name="contact_switch_dgb">Bu kişinin adresi bir DigiByte adresi. DigiDollar yerine DGB gönderilsin mi? Girdiğiniz tutar silinir.</string>
     <string name="contact_switch_use">Bu adresi kullan</string>
     <string name="contact_not_for_asset">Bu kişinin adresi bir DigiDollar adresi. Bu adrese varlık gönderilemez.</string>
+    <string name="export_title">Geçmişi dışa aktar</string>
+    <string name="export_sub">Ödemelerinizi CSV dosyası olarak kaydedin</string>
+    <string name="export_warning">Dosya şifreli değildir. Dosyayı açabilen herkes ödemelerinizi, adresleri, kişi adlarını ve notlarınızı okuyabilir; bir bulut hizmetine kaydederseniz o hizmet de okuyabilir. Cüzdanı silmek dosyayı silmez.</string>
+    <string name="export_about">Dosya, bu cüzdanın bu ağda bulduğu tüm ödemeleri en eskiden başlayarak, bir hesap tablosunda kullanılmak üzere içerir. Sütun adları, ödeme türleri ve “unknown” (bilinmiyor) sözcüğü her dilde İngilizcedir. Tarihler UTC’dir. Dosyada fiyat yoktur.</string>
+    <string name="export_incomplete_now">Bu cüzdanın geçmişi şu anda tam değil. Dosyada bazı ödemeler veya ayrıntılar eksik olabilir.</string>
+    <string name="export_locks">Siz yer seçerken cüzdan kilitlenir. Sonra kilidini açın, dosya yazılacaktır.</string>
+    <string name="export_choose">Kaydedilecek yeri seç</string>
+    <string name="export_writing">Ödemeler yazılıyor: %1$d / %2$d</string>
+    <string name="export_stop">Durdur</string>
+    <string name="export_saved">Dosya kaydedildi. İçindeki ödeme sayısı: %1$d</string>
+    <string name="export_saved_incomplete">Dosya yazılırken cüzdanın geçmişi tam değildi. Bazı ödemeler veya ayrıntılar eksik olabilir.</string>
+    <string name="export_records_unread">Kişiler ve notlar okunamadı, bu yüzden sütunları boş.</string>
+    <string name="export_cancelled">Dışa aktarma iptal edildi.</string>
+    <string name="export_failed">Dosya yazılamadı.</string>
+    <string name="export_nothing_saved">Hiçbir şey kaydedilmedi.</string>
+    <string name="export_left">“%1$s” dosyası eksik ve cüzdan onu silemedi. Lütfen kendiniz silin.</string>
+    <string name="export_left_unnamed">Seçtiğiniz yerde eksik bir dosya kaldı ve cüzdan onu silemedi. Lütfen kendiniz silin.</string>
+    <string name="export_no_picker">Bu telefonda dosyanın kaydedileceği yeri seçecek bir uygulama yok.</string>
 </resources>

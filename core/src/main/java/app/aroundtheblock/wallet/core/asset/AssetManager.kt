@@ -93,6 +93,8 @@ data class AssetTxAmount(
     val label: String?,
     /** The asset's name, when known. */
     val name: String?,
+    /** The asset's id, when it is resolved. */
+    val assetId: String? = null,
 ) {
     /** [units] in human units at [decimals]: (5000, 2) -> "50.00". */
     val quantityText: String get() = formatAssetCount(units, decimals)
@@ -3196,13 +3198,15 @@ class AssetManager(
         ownedScriptHexes: Set<String>? = null,
     ): AssetTxAmount? {
         val count = assetTokenCountForTx(txHashHex, isSend, ownedScriptHexes) ?: return null
-        val meta = utxoDao.getResolvedAssetIdForTx(txHashHex)?.let { metadataDao.getMetadata(it) }?.displaySafe()
+        val assetId = utxoDao.getResolvedAssetIdForTx(txHashHex)
+        val meta = assetId?.let { metadataDao.getMetadata(it) }?.displaySafe()
         val name = meta?.name?.takeIf { it.isNotBlank() }
         return AssetTxAmount(
             units = count,
             decimals = meta?.decimals ?: 0,
             label = meta?.symbol?.takeIf { it.isNotBlank() } ?: name,
             name = name,
+            assetId = assetId,
         )
     }
 

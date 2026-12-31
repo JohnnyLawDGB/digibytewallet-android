@@ -1,0 +1,95 @@
+package app.aroundtheblock.wallet.ui.export
+
+import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
+import app.aroundtheblock.wallet.core.model.DigiDollarEvent
+import app.aroundtheblock.wallet.ui.components.RowDirection
+import app.aroundtheblock.wallet.ui.components.TxKind
+import app.aroundtheblock.wallet.ui.components.rowLook
+import app.aroundtheblock.wallet.ui.wallet.RowDetails
+import java.math.BigDecimal
+import java.time.Instant
+
+/**
+ * The payment history as CSV text. The columns are a contract shared with iOS: design
+ * `docs/superpowers/specs/2026-12-31-address-book-notes-export-design.md`, section "CSV".
+ *
+ * Pure, and the same whatever the phone's language is: no figure goes through a formatter that knows a locale.
+ * Nothing is computed here. A cell is a figure the activity list shows, written out, or [UNKNOWN].
+ */
+internal object HistoryCsv {
+    /** Tells a spreadsheet that the file is UTF-8. */
+    const val BOM = "\uFEFF"
+    const val HEADER = "date_utc,type,amount_dgb,fee_dgb,digidollar,asset_id,asset_amount,address,name,note,txid,confirmations"
+    const val MIME = "text/csv"
+
+    /** RFC 4180's line end. */
+    const val EOL = "\r\n"
+
+    /** A figure this payment has and the wallet does not know. An empty cell is one it does not have, or the app does not show. */
+    const val UNKNOWN = "unknown"
+
+    /** One row's line, without its [EOL]. [name] and [note] are the user's own, "" for none. */
+    fun line(tx: TransactionEntity, details: RowDetails, name: String, note: String): String {
+        val direction = rowLook(tx.amount, details.kind, details.ddEvent).direction
+        val asset = details.kind == TxKind.DIGIASSET
+        return listOf(
+            Instant.ofEpochSecond(tx.timestamp).toString(),
+            type(details, direction),
+            dgb(tx.amount),
+            if (tx.fee == TransactionEntity.FEE_UNKNOWN) UNKNOWN else dgb(tx.fee),
+            if (details.kind == TxKind.DIGIDOLLAR) dollars(details.ddEvent, direction) else "",
+            if (asset) text(details.assetAmount?.assetId ?: UNKNOWN) else "",
+            if (asset) units(details, direction) else "",
+            text(tx.toAddress),
+            text(name),
+            text(note),
+            text(tx.txid),
+            tx.confirmations.toString(),
+        ).joinToString(",")
+    }
+
+    /** The name the save dialog offers: the day of the export, in UTC as the dates are, and no wallet's name. */
+    fun fileName(now: Instant): String = "holdfast-history-${now.toString().substringBefore('T')}.csv"
+
+    private fun type(details: RowDetails, direction: RowDirection): String {
+        val moved = if (direction == RowDirection.OUT) "sent" else "received"
+        return when (details.kind) {
+            TxKind.DGB -> moved
+            TxKind.DIGIASSET -> "asset_$moved"
+            TxKind.DIGIDOLLAR -> when (details.ddEvent?.kind) {
+                DigiDollarEvent.Kind.MINTED -> "digidollar_minted"
+                DigiDollarEvent.Kind.SENT -> "digidollar_sent"
+                DigiDollarEvent.Kind.RECEIVED -> "digidollar_received"
+                DigiDollarEvent.Kind.SELF_TRANSFER -> "digidollar_to_self"
+                DigiDollarEvent.Kind.REDEEMED -> "digidollar_redeemed"
+                // What it did cannot be told, so the sign of its DGB movement is not made to say it.
+                DigiDollarEvent.Kind.NONE, null -> "digidollar"
+            }
+        }
+    }
+
+    /** All eight decimals, from the whole number of satoshis. */
+    private fun dgb(sats: Long): String = BigDecimal.valueOf(sats, 8).toPlainString()
+
+    private fun dollars(event: DigiDollarEvent?, direction: RowDirection): String =
+        if (event == null || event.cents <= 0L) UNKNOWN else minus(direction) + BigDecimal.valueOf(event.cents, 2).toPlainString()
+
+    /** The list shows an asset whose decimals are not known yet at none. In a file that would be a wrong figure. */
+    private fun units(details: RowDetails, direction: RowDirection): String =
+        details.assetAmount?.takeIf { details.assetScaleKnown }?.let { minus(direction) + it.quantityText } ?: UNKNOWN
+
+    private fun minus(direction: RowDirection) = if (direction == RowDirection.OUT) "-" else ""
+
+    /**
+     * A text cell: one a spreadsheet would run as a formula gets a leading `'`, and one that would break the line is
+     * quoted, with its own quotes doubled.
+     */
+    internal fun text(value: String): String {
+        val safe = if (value.isNotEmpty() && value[0] in FORMULA) "'$value" else value
+        return if (safe.any { it in BREAKS }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
+    }
+
+    /** The last four are the full-width forms, which a Chinese or Japanese spreadsheet reads as the plain ones. */
+    private const val FORMULA = "=+-@\t\r\uFF1D\uFF0B\uFF0D\uFF20"
+    private const val BREAKS = "\",\r\n"
+}
