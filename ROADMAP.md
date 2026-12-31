@@ -81,7 +81,7 @@ Rewritten 2026-12-31 for 4.1.6. The long form with its reasoning is in
   has one. The PIN has a rate limit. Digi-ID uses a separate identity per site.
 - **Balances.** Computed on the phone from block data, never fetched from an explorer. "Scan for missing funds" and
   Recover funds are labelled lookups that the user starts. By itself the wallet asks a server about its own
-  unconfirmed transactions and its DigiAssets, by transaction ID, never by address.
+  unconfirmed transactions and its DigiAssets, by transaction or asset ID, never by address.
 - **DigiDollar** send, receive and balance on mainnet.
 - **Your own node.** Pair it by QR code, alone or next to the public peers.
 
