@@ -52,8 +52,7 @@ items were found spread over five places, two of which had already drifted apart
   cut goes into the next version's scope file, never back into a cut release.
 - **A release can be held open.** The owner may hold a release until its scope is complete
   (4.1.6: decided 2026-12-01). The scope file still freezes at the branch cut. Until the cut,
-  the top banner of `ROADMAP.md` carries the public state, and for 4.1.6 the order of the
-  remaining work is `docs/superpowers/plans/2026-12-02-4.1.6-completion-roadmap.md`.
+  the "Next" section of `ROADMAP.md` carries the public state.
 
 ## 2. Branch
 
@@ -247,6 +246,9 @@ is written. Output, under `dist/vX.Y.Z/`:
 ## 9. After the release
 
 - Mark the scope file shipped and open `RELEASE-<next>-SCOPE.md`.
+- **Rewrite the first two sections of `ROADMAP.md`** ("Where we are", "Next") and its dates table. Do not stack
+  a banner on top: by 4.1.6 the page opened with 370 lines of old ones. A record worth keeping goes to
+  `docs/roadmap/HISTORY.md`.
 - Commit the private repo (its pre-commit hook refuses recovery phrases and keys) and refresh
   its offline bundles.
 - Merge the release branch back into the development line, so nothing fixed on the release
@@ -268,5 +270,5 @@ is written. Output, under `dist/vX.Y.Z/`:
 [ ] 6  signer = release cert on both artifacts · SHA256SUMS from disk
 [ ] 7  source commit tagged · releases repo (hashes in notes, re-hash the live APK) · Play · digiscope.me link (latest.json untouched)
 [ ] 8  credits · bounty target moved · advisories published or justified · reporters told
-[ ] 9  scope closed, next opened · private repo committed + bundled · release merged back · branches pushed
+[ ] 9  scope closed, next opened · ROADMAP.md "Where we are" and "Next" rewritten · private repo committed + bundled · release merged back · branches pushed
 ```
