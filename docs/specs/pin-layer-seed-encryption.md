@@ -1,9 +1,9 @@
 # PIN layer in the seed encryption (PIN-LAYER)
 
-Status: **wired, for 4.1.7, awaiting the owner's review.** All three owner decisions are made
-(1 and 3 on 2026-12-28, 2 on 2026-12-29), and the layer is wired into unlock, PIN change, wipe
-and the forgotten-PIN restore (see "As built"). It is a security change, so it is merged only
-when the owner says so (`docs/development-process.md`).
+Status: **built for 4.1.7 on PR #345; not merged.** The owner's decisions are of 2026-12-28, 12-29 and
+12-31. The first independent review (2026-12-31) found the failure paths wrong; "When a step fails"
+below is what replaced them. It is a security change, so it is merged only when the owner says so
+(`docs/development-process.md`). The runs on phones are still owed (end of this file).
 
 ## Why
 
@@ -74,20 +74,16 @@ Things that would actually raise the bar, for the owner to weigh:
 
 Mark answered 1 and 3 on 2026-12-28 ("Go with your suggestions") and 2 on 2026-12-29 ("Yes").
 
-1. **Fingerprint after a restart: decided, PIN once after a restart, then fingerprint.**
-   `biometricMayUnlock(seedLoadedInProcess, recordLayered)`:
-   - A fingerprint never opens anything stored on disk. It only works when this process has
-     already opened the seed with the PIN (`WalletManager.isWalletReady()`), and then it just
-     lifts the screen lock over a seed already in memory (`unlockFromUi()`), as it does today.
-   - When the process is fresh, the PIN is required for a layered record. That is after a
-     reboot, and also after Android ends the app in the background, so users will sometimes
-     see the PIN without having restarted the phone. The release notes should say so.
-   - No copy of the DK is kept under a biometric-bound Keystore key (option (b) from the
-     draft). That would be a second way in that skips the PIN, so the PIN layer would only be
-     as strong as the fingerprint key. Not doing it is what keeps the layer whole.
-   - A plain record (layer not applied yet) keeps today's behaviour, so this changes nothing
-     while the layer is off.
-2. **Forgotten PIN: decided, the recovery words are the only way back.** A layered record
+1. **Fingerprint after a restart: PIN once after a restart, then fingerprint.** A fingerprint never
+   opens anything stored on disk, layered or not. It only lifts the screen lock over a seed this
+   process has already opened with the PIN (`fingerprintMayUnlock`, `WalletManager.isWalletReady()`).
+   - So the first unlock of every process takes the PIN: after a reboot, and also after Android ends the
+     app in the background. That includes the first unlock after the update, when the record is still
+     plain, which is how a user who only ever uses the fingerprint gets the layer at all. The release
+     notes say so.
+   - No copy of the DK is kept under a biometric-bound Keystore key. That would be a second way in that
+     skips the PIN, so the layer would only be as strong as the fingerprint key.
+2. **Forgotten PIN: the recovery words are the only way back.** A layered record
    can't be opened without the PIN, so a forgotten PIN is answered by restoring from the
    recovery words, with a clear warning first; any other way back in would weaken the layer.
    The flow reuses LOST-PIN-PHRASE-FIRST: the user types the words first, the wallet is rebuilt
@@ -95,130 +91,145 @@ Mark answered 1 and 3 on 2026-12-28 ("Go with your suggestions") and 2 on 2026-1
    screen says, before the PIN is chosen, that the PIN also locks the wallet's keys, that only
    the recovery phrase brings the wallet back if it is forgotten, and that losing both means
    the funds can't be reached (`pin_layer_warning`).
-3. **PIN length: decided, 6 or more digits.** `PinSeedLayer.PIN_MIN_DIGITS = 6`, digits only
-   (`pinMeetsRule`). `wrapDataKey` refuses a shorter PIN before the KDF runs, and
-   `rewrapDataKey` returns `NewPinTooShort` for a shorter new PIN and leaves the old blob as it
-   was.
-   - **Existing wallets with a 4 or 5 digit PIN.** Every PIN screen in the app
-     (`PinSetupScreen`, `UnlockScreen`, `SecuritySettingsScreen`) has taken exactly 6 digits
-     since onboarding was written, so no wallet made by this app should have one. In case one
-     does (an old import or a future change), the migration has a row for it:
-     `ASK_FOR_LONGER_PIN`. The record opens exactly as today and the user is asked for a new
-     PIN of 6 or more digits. It is layered at that PIN change, never under the short PIN.
-     Nobody is locked out.
-   - Taking PINs longer than 6 needs the PIN screens to change from a fixed 6 boxes to a
-     variable entry with a confirm key. That is part of the 4.1.7 wiring, not a new question.
+3. **PIN length: 6 or more digits.** `PinSeedLayer.PIN_MIN_DIGITS = 6`, digits only (`pinMeetsRule`),
+   checked before the KDF runs. A PIN change to a shorter one is refused over a stored key, with the old
+   PIN and key as they were. Every PIN screen has taken exactly 6 digits since onboarding was written, so
+   no wallet made by this app should have a shorter PIN; one that does opens as before the layer and is
+   layered after a change to a PIN that meets the rule. Taking more than 6 digits needs the PIN screens
+   to change from a fixed 6 boxes and is not built.
 
-## Wiring plan
+Answered 2026-12-31 (Mark):
 
-- **Where the DK blob lives**: in the PIN store (FilePinStore), next to the verifier hash.
-  It gets the same atomic durable write, and a wipe clears both together.
-- **Fingerprint**: `UnlockScreen` asks `biometricMayUnlock(isWalletReady(), recordLayered)`
-  before offering the fingerprint; when it says no, it shows the PIN pad only.
-- **Unlock**: after the PIN check passes, `unwrapDataKey` with the same PIN, open the outer
-  Keystore layer as today, then `openInner` if `isInnerEnvelope`. One extra Argon2id run
-  per cold unlock.
-- **PIN change**: `changePin(oldPin, newPin)` calls `rewrapDataKey` and writes the new DK blob
-  and the new verifier in the same PIN-store commit. Seed records are not touched.
-- **Migration** (`pinLayerStepFor(recordLayered, dkBlobStored, pinInHand, pinMeetsRule)`):
+4. **A notice, once.** After the first unlock that makes the key, on the wallet screen: "Your PIN now also
+   locks your wallet's keys. If you forget it, only your recovery phrase brings the wallet back.", with
+   **View phrase** (Security settings' own "View recovery phrase" step, so the phrase still takes that
+   step's warning, the PIN and the fingerprint) and **I have it**. Owed from the commit that stores the
+   proven key (`pin_layer_notice`), answered only by one of the two buttons, so a kill before the answer
+   shows it again. A PIN chosen in PIN setup never owes it: that screen says the same.
+5. **"Forgot PIN?" on the unlock screen.** The phrase of a wallet on this phone, then a new PIN; the same
+   check as the lost-PIN screen (mainnet first). It answers Q4 of the lost-PIN design, which had left it
+   out. A phrase there is one entry like a PIN: refused during a cooldown, counted on disk before it is
+   compared, and a wrong one starts the cooldown or the wipe a wrong PIN would. A right one does not
+   clear the count; the new PIN does. The screen says that every other wallet will ask for its own
+   phrase, and it does: the new PIN always gets a new data key, also when the old one is still in memory,
+   so one wallet's phrase never opens another wallet.
+6. **A fingerprint during a wrong-PIN cooldown: no.** It neither unlocks nor approves a send, and it
+   never resets the wrong-PIN count. Only the right PIN does (`PinManager.fingerprintAllowed`, asked
+   before the prompt and again after it).
+7. **The BIP39 passphrase stays outside the layer, for now** (see the limits).
 
-  | record layered | DK blob stored | PIN in hand | PIN 6+ digits | step |
-  |---|---|---|---|---|
-  | yes | yes | yes | any | `OPEN_WITH_PIN` (a short PIN is just a wrong PIN) |
-  | yes | yes | no | any | `NEEDS_PIN` |
-  | yes | no | any | any | `RESTORE_FROM_PHRASE` |
-  | no | yes | yes | yes | `WRAP_WITH_STORED_DK` |
-  | no | no | yes | yes | `CREATE_DK_THEN_WRAP` |
-  | no | any | yes | no | `ASK_FOR_LONGER_PIN` |
-  | no | any | no | any | `OPEN_AS_TODAY` |
+## The key step at an unlock
 
-  A record that isn't layered yet always opens exactly as today; it is only re-sealed after a
-  successful PIN unlock, written to a new record, read back and verified, and only then is
-  the old one replaced (the same verify-before-destroy rule as KS-BIND's migration).
-- **Multi-wallet**: one DK for all wallets; each envelope is bound to its wallet by the AAD
-  context.
-- **Wipe**: clearing the PIN store clears the DK blob, which makes every layered record
-  unreadable. That is the intended effect of a wipe.
+`PinManager.verifyPin`, once the PIN's own record matched. "Layered record" means any wallet's on this phone,
+of either network, by the plain `pin_layer_key_id` its record carries.
 
-## As built (2026-12-29)
+| wrapped key stored | KDF | opens with this PIN | a layered record exists | result |
+|---|---|---|---|---|
+| key already held | - | - | - | `Success` |
+| yes | runs | yes | any | `Success`, key held |
+| any | fails (no memory, library, store or Keystore error) | - | any | `KeyNotReady` (*) |
+| yes | runs, twice | no, or malformed | yes | `KeyLost`, nothing written |
+| none | - | - | yes | `KeyLost`, nothing written |
+| none, or one that does not open | runs | - | no, or a phrase was proven since | a new key is made: proven, stored, held, `Success` |
 
-- **Data key** (`PinManager`): wrapped under the PIN in the PIN store as `pin_layer_dk`, in the
-  same commit as the PIN's verifier. `verifyPin` opens it after a match into `PinLayerKey`, the
-  process's one holder; a stored PIN with no wrapped key (an install from before the layer) makes
-  and wraps one at that unlock (`CREATE_DK_THEN_WRAP`). `setPin`/`changePin` re-wrap the key held
-  (the Settings change has just verified the old PIN), refuse when a wrapped key and a PIN are
-  stored but no key is held (a new key would lock every layered record out), and make a new key
-  when no PIN is stored (first PIN, or the forgotten-PIN path after the phrase). A PIN under 6
-  digits wraps nothing and is refused over a wrapped key. A KDF that cannot run sets the PIN
-  without the layer when no key is stored, and is refused over one. `clearPin` drops the held key.
-- **Seed record** (`WalletManager`): with the key held, `sealRecord` seals the mnemonic in the
-  inner envelope (AAD: the record's prefs name) and the Keystore seals the envelope. `loadSeed`
-  opens the outer seal as before; an envelope needs the held key, and without one (or with a key
-  that is not this record's) throws `PinLayerLockedException` and changes nothing. A plain record
-  read while the key is held is layered (`layerRecordIfKeyHeld`), under the seed-migration lock,
-  verified before destructive: the new seal must open, outer and inner, to the same words; the
-  record must keep its identity; a record bound to the device lock is never rewritten onto the
-  unbound key. A failure leaves the plain record as it was. The passphrase envelope stays under
-  the Keystore alone. The legacy-to-bound Keystore migration re-seals the outer plaintext as is,
-  so an envelope survives it.
-- **Fingerprint** (`UnlockScreen`): offered only when `biometricMayUnlock(isWalletReady() ||
-  PinLayerKey.held(), pinManager.dataKeyKnownToExist())`. A wrapped key in the PIN store counts as
-  layered, so a record not re-sealed yet also needs the PIN after a restart; nothing is opened
-  with less than today.
-- **Forgotten PIN** (`LostPinRecovery`): `sealedIdentityIs` answers `LAYERED` for an envelope with
-  no key, which matches on the record's stored fingerprint (`Matched.rebuild`). `prove` then calls
-  `rebuildLayeredRecordFromPhrase`, which writes the record again, plain, from the typed words only
-  when they derive the identity the record stores, keeping its creation time, origin and
-  properties; then the wallet opens as before and the new PIN's key layers it at its next read.
-  A layered record with no fingerprint can't be compared and reads as "could not be checked".
-- **Unlock message**: a record that the PIN on this phone doesn't open shows
-  `unlock_pin_layer_locked` ("Restore it with its own recovery phrase").
+(*) Two cases open as before the layer instead, because no record is sealed under a key and none can be:
+a PIN under 6 digits, and a phone where Argon2id did not run for the PIN's own record either (a PBKDF2
+record). A right PIN never reads as `Success` in any other case with no key held.
 
-Known limits, for the owner's review:
+What each result does with the wallet in use:
 
-- **Several wallets and a forgotten PIN.** One data key serves every wallet. The forgotten-PIN
-  restore rebuilds the active wallet only; every other layered wallet on the phone was sealed under
-  the old key, so each needs its own recovery phrase later. Opening one shows
-  `unlock_pin_layer_locked`. Keeping them would need a second way to the old key, which decision 2
-  rules out.
-- **The stored fingerprint is plain prefs.** For a layered record the forgotten-PIN path can compare
-  nothing else. Someone able to rewrite the app's private files could make the rebuild accept their
-  own phrase, which replaces the wallet with theirs; they learn nothing of the original, and the same
-  access can already delete it.
-- **One more Argon2id at each PIN unlock.** `verifyPin` already runs one for the verifier; opening
-  the data key adds a second (64 MiB, t=3). The unlock screen calls `verifyPin` as it did.
-- **Existing users see no PIN setup screen**, so they don't see the warning. Their wallet is
-  layered at their first PIN unlock in 4.1.7; the release note is how they learn of it.
+| result | record plain | record under the held key | record under another key |
+|---|---|---|---|
+| `Success` | opens, is layered at that read | opens | says it needs its own phrase |
+| `KeyLost` | opens, stays plain | - | says it needs its own phrase |
+| `KeyNotReady` | not tried: "try again" | not tried | not tried |
+
+## When a step fails
+
+- **Proven before it is relied on.** A new or re-wrapped key is stored under a second name
+  (`pin_layer_dk_next`), read back from the file, and opened with the PIN to the same 32 bytes. Only then one
+  commit puts it in `pin_layer_dk`'s place (with the new PIN's record, at a PIN change), and only after
+  that commit landed is it held, so no seed is ever sealed under a key the store cannot give back. Until
+  the commit the old PIN and the old wrapped key are what the store holds. A leftover second name is
+  never read.
+- **Try again is not restore.** Text that speaks of the recovery phrase is shown only for a record that is
+  still closed after a finished key step. `KeyNotReady` says the PIN is right, nothing was changed, and
+  to close other apps and try again.
+- **Memory.** Argon2id asks for 64 MiB. `OutOfMemoryError` is caught at the call. All runs are off the main
+  thread (`PinCheck`), one at a time in the process, and a keypad takes no second PIN while one is checked.
+  Runs per action: an unlock 2 (1 when the key is held), the unlock that makes the key 3, a PIN change 3.
+- **A lost key is never replaced silently.** It is left as it is until a wallet's phrase was typed and
+  accepted; then the next right PIN makes a new one (`pin_layer_new_key_allowed`).
+
+## Several wallets
+
+One data key serves every wallet on the phone; each envelope is bound to its own record by the AAD.
+
+- **Coverage.** An unlock by PIN, and a new PIN, layer every wallet's record on both networks, not only the
+  one opened (`PinLayerWallets.layerEvery`). A record whose Keystore key wants the device lock at that
+  moment stays plain and is tried at the next PIN unlock. Until then that one wallet is protected as in
+  4.1.6.
+- **A lost or forgotten PIN.** The wallet whose phrase was typed is written again from it before a PIN can
+  be set, whichever wallet it is and on whichever network, and is sealed under the new key as soon as the
+  PIN lands. If the wallet in use is another one that is now closed, the app sets the PIN and restarts into
+  the proven wallet.
+- **A wallet that needs its own phrase** says so in the switcher, in Manage wallets and on the unlock
+  screen. Opened, it offers "Enter its recovery phrase" and a list of every other wallet, of both
+  networks, those that open first. Its phrase writes its record again under the held key; the PIN stays.
+- **A downgrade to 4.1.6 and back.** 4.1.6 cannot open a layered wallet. For one with a passphrase it also
+  rewrites the plain fingerprint and clears the sync data before it gives up. A layered record therefore
+  carries its identity a second time (`pin_layer_identity`), under a name 4.1.6 leaves alone: the wallet's own
+  phrase is still recognised, and the next PIN unlock writes the fingerprint back and syncs again. What
+  4.1.6 erased beside it (the records of sends in flight) does not come back.
+
+## Where things are kept
+
+- PIN store: `pin_layer_dk` (the wrapped key), `pin_layer_dk_next`, `pin_layer_new_key_allowed`,
+  `pin_layer_notice`, and `pin_fingerprint` (#217: the user's choice; absent on a PIN from 4.1.6 or before,
+  where it reads "on", as those versions behaved; "off" from every PIN setup until a prompt succeeded).
+  All of it goes with the PIN store at a wipe.
+- Seed record, on a layered record only: `pin_layer_key_id` (a hash naming the data key; it gives nothing of
+  it away) and `pin_layer_identity`.
+- Memory only: the data key (`PinLayerKey`), from the PIN that opened it until the process ends.
+
+## Limits
+
+- **The BIP39 passphrase is outside the layer** (owner, 2026-12-31: not now). It is sealed by the
+  Keystore key alone, as in 4.1.6. Whoever gets past the gate with the Keystore key learns the passphrase,
+  not the words.
+- **The PIN's own check is the cheaper way to guess it.** The verifier beside the wrapped key is an offline
+  oracle too, and where Argon2id could not run when the PIN was set it is PBKDF2. The layer does not make
+  guessing the PIN slower than that check does.
+- **After a forgotten PIN, a wallet whose phrase the user does not have is lost**, even if the old PIN is
+  remembered later: the old wrapped key is replaced by the new PIN's. The screen says so before.
+- **The fingerprints in the record are plain prefs.** For a layered record the phrase path can compare nothing
+  else. Someone able to rewrite the app's private files could make the rebuild accept their own phrase,
+  which replaces the wallet with theirs; they learn nothing of the original, and the same access can
+  already delete it.
+- **Fingerprint unlock is still a prompt's answer, not a key** (#217 item 3, open). It can only lift the lock
+  over a seed already in memory.
 
 ### Release note (4.1.7)
 
-> Your PIN now also locks your wallet's keys on this phone. After a restart, and sometimes when
-> Android closes the app in the background, you'll be asked for your PIN before your fingerprint
-> works again. If you forget your PIN, only your recovery phrase can bring the wallet back, so keep
-> it safe.
+> Your PIN now also locks your wallet's keys on this phone. The first time you open the app after a
+> restart, and sometimes when Android closes the app in the background, you'll be asked for your PIN
+> before your fingerprint works again. If you forget your PIN, only your recovery phrase can bring the
+> wallet back, so keep it safe. If you have several wallets, each one needs its own phrase.
 
 ## Tests
 
-`PinSeedLayerTest` (pure JVM, stand-in KDF, since the Signal binding is native): round trip,
-wrong PIN, KDF failure never read as a wrong PIN, malformed and every-byte-tampered blobs,
-re-wrap with old and new PIN, context binding across wallets, tampered envelope, IV
-non-reuse, mnemonics never taken for an envelope, every row of the migration table including
-`ASK_FOR_LONGER_PIN`, no plain record ever locked out, the 6+ digit rule (wrap refused before
-the KDF runs, a PIN change to a short PIN refused with the old PIN still working), the
-fingerprint rule after a restart, and a gate that only the PIN store and the seed record reach
-the layer.
+- `PinSeedLayerTest`: the format (round trip, tampering, context, IVs, no mnemonic taken for an envelope),
+  the 6-digit rule, a KDF failure never read as a wrong PIN, the fingerprint rule, and a gate that only the
+  PIN store and the seed record reach the layer.
+- `PinManagerDataKeyTest`, `PinLayerFailurePathTest`: the tables above, the proof before the swap, the
+  notice, the fingerprint choice.
+- `PinLayerWalletsTest`: several wallets on both networks over real records: a lost PIN, a forgotten one, a
+  lost key, the repair, the way back, coverage.
+- `SeedRecordPinLayerTest`: the record: layering, what stops it, the rebuild, the repair after 4.1.6.
+- `LostPinPhraseCheckTest`, `LostPinRecoveryTest`: the phrase check itself.
+- App: `PinLayerWiringTest` (what each screen does with each answer), `WalletSwitcherTest`,
+  `LockGatePolicyTest`.
 
-`PinManagerDataKeyTest`: the key wrapped and held at a PIN set; after a restart only the right PIN
-opens the same key; a PIN change keeps it; a change with the key not open is refused and writes
-nothing; short PINs; the upgrade from a PIN store with no key; a KDF that cannot run; clearPin; the
-lost-PIN path making a new key.
-
-`SeedRecordPinLayerTest`: a new record layered with the key held (bound and unbound key); no key or
-the wrong key opens nothing and changes nothing; the passphrase still reads; a plain record layered
-at its first read with the key, keeping identity, creation time, origin and passphrase; a layering
-that does not verify keeps the plain record; the rebuild takes only the wallet's own words and
-refuses a record the key opens and a plain one.
-
-`LostPinPhraseCheckTest`: a layered record matches on its fingerprint and asks for the rebuild; one
-with no fingerprint can't be matched; the rebuild comes before the open and the mark; a refused
-rebuild or a record still closed sets no mark; a wrong phrase never reaches the rebuild.
+Owed before a release, on phones: Android 9 and 13 or later, release-signed; a funded 4.1.6 wallet updated;
+three wallets, one with a passphrase and one on testnet; a kill during the first unlock; the device-lock
+window lapsed; low memory.

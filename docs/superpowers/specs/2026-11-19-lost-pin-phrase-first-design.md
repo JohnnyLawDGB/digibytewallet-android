@@ -5,6 +5,10 @@ Update 2026-12-24: LOST-PIN-PHRASE-FIRST is merged (#342). RESTORE-PIN-FIRST (Q2
 a first-run restore sets no process mark (§3's "Onboarding interrupted" exception is then the lost-PIN
 screen's own match only), and `clearStalePin` is gone.
 
+Update 2026-12-31: Q4 is answered again: "Forgot PIN?" is on the unlock screen (owner), built with
+PIN-LAYER. Its rules, and what the lost-PIN path does with a wallet sealed under the PIN layer, are in
+`docs/specs/pin-layer-seed-encryption.md`.
+
 Status 2026-12-02: **DESIGNED, questions answered, NOT BUILT. In the 4.1.6 scope as two rows:
 LOST-PIN-PHRASE-FIRST (this design) and RESTORE-PIN-FIRST (its Q2).** No pull request is open
 for either. Order against the other 4.1.6 work:
