@@ -98,7 +98,7 @@ Destinations with no literal in the code (the gate cannot list them; they are li
 | Destination | Code | Purpose | Required | When unreachable |
 |---|---|---|---|---|
 | Any P2P node | `BRPeerManager.c` (`addr` relay, DNS seeds), the seeder's list | Further P2P peers | P2P | Others |
-| The user's own node (typed host or IPv4, port 12024; use an IPv4 address for exclusive mode and with Tor on) | `service/OwnNodeAddress.kt`, `CustomNode.kt`, `injectCustomNode` | Sync from the user's node, optionally exclusive | P2P, opt-in | Exclusive: Network Info shows the node dark; otherwise the canon carries the sync |
+| The user's own node (typed host or IPv4, port 12024; use an IPv4 address for exclusive mode and with Tor on) | `service/OwnNodeAddress.kt`, `CustomNode.kt`, `injectCustomNode` | Sync from the user's node, optionally exclusive | P2P, opt-in | Exclusive: Network Info shows the node dark and no other peer is dialled, also when the node's name cannot be looked up; otherwise the canon carries the sync |
 | Any HTTPS Digi-ID callback | `core/digiid/DigiIdManager.kt` | The signed login POST to the site whose QR was scanned (the callback host must equal the URI's domain; HTTP refused) | No, user-initiated | The approval screen shows the error |
 | The Tor network (directory authorities and relays built into tor) | `TorManager` (kmp-tor, `resource-noexec-tor`) | Opt-in Tor transport, default off | No, opt-in | **The app falls back to direct connections**, for P2P and HTTP both, and raises the "Tor unavailable" banner. See "What Tor covers" below |
 | Dandelion stem peers | `SyncService.injectDandelionPeers` | Opt-in, default off; P2P peers the seeder tags | P2P, opt-in | Sends flood directly |

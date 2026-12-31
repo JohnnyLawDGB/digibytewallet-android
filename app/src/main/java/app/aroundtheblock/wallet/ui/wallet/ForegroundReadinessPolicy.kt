@@ -30,9 +30,12 @@ package app.aroundtheblock.wallet.ui.wallet
  * @param isScreenActive the wallet Activity is in the RESUMED lifecycle state.
  * @param torComingUp Tor is enabled and still Starting/Connecting.
  * @param peerCount current connected SPV peer count from the C core.
+ * @param nobodyDialled the user allows only their own node and it has no address: there is nobody to
+ *  dial, and SyncService looks for the address.
  */
 internal fun shouldWakePeers(
     isScreenActive: Boolean,
     torComingUp: Boolean,
     peerCount: Int,
-): Boolean = isScreenActive && !torComingUp && peerCount == 0
+    nobodyDialled: Boolean = false,
+): Boolean = isScreenActive && !torComingUp && peerCount == 0 && !nobodyDialled

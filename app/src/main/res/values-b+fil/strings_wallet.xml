@@ -115,6 +115,11 @@
     <string name="wallet_tor_timeout">Hindi naabot ng Tor ang network sa tamang oras, kaya direktang kumokonekta ang wallet sa mga peer sa session na ito. Nakikita ng mga peer ang IP mo hanggang i-restart mo ang app.</string>
     <string name="wallet_node_offline">Offline ang node mo</string>
     <string name="wallet_node_offline_body">Hindi maabot ang naka-pair na node o hindi ito nagse-serve ng compact filters ngayon. Tiyaking tumatakbo ito at naaabot, at nakatakda ang peerblockfilters=1.</string>
+    <string name="wallet_node_not_dialled">Hindi konektado ang node mo</string>
+    <string name="wallet_node_name_under_tor_body">Naka-on ang Tor at pangalan ang nakatakda para sa node mo. Hindi hinahanap ng wallet ang pangalan dahil lalabas sa Tor ang paghahanap. Ilagay ang IPv4 address ng node, o i-off ang Tor.</string>
+    <string name="wallet_node_name_not_found_body">Hindi mahanap ang pangalan ng node mo. Patuloy na sumusubok ang wallet. Tingnan ang koneksyon mo at ang address ng node.</string>
+    <string name="wallet_node_only_no_other_peer">Naka-on ang \"Ang node ko lang\", kaya hindi kumokonekta ang wallet sa ibang peer.</string>
+    <string name="wallet_node_no_address_body">Walang magagamit na address para sa node mo. Ilagay ito sa mga setting ng node.</string>
     <string name="wallet_use_public_peers">Gumamit ng pampublikong peers</string>
     <string name="wallet_node_settings">Mga setting ng node</string>
     <string name="wallet_own_node_serving">✓ Naghahain ang sariling node</string>
