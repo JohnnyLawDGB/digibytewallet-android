@@ -76,14 +76,14 @@ unless it is a DigiByte P2P node.
 | `164.68.98.125` (and `95.111.238.51`, `129.212.182.152`, port 12033) | `jni_peer.c` `TESTNET_PRIORITY_PEER_IPS`, `SyncService.injectTestnetPeers`; core `BRPeerCanon.h` | Testnet26 canon (testnet builds only) | P2P | Testnet DNS seeds |
 | `digiscope.me` `seed.diginode.tools` `seed.digibyte.link` `seed.quakeguy.com` `seed.aroundtheblock.app` `seed.digibyte.io` | core `BRChainParams.h` `BRMainNetDNSSeeds` (`BRPeerManager.c` resolves them) | DNS seeds: name lookups that return P2P node addresses | No | Used only while the pool is short of peers; the canon and the cached seeder list still work. `digiscope.me` is also a web page (rows below) |
 | `testnetseed.digibyte.io` `testnetseed.digibyte.link` `testnetseed.digibyte.services` | core `BRChainParams.h` `BRTestNetDNSSeeds` | Testnet DNS seeds | No | As above |
-| `api.digiscope.me` | `SyncService` / `SyncWorker` `SEEDER_URL` through `SeederClient`; `core/network/DigiScopePins.kt`; core `BRDigiScopePins.h` | **Seeder:** `/api/peers?capability=filter` (and `=dandelion` when Dandelion is on), hourly, certificate-pinned | No | The cached list is used; with no cache, the canon and the DNS seeds. **Gap G1:** a stale cache makes the sync start wait for the fetch (below; fix in #187) |
-| `api.digiscope.me` | `DigiScopeAssetClient`, `MultiEndpointAssetClient` | DigiAsset indexer: metadata, address history, the stack on an output | No (assets only) | Metadata reads "offline". An asset **send** refuses (`Outcome.Unverified`) and a received asset stays unchecked (not credited) until the indexer answers. Fails closed; DGB is not affected. **Gap G2** |
-| `assets.digistamp.co` | `DigistampAssetClient`, `DigistampUris`, `DigistampPins`, `network_security_config.xml` | Second asset indexer; the DigiStamp section (WebView) | No | The DigiScope indexer answers alone; the DigiStamp page does not load |
+| `api.digiscope.me` | `SyncService` / `SyncWorker` `SEEDER_URL` through `SeederClient`; `core/network/DigiScopePins.kt`; core `BRDigiScopePins.h` | **Seeder:** `/api/peers?capability=filter` (and `=dandelion` when Dandelion is on), hourly, certificate-pinned | No | The cached list is used; with no cache, the canon and the DNS seeds. The fetch runs in the background and the sync start never waits for it (gap G1, closed) |
+| `api.digiscope.me` | `DigiScopeAssetClient`, `MultiEndpointAssetClient` | DigiAsset indexer. Sent: an asset ID (metadata), a transaction ID (raw transaction), a transaction ID and output number (the stack on an output). Runs by itself for the wallet's asset transactions. The client also has an address-history request; nothing calls it | No (assets only) | Metadata reads "offline". An asset **send** refuses (`Outcome.Unverified`) and a received asset stays unchecked (not credited) until the indexer answers. Fails closed; DGB is not affected. **Gap G2** |
+| `assets.digistamp.co` | `DigistampAssetClient`, `DigistampUris`, `DigistampPins`, `network_security_config.xml` | The other asset indexer, asked first for metadata and raw transactions (sent: an asset ID or a transaction ID); the DigiStamp section (WebView, **not through Tor**) | No | The DigiScope indexer answers alone; the DigiStamp page does not load |
 | `id.digistamp.co` | `DigistampUris.SIGN_IN_HOST`, `DigistampIdPins`, `network_security_config.xml`; `DigiIdManager` posts the approved answer | DigiStamp's Digi-ID sign-in host: its sign-in pages load in the DigiStamp section (WebView) when the user taps "Sign in" there, and the wallet posts the signed Digi-ID answer to it after the user approves. Certificate-pinned in both. Never contacted unless the user opens sign-in | No | Sign-in to the Market does not complete; browsing it signed out still works |
 | `api.digiscope.me` | `core/ipfs/IpfsClient.kt` `DEFAULT_GATEWAYS[0]` | IPFS pin proxy for asset images and metadata | No | The next gateway |
 | `trustless-gateway.link` `dweb.link` `ipfs.io` | `IpfsClient.DEFAULT_GATEWAYS` | Public IPFS gateways (content checked against the CID) | No | The next gateway; after the last, a placeholder image |
 | `api.digiscope.me` | `DigiScopeClient`, `HubWebSocket` (`wss://…/api/hub/ws`) | Community Hub: Digi-ID login, profile, chat, DigiRunner scores | No (Hub only) | The Hub tab shows its error state; the socket retries with backoff. Nothing in the wallet waits on it |
-| `api.digiscope.me` | `core/reconcile/DgbNodeClient.kt` (endpoint can be changed in Settings) | Recover funds / reconcile: asks a node what the wallet's addresses hold. Opened by the user, who is told the address list goes to the server | No | The screen reports the failure |
+| `api.digiscope.me` | `core/reconcile/DgbNodeClient.kt` (endpoint can be changed in Settings) | Four uses. (1) "Scan for missing funds", "Recover funds" and the restore's optional check: ask what a list of addresses holds. Started by the user, who is told the addresses go to the server. (2) The optional quick start when a further wallet is added from its phrase: the same, for the wallet's own addresses; the user picks DigiScope or their own server. (3) By itself, without a tap: the confirmation of the wallet's own unconfirmed transactions, asked by transaction ID at most every 5 minutes and once after an update. No address is sent by (3). (4) Clearing a stuck send, on a tap: the send's transaction ID and the coins it spends | No | (1), (2): the screen reports the failure. (3): the transaction stays unconfirmed until a peer's block shows it. (4): a send that needs the server's answer is kept; one the wallet itself knows is dead is still cleared |
 | `api.coingecko.com` `api.binance.com` | `core/PriceProvider.kt` | DGB price in 22 currencies (CoinGecko first, Binance for USD). Home screen every 5 minutes; the Send form at most once a minute. Never with Settings → Display → Show prices off ("Off: no price requests, no prices shown"; default on, "DGB prices, from CoinGecko or Binance"; off also drops the cached price) | No | The last price cached in Room, labelled cached, while it is under an hour old; then "unavailable": the fiat line is a dash, and the price card and the Send form's dollar field say "Price unavailable". A price held on screen goes the same way at the hour. The Send form's fiat line stays empty while a lookup runs; a DGB amount is never blocked |
 | `api.github.com` | `core/UpdateChecker.kt` (sideload flavor only, `SelfUpdatePrompt`) | Update check: the sideload repository's latest release | No | No prompt. The Play flavor makes no update request |
 | `github.com` | `UpdateChecker.isReleaseUrl`; `AboutScreen`; `NetworkInfoScreen` own-node guide | Release download link; About links (source, licence, issues); the own-node guide | No | Links open in the browser; the app does not fetch them |
@@ -98,11 +98,31 @@ Destinations with no literal in the code (the gate cannot list them; they are li
 | Destination | Code | Purpose | Required | When unreachable |
 |---|---|---|---|---|
 | Any P2P node | `BRPeerManager.c` (`addr` relay, DNS seeds), the seeder's list | Further P2P peers | P2P | Others |
-| The user's own node (typed host or IP, port 12024) | `service/OwnNodeAddress.kt`, `CustomNode.kt`, `injectCustomNode` | Sync from the user's node, optionally exclusive | P2P, opt-in | Exclusive: Network Info shows the node dark; otherwise the canon carries the sync |
+| The user's own node (typed host or IPv4, port 12024; use an IPv4 address for exclusive mode and with Tor on) | `service/OwnNodeAddress.kt`, `CustomNode.kt`, `injectCustomNode` | Sync from the user's node, optionally exclusive | P2P, opt-in | Exclusive: Network Info shows the node dark; otherwise the canon carries the sync |
 | Any HTTPS Digi-ID callback | `core/digiid/DigiIdManager.kt` | The signed login POST to the site whose QR was scanned (the callback host must equal the URI's domain; HTTP refused) | No, user-initiated | The approval screen shows the error |
-| The Tor network (directory authorities and relays built into tor) | `TorManager` (kmp-tor, `resource-noexec-tor`) | Opt-in Tor transport, default off | No, opt-in | HTTP waits up to 30 s for Tor and then fails; P2P falls back to clearnet after 120 s with 0 peers and raises the "Tor unavailable" banner |
+| The Tor network (directory authorities and relays built into tor) | `TorManager` (kmp-tor, `resource-noexec-tor`) | Opt-in Tor transport, default off | No, opt-in | **The app falls back to direct connections**, for P2P and HTTP both, and raises the "Tor unavailable" banner. See "What Tor covers" below |
 | Dandelion stem peers | `SyncService.injectDandelionPeers` | Opt-in, default off; P2P peers the seeder tags | P2P, opt-in | Sends flood directly |
 | Loopback `127.0.0.1` | `NetworkModule` (Tor SOCKS), `RootDetector` (a local port probe) | On the device only | — | — |
+
+## What Tor covers
+
+Tor is opt-in and off by default (Settings → Network Info).
+
+| Traffic | With Tor on and connected |
+|---|---|
+| P2P peers, the user's own node included | Through Tor. The core makes no DNS-seed lookup |
+| New connections of the app's shared OkHttp client: seeder, prices, update check, Hub (REST and WebSocket), Digi-ID callbacks, asset indexers, IPFS and asset images, reconcile, Recover funds, quick start | Through Tor, host names included |
+| The Market (WebView: `assets.digistamp.co`, `id.digistamp.co`) | **Direct.** The app says so before it loads, and loads it only if the user continues |
+| Links opened in the browser or a Custom Tab | **Direct.** They are the browser's traffic |
+
+**If Tor fails, the app connects directly.** While Tor is on and still starting, nothing goes out: peers
+are not dialled, and an HTTP request waits up to 30 s and then fails. The app gives up on Tor when its start
+fails or takes longer than 90 s, when the wallet still has 0 peers 120 s after the sync service started, or when a
+running Tor stops carrying peer connections. It then raises the "Tor unavailable" banner on the wallet screen, and
+from that moment peers **and** new HTTP connections go direct, showing the device's IP address. The
+banner's retry, or a restart of the app, brings Tor back. No setting keeps the app offline instead.
+The background worker is the exception: with Tor on it dials peers only through a running Tor. Code:
+`core/tor/TorRoute.kt`, `di/NetworkModule.kt`, `SyncService.raiseTorFallback`, `WorkerPeerRoute.kt`.
 
 **Third-party SDKs.** No analytics, crash reporting or advertising SDK is linked (`gradle/libs.versions.toml`:
 OkHttp, Coil, ZXing, CameraX, Room, SQLCipher, Argon2, kmp-tor, AndroidX). `androidx.browser` opens
@@ -142,18 +162,13 @@ user turns Tor on. The Play flavor makes no Play-services calls.
 
 ## Degradation gaps
 
-- **G1. The sync start waits for a stale seeder. Fix in #187.** `SyncService.injectPeers` runs
+- **G1. Closed (#187). The sync start waited for a stale seeder.** Now every start path injects the cached
+  list, starts the sync, and a stale list is refreshed once in the background
+  (`SyncService.requestSeederRefresh`), as on iOS. What it was: `SyncService.injectPeers` ran
   before `NativeBridge.startSync()` on every start path: the cold start, network regained, the
-  zero-peer watchdog, the Tor fallback and the recreate sequence. When the cached peer list is over
-  an hour old (or empty), it fetches `api.digiscope.me/api/peers` synchronously. It does so twice
-  (once for the filter pool, once for the general pool, both `capability=filter`), and three times
-  with Dandelion on. Each fetch is bounded by the shared client's 45 s call timeout. If the server
-  fails fast (offline, DNS failure, refused), there is no delay. If it answers slowly or not at
-  all, `startSync()` and the first P2P dial wait for it, the canon included, which needs no server.
-  A failed fetch leaves the cache stale, so the next start waits again. iOS adds the cached list at
-  once and fetches in the background (`WalletCore.addSeederPeers`). #187 does the same on Android:
-  it injects the cached list, starts the sync, and runs one background refresh with a retry
-  back-off.
+  zero-peer watchdog, the Tor fallback and the recreate sequence. When the cached peer list was over
+  an hour old (or empty), it fetched `api.digiscope.me/api/peers` first, up to three times, and the
+  first P2P dial waited for a slow answer, the canon included, which needs no server.
 - **G2. DigiAsset sends and asset receipt need the indexer.** An asset send verifies each input's
   stack with `api.digiscope.me` and refuses when it cannot (fails closed, correctly). A received asset
   is credited only once the indexer confirms it. With the server gone, asset balances freeze and
@@ -165,6 +180,9 @@ user turns Tor on. The Play flavor makes no Play-services calls.
   anywhere.
 
 ## Divergence between the apps
+
+**Out of date in the shared table (2026-12-31):** its seeder row. #187 is merged on Android, so both apps now start
+the sync from the cached list and fetch once in the background. The two copies are corrected together, not here alone.
 
 <!-- divergence:begin -->
 This section is byte-identical in `digibytewallet-android/docs/network-destinations.md` and `digibytewallet-ios/docs/network-destinations.md`; `diff` the two between the `divergence` markers to check.

@@ -2,13 +2,13 @@
 
 Which wallets this app can actually restore, proven against wallets funded on DigiByte mainnet.
 
-> **Scope, 2026-12-02.** Every run on this page is a **sweep**: Recover funds finds coins on
-> another wallet's paths and moves them to this wallet. That is what 4.1.5 ships.
-> 4.1.6 adds a second way for two of these paths, BIP44 `m/44'/20'/0'` and BIP49
+> **Scope, 2026-12-31 (4.1.6).** Runs A to H on this page are **sweeps**: Recover funds finds coins on
+> another wallet's paths and moves them to this wallet. That was the only way up to 4.1.5.
+> 4.1.6 (shipped 2026-12-29) has a second way for two of these paths, BIP44 `m/44'/20'/0'` and BIP49
 > `m/49'/20'/0'`: a restored wallet can hold them as its own key trees, counted and spent in
 > place, found by compact filters with nothing sent to a server (NATIVE-FOREIGN-FAMILIES,
-> `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`). On 2026-12-24 it is
-> built: the core engine (`account_trees_kat`, `wallet_trees_frozen_kat`), the restore answers
+> `docs/superpowers/specs/2026-12-01-native-foreign-families-design.md`). It has
+> the core engine (`account_trees_kat`, `wallet_trees_frozen_kat`), the restore answers
 > "Coinomi" and "Another wallet", the Settings row, and pre-publish scenario J on an emulator.
 > It was run with real coins on mainnet, on emulators, on 2026-12-03 and 2026-12-04. What passed
 > and what was not run is under "Native account trees: runs N1 to N9" below.
@@ -19,7 +19,7 @@ Which wallets this app can actually restore, proven against wallets funded on Di
 > longer resolve in DNS, so its users migrate by phrase. The paths themselves are proven rows
 > below; that a Securus phrase lands on them is not proven by a run.
 
-Universal Restore probes six derivation conventions and declines a seventh. A DigiByte seed
+Universal Restore probes every derivation convention in the table below. A DigiByte seed
 produces completely different addresses depending on which wallet wrote it — same twelve words,
 different derivation path or HMAC key, different coins — so restore has to try all of them. Until
 2026-08-28, most of those probes had never been pointed at a wallet that held anything.
@@ -408,7 +408,9 @@ The funded runs of NATIVE-FOREIGN-FAMILIES (design section 11.5). Seven passed, 
 2026-12-03 and 2026-12-04 with debug builds of the P4 work, on mainnet with real coins; the
 evidence, txids included, is in the maintainers' private records. They were not repeated on a
 phone, or since the restore question changed (#347); pre-publish scenario J covers that screen
-with no coins. The funded upgrade test (design 11.4, `RELEASING.md` §4) is still owed.
+with no coins. The funded upgrade test (`RELEASING.md` §4) passed on the release commit on 2026-12-27, on an
+emulator: a restored wallet went from 4.1.5 to 4.1.6 with the same balance, history and addresses, and no
+re-sync. Its second half in design 11.4, turning the trees on in that upgraded wallet, is not recorded as run.
 
 **One test wallet serves all nine.** Generate a fresh phrase with
 `native/tools/wallet-addresses/run.sh --generate 3 bip44`, then print the same phrase's other
@@ -482,9 +484,9 @@ that look correct and are not.
 
 Every derivation in the table above has been funded and swept on mainnet, and all three value
 types have moved. For the sweep path nothing on this page is an untested claim.
-**Not run (2026-12-24):** of the native account trees, a send from an `S…` coin alone (N3), a full
+**Not run (as of the 4.1.6 release):** of the native account trees, a send from an `S…` coin alone (N3), a full
 DigiAsset send from a `D…` address (part of N7), the send wait during a scan (part of N6) and N8 on a
-device (the table above); and a
+device (the table above); turning the trees on in a wallet upgraded from 4.1.5; and a
 restore from a real Securus phrase.
 
 Every transaction identifier above is on DigiByte mainnet and can be checked independently. Test
