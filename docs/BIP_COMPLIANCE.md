@@ -1,7 +1,8 @@
 # BIP Compliance Matrix
 
 Every BIP (and SLIP) this wallet is affected by, with current status
-and file references. Kept in sync with `ROADMAP.md` phases.
+and file references. Kept in sync with `ROADMAP.md` phases. Last checked
+against the code of 4.1.6 (2026-12-31).
 
 ## Matrix
 
@@ -13,14 +14,14 @@ and file references. Kept in sync with `ROADMAP.md` phases.
 | BIP 21 | URI scheme (`digibyte:…`) | Implemented | `core/…/model/DigiByteUri.kt` |
 | BIP 22 / 23 / 152 | Block template / Compact blocks | Not applicable (wallet, not miner/node) | — |
 | BIP 32 | Hierarchical Deterministic Wallets | Implemented (non-standard variant — see detail §1) | `native/…/BRBIP32Sequence.{c,h}` |
-| BIP 37 | Connection Bloom filtering | **Removed** as a data path — never loaded (see §3); C code retained pending X.0.0 deletion | `native/…/BRBloomFilter.{c,h}` (dead on the app path) |
+| BIP 37 | Connection Bloom filtering | **Removed**; the code was deleted in v4.0.0 (see §3) | — |
 | BIP 39 | Mnemonic code for seeds | Implemented — 12- and 24-word phrases, optional passphrase (see §8) | `native/…/BRBIP39Mnemonic.{c,h}` + `BRBIP39WordsEn.h` |
-| BIP 44 | Multi-account hierarchy | Partial — single account (`account'=0`); multi-account is Phase 4 | `native/…/BRBIP32Sequence.c` |
-| BIP 49 | Derivation for P2WPKH-nested-in-P2SH | Not applicable — we use native SegWit (BIP 84) | — |
+| BIP 44 | Multi-account hierarchy | Partial: account 0 only. A restored wallet can watch and spend `m/44'/20'/0'` (P2PKH) beside its own trees (4.1.6, see §9); Recover funds sweeps it | `native/…/BRBIP32Sequence.c`, `BRWalletOpen.h` |
+| BIP 49 | Derivation for P2WPKH-nested-in-P2SH | Partial: account 0 only, as BIP 44: `m/49'/20'/0'` in a restored wallet (4.1.6, see §9), and Recover funds. The wallet hands out no such receive address | `native/…/BRBIP32Sequence.c`, `BRWalletOpen.h`, `BRTransaction.c` |
 | BIP 84 | Derivation for P2WPKH (native SegWit) | Implemented (v3.4.0+) | `native/…/BRBIP32Sequence.c` (see detail §2) |
-| BIP 86 | Derivation for single-key P2TR | Implemented — receive only (`m/86'/20'/0'`); see §7 | `native/…/BRBIP32Sequence.c`, `app/…/ui/wallet/ReceiveScreen.kt` |
-| BIP 111 | `NODE_BLOOM` service bit advertisement | Implemented (advertised, not yet enforced on selection) | `native/…/BRPeer.h` |
-| BIP 125 | Opt-in Replace-by-Fee | Not started | Phase 3 |
+| BIP 86 | Derivation for single-key P2TR | Implemented — receive and key-path spend (`m/86'/20'/0'`); see §7 | `native/…/BRBIP32Sequence.c`, `app/…/ui/wallet/ReceiveScreen.kt` |
+| BIP 111 | `NODE_BLOOM` service bit advertisement | Not applicable since v4.0.0: the wallet uses no bloom filters and asks peers for `NODE_COMPACT_FILTERS` | — |
+| BIP 125 | Opt-in Replace-by-Fee | Not started. "Cancel this send" (4.1.6) is not fee bumping: it is a payment to yourself that spends the same coin | Phase 3 |
 | BIP 141 | Segregated Witness | Implemented (via C core) | `native/…/BRTransaction.c`, `BRAddress.c` |
 | BIP 143 | Signature hash for SegWit | Implemented | `native/…/BRTransaction.c` |
 | BIP 157 | Client-side block filtering (P2P) | **Implemented — the wallet's sole sync path** (see §4) | `native/…/BRCompactFilterChain.{c,h}`, `native/…/BRPeer.c` (cfheaders/cfilter handlers) |
@@ -28,9 +29,9 @@ and file references. Kept in sync with `ROADMAP.md` phases.
 | BIP 173 | Bech32 encoding | Implemented | `native/…/BRBech32.{c,h}` |
 | BIP 174 | Partially Signed Bitcoin Transactions (PSBT) | **Planned — Phase 3** (not implemented; no code exists yet — see §6) | — |
 | BIP 340 | Schnorr Signatures | Implemented | `native/…/BRKey.c` (`BRKeySchnorrSign`), `native/…/secp256k1` (schnorrsig module) |
-| BIP 341 / 342 | Taproot / Tapscript | **Partial** — BIP 341 key-path (BIP 86) receive + signing shipped; no BIP 342 tapscript, no general Taproot spend UX (see §7) | `native/…/BRTransaction.c`, `native/…/BRKey.c`, `native/…/BRAddress.c` |
+| BIP 341 / 342 | Taproot / Tapscript | **Partial** — BIP 341 key-path (BIP 86) receive + spend shipped; no script path and no BIP 342 tapscript (see §7) | `native/…/BRTransaction.c`, `native/…/BRKey.c`, `native/…/BRAddress.c` |
 | SLIP-0010 | Universal private key derivation | Not applicable (BIP 32 variant used directly) | — |
-| SLIP-0013 | Authentication using deterministic hierarchy | Implemented — Digi-ID's per-site identity (`m/13'/A'/B'/C'/D'`). In the core its master key is a root the caller passes: `DIGIBYTE` (`"DigiByte seed"`, the §1 variant) or `STANDARD` (`"Bitcoin seed"`). The Android bridge derives `DIGIBYTE` only, until step 2 of `ROADMAP.md` Phase 2 item 6 | `native/…/BRDigiId.h` (both roots); Android bridge: `native/…/bridge/slip13.c`, `jni_wallet.c` (`seed_derive_identity_key`) |
+| SLIP-0013 | Authentication using deterministic hierarchy | Implemented — Digi-ID's per-site identity (`m/13'/A'/B'/C'/D'`). Its master key is one of two roots: `DIGIBYTE` (`"DigiByte seed"`, the §1 variant, the default) or `STANDARD` (`"Bitcoin seed"`, for a phrase from Coinomi or another wallet, since 4.1.6). The wallet's record says which; the core chooses the identity for each request | `native/…/BRDigiId.h` (`BRDigiIdChooseIdentity`); `core/…/digiid/DigiIdSigner.kt` |
 | SLIP-0044 | Registered coin types | Implemented (coin type 20 for DigiByte) | `native/…/BRBIP32Sequence.c` |
 
 ## Details per BIP
@@ -52,9 +53,8 @@ section.
 
 From v3.4.0 onward, new wallets derive via standard BIP 32 +
 BIP 84 (see §2). Recovery from a pre-v3.4.0 seed goes through the
-legacy path; recovery from a v3.4.0+ seed uses BIP 84. Dual-scan on
-recovery determines which is in use and sets the wallet's
-`hasLegacyKey` flag accordingly.
+legacy path; recovery from a v3.4.0+ seed uses BIP 84. A wallet watches
+both trees, so neither has to be chosen.
 
 ### §2 — BIP 84 (native SegWit)
 
@@ -75,64 +75,53 @@ v3.10.4 line. It was removed as a data path across the v3.10.5–
 v3.10.15 releases when the wallet moved to compact-filters-only, and
 the Sync Mode UI toggle was removed with it.
 
-Removal is enforced at two layers:
+The code went in v4.0.0: `BRBloomFilter.{c,h}`, the filter loader and the
+`filterload`/`filteradd`/`merkleblock` handling were deleted from the C
+core, so there is nothing left that could send one. What remains:
 
 - Kotlin: `syncModeFor` (`core/…/settings/CustomNode.kt`)
   unconditionally returns `COMPACT_FILTERS_ONLY`. The stored
   `sync_mode` pref is ignored; the enum members
   (`BLOOM_ONLY`, `BOTH`) are retained only for call-site compatibility.
-- Native: `_BRPeerManagerLoadBloomFilter` (`native/…/BRPeerManager.c`)
-  early-returns when `syncMode == BR_SYNC_MODE_COMPACT_FILTERS_ONLY`,
-  so `BRPeerSendFilterload` is never reached and the address set never
-  leaves the device via a bloom filterload.
 
 There is no longer a bloom fallback or a 120s bloom watchdog — the old
 "compact when peers advertise 0x40, bloom otherwise" transitional
-scheme is gone. The C bloom implementation (`BRBloomFilter.{c,h}` and
-the `_BRPeerManagerLoadBloomFilter` code path) still compiles but is
-dead on the app path; physical deletion is deferred to the next major
-(X.0.0), which is the trigger reserved for removing the legacy bloom
-code.
+scheme is gone.
 
 ### §4 — BIP 157 / 158 (shipped; sole sync path)
 
 Compact block filters have been default-on since v3.5.39 and are the
 wallet's only sync path since the bloom removal in the v3.10.x line.
-On the compact-filter path the wallet's address set never leaves the
-device. Implementation:
+Sync sends no address data. Implementation:
 
 - GCS filter decoder in `native/…/BRGCSFilter.{c,h}`; the
   `getcfheaders`/`cfheaders` and `getcfilters`/`cfilter` wire handlers
-  live in `native/…/BRPeer.c`, and the filter-header chain is persisted
-  by `native/…/BRCompactFilterChain.{c,h}` (`dgb_sync_data` →
-  `saved_filter_headers`). `cf_birth_height` (`dgb_settings`) bounds
+  live in `native/…/BRPeer.c`, and the filter-header chain is kept
+  by `native/…/BRCompactFilterChain.{c,h}` and persisted to the file
+  `saved_filter_headers.bin` (`FilterHeaderStore.kt`). `cf_birth_height` (`dgb_settings`) bounds
   the scan.
 - Filter-header trust is continuity-anchored (trust-on-first-use): the
   chain extends from a stored anchor header, and a run of peers that
   disagree with our tip is recorded rather than banned (an honest
   majority disagreeing means our chain is the outlier).
 - Hardcoded operator-generated filter-header checkpoints ship in
-  `native/…/BRCompactFilterCheckpoints.h` (476 headers at 50,000-block
-  spacing, DGB mainnet). As of v3.10.27 they are cross-checked in
-  **OBSERVE-ONLY mode** (`BRPeerManager.c`, R1 of the Neutrino review):
-  each in-range checkpoint is compared against the wallet's own
-  computed header and logged as MATCH/MISMATCH, but never rejected or
-  banned. **Superseded on this branch:** enforcement is now ACTIVE — a
+  `native/…/BRCompactFilterCheckpoints.h` (one every 50,000 blocks,
+  DGB mainnet; that file says how far they reach). They were
+  observe-only in v3.10.27. Since v4.0.41 they are **enforced**: a
   checkpoint-crossing batch is validated *before* commit, and a mismatch
   rejects the batch and bans the peer, so a divergent header is never
   committed. A checkpoint-confirmed chain also vetoes the re-anchor path,
-  closing the single-peer-liar hole. This is Phase **1** remainder (the
-  sovereign data layer), not Phase 2 as this section previously said.
+  closing the single-peer-liar hole.
   The claim it earns is bounded: *the filter chain cannot lie to you
-  below the last checkpoint* (currently height 23,800,000). Blocks above
-  it remain TOFU + continuity + quorum — tip trust is the oracle-bootstrap
-  / own-node track.
+  below the last checkpoint*. Blocks above
+  it remain TOFU + continuity + agreement between peers.
 - Peer-quorum verification exists for the continuity re-anchor and now
   requires an **agreeing majority with a floor of 3** distinct disagreers
-  (was K=2 any-disagree, which could false-fire on an honest reorg). A
-  `getcfcheckpt` wire message exists (`BRPeerSendGetCFCheckpt`) but has no
-  callers — it is deliberately NOT driven: peer-supplied anchors are
-  Sybil-bait without a pin to check them against.
+  (was K=2 any-disagree, which could false-fire on an honest reorg).
+- Above the newest checkpoint, each filter peer is asked for its own
+  filter headers (`getcfcheckpt` when it connects, a single-height
+  `getcfheaders` as the tip advances) and the answers are compared with
+  the wallet's chain. They are a second opinion, never an anchor.
 - If filter peers stall, the session does not fall back to bloom (that
   path was removed); it keeps retrying compact-filter peers.
 
@@ -140,8 +129,8 @@ device. Implementation:
 
 `core/…/model/DigiByteUri.kt` parses `digibyte:<address>` URIs with
 the standard query parameters: `amount` (DGB, not satoshis),
-`label`, `message`, `r` (not honored — we do not follow BIP 70
-payment-request URLs for sovereignty reasons; see `ROADMAP.md`
+`label`, `message`. `r` is not honored: we do not follow BIP 70
+payment-request URLs for sovereignty reasons (see `ROADMAP.md`
 anti-patterns).
 
 QR scanner handles both raw DigiByte addresses and `digibyte:` URIs;
@@ -190,10 +179,9 @@ What is NOT implemented (why this is Partial):
 - **No BIP 342 (Tapscript):** there is no tapscript execution,
   `OP_CHECKSIGADD`, tapleaf/control-block handling, or script-path
   spend. Only single-key key-path Taproot is supported.
-- **No general Taproot spend UX:** the Send screen has no Taproot
-  spend flow. Key-path signing exists in the C core (and is exercised
-  by DigiDollar), but sweeping/spending arbitrary P2TR from the wallet
-  UI is not wired up.
+- **No script-path spend of any kind.** Coins on the wallet's own
+  Taproot addresses need no separate flow: an ordinary send picks them
+  and signs them by the key path.
 
 ### §8 — BIP 39 (address vectors, 12 and 24 words)
 
@@ -215,6 +203,19 @@ that breaks either phrase length fails CI:
 
 All of these are mainnet vectors. Passphrase normalisation (NFKD) is done
 in Kotlin before the bridge is called; the vectors use ASCII passphrases.
+
+### §9: BIP 44 and BIP 49 account trees (4.1.6)
+
+A wallet made by a restore can hold two more key trees, `m/44'/20'/0'`
+(P2PKH, `D…`) and `m/49'/20'/0'` (P2SH-P2WPKH, `S…`), both under the
+standard `"Bitcoin seed"` root. They are off unless the restore question
+is answered "Coinomi" or "Another wallet", or the Settings row "Also look
+for coins from another wallet app" turns them on; once on, they stay on.
+Their coins are found by compact filters, counted and spent in place.
+Change goes to the wallet's own BIP 84 chain, and no receive address is
+handed out from them. KATs: `account_trees_kat`,
+`wallet_trees_frozen_kat`, `bip49_sign_kat`. What was run with real coins:
+`docs/RESTORE-VERIFICATION.md`.
 
 ## How this doc is kept honest
 

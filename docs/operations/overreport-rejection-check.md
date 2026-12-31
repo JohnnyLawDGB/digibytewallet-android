@@ -1,5 +1,8 @@
 # Over-report rejection check (legacy sweep bug #2, defense d)
 
+> A one-time procedure for the legacy-sweep mainnet proof of July 2026, kept for reference. It is not a
+> step of a release ([RELEASING.md](../../RELEASING.md)).
+
 ## Why
 The on-device fee-sanity guard (`jni_derive.c` `buildAndSignLegacySweep`)
 catches gross *under*-reporting of input amounts. It cannot catch
