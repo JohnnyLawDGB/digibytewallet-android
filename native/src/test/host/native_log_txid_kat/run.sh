@@ -28,6 +28,14 @@ for f in ("BRPeer.c", "BRPeerManager.c"):
         call = " ".join(m.group(1).split())
         if re.search(r'(u256hex|log_u256_hex_encode)\((tx->txHash|txHash)\)', call) and re.search(r'(tx|txid)[^"]*?%s', call):
             bad.append(f + ": " + call[:120])
+    # A transaction is logged by its keyed tag and nothing else: every "tx: %s" takes a BR_LOG_TX. (Until 4.1.7 one
+    # such line printed the whole transaction, under a name the rule above does not know.)
+    red = src
+    red = re.sub(r'#ifdef GETDATA_TX_LOG_UNFIXED.*?#else', '', red, flags=re.S)
+    for m in re.finditer(r'\b_?peer_log\((.*?)\);', red, re.S):
+        call = " ".join(m.group(1).split())
+        if re.search(r'\b(tx|txid|transaction): %s', call) and "BR_LOG_TX(" not in call:
+            bad.append(f + ": " + call[:120])
 print("\n".join(bad))
 PY
 )"
