@@ -36,7 +36,8 @@ class SendNotificationsTest {
         val shows = mutableListOf<Kind>()
         val texts = mutableListOf<Int>()
         var onShow: () -> Unit = {}
-        override fun allowed() = true
+        var allowed = true
+        override fun allowed(channel: String) = allowed
         override fun shown(kind: Kind) = kind in up
         override fun show(kind: Kind, text: Int) { up += kind; shows += kind; texts += text; onShow() }
         override fun withdraw(kind: Kind) { up -= kind }
@@ -304,6 +305,52 @@ class SendNotificationsTest {
         assertEquals(1, shade.shows.size)
     }
 
+    // ── Tor failed and the app connects directly ──
+
+    private fun tor(direct: Boolean, locked: Boolean = true) = SendNotifications.torDirect(shade, direct, locked)
+
+    @Test fun `a Tor fallback is said once for each, while the app is locked or not on screen`() = runBlocking {
+        tor(direct = false)   // the flag as it starts
+        assertTrue(shade.shows.isEmpty())
+        repeat(3) { tor(direct = true) }
+        assertEquals(listOf(Kind.TOR_DIRECT), shade.shows)
+        assertEquals(listOf(R.string.notif_tor_direct), shade.texts)
+        tor(direct = false)
+        assertTrue("Tor is back, or was turned off", shade.up.isEmpty())
+        SendNotifications.whileOnScreen(shade) { tor(direct = true, locked = true) }   // the PIN screen hides the banner
+        assertEquals(2, shade.shows.size)
+        tor(direct = false)
+    }
+
+    @Test fun `with the wallet open the banner says it, and leaving the app does not say it again`() = runBlocking {
+        tor(direct = false)
+        SendNotifications.whileOnScreen(shade) { tor(direct = true, locked = false) }
+        tor(direct = true)
+        assertTrue(shade.shows.isEmpty())
+        tor(direct = false); tor(direct = true, locked = false)
+        assertEquals("not on screen, and the lock has not landed yet", 1, shade.shows.size)
+        tor(direct = false)
+    }
+
+    @Test fun `nothing is said of Tor with its channel switched off, or during a wipe`() {
+        tor(direct = false)
+        shade.allowed = false
+        tor(direct = true); tor(direct = false)
+        shade.allowed = true
+        WipeGuard.begin()
+        tor(direct = true); tor(direct = false)
+        assertTrue(shade.shows.isEmpty())
+    }
+
+    @Test fun `the Tor word follows the banner's flag, in one place, on its own channel`() {
+        val sync = flat("service/SyncService.kt")
+        assertTrue(sync.contains("_torFailureActive.collect { direct -> runCatching { SendNotifications.torDirect(this@SyncService, direct, locked = walletManager.walletState.value is WalletState.Locked) }"))
+        assertEquals(1, Regex("SendNotifications\\.torDirect\\(").findAll(sync).count())
+        assertEquals(SendNotifications.TOR_CHANNEL_ID, Kind.TOR_DIRECT.channel)
+        assertTrue((Kind.entries - Kind.TOR_DIRECT).all { it.channel == SendNotifications.CHANNEL_ID })
+        assertTrue(flat("service/SendNotifications.kt").contains("NotificationCompat.Builder(app, kind.channel)"))
+    }
+
     // ── how it is wired, and what it says ──
 
     private val root = "src/main/java/app/aroundtheblock/wallet"
@@ -368,7 +415,8 @@ class SendNotificationsTest {
     @Test fun `no text in any language has a place for an amount, a payee or a name`() {
         val files = File("src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!.map { File(it, "strings_wallet.xml") }.filter { it.isFile }
         assertEquals(13, files.size)
-        for (f in files) for (key in listOf("notif_sends_channel", "notif_sends_channel_desc", "notif_send_ready", "notif_send_review", "notif_send_late", "notif_send_lost")) {
+        for (f in files) for (key in listOf("notif_sends_channel", "notif_sends_channel_desc", "notif_send_ready", "notif_send_review", "notif_send_late", "notif_send_lost",
+            "notif_tor_channel", "notif_tor_channel_desc", "notif_tor_direct")) {
             val text = Regex("""<string name="$key">(.*?)</string>""").find(f.readText())?.groupValues?.get(1).orEmpty()
             assertTrue("${f.parentFile!!.name} $key", text.isNotBlank() && '%' !in text && text.none(Char::isDigit))
         }

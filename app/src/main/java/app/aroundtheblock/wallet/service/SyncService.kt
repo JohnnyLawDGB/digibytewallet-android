@@ -598,6 +598,15 @@ class SyncService : Service() {
             }
         }
 
+        // TOR-FALLBACK-DISCLOSE: only the open, unlocked app shows the banner this flag raises.
+        serviceScope.launch {
+            _torFailureActive.collect { direct ->
+                runCatching {
+                    SendNotifications.torDirect(this@SyncService, direct, locked = walletManager.walletState.value is WalletState.Locked)
+                }.onFailure { android.util.Log.w("SyncService", "Tor notification failed", it) }
+            }
+        }
+
         // The user turned Tor off: nothing is degraded any more, so a "Tor unavailable"
         // banner from the period it was on comes down. The degradation paths above leave
         // the setting on, so they never lower it.
@@ -4467,13 +4476,21 @@ class SyncService : Service() {
     private fun buildNotification(progress: Float, peerCount: Int): Notification {
         val pct = (progress * 100).toInt()
         val localised = app.aroundtheblock.wallet.ui.locale.LocaleController.wrap(this)
-        val contentText = notificationText(pct, peerCount, torProxyActive, object : NotificationStrings {
+        val offline = OwnNodeOffline.of(
+            _ownNodePlan.value, _ownNodeHealth.value, peerCount,
+            torStarting = torManager.isEnabled && !torProxyActive && !_torFailureActive.value,
+        )
+        val contentText = notificationText(pct, peerCount, torProxyActive, offline, object : NotificationStrings {
             override fun synced(peers: Int) =
                 localised.resources.getQuantityString(app.aroundtheblock.wallet.R.plurals.sync_notif_synced, peers, peers)
             override fun connecting() = localised.getString(app.aroundtheblock.wallet.R.string.sync_notif_connecting)
             override fun syncing(pct: Int, peers: Int) =
                 localised.resources.getQuantityString(app.aroundtheblock.wallet.R.plurals.sync_notif_syncing, peers, pct, peers)
             override fun viaTor() = localised.getString(app.aroundtheblock.wallet.R.string.sync_notif_via_tor)
+            override fun offline(why: OwnNodeOffline) = localised.getString(when (why) {
+                OwnNodeOffline.NO_ADDRESS -> app.aroundtheblock.wallet.R.string.sync_notif_only_no_address
+                OwnNodeOffline.NO_ANSWER -> app.aroundtheblock.wallet.R.string.sync_notif_only_no_answer
+            })
         })
         val title = notificationTitleNow()
         // The lock screen shows the public version: the app name alone, with no wallet name, peer count or progress.
@@ -4481,7 +4498,7 @@ class SyncService : Service() {
             .setContentTitle(publicNotificationTitle(getString(app.aroundtheblock.wallet.R.string.app_name_display)))
             .setSmallIcon(android.R.drawable.ic_popup_sync)
             .build()
-        val indeterminate = pct == 0 && peerCount == 0
+        val indeterminate = pct == 0 && peerCount == 0 && offline == null
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
@@ -4917,10 +4934,13 @@ internal interface NotificationStrings {
     fun connecting(): String
     fun syncing(pct: Int, peers: Int): String
     fun viaTor(): String
+    fun offline(why: OwnNodeOffline): String
 }
 
-/** The notification text: synced at 100%, connecting with no peers, otherwise the progress; plus the Tor suffix. */
-internal fun notificationText(pct: Int, peerCount: Int, viaTor: Boolean, strings: NotificationStrings): String {
+/** The notification text: why the wallet stays [offline] when that is so; else synced at 100%, connecting with no peers,
+ *  otherwise the progress; plus the Tor suffix. */
+internal fun notificationText(pct: Int, peerCount: Int, viaTor: Boolean, offline: OwnNodeOffline?, strings: NotificationStrings): String {
+    if (offline != null) return strings.offline(offline)
     val base = when {
         pct >= 100 -> strings.synced(peerCount)
         peerCount == 0 -> strings.connecting()

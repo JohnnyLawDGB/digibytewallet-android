@@ -41,22 +41,25 @@ import java.util.concurrent.atomic.AtomicInteger
  * `dgb_send_marks`): it survives a restart and is erased with that store. A mark that does not land shows nothing. It goes
  * when what was said is known to be so no more, so it is said again if it becomes so again, three times in all
  * (`Told`); not when the app took the notification away, nor on an answer that cannot be read.
+ *
+ * A fourth, [torDirect], is not about a send: the sync service calls it, and its mark is in memory.
  */
 object SendNotifications {
 
     const val CHANNEL_ID = "dgb_sends_channel"
+    const val TOR_CHANNEL_ID = "dgb_tor_channel"
 
     /** [id]: the notification's own; [SyncService.NOTIFICATION_ID] is 1. */
-    enum class Kind(val id: Int) { READY(2), LATE(3), LOST(4) }
+    enum class Kind(val id: Int, val channel: String = CHANNEL_ID) { READY(2), LATE(3), LOST(4), TOR_DIRECT(5, TOR_CHANNEL_ID) }
 
     /** What a look found for one kind. [say]: the text of what is so now and was not told, or null. [stands]: what was told
      *  is still so, or cannot be asked now. [tell]: writes that it is told. [untell]: takes that back for what is known to
      *  be so no more; null for nothing. */
     internal class Word(val say: () -> Int?, val stands: Boolean, val tell: () -> Boolean, val untell: (() -> Boolean)? = null)
 
-    /** Android's side. [allowed]: neither the app's notifications nor this channel are switched off. */
+    /** Android's side. [allowed]: neither the app's notifications nor that channel are switched off. */
     internal interface Shade {
-        fun allowed(): Boolean
+        fun allowed(channel: String = CHANNEL_ID): Boolean
         fun shown(kind: Kind): Boolean
         fun show(kind: Kind, @StringRes text: Int)
         fun withdraw(kind: Kind)
@@ -223,15 +226,42 @@ object SendNotifications {
         )
     }
 
-    /** Its own channel, so Android's settings switch these off without the sync notification. Low: no sound, no heads-up.
-     *  Made again at every start: that only renews its name, in the app's language. */
+    /** This fallback was dealt with: said here, or shown by the banner. In memory, like the banner's own flag. */
+    private val torDealtWith = java.util.concurrent.atomic.AtomicBoolean()
+
+    /**
+     * TOR-FALLBACK-DISCLOSE: Tor is on, it failed, and the app connects directly ([direct], the wallet screen's banner
+     * flag). In the open, unlocked app the banner says it; with the app [locked] or not on screen this does, once for
+     * each fallback. It goes when the fallback is over, and like the others when the app is opened.
+     */
+    fun torDirect(context: Context, direct: Boolean, locked: Boolean) = torDirect(AndroidShade(context.applicationContext), direct, locked)
+
+    internal fun torDirect(shade: Shade, direct: Boolean, locked: Boolean) {
+        if (!direct) {
+            torDealtWith.set(false)
+            shade.withdraw(Kind.TOR_DIRECT)
+            return
+        }
+        if (!torDealtWith.compareAndSet(false, true)) return
+        val bannerSaysIt = onScreen.get() > 0 && !locked
+        if (bannerSaysIt || WipeGuard.wiping || !shade.allowed(Kind.TOR_DIRECT.channel)) return
+        shade.show(Kind.TOR_DIRECT, R.string.notif_tor_direct)
+    }
+
+    /** Their own channels, so Android's settings switch these off without the sync notification, and the word about Tor
+     *  apart from the sends. Low: no sound, no heads-up. Made again at every start: that only renews the names, in the
+     *  app's language. */
     fun createChannel(context: Context) {
         val localised = LocaleController.wrap(context)
-        val channel = NotificationChannel(CHANNEL_ID, localised.getString(R.string.notif_sends_channel), NotificationManager.IMPORTANCE_LOW).apply {
-            description = localised.getString(R.string.notif_sends_channel_desc)
-            setShowBadge(false)
+        fun create(id: String, @StringRes name: Int, @StringRes about: Int) {
+            val channel = NotificationChannel(id, localised.getString(name), NotificationManager.IMPORTANCE_LOW).apply {
+                description = localised.getString(about)
+                setShowBadge(false)
+            }
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        create(CHANNEL_ID, R.string.notif_sends_channel, R.string.notif_sends_channel_desc)
+        create(TOR_CHANNEL_ID, R.string.notif_tor_channel, R.string.notif_tor_channel_desc)
     }
 
     /** The launcher's own intent, with nothing in it: no screen is chosen and no send is named. */
@@ -244,10 +274,10 @@ object SendNotifications {
     private class AndroidShade(private val app: Context) : Shade {
         private val manager = app.getSystemService(NotificationManager::class.java)
 
-        override fun allowed(): Boolean {
+        override fun allowed(channel: String): Boolean {
             if (!manager.areNotificationsEnabled()) return false   // Android 13+: the permission; asked once, by MainActivity
-            if (manager.getNotificationChannel(CHANNEL_ID) == null) createChannel(app)
-            return manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+            if (manager.getNotificationChannel(channel) == null) createChannel(app)
+            return manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
         }
 
         override fun shown(kind: Kind): Boolean = manager.activeNotifications.any { it.id == kind.id }
@@ -256,7 +286,7 @@ object SendNotifications {
 
         override fun show(kind: Kind, @StringRes text: Int) {
             val name = app.getString(R.string.app_name_display)
-            fun builder() = NotificationCompat.Builder(app, CHANNEL_ID)
+            fun builder() = NotificationCompat.Builder(app, kind.channel)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(publicNotificationTitle(name))
             manager.notify(

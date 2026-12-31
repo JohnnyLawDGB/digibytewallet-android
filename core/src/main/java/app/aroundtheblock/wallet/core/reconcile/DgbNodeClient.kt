@@ -93,6 +93,9 @@ class DgbNodeClient internal constructor(
          *  this client uses ("address-history", "reconcile", "explorer") are all shorter. */
         private const val IDENTIFIER_MIN_LEN = 20
 
+        /** DigiScope answers it when a wallet has more unspent outputs than it will look up. */
+        private const val HTTP_TOO_LARGE = 413
+
         /**
          * Strip user-identifying path segments and any query string from a URL bound for a log.
          *
@@ -183,21 +186,28 @@ class DgbNodeClient internal constructor(
      *
      * Batches addresses at 500/request to stay under server-side limits.
      */
-    suspend fun reconcileAddresses(addresses: List<String>): ReconcileResult? =
+    suspend fun reconcileAddresses(addresses: List<String>): ReconcileResult? = reconcileAnswer(addresses).orNull()
+
+    /** [reconcileAddresses], saying apart a wallet the server will not take for its size (SCAN-413-WORDS). */
+    suspend fun reconcileAnswer(addresses: List<String>): NodeAnswer<ReconcileResult> =
         withContext(Dispatchers.IO) {
-            if (addresses.isEmpty()) return@withContext ReconcileResult(emptyList(), emptyMap(), 0)
+            if (addresses.isEmpty()) return@withContext NodeAnswer.Read(ReconcileResult(emptyList(), emptyMap(), 0))
 
             val allUtxos = mutableListOf<UtxoEntry>()
             val allRawTxs = mutableMapOf<String, RawTxEntry>()
             var chainHeight = 0L
 
             for (batch in addresses.chunked(MAX_ADDRS_PER_REQUEST)) {
-                val partial = requestBatch(batch) ?: return@withContext null
+                val partial = when (val answer = requestBatch(batch)) {
+                    is NodeAnswer.Read -> answer.value
+                    NodeAnswer.TooLarge -> return@withContext NodeAnswer.TooLarge
+                    NodeAnswer.Failed -> return@withContext NodeAnswer.Failed
+                }
                 allUtxos += partial.utxos
                 allRawTxs.putAll(partial.rawTxs)
                 if (partial.chainHeight > chainHeight) chainHeight = partial.chainHeight
             }
-            ReconcileResult(allUtxos, allRawTxs, chainHeight)
+            NodeAnswer.Read(ReconcileResult(allUtxos, allRawTxs, chainHeight))
         }
 
     /**
@@ -312,15 +322,22 @@ class DgbNodeClient internal constructor(
      * per-address GET loop that fired ~1 request/address and blew past the
      * server's 500/15min limiter (429 storm). Returns null on any failure.
      */
-    suspend fun addressHistoryBatch(addresses: List<String>): HistoryBatch? =
+    suspend fun addressHistoryBatch(addresses: List<String>): HistoryBatch? = addressHistoryAnswer(addresses).orNull()
+
+    /** [addressHistoryBatch], saying apart a wallet the server will not take for its size (SCAN-413-WORDS). */
+    suspend fun addressHistoryAnswer(addresses: List<String>): NodeAnswer<HistoryBatch> =
         withContext(Dispatchers.IO) {
-            if (addresses.isEmpty()) return@withContext HistoryBatch(emptyList(), complete = true)
+            if (addresses.isEmpty()) return@withContext NodeAnswer.Read(HistoryBatch(emptyList(), complete = true))
             val out = ArrayList<AddressTx>()
             var complete = true
             for (chunk in addresses.chunked(MAX_ADDRS_PER_REQUEST)) {
                 val payload = JSONObject().apply { put("addresses", JSONArray(chunk)) }
-                val root = httpPostJson("${endpoint()}/rpc/address-history", payload, HISTORY_BODY_BYTES)
-                    ?: return@withContext null
+                val root = when (val answer = httpPostJson("${endpoint()}/rpc/address-history", payload, HISTORY_BODY_BYTES)) {
+                    is NodeAnswer.Read -> answer.value
+                    NodeAnswer.TooLarge -> return@withContext NodeAnswer.TooLarge
+                    NodeAnswer.Failed -> return@withContext NodeAnswer.Failed
+                }
+                if (root.optBoolean("tooLarge", false)) return@withContext NodeAnswer.TooLarge
                 // The server names how many addresses it looked at. A count other than what was
                 // sent is a short answer: its transactions are real and are kept (the backstop still
                 // imports them), but the chunk did not cover every address, so neither does the
@@ -328,11 +345,11 @@ class DgbNodeClient internal constructor(
                 when (historyBatchCount(root, chunk)) {
                     HistoryBatchCount.MATCHES -> Unit
                     HistoryBatchCount.SHORT -> complete = false
-                    HistoryBatchCount.UNREADABLE -> return@withContext null
+                    HistoryBatchCount.UNREADABLE -> return@withContext NodeAnswer.Failed
                 }
-                out += parseAddressHistory(root) ?: return@withContext null
+                out += parseAddressHistory(root) ?: return@withContext NodeAnswer.Failed
             }
-            HistoryBatch(out, complete)
+            NodeAnswer.Read(HistoryBatch(out, complete))
         }
 
     /**
@@ -434,10 +451,11 @@ class DgbNodeClient internal constructor(
         }
     }
 
-    /** POST a JSON body and parse the response as a JSON object. Null on non-2xx,
-     *  no body or one over [cap] bytes, parse error, or network failure (logged). Same
+    /** POST a JSON body and parse the response as a JSON object. [NodeAnswer.TooLarge]
+     *  on a 413; [NodeAnswer.Failed] on any other non-2xx, no body or one over [cap] bytes, parse error,
+     *  or network failure (logged). Same
      *  cert-pinned client selection as the GET/reconcile paths. */
-    private fun httpPostJson(url: String, payload: JSONObject, cap: Long): JSONObject? {
+    private fun httpPostJson(url: String, payload: JSONObject, cap: Long): NodeAnswer<JSONObject> {
         val req = Request.Builder()
             .url(url)
             .post(payload.toString().toRequestBody(JSON.toMediaType()))
@@ -446,21 +464,21 @@ class DgbNodeClient internal constructor(
             client(url).newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     android.util.Log.w("DgbNodeClient", "POST ${redactUrl(url)} returned HTTP ${resp.code}")
-                    return null
+                    return refusedBy(resp.code)
                 }
                 val body = BoundedBody.text(resp.body, cap) ?: run {
                     android.util.Log.w("DgbNodeClient", "POST ${redactUrl(url)}: no body, or over $cap bytes")
-                    return null
+                    return NodeAnswer.Failed
                 }
-                JSONObject(body)
+                NodeAnswer.Read(JSONObject(body))
             }
         } catch (t: Throwable) {
             android.util.Log.w("DgbNodeClient", "POST ${redactUrl(url)} threw ${t::class.java.simpleName} (request or response parse failed)")
-            null
+            NodeAnswer.Failed
         }
     }
 
-    private fun requestBatch(addresses: List<String>): ReconcileResult? {
+    private fun requestBatch(addresses: List<String>): NodeAnswer<ReconcileResult> {
         val url = "${endpoint()}/wallet/reconcile"
         val payload = JSONObject().apply {
             put("addresses", JSONArray(addresses))
@@ -477,14 +495,14 @@ class DgbNodeClient internal constructor(
                         "DgbNodeClient",
                         "reconcile ${redactUrl(url)} returned HTTP ${resp.code}"
                     )
-                    return null
+                    return refusedBy(resp.code)
                 }
                 val body = BoundedBody.text(resp.body, RECONCILE_BODY_BYTES)
                 if (body == null) {
                     android.util.Log.w("DgbNodeClient", "reconcile ${redactUrl(url)}: no body, or over $RECONCILE_BODY_BYTES bytes")
-                    return null
+                    return NodeAnswer.Failed
                 }
-                parseReconcileResponse(body)
+                parseReconcileResponse(body)?.let { NodeAnswer.Read(it) } ?: NodeAnswer.Failed
             }
         } catch (t: Throwable) {
             // K1-RECOVERY: the class and a fixed reason only. An org.json message quotes the offending
@@ -493,9 +511,13 @@ class DgbNodeClient internal constructor(
                 "DgbNodeClient",
                 "reconcile ${redactUrl(url)} threw ${t::class.java.simpleName} (request or response parse failed)",
             )
-            null
+            NodeAnswer.Failed
         }
     }
+
+    /** A request the server refused with [code]: 413 is its word for "too large", never a network fault. */
+    private fun refusedBy(code: Int): NodeAnswer<Nothing> =
+        if (code == HTTP_TOO_LARGE) NodeAnswer.TooLarge else NodeAnswer.Failed
 
     private fun parseReconcileResponse(body: String): ReconcileResult? {
         // An answer of the largest accepted size can fail to parse for want of memory. That is
@@ -542,6 +564,19 @@ class DgbNodeClient internal constructor(
             )
         }
         return ReconcileResult(utxos, rawTxs, height)
+    }
+}
+
+/** What the node made of a batch request. [TooLarge] is the server's refusal of the wallet's size, which
+ *  trying again or another network does not change; [Failed] is everything else that is not an answer. */
+sealed interface NodeAnswer<out T> {
+    data class Read<T>(val value: T) : NodeAnswer<T>
+    data object TooLarge : NodeAnswer<Nothing>
+    data object Failed : NodeAnswer<Nothing>
+
+    fun orNull(): T? = when (this) {
+        is Read -> value
+        TooLarge, Failed -> null
     }
 }
 

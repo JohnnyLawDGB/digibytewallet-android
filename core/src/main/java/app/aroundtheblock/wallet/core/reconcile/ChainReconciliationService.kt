@@ -61,9 +61,18 @@ class ChainReconciliationService(
      */
     enum class Stage { CHECKING_PENDING, SCANNING_HISTORY, READING_HISTORY, RECOVERING_TX, LISTING_ADDRESSES, TIDYING_ASSETS, QUERYING_NODE, IMPORTING_TX, COMPARING }
 
-    /** Why a scan failed. ERROR is anything not named here: its [State.Failed.detail] is the
+    /**
+     * What came of the address-history half of a scan, the only half that finds a missing DigiDollar or
+     * asset transaction. READ: the server answered for every address and all it named is in the wallet.
+     * PARTIAL: an answer, but not that ([historyPassCovered]). NOT_READ: no answer. TOO_LARGE: the server
+     * will not take a wallet of this size.
+     */
+    enum class HistoryHalf { READ, PARTIAL, NOT_READ, TOO_LARGE }
+
+    /** Why a scan failed. TOO_LARGE: the server will not take a wallet of this size. ERROR is
+     *  anything not named here: its [State.Failed.detail] is the
      *  exception's own text, which no language file can word. */
-    enum class Failure { NO_ADDRESSES, NODE_REQUEST, ERROR }
+    enum class Failure { NO_ADDRESSES, NODE_REQUEST, TOO_LARGE, ERROR }
 
     sealed class State {
         object Idle : State()
@@ -98,9 +107,23 @@ class ChainReconciliationService(
              *  (below its headers, or below where its scan starts), 0 = none. Transactions first
              *  seen there were not added: a rescan from this height proves them (4.1.3 row 1). */
             val unprovableFromHeight: Long = 0L,
-        ) : State()
+            /** Without a default: a result must say what came of the history half (SCAN-HISTORY-UNSAID). */
+            val history: HistoryHalf,
+        ) : State() {
+            /** What the result ends with. "No missing funds found" only when both halves were read. */
+            val closing: Closing get() = when (history) {
+                HistoryHalf.NOT_READ -> Closing.HISTORY_NOT_READ
+                HistoryHalf.TOO_LARGE -> Closing.HISTORY_TOO_LARGE
+                HistoryHalf.PARTIAL -> Closing.HISTORY_PARTIAL
+                HistoryHalf.READ ->
+                    if (partition != null && partition.total(ScanClass.NOT_IN_WALLET).count == 0) Closing.NO_MISSING_FUNDS
+                    else Closing.NOTHING
+            }
+        }
         data class Failed(val failure: Failure, val detail: String = "") : State()
     }
+
+    enum class Closing { NO_MISSING_FUNDS, HISTORY_NOT_READ, HISTORY_PARTIAL, HISTORY_TOO_LARGE, NOTHING }
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -171,11 +194,13 @@ class ChainReconciliationService(
             }
 
             _state.value = State.Scanning(Stage.QUERYING_NODE, total = addrs.size)
-            val result = nodeClient.reconcileAddresses(addrs)
-            if (result == null) {
-                val failed = State.Failed(Failure.NODE_REQUEST)
-                _state.value = failed
-                return@withContext failed
+            val result = when (val answer = nodeClient.reconcileAnswer(addrs)) {
+                is NodeAnswer.Read -> answer.value
+                NodeAnswer.TooLarge, NodeAnswer.Failed -> {
+                    val failed = State.Failed(if (answer == NodeAnswer.TooLarge) Failure.TOO_LARGE else Failure.NODE_REQUEST)
+                    _state.value = failed
+                    return@withContext failed
+                }
             }
 
             // Each outpoint once, before anything is counted or summed.
@@ -195,6 +220,7 @@ class ChainReconciliationService(
                     historyTxsImported = historyImported,
                     partition = classify(utxos),
                     unprovableFromHeight = takeUnprovableHeight(),
+                    history = lastHistoryHalf,
                 )
                 _state.value = done
                 return@withContext done
@@ -269,6 +295,7 @@ class ChainReconciliationService(
                 txsNotAdded = notAdded,
                 partition = partition,
                 unprovableFromHeight = takeUnprovableHeight(),
+                history = lastHistoryHalf,
             )
             _state.value = done
             done
@@ -384,6 +411,7 @@ class ChainReconciliationService(
      */
     suspend fun reconcileAddressHistory(): Int {
         lastHistoryPassCovered = false
+        lastHistoryHalf = HistoryHalf.NOT_READ // until an answer says otherwise, a throw included
         // Each address once (the plan below already folds repeated txids; this keeps the request
         // itself to one mention per address).
         val addrs = distinctAddresses(NativeBridge.dumpAllAddresses().trim().lines())
@@ -409,7 +437,11 @@ class ChainReconciliationService(
         _state.value = State.Scanning(Stage.READING_HISTORY, progress = 0.2f)
         // ONE batched POST per 500 addresses (not one GET per address) — stays
         // well under the server's request limiter that the per-address loop tripped.
-        val history = nodeClient.addressHistoryBatch(addrs) ?: return 0
+        val history = when (val answer = nodeClient.addressHistoryAnswer(addrs)) {
+            is NodeAnswer.Read -> answer.value
+            NodeAnswer.TooLarge -> { lastHistoryHalf = HistoryHalf.TOO_LARGE; return 0 }
+            NodeAnswer.Failed -> return 0
+        }
         if (!history.complete) {
             android.util.Log.w("ChainReconciliation",
                 "address-history answer named fewer addresses than were sent: importing what came back, pass not covered")
@@ -440,6 +472,7 @@ class ChainReconciliationService(
         // cannot claim an abandoned band was re-covered.
         // A short server answer (HistoryBatch.complete false) imports what it returned and covers nothing.
         lastHistoryPassCovered = historyPassCovered(outcome.covered, history, confirmedTxids(details))
+        lastHistoryHalf = if (lastHistoryPassCovered) HistoryHalf.READ else HistoryHalf.PARTIAL
         if (!lastHistoryPassCovered) {
             android.util.Log.w("ChainReconciliation",
                 "address-history pass did NOT cover the owned set " +
@@ -452,6 +485,9 @@ class ChainReconciliationService(
     /** Set by [reconcileAddressHistory]: did that pass actually reach the node for
      *  the whole owned address set and retrieve everything it planned to import? */
     @Volatile private var lastHistoryPassCovered = false
+
+    /** Set by [reconcileAddressHistory], for the scan's result to say. */
+    @Volatile private var lastHistoryHalf = HistoryHalf.NOT_READ
 
     /** Record the `abandonedBandRecovered` signal — see [CfAbandonmentStore]. */
     private fun markAbandonedBandRecovered() {

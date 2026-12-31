@@ -1136,7 +1136,7 @@ private fun RestoreNudgeBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )
-            // First the private one: it looks on this phone and sends nothing.
+            // First the private one: it looks on this phone and sends no address.
             if (onLookHere != null) {
                 androidx.compose.material3.TextButton(onClick = onLookHere, modifier = Modifier.align(Alignment.End)) {
                     Text(
@@ -1322,7 +1322,7 @@ private fun TorFailureBanner(onRetry: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.wallet_tor_timeout),
+                text = stringResource(R.string.wallet_tor_timeout, stringResource(R.string.common_retry_now)),
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )
