@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -117,14 +118,19 @@ fun AssetSendScreen(
     val planning by viewModel.planning.collectAsStateWithLifecycle()
     val feeWarning by viewModel.feeWarning.collectAsStateWithLifecycle()
 
-    var recipientAddress by remember { mutableStateOf("") }
+    // Kept on the way to the scanner and back, as the Send screen's view model keeps its own.
+    var recipientAddress by rememberSaveable { mutableStateOf("") }
     var quantityInput by remember { mutableStateOf("") }
     var addressError by remember { mutableStateOf<String?>(null) }
     var quantityError by remember { mutableStateOf<String?>(null) }
 
     // Pre-fill the recipient from a scanned QR (routed back via the shared
-    // qr_scanner → asset_send?address=…).
+    // qr_scanner → asset_send?address=…), once: see the Send screen. The amount is the view model's, delivered once too
+    // ([RequestedAssetQuantity]).
+    var prefillUsed by rememberSaveable(prefillAddress) { mutableStateOf(false) }
     LaunchedEffect(prefillAddress) {
+        if (prefillUsed) return@LaunchedEffect
+        prefillUsed = true
         if (prefillAddress.isNotBlank()) {
             recipientAddress = prefillAddress
             addressError = null
@@ -401,7 +407,7 @@ fun AssetSendScreen(
                 app.aroundtheblock.wallet.core.records.ContactAddress.kindOf(recipientAddress) == app.aroundtheblock.wallet.core.records.Contact.Kind.DGB
             }
             app.aroundtheblock.wallet.ui.contacts.ContactActions(
-                contacts, recipientAddress, valid = recipientIsDgb,
+                contacts, recipientAddress, valid = recipientIsDgb, canChoose = !planning,
                 onSave = { contactEditor.openFor(recipientAddress, it) },
                 onChoose = { choosingContact = true },
             )
@@ -687,7 +693,7 @@ private fun AssetSendConfirmDialog(
                     label = stringResource(R.string.as_quantity),
                     value = quantityText + " " + tokensNoun(quantityUnits, quantityDivisibility),
                 )
-                contactName?.let { AssetConfirmRow(label = stringResource(R.string.contact_label), value = it) }
+                contactName?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(it) }
                 // Full address — never truncated per security requirement
                 AssetConfirmRow(label = stringResource(R.string.send_to), value = recipientAddress)
                 AssetConfirmRow(

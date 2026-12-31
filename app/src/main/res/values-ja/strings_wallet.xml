@@ -1168,7 +1168,8 @@
     <string name="contacts_sub">アドレスに付けた自分用の名前</string>
     <string name="contacts_choose">連絡先から選ぶ</string>
     <string name="contacts_save">連絡先に保存</string>
-    <string name="contact_label">連絡先</string>
+    <string name="contact_label">このアドレスに付けた名前</string>
+    <string name="contact_name_is_address">アドレスを名前にすることはできません。別の名前にしてください。</string>
     <string name="contact_saved_as">連絡先：%1$s</string>
     <string name="contact_add">連絡先を追加</string>
     <string name="contact_edit">連絡先を編集</string>

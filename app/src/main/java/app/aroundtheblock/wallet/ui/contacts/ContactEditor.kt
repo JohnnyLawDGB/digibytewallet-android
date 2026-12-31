@@ -126,6 +126,7 @@ internal fun ContactEditor(state: ContactEditorState, onSave: suspend (address: 
                             Save.FULL -> stringResource(R.string.contact_full, UserRecords.MAX_CONTACTS)
                             Save.UNAVAILABLE -> stringResource(R.string.contacts_unavailable)
                             Save.INVALID_ADDRESS -> stringResource(R.string.contact_invalid)
+                            Save.NAME_IS_ADDRESS -> stringResource(R.string.contact_name_is_address)
                             Save.ADDRESS_TAKEN -> stringResource(R.string.contact_taken)
                             Save.FAILED, Save.SAVED -> stringResource(R.string.contact_not_saved)
                         },

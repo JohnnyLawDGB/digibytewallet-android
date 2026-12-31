@@ -93,7 +93,7 @@ class ParentIdAndDistinctInputsSourceGateTest {
         val manager = kotlin(File(coreMain, "asset/AssetManager.kt"))
         val send = manager.section("suspend fun sendAsset(", "private fun ByteArray.toHex()")
         assertTrue("the signed inputs are not AssetTransferPlan.inputs", send.contains("val allInputs = plan.inputs"))
-        assertBefore(send, "AssetCoinSelector.outpointsDistinct(allInputs)", "NativeBridge.buildAndSignAssetTransferTx(")
+        assertBefore(send, "AssetCoinSelector.outpointsDistinct(allInputs)", "signAssetTransfer.sign(")
         for (arg in listOf("inputTxidsHex", "inputVouts", "inputAmounts", "inputScriptPubKeysHex")) {
             assertTrue("$arg is not built from allInputs", Regex("""$arg\s*=\s*allInputs\.""").containsMatchIn(send))
         }

@@ -1330,7 +1330,8 @@
     <string name="contacts_sub">Your own names for addresses</string>
     <string name="contacts_choose">Choose from contacts</string>
     <string name="contacts_save">Save to contacts</string>
-    <string name="contact_label">Contact</string>
+    <string name="contact_label">Your name for this address</string>
+    <string name="contact_name_is_address">A name cannot be an address. Choose another name.</string>
     <string name="contact_saved_as">Contact: %1$s</string>
     <string name="contact_add">Add a contact</string>
     <string name="contact_edit">Edit contact</string>

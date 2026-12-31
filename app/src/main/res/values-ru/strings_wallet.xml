@@ -1204,7 +1204,8 @@
     <string name="contacts_sub">Ваши собственные имена для адресов</string>
     <string name="contacts_choose">Выбрать из контактов</string>
     <string name="contacts_save">Сохранить в контакты</string>
-    <string name="contact_label">Контакт</string>
+    <string name="contact_label">Ваше имя для этого адреса</string>
+    <string name="contact_name_is_address">Имя не может быть адресом. Выберите другое имя.</string>
     <string name="contact_saved_as">Контакт: %1$s</string>
     <string name="contact_add">Добавить контакт</string>
     <string name="contact_edit">Изменить контакт</string>

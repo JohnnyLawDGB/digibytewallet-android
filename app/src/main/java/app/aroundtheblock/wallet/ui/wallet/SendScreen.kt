@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -67,15 +68,15 @@ fun SendScreen(
     val fromRequest by viewModel.fromRequest.collectAsStateWithLifecycle()
     val requestNoticeStep = remember { app.aroundtheblock.wallet.ui.components.RequestNoticeStep() }
     requestNoticeStep.pending?.let { app.aroundtheblock.wallet.ui.components.RequestNoticesDialog(it) }
-    // Pre-fill address from QR scan
-    LaunchedEffect(prefillAddress) {
-        if (prefillAddress.isNotBlank()) {
-            viewModel.onAddressChanged(prefillAddress)
-        }
-    }
-    // Pre-fill amount from QR scan. Pre-filled, NOT locked: the request is untrusted input,
-    // so the user must still see and be able to change what leaves the wallet.
-    LaunchedEffect(prefillAmountSats) {
+    // Pre-fill address and amount from a QR scan, once: the effect runs again on every way back to this screen (a
+    // cancelled scan, a rotation), and must not replace what the user typed or chose since. A new scan opens a screen of
+    // its own. Pre-filled, NOT locked: the request is untrusted input, so the user must still see and be able to change
+    // what leaves the wallet.
+    var prefillUsed by rememberSaveable(prefillAddress, prefillAmountSats) { mutableStateOf(false) }
+    LaunchedEffect(prefillAddress, prefillAmountSats) {
+        if (prefillUsed) return@LaunchedEffect
+        prefillUsed = true
+        if (prefillAddress.isNotBlank()) viewModel.onAddressChanged(prefillAddress)
         prefillAmountSats.toLongOrNull()?.takeIf { it > 0 }?.let { viewModel.applyPrefillAmountSats(it) }
     }
     val context = LocalContext.current
@@ -409,7 +410,7 @@ fun SendScreen(
             )
         }
         app.aroundtheblock.wallet.ui.contacts.ContactActions(
-            contacts, address, valid = effectiveAddressValid == true,
+            contacts, address, valid = effectiveAddressValid == true, canChoose = !quoting && !ddReviewing,
             onSave = { contactEditor.openFor(address, it) },
             onChoose = { choosingContact = true },
         )
@@ -805,7 +806,7 @@ private fun SendConfirmationDialog(
                 askedLine?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
-                contactName?.let { ConfirmRow(label = stringResource(R.string.contact_label), value = it) }
+                contactName?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(it) }
                 ConfirmRow(label = stringResource(R.string.send_to), value = address) // FULL address — never truncated
                 ConfirmRow(label = stringResource(R.string.send_amount), value = "$amountDgb DGB")
                 if (amountFiat.isNotBlank()) {
@@ -912,7 +913,7 @@ private fun DigiDollarConfirmationDialog(
                 askedLine?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
-                contactName?.let { ConfirmRow(label = stringResource(R.string.contact_label), value = it) }
+                contactName?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(it) }
                 ConfirmRow(label = stringResource(R.string.send_to), value = address) // FULL address — never truncated
                 ConfirmRow(label = stringResource(R.string.send_amount), value = stringResource(R.string.send_amount_dd, amountUsd))
                 // The fee of the transfer review built — its inputs minus its outputs — which is the fee

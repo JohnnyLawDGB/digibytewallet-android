@@ -19,6 +19,26 @@ object ContactAddress {
         return if (oneCase && small.length >= BECH32_MIN && BECH32.matches(small)) small else trimmed
     }
 
+    /** The start of a bech32 address with enough after it to be read as one. A whole one is longer than a name may be. */
+    private val BECH32_START = Regex("dgbt?1[02-9ac-hj-np-z]{10,}")
+
+    /** An unbroken run of letters and digits as long as a Base58 address, or most of one: no word has digits and is this long. */
+    private const val RUN = 26
+
+    /**
+     * Whether [name] could be read as an address: one of its words, or all of it without its spaces and joiners, is an
+     * address by [kindOf], the start of a bech32 one, or as long and mixed as a Base58 one.
+     */
+    internal fun readsAsAddress(name: String, kindOf: (String) -> Contact.Kind?): Boolean {
+        // Full-width and other compatibility letters read as the plain ones.
+        val plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC)
+            .filterNot { Character.getType(it) == Character.FORMAT.toInt() }   // joiners are not seen
+        val words = plain.split(Regex("[^\\p{Alnum}]+")).filter { it.isNotEmpty() }
+        val whole = plain.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+        return words.any { it.length >= RUN && it.any(Char::isDigit) && it.any(Char::isLetter) } ||
+            BECH32_START.containsMatchIn(whole.lowercase()) || (words + whole).any { kindOf(it) != null }
+    }
+
     /**
      * The kind of [address] by the checks the Send screen makes, on the network the wallet runs on, in its order: a
      * DigiDollar address first. Null when it is neither, or when the check cannot be made.

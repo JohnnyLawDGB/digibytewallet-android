@@ -69,13 +69,57 @@ class ContactsUiTest {
             val rows = screen.calls(row, body)
             val to = rows.single { it.named["label"] == "stringResource(R.string.send_to)" }
             assertEquals("$dialog: something else than the address stands as the payee", value, to.named["value"])
-            val name = rows.single { it.named["label"] == "stringResource(R.string.contact_label)" }
-            assertEquals("it", name.named["value"])
+            val name = screen.calls("app.aroundtheblock.wallet.ui.contacts.ContactNameRow", body).single()
+            assertEquals(listOf("it"), name.arguments)
             assertTrue("$dialog: the name is not above the address", name.range.first < to.range.first)
             // The name's row is the only thing that hangs on there being a name.
             assertEquals(dialog, 1, Regex("contactName").findAll(screen.code.substring(body).substringAfter(") {")).count())
-            assertTrue(dialog, "contactName?.let { $row(" in screen.code.substring(body))
+            assertTrue(dialog, "contactName?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(" in screen.code.substring(body))
+            // The row itself draws all of it, over as many lines as it takes.
+            assertWhole(screen, screen.range("private fun $row(", "\n}\n")!!, "value")
         }
+    }
+
+    /** The text [shown] is drawn once inside [body], as it is and never cut. */
+    private fun assertWhole(screen: KotlinSourceGate, body: IntRange, shown: String) {
+        val text = screen.calls("Text", body).single { (it.named["text"] ?: it.arguments.first()) == shown }
+        for (cut in listOf("maxLines", "overflow", "softWrap")) assertFalse("$shown is cut by $cut", cut in text.named)
+        assertFalse("$shown is held to a size", Regex("""height|width\(|size\(|weight""").containsMatchIn(text.named["modifier"].orEmpty()))
+    }
+
+    @Test fun `a name is drawn quoted under words that say whose it is, not as the address row`() {
+        val names = gate("ui/contacts/Contacts.kt")
+        val row = names.range("internal fun ContactNameRow(", "\n}\n")!!
+        assertEquals(1, names.calls("stringResource", row).count { it.arguments == listOf("R.string.contact_label") })
+        assertTrue(names.calls("Text", row).any { it.named["text"] == "'“' + name + '”'" && it.named["fontStyle"] == "FontStyle.Italic" })
+    }
+
+    @Test fun `the contact list and the question about another kind show the full address`() {
+        val list = gate("ui/contacts/ContactsScreen.kt")
+        for (f in listOf("ContactRow", "OtherKindDialog", "DeleteContactDialog")) assertWhole(list, list.range("private fun $f(", "\n}\n")!!, "contact.address")
+    }
+
+    /** The scanner is another destination: coming back from it, cancelled, runs the form's effects again. */
+    @Test fun `what a scan or a link fills in is used once, address and amount together`() {
+        for ((screen, keys) in listOf(send to "prefillAddress, prefillAmountSats", asset to "prefillAddress")) {
+            val code = screen.code.replace(Regex("\\s+"), " ")
+            assertTrue("the mark is lost with the screen", "var prefillUsed by rememberSaveable($keys) { mutableStateOf(false) }" in code)
+            val effect = screen.calls("LaunchedEffect").single { "prefillAddress" in it.arguments }
+            assertEquals(keys, effect.arguments.joinToString(", "))
+            val body = screen.code.substring(screen.trailingBlock(effect)!!).replace(Regex("\\s+"), " ")
+            assertTrue(body, body.startsWith("{ if (prefillUsed) return@LaunchedEffect prefillUsed = true "))
+            assertEquals("the prefill is read outside its one use", 0, Regex("onAddressChanged\\(prefillAddress|applyPrefillAmountSats|= prefillAddress").findAll(code.replace(body, "")).count())
+        }
+        assertTrue("viewModel.applyPrefillAmountSats(it)" in send.code)
+        assertTrue("the chosen address is lost on the way to the scanner and back", "var recipientAddress by rememberSaveable { mutableStateOf(\"\") }" in asset.written)
+    }
+
+    @Test fun `contacts are not chosen while a review is being built`() {
+        fun enabled(s: KotlinSourceGate) = s.calls("app.aroundtheblock.wallet.ui.contacts.ContactActions").single().named["canChoose"]
+        assertEquals("!quoting && !ddReviewing", enabled(send))
+        assertEquals("!planning", enabled(asset))
+        val actions = gate("ui/contacts/Contacts.kt")
+        assertEquals("canChoose", actions.calls("TextButton").single { it.named["onClick"] == "onChoose" }.named["enabled"])
     }
 
     private data class Rows(val screen: KotlinSourceGate, val row: String, val value: String, val dialogs: List<String>)
@@ -83,7 +127,7 @@ class ContactsUiTest {
     @Test fun `the waiting send, the activity row and the details keep the address beside the name`() {
         val sheet = gate("ui/components/WaitingSend.kt")
         val body = sheet.range("internal fun WaitingSendSheet(", "\n}\n")!!
-        assertEquals(1, sheet.calls("Text", body).count { it.arguments.first() == "r.payee" })
+        assertWhole(sheet, body, "r.payee")
         assertEquals(listOf("context", "r.payee"), sheet.calls("app.aroundtheblock.wallet.ui.contacts.savedContactName", body).single().arguments)
 
         val row = gate("ui/components/TransactionItem.kt")

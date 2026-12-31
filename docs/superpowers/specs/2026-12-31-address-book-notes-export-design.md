@@ -95,6 +95,10 @@ wipe and the removal of a wallet erase it as they do the others (and its `.tmp`)
 - **Where a past payment has an address:** the wallet records and shows one only for a DGB or asset send. A received payment and a
   DigiDollar send show none today, so there is no name and no "Save to contacts" on them.
 - **By hand means typed or pasted.** A payment link is refused as an address, so its label cannot come in with it.
+- **A name cannot read as an address:** one that Send's check takes, the start of a bech32 address, or a run of 26 or more letters
+  and digits is refused and said so. On an approval it stands quoted, in italics, under "Your name for this address".
+- **What a scan fills in is used once.** Coming back from the scanner without a code used to put the first scan's address back over a
+  typed or chosen one. A new scan opens a form of its own. No contact is chosen while a review is being built.
 - Saving is not offered while the file cannot be read; the picker says so, and that sending still works.
 - The texts about loss (first save, wipe, wipe-after-N, removal) name contacts and notes together.
 

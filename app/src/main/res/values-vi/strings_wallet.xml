@@ -1168,7 +1168,8 @@
     <string name="contacts_sub">Tên do bạn đặt cho các địa chỉ</string>
     <string name="contacts_choose">Chọn từ danh bạ</string>
     <string name="contacts_save">Lưu vào danh bạ</string>
-    <string name="contact_label">Liên hệ</string>
+    <string name="contact_label">Tên bạn đặt cho địa chỉ này</string>
+    <string name="contact_name_is_address">Tên không thể là một địa chỉ. Hãy chọn tên khác.</string>
     <string name="contact_saved_as">Liên hệ: %1$s</string>
     <string name="contact_add">Thêm liên hệ</string>
     <string name="contact_edit">Sửa liên hệ</string>

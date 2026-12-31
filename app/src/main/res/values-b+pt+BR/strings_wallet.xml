@@ -1192,7 +1192,8 @@
     <string name="contacts_sub">Seus próprios nomes para endereços</string>
     <string name="contacts_choose">Escolher dos contatos</string>
     <string name="contacts_save">Salvar nos contatos</string>
-    <string name="contact_label">Contato</string>
+    <string name="contact_label">Seu nome para este endereço</string>
+    <string name="contact_name_is_address">Um nome não pode ser um endereço. Escolha outro nome.</string>
     <string name="contact_saved_as">Contato: %1$s</string>
     <string name="contact_add">Adicionar um contato</string>
     <string name="contact_edit">Editar contato</string>

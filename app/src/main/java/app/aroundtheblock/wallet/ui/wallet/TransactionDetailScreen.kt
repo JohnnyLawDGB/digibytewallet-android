@@ -290,7 +290,7 @@ private fun TransactionDetailContent(
 
                 if (tx.toAddress.isNotBlank()) {
                     val contact = contactOf(tx.toAddress)
-                    if (contact != null) DetailRow(label = stringResource(R.string.contact_label), value = contact)
+                    if (contact != null) app.aroundtheblock.wallet.ui.contacts.ContactNameRow(contact)
                     DetailRow(
                         label = stringResource(R.string.txd_to_address),
                         value = tx.toAddress,

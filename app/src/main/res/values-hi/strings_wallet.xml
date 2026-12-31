@@ -1180,7 +1180,8 @@
     <string name="contacts_sub">पतों के लिए आपके अपने नाम</string>
     <string name="contacts_choose">संपर्कों में से चुनें</string>
     <string name="contacts_save">संपर्कों में सहेजें</string>
-    <string name="contact_label">संपर्क</string>
+    <string name="contact_label">इस पते के लिए आपका दिया नाम</string>
+    <string name="contact_name_is_address">नाम कोई पता नहीं हो सकता। दूसरा नाम चुनें।</string>
     <string name="contact_saved_as">संपर्क: %1$s</string>
     <string name="contact_add">संपर्क जोड़ें</string>
     <string name="contact_edit">संपर्क बदलें</string>

@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -76,6 +77,22 @@ internal suspend fun savedContactName(context: Context, address: String): String
     contactName(UserRecordsStore(app, ActiveWallet.scope(app)).read(), address)
 }
 
+/**
+ * The name of an address, in a row above the address's own: quoted, in italics and under words that say it is the
+ * user's name for it, so that it is not read as the address. Every approval draws the name with this.
+ */
+@Composable
+internal fun ContactNameRow(name: String) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(
+            text = stringResource(R.string.contact_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = '“' + name + '”', style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic)
+    }
+}
+
 /** What the form that opened the picker sends. */
 enum class PickFor { DGB, DIGIDOLLAR, ASSET }
 
@@ -95,11 +112,11 @@ internal fun pickAnswer(sends: PickFor, kind: Contact.Kind): PickAnswer = when {
 
 /**
  * Under a send form's address field: the name saved for the address in it, or "Save to contacts" for one Send takes
- * ([valid]) that has none; and "Choose from contacts". Nothing is offered or saved by itself.
+ * ([valid]) that has none; and "Choose from contacts", not while a review is being built ([canChoose]). Nothing is offered or saved by itself.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ContactActions(read: Read?, address: String, valid: Boolean, onSave: (Read.Known) -> Unit, onChoose: () -> Unit) {
+internal fun ContactActions(read: Read?, address: String, valid: Boolean, canChoose: Boolean, onSave: (Read.Known) -> Unit, onChoose: () -> Unit) {
     val name = if (valid) contactName(read, address) else null
     Column(modifier = Modifier.fillMaxWidth()) {
         if (name != null) {
@@ -110,7 +127,7 @@ internal fun ContactActions(read: Read?, address: String, valid: Boolean, onSave
             )
         }
         FlowRow {
-            TextButton(onClick = onChoose) { Text(stringResource(R.string.contacts_choose)) }
+            TextButton(onClick = onChoose, enabled = canChoose) { Text(stringResource(R.string.contacts_choose)) }
             if (valid && name == null && read is Read.Known) {
                 TextButton(onClick = { onSave(read) }) { Text(stringResource(R.string.contacts_save)) }
             }

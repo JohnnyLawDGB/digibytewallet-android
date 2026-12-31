@@ -307,7 +307,7 @@ internal fun WaitingSendSheet(row: WaitingRow, onReview: () -> Unit, onChanged: 
         Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.waiting_sheet_title), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             Text(waitingAmount(context, r), style = MaterialTheme.typography.titleLarge)
-            contact?.let { Text(stringResource(R.string.contact_saved_as, it), style = MaterialTheme.typography.bodyMedium) }
+            contact?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(it) }
             Text(r.payee, style = MaterialTheme.typography.bodyMedium)   // the full address, never shortened here
             assetNameLine(context, r)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (r.assetId.isNotEmpty()) Text(r.assetId, style = MaterialTheme.typography.bodySmall)   // the name is the issuer's; the id is not

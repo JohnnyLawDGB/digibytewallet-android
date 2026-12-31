@@ -95,6 +95,8 @@ class UserRecordsStore internal constructor(
         UNAVAILABLE,
         /** The address is not one Send takes on this network. Nothing changed. */
         INVALID_ADDRESS,
+        /** The name reads as an address ([ContactAddress.readsAsAddress]). Nothing changed. */
+        NAME_IS_ADDRESS,
         /** Another contact has this address already. Nothing changed. */
         ADDRESS_TAKEN,
         /** The write did not land, the contact to change is not there, or a wipe has begun. Nothing changed. */
@@ -126,6 +128,7 @@ class UserRecordsStore internal constructor(
         val kind = kindOf(address) ?: return Save.INVALID_ADDRESS
         val contact = Contact(kind, ContactAddress.canonical(address), UserRecords.cleanName(name))
         if (contact.name.isEmpty()) return Save.FAILED
+        if (ContactAddress.readsAsAddress(contact.name, kindOf)) return Save.NAME_IS_ADDRESS
         var refused = Save.FULL
         val did = change { now ->
             val at = now.contacts.indexOf(was)

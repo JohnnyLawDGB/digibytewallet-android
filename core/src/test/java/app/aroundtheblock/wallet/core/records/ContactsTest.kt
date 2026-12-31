@@ -7,12 +7,23 @@ import app.aroundtheblock.wallet.core.PrepareResult
 import app.aroundtheblock.wallet.core.RecordingSpendNative
 import app.aroundtheblock.wallet.core.TransactionBuilder
 import app.aroundtheblock.wallet.core.WipeGuard
+import app.aroundtheblock.wallet.core.asset.AssetManager
+import app.aroundtheblock.wallet.core.asset.AssetTransferSigner
+import app.aroundtheblock.wallet.core.asset.InMemoryProvenanceStore
+import app.aroundtheblock.wallet.core.asset.ResolvedAssetFacts
+import app.aroundtheblock.wallet.core.asset.send.StackEntry
+import app.aroundtheblock.wallet.core.asset.send.StackLookup
+import app.aroundtheblock.wallet.core.db.dao.AssetMetadataDao
+import app.aroundtheblock.wallet.core.db.dao.UtxoDao
+import app.aroundtheblock.wallet.core.db.entity.UtxoEntity
+import app.aroundtheblock.wallet.core.model.ApprovedSend
 import app.aroundtheblock.wallet.core.records.Contact.Kind
 import app.aroundtheblock.wallet.core.records.UserRecordsStore.Read
 import app.aroundtheblock.wallet.core.records.UserRecordsStore.Save
 import app.aroundtheblock.wallet.core.send.FeeRequest
 import app.aroundtheblock.wallet.core.send.WaitingSend
 import app.aroundtheblock.wallet.core.wallets.WalletScope
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -131,6 +142,20 @@ class ContactsTest {
         assertEquals("a note is as it was", "a\nb", UserRecords.cleanNote("a\nb"))
     }
 
+    @Test fun `a name that reads as an address is refused, and an ordinary one is not`() {
+        val b58 = "DAt8Cq3wNkp1RzL5v9mXyEoT2hGfJsUbVd"
+        for (bad in listOf(
+            old, old.chunked(7).joinToString(" "), old.chunked(7).joinToString("\u200C"), "To: $old",
+            ana, "dgb1q9x8gf2tvdw0s3jn5", "DGB1Q9X8GF2TVDW0S3JN5", "Bob dgb1q9x8gf2tvdw0s3jn5", "dgbt1q9x8gf2tvdw0",
+            "\uFF44\uFF47\uFF42\uFF11q9x8gf2tvdw0s3jn5", dollar.replace("xxxx", "1234"), b58.take(30),
+        )) assertEquals(bad, Save.NAME_IS_ADDRESS, store().saveContact(bob, bad))
+        assertFalse(file.exists())
+        for (good in listOf("Ana", "DGB", "dgb1 shop", "Rent 2027 Main Street 12, flat 3", "Donaudampfschifffahrtsgesellschaft", "+49 151 2345 6789 0123 4567", "\u0915\u094D\u200D\u0937")) {
+            assertEquals(good, Save.SAVED, store().saveContact(bob, good, contacts().firstOrNull()))
+        }
+        assertEquals(Save.NAME_IS_ADDRESS, store().saveContact(bob, old, contacts().single()))
+    }
+
     @Test fun `a contact is changed in its place, and one that is gone is not brought back`() {
         store().saveContact(ana, "Ana"); store().saveContact(old, "Old")
         val was = contacts().first()
@@ -219,6 +244,38 @@ class ContactsTest {
         change()
         builder().sendDigiDollar(reviewed)
         assertEquals(listOf("signApprovedDigiDollar to=$dollar cents=4050 fee=10030000"), native.events.filter { it.startsWith("signApproved") })
+    }
+
+    /** Through the real [AssetManager.sendAsset] and its planner: what the signer is handed as payee and as approved. */
+    @Test fun `an asset send signs the approved address when its contact changes in between`() = eachChange(ana) { change, picked ->
+        val approved = ApprovedSend.asset(picked, "LaFree", "3", 0, 100_000L, 0L)!!
+        val signed = mutableListOf<Pair<List<String>, String>>()
+        val script = RecordingSpendNative.P2WPKH
+        val rows = mockk<UtxoDao>(relaxed = true)
+        coEvery { rows.getAssetUtxosByIdNow("LaFree") } returns
+            listOf(UtxoEntity("a".repeat(64), 0, script, 700L, 1L, isAsset = true, assetId = "LaFree", assetQuantity = 5L))
+        val meta = mockk<AssetMetadataDao>(relaxed = true)
+        coEvery { meta.rulesJsonFor("LaFree") } returns "{}"
+        val facts = InMemoryProvenanceStore()
+        facts.putAssets(listOf("iss"), ResolvedAssetFacts("LaFree", 5, 0, null, issuanceOpcode = 1, issuanceLocked = true))
+        val manager = AssetManager(
+            utxoDao = rows, transactionDao = mockk(relaxed = true), metadataDao = meta, metadataService = mockk(relaxed = true),
+            provenanceStore = facts, beforeSpend = {},
+            assetStackSource = { _, _ -> StackLookup.Found(listOf(StackEntry("LaFree", 5L))) },
+            parentHasDataOutput = { false }, outpointOtherFamily = { _, _ -> false },
+        )
+        manager.isPayable = { it == ana }
+        manager.signAssetTransfer = AssetTransferSigner { _, _, _, _, outputs, _, _, approvedTo, _, _, _ -> signed += outputs.toList() to approvedTo; null }
+        manager.plainCoins = { "${"b".repeat(64)}|0|10000000|${RecordingSpendNative.P2WPKH_HEX}" }
+        manager.dgbChangeAddress = { "dgb1qchange" }
+        val plan = (manager.previewAssetTransferFee(approved.assetId, approved.units, approved.address, approved.feePerKb) as AssetManager.AssetTransferPlanning.Planned).plan
+        change()
+        // Nothing is signed, so what follows asks the bridge why; the JVM has none.
+        val after = runCatching { manager.sendAsset(approved.assetId, approved.units, 0, approved.address, approved.feePerKb, plan.paidFeeSats) }
+        assertEquals("the signer was not reached once: $after", 1, signed.size)
+        val (outputs, approvedTo) = signed.single()
+        assertEquals("the payee named to the signer", ana, approvedTo)
+        assertEquals("the outputs that pay an address", listOf(ana, "dgb1qchange"), outputs.filter { it.isNotEmpty() })
     }
 
     @Test fun `a waiting send keeps the address it was asked for when its contact changes`() = eachChange(ana) { change, picked ->

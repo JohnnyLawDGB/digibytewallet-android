@@ -1168,7 +1168,8 @@
     <string name="contacts_sub">您为地址起的名称</string>
     <string name="contacts_choose">从联系人中选择</string>
     <string name="contacts_save">保存到联系人</string>
-    <string name="contact_label">联系人</string>
+    <string name="contact_label">您为此地址起的名称</string>
+    <string name="contact_name_is_address">名称不能是地址。请换一个名称。</string>
     <string name="contact_saved_as">联系人：%1$s</string>
     <string name="contact_add">添加联系人</string>
     <string name="contact_edit">编辑联系人</string>
