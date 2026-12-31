@@ -9,7 +9,7 @@ import java.io.File
  * Source gates over every Kotlin file the app ships (app main/sideload/play, core, game) for the
  * network rules no single behaviour test can see across the whole tree:
  *
- *  1. every network answer is read through [BoundedBody] — no other body read exists;
+ *  1. every network answer is read through [BoundedBody], into memory or to a file — no other body read exists;
  *  2. the one client the app makes is the shared one (NetworkModule) — everything else is derived
  *     from it, so the Tor routing and the DigiScope pins it carries are never left behind;
  *  3. every file that names the DigiScope host either applies the DigiScope pin set itself or is

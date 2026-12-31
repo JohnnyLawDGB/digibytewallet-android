@@ -85,6 +85,35 @@ class BoundedBodyTest {
         assertEquals(1L, one.taken)
     }
 
+    // ── to a file ──────────────────────────────────────────────────────────────
+
+    @Test fun `copying keeps the reader's rules`() {
+        val refused = CountingSource(cap + 1)
+        assertNull(BoundedBody.copyTo(refused, declaredLength = cap + 1, cap = cap, sink = Buffer()))
+        assertEquals("bytes were taken from an answer declared over the cap", 0L, refused.taken)
+
+        // The declared length does not stop the read; the cap does, one byte on.
+        for (declared in listOf(-1L, 10L)) {
+            val endless = CountingSource(16 * cap)
+            val out = Buffer()
+            assertNull(BoundedBody.copyTo(endless, declared, cap, out))
+            assertEquals(cap + 1, endless.taken)
+            assertTrue("more than the cap was written", out.size <= cap)
+        }
+
+        val sent = ByteArray(cap.toInt()) { (it * 31 + 7).toByte() }
+        val out = Buffer()
+        assertEquals(cap, BoundedBody.copyTo(Buffer().write(sent), declaredLength = -1L, cap = cap, sink = out))
+        assertArrayEquals(sent, out.readByteArray())
+        assertEquals(0L, BoundedBody.copyTo(CountingSource(0), declaredLength = 0L, cap = 0L, sink = Buffer()))
+    }
+
+    @Test fun `copying a response body declared over the cap takes nothing`() {
+        val counting = CountingSource(cap + 1)
+        assertNull(BoundedBody.copyTo(streamed(counting, declaredLength = cap + 1), cap, Buffer()))
+        assertEquals(0L, counting.taken)
+    }
+
     // ── response bodies ────────────────────────────────────────────────────────
 
     @Test fun `a response body over the cap is refused and closed`() {

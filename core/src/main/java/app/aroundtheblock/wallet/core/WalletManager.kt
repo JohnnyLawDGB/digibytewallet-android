@@ -1586,6 +1586,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             attempt("database") { dataEraser.eraseDatabase() },
             attempt("leftover state") { dataEraser.eraseLeftoverState() },
             attempt("hub session") { dataEraser.eraseHubSession() },
+            attempt("asset media") { dataEraser.eraseAssetMedia() },
         ) + others.map { wallet ->
             attempt("wallet stores") { scopeEraser.eraseStoresOnBothNetworks(wallet) }.also { othersCleared[wallet.walletId] = it }
         } + listOf(

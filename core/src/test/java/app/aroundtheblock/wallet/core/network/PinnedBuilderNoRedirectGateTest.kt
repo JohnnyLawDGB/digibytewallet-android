@@ -70,6 +70,8 @@ class PinnedBuilderNoRedirectGateTest {
         "$app/service/SeederClient.kt" to (Redirects.NEVER to "pinned (4.1.2 row 30)"),
         "$core/ipfs/IpfsClient.kt" to (Redirects.NEVER to
             "the trusted gateway, whose answer is accepted on its pinned identity (IPFS-NO-REDIRECT) -- IpfsNoRedirectTest"),
+        "$core/media/AssetMediaFetcher.kt" to (Redirects.NEVER to
+            "media is asked of the pinned gateway only, and mostly cannot be checked against its CID -- AssetMediaDownloadsTest"),
         "$core/PriceProvider.kt" to (Redirects.FOLLOWS to "public price sources; none is pinned"),
         "$core/UpdateChecker.kt" to (Redirects.FOLLOWS to "the public release listing; not pinned"),
         "$core/hub/HubWebSocket.kt" to (Redirects.NEVER to

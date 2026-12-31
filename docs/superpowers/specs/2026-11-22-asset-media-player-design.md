@@ -2,7 +2,7 @@
 
 > **2026-12-31: an item of 4.1.7 (owner).** Where this text says "4.1.6" for what is built or left out, read 4.1.7. The line cites are of 2026-11-22.
 
-**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** design only, nothing built
+**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; the rest is design
 **Decision behind it:** the owner, 2026-11-22: "I think we should build a player." That is settled. The questions in section 10 A were answered on 2026-12-31.
 **Code read at:** `origin/develop` 99e74e803 (version 4.1.5). Every `file:line` below is at that commit. The prerequisite PR #308 was read at 97f5d92a8.
 **Evidence:** the ASSET-MEDIA-RENDER investigation of 2026-11-22 (private records; measured on an API 34 emulator against real mainnet assets), the measurements of revision 1 (marked "measured in revision 1"), and what this revision read from the published Media3 1.11.1 artifacts (marked "read from the published artifact").
@@ -796,16 +796,16 @@ Revision 1 handed three jobs to "the prerequisite PR" in passing, in other secti
 | A "Media" row on the detail screen (kind and known size, no Play) | in #308 | | | replaced by the media card | | |
 | The over-size log line no longer says "possible gateway tampering" (`ui/asset/IpfsFetcher.kt:42-45`) | in #308 | | | | | |
 | Model: nullable `cid`, `kind` kept, not-fetchable entries for `http(s)` URLs and for a CID with a path (8.1) | asked of #308 | | | | | PR 2 |
-| A CID with a path is refused, not fetched as the bare CID. | asked of #308 | | | | | PR 2 |
-| The "already authenticated" comment corrected for dag-pb (`ui/asset/IpfsFetcher.kt:22-23`) | asked of #308 | | | | | PR 2 |
+| A CID with a path is refused, not fetched as the bare CID. | media entries: in #308 | PR 2, built (pictures) | | | | |
+| The "already authenticated" comment corrected for dag-pb (`ui/asset/IpfsFetcher.kt:22-23`) | not in it | PR 2, built | | | | |
 | A badge in the asset list for an asset that carries media (1.2). In no PR today. | | | | PR 4, with its content description in 13 languages | | |
-| `CidVerifier.kindOf`, and verifying a streamed digest (3.3) | | PR 2 | | | | |
-| `IpfsClient.kt:286` uses `kindOf` instead of the text prefix (3.3). Changes the image path. | | PR 2 | | | | |
-| `AssetMediaFetcher`; `BoundedBody.copyTo`; the agreed-size rule; its own miss memory and the "ask again after" time | | PR 2 | | | | |
-| The download holder: route binding and every stop in 3.6 (the core part) | | PR 2 | | wired to the screen and the lifecycle | | |
-| First-bytes and structure checks (4.2) | | PR 2 | | | | |
-| Cache directories, both limits, the free-space floor, start-up cleanup (5.4) | | PR 2 | | | | |
-| `WalletStores` entry, eraser handling of `cacheDir`, the full-wipe step, the session stop (5.5) | | PR 2 | | | | |
+| Verifying a streamed digest (3.3; no `kindOf`, section 12) | | PR 2, built | | | | |
+| The image path decides by the codec, not the text prefix (3.3) | already on `develop` | | | | | |
+| `AssetMediaFetcher`; `BoundedBody.copyTo`; the agreed-size rule; its own miss memory and the "ask again after" time | | PR 2, built | | | | |
+| The download holder: route binding and every stop in 3.6 (the core part) | | PR 2, built | | wired to the screen and the lifecycle | | |
+| First-bytes and structure checks (4.2) | | PR 2, built | | | | |
+| Cache directories, both limits, the free-space floor, start-up cleanup (5.4) | | PR 2, built | | | | |
+| `WalletStores` entry, eraser handling of `cacheDir`, the full-wipe step, the session stop (5.5) | | PR 2, built | | | | |
 | The Media3 dependency; `WAKE_LOCK` removal; the dependency diff; the three size figures | | | PR 3 | | | |
 | The player wrapper: constructor, seven extractors, codec selector, first pass, no DRM, checks while playing, heap watch | | | PR 3 | | | |
 | `scripts/check-media-apk.sh` in CI | | | PR 3 | | | |
@@ -986,3 +986,30 @@ Each has a recommended answer. The number revision 1 gave a question is in brack
 | 24 | The Android 9 claim was stated, not measured | Turned into a four-step measurement on the Note 8 that closes the owner's question. | 4.6, question 7 |
 | 25 | CONFIRMED-WRONG: the media model contradicted itself | Corrected. `cid` is nullable, `kind` is kept, not-fetchable entries are named; aligned with #308. | 8.1 |
 | 26 | Jobs assigned to the fixes PR in passing | A table of every item and the PR that delivers it, marking what #308 holds today and what is asked of it. Directory CIDs and CIDs with a path stated. | 8.3, 3.3 |
+
+## 12. MEDIA-FETCH (as built, 4.1.7)
+
+The PR 2 column of 8.3, in `core/.../media/`. Where this section and an earlier one differ, this one is what the code does.
+
+**What moved since 2026-11-22.** #308 merged (`mediaJson`, schema 13; the model in 8.1 is done there; two rows of 8.3 were not and are done here: a picture at a CID with a path is no longer fetched as the bare CID, and the dag-pb comment in `IpfsFetcher.kt` is corrected). `CidVerifier.codec` decides a CID's kind for metadata and pictures, and `MediaCheck.of` asks it: there is no `kindOf`, and `IpfsClient` is not changed. 4.1.6 added `WipeGuard` (every writer asks it) and the "wipe writes nothing" rule. TOR-POOL-REUSE (4.1.7, its own PR) keeps every request on the route in force.
+
+| Section | As built |
+|---|---|
+| 3.2, 3.6 | `AssetMediaDownloads.fetch` is the whole tap: one suspending call from the tap to a checked file or a `MediaOutcome`, one value for each row of 6.5 that belongs to a download. `AssetMediaDownloads.create` builds it and registers it with the wipe. It has no provider yet. |
+| 3.2 | The 10 minute limit is set on the `GET` alone. The `HEAD` has 45 seconds. |
+| 3.4 | A `GET` that declares a size when the `HEAD` declared none is held to that size; it is not a difference. With no size from either, the file is taken only when its end is marked (`IpfsClient.endIsMarked`). A declared size of 0 is "not media". A size that is not one plain number is a failed fetch. |
+| 3.4, 3.5 | A refused answer's call is cancelled before it is closed: OkHttp otherwise reads on for up to 100 ms to keep the connection. The wallet takes at most the agreed size plus one byte. What a misbehaving server has already put on the wire by then (the socket's buffer, or OkHttp's 16 MiB HTTP/2 window) has still been sent. |
+| 3.5 | OkHttp repeats a request by itself after a broken connection, a 408, or a 503 with `Retry-After: 0`. The network interceptor lets one request be written for each call and refuses the second. |
+| 3.6, 5.2 | **The route binding fits TOR-POOL-REUSE; it does not repeat it.** The shared client keeps a request on the route in force, whatever that has become, and sends an unwritten one again on the new route. The user agreed to one route, so `MediaSession.Gate` refuses any other. It runs before a connection is looked for and again with the connection chosen. Its refusal is a `ProtocolException`, which neither OkHttp nor the shared client retries. It works with and without that PR. |
+| 3.6 | A stop from the screen or the lifecycle (`stop(why)`) does not wait, so it is safe on the main thread; the writer deletes its own `.part`. The wipe and the erasers wait, 5 seconds at most. A writer that takes longer can keep nothing: its store is closed and its open file is deleted under it. |
+| 3.6 | A second tap replaces the first download. |
+| 5.2 | **Tor on and not connected: answered at once**, "Waiting for Tor. Nothing was sent.", without the 30 second wait. There is no route the user could have agreed to, and one that appears during the wait would need the Tor confirmation anyway. |
+| 5.2, 5.3 | `MediaConsent` has the two questions and no defaults: `directWithTorOn` (question 4, before the `HEAD`, every tap) and `download` (before the `GET`, with the agreed size and the route). Whether the second shows anything is the screen's to decide. A stop withdraws a question that is still on the screen. |
+| 4.1 | Gate 3 (the wallet has finished starting) and the heap floor of gate 4 are not here: PR 4 and PR 3. |
+| 4.2 | The numbers hold against the real files of assets 5376, 5252 and 5364 and against small files from ffmpeg (`core/src/test/resources/media/make.sh`), which are in the tests. Three changes. Depth is **9**, not 8: a protected track's `schi` box stands there. A file must hold exactly one `moov`. Every other top-level box a parser reads whole is held to 4 MiB as well. |
+| 4.2 | **Box sizes alone do not bound memory.** Media3 1.11.1's MP4 parser (read from the published sources) also allocates from counts and sizes written inside boxes that fit: a 20-byte `stsz` or `trun` can name 100 million samples, and `elst`, `keys`, `stsd`, `pssh`, `esds`, `dOps`, `av1C` and the `data` box of a tag are the same. The check holds each table's count to the bytes behind it, all samples (times the edits) to 1,000,000, and each size to its box. Uncompressed sound and IAMF inside an MP4 are refused here, since their tables are sized by fields no box bounds; they were never on the list of 1.1. |
+| 5.4 | The directory is emptied at process start (`DigiByteApp.onCreate`) and again before the first write. A file this process did not fetch is never opened, whatever its name. |
+| 5.4 | **The 256 MiB floor.** At their largest the wallet's saves are: 100,000 transactions, about 25 MB; the block window, about 3 to 8 MB; the filter-header chain, 32 bytes a block scanned, with no limit. A save writes a second copy before it replaces the first. So 256 MiB covers a chain of about 8 million blocks, four years. A wallet restored with a start date near 2014 has a chain of about 750 MB, and the floor does not cover its save. That save reports the failure and keeps the earlier file. |
+| 5.5 | The full-wipe step is `WalletDataEraser.eraseAssetMedia`. A closed store stays closed until the process ends. That includes the rare launch that finishes an owed wipe and then makes a wallet in the same process: media plays there after the next start. |
+
+**For MEDIA-ENGINE.** Give the player only the extractor of `Ready.container`, not all seven: each sniffs for itself, and could otherwise read a file as something the checks were not made for. Release the player before the next `fetch`: making room can delete the file it reads. `Ready` is an answer about that moment; a file is hashed again only by the next `fetch`. WebM, Ogg and FLAC still rest on the corpus and on 4.7, as 4.2 says.

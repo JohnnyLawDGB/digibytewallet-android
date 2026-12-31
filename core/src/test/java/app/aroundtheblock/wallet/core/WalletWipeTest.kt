@@ -83,9 +83,10 @@ class WalletWipeTest {
         override fun eraseDatabase() = step("db")
         override fun eraseLeftoverState() = step("leftover")
         override fun eraseHubSession() = step("hub")
+        override fun eraseAssetMedia() = step("media")
     }
 
-    private val allSteps = listOf("seed", "sync", "bloom", "watched", "outgoing", "cfsync", "db", "leftover", "hub")
+    private val allSteps = listOf("seed", "sync", "bloom", "watched", "outgoing", "cfsync", "db", "leftover", "hub", "media")
 
     private fun walletManager(
         // In-memory prefs, so the registry's clear (done by the manager itself) can land.

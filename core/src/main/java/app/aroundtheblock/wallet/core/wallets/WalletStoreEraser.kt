@@ -6,6 +6,7 @@ import app.aroundtheblock.wallet.core.AndroidKeystoreAliases
 import app.aroundtheblock.wallet.core.KeystoreAliases
 import app.aroundtheblock.wallet.core.db.DatabaseFiles
 import app.aroundtheblock.wallet.core.db.DatabaseKeyProvisioner
+import app.aroundtheblock.wallet.core.media.AssetMediaStores
 import app.aroundtheblock.wallet.core.readWhatTheFileHolds
 import app.aroundtheblock.wallet.core.sync.ChainTipStore
 import java.io.File
@@ -100,6 +101,8 @@ class WalletStoreEraser internal constructor(
     /** Phase 3: every other store of [scope] (for legacy: on both networks). True when none reads back present. */
     fun eraseStores(scope: WalletScope): Boolean {
         val scopes = scopesOf(scope)
+        // First: a download still running for this wallet is stopped and its store closed. What is left is read back below.
+        eraseCacheDirs(scope)
         val prefs = otherPrefsOf(scope).map(::clearAndDelete)
         val reconcile = scopes.filter { it.isLegacy }.map { clearReconcileKeepingEndpoint(legacyReconcile(it)) }
         val floor = removeFloorKey(scope)
@@ -171,6 +174,7 @@ class WalletStoreEraser internal constructor(
             scopes.filter { it.isLegacy }.any { walletKeysLeftIn(legacyReconcile(it)) } ||
             settings().contains(WalletStores.cfBirthHeightKey(scope)) ||
             filesOf(scope).any { it.exists() } ||
+            cacheDirsOf(scope).any(AssetMediaStores::isThere) ||
             scopes.any { databaseFiles(it)?.isNotEmpty() ?: true }
     } catch (t: Throwable) {
         Log.w(TAG, "stores read-back: ${t.javaClass.simpleName}")
@@ -206,6 +210,10 @@ class WalletStoreEraser internal constructor(
             val name = WalletStores.fileName(base, s)
             listOf(File(context.filesDir, name), File(context.filesDir, "$name$TMP"))
         }
+    }
+
+    private fun cacheDirsOf(scope: WalletScope): List<File> = scopesOf(scope).flatMap { s ->
+        WalletStores.WALLET_AND_NETWORK_CACHE_DIRS.map { File(context.cacheDir, WalletStores.cacheDirName(it, s)) }
     }
 
     /** Every file of [scope]'s database on disk now; null when its directory cannot be listed. */
@@ -283,6 +291,11 @@ class WalletStoreEraser internal constructor(
         val deleted = files.map(::deleteFile).all { it }
         val noneLeft = databaseFiles(scope)?.isEmpty() ?: false
         deleted && noneLeft
+    }
+
+    private fun eraseCacheDirs(scope: WalletScope): Boolean = step("asset media") {
+        AssetMediaStores.close(scope.walletId)
+        cacheDirsOf(scope).map(AssetMediaStores::delete).all { it }
     }
 
     /** A step that throws has not reported success. Logged by exception class only. */
