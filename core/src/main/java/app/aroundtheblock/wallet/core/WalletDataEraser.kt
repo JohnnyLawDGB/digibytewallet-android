@@ -143,6 +143,9 @@ interface WalletDataEraser {
      * wrap public master keys, for every wallet at once), so it goes here, with the stores, and
      * never in the seed phases: no seed record or seed key waits on it, and it is not part of
      * "the seed is gone".
+     * Also what the user wrote (4.1.7, `core/records/UserRecordsStore`): legacy's `user_records<net>.bin`
+     * and its `.tmp` on both networks, and the Keystore key of EVERY wallet's (`dgb_user_records_key<suffix>`),
+     * a wallet nothing else names any more included.
      * Also the file of legacy's seed record (`dgb_wallet_seed`), once [eraseSeedCiphertext] has
      * emptied it: deleted here and read back gone, so that a file that will not go makes the wipe
      * unverified without saying the seed is still on the device. A record that still holds a seed
@@ -402,6 +405,21 @@ class AndroidWalletDataEraser internal constructor(
         return record && wrapAlias
     }
 
+    /**
+     * Legacy's notes and contacts on both networks, each with its `.tmp`, and the key of every wallet's: the other
+     * wallets' files go with their stores, and without its key one that would not go cannot be read. All are attempted.
+     */
+    private fun eraseUserRecords(): Boolean {
+        val files = legacyOnEveryNetwork.map { app.aroundtheblock.wallet.core.records.UserRecordsStore.file(context, it) }
+            .flatMap { listOf(it, java.io.File(it.path + TMP)) }.map(::deleteFile).all { it }
+        val keys = step("user records keys") {
+            keystore.aliases().filter(WalletStores::isUserRecordsAlias)
+                .forEach { alias -> step("user records key") { keystore.delete(alias); true } }
+            keystore.aliases().none(WalletStores::isUserRecordsAlias)
+        }
+        return files && keys
+    }
+
     /** [clearPrefs] for [base] on EVERY network. All are attempted even when one refuses. */
     private fun clearPrefsOnEveryNetwork(base: String): Boolean =
         WALLET_NETWORK_SUFFIXES.map { net -> clearPrefs(base + net) }.all { it }
@@ -561,11 +579,12 @@ class AndroidWalletDataEraser internal constructor(
         // Reserved for step 2: legacy's key record and the alias that wraps every wallet's. Here, in
         // the store phase, because neither is seed material (see the interface).
         val reservedKeys = eraseReservedKeyRecord()
+        val userRecords = eraseUserRecords()
         // The legacy seed record's file, once the record holds nothing (its clear is the wipe's first
         // step, and that step leaves the file so that "the seed is gone" waits on no removal). A
         // record that still holds a seed keeps its file: nothing is written or erased here.
         val emptiedRecord = creatingNoFile(listOf(SEED_RECORD)) { true }
-        return emptiedRecord && filterPeers && dandelionPeers && reconcile && assetBackfill && assetHeal && diag && logTag && quickstart && restoreNudge && autoLock && scanFloor && reservedKeys
+        return emptiedRecord && filterPeers && dandelionPeers && reconcile && assetBackfill && assetHeal && diag && logTag && quickstart && restoreNudge && autoLock && scanFloor && reservedKeys && userRecords
     }
 
     // The encrypted store writes its keyset into its file when it is opened: on a device where it

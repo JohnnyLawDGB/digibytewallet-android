@@ -65,7 +65,7 @@ class ReservedStoreNamesTest {
                 WalletStores.WALLET_AND_NETWORK_FILES.map { WalletStores.fileName(it, s) } +
                 listOf(
                     WalletStores.databaseName(s), WalletStores.seedRecordPrefs(s), WalletStores.keyAlias(s),
-                    WalletStores.keyAliasV2(s), WalletStores.cfBirthHeightKey(s),
+                    WalletStores.keyAliasV2(s), WalletStores.userRecordsAlias(s), WalletStores.cfBirthHeightKey(s),
                 ) +
                 listOf(StoreScope.NETWORK, StoreScope.WALLET_AND_NETWORK, StoreScope.WALLET).map { storageSuffix(s, it) }
         }

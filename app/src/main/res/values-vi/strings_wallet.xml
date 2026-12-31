@@ -1152,4 +1152,16 @@
     <plurals name="send_cancel_later">
         <item quantity="other">Việc này cũng hủy %1$d giao dịch gửi sau được tạo dựa trên giao dịch này. Những người đó sẽ không được thanh toán:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Ghi chú</string>
+    <string name="note_add">Thêm ghi chú</string>
+    <string name="note_edit">Sửa</string>
+    <string name="note_field">Khoản thanh toán này dùng để làm gì?</string>
+    <string name="note_save">Lưu</string>
+    <string name="note_empty_deletes">Lưu một ghi chú trống sẽ xóa ghi chú đó.</string>
+    <string name="note_not_in_phrase">Ghi chú chỉ được lưu trên điện thoại này. Cụm từ khôi phục không thể lấy lại chúng.</string>
+    <string name="note_unavailable">Hiện không thể đọc ghi chú. Không thể lưu ghi chú nào cho đến khi đọc lại được.</string>
+    <string name="note_not_saved">Ghi chú chưa được lưu. Không có gì thay đổi.</string>
+    <string name="note_full">Không còn chỗ cho ghi chú khác: đã lưu %1$d ghi chú. Hãy xóa một ghi chú trước.</string>
+    <string name="notes_erased_with_wallet">Các ghi chú của bạn về thanh toán cũng bị xóa. Cụm từ khôi phục không thể lấy lại chúng.</string>
 </resources>

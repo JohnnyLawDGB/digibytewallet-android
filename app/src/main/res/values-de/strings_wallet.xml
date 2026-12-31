@@ -1172,4 +1172,16 @@
         <item quantity="one">Damit wird auch %1$d spätere Zahlung storniert, die darauf aufbaut. Diese Person wird nicht bezahlt:</item>
         <item quantity="other">Damit werden auch %1$d spätere Zahlungen storniert, die darauf aufbauen. Diese Personen werden nicht bezahlt:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">Notiz</string>
+    <string name="note_add">Notiz hinzufügen</string>
+    <string name="note_edit">Bearbeiten</string>
+    <string name="note_field">Wofür war diese Zahlung?</string>
+    <string name="note_save">Speichern</string>
+    <string name="note_empty_deletes">Wenn du eine leere Notiz speicherst, wird sie gelöscht.</string>
+    <string name="note_not_in_phrase">Notizen werden nur auf diesem Telefon aufbewahrt. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
+    <string name="note_unavailable">Notizen können gerade nicht gelesen werden. Bis sie wieder lesbar sind, kann keine gespeichert werden.</string>
+    <string name="note_not_saved">Die Notiz wurde nicht gespeichert. Es wurde nichts geändert.</string>
+    <string name="note_full">Es ist kein Platz für eine weitere Notiz: %1$d sind gespeichert. Lösche zuerst eine.</string>
+    <string name="notes_erased_with_wallet">Auch deine Notizen zu Zahlungen werden gelöscht. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
 </resources>

@@ -1313,4 +1313,16 @@
         <item quantity="one">Cancelling this also cancels %1$d later send built on it. That person will not be paid:</item>
         <item quantity="other">Cancelling this also cancels %1$d later sends built on it. Those people will not be paid:</item>
     </plurals>
+    <!-- Payment notes (4.1.7). notes_erased_with_wallet is said wherever a wipe or a removal is confirmed. -->
+    <string name="note_title">Note</string>
+    <string name="note_add">Add a note</string>
+    <string name="note_edit">Edit</string>
+    <string name="note_field">What was this payment for?</string>
+    <string name="note_save">Save</string>
+    <string name="note_empty_deletes">Saving an empty note deletes it.</string>
+    <string name="note_not_in_phrase">Notes are kept only on this phone. They cannot come back from the recovery phrase.</string>
+    <string name="note_unavailable">Notes cannot be read right now. None can be saved until they can be read again.</string>
+    <string name="note_not_saved">The note was not saved. Nothing was changed.</string>
+    <string name="note_full">There is no room for another note: %1$d are saved. Delete one first.</string>
+    <string name="notes_erased_with_wallet">Your notes on payments are erased too. They cannot come back from the recovery phrase.</string>
 </resources>

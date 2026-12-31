@@ -280,12 +280,15 @@ class WipeWritesNothingTest {
             "dgb_quickstart", "dgb_db_key", "dgb_auto_lock", HubTokenStore.LEGACY_PREFS_NAME, HubTokenStore.SECURE_PREFS_NAME,
         )
         (perNetwork + single).forEach { d.prefs.prefsFor(it).seed("held", "x") }
+        val records = nets.flatMap { listOf("user_records$it.bin", "user_records$it.bin.tmp") }.map { File(d.ctx.filesDir, it) }
+        records.forEach { it.writeBytes(byteArrayOf(1)) }
         val before = d.listing()
 
         val report = d.walletManager().wipeThenReleasePin(d.pin)
 
         assertTrue("$report", report.verified)
         assertEquals("files the wipe created", emptySet<String>(), d.listing() - before)
+        assertEquals("notes and contacts the wipe left", emptyList<File>(), records.filter { it.exists() })
     }
 
     /**

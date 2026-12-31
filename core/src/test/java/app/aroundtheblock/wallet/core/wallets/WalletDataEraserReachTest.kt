@@ -50,7 +50,8 @@ class WalletDataEraserReachTest {
         val prefs = InMemoryPrefsFactory()
         val root = tmp.newFolder()
         val ctx = wipeTestContext(prefs, root)
-        val eraser = AndroidWalletDataEraser(ctx, FakeVault().asKeystoreAliases()) {
+        val vault = FakeVault()
+        val eraser = AndroidWalletDataEraser(ctx, vault.asKeystoreAliases()) {
             HubTokenStore(prefs.prefsFor(HubTokenStore.LEGACY_PREFS_NAME), { prefs.prefsFor(HubTokenStore.SECURE_PREFS_NAME) })
         }
         val legacy = listOf(false, true).map(WalletScope::legacy)
@@ -73,6 +74,10 @@ class WalletDataEraserReachTest {
         }
         files.forEach { it.writeBytes(byteArrayOf(1)) }
 
+        // The keys of the notes and contacts: legacy's, and one of a wallet nothing else names any more.
+        val recordsKeys = legacy.map(WalletStores::userRecordsAlias) + "dgb_user_records_key_0123456789abcdef_testnet"
+        recordsKeys.forEach(vault::createUnboundKey)
+
         eraser.eraseSeedCiphertext()
         eraser.eraseSyncData()
         eraser.eraseBloomPeerCache()
@@ -89,5 +94,6 @@ class WalletDataEraserReachTest {
             prefsNames.filter { prefs.prefsFor(it).all.isNotEmpty() },
         )
         assertEquals("per-wallet files the full wipe does not reach", emptyList<String>(), files.filter { it.exists() }.map { it.name })
+        assertEquals("records keys the full wipe does not reach", emptyList<String>(), recordsKeys.filter { it in vault.keys })
     }
 }

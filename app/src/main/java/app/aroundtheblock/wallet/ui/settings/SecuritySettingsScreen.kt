@@ -524,11 +524,18 @@ fun SecuritySettingsScreen(
                         Text(stringResource(R.string.sec_wipe_wallet), color = DigiByteRed, fontWeight = FontWeight.Bold)
                     },
                     text = {
-                        Text(
-                            stringResource(R.string.sec_wipe_all_body),
-                            color = Color(0xFFB0BEC5),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                stringResource(R.string.sec_wipe_all_body),
+                                color = Color(0xFFB0BEC5),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                stringResource(R.string.notes_erased_with_wallet),
+                                color = Color(0xFFB0BEC5),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
                     },
                     confirmButton = {
                         Button(
@@ -561,6 +568,11 @@ fun SecuritySettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
                                 stringResource(R.string.sec_wipe_after_body_all, PinManager.WIPE_THRESHOLD),
+                                color = Color(0xFFB0BEC5),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                stringResource(R.string.notes_erased_with_wallet),
                                 color = Color(0xFFB0BEC5),
                                 style = MaterialTheme.typography.bodyMedium
                             )

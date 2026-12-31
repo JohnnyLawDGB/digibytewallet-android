@@ -84,20 +84,8 @@ internal class KeystorePinStoreCipher(private val alias: String = ALIAS) : PinSt
 
     private fun existingKey(): SecretKey? = keyStore().getKey(alias, null) as? SecretKey
 
-    private fun createKey(): SecretKey {
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-        return generator.generateKey()
-    }
-
     override fun seal(plain: ByteArray): ByteArray {
-        val key = existingKey() ?: createKey()
+        val key = existingKey() ?: createKey(alias)
         return sealWith(key, plain)
     }
 
@@ -113,24 +101,38 @@ internal class KeystorePinStoreCipher(private val alias: String = ALIAS) : PinSt
         private const val TAG_BITS = 128
         private val AAD = "dgb_pin_store/v1".toByteArray(Charsets.US_ASCII)
 
-        /** The sealing itself, shared with the tests' software key. The IV is the cipher's own. */
-        fun sealWith(key: SecretKey, plain: ByteArray): ByteArray {
+        /** A new AES-256-GCM key under [alias], replacing any key there. Not bound to device authentication. */
+        fun createKey(alias: String): SecretKey {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(
+                KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+            )
+            return generator.generateKey()
+        }
+
+        /** The sealing itself, shared with the tests' software key and with the user's records
+         *  ([app.aroundtheblock.wallet.core.records.UserRecordsStore]), which pass their own [aad]. The IV is the cipher's own. */
+        fun sealWith(key: SecretKey, plain: ByteArray, aad: ByteArray = AAD): ByteArray {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key)
-            cipher.updateAAD(AAD)
+            cipher.updateAAD(aad)
             val body = cipher.doFinal(plain)
             val iv = cipher.iv
             if (iv == null || iv.size != IV_BYTES) throw GeneralSecurityException("unexpected IV")
             return byteArrayOf(FORMAT) + iv + body
         }
 
-        fun openWith(key: SecretKey, sealed: ByteArray): ByteArray {
+        fun openWith(key: SecretKey, sealed: ByteArray, aad: ByteArray = AAD): ByteArray {
             if (sealed.size < 1 + IV_BYTES + TAG_BITS / 8 || sealed[0] != FORMAT) {
-                throw GeneralSecurityException("not a sealed PIN store")
+                throw GeneralSecurityException("not a sealed store")
             }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 1, IV_BYTES))
-            cipher.updateAAD(AAD)
+            cipher.updateAAD(aad)
             return cipher.doFinal(sealed, 1 + IV_BYTES, sealed.size - 1 - IV_BYTES)
         }
     }

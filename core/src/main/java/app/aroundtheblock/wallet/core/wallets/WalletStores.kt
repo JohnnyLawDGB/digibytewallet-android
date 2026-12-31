@@ -19,9 +19,10 @@ object WalletStores {
 
     /** File bases in filesDir, per network, each "<base><suffix>.bin" (+ ".bin.tmp"). `in_flight_send` is
      *  TX-QUEUE D7's record of the one send in flight of a wallet above the checkpoint limit (absent in 4.1.4;
-     *  [app.aroundtheblock.wallet.core.send.InFlightSend]). */
+     *  [app.aroundtheblock.wallet.core.send.InFlightSend]). `user_records` is what the user wrote: payment notes
+     *  and contacts (4.1.7; [app.aroundtheblock.wallet.core.records.UserRecordsStore]). */
     val WALLET_AND_NETWORK_FILES: List<String> =
-        listOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions", "in_flight_send")
+        listOf("saved_filter_headers", "saved_cf_ledger", "saved_blocks", "saved_transactions", "in_flight_send", "user_records")
 
     /** Prefs files shared by every wallet, per network. */
     val NETWORK_PREFS: List<String> =
@@ -63,6 +64,8 @@ object WalletStores {
     const val NETWORK_KEY = "wallet_network"
     const val NETWORK_MAINNET = "mainnet"
     const val NETWORK_TESTNET = "testnet"
+
+    private const val USER_RECORDS_ALIAS_BASE = "dgb_user_records_key"
 
     private const val SEED_PREFS = "dgb_wallet_seed"
     /** The key record's base: the one reserved per-wallet prefs store, so the two cannot drift. */
@@ -115,6 +118,17 @@ object WalletStores {
 
     /** The auth-bound (_v2) alias of the same wallet's seed key. */
     fun keyAliasV2(scope: WalletScope): String = keyAlias(scope) + V2
+
+    /**
+     * The Keystore alias that seals [scope]'s `user_records` file. One key for each file, so the key goes
+     * exactly when the file does. Not a seed key: [walletIdOfAlias] does not know it.
+     */
+    fun userRecordsAlias(scope: WalletScope): String =
+        USER_RECORDS_ALIAS_BASE + storageSuffix(scope, StoreScope.WALLET_AND_NETWORK)
+
+    /** Whether [alias] is some wallet's [userRecordsAlias]: what the full wipe deletes, listed wallet or not. */
+    fun isUserRecordsAlias(alias: String): Boolean =
+        alias == USER_RECORDS_ALIAS_BASE || alias.startsWith("${USER_RECORDS_ALIAS_BASE}_")
 
     fun cfBirthHeightKey(scope: WalletScope): String =
         CF_BIRTH_KEY + storageSuffix(scope, StoreScope.WALLET)

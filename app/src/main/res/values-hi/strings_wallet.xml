@@ -1164,4 +1164,16 @@
         <item quantity="one">इससे इस पर बना %1$d बाद का भुगतान भी रद्द हो जाता है। उस व्यक्ति को भुगतान नहीं मिलेगा:</item>
         <item quantity="other">इससे इस पर बने %1$d बाद के भुगतान भी रद्द हो जाते हैं। इन लोगों को भुगतान नहीं मिलेगा:</item>
     </plurals>
+    <!-- Payment notes (4.1.7) -->
+    <string name="note_title">नोट</string>
+    <string name="note_add">नोट जोड़ें</string>
+    <string name="note_edit">बदलें</string>
+    <string name="note_field">यह भुगतान किसलिए था?</string>
+    <string name="note_save">सहेजें</string>
+    <string name="note_empty_deletes">खाली नोट सहेजने से वह मिट जाता है।</string>
+    <string name="note_not_in_phrase">नोट केवल इस फ़ोन पर रखे जाते हैं। रिकवरी फ़्रेज़ से वे वापस नहीं आ सकते।</string>
+    <string name="note_unavailable">नोट अभी पढ़े नहीं जा सकते। जब तक वे फिर से पढ़े न जा सकें, कोई नोट सहेजा नहीं जा सकता।</string>
+    <string name="note_not_saved">नोट सहेजा नहीं गया। कुछ भी नहीं बदला गया।</string>
+    <string name="note_full">एक और नोट के लिए जगह नहीं है: %1$d सहेजे हुए हैं। पहले एक मिटाएँ।</string>
+    <string name="notes_erased_with_wallet">भुगतानों पर आपके नोट भी मिट जाते हैं। रिकवरी फ़्रेज़ से वे वापस नहीं आ सकते।</string>
 </resources>
