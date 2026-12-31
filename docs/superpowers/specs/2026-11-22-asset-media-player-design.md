@@ -220,7 +220,7 @@ The label on screen follows from the kind and from nothing else (3.7). The first
 
 `CidVerifier.verify` takes the whole content as a `ByteArray` (`CidVerifier.kt:40-45`). The fetcher needs a variant that takes a finished digest, so that 32 MiB is hashed while it streams to disk and is never held in memory.
 
-**One copy of the rule.** The same wrong test decides trust for metadata and pictures today (`IpfsClient.kt:286`). PR 2 replaces it with `kindOf`, with a test seen red on a dag-pb CIDv1 written in base58. That is a change to the image path made by a player PR. It is listed in 8.3 and in question 22 so that it is not done in passing.
+**One copy of the rule.** *(2026-12-31: `develop` already decides by the codec for metadata and pictures; PR 2 uses that rule and does not add a second.)* In 4.1.5 the text prefix decided it for them too. PR 2 replaces it with `kindOf`, with a test seen red on a dag-pb CIDv1 written in base58. That is a change to the image path made by a player PR. It is listed in 8.3 and in question 22 so that it is not done in passing.
 
 A CID can also name a **directory**. The wallet cannot tell before asking. A directory is not a media file: whatever the gateway answers (a listing page, an error) fails the first-bytes gate or the HTTP status check. No model field is needed for it.
 
@@ -796,7 +796,7 @@ Revision 1 handed three jobs to "the prerequisite PR" in passing, in other secti
 | A "Media" row on the detail screen (kind and known size, no Play) | in #308 | | | replaced by the media card | | |
 | The over-size log line no longer says "possible gateway tampering" (`ui/asset/IpfsFetcher.kt:42-45`) | in #308 | | | | | |
 | Model: nullable `cid`, `kind` kept, not-fetchable entries for `http(s)` URLs and for a CID with a path (8.1) | asked of #308 | | | | | PR 2 |
-| A CID with a path is refused, not fetched as the bare CID. Today `IpfsFetcher.extractCid` drops the path (`ui/asset/IpfsFetcher.kt:65-68`) and the bare CID is fetched. | asked of #308 | | | | | PR 2 |
+| A CID with a path is refused, not fetched as the bare CID. | asked of #308 | | | | | PR 2 |
 | The "already authenticated" comment corrected for dag-pb (`ui/asset/IpfsFetcher.kt:22-23`) | asked of #308 | | | | | PR 2 |
 | A badge in the asset list for an asset that carries media (1.2). In no PR today. | | | | PR 4, with its content description in 13 languages | | |
 | `CidVerifier.kindOf`, and verifying a streamed digest (3.3) | | PR 2 | | | | |
@@ -915,8 +915,9 @@ Each has a recommended answer. The number revision 1 gave a question is in brack
 ### A. Needs your decision before anything is built
 
 > **Answered by the owner on 2026-12-31: the recommended answer to all seven.** 1: yes, Media3. 2: yes, on those terms (nothing before the
-> tap, one download, at most 32 MiB). 3: DigiScope only. 4: ask every time, Cancel as the default. 5: only while the process lives. 6: hold the
-> screen on and count as activity while playing, at most 30 minutes. 7: Android 9 and older only if the measurement in 4.6 passes on the Note 8.
+> tap; one download, of at most the size shown and never over 32 MiB). 3: DigiScope only. 4: ask every time, Cancel as the default. 5: only while the process lives. 6: hold the
+> screen on and count as activity while actually playing, one file, never looping, at most 30 minutes. 7: Android 9 only if the measurement
+> in 4.6 passes on the Note 8. Android 8.0 and 8.1 get no Play button: nothing there has been measured.
 
 1. **The dependency.** [was 1] Add `androidx.media3:media3-exoplayer:1.11.1`? It brings six Media3 modules, Guava, `failureaccess`, and five annotation-only artifacts (the full list is in 2.2), about 1 MB of code, some unused resources, and a `WAKE_LOCK` permission that the build removes. Recommended: **yes.** The alternative, the platform player, gives the wallet no way to refuse a track before it is decoded.
 
