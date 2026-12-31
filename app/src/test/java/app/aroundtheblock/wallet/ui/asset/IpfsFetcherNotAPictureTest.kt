@@ -65,7 +65,7 @@ class IpfsFetcherNotAPictureTest {
     private val MP3 = "ID3".toByteArray() + ByteArray(4_000)
 
     private fun uri(): Uri = mockk<Uri>().also {
-        every { it.scheme } returns "ipfs"
+        every { it.scheme } returns "ipfs"; every { it.path } returns ""
         every { it.host } returns cid
     }
 
@@ -134,7 +134,7 @@ class IpfsFetcherNotAPictureTest {
         // A raw-codec CID is content-verified even from the trusted gateway; these bytes are not its content.
         val rawCid = "bafkreicrmqxoxgm423z4nxbpcecc2kbixm4nnpyzfuz5kjkjmsbmgkpkae"
         answer = { PNG.toResponseBody(OCTETS) }
-        val raw = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.host } returns rawCid }
+        val raw = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.path } returns ""; every { it.host } returns rawCid }
         assertNull(runBlocking { IpfsFetcher(raw, mockk(relaxed = true), client, decodes).fetch() })
         verify(exactly = 1) { Log.e(any(), any<String>()) }
         assertTrue(errors.single().contains("tampering"))

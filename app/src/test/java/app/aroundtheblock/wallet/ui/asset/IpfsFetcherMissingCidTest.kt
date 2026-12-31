@@ -42,8 +42,8 @@ class IpfsFetcherMissingCidTest {
     private val gateways = listOf("https://first.example/api/ipfs/{cid}", "https://second.example/ipfs/{cid}?format=raw")
     private val client = IpfsClient(http, gateways = gateways)
 
-    private fun uri(host: String?): Uri = mockk<Uri>().also {
-        every { it.scheme } returns "ipfs"
+    private fun uri(host: String?, path: String = ""): Uri = mockk<Uri>().also {
+        every { it.scheme } returns "ipfs"; every { it.path } returns path
         every { it.host } returns host
     }
 
@@ -65,6 +65,15 @@ class IpfsFetcherMissingCidTest {
         assertEquals("requests made: $requested", 0, requested.size)
         // Nothing was asked, so nothing failed: no ERROR line that reads as a security signal.
         verify(exactly = 0) { Log.e(any(), any<String>()) }
+    }
+
+    /** The bare CID is then a directory, and another object than the file the uri names. */
+    @Test fun `a cid with a path is not fetched as the bare cid`() {
+        val cid = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"
+        assertNull(runBlocking { IpfsFetcher(uri(cid, "/logo.png"), mockk(relaxed = true), client).fetch() })
+        assertEquals("requests made: $requested", 0, requested.size)
+        runBlocking { IpfsFetcher(uri(cid, "/"), mockk(relaxed = true), client).fetch() }
+        assertEquals("a slash alone names the cid itself", 2, requested.size)
     }
 
     @Test fun `a picture no gateway has is asked for once, however often its icon is drawn`() {
