@@ -79,6 +79,21 @@ class NetworkSourceGateTest {
         )
     }
 
+    /**
+     * TOR-POOL-REUSE: a derived client keeps what holds a request to the route in force only while it
+     * replaces none of it. By name, as the TLS gate below reads: any spelling of the setters is seen.
+     */
+    @Test fun `no client but the shared one changes how a connection is routed or pooled`() {
+        val routing = Regex("""\b(?:proxy|proxySelector|socketFactory|dns|networkInterceptors|connectionPool|ConnectionPool)\s*[({]|\binterceptors\(\s*\)""")
+        val hubSocket = "core/src/main/java/app/aroundtheblock/wallet/core/hub/HubWebSocket.kt"
+        assertTrue("the shared client no longer sets its routing in $sharedClient: the gate is blind",
+            routing.findAll(codeOnly(sharedClient)).count() >= 4)
+        // The Hub socket's own pool, which keeps no idle connection: HubSocketFreshConnectionTest.
+        val found = offenders(routing, ::codeOnly, allowed = setOf(sharedClient))
+            .filterNot { it.startsWith("$hubSocket:") && it.contains(".connectionPool(ConnectionPool(maxIdleConnections = 0,") }
+        assertTrue("a client changes its routing or pooling:\n" + found.joinToString("\n"), found.isEmpty())
+    }
+
     /** The two files that make the app's pinners, and the one that makes its hostname verifier. */
     private val network = "core/src/main/java/app/aroundtheblock/wallet/core/network"
     private val pinnerMakers = setOf("$network/DigiScopePins.kt", "$network/DigistampPins.kt")
