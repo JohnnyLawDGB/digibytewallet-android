@@ -67,6 +67,8 @@ class UserRecordsStore internal constructor(
     /** The loaded wallet's v2 fingerprint, or null when it cannot be read now. */
     private val owner: () -> String?,
     private val scope: WalletScope,
+    /** What kind of address a contact's is, or null when Send would not take it ([ContactAddress.kindOf]). */
+    private val kindOf: (String) -> Contact.Kind? = ContactAddress::kindOf,
 ) {
     constructor(context: Context, scope: WalletScope) : this(
         file(context, scope),
@@ -91,7 +93,11 @@ class UserRecordsStore internal constructor(
         FULL,
         /** The file cannot be read now, so it is not written over. Nothing changed. */
         UNAVAILABLE,
-        /** The write did not land, or a wipe has begun. Nothing changed. */
+        /** The address is not one Send takes on this network. Nothing changed. */
+        INVALID_ADDRESS,
+        /** Another contact has this address already. Nothing changed. */
+        ADDRESS_TAKEN,
+        /** The write did not land, the contact to change is not there, or a wipe has begun. Nothing changed. */
         FAILED,
     }
 
@@ -111,6 +117,31 @@ class UserRecordsStore internal constructor(
             }
         }
     }
+
+    /**
+     * Saves [name] for [address], in place of [was] when a contact is changed. The address is checked here, whatever
+     * screen it came from, and a contact that has it already is never replaced: that would be a silent overwrite.
+     */
+    fun saveContact(address: String, name: String, was: Contact? = null): Save {
+        val kind = kindOf(address) ?: return Save.INVALID_ADDRESS
+        val contact = Contact(kind, ContactAddress.canonical(address), UserRecords.cleanName(name))
+        if (contact.name.isEmpty()) return Save.FAILED
+        var refused = Save.FULL
+        val did = change { now ->
+            val at = now.contacts.indexOf(was)
+            when {
+                was != null && at < 0 -> { refused = Save.FAILED; null }
+                now.contacts.any { it.address == contact.address && it != was } -> { refused = Save.ADDRESS_TAKEN; null }
+                was != null -> now.copy(contacts = now.contacts.toMutableList().also { it[at] = contact })
+                now.contacts.size >= UserRecords.MAX_CONTACTS -> null
+                else -> now.copy(contacts = now.contacts + contact)
+            }
+        }
+        return if (did == Save.FULL) refused else did
+    }
+
+    /** Removes [contact]; one that is not there is as removed as it can be. */
+    fun deleteContact(contact: Contact): Save = change { it.copy(contacts = it.contacts - contact) }
 
     /** [edit] answers the records to store, or null when a bound refuses them. */
     internal fun change(edit: (UserRecords) -> UserRecords?): Save = locked {

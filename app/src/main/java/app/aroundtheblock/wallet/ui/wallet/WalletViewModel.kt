@@ -33,7 +33,6 @@ import app.aroundtheblock.wallet.core.tor.TorState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 import java.text.NumberFormat
 import java.util.Locale
 import javax.inject.Inject
@@ -70,24 +69,22 @@ class WalletViewModel @Inject constructor(
     private val _unverified = MutableStateFlow<app.aroundtheblock.wallet.core.wallets.QuickStart?>(null)
     val unverified: StateFlow<app.aroundtheblock.wallet.core.wallets.QuickStart?> = _unverified.asStateFlow()
 
-    private val userRecordsStore = app.aroundtheblock.wallet.core.records.UserRecordsStore(application, activeScope)
+    private val userRecordsFeed = app.aroundtheblock.wallet.ui.contacts.UserRecordsFeed(
+        app.aroundtheblock.wallet.core.records.UserRecordsStore(application, activeScope),
+    )
 
-    /** The user's own notes on this wallet's payments, as last read; null until the first read. */
-    private val _userRecords = MutableStateFlow<app.aroundtheblock.wallet.core.records.UserRecordsStore.Read?>(null)
-    val userRecords: StateFlow<app.aroundtheblock.wallet.core.records.UserRecordsStore.Read?> = _userRecords.asStateFlow()
+    /** The user's own notes on this wallet's payments and names for addresses, as last read; null until the first read. */
+    val userRecords: StateFlow<app.aroundtheblock.wallet.core.records.UserRecordsStore.Read?> = userRecordsFeed.read
 
-    /** Reads them again. A read and the publishing of it are one step, so an older read never replaces a newer one. */
-    private val userRecordsLock = kotlinx.coroutines.sync.Mutex()
+    suspend fun refreshUserRecords() = userRecordsFeed.refresh()
 
-    suspend fun refreshUserRecords() = withContext(Dispatchers.IO) {
-        userRecordsLock.withLock { _userRecords.value = userRecordsStore.read() }
-    }
-
-    /** Sets, or with no text removes, the note on [txid]. A save that has begun ends, whatever becomes of the screen. */
+    /** Sets, or with no text removes, the note on [txid]. */
     suspend fun savePaymentNote(txid: String, text: String): app.aroundtheblock.wallet.core.records.UserRecordsStore.Save =
-        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-            userRecordsStore.setNote(txid, text).also { refreshUserRecords() }
-        }
+        userRecordsFeed.change { setNote(txid, text) }
+
+    /** Saves a name for the [address] a payment's details show. */
+    suspend fun saveContact(address: String, name: String, was: app.aroundtheblock.wallet.core.records.Contact?): app.aroundtheblock.wallet.core.records.UserRecordsStore.Save =
+        userRecordsFeed.change { saveContact(address, name, was) }
 
     /** Clears the quick start once this wallet has synced; otherwise publishes what is stored. */
     private fun refreshUnverified() {
@@ -428,10 +425,8 @@ class WalletViewModel @Inject constructor(
     /** Reports the wallet screen's RESUMED state into the poll loop. */
     fun setScreenActive(active: Boolean) {
         screenActive = active
-        // Notes that could not be read are asked for again each time the screen comes back.
-        if (active && _userRecords.value !is app.aroundtheblock.wallet.core.records.UserRecordsStore.Read.Known) {
-            viewModelScope.launch { refreshUserRecords() }
-        }
+        // Read again each time the screen comes back: a name may have been changed on another screen, or not been readable.
+        if (active) viewModelScope.launch { refreshUserRecords() }
     }
 
     /** Composite UI-facing sync progress object — consumed by WalletScreen

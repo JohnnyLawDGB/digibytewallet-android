@@ -60,8 +60,14 @@ fun AssetSendScreen(
     onReviewWaitingSend: (app.aroundtheblock.wallet.core.send.WaitingSend) -> Unit = {},
     /** TX-QUEUE PR 9: opened from the waiting send's Review (design 5.4 (e)). */
     reviewWaiting: Boolean = false,
-    viewModel: AssetViewModel = hiltViewModel()
+    viewModel: AssetViewModel = hiltViewModel(),
+    contactsViewModel: app.aroundtheblock.wallet.ui.contacts.ContactsViewModel = hiltViewModel(),
 ) {
+    // The user's names for addresses, as on the Send screen: nothing that reviews or sends reads them.
+    val contacts by contactsViewModel.records.collectAsStateWithLifecycle()
+    var choosingContact by remember { mutableStateOf(false) }
+    val contactEditor = remember { app.aroundtheblock.wallet.ui.contacts.ContactEditorState() }
+    app.aroundtheblock.wallet.ui.contacts.ContactEditor(contactEditor, contactsViewModel::save)
     // TX-QUEUE PR 6 (design 5.4 (b), 5.5): while a send is waiting, an asset send is refused before its form.
     val fromRequest by viewModel.fromRequest.collectAsStateWithLifecycle()
     val savedHere by viewModel.savedHere.collectAsStateWithLifecycle()
@@ -137,6 +143,7 @@ fun AssetSendScreen(
         AssetSendConfirmDialog(
             asset = shownAsset,
             recipientAddress = approved.address,
+            contactName = app.aroundtheblock.wallet.ui.contacts.contactName(contacts, approved.address),
             quantityText = approved.amountText,
             quantityUnits = approved.units,
             quantityDivisibility = approved.divisibility,
@@ -161,6 +168,21 @@ fun AssetSendScreen(
             },
             onCancel = { viewModel.cancelConfirm() }
         )
+    }
+
+    // ── Contacts, over the form ───────────────────────────────────────────
+    if (choosingContact) {
+        app.aroundtheblock.wallet.ui.contacts.ContactsScreen(
+            onNavigateBack = { choosingContact = false },
+            pickFor = app.aroundtheblock.wallet.ui.contacts.PickFor.ASSET,
+            onPick = { picked, _ ->
+                choosingContact = false
+                recipientAddress = picked
+                addressError = null
+            },
+            viewModel = contactsViewModel,
+        )
+        return
     }
 
     Column(
@@ -374,7 +396,17 @@ fun AssetSendScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            // The kind an asset can be sent to: a DigiDollar address is not offered for saving here.
+            val recipientIsDgb = remember(recipientAddress) {
+                app.aroundtheblock.wallet.core.records.ContactAddress.kindOf(recipientAddress) == app.aroundtheblock.wallet.core.records.Contact.Kind.DGB
+            }
+            app.aroundtheblock.wallet.ui.contacts.ContactActions(
+                contacts, recipientAddress, valid = recipientIsDgb,
+                onSave = { contactEditor.openFor(recipientAddress, it) },
+                onChoose = { choosingContact = true },
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // ── Quantity input ────────────────────────────────────────────
             val decimals = ownedAsset.metadata?.decimals ?: 0
@@ -598,6 +630,8 @@ fun AssetSendScreen(
 private fun AssetSendConfirmDialog(
     asset: OwnedAsset,
     recipientAddress: String,
+    /** The name saved for [recipientAddress], shown above it; null for none. */
+    contactName: String?,
     /** The approved quantity, written out from [quantityUnits] — never the text that was typed. */
     quantityText: String,
     /** The approved quantity in whole asset units: what the send receives. */
@@ -653,6 +687,7 @@ private fun AssetSendConfirmDialog(
                     label = stringResource(R.string.as_quantity),
                     value = quantityText + " " + tokensNoun(quantityUnits, quantityDivisibility),
                 )
+                contactName?.let { AssetConfirmRow(label = stringResource(R.string.contact_label), value = it) }
                 // Full address — never truncated per security requirement
                 AssetConfirmRow(label = stringResource(R.string.send_to), value = recipientAddress)
                 AssetConfirmRow(

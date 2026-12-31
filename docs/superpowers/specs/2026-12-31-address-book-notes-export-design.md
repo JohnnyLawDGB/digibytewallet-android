@@ -1,7 +1,7 @@
 # Address book, payment notes and CSV export (4.1.7)
 
 **Status: design approved by the owner, 2026-12-31**, with a separate address book for each wallet.
-Part 1 is built (branch `feat/payment-notes`); parts 2 and 3 are not.
+Parts 1 and 2 are built (branches `feat/payment-notes`, `feat/address-book`); part 3 is not.
 Marked "(lead)" below: settled by the lead session, not put to the owner one by one. Marked "(as built)": settled while
 building, where the code said otherwise or the design said nothing.
 
@@ -79,6 +79,24 @@ wipe and the removal of a wallet erase it as they do the others (and its `.tmp`)
   U+FE0F), so joined emoji and Hindi and other spellings come back exactly. Everything else the asset-name rule removes still goes.
   Contact names (part 2) follow the note rule too, since the full address is always shown (lead). The asset-name rule is unchanged.
 - The limit of 200 counts code points and never cuts inside what the user sees as one character.
+
+### Contacts (as built, part 2)
+
+- **Kind and address.** The kind is read from the address by the two native checks Send makes, inside the store, so no screen can save
+  one that was not checked. Bech32 in capitals is the same address: it is kept and compared in small letters. Base58 is compared
+  as it is. A second name for an address is refused, never an overwrite.
+- **The two spellings of an old script address** (`S…` and `3…`) are two addresses here, as they are to the user.
+- **The picker lies over the send form**, not on a route of its own: what was typed stays, and nothing is passed through the saved
+  state. It is the Contacts screen; there a tap picks, and adding, editing and deleting work as from Settings.
+- **Another kind than the form sends:** Send asks first, and on yes empties the amount (a DGB amount's dollar figure would otherwise
+  become the DigiDollar amount). An asset send says that it cannot go there.
+- **Names on the review** are looked up from the approved address, in a row above it. Nothing that builds, holds, approves or signs a
+  send can see a contact: `ContactsTest` names the files that may. The waiting send's sheet shows the name too.
+- **Where a past payment has an address:** the wallet records and shows one only for a DGB or asset send. A received payment and a
+  DigiDollar send show none today, so there is no name and no "Save to contacts" on them.
+- **By hand means typed or pasted.** A payment link is refused as an address, so its label cannot come in with it.
+- Saving is not offered while the file cannot be read; the picker says so, and that sending still works.
+- The texts about loss (first save, wipe, wipe-after-N, removal) name contacts and notes together.
 
 ### Approaches
 

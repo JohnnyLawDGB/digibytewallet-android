@@ -104,6 +104,14 @@ fun SettingsScreen(navController: NavController, viewModel: SettingsViewModel = 
                     subtitle = stringResource(R.string.set_digiid_sub),
                     onClick = { navController.navigate("settings_digiid") { launchSingleTop = true } }
                 )
+                SettingsRowDivider()
+                SettingsRow(
+                    icon = Icons.Default.Contacts,
+                    iconTint = DigiByteAccent,
+                    title = stringResource(R.string.contacts_title),
+                    subtitle = stringResource(R.string.contacts_sub),
+                    onClick = { navController.navigate("settings_contacts") { launchSingleTop = true } }
+                )
             }
         }
 

@@ -70,6 +70,8 @@ fun TransactionDetailScreen(
     // Here and not beside the card: neither a card that changes nor a row a poll misses may close it.
     val noteEditor = remember(txid) { NoteEditorState() }
     NoteEditor(noteEditor) { viewModel.savePaymentNote(txid, it) }
+    val contactEditor = remember(txid) { app.aroundtheblock.wallet.ui.contacts.ContactEditorState() }
+    app.aroundtheblock.wallet.ui.contacts.ContactEditor(contactEditor, viewModel::saveContact)
     // TX-QUEUE PR 8: "Cancel this send", opened from a row's panel.
     app.aroundtheblock.wallet.ui.components.CancelSendDialogs()
 
@@ -127,6 +129,10 @@ fun TransactionDetailScreen(
                     modifier = Modifier.padding(top = 16.dp),
                 )
             },
+            contactOf = { app.aroundtheblock.wallet.ui.contacts.contactName(userRecords, it) },
+            // Offered only when the contacts could be read; saving is off until they can.
+            onSaveContact = (userRecords as? app.aroundtheblock.wallet.core.records.UserRecordsStore.Read.Known)
+                ?.let { known -> { address -> contactEditor.openFor(address, known) } },
         )
     }
 }
@@ -141,6 +147,10 @@ private fun TransactionDetailContent(
     unconfirmed: @Composable () -> Unit,
     /** The user's own note on this payment. */
     note: @Composable () -> Unit,
+    /** The name the user saved for an address, shown beside it. */
+    contactOf: (String) -> String?,
+    /** "Save to contacts" for an address that has no name; null while none can be saved. */
+    onSaveContact: ((String) -> Unit)?,
 ) {
     val context = LocalContext.current
 
@@ -279,12 +289,17 @@ private fun TransactionDetailContent(
                 }
 
                 if (tx.toAddress.isNotBlank()) {
+                    val contact = contactOf(tx.toAddress)
+                    if (contact != null) DetailRow(label = stringResource(R.string.contact_label), value = contact)
                     DetailRow(
                         label = stringResource(R.string.txd_to_address),
                         value = tx.toAddress,
                         copyable = true,
                         context = context
                     )
+                    if (contact == null && onSaveContact != null) {
+                        TextButton(onClick = { onSaveContact(tx.toAddress) }) { Text(stringResource(R.string.contacts_save)) }
+                    }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 }
 
