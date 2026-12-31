@@ -65,6 +65,7 @@ class HubSocketRouteChangeTest {
         val builder = mockk<OkHttpClient.Builder>()
         every { builder.followRedirects(false) } returns builder
         every { builder.followSslRedirects(false) } returns builder
+        every { builder.connectionPool(any()) } returns builder
         every { builder.build() } returns client
         every { client.newBuilder() } returns builder
         every { client.newWebSocket(any(), any()) } answers {
