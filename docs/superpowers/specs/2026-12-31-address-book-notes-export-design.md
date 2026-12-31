@@ -130,6 +130,10 @@ UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in ever
 - **`amount_dgb` is the list's figure and cannot be added up:** a send leaves its fee out, every other row has a fee the wallet paid in it.
   **`wallet_change_dgb` can** (lead): the core's received minus sent for the transaction, on every kind of row, `unknown` when a figure is
   past what can be subtracted.
+- **It is also `unknown` for a send whose fee is unknown** (lead). The wallet then lacks a transaction whose coins were spent, as after a
+  restore with too late a date, and the core's sent leaves them out: a send of 100 with 40 change would read +40. Such a row drops out of the
+  sum, which is then no balance. What cannot be told from the row still reads as a gain: a Taproot key-path send with a missing parent, a
+  payment to oneself, and a DigiDollar row, each with an unknown fee.
 - **Add up confirmed rows only.** An unconfirmed row reads like any other, with 0 confirmations. One that lost its coins to another
   transaction, as a cancelled send does to its cancel, can still be in the list and would count twice; one the wallet has let go of is not
   in the file. The sum also has the DGB that lies in asset outputs and in mined coins not yet mature, which the balance leaves out.
@@ -154,10 +158,12 @@ UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in ever
   if it is certainly empty: the dialog also lets the user choose a file that was there before.
 - **Before this process ends itself the export ends** (lead): a wallet or network switch and the start of a wipe stop the writer and wait for its
   file to be deleted, two seconds at most, then go on. The file's name is stored (`dgb_unfinished_export`, one for the device) from before the
-  first byte until the file is whole or gone, so whatever ends the process, the next unlocked start names the file. Nothing deletes a
+  first byte until the file is whole or gone, so whatever ends the process, the next unlocked start names the file
+  and says that it may have been left: a slow provider can still have deleted it. Nothing deletes a
   file by that mark.
-- **The wipe erases the mark** like its other stores. If the file could not be deleted, the start after the wipe says that there is one, without
-  its name: that fact travels in memory and in the restart's own launch, never on the disk.
+- **The wipe erases the mark** like its other stores. If the file is not known to be deleted, the start after a wipe the user
+  confirmed says that one may have been left, without its name. After a wipe that wrong PINs caused nothing is said: the reader may not be the
+  owner (lead). For the first, that fact travels in memory and in the restart's own launch, never on the disk.
 - **An empty file can still stay** when Android ends the process while the dialog is open.
 - **"May be incomplete"** is said on the screen and again with the result, when any of these does not hold: the scan is at the tip, "history
   complete" is set, no account search is owed, no gap is open or waiting to be checked again, no rebuild is put off, and the session has its

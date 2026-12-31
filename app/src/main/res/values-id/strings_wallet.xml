@@ -1213,8 +1213,10 @@
     <string name="export_nothing_saved">Tidak ada yang disimpan.</string>
     <string name="export_left">File “%1$s” tidak lengkap dan dompet tidak dapat menghapusnya. Hapus sendiri file tersebut.</string>
     <string name="export_left_unnamed">File yang tidak lengkap tertinggal di lokasi yang Anda pilih dan dompet tidak dapat menghapusnya. Hapus sendiri file tersebut.</string>
+    <string name="export_may_be_left">File “%1$s” mungkin tertinggal dalam keadaan tidak lengkap di lokasi Anda menyimpannya. Periksa dan hapus sendiri file tersebut.</string>
+    <string name="export_may_be_left_unnamed">Sebuah ekspor dihentikan dan file yang tidak lengkap mungkin tertinggal di lokasi yang Anda pilih. Periksa dan hapus sendiri file tersebut.</string>
     <string name="export_no_picker">Ponsel ini tidak memiliki aplikasi untuk memilih lokasi penyimpanan file.</string>
-    <string name="export_add_up">Untuk menjumlahkan pembayaran, gunakan kolom wallet_change_dgb, bukan amount_dgb, dan abaikan baris dengan 0 konfirmasi.</string>
+    <string name="export_add_up">Untuk menjumlahkan pembayaran, gunakan kolom wallet_change_dgb, bukan amount_dgb, dan abaikan baris dengan 0 konfirmasi. Jika ada yang berisi “unknown”, jumlahnya tidak lengkap.</string>
     <string name="export_restore_date">Jika Anda memulihkan dompet ini dengan tanggal, pembayaran sebelum tanggal itu mungkin tidak ada.</string>
     <string name="export_app_closed">Jika aplikasi ditutup sebelum file selesai, file yang tidak lengkap dapat tertinggal.</string>
 </resources>

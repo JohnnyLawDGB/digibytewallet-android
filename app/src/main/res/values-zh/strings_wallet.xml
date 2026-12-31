@@ -1213,8 +1213,10 @@
     <string name="export_nothing_saved">未保存任何内容。</string>
     <string name="export_left">文件“%1$s”不完整，且钱包无法将其删除。请自行删除。</string>
     <string name="export_left_unnamed">您选择的位置留下了一个不完整的文件，且钱包无法将其删除。请自行删除。</string>
+    <string name="export_may_be_left">文件“%1$s”可能不完整地留在您保存它的位置。请查看并自行删除。</string>
+    <string name="export_may_be_left_unnamed">一次导出已中止，您选择的位置可能留下了一个不完整的文件。请查看并自行删除。</string>
     <string name="export_no_picker">此手机没有可用于选择文件保存位置的应用。</string>
-    <string name="export_add_up">要对付款求和，请使用 wallet_change_dgb 列，而不是 amount_dgb，并排除确认数为 0 的行。</string>
+    <string name="export_add_up">要对付款求和，请使用 wallet_change_dgb 列，而不是 amount_dgb，并排除确认数为 0 的行。如有一行显示“unknown”，则总和不完整。</string>
     <string name="export_restore_date">如果您恢复此钱包时设置了日期，则可能缺少该日期之前的付款。</string>
     <string name="export_app_closed">如果应用在文件完成之前关闭，可能会留下不完整的文件。</string>
 </resources>

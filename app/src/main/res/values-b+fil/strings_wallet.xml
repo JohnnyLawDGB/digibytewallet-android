@@ -1225,8 +1225,10 @@
     <string name="export_nothing_saved">Walang na-save.</string>
     <string name="export_left">Hindi kumpleto ang file na “%1$s” at hindi ito mabura ng wallet. Pakibura ito.</string>
     <string name="export_left_unnamed">May naiwang hindi kumpletong file sa lugar na pinili mo at hindi ito mabura ng wallet. Pakibura ito.</string>
+    <string name="export_may_be_left">Maaaring naiwang hindi kumpleto ang file na “%1$s” kung saan mo ito na-save. Pakitingnan at pakibura ito.</string>
+    <string name="export_may_be_left_unnamed">May nahintong pag-export at maaaring may naiwang hindi kumpletong file sa lugar na pinili mo. Pakitingnan at pakibura ito.</string>
     <string name="export_no_picker">Walang app ang teleponong ito para pumili kung saan magse-save ng file.</string>
-    <string name="export_add_up">Para pagsamahin ang mga bayad mo, gamitin ang column na wallet_change_dgb, hindi ang amount_dgb, at huwag isama ang mga row na may 0 kumpirmasyon.</string>
+    <string name="export_add_up">Para pagsamahin ang mga bayad mo, gamitin ang column na wallet_change_dgb, hindi ang amount_dgb, at huwag isama ang mga row na may 0 kumpirmasyon. Kung may nakasulat na “unknown”, hindi kumpleto ang kabuuan.</string>
     <string name="export_restore_date">Kung ni-restore mo ang wallet na ito gamit ang isang petsa, maaaring kulang ang mga bayad bago iyon.</string>
     <string name="export_app_closed">Kung magsara ang app bago matapos ang file, maaaring may maiwang hindi kumpletong file.</string>
 </resources>

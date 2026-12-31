@@ -149,6 +149,14 @@ class HistoryCsvTest {
         assertEquals("unknown", line(tx(-1), change = change("18446744073709551615", "1")).split(",")[4])
     }
 
+    /** A wallet restored with too late a date: 100 sent with 40 change, and the coin spent was never downloaded. */
+    @Test fun `a send whose coins the wallet does not know is no gain`() {
+        fun change(fee: String, rule: Int) = TransactionRows.walletChange(TransactionRows.parseLine("$txid|-10000000000|$fee|100|$at|0|4000000000|$rule")!!)
+        assertNull(change("18446744073709551615", 1))
+        assertEquals("a fee that is known means every coin is", 4_000_000_000L, change("22500", 1))
+        assertEquals("a received payment has no known fee either", 4_000_000_000L, change("18446744073709551615", 0))
+    }
+
     @Test fun `several assets have no one id and no amount`() {
         val both = RowDetails(TxKind.DIGIASSET, assetAmount = AssetTxAmount(7, 0, "CHANG", "Chang", "La1"), assetScaleKnown = true, severalAssets = true)
         assertEquals(listOf("asset_sent", "", "", "unknown"), line(tx(-600), both).split(",").let { listOf(it[1], it[5], it[6], it[7]) })

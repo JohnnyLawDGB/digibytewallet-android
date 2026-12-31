@@ -102,6 +102,23 @@ class HistoryExportWiringTest {
         assertTrue("if (FreshStartAfterWipe.exportLeft(intent, recreated = savedInstanceState != null)) {" in activity)
     }
 
+    @Test fun `only the two wipes a user confirms are told as theirs`() {
+        val sets = main.walkTopDown().filter { it.extension == "kt" }.associate { it.name to Regex("HistoryExport\\.userWipes = true").findAll(code(it)).count() }.filterValues { it > 0 }
+        assertEquals(mapOf("SecuritySettingsScreen.kt" to 1, "AppModule.kt" to 1), sets)
+        fun flat(path: String) = code(File(main, path)).replace(Regex("\\s+"), " ")
+        assertTrue("onClick = { activeDialog = SecurityDialog.None app.aroundtheblock.wallet.ui.export.HistoryExport.userWipes = true viewModel.wipeWallet() }" in flat("ui/settings/SecuritySettingsScreen.kt"))
+        assertTrue("wipeAll = { app.aroundtheblock.wallet.ui.export.HistoryExport.userWipes = true walletManager.wipeThenReleasePin(pinManager) }" in flat("di/AppModule.kt"))
+    }
+
+    @Test fun `a later start claims no more than it knows`() {
+        // The provider may have answered after the last process stopped waiting for it.
+        assertEquals(R.string.export_may_be_left, mayBeLeftLine(Left("a.csv")).text)
+        assertEquals("a.csv", mayBeLeftLine(Left("a.csv")).arg)
+        assertEquals(R.string.export_may_be_left_unnamed, mayBeLeftLine(Left(null)).text)
+        assertTrue("val line = mayBeLeftLine(left ?: return)" in screen)
+        assertTrue("showAfterWipeNotice(this, R.string.export_may_be_left_unnamed)" in code(File(main, "MainActivity.kt")))
+    }
+
     @Test fun `the dialog is the activity's, asks for no permission, and the screen is reopened after its lock`() {
         val activity = code(File(main, "MainActivity.kt")).replace(Regex("\\s+"), " ")
         assertTrue("CreateDocument(app.aroundtheblock.wallet.ui.export.HistoryCsv.MIME), ) { uri -> historyExport.picked(uri?.toString()) }" in activity)

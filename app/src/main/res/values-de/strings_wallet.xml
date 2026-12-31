@@ -1233,8 +1233,10 @@
     <string name="export_nothing_saved">Es wurde nichts gespeichert.</string>
     <string name="export_left">Die Datei „%1$s“ ist unvollständig, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
     <string name="export_left_unnamed">Am gewählten Speicherort liegt eine unvollständige Datei, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
+    <string name="export_may_be_left">Die Datei „%1$s“ liegt möglicherweise unvollständig dort, wo du sie gespeichert hast. Bitte sieh nach und lösche sie selbst.</string>
+    <string name="export_may_be_left_unnamed">Ein Export wurde abgebrochen. Am gewählten Speicherort liegt möglicherweise eine unvollständige Datei. Bitte sieh nach und lösche sie selbst.</string>
     <string name="export_no_picker">Auf diesem Telefon gibt es keine App, mit der ein Speicherort ausgewählt werden kann.</string>
-    <string name="export_add_up">Zum Zusammenrechnen nimm die Spalte wallet_change_dgb, nicht amount_dgb, und lass Zeilen mit 0 Bestätigungen weg.</string>
+    <string name="export_add_up">Zum Zusammenrechnen nimm die Spalte wallet_change_dgb, nicht amount_dgb, und lass Zeilen mit 0 Bestätigungen weg. Steht dort „unknown“, ist die Summe unvollständig.</string>
     <string name="export_restore_date">Wenn du diese Wallet mit einem Datum wiederhergestellt hast, können Zahlungen von davor fehlen.</string>
     <string name="export_app_closed">Wird die App beendet, bevor die Datei fertig ist, kann eine unvollständige Datei zurückbleiben.</string>
 </resources>

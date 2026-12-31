@@ -1225,8 +1225,10 @@
     <string name="export_nothing_saved">Hiçbir şey kaydedilmedi.</string>
     <string name="export_left">“%1$s” dosyası eksik ve cüzdan onu silemedi. Lütfen kendiniz silin.</string>
     <string name="export_left_unnamed">Seçtiğiniz yerde eksik bir dosya kaldı ve cüzdan onu silemedi. Lütfen kendiniz silin.</string>
+    <string name="export_may_be_left">“%1$s” dosyası kaydettiğiniz yerde eksik kalmış olabilir. Lütfen bakın ve kendiniz silin.</string>
+    <string name="export_may_be_left_unnamed">Bir dışa aktarma durduruldu ve seçtiğiniz yerde eksik bir dosya kalmış olabilir. Lütfen bakın ve kendiniz silin.</string>
     <string name="export_no_picker">Bu telefonda dosyanın kaydedileceği yeri seçecek bir uygulama yok.</string>
-    <string name="export_add_up">Ödemelerinizi toplamak için amount_dgb yerine wallet_change_dgb sütununu kullanın ve 0 onaylı satırları katmayın.</string>
+    <string name="export_add_up">Ödemelerinizi toplamak için amount_dgb yerine wallet_change_dgb sütununu kullanın ve 0 onaylı satırları katmayın. Birinde “unknown” yazıyorsa toplam eksiktir.</string>
     <string name="export_restore_date">Bu cüzdanı bir tarihle geri yüklediyseniz o tarihten önceki ödemeler eksik olabilir.</string>
     <string name="export_app_closed">Dosya tamamlanmadan uygulama kapanırsa geride eksik bir dosya kalabilir.</string>
 </resources>

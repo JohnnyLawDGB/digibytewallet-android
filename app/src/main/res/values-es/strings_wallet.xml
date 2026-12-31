@@ -1239,8 +1239,10 @@
     <string name="export_nothing_saved">No se guardó nada.</string>
     <string name="export_left">El archivo «%1$s» está incompleto y la billetera no pudo eliminarlo. Elimínalo tú.</string>
     <string name="export_left_unnamed">Quedó un archivo incompleto en el lugar que elegiste y la billetera no pudo eliminarlo. Elimínalo tú.</string>
+    <string name="export_may_be_left">Es posible que el archivo «%1$s» haya quedado incompleto donde lo guardaste. Compruébalo y elimínalo tú.</string>
+    <string name="export_may_be_left_unnamed">Se detuvo una exportación y es posible que haya quedado un archivo incompleto en el lugar que elegiste. Compruébalo y elimínalo tú.</string>
     <string name="export_no_picker">Este teléfono no tiene ninguna aplicación para elegir dónde guardar un archivo.</string>
-    <string name="export_add_up">Para sumar tus pagos, usa la columna wallet_change_dgb, no amount_dgb, y omite las filas con 0 confirmaciones.</string>
+    <string name="export_add_up">Para sumar tus pagos, usa la columna wallet_change_dgb, no amount_dgb, y omite las filas con 0 confirmaciones. Si alguna dice «unknown», la suma no es completa.</string>
     <string name="export_restore_date">Si restauraste esta billetera con una fecha, pueden faltar pagos anteriores a ella.</string>
     <string name="export_app_closed">Si la aplicación se cierra antes de terminar el archivo, puede quedar un archivo incompleto.</string>
 </resources>

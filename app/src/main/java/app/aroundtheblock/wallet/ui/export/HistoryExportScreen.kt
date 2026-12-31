@@ -76,11 +76,15 @@ private fun leftLine(left: Left?): Line = when {
     else -> Line(R.string.export_left, left.name, warning = true)
 }
 
+/** Of an earlier process: its provider may still have deleted the file, or may not. */
+internal fun mayBeLeftLine(left: Left): Line =
+    if (left.name == null) Line(R.string.export_may_be_left_unnamed, warning = true) else Line(R.string.export_may_be_left, left.name, warning = true)
+
 /** Names the file an earlier process left incomplete, until the user has read it. */
 @Composable
 fun LeftBeforeNotice(export: HistoryExport) {
     val left by export.leftBefore.collectAsStateWithLifecycle()
-    val line = leftLine(left ?: return)
+    val line = mayBeLeftLine(left ?: return)
     AlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.export_title)) },

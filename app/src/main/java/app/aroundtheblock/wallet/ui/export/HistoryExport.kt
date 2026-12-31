@@ -195,11 +195,13 @@ class HistoryExport internal constructor(
 
     /**
      * The start of a wipe, on its thread: [endNow], and the wipe goes on whatever came of it. The mark goes with the
-     * wipe, so that an incomplete file is left is kept in memory only, for the start that follows ([leftAtWipe]).
+     * wipe, so that an incomplete file may be left is kept in memory only, for the start that follows ([leftAtWipe]).
      */
     fun endForWipe() {
         endNow()
-        if (runCatching { mark.name() }.getOrNull() != null) leftAtWipe = true
+        // Said only after a wipe the user started: after one that wrong PINs caused, the reader may be somebody else.
+        if (userWipes && runCatching { mark.name() }.getOrNull() != null) leftAtWipe = true
+        userWipes = false
         _leftBefore.value = null
     }
 
@@ -281,6 +283,9 @@ class HistoryExport internal constructor(
 
         /** A wipe of this process has gone on over a file it could not see deleted. */
         @Volatile internal var leftAtWipe = false
+
+        /** The wipe about to begin is one the user has confirmed; [endForWipe] takes it back, so that it speaks for that wipe alone. */
+        @Volatile internal var userWipes = false
 
         private const val END_MS = 2_000L
         private const val TAG = "HistoryExport"

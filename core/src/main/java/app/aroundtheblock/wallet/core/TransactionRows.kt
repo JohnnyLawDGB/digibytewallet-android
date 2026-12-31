@@ -75,10 +75,13 @@ object TransactionRows {
 
     /**
      * What [row]'s transaction changed the wallet's DGB by: the core's received minus its sent, so a fee the wallet paid is
-     * in it whatever the row's [Rule]. Null when a figure is past Long, where the core's sums saturate.
+     * in it whatever the row's [Rule]. Null when a figure is past Long, where the core's sums saturate, and for a send whose
+     * fee is not known: the core's sent then lacks the coins whose transactions the wallet does not hold, and the change of
+     * the send would read as a gain.
      */
     fun walletChange(row: Row): Long? {
         val most = Long.MAX_VALUE.toULong()
+        if (row.rule == Rule.PAYEE && row.fee == null) return null
         return if (row.received > most || row.sent > most) null else row.received.toLong() - row.sent.toLong()
     }
 

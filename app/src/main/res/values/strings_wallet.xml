@@ -1376,8 +1376,10 @@
     <string name="export_nothing_saved">Nothing was saved.</string>
     <string name="export_left">The file “%1$s” is incomplete, and the wallet could not delete it. Please delete it yourself.</string>
     <string name="export_left_unnamed">An incomplete file was left where you chose to save, and the wallet could not delete it. Please delete it yourself.</string>
+    <string name="export_may_be_left">The file “%1$s” may have been left incomplete where you saved it. Please look, and delete it yourself.</string>
+    <string name="export_may_be_left_unnamed">An export was stopped, and an incomplete file may have been left where you chose to save it. Please look, and delete it yourself.</string>
     <string name="export_no_picker">This phone has no app to choose where to save a file.</string>
-    <string name="export_add_up">To add up your payments, use the column wallet_change_dgb, not amount_dgb, and leave out rows with 0 confirmations.</string>
+    <string name="export_add_up">To add up your payments, use the column wallet_change_dgb, not amount_dgb, and leave out rows with 0 confirmations. If a row reads “unknown” there, the sum is not complete.</string>
     <string name="export_restore_date">If you restored this wallet with a date, payments from before it may be missing.</string>
     <string name="export_app_closed">If the app is closed before the file is finished, an incomplete file can stay behind.</string>
 </resources>

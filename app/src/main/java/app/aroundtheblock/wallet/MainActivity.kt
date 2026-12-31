@@ -186,7 +186,7 @@ class MainActivity : FragmentActivity() {
             app.aroundtheblock.wallet.ui.components.showWipeIncompleteNotice(this)
         }
         if (FreshStartAfterWipe.exportLeft(intent, recreated = savedInstanceState != null)) {
-            app.aroundtheblock.wallet.ui.components.showAfterWipeNotice(this, R.string.export_left_unnamed)
+            app.aroundtheblock.wallet.ui.components.showAfterWipeNotice(this, R.string.export_may_be_left_unnamed)
         }
 
         // Capture digiid:// deep link from launching intent

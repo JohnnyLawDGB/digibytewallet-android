@@ -85,7 +85,7 @@ class HistoryExportTest {
         override fun clear(): Boolean { name = null; return true }
     }
 
-    @After fun reset() { HistoryExport.leftAtWipe = false }
+    @After fun reset() { HistoryExport.leftAtWipe = false; HistoryExport.userWipes = false }
 
     private val mark = Mark()
     private val wallet = Wallet()
@@ -307,9 +307,22 @@ class HistoryExportTest {
     @Test fun `a wipe that cannot see the part deleted goes on and keeps the fact for the start after it`() {
         documents.deletes = false
         halfWritten()
+        HistoryExport.userWipes = true
         export.endForWipe()
         assertTrue(HistoryExport.leftAtWipe)
         assertNull("a name shown after the wipe", export.leftBefore.value)
+    }
+
+    @Test fun `a wipe the user did not start says nothing of the file, also after one that they did`() {
+        documents.deletes = false
+        halfWritten()
+        export.endForWipe()
+        assertFalse("told to whoever typed the wrong PINs", HistoryExport.leftAtWipe)
+        HistoryExport.userWipes = true
+        export.endForWipe()
+        HistoryExport.leftAtWipe = false
+        export.endForWipe()
+        assertFalse("the user's own wipe speaks for the next one", HistoryExport.leftAtWipe)
     }
 
     @Test fun `a provider that does not answer holds nobody up`() {
@@ -319,6 +332,7 @@ class HistoryExportTest {
         val e = HistoryExport(wallet, documents, CoroutineScope(Dispatchers.IO), mark)
         assertTrue(e.asked()); e.picked(NEW)
         assertTrue(writing.await(10, TimeUnit.SECONDS))
+        HistoryExport.userWipes = true
         val from = System.nanoTime()
         e.endForWipe()
         val waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - from)

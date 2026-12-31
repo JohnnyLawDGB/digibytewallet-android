@@ -1249,8 +1249,10 @@
     <string name="export_nothing_saved">Ничего не сохранено.</string>
     <string name="export_left">Файл «%1$s» неполный, и кошелёк не смог его удалить. Удалите его сами.</string>
     <string name="export_left_unnamed">В выбранном месте остался неполный файл, и кошелёк не смог его удалить. Удалите его сами.</string>
+    <string name="export_may_be_left">Возможно, файл «%1$s» остался неполным там, где вы его сохранили. Проверьте и удалите его сами.</string>
+    <string name="export_may_be_left_unnamed">Экспорт был прерван, и в выбранном месте мог остаться неполный файл. Проверьте и удалите его сами.</string>
     <string name="export_no_picker">На этом телефоне нет приложения для выбора места сохранения файла.</string>
-    <string name="export_add_up">Чтобы сложить платежи, используйте столбец wallet_change_dgb, а не amount_dgb, и пропускайте строки с 0 подтверждений.</string>
+    <string name="export_add_up">Чтобы сложить платежи, используйте столбец wallet_change_dgb, а не amount_dgb, и пропускайте строки с 0 подтверждений. Если где-то стоит «unknown», сумма неполная.</string>
     <string name="export_restore_date">Если вы восстановили этот кошелёк с указанием даты, более ранних платежей может не быть.</string>
     <string name="export_app_closed">Если приложение закроется до завершения записи, может остаться неполный файл.</string>
 </resources>
