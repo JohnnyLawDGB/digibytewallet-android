@@ -1,6 +1,6 @@
 # Security Policy
 
-We take the security of the DigiByte Wallet seriously. This document
+We take the security of HoldFast Wallet seriously. This document
 explains how to report vulnerabilities and what you can expect in return.
 
 ## Reporting a Vulnerability

@@ -1,5 +1,11 @@
 # Claude Code Workflow — digibytewallet-android
 
+> **HISTORY. Do not work from this file (2026-12-31).** It is the work plan of July 2026, written at v3.10.26. Its
+> boxes were not kept up: most of sequences 1 and 2 shipped long ago, whatever a box below says. The **duress PIN
+> (2.2, 4.1, 4.3) is cancelled**: do not build it. What is next is at the top of [ROADMAP.md](ROADMAP.md); how work is
+> reviewed and merged is in [docs/development-process.md](docs/development-process.md); project facts are in
+> [CLAUDE.md](CLAUDE.md). House rule 7 at the end (match the BuildId before reading a native crash) still holds.
+
 Drop this file in the repo root. Each Claude Code session in this
 terminal starts by reading: `CLAUDE.md` → `ROADMAP.md` → this file →
 the one spec for the sequence in flight. One sequence = one branch =

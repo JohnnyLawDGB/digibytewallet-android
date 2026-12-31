@@ -90,20 +90,19 @@ deliberate action in Settings if you want it to stick across sessions.
 
 - **No Tor onion pairing.** The `dgbnode://` URI reserves room for an
   onion host, but the parser rejects one today — pairing is
-  **clearnet host:port only**. Onion support is planned but depends on
-  the Tor transport's clearnet-fallback work landing first.
+  **clearnet host:port only**. Use the node's IPv4 address for exclusive
+  mode and with Tor routing on.
 - **One pinned node.** There's no multi-node failover — you pair a
   single node at a time.
 - **Verification proves *serving*, not *honest*.** A paired node is
   still just a compact-filter peer subject to the same filter-header
-  trust model as any other peer (continuity/TOFU today). Pairing does
-  not add cryptographic trust in the filter chain — that's a separate,
-  still-open roadmap item (`cfcheckpt` checkpoint enforcement).
+  trust model as any other peer: checked against the checkpoints
+  compiled into the wallet, and trusted above the newest of them. In
+  exclusive mode there is no second peer to compare it with.
 
 ## See also
 
 - [`enable-compact-filters.md`](enable-compact-filters.md) — turning on
   `peerblockfilters=1` on the node itself, with troubleshooting.
-- `ROADMAP.md`, Phase 1 — this pairing flow is the "own-node track"
-  remainder that shipped; oracle-bootstrap peer diversity and
-  `cfcheckpt` enforcement are the Phase 1 items still open.
+- `ROADMAP.md`, Phase 1: where this pairing flow fits, and what is
+  still open there.
