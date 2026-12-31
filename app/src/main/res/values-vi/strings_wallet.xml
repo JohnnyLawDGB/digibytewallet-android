@@ -115,6 +115,11 @@
     <string name="wallet_tor_timeout">Tor không kết nối được tới mạng kịp thời, nên ví sẽ kết nối trực tiếp tới các peer trong phiên này. IP của bạn hiển thị với các peer cho đến khi bạn khởi động lại ứng dụng.</string>
     <string name="wallet_node_offline">Nút của bạn đang ngoại tuyến</string>
     <string name="wallet_node_offline_body">Không tiếp cận được nút đã ghép nối hoặc nút hiện không phục vụ compact filters. Hãy kiểm tra nút đang chạy, có thể tiếp cận và đã đặt peerblockfilters=1.</string>
+    <string name="wallet_node_not_dialled">Nút của bạn chưa được kết nối</string>
+    <string name="wallet_node_name_under_tor_body">Tor đang bật và nút của bạn được đặt theo tên. Ví không tra cứu tên này vì truy vấn sẽ đi ra ngoài Tor. Hãy nhập địa chỉ IPv4 của nút hoặc tắt Tor.</string>
+    <string name="wallet_node_name_not_found_body">Không tra cứu được tên nút của bạn. Ví vẫn tiếp tục thử. Hãy kiểm tra kết nối và địa chỉ nút.</string>
+    <string name="wallet_node_only_no_other_peer">\"Chỉ nút của tôi\" đang bật nên ví không kết nối với peer nào khác.</string>
+    <string name="wallet_node_no_address_body">Không có địa chỉ dùng được cho nút của bạn. Hãy nhập địa chỉ trong cài đặt nút.</string>
     <string name="wallet_use_public_peers">Dùng peer công khai</string>
     <string name="wallet_node_settings">Cài đặt nút</string>
     <string name="wallet_own_node_serving">✓ Nút riêng đang phục vụ</string>

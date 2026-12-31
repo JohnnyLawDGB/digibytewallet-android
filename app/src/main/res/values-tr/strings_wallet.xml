@@ -115,6 +115,11 @@
     <string name="wallet_tor_timeout">Tor ağa zamanında ulaşamadı, bu nedenle cüzdan bu oturumda eşlere doğrudan bağlanıyor. Uygulamayı yeniden başlatana kadar IP adresiniz eşler tarafından görülebilir.</string>
     <string name="wallet_node_offline">Düğümünüz çevrimdışı</string>
     <string name="wallet_node_offline_body">Eşleştirilen düğüme ulaşılamıyor ya da şu anda compact filters sunmuyor. Çalıştığından, erişilebilir olduğundan ve peerblockfilters=1 ayarının bulunduğundan emin olun.</string>
+    <string name="wallet_node_not_dialled">Düğümünüz bağlı değil</string>
+    <string name="wallet_node_name_under_tor_body">Tor açık ve düğümünüz adla tanımlı. Cüzdan bu adı sorgulamaz, çünkü sorgu Tor dışından giderdi. Düğümün IPv4 adresini girin veya Tor\'u kapatın.</string>
+    <string name="wallet_node_name_not_found_body">Düğümünüzün adı çözümlenemedi. Cüzdan denemeye devam ediyor. Bağlantınızı ve düğüm adresini kontrol edin.</string>
+    <string name="wallet_node_only_no_other_peer">\"Yalnızca kendi düğümüm\" açık olduğundan cüzdan başka hiçbir eşe bağlanmaz.</string>
+    <string name="wallet_node_no_address_body">Düğümünüz için kullanılabilir bir adres yok. Düğüm ayarlarından girin.</string>
     <string name="wallet_use_public_peers">Herkese açık eşleri kullan</string>
     <string name="wallet_node_settings">Düğüm ayarları</string>
     <string name="wallet_own_node_serving">✓ Kendi düğümünüz hizmet veriyor</string>
