@@ -13,7 +13,7 @@ This document says what tests exist and how to run them. It is not a pass/fail r
 | JVM unit tests | `app/src/test`, `core/src/test` | 575 | 5,258 | Host JVM; CI |
 | Security subset of the above | `core/src/test/.../core/security` | 22 | 296 | Host JVM; CI |
 | Instrumented tests | `core/src/androidTest`, `native/src/androidTest` | 32 | 151 | Device or emulator. **No CI job runs these** (CI only compiles `core`'s) |
-| Native host KATs | `native/src/test/host` | 263 suites | C, exit 0 or 1 | Host with clang; CI in 8 shards |
+| Native host KATs | `native/src/test/host` | 263 suites | C, exit 0 or 1 | Host with clang; CI in 12 shards |
 | Pre-publish suite | `scripts/pre-publish-test.sh` | 11 scenarios (A to K) | UI on an emulator | Emulators, API 28/33/34/35 |
 
 ## JVM unit tests (host, no device)
@@ -71,7 +71,7 @@ Each suite is a directory under `native/src/test/host/` that compiles the real s
 ./scripts/run-host-kats.sh --list       # the list
 ```
 
-CI runs every suite in 8 parallel shards (`.github/kat-shards/`). The `build` job fails unless the suites that passed are exactly the planned list. `CLAUDE.md` ("CI") says how the shards are planned.
+CI runs every suite in 12 parallel shards (`.github/kat-shards/`). The `build` job fails unless the suites that passed are exactly the planned list. `CLAUDE.md` ("CI") says how the shards are planned.
 
 A sample by area (the count is in the table at the top):
 
