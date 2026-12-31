@@ -128,6 +128,8 @@ fun TransactionItem(
     ddEvent: DigiDollarEvent? = null,
     // The user's own note on this payment, on one line. Null → no line for it.
     note: String? = null,
+    // The name the user saved for exactly the address this row shows. Null → the address alone.
+    contactOf: (String) -> String? = { null },
 ) {
     val look = rowLook(tx.amount, kind, ddEvent)
     val amountAbs = kotlin.math.abs(tx.amount)
@@ -230,6 +232,15 @@ fun TransactionItem(
                         Spacer(modifier = Modifier.width(6.dp))
                         TypeChip(kind, modifier = Modifier.weight(1f, fill = false))
                     }
+                }
+                contactOf(address)?.let { name ->
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Text(
                     text = addressShort,

@@ -485,6 +485,7 @@ fun WalletScreen(
                     typedAmount = txTypedAmounts[tx.txid],
                     ddEvent = txDdEvents[tx.txid],
                     note = noteLine(userRecords, tx.txid),
+                    contactOf = { app.aroundtheblock.wallet.ui.contacts.contactName(userRecords, it) },
                 )
                 UnconfirmedSendPanel(
                     shown = unconfirmedSends[tx.txid],

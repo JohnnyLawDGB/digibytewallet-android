@@ -643,6 +643,23 @@ private class TargetingWalk(
     }
 }
 
+/** Native's asset signer ([NativeBridge.buildAndSignAssetTransferTx]), as a seam: its parameters, one for one. */
+internal fun interface AssetTransferSigner {
+    fun sign(
+        inputTxidsHex: Array<String>,
+        inputVouts: IntArray,
+        inputAmounts: LongArray,
+        inputScriptPubKeysHex: Array<String>,
+        outputAddresses: Array<String>,
+        outputAmounts: LongArray,
+        outputScriptsHex: Array<String>,
+        approvedToAddress: String,
+        approvedRecipientSats: Long,
+        planFeeSats: Long,
+        approvedMaxFeeSats: Long,
+    ): String?
+}
+
 /**
  * Orchestration layer for DigiAsset operations.
  *
@@ -702,6 +719,18 @@ class AssetManager(
         }
     },
 ) {
+
+    // Seams for [sendAsset]'s native calls, as [registerAssetOutpoint] is: a test replaces them to see what is handed to
+    // the signer. Nothing in production does (AssetSignGateApprovalWiringTest).
+    internal var signAssetTransfer: AssetTransferSigner = AssetTransferSigner {
+            inputTxidsHex, inputVouts, inputAmounts, inputScriptPubKeysHex, outputAddresses, outputAmounts, outputScriptsHex, approvedToAddress, approvedRecipientSats, planFeeSats, approvedMaxFeeSats ->
+        NativeBridge.buildAndSignAssetTransferTx(
+            inputTxidsHex, inputVouts, inputAmounts, inputScriptPubKeysHex, outputAddresses, outputAmounts, outputScriptsHex, approvedToAddress, approvedRecipientSats, planFeeSats, approvedMaxFeeSats,
+        )
+    }
+    internal var isPayable: (String) -> Boolean = { NativeBridge.isValidAddress(it) }
+    internal var plainCoins: () -> String = { NativeBridge.getSpendableDigiByteUtxos() }
+    internal var dgbChangeAddress: () -> String? = { NativeBridge.getChangeAddress(0, 0) }
 
     init {
         // Whatever builds a spend from the plain-coin set runs this first; see [SpendPreflight].
@@ -3259,7 +3288,7 @@ class AssetManager(
         val pass: suspend () -> Unit = beforeSpend ?: { holdAssetOutputsBeforeSpend() }
         if (!SpendPreflight.completed(pass)) return notPlanned(heldBackOr(SpendPreflight.NOT_SENT))
 
-        if (!NativeBridge.isValidAddress(toAddress)) return notPlanned(TxResult.Error("Invalid DigiByte address"))
+        if (!isPayable(toAddress)) return notPlanned(TxResult.Error("Invalid DigiByte address"))
         if (quantity <= 0) return notPlanned(TxResult.Error("Quantity must be positive"))
         if (feePerKb < 0) return notPlanned(TxResult.Error("Fee rate must be non-negative"))
 
@@ -3268,7 +3297,7 @@ class AssetManager(
         // Sovereign DGB fee source: the native wallet->utxos set, NOT the Room
         // is_asset=0 partition (empty on a normally-synced wallet whose DGB lives
         // in native → the "Not enough DGB for fee: have 0" failure).
-        val dgbUtxos = parseNativeDgbUtxos(NativeBridge.getSpendableDigiByteUtxos())
+        val dgbUtxos = parseNativeDgbUtxos(plainCoins())
         if (assetUtxos.isEmpty()) return notPlanned(TxResult.Error("No UTXOs for asset $assetId"))
 
         // 2-5. One source address, coins confirmed by the indexer to hold exactly this asset,
@@ -3376,7 +3405,7 @@ class AssetManager(
         // pays the same). It is never the last output, so no unit lands on it.
         val hasDgbChange = plan.outputs.any { it.role == app.aroundtheblock.wallet.core.asset.send.PlannedOutput.Role.DGB_CHANGE }
         val changeAddress = if (hasDgbChange) {
-            NativeBridge.getChangeAddress(0, 0)?.takeIf { it.isNotBlank() }
+            dgbChangeAddress()?.takeIf { it.isNotBlank() }
                 ?: return TxResult.Error("No change address")
         } else ""
         val outAddresses = mutableListOf<String>()
@@ -3412,7 +3441,7 @@ class AssetManager(
         }
 
         // 6. Native build + sign + broadcast.
-        val signedHex = NativeBridge.buildAndSignAssetTransferTx(
+        val signedHex = signAssetTransfer.sign(
             inputTxidsHex = allInputs.map { it.txid }.toTypedArray(),
             inputVouts = allInputs.map { it.vout }.toIntArray(),
             inputAmounts = allInputs.map { it.satoshis }.toLongArray(),

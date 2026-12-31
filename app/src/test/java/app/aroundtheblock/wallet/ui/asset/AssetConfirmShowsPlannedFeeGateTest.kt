@@ -35,7 +35,7 @@ class AssetConfirmShowsPlannedFeeGateTest {
     }
 
     @Test fun `sendAsset signs only a plan within the approved fee`() {
-        val send = mgr.body("suspend fun sendAsset(", "NativeBridge.buildAndSignAssetTransferTx(")
+        val send = mgr.body("suspend fun sendAsset(", "signAssetTransfer.sign(")
         assertTrue("sendAsset does not plan through planAssetTransfer", send.contains("planAssetTransfer(assetId, quantity, toAddress, feePerKb)"))
         assertTrue("sendAsset signs without checking the approved fee",
             send.contains("AssetTransferPlanner.feeWithinApproval(plan.paidFeeSats, maxFeeSats)"))
