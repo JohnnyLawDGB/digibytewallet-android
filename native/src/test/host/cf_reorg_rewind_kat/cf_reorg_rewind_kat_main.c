@@ -38,6 +38,7 @@
 #include "BRPeer.c"
 #undef _dummyThreadCleanup
 #include "BRPeerManager.c"
+#include "../cf_asked.h"   // its cfheaders batches are answers to requests
 #include "BRBIP32Sequence.h"
 #include "BRBIP39Mnemonic.h"
 #include "BRAddress.h"
@@ -321,6 +322,8 @@ static void case_reorg_while_chain_rebuilds_rescans_replaced(void)
 {
     Fx f; fxInit(&f, CF_START + 8);
     uint32_t T = f.T;
+    BRPeer other = *f.p[1]; other.address.u8[13] = 9;       // a host in another network group stands behind the chain
+    _cfBackNoteLocked(f.m, &other, T);                      // through T, so the re-anchor scans nothing again
     extend(&f, 0xA1);                                       // T+1, its cfheader not yet held
     quorumDisagree(&f, 0xDA);
     check(f.m->compactFilterChain == NULL && f.m->autoFetchCFiltersStart == T + 1,
