@@ -45,6 +45,13 @@ object NetworkModule {
     private val UNROUTABLE = Proxy(Proxy.Type.SOCKS, InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
 
     /**
+     * What a name looks up to while Tor is on: a stand-in, since the proxy is given the name itself.
+     * [DirectSocketFactory] knows this one object and never dials it, should the route have been
+     * direct on both sides of the lookup.
+     */
+    private val UNRESOLVED: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+
+    /**
      * The proxy a connection must have been opened with to be on [route]. The one copy: new
      * connections are opened with it, and [RouteCheckInterceptor] compares an open one with it.
      */
@@ -106,7 +113,7 @@ object NetworkModule {
         val torDns = object : Dns {
             override fun lookup(hostname: String): List<InetAddress> = when (route()) {
                 // Not used for the connection (the name goes to the proxy); no lookup is made.
-                is TorRoute.Socks -> listOf(InetAddress.getLoopbackAddress())
+                is TorRoute.Socks -> listOf(UNRESOLVED)
                 TorRoute.Direct -> Dns.SYSTEM.lookup(hostname)
                 TorRoute.Blocked -> throw UnknownHostException("Tor is on and not connected yet: no local lookup of $hostname")
             }
@@ -252,17 +259,36 @@ object NetworkModule {
      * while the route is direct: a request that chose its route before a change opens nothing after it.
      */
     private class DirectSocketFactory(private val route: () -> TorRoute) : SocketFactory() {
-        private fun sockets(): SocketFactory {
+        override fun createSocket(): Socket {
             if (route() != TorRoute.Direct) throw RouteChangedException()
-            return getDefault()
+            return DirectSocket(route)
         }
 
-        override fun createSocket(): Socket = sockets().createSocket()
-        override fun createSocket(host: String?, port: Int): Socket = sockets().createSocket(host, port)
+        // OkHttp uses only the one above. These connect as they are made, through the same socket.
+        override fun createSocket(host: String?, port: Int): Socket =
+            createSocket().apply { connect(InetSocketAddress(host, port)) }
         override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
-            sockets().createSocket(host, port, localHost, localPort)
-        override fun createSocket(host: InetAddress?, port: Int): Socket = sockets().createSocket(host, port)
+            createSocket().apply { bind(InetSocketAddress(localHost, localPort)); connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: InetAddress?, port: Int): Socket =
+            createSocket().apply { connect(InetSocketAddress(host, port)) }
         override fun createSocket(host: InetAddress?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
-            sockets().createSocket(host, port, localHost, localPort)
+            createSocket().apply { bind(InetSocketAddress(localHost, localPort)); connect(InetSocketAddress(host, port)) }
+    }
+
+    /**
+     * A direct connection's socket. The route is looked at again once it is connected, so a change
+     * during the connect ends it before the TLS greeting, which names the host, is written.
+     */
+    private class DirectSocket(private val route: () -> TorRoute) : Socket() {
+        override fun connect(endpoint: SocketAddress?, timeout: Int) {
+            if ((endpoint as? InetSocketAddress)?.address === UNRESOLVED) refuse()
+            super.connect(endpoint, timeout)
+            if (route() != TorRoute.Direct) refuse()
+        }
+
+        private fun refuse(): Nothing {
+            close()
+            throw RouteChangedException()
+        }
     }
 }

@@ -11,10 +11,13 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -184,6 +187,110 @@ class SharedClientRouteChangeTest {
         assertEquals("the change did not fall inside a direct connect", 1, direct.get())
         assertEquals(listOf("POST /connecting SOCKS"), wire.toList())
         assertEquals(listOf("POST /connecting"), served.toList())
+    }
+
+    /** Accepts one connection and answers its first byte, or -1 if it ended without one. */
+    private fun firstByteReceived(at: ServerSocket): CompletableFuture<Int> = CompletableFuture<Int>().also { first ->
+        thread(isDaemon = true) {
+            first.complete(try { at.accept().use { it.getInputStream().read() } } catch (_: IOException) { -1 })
+        }
+    }
+
+    /** An https request whose route becomes [then] once its direct connect has begun: the first byte the host got. */
+    private fun firstByteOfADirectConnectOvertakenBy(then: TorRoute): Int =
+        ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { host ->
+            val received = firstByteReceived(host)
+            val client = client(Protocol.HTTP_1_1, torWaitMs = 0L) {
+                eventListener(object : EventListener() {
+                    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+                        if (proxy == Proxy.NO_PROXY) route.set(then)
+                    }
+                })
+            }
+            try {
+                client.body(Request.Builder().url("https://127.0.0.1:${host.localPort}/").build())
+                fail("no TLS is served here")
+            } catch (_: IOException) {
+            }
+            received.get(WAIT_S, TimeUnit.SECONDS)
+        }
+
+    @Test fun `a direct connect overtaken by Tor sends no byte, the TLS greeting included, and Tor is used`() {
+        assertEquals("the host was sent a byte directly", -1, firstByteOfADirectConnectOvertakenBy(socks()))
+        assertTrue("the request was not made again through Tor", tor.connections.get() >= 1)
+    }
+
+    @Test fun `a direct connect overtaken by Tor starting sends no byte, the TLS greeting included`() {
+        assertEquals("the host was sent a byte directly", -1, firstByteOfADirectConnectOvertakenBy(TorRoute.Blocked))
+    }
+
+    @Test fun `the address that stands in for a name while Tor is on is never dialled directly`() {
+        val lookups = AtomicInteger(0)
+        val client = client(Protocol.HTTP_1_1) {
+            // Tor is on for the lookup alone; it is on again once the direct connect has failed.
+            eventListener(object : EventListener() {
+                override fun dnsStart(call: Call, domainName: String) { lookups.incrementAndGet(); route.set(socks()) }
+                override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) = route.set(TorRoute.Direct)
+                override fun connectFailed(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?, ioe: IOException) =
+                    route.set(socks())
+            })
+        }
+
+        // The server is on loopback at this port, so a direct dial of the stand-in would reach it.
+        assertEquals("ok", client.body(Request.Builder().url("http://wallet.invalid:${server.port}/named").build()))
+
+        assertEquals(1, lookups.get())
+        assertEquals(listOf("GET /named SOCKS"), wire.toList())
+    }
+
+    @Test fun `a request that failed unsent because the route changed is made again`() {
+        val looksWhileBlocked = AtomicInteger(0)
+        val client = client(Protocol.HTTP_1_1, routeNow = {
+            val now = route.get()
+            if (now is TorRoute.Blocked && looksWhileBlocked.incrementAndGet() >= 4) route.set(socks())
+            now
+        }) {
+            // The lookup itself then fails, as every lookup does while Tor is starting.
+            eventListener(object : EventListener() {
+                override fun dnsStart(call: Call, domainName: String) = route.set(TorRoute.Blocked)
+            })
+        }
+
+        assertEquals("ok", client.body(post("/lookup")))
+
+        assertEquals(listOf("POST /lookup SOCKS"), wire.toList())
+    }
+
+    @Test fun `a request overtaken by more than one change is still made on the last route`() {
+        SocksRelay().use { restarted ->
+            val next = ArrayDeque(listOf(socks(), TorRoute.Socks(restarted.port)))
+            val client = client(Protocol.HTTP_1_1) {
+                eventListener(object : EventListener() {
+                    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+                        next.removeFirstOrNull()?.let { route.set(it) }
+                    }
+                })
+            }
+
+            assertEquals("ok", client.body(post("/overtaken")))
+
+            assertEquals(listOf("POST /overtaken SOCKS"), wire.toList())
+            assertEquals(1, restarted.connections.get())
+        }
+    }
+
+    @Test fun `a WebSocket upgrade that may have been sent is not sent again`() {
+        val client = client(Protocol.HTTP_1_1)
+        onServed["/ws"] = {
+            route.set(socks())
+            MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        }
+        val failed = CompletableFuture<Throwable>()
+        client.newWebSocket(get("/ws"), object : WebSocketListener() {
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { failed.complete(t) }
+        })
+        failed.get(WAIT_S, TimeUnit.SECONDS)
+        assertEquals(listOf("GET /ws"), served.toList())
     }
 
     @Test fun `no direct connection is started after the change by a request that chose its route before it`() {
