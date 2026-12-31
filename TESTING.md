@@ -1,7 +1,7 @@
 # HoldFast Wallet: Test Suite
 
 **Branch:** `develop` (the integration branch). The app version is in `app/build.gradle.kts`.
-**Counts below were taken on 2026-12-02 at `develop` `5fa52a8f9` (4.1.5).** They drift. Re-derive them (`find … -name '*Test.kt'`, `grep -c '@Test'`, `./scripts/run-host-kats.sh --list`) before quoting them.
+**Counts below were taken on 2026-12-31 at `develop` `99a0b400d` (4.1.6).** They drift. Re-derive them (`find … -name '*Test.kt'`, `grep -c '@Test'`, `./scripts/run-host-kats.sh --list`) before quoting them.
 **Test devices:** Samsung SM-N950U (Galaxy Note 8, Android 9, API 28) and Moto G 5G take debug builds. Galaxy S25 Ultra (Android 15, API 35, 16 KB page size) takes release-signed builds only. The pre-publish suite runs on emulators only (AVDs `dgb-test-api28/33/34/35`).
 
 This document says what tests exist and how to run them. It is not a pass/fail report for any build. A "KAT" is a known-answer test: a small C program that checks the real core sources against fixed answers.
@@ -10,10 +10,10 @@ This document says what tests exist and how to run them. It is not a pass/fail r
 
 | Tier | Location | Files | `@Test` methods | Runs on |
 |------|----------|-------|-----------------|---------|
-| JVM unit tests | `app/src/test`, `core/src/test` | 485 | 3,921 | Host JVM; CI |
-| Security subset of the above | `core/src/test/.../core/security` | 20 | 223 | Host JVM; CI |
+| JVM unit tests | `app/src/test`, `core/src/test` | 575 | 5,258 | Host JVM; CI |
+| Security subset of the above | `core/src/test/.../core/security` | 22 | 296 | Host JVM; CI |
 | Instrumented tests | `core/src/androidTest`, `native/src/androidTest` | 32 | 151 | Device or emulator. **No CI job runs these** (CI only compiles `core`'s) |
-| Native host KATs | `native/src/test/host` | 253 suites | C, exit 0 or 1 | Host with clang; CI in 8 shards |
+| Native host KATs | `native/src/test/host` | 263 suites | C, exit 0 or 1 | Host with clang; CI in 8 shards |
 | Pre-publish suite | `scripts/pre-publish-test.sh` | 11 scenarios (A to K) | UI on an emulator | Emulators, API 28/33/34/35 |
 
 ## JVM unit tests (host, no device)
@@ -23,7 +23,7 @@ This document says what tests exist and how to run them. It is not a pass/fail r
 ./gradlew :core:testMainnetDebugUnitTest :app:testMainnetPlayDebugUnitTest :app:testMainnetSideloadDebugUnitTest
 ```
 
-485 test files, 3,921 `@Test` methods: `app/src/test` (177 files, 1,128) and `core/src/test` (308 files, 2,793). Areas include:
+575 test files, 5,258 `@Test` methods: `app/src/test` (215 files, 1,547) and `core/src/test` (360 files, 3,711). Areas include:
 
 - **DigiAsset v2**: decoder, encoder, decoder fuzz, asset rules, coin selector, history backfill
 - **IPFS and metadata**: CID verifier, IPFS client, metadata sanitising
@@ -31,6 +31,7 @@ This document says what tests exist and how to run them. It is not a pass/fail r
 - **Wallet core**: BIP84 derivation, coin selection, price provider, reconciler, wallet stores and the wipe
 - **Sync and network policy**: sync frontier, BIP158 watchdog policy, peer policy, seeder pools, custom node, Dandelion, Tor
 - **UI logic and gates**: DigiDollar format and send validation, the locale gates (`ui/locale/`), the Market navigation policy, the restore nudge
+- **Sending**: the send gate, the save-then-publish order, the waiting send, cancel, notifications (`core/src/test/.../core/send`)
 - **Security**: see below
 
 The list is not complete. List the directories for the rest.
@@ -41,7 +42,7 @@ The list is not complete. List the directories for the rest.
 ./gradlew :core:testMainnetDebugUnitTest --tests "*.security.*"
 ```
 
-It lives in `core/src/test/java/app/aroundtheblock/wallet/core/security/` (20 files on 2026-12-02). Five of them, as examples:
+It lives in `core/src/test/java/app/aroundtheblock/wallet/core/security/` (22 files on 2026-12-31). Five of them, as examples:
 
 | Test class | Coverage |
 |------------|---------|
@@ -51,7 +52,7 @@ It lives in `core/src/test/java/app/aroundtheblock/wallet/core/security/` (20 fi
 | `NetworkLeakTest` | No seed reference in HTTP, WebSocket or JSON code paths |
 | `PinRateLimitTest` | PIN attempt counter and lockout schedule |
 
-Others cover seed-key binding, the PIN store and its migration, log redaction and the Hub token store.
+Others cover seed-key binding, the lost-PIN check, the PIN store and its migration, log redaction and the Hub token store.
 
 ## Instrumented tests (device or emulator)
 
@@ -80,7 +81,7 @@ A sample by area (the count is in the table at the top):
 - **Compact filters (BIP157/158)**: `cf_confirm_kat`, `cf_gate_kat`, `gcs_match_kat`
 - **Peer and network**: `peer_keepalive_kat`, `peer_penalty_kat`, `network_switch_kat`, `watched_addr_kat`, `seeder_peers_kat`
 - **DigiDollar**: `digidollar_addr_encode_kat`, `digidollar_decode_kat`, `digidollar_send_kat`, `digidollar_realtx_kat`, `digidollar_wallet_kat`
-- **Added for 4.1.6 so far**: `send_gate_kat`, `unconfirmed_ancestry_kat`, `wallet_trees_frozen_kat`, `account_trees_kat`
+- **Sending and account trees (added for 4.1.6)**: `send_gate_kat`, `cancel_send_kat`, `unconfirmed_ancestry_kat`, `wallet_trees_frozen_kat`, `account_trees_kat`
 
 ## Pre-publish suite (emulators, API 28/33/34/35)
 
@@ -113,7 +114,7 @@ The suite must pass before any release. It runs the debug build on emulators and
 
 ## Static analysis (MobSF)
 
-MobSF scorecards: `security/reports/mobsf-scorecard-v<version>.json` (the newest on 2026-12-02 is v4.0.76).
+MobSF scorecards: `security/reports/mobsf-scorecard-v<version>.json` (the newest on 2026-12-31 is v4.0.76).
 
 Baseline expectations: 0 trackers; the secrets flagged are only secp256k1 curve constants and localisation strings; backup disabled; cleartext traffic disabled.
 

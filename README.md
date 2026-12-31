@@ -28,29 +28,31 @@ and signed on the publisher's machine, never in CI ([RELEASING.md](RELEASING.md)
 
 Removing trusted third parties from the wallet's data path comes before feature breadth. Two consequences you can verify in the code:
 
-- **The address set never leaves the device.** Sync runs BIP157/158 compact block filters exclusively. The bloom wire path (`filterload`/`filteradd`/`merkleblock`) was excised from the C core in v4.0.0 — the code that could leak your addresses to a peer no longer exists. One automatic disclosure outlived it: asset-holding lookups POSTed the whole address set to a backend. That was removed in v4.0.36, so no code path now discloses the address set without you explicitly asking for it.
-- **Everything you see is computed on-device.** All transaction validity and balance computation happens locally from block headers and filters. Nothing in the UI is fetched from a block explorer. (Chain reconcile against a node remains an explicitly-labeled recovery path, never a balance-display path.)
+- **Sync never sends your addresses.** It runs BIP157/158 compact block filters exclusively. The bloom wire path (`filterload`/`filteradd`/`merkleblock`) was excised from the C core in v4.0.0 — the code that could leak your addresses to a peer no longer exists. One automatic disclosure outlived it: asset-holding lookups POSTed the whole address set to a backend. That was removed in v4.0.36, so no code path now discloses the address set without you explicitly asking for it. Some lookups do send transaction IDs without a tap: a transaction that is still unconfirmed is looked up by its ID, and DigiAsset checks name the transactions they check. [docs/network-destinations.md](docs/network-destinations.md) says what goes where.
+- **Everything you see is computed on-device.** All transaction validity and balance computation happens locally from block headers and filters. The DGB balance is never taken from a server. What does come from one: DGB prices, DigiAsset details, the block of a transaction that is still unconfirmed, and, only if you ask for it while adding a wallet from its phrase, a quick-start balance that is labelled unverified and cannot be spent. (Chain reconcile against a node remains an explicitly-labeled recovery path, never a balance-display path.)
 
 ## What's in v4
 
 ### Core wallet
 - **Full SPV, no server dependency** — connects directly to the DigiByte peer network. Your keys, your coins.
 - **DigiByte Core 9.26-compatible** — current protocol, DNS seeds, and consensus rules including the Taproot and DigiDollar softforks.
-- **Hardware-backed key custody** — seed sealed with AES-256-GCM via a hardware-backed Android Keystore key (`KeyStoreManager.kt`). `loadSeed()` returns a `ByteArray` that is zeroed after use; the mnemonic never becomes an immutable JVM heap string, and the raw seed is `static` to the JNI translation unit behind an accessor API.
+- **Hardware-backed key custody** — seed sealed with AES-256-GCM via an Android Keystore key, hardware-backed where the device provides it (`KeyStoreManager.kt`). `loadSeed()` returns a `ByteArray` that is zeroed after use, so unlocking and signing never put the mnemonic in an immutable JVM string (creating a wallet and showing the phrase still do), and the raw seed is `static` to the JNI translation unit behind an accessor API.
 - **Seed key bound to the screen lock, plus an app PIN**: where the device has a secure lock screen, the Keystore key that seals the seed needs device authentication (300-second window; bound from wallet creation since 4.1.4). The app also enforces its own PIN (Argon2id-hashed, PBKDF2 fallback, rate-limited). A device with no lock screen keeps an unbound key and says so.
+- **One send at a time (v4.1.6)**: a new send starts only when the last one has three confirmations and the wallet's history is complete. One more send can be stored as a request; it is signed only when you approve it at its turn. "Cancel this send" replaces an unconfirmed send with a payment to yourself, where one of its coins allows it.
+- **Coins from other wallet apps (v4.1.6)**: a restored wallet can also watch and spend the `m/44'/20'/0'` (`D…`) and `m/49'/20'/0'` (`S…`) addresses that Coinomi and others use, found on the phone by compact filters. What has been proven with real coins: [docs/RESTORE-VERIFICATION.md](docs/RESTORE-VERIFICATION.md).
 - **Single fast fee** — DigiByte confirms in ~15 seconds with no fee market. One default fee (DigiByte min-relay), with an optional custom-fee override and below-minimum / zero-fee warnings.
 - **Modern Android**: Kotlin 2.4, Jetpack Compose, Material 3, SDK 36, Hilt DI, Room + SQLCipher.
 - **16 KB page-size ready** — native libs stored uncompressed and page-aligned, verified on Android 15 flagships.
 
 ### Sovereign sync (BIP157/158)
 - **Compact-filters-only** — native GCS filter decoder plus `cfheaders`/`cfilter` wire handlers and a file-backed filter-header chain. A birth-height floor bounds the historical scan so a restored wallet doesn't rescan from genesis.
-- **Capability-aware peer discovery** — a fleet of hardcoded CF oracle nodes is preferred and pinned, with a capability-aware seeder (`api.digiscope.me/api/peers`) as fallback; only filter-serving peers are dialed.
+- **Capability-aware peer discovery** — a short list of hardcoded filter nodes is dialed first, with a capability-aware seeder (`api.digiscope.me/api/peers`) as fallback, then the DNS seeds. The list is in [docs/network-destinations.md](docs/network-destinations.md).
 - **Own-node pairing** — pair your own DigiByte 9.26 node by QR (`dgbnode://`) for first-class, self-hosted compact-filter service — the sovereign endgame for sync.
 - **Dynamic peer-cap (v4.0.23)** — hold the full peer set while catching up, then drop to a lean count once genuinely at the tip, so idle wallets stop pinning slots on the shared filter fleet.
 - **Resilient loop** — watchdogs recover from header-tip stalls, orphan-tip landings, network blips, and background-freeze on aggressive OEM battery managers; the foreground service revives the sync loop on resume.
 - **Restore that converges (v4.0.35)** — a deep restore resumes its scan across restarts instead of resetting to the birth floor; the recovery watchdog is liveness-gated so it never stands down its own recovery during a stall; and a delivered block must verify against the header's committed merkle root before a height counts as scanned — closing a path where a peer could have hidden an incoming payment.
 - **Sync resumes where it left off (v4.0.40)** — a mid-session peer-manager rebuild (network drop, 0-peer recovery, a stalled filter chain) used to restart the chain from the wallet's birth height and re-scan more than a million blocks. The rebuild now reloads the near-tip window first, keeps the record of which ranges were already scanned, and flushes live progress to disk before tearing the manager down. Verified on-device: four rebuilds in under a minute, all resuming at the tip.
-- **The filter chain can't lie below a checkpoint (v4.0.41)** — filter headers are pinned against a table of operator-attested checkpoints (484 entries to height 24,200,000). A batch is validated *before* it is committed, so a peer whose chain diverges from a pin is rejected and banned instead of having its headers accepted and the mismatch merely logged. A checkpoint-confirmed chain also vetoes the re-anchor path, closing a hole where a single lying peer could pull the wallet onto its fork. If verification can't be satisfied at all — every peer disagreeing, an eclipse — the wallet parks at the last verified checkpoint and says so, rather than advancing on unverified data or wedging silently. Blocks above the last checkpoint remain trust-on-first-use plus quorum; tip trust is a separate piece of work.
+- **The filter chain can't lie below a checkpoint (v4.0.41)** — filter headers are pinned against a table of operator-attested checkpoints (`BRCompactFilterCheckpoints.h` in the core; refreshed with releases). A batch is validated *before* it is committed, so a peer whose chain diverges from a pin is rejected and banned instead of having its headers accepted and the mismatch merely logged. A checkpoint-confirmed chain also vetoes the re-anchor path, closing a hole where a single lying peer could pull the wallet onto its fork. If verification can't be satisfied at all — every peer disagreeing, an eclipse — the wallet parks at the last verified checkpoint and says so, rather than advancing on unverified data or wedging silently. Blocks above the last checkpoint remain trust-on-first-use plus quorum; tip trust is a separate piece of work.
 - **One peer can't condemn your history (v4.0.43)** — v4.0.41 added a safeguard so the wallet never stops silently when it cannot verify the filter chain. It acted on a single disagreeing peer, and because its retry budget is spent gradually over a long session by ordinary chain churn, a wallet left running would eventually mark every block above the newest checkpoint permanently unverified — a "history gap" warning that no rescan can clear. The wallet still resumes from the trusted checkpoint, which is what the safeguard was for, but it now only declares history unverified when a majority of connected filter peers agree on the disagreement.
 - **A history gap repairs itself (v4.0.44)** — when the wallet marked a range of blocks unverified, that marker could never be undone: the only cures were asking a server to re-check your addresses, or rebuilding the entire chain from your wallet's creation date. It now re-fetches just the block headers underneath the gap, a few thousand at a time, and retires the marker as it goes. Blocks are anchored to a checkpoint compiled into the app, so no third party is involved, and progress survives being interrupted.
 - **…and a warning that could never be dismissed now clears (v4.0.46)** — a gap recorded while the wallet wasn't running has no known lower edge, and the check that retires it read that unknown as *the beginning of the chain* — something no wallet can ever disprove, so the warning was permanent. A gap cannot reach below the point the wallet started scanning from, so that point is now used as the lower edge. Where the lower edge **is** known it is still enforced strictly, because a wallet whose scan began above a gap has learned nothing about it.
@@ -71,6 +73,7 @@ Removing trusted third parties from the wallet's data path comes before feature 
 - **Real message signing** — Bitcoin-style compact signatures via `BRKeyCompactSign` in the C core.
 - **Scan to authenticate**: scan a `digiid://` QR to log in to any Digi-ID-enabled site; the callback domain is validated against the URI host and HTTP (`u=1`) callbacks are blocked. Each site gets its own key; the shared key signs only for DigiScope's two hosts.
 - **PIN or biometric gate**: every approval needs the app PIN or a biometric at the moment of signing.
+- **Coinomi-compatible sign-in (v4.1.6)**: a phrase from Coinomi can sign in to sites with the identity Coinomi used. The restore asks where the phrase is from; Settings → Digi-ID changes it later.
 
 ### Community Hub
 - **Real-time chat**: one chat room over WebSocket.
@@ -78,7 +81,7 @@ Removing trusted third parties from the wallet's data path comes before feature 
 - **Enigma AI bot** and **pseudonymous handles** linked to a DGB address: no email, no phone.
 
 ### Privacy (opt-in)
-- **Tor transport** — route the C core's peer connections through an embedded, no-exec Tor (SOCKS5). **Opt-in, default off** — enable in Settings → Network Info.
+- **Tor transport** — route the peer connections and the app's own HTTP requests through an embedded, no-exec Tor (SOCKS5). **Opt-in, default off** — enable in Settings → Network Info. Two limits: the in-app Market and links opened in your browser are not covered, and **if Tor fails, the wallet falls back to direct connections**, which show your IP address, and says so in a banner. There is no "Tor or nothing" mode.
 - **Dandelion++ stem submission** — stem each broadcast to a single seeder-tagged Dandelion peer with an embargo→fluff fallback so delivery is never sacrificed for privacy ([DIP #15](https://github.com/DigiByte-Core/dips/pull/15)). **Opt-in, default off.**
 
 ### DigiRunner mini-game
@@ -179,7 +182,7 @@ Instrumented tests (device or emulator; no CI job runs them): Room migrations an
 | 0 | Legibility (`ARCHITECTURE` / `THREAT_MODEL` / `BIP_COMPLIANCE` / `PROCESS_FLOWS` docs) | ✅ Done |
 | 1 | Sovereign data layer — BIP157/158 client, bloom removal, own-node pairing | ✅ Client shipped · 🚧 CF fleet reliability remainder |
 | 1.5 | **v4.0.0** — bloom wire path fully excised, BIP157/158-only | ✅ Shipped |
-| 2 | Key & trust hardening: PIN rate-limit, Keystore auth-binding, Digi-ID key isolation, Tor disposition | 🚧 PIN rate-limit, Keystore auth-binding and Digi-ID key isolation shipped; Coinomi-compatible Digi-ID in 4.1.6 |
+| 2 | Key & trust hardening: PIN rate-limit, Keystore auth-binding, Digi-ID key isolation, Tor disposition | 🚧 PIN rate-limit, Keystore auth-binding, Digi-ID key isolation and Coinomi-compatible Digi-ID shipped |
 | 3 | Feature velocity — PSBT, multisig, watch-only, coin control, RBF, WIF sweep, DigiAsset send | 🚧 In progress |
 | 4 | Audit, distribution + hardware: third-party audit, F-Droid, Play Store, Coldcard QR, NFC | 🚧 In progress (Play: open testing; F-Droid and the third-party audit not started) |
 
@@ -193,14 +196,14 @@ Instrumented tests (device or emulator; no CI job runs them): Room migrations an
 - **Audit summary:** [security/AUDIT-SUMMARY.md](security/AUDIT-SUMMARY.md)
 
 ### Key security properties
-- Seed encrypted at rest with a hardware-backed Android Keystore key
-- Raw seed zeroed after use; never a long-lived JVM string; isolated to the JNI translation unit behind an accessor API
+- Seed encrypted at rest with an Android Keystore key, hardware-backed where the device provides it
+- Raw seed zeroed after use and isolated to the JNI translation unit behind an accessor API
 - Seed key bound to device authentication where the device has a secure lock screen
 - App-enforced PIN, hashed with Argon2id (PBKDF2 fallback), with rate-limiting
-- Database encrypted with SQLCipher (Keystore-derived passphrase)
-- The address set never leaves the device — bloom is gone, sync is compact-filters-only
+- Database encrypted with SQLCipher (passphrase wrapped by a Keystore key)
+- Sync never sends your addresses: bloom is gone, sync is compact-filters-only. Only a scan you start yourself does
 - No analytics, no telemetry, no proprietary dependencies
-- `FLAG_SECURE` on seed display; `filterTouchesWhenObscured` on send confirmation
+- `FLAG_SECURE` on seed display; `FLAG_SECURE` and `filterTouchesWhenObscured` on send confirmation
 
 ## Related
 
