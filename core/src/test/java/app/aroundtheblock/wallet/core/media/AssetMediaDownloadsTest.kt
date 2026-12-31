@@ -290,6 +290,13 @@ class AssetMediaDownloadsTest {
         nothingKept()
     }
 
+    @Test fun `media this wallet does not play says why, and is deleted`() {
+        val hevc = javaClass.getResourceAsStream("/media/hevc.mp4")!!.readBytes()
+        val long = MediaTestFiles.mp4(MediaTestFiles.mvhd(1, 1_801), MediaTestFiles.trak())
+        assertEquals(listOf(MediaOutcome.FormatNotPlayed, MediaOutcome.TooLong), listOf(hevc, long).map { downloads(serving(it)).tap() })
+        nothingKept()
+    }
+
     // ── failures, and what is remembered ───────────────────────────────────────
 
     @Test fun `a failure makes no second request`() {

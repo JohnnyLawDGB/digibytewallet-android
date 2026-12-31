@@ -150,7 +150,12 @@ class AssetMediaDownloads internal constructor(
         try {
             val received = part.outputStream().use { fetcher.download(cid, size, session, it, onBytes) }
             if (!received.matchesCid) return MediaOutcome.WrongFile
-            val media = MediaFileCheck.read(part) ?: return MediaOutcome.NotMedia
+            val media = when (val read = MediaFileCheck.read(part)) {
+                is MediaFile -> read
+                FileRefusal.NOT_MEDIA -> return MediaOutcome.NotMedia
+                FileRefusal.FORMAT_NOT_PLAYED -> return MediaOutcome.FormatNotPlayed
+                FileRefusal.TOO_LONG -> return MediaOutcome.TooLong
+            }
             val file = cache.accept(cid, received.size, received.sha256) { session.whyStopped() != null || !session.onAgreedRoute() }
                 ?: return MediaOutcome.Stopped(if (session.onAgreedRoute()) MediaStop.CLOSED else MediaStop.ROUTE_CHANGED)
             return MediaOutcome.Ready(file, media, check)
