@@ -51,9 +51,11 @@ hold:
   `develop` for **internal testers only** and tells Mark afterwards. External testers, App
   Store submission, tags and releases need him each time.
 - Force-pushes to `develop`, `master` or any branch someone else works on.
-- Security decisions: anything that changes how seeds, keys or PINs are stored, unlocked or
-  wiped, or what the spend gate covers (the owner checklist's questions). A PR that does this
-  waits for him even when review and CI pass.
+- Security decisions: what the design is, when a change alters how seeds, keys or PINs are stored, unlocked or
+  wiped, or what the spend gate covers (the owner checklist's questions). He decides the design. *Changed
+  2026-12-31 (Mark): the merge no longer waits for him. A PR that carries out a decision he has made merges like any
+  other, when its independent review has passed and CI is green. A design question he has not answered still stops
+  the PR.*
 - Private advisories: their details stay out of the public repos.
 - Changes to this document's rules.
 

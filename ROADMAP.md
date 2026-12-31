@@ -21,7 +21,7 @@ the release branch is cut ([`RELEASING.md`](RELEASING.md) §1). "If ready" rows 
 
 | Item | What it means | State |
 |---|---|---|
-| **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted; built, draft PR #345, not merged; the owner merges it |
+| **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted; built, draft PR #345, not merged |
 | **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 to 4. Item 5 shipped in 4.1.6. PIN-LAYER touches the same screens | accepted; not started |
 | **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | accepted; not started |
 | **DigiAsset media player** | Play a DigiAsset's video or audio in the app, after a tap, from a file downloaded once. Design: [`docs/superpowers/specs/2026-11-22-asset-media-player-design.md`](docs/superpowers/specs/2026-11-22-asset-media-player-design.md) | accepted (owner, 2026-12-31, back from 4.1.8); questions answered, being built |
