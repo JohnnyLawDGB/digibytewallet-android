@@ -154,6 +154,10 @@ class HistoryCsvTest {
         fun change(fee: String, rule: Int) = TransactionRows.walletChange(TransactionRows.parseLine("$txid|-10000000000|$fee|100|$at|0|4000000000|$rule")!!)
         assertNull(change("18446744073709551615", 1))
         assertEquals("a fee that is known means every coin is", 4_000_000_000L, change("22500", 1))
+        // To oneself, 60 of it known and 40 not: the wallet lost the fee, it did not gain 39.
+        val toSelf = TransactionRows.parseLine("$txid|3900000000|18446744073709551615|100|$at|6000000000|9900000000|0")!!
+        assertNull(TransactionRows.walletChange(toSelf))
+        assertEquals(-100_000_000L, TransactionRows.walletChange(toSelf.copy(fee = 100_000_000uL, sent = 10_000_000_000uL)))
         assertEquals("a received payment has no known fee either", 4_000_000_000L, change("18446744073709551615", 0))
     }
 

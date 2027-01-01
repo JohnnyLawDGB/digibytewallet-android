@@ -130,10 +130,13 @@ UTF-8 with a byte order mark, comma, RFC 4180 quoting, header in English in ever
 - **`amount_dgb` is the list's figure and cannot be added up:** a send leaves its fee out, every other row has a fee the wallet paid in it.
   **`wallet_change_dgb` can** (lead): the core's received minus sent for the transaction, on every kind of row, `unknown` when a figure is
   past what can be subtracted.
-- **It is also `unknown` for a send whose fee is unknown** (lead). The wallet then lacks a transaction whose coins were spent, as after a
-  restore with too late a date, and the core's sent leaves them out: a send of 100 with 40 change would read +40. Such a row drops out of the
-  sum, which is then no balance. What cannot be told from the row still reads as a gain: a Taproot key-path send with a missing parent, a
-  payment to oneself, and a DigiDollar row, each with an unknown fee.
+- **It is also `unknown` when the wallet spent in the transaction and the fee is unknown** (lead): a send to somebody, and any row with some of
+  the wallet's coins known as spent. The wallet then lacks a transaction whose coins were spent, as after a restore with too late a date, and
+  the core's sent leaves them out: a send of 100 with 40 change would read +40. Such a row drops out of the sum, which is then no balance.
+- **Not told from the row, and still read as a gain:** a Taproot key-path send with a missing parent, which the transaction itself does not
+  show; a payment to oneself with every parent missing, which the core knows (`ownsInput`) and the bridge does not pass on; and a
+  DigiDollar transaction with every parent missing. Of these a mint can be recognised by its event, also with an unknown fee; the column
+  does not use that.
 - **Add up confirmed rows only.** An unconfirmed row reads like any other, with 0 confirmations. One that lost its coins to another
   transaction, as a cancelled send does to its cancel, can still be in the list and would count twice; one the wallet has let go of is not
   in the file. The sum also has the DGB that lies in asset outputs and in mined coins not yet mature, which the balance leaves out.

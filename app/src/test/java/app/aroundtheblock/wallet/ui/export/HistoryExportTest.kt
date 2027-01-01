@@ -320,7 +320,8 @@ class HistoryExportTest {
         assertFalse("told to whoever typed the wrong PINs", HistoryExport.leftAtWipe)
         HistoryExport.userWipes = true
         export.endForWipe()
-        HistoryExport.leftAtWipe = false
+        assertTrue(HistoryExport.leftAtWipe)
+        // That wipe left the seed and the process ran on; now wrong PINs cause one.
         export.endForWipe()
         assertFalse("the user's own wipe speaks for the next one", HistoryExport.leftAtWipe)
     }

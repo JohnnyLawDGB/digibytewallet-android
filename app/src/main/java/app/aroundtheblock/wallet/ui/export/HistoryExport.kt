@@ -200,7 +200,8 @@ class HistoryExport internal constructor(
     fun endForWipe() {
         endNow()
         // Said only after a wipe the user started: after one that wrong PINs caused, the reader may be somebody else.
-        if (userWipes && runCatching { mark.name() }.getOrNull() != null) leftAtWipe = true
+        // Also takes back what an earlier wipe of this process left to say, one that did not remove the seed.
+        if (!userWipes) leftAtWipe = false else if (runCatching { mark.name() }.getOrNull() != null) leftAtWipe = true
         userWipes = false
         _leftBefore.value = null
     }
