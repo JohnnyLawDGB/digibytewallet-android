@@ -98,15 +98,17 @@ object AssetMediaWords {
     }
 
     /**
-     * [bytes] so that what is shown, in whole megabytes, or tenths under ten, is never less than what can arrive:
-     * the platform's formatter rounds to the nearest.
+     * [bytes] as the platform's formatter will show it, but never less: it rounds to the nearest. It goes to the
+     * next unit above 900, and shows hundredths below one, tenths below ten, and whole units from there.
      */
     fun roundedUp(bytes: Long): Long {
+        var unit = 1L
+        while (bytes > 900 * unit) unit *= 1_000
         val step = when {
-            bytes < 1_000_000 -> 1_000L
-            bytes < 10_000_000 -> 100_000L
-            else -> 1_000_000L
-        }
+            bytes < unit -> unit / 100
+            bytes < 10 * unit -> unit / 10
+            else -> unit
+        }.coerceAtLeast(1)
         return (bytes + step - 1) / step * step
     }
 

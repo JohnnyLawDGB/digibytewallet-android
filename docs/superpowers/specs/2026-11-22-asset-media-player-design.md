@@ -1128,22 +1128,36 @@ The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/medi
 
 **For MEDIA-CHECK.** Android 9 is off by one constant, `ANDROID_9_MEASURED`; Android 8 is off for good. Still unmeasured: everything about real decoders, hostile files during a sync, and audio focus with a real call.
 
+**For MEDIA-CHECK, on a phone** (the screen's part, which the JVM cannot show):
+
+- The picture: it appears in the card, goes to full screen and back without a restart, comes back after the card was scrolled away, and is never stretched (a wide one and a tall one).
+- The screen stays on for a song and for a video, on the card and in full screen, past the phone's own timeout. After a pause, and after the end, it sleeps and the wallet locks at the usual time.
+- Display off, Home, and a lock during a download and during playback: the sound stops at once, and after the unlock the card is as before the tap.
+- TalkBack: each question and each message is read once; the scrubber says its place in words and moves; every button has its name; full screen can be closed.
+- The largest font and display size on the smallest phone there is.
+- Mobile data, metered Wi-Fi, Tor on and connected, Tor fallen back, and Tor switched on in the middle of a download: the question or the message fits what happened.
+- A phone call, another app's sound, and headphones pulled out: a pause that does not end by itself.
+- Play right after a cold start: "still starting", and then it plays. With Tor on, how long that lasts.
+- A wallet switch and a wipe while it plays; a dark mode or language change while it plays.
+
+
 ## 15. MEDIA-UI (as built, 4.1.7)
 
 The PR 4 column of 8.3, in `app/.../wallet/ui/asset/`: `AssetMediaFiles` (which files get a card, and what is offered), `AssetMediaWords` (which text each ending gets, what is asked before a download), `AssetMediaPlayback` (one tap, from the gate to the end), `AssetMediaCard` (what is drawn). The first two are pure. Where this section and an earlier one differ, this one is what the code does.
 
 | Section | As built |
 |---|---|
-| 1.3 | A file of a type the wallet has no reader for (WebM, Ogg, FLAC, Matroska, AVI, PDF, HTML, 3D, SVG) is named, with "Copy file ID". A file with no declared type and no telling name gets no card. The label "Animated image" is not built: it belongs to the picture, not to the player. |
+| 1.3 | A file of a type the wallet has no reader for (WebM, Ogg, FLAC, Matroska, AVI, PDF, HTML, 3D, SVG) is named, with "Copy file ID". A file with no declared type and no telling name gets no card, nor does the asset's own picture, whatever type it declares (`application/png`): the same file by `IpfsLocation`, however it is spelled. The label "Animated image" is not built: it belongs to the picture, not to the player. |
 | 1.2 | The mark in the asset list is there, for an asset that declares a video or a song. |
 | 4.8 | `BootGuard.settled`: the boot counter is zero and no restore is watched. **The open question, answered from the code: the flag does not need the network.** `SyncService.startSyncWithTor` clears it once the saved blocks are loaded, before it dials anyone. With Tor on, it waits for Tor first, 90 seconds at most. It stays set for the session only when that service never gets there (Android refuses the service its start, or the wallet does not load); then Play says "still starting" each time. An unlock of a wallet that is already loaded does not set it. |
 | 5.2, 5.3 | One question holds every notice that applies. With Tor fallen back it is asked before the `HEAD`, names the most that can arrive, and is not asked again with the size, unless the connection has become metered since. The text says "mobile data or another connection with limited data": Android's answer covers metered Wi-Fi too. |
-| 5.3 | **Sizes.** 32 MiB is 33.6 million bytes, and Android's sizes count in millions. So the limit reads "34 MB", and a size in a question is rounded up: what is shown is never less than what can arrive. |
+| 5.3 | **Sizes.** 32 MiB is 33.6 million bytes, and Android's sizes count in millions. So the limit reads "34 MB", and every size on the card is rounded up: what is shown is never less than what can arrive. |
 | 6.1 | No poster: the asset's picture stands right above, and the card has a film or a note glyph. |
 | 6.1 | **Full screen** is a window with the picture and, below it, the controls. They never hide, for anyone. The activity is portrait, so a wide video is no larger there than on the card; a tall one is. |
 | 6.1 | The picture's shape is held to 5 to 1 either way before it lays anything out (`pictureShape`): its numbers are the file's. |
-| 6.2 | The auto-lock asks the player at each of its 5 second looks (`PlaybackActivity`). Playing counts as a touch, for 30 minutes after the last real one at most, whatever the player says. The screen has the same limit of its own. A covered window does not hold the screen on, so the full-screen window does it itself. |
-| 6.2, 6.4 | Send, Marketplace and Back end it at the tap. So does the asset leaving the wallet, or no longer naming the file. Scrolling the card away does not: the sound goes on, and the picture comes back with the card. A switch of wallet closes every media store before the restart. |
+| 6.2 | The auto-lock asks the player at each of its 5 second looks (`PlaybackActivity`). Playing counts as a touch, for 30 minutes after the last real one at most, whatever the player says. The screen has the same limit of its own. A covered window does not hold the screen on, so the full-screen window does it itself. A touch in the full-screen window does not count as a touch for the lock: that window is not the activity's. So the 30 minutes run from the last touch outside it. It errs to the side of locking, and is left so. |
+| 6.1 | A second tap while the first is under way does nothing: it would cost another size request. |
+| 6.2, 6.4 | Send, Marketplace and Back, the system's own included, end it at the tap. So does the asset leaving the wallet, or no longer naming the file. Scrolling the card away does not: the sound goes on, and the picture comes back with the card. A switch of wallet closes every media store before the restart. |
 | 6.4 | A message stays on the card when the app was in the background: it may say until when the server is not asked. |
 | 6.5 | A protected file reads the same whether the check or the engine refuses it. Texts changed so that each is true of everything that leads to it. "This phone cannot play this format" also came for formats the wallet refuses: now "This wallet cannot play this file's format on this phone." "This video is in a format" also came for a song: now "This file". "Waiting for Tor" said that something waits: now "Tor is not connected, so nothing was downloaded." "It will ask again after" said that the wallet asks by itself: now "You can try again after". "It may be damaged" also came when the phone's decoder did not start: now "It may be damaged, or this phone could not start playing it." New: Tor changed; the store is closed until the next start; the 30 minutes are over; this version of Android. |
 | 6.5 | "Try again" is also there when a file broke while playing, when 30 minutes are over, and for low memory. The file is still here then, and nothing is requested. |

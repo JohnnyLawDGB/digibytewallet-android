@@ -19,20 +19,43 @@ class AssetMediaFilesTest {
     private val MP4 = AssetMediaEntry("ipfs://$VIDEO_CID", "video/mp4", "file")
     private val MP3 = AssetMediaEntry("ipfs://bafybeictgnjgm4gm3lweojytk3fvkcvuqyruwex5viklo4upsxxj5jcdx4", "audio/mpeg", "icon")
 
-    private fun only(entry: AssetMediaEntry, android: Int = 34) = AssetMediaFiles.of(listOf(entry), android).files.single()
+    private fun listed(media: List<AssetMediaEntry>, picture: String? = null) = AssetMediaFiles.of(media, picture, 34)
+    private fun only(entry: AssetMediaEntry, android: Int = 34) = AssetMediaFiles.of(listOf(entry), null, android).files.single()
+
+    @Test fun `the asset's own picture gets no card, whatever type it declares and however it is spelled`() {
+        val cid = VIDEO_CID
+        for (type in listOf("application/png", "binary/octet-stream")) {
+            val icon = PNG.copy(url = "ipfs://$cid", mimeType = type)
+            assertEquals("as a file it has one", 1, listed(listOf(icon)).files.size)
+            for (picture in listOf(icon.url, cid, "/ipfs/$cid", "https://ipfs.io/ipfs/$cid", "https://$cid.ipfs.dweb.link/?a=b")) {
+                assertEquals("$type, $picture", emptyList<AssetMediaFile>(), listed(listOf(icon), picture).files)
+            }
+            assertEquals("another file in the same folder", 1, listed(listOf(icon), "ipfs://$cid/a.png").files.size)
+        }
+        val web = PNG.copy(url = "https://example.com/a", mimeType = "application/png")
+        assertEquals("one that is on no IPFS", emptyList<AssetMediaFile>(), listed(listOf(web), web.url).files)
+    }
+
+    /** Until 4.1.5 a song named "icon" was stored as the picture, and some rows still say so. */
+    @Test fun `a video or a song keeps its card when a row calls it the picture`() {
+        for (entry in listOf(MP3, MP4)) assertEquals(MediaOffer.PLAY, listed(listOf(entry), entry.url).files.single().offer)
+    }
+
+    @Test fun `an SVG keeps its card as the picture, since it is not drawn`() =
+        assertEquals("SVG", listed(listOf(PNG.copy(mimeType = "image/svg+xml")), PNG.url).files.single().type)
 
     @Test fun `a video and a song are each offered, named by their declared type`() {
-        val listed = AssetMediaFiles.of(listOf(PNG, MP4, MP3), 34)
-        assertEquals(listOf(VIDEO to "MP4", AUDIO to "MP3"), listed.files.map { it.kind to it.type })
-        assertEquals(listOf(MediaOffer.PLAY, MediaOffer.PLAY), listed.files.map { it.offer })
-        assertEquals(VIDEO_CID, listed.files[0].fileId)
-        assertFalse(listed.more)
+        val all = listed(listOf(PNG, MP4, MP3))
+        assertEquals(listOf(VIDEO to "MP4", AUDIO to "MP3"), all.files.map { it.kind to it.type })
+        assertEquals(listOf(MediaOffer.PLAY, MediaOffer.PLAY), all.files.map { it.offer })
+        assertEquals(VIDEO_CID, all.files[0].fileId)
+        assertFalse(all.more)
     }
 
     @Test fun `pictures and files nothing is said about get no card`() {
         val files = listOf(PNG, AssetMediaEntry("ipfs://$VIDEO_CID", null, "file"), PNG.copy(mimeType = "image/gif"))
-        assertEquals(AssetMediaFiles.Listed(emptyList(), false), AssetMediaFiles.of(files, 34))
-        assertEquals(AssetMediaFiles.Listed(emptyList(), false), AssetMediaFiles.of(emptyList(), 34))
+        assertEquals(AssetMediaFiles.Listed(emptyList(), false), listed(files))
+        assertEquals(AssetMediaFiles.Listed(emptyList(), false), listed(emptyList()))
     }
 
     @Test fun `what the wallet has no reader for is named and not offered`() {
@@ -64,8 +87,8 @@ class AssetMediaFilesTest {
     }
 
     @Test fun `a file declared twice is one card, and what is not shown is said`() {
-        assertEquals(1, AssetMediaFiles.of(listOf(MP3, MP3.copy(name = "again")), 34).files.size)
-        fun songs(n: Int) = AssetMediaFiles.of((1..n).map { MP3.copy(url = "ipfs://song$it") }, 34)
+        assertEquals(1, listed(listOf(MP3, MP3.copy(name = "again"))).files.size)
+        fun songs(n: Int) = listed((1..n).map { MP3.copy(url = "ipfs://song$it") })
         assertEquals(4 to false, songs(4).run { files.size to more })
         assertEquals(4 to true, songs(5).run { files.size to more })
     }

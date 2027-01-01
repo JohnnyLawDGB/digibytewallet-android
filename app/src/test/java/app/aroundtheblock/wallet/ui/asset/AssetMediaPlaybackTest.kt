@@ -200,7 +200,7 @@ class AssetMediaPlaybackTest {
     @Test fun `a video says that it has a picture, and a song that it has none`() {
         val p = playback()
         p.play(video, screen)
-        fetches.single().answer.complete(ready(mediaBytes("plain.mp4")))
+        fetches.single().answer.complete(ready(mediaBytes("minute.mp4")))
         until("the picture") { (p.state as? MediaCardState.Playing)?.at?.hasPicture == true }
         assertEquals(false, (p.playingLong().state as MediaCardState.Playing).at.hasPicture)
     }
@@ -227,6 +227,23 @@ class AssetMediaPlaybackTest {
         assertEquals(video.url to MediaCardState.Getting(0, null), p.active.value!!.run { url to state })
         idle(1_000)
         assertEquals("the first file's end says nothing here", video.url, p.active.value!!.url)
+    }
+
+    @Test fun `a second tap on the same file changes nothing until the first is cancelled or over`() {
+        val p = playback()
+        repeat(2) { p.play(song, screen) }
+        assertEquals("while it downloads", 1, fetches.size)
+        assertEquals("the first goes on", false, fetches.single().cancelled)
+        fetches.single().answer.complete(ready(silentWav(100)))
+        until("playing") { (p.state as? MediaCardState.Playing)?.at?.playing == true }
+        p.play(song, screen)
+        assertEquals("while it plays", 1, fetches.size)
+        p.stop(MediaStop.CANCELLED)
+        p.play(song, screen)
+        assertEquals("after a Cancel", 2, fetches.size)
+        fetches.last().answer.complete(MediaOutcome.Failed); idle()
+        p.play(song, screen)
+        assertEquals("Try again", 3, fetches.size)
     }
 
     @Test fun `a server's wait is over when it said`() {

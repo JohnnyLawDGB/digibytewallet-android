@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.asset
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
@@ -222,7 +223,7 @@ private fun Getting(state: MediaCardState.Getting, onCancel: () -> Unit) {
 @Composable
 private fun Question(state: MediaCardState.Asking) {
     val q = state.question
-    val size = sizeText(AssetMediaWords.roundedUp(q.size))
+    val size = sizeText(q.size)
     Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (q.torIsOff) Body(stringResource(R.string.am_q_tor_off))
         if (q.metered) Body(stringResource(R.string.am_q_metered))
@@ -243,7 +244,7 @@ private fun Said(message: MediaMessage, onAgain: () -> Unit) {
         val at = Date((message.notBefore + DateUtils.MINUTE_IN_MILLIS - 1) / DateUtils.MINUTE_IN_MILLIS * DateUtils.MINUTE_IN_MILLIS)
         stringResource(message.text, android.text.format.DateFormat.getTimeFormat(context).format(at))
     } else {
-        stringResource(message.text, sizeText(AssetMediaWords.roundedUp(AssetMediaWords.MAX_BYTES)), sizeText(AssetMediaWords.roundedUp(message.size ?: 0)))
+        stringResource(message.text, sizeText(AssetMediaWords.MAX_BYTES), sizeText(message.size ?: 0))
     }
     Body(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     if (message.again) OutlinedButton(onAgain, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.am_try_again)) }
@@ -351,7 +352,10 @@ internal fun HoldScreenOn(on: Boolean) {
 }
 
 @Composable
-private fun sizeText(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+private fun sizeText(bytes: Long): String = sizeWords(LocalContext.current, bytes)
+
+/** Every size on the card: never less than it stands for. */
+internal fun sizeWords(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, AssetMediaWords.roundedUp(bytes))
 
 @Composable
 private fun Body(text: String, modifier: Modifier = Modifier) =

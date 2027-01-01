@@ -78,12 +78,17 @@ class AssetMediaPlayback internal constructor(
     var fullScreen by mutableStateOf(false)
 
     private var tap: Job? = null
-    private var view: SurfaceView? = null
+    internal var view: SurfaceView? = null
+        private set
 
-    /** The user tapped Play, or Try again, on [file]. It plays for as long as [owner], the screen, is started. */
+    /**
+     * The user tapped Play, or Try again, on [file]. It plays for as long as [owner], the screen, is started. A
+     * second tap while the first is under way is a slip, and would cost another request: it does nothing.
+     */
     @MainThread
     fun play(file: AssetMediaFile, owner: LifecycleOwner) {
         val cid = file.fileId?.takeIf { file.offer == MediaOffer.PLAY } ?: return
+        if (_active.value?.let { it.url == file.url && it.state !is MediaCardState.Said } == true) return
         stop(MediaStop.REPLACED)
         if (!settled()) return show(file, MediaCardState.Said(AssetMediaWords.STARTING))
         player.refusal()?.let { why -> return show(file, AssetMediaWords.of(why)) }
@@ -124,7 +129,6 @@ class AssetMediaPlayback internal constructor(
 
     /** Null, or why it ended. [AssetMediaPlayer.play] sets its state before it returns: no state here is an earlier file's. */
     private suspend fun playToEnd(file: AssetMediaFile, ready: MediaOutcome.Ready, owner: LifecycleOwner): MediaMessage? {
-        fullScreen = false
         player.play(ready, owner)
         val over = player.state.onEach { at ->
             when (at) {

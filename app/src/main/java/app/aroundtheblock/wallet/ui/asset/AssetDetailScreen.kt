@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -81,10 +82,15 @@ fun AssetDetailScreen(
     // The viewer is for a picture that is there: when there stops being one, it is closed, not left pending.
     LaunchedEffect(pictureShown) { if (!pictureShown) showMediaViewer = false }
 
-    val media = remember(asset?.metadata?.media) { AssetMediaFiles.of(asset?.metadata?.media.orEmpty(), mediaViewModel.android) }
+    val declared = asset?.metadata
+    val media = remember(declared?.media, declared?.imageUrl) {
+        AssetMediaFiles.of(declared?.media.orEmpty(), declared?.imageUrl, mediaViewModel.android)
+    }
     AssetMediaOnScreen(playback, media.files)
     // Leaving ends it at the tap, not when the next screen has slid in.
     fun leaving(go: () -> Unit) { playback.stop(MediaStop.LEFT); go() }
+    val active by playback.active.collectAsStateWithLifecycle()
+    BackHandler(enabled = active != null) { leaving(onNavigateBack) }
 
     LazyColumn(
         modifier = Modifier

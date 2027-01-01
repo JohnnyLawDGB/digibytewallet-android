@@ -1,26 +1,39 @@
 package app.aroundtheblock.wallet.ui.asset
 
 import android.app.Application
+import android.content.ContextWrapper
+import android.net.ConnectivityManager
 import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import app.aroundtheblock.wallet.BootGuard
+import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.WalletSessionStop
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.media.AssetMediaDownloads
+import app.aroundtheblock.wallet.core.asset.rules.RuleCheckState
 import app.aroundtheblock.wallet.core.media.AssetMediaStores
-import app.aroundtheblock.wallet.core.model.AssetMediaKind
+import app.aroundtheblock.wallet.core.media.MediaStop
+import app.aroundtheblock.wallet.core.model.AssetMediaEntry
+import app.aroundtheblock.wallet.core.model.AssetMetadata
+import app.aroundtheblock.wallet.core.model.OwnedAsset
 import app.aroundtheblock.wallet.core.tor.TorManager
 import app.aroundtheblock.wallet.media.AssetMediaPlayer
+import app.aroundtheblock.wallet.media.PlaybackEnd
+import app.aroundtheblock.wallet.media.PlaybackState
+import app.aroundtheblock.wallet.media.PlaybackWatchTest
 import app.aroundtheblock.wallet.media.StandInDecoders
 import app.aroundtheblock.wallet.media.silentWav
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -32,18 +45,23 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
+import java.time.Duration
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** The app's own download and player together, with a server of the test's. */
+/** The app's own view model, download and player together, and the detail screen over them, with a server of the test's. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, manifest = Config.NONE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h1600dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssetMediaWholeTapTest {
     private val context = RuntimeEnvironment.getApplication()
     private val wallet = MutableStateFlow<WalletState>(WalletState.Unlocked)
@@ -52,7 +70,7 @@ class AssetMediaWholeTapTest {
         every { walletState } returns wallet
         every { addSessionStop(any()) } answers { wipe += firstArg<WalletSessionStop>() }
     }
-    private val file = silentWav(100)
+    private val file get() = FILE
     private val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     /** The file's answer waits for this. */
     private var go = CountDownLatch(0)
@@ -64,25 +82,35 @@ class AssetMediaWholeTapTest {
             .body((if (request.method == "GET") file else ByteArray(0)).toResponseBody()).build()
     }.build()
     private val decoders = StandInDecoders()
-    private val player = AssetMediaPlayer(context, "legacy", wallet, 34, decoders.selector)
-    private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
-    private val playback = AssetMediaDownloads.create(context, server, TorManager(context), manager).let {
-        AssetMediaPlayback(it::fetch, it::stop, player, { true }, { false }, scope)
+    private val player = AssetMediaPlayer(context, "legacy", wallet, 34, decoders.selector, PlaybackWatchTest.FakeHeap())
+    /** What the phone says of its connection. */
+    private var limited = false
+    private val phone = object : ContextWrapper(context) {
+        override fun getSystemService(name: String): Any? =
+            if (name == CONNECTIVITY_SERVICE) mockk<ConnectivityManager> { every { isActiveNetworkMetered } answers { limited } } else super.getSystemService(name)
     }
-    private val song = AssetMediaFile("ipfs://song", AssetMediaKind.AUDIO, "WAV", "bafybeictgnjgm4gm3lweojytk3fvkcvuqyruwex5viklo4upsxxj5jcdx4", MediaOffer.PLAY)
+    private val models = ViewModelStore()
+    private val model = ViewModelProvider(models, object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            AssetMediaViewModel(AssetMediaDownloads.create(context, server, TorManager(context), manager), player, phone) as T
+    })[AssetMediaViewModel::class.java]
+    private val playback = model.playback
+    private val declared = AssetMediaEntry("ipfs://bafybeictgnjgm4gm3lweojytk3fvkcvuqyruwex5viklo4upsxxj5jcdx4", "audio/wav", "song")
+    private val song = AssetMediaFiles.of(listOf(declared), null, 34).files.single()
     private val screen = object : LifecycleOwner {
         override val lifecycle: Lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
     }
 
     @After fun tearDown() {
-        go.countDown(); player.stop(); scope.cancel(); decoders.clear()
+        go.countDown(); player.stop(); models.clear(); decoders.clear()
         // A wipe closes the store until the process ends, and these tests share theirs with others.
         AssetMediaStores::class.java.declaredMethods.single { it.name.startsWith("resetForTest") }.invoke(AssetMediaStores)
     }
 
     private fun until(what: String, done: () -> Boolean) {
         val end = System.nanoTime() + 20_000_000_000
-        while (!done()) { assertTrue("never: $what", System.nanoTime() < end); shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); Thread.sleep(2) }
+        while (!done()) { assertTrue("never: $what; at ${atLeaving.size}, ${playback.active.value}, ${asked.size} asked", System.nanoTime() < end); shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); Thread.sleep(2) }
     }
     private val playing get() = (playback.active.value?.state as? MediaCardState.Playing)?.at?.playing == true
     private fun kept() = File(context.cacheDir, "asset_media").list().orEmpty().toList()
@@ -92,6 +120,7 @@ class AssetMediaWholeTapTest {
         playback.play(song, screen)
         until("playing") { playing }
         assertEquals(listOf("HEAD api.digiscope.me", "GET api.digiscope.me"), asked.toList())
+        playback.stop(MediaStop.CANCELLED)
         playback.play(song, screen)
         until("playing again") { playing }
         assertEquals(2, asked.size)
@@ -121,5 +150,85 @@ class AssetMediaWholeTapTest {
             assertEquals(emptyList<String>(), kept().filter { it.endsWith(".media") })
         }
         assertNull((playback.active.value?.state as? MediaCardState.Playing))
+    }
+
+    @Test fun `while a crash would read as a corrupt wallet, nothing is asked for`() {
+        for ((risk, over) in listOf<Pair<() -> Unit, () -> Unit>>(
+            { BootGuard.beginBoot(context) } to { BootGuard.markBootHealthy(context) },
+            { BootGuard.beginRestore(context) } to { BootGuard.markRestoreHealthy(context) },
+        )) {
+            risk()
+            playback.play(song, screen)
+            assertEquals(MediaCardState.Said(AssetMediaWords.STARTING), playback.active.value?.state)
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            assertEquals(emptyList<String>(), asked.toList())
+            over()
+        }
+        playback.play(song, screen)
+        until("playing") { playing }
+    }
+
+    @Test fun `on a limited connection it asks before the file, and on another it does not`() {
+        limited = true
+        playback.play(song, screen)
+        until("the question") { playback.active.value?.state is MediaCardState.Asking }
+        assertEquals(listOf("HEAD api.digiscope.me"), asked.toList())
+        val question = (playback.active.value?.state as MediaCardState.Asking).question
+        assertEquals(MediaQuestion(torIsOff = false, overTor = false, metered = true, size = file.size.toLong(), exact = true), question)
+        playback.stop(MediaStop.CANCELLED)
+        limited = false
+        playback.play(song, screen)
+        until("playing") { playing }
+    }
+
+    @Test fun `the end of the view model ends it`() {
+        playback.play(song, screen)
+        until("playing") { playing }
+        models.clear()
+        assertNull(playback.active.value)
+        assertEquals(PlaybackEnd.STOPPED, (player.state.value as PlaybackState.Over).why)
+    }
+
+    /** What was playing when the screen said where to go. */
+    private val atLeaving = ArrayList<Pair<String, ActiveMedia?>>()
+
+    private fun detail(): ComponentActivity {
+        ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val held = OwnedAsset("La1", 1, AssetMetadata("La1", "Song", null, null, issuerAddress = null, imageUrl = null, media = listOf(declared)), 1)
+        val asset = mockk<AssetViewModel>(relaxed = true) {
+            every { selectedAsset } returns MutableStateFlow(held)
+            every { ownedAssets } returns MutableStateFlow(listOf(held))
+            every { assetHistory } returns MutableStateFlow(emptyList())
+            every { ruleCheck } returns MutableStateFlow(RuleCheckState.NONE)
+            every { knownMediaSize(any()) } returns null
+        }
+        fun to(where: String) { atLeaving += where to playback.active.value }
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { MaterialTheme { AssetDetailScreen("La1", { to("back") }, { to("send") }, { to("market") }, asset, model) } }
+        until("drawn") { button(activity.getString(R.string.am_play), activity.window.decorView) != null }
+        return activity
+    }
+
+    @Test fun `Send, Marketplace, Back and the system's back each end it at the tap`() {
+        val activity = detail()
+        val ways = listOf<Pair<String, () -> Unit>>(
+            "send" to { button(activity.getString(R.string.wallet_send), activity.window.decorView)!!.press() },
+            "market" to { button(activity.getString(R.string.ad_marketplace), activity.window.decorView)!!.press() },
+            "back" to { button(activity.getString(R.string.common_back), activity.window.decorView)!!.press() },
+            "back" to { activity.onBackPressedDispatcher.onBackPressed() },
+        )
+        for ((where, leave) in ways) {
+            button(activity.getString(R.string.am_play), activity.window.decorView)!!.press()
+            until("playing") { playing && button(activity.getString(R.string.am_pause), activity.window.decorView) != null }
+            leave()
+            assertEquals(where to null, atLeaving.last())
+            until("the card is as before") { button(activity.getString(R.string.am_play), activity.window.decorView) != null }
+        }
+        assertEquals(ways.map { it.first }, atLeaving.map { it.first })
+    }
+
+    private companion object {
+        /** One for all: 19 MB for each test fills the heap, and the real heap watch then ended the playback (so it has a stand-in). */
+        val FILE = silentWav(100)
     }
 }

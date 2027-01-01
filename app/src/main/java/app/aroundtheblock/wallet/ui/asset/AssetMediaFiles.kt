@@ -1,5 +1,6 @@
 package app.aroundtheblock.wallet.ui.asset
 
+import app.aroundtheblock.wallet.core.ipfs.IpfsLocation
 import app.aroundtheblock.wallet.core.model.AssetMediaEntry
 import app.aroundtheblock.wallet.core.model.AssetMediaKind
 import app.aroundtheblock.wallet.media.AssetMediaPlayer
@@ -23,7 +24,7 @@ data class AssetMediaFile(val url: String, val kind: AssetMediaKind, val type: S
 
 /**
  * The files of an asset that get a card. A picture gets none (the picture is on screen), nor does a file the
- * metadata says nothing about: the wallet makes no claim about it.
+ * metadata says nothing about: the wallet makes no claim about it. An SVG is not drawn, so it gets one.
  */
 object AssetMediaFiles {
     /** The most cards shown. Real assets declare one such file. */
@@ -31,9 +32,19 @@ object AssetMediaFiles {
 
     data class Listed(val files: List<AssetMediaFile>, val more: Boolean)
 
-    fun of(media: List<AssetMediaEntry>, android: Int): Listed {
-        val all = media.filter { it.kind in SHOWN || it.mimeType == SVG }.distinctBy { it.url }
+    /** [picture] is where the asset's picture is, as its metadata has it. */
+    fun of(media: List<AssetMediaEntry>, picture: String?, android: Int): Listed {
+        val all = media.filter { it.kind in SHOWN || it.mimeType == SVG }.filterNot { isPicture(it, picture) }.distinctBy { it.url }
         return Listed(all.take(MAX_CARDS).map { file(it, android) }, more = all.size > MAX_CARDS)
+    }
+
+    /**
+     * The picture itself, declared as something else (`application/png`): the same file, however it is spelled. A
+     * video or a song never is, whatever the row says: until 4.1.5 a song named "icon" was stored as the picture.
+     */
+    private fun isPicture(entry: AssetMediaEntry, picture: String?): Boolean {
+        if (entry.kind != AssetMediaKind.OTHER || picture == null) return false
+        return entry.url == picture || IpfsLocation.parse(picture)?.let { entry.location?.sameFileAs(it) } == true
     }
 
     /** For the asset list: it carries a video or a song. */

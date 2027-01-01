@@ -2,6 +2,7 @@ package app.aroundtheblock.wallet.ui.asset
 
 import android.app.Application
 import android.os.Looper
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -14,11 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
@@ -52,6 +51,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -92,6 +92,7 @@ class AssetMediaCardTest {
     private val song = AssetMediaFile("ipfs://song", AssetMediaKind.AUDIO, "WAV", "cid-song", MediaOffer.PLAY)
     private val video = AssetMediaFile("ipfs://video", AssetMediaKind.VIDEO, "MP4", "cid-video", MediaOffer.PLAY)
     private var files by mutableStateOf(listOf(song))
+    private var onScreen by mutableStateOf(true)
 
     private val controller = Robolectric.buildActivity(ComponentActivity::class.java)
     private val activity get() = controller.get()
@@ -104,7 +105,7 @@ class AssetMediaCardTest {
         controller.setup()
         activity.setContent {
             MaterialTheme {
-                AssetMediaOnScreen(playback, files)
+                if (onScreen) AssetMediaOnScreen(playback, files)
                 Column(Modifier.verticalScroll(rememberScrollState())) { files.forEach { AssetMediaCard(it, null, playback) } }
             }
         }
@@ -124,20 +125,14 @@ class AssetMediaCardTest {
         while (!done()) { assertTrue("never: $what", System.nanoTime() < end); idle(20); Thread.sleep(2) }
     }
 
-    private fun roots(view: View): List<ViewRootForTest> =
-        listOfNotNull(view as? ViewRootForTest) + ((view as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { roots(g.getChildAt(it)) } } ?: emptyList())
-    private fun tree(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::tree)
-    private fun nodes(window: View = activity.window.decorView) = roots(window).flatMap { tree(it.semanticsOwner.rootSemanticsNode) }
-
-    private fun SemanticsNode.words(): List<String> =
-        config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+    private fun nodes(window: View = activity.window.decorView) = app.aroundtheblock.wallet.ui.asset.nodes(window)
     private fun text(id: Int, vararg args: Any) = activity.getString(id, *args)
     private fun says(id: Int, vararg args: Any) = nodes().any { text(id, *args) in it.words() }
     private fun button(id: Int, window: View = activity.window.decorView) =
-        nodes(window).singleOrNull { text(id) in it.words() && SemanticsActions.OnClick in it.config }
+        button(text(id), window)
     private fun press(id: Int, window: View = activity.window.decorView) {
         val node = button(id, window) ?: throw AssertionError("no ${text(id)} among ${nodes(window).flatMap { it.words() }}")
-        node.config[SemanticsActions.OnClick].action!!.invoke()
+        node.press()
         idle(100)
     }
     private fun slider() = nodes().singleOrNull { SemanticsActions.SetProgress in it.config }
@@ -259,23 +254,18 @@ class AssetMediaCardTest {
     }
 
     @Test fun `a file that cannot be moved in has no scrubber`() {
-        plays(video, mediaBytes("fragmented.mp4"))
+        plays(video, mediaBytes("minute-fragmented.mp4"))
         assertNull(slider())
     }
 
     @Test fun `a video goes to full screen and back in one playback, and holds that window's screen too`() {
-        plays(video, mediaBytes("plain.mp4"))
-        // The file is short: paused at its front, and played for a moment only.
-        press(R.string.am_pause)
-        playback.seekTo(0)
+        plays(video, mediaBytes("minute.mp4"))
         press(R.string.am_full_screen)
         val dialog = ShadowDialog.getLatestDialog()
         assertTrue(dialog.isShowing)
         val window = dialog.window!!.decorView
-        assertFalse(screenHeld(window))
-        playback.resume()
-        until("held") { screenHeld(window) }
-        playback.pause()
+        assertTrue(screenHeld(window))
+        press(R.string.am_pause, window)
         until("let go") { !screenHeld(window) }
         assertNotNull(button(R.string.am_play, window))
         assertNull(button(R.string.am_full_screen, window))
@@ -283,6 +273,13 @@ class AssetMediaCardTest {
         assertFalse(dialog.isShowing)
         assertNotNull(button(R.string.am_play))
         assertEquals("one download", 1, fetched)
+        // Another playback does not begin where the last one was closed.
+        press(R.string.am_full_screen)
+        playback.stop(MediaStop.LEFT); idle(100)
+        press(R.string.am_play)
+        answer.complete(ready(mediaBytes("minute.mp4")))
+        until("playing again") { button(R.string.am_pause) != null }
+        assertFalse(ShadowDialog.getLatestDialog().isShowing)
     }
 
     @Test fun `leaving the app, and losing the asset, end it`() {
@@ -307,6 +304,36 @@ class AssetMediaCardTest {
         controller.pause().stop()
         assertEquals(MediaStop.BACKGROUND, stops.last())
         assertNull(playback.active.value)
+    }
+
+    @Test fun `a screen that is taken away while the app stays ends it`() {
+        plays(song, silentWav(100))
+        onScreen = false
+        idle(100)
+        assertEquals(MediaStop.LEFT, stops.last())
+        assertNull(playback.active.value)
+    }
+
+    @Test fun `a view that goes takes the picture only from itself`() {
+        show()
+        val card = SurfaceView(activity); val full = SurfaceView(activity)
+        playback.showOn(card); playback.showOn(full)
+        playback.hideFrom(card)
+        assertSame(full, playback.view)
+        playback.hideFrom(full)
+        assertNull(playback.view)
+    }
+
+    @Test fun `no size shown is less than the size it stands for`() {
+        val units = mapOf("B" to 1.0, "kB" to 1e3, "MB" to 1e6, "GB" to 1e9)
+        controller.setup()
+        val around = listOf(1L, 9, 99, 900, 950, 999, 9_950, 99_500, 900_000, 950_000, 999_500, 9_950_000, 12_300_000, 33_554_432, 900_000_000, 999_999_999, 40_000_000_000)
+        for (bytes in around.flatMap { listOf(it, it + 1, it + 49, it + it / 300) }) {
+            val (number, unit) = sizeWords(activity, bytes).split(" ", "\u00a0")
+            val shown = number.toDouble() * units.getValue(unit)
+            assertTrue("$bytes reads $number $unit", shown >= bytes - 1e-6 && shown <= bytes * 1.2 + 1)
+        }
+        assertEquals("13 MB", sizeWords(activity, 12_300_000).replace('\u00a0', ' '))
     }
 
     @Test fun `a wipe while it plays ends it`() {
@@ -354,7 +381,7 @@ class AssetMediaCardTest {
         answer.complete(MediaOutcome.TooLarge(40_000_000))
         look("a message")
         playback.play(video, small)
-        answer.complete(ready(mediaBytes("plain.mp4")))
+        answer.complete(ready(mediaBytes("minute.mp4")))
         until("$language: has a picture") { (playback.active.value?.state as? MediaCardState.Playing)?.at?.hasPicture == true }
         playback.pause()
         look("playing")
