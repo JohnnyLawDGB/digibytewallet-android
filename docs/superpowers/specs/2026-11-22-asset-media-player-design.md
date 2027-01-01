@@ -2,7 +2,7 @@
 
 > **2026-12-31: an item of 4.1.7 (owner).** Where this text says "4.1.6" for what is built or left out, read 4.1.7. The line cites are of 2026-11-22.
 
-**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; MEDIA-ENGINE (PR 3), section 13; the rest is design
+**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; MEDIA-ENGINE (PR 3), section 13; MEDIA-UI (PR 4), section 14; the rest is design
 **Decision behind it:** the owner, 2026-11-22: "I think we should build a player." That is settled. The questions in section 10 A were answered on 2026-12-31.
 **Code read at:** `origin/develop` 99e74e803 (version 4.1.5). Every `file:line` below is at that commit. The prerequisite PR #308 was read at 97f5d92a8.
 **Evidence:** the ASSET-MEDIA-RENDER investigation of 2026-11-22 (private records; measured on an API 34 emulator against real mainnet assets), the measurements of revision 1 (marked "measured in revision 1"), and what this revision read from the published Media3 1.11.1 artifacts (marked "read from the published artifact").
@@ -1042,7 +1042,7 @@ The PR 2 column of 8.3, in `core/.../media/`. Where this section and an earlier 
 
 ## 13. MEDIA-ENGINE (as built, 4.1.7)
 
-The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/media/`. No screen starts it. Where this section and an earlier one differ, this one is what the code does.
+The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/media/`. The screen that starts it is section 14. Where this section and an earlier one differ, this one is what the code does.
 
 **The version.** 1.11.1 still fits (checked 2026-12-31 in the published artifacts: compile SDK 36, no native code, no new R8 warning). 1.11.2 has one change, to offloaded audio, which this player does not use.
 
@@ -1053,7 +1053,7 @@ The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/medi
 | 1.1 | **MP4, MP3 and WAV** (section 12). No parser for WebM, Ogg or FLAC is in the app, and `check-media-apk.py` refuses a build that has one. What an MP4 may hold is the list of the check before opening: H.264, VP8, VP9, AAC, MP3, Opus, Vorbis. The two lists are written in two vocabularies, and `FormatListsGateTest` holds them equal. An MP3 holds MP3 and a WAV PCM, nothing else. The limits on length, tracks and sample size are the check's own constants. |
 | 4.4 | **Chapter tracks.** Tracks of text never reach the player, and Media3 drops tracks of JPEG and PNG. A chapter track in a format that is played looks like any other to the engine; refusing such a file is `MediaFileCheck`'s, and is still to come. |
 | 2.2, question 14 | **`WAKE_LOCK` is not removed.** The premise was wrong: WorkManager declares it, and every release has had it. Removing it would take it from WorkManager. The player takes no wake lock (`MediaSourceGateTest`), and `check-media-apk.py` holds the APK to a list of permissions. |
-| 2.5 | The script is `scripts/check-media-apk.py` and reads the dex files itself, with the R8 mapping: without the mapping every name in a minified APK is a new one and the check would pass on anything. R8 also merges classes, and a merged one has no line of its own (Media3's MP3 parser is one today), so the names in front of members count too. It reads the AAB as well. Shown failing on a build made with `ExoPlayer.Builder(context)`. Nothing starts the player yet, so R8 would leave it all out: CI builds with `-PkeepMediaPlayer=true` (`app/media-engine-check.pro`) and `--expect-player`. |
+| 2.5 | The script is `scripts/check-media-apk.py` and reads the dex files itself, with the R8 mapping: without the mapping every name in a minified APK is a new one and the check would pass on anything. R8 also merges classes, and a merged one has no line of its own (Media3's MP3 parser is one today), so the names in front of members count too. It reads the AAB as well. Shown failing on a build made with `ExoPlayer.Builder(context)`. CI and `build-release.sh` run it with `--expect-player`. |
 | 4.3 | The renderers are named too: Media3's video and audio renderer, and no `DefaultRenderersFactory`, so there is no text, metadata or picture renderer. No bandwidth meter (Media3's listens to the phone's network) and no platform diagnostics. |
 | 4.3 | **No second layer in the track selector, but for "exceed renderer capabilities", which is off.** As written the others refused good files: `setMaxVideoSize(1920, 1080)` refuses a portrait 1080x1920 video, a 60 fps file whose rate is worked out as 60.02 is over 60, and with "exceed audio constraints" off 5.1 sound is not played on a phone with two speakers. A track the selector leaves out ends playback with "cannot play this format"; the sound does not go on without the picture. |
 | 4.3 | Fragmented MP4 plays and cannot be moved in. Its index (`sidx`) can name any byte of the file as the start of a box. |
@@ -1069,6 +1069,25 @@ The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/medi
 | 9.3 | The tests run the real player and the real parsers in the JVM (Robolectric, a test dependency; its Android comes through Gradle, not at test time). The phone's decoders are stand-ins: what a real one does with a file is MEDIA-CHECK's. |
 | 9.4 | `HostileFileMemoryTest` measures what each hostile file makes the thread allocate: with Media3 alone (about 100 to 200 MB for a small file) and as the wallet opens it. It also moves about in a file of each container whose media holds that container's own hostile header, which `MediaParserOracleTest` does not. |
 
-**For MEDIA-UI.** Make one `AssetMediaPlayer.create`. Ask `refusal()` before the download, so nothing is fetched for a phone or a heap that cannot play it. Give `play` the `Ready` and the screen's own `LifecycleOwner` (the navigation entry's), then `setView`. Show `state`: `Over` maps to the texts of 6.5, and `Ready.canSeek` says whether there is a scrubber. Hold the screen on and count as activity only while `Ready.playing`. Still to do there: the start-up gate of 4.8. Delete `app/media-engine-check.pro` and `keepMediaPlayer`, and add `--expect-player` in `build-release.sh`.
-
 **For MEDIA-CHECK.** Android 9 is off by one constant, `ANDROID_9_MEASURED`; Android 8 is off for good. Still unmeasured: everything about real decoders, hostile files during a sync, and audio focus with a real call.
+
+## 14. MEDIA-UI (as built, 4.1.7)
+
+The PR 4 column of 8.3, in `app/.../wallet/ui/asset/`: `AssetMediaFiles` (which files get a card, and what is offered), `AssetMediaWords` (which text each ending gets, what is asked before a download), `AssetMediaPlayback` (one tap, from the gate to the end), `AssetMediaCard` (what is drawn). The first two are pure. Where this section and an earlier one differ, this one is what the code does.
+
+| Section | As built |
+|---|---|
+| 1.3 | A file of a type the wallet has no reader for (WebM, Ogg, FLAC, Matroska, AVI, PDF, HTML, 3D, SVG) is named, with "Copy file ID". A file with no declared type and no telling name gets no card. The label "Animated image" is not built: it belongs to the picture, not to the player. |
+| 1.2 | The mark in the asset list is there, for an asset that declares a video or a song. |
+| 4.8 | `BootGuard.settled`: the boot counter is zero and no restore is watched. **The open question, answered from the code: the flag does not need the network.** `SyncService.startSyncWithTor` clears it once the saved blocks are loaded, before it dials anyone. With Tor on, it waits for Tor first, 90 seconds at most. It stays set for the session only when that service never gets there (Android refuses the service its start, or the wallet does not load); then Play says "still starting" each time. An unlock of a wallet that is already loaded does not set it. |
+| 5.2, 5.3 | One question holds every notice that applies. With Tor fallen back it is asked before the `HEAD`, names the most that can arrive, and is not asked again with the size, unless the connection has become metered since. The text says "mobile data or another connection with limited data": Android's answer covers metered Wi-Fi too. |
+| 5.3 | **Sizes.** 32 MiB is 33.6 million bytes, and Android's sizes count in millions. So the limit reads "34 MB", and a size in a question is rounded up: what is shown is never less than what can arrive. |
+| 6.1 | No poster: the asset's picture stands right above, and the card has a film or a note glyph. |
+| 6.1 | **Full screen** is a window with the picture and, below it, the controls. They never hide, for anyone. The activity is portrait, so a wide video is no larger there than on the card; a tall one is. |
+| 6.2 | The auto-lock asks the player at each of its 5 second looks (`PlaybackActivity`). Playing counts as a touch, for 30 minutes after the last real one at most, whatever the player says. The screen has the same limit of its own. A covered window does not hold the screen on, so the full-screen window does it itself. |
+| 6.2, 6.4 | Send, Marketplace and Back end it at the tap. So does the asset leaving the wallet, or no longer naming the file. Scrolling the card away does not: the sound goes on, and the picture comes back with the card. A switch of wallet closes every media store before the restart. |
+| 6.4 | A message stays on the card when the app was in the background: it may say until when the server is not asked. |
+| 6.5 | Texts changed so that each is true of everything that leads to it. "This phone cannot play this format" also came for formats the wallet refuses: now "This wallet cannot play this file's format on this phone." "This video is in a format" also came for a song: now "This file". "Waiting for Tor" said that something waits: now "Tor is not connected, so nothing was downloaded." "It will ask again after" said that the wallet asks by itself: now "You can try again after". New: Tor changed; the store is closed until the next start; the 30 minutes are over; this version of Android. |
+| 6.5 | "Try again" is also there when a file broke while playing, when 30 minutes are over, and for low memory. The file is still here then, and nothing is requested. |
+| 6.6 | The scrubber's words come from Android (`MeasureFormat`), with each language's plurals. |
+| 9.3 | The card's tests draw it in the JVM (Robolectric) and read what a screen reader is given, on a 320 dp screen with letters at twice their size, in English, German and Russian. |

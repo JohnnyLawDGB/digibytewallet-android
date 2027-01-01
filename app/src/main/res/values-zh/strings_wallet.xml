@@ -358,11 +358,11 @@
     <string name="ad_balance">余额</string>
     <string name="ad_info">资产信息</string>
     <string name="ad_description">描述</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">媒体</string>
     <string name="ad_media_audio">音频</string>
     <string name="ad_media_video">视频</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">总供应量</string>
     <string name="ad_unknown">未知</string>
@@ -1196,4 +1196,59 @@
     <string name="contact_switch_dgb">此联系人的地址是 DigiByte 地址。要改为向它发送 DGB 而不是 DigiDollar 吗？您输入的金额将被清除。</string>
     <string name="contact_switch_use">使用此地址</string>
     <string name="contact_not_for_asset">此联系人的地址是 DigiDollar 地址，无法向它发送资产。</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">播放</string>
+    <string name="am_getting">正在获取文件…</string>
+    <string name="am_progress">%1$s / %2$s</string>
+    <string name="am_cancel_download">取消下载</string>
+    <string name="am_opening">正在打开…</string>
+    <string name="am_q_tor_off">设置中已开启 Tor，但尚未连接。此次下载不会使用 Tor，DigiScope 会看到您的网络地址。</string>
+    <string name="am_q_over_tor">通过 Tor 下载可能需要几分钟。</string>
+    <string name="am_q_metered">您正在使用移动数据或其他流量有限的连接。</string>
+    <string name="am_q_size">文件大小为 %1$s。</string>
+    <string name="am_q_size_up_to">文件大小最多可达 %1$s。</string>
+    <string name="am_q_download">下载</string>
+    <string name="am_try_again">重试</string>
+    <string name="am_pause">暂停</string>
+    <string name="am_mute">静音</string>
+    <string name="am_unmute">取消静音</string>
+    <string name="am_full_screen">全屏</string>
+    <string name="am_close">关闭</string>
+    <string name="am_position">文件中的位置</string>
+    <string name="am_position_of">%1$s / %2$s</string>
+    <string name="am_check_file_id">已根据资产的文件 ID 校验。</string>
+    <string name="am_check_server">由 DigiScope 提供。本钱包无法根据资产的文件 ID 校验此文件。</string>
+    <string name="am_not_here">钱包上次询问时，服务器上没有此文件。您可以在 %1$s 之后重试。</string>
+    <string name="am_too_large">此文件太大，钱包无法播放。上限为 %1$s。</string>
+    <string name="am_too_large_size">此文件太大，钱包无法播放：%2$s。上限为 %1$s。</string>
+    <string name="am_larger_than_said">文件比服务器所说的更大。未保留任何内容。</string>
+    <string name="am_failed">无法下载此文件。未保留任何内容。</string>
+    <string name="am_route_changed">由于 Tor 的设置或连接发生变化，操作已停止。未保留任何内容。</string>
+    <string name="am_no_tor">Tor 未连接，因此没有下载任何内容。请在连接后重试。</string>
+    <string name="am_busy">服务器繁忙。请过几分钟再试。</string>
+    <string name="am_busy_until">服务器繁忙。您可以在 %1$s 之后重试。</string>
+    <string name="am_wrong_file">此文件与其文件 ID 不匹配。未保留任何内容。</string>
+    <string name="am_cannot_check">本钱包无法校验这种文件 ID，因此没有请求该文件。</string>
+    <string name="am_not_media">这不是本钱包可以播放的视频或音频文件。</string>
+    <string name="am_format">此文件的格式不受本钱包支持。</string>
+    <string name="am_cannot_play_format">本钱包无法在这部手机上播放此文件的格式。</string>
+    <string name="am_protected">此文件有复制保护。本钱包不播放它。</string>
+    <string name="am_picture_too_large">此视频的画面超出了本钱包可播放的大小。</string>
+    <string name="am_too_long">此文件超过 30 分钟。本钱包不播放它。</string>
+    <string name="am_time_limit">钱包最多播放 30 分钟，因此已停止。</string>
+    <string name="am_broken">无法播放此文件。文件可能已损坏。</string>
+    <string name="am_low_memory">目前内存不足，无法播放。</string>
+    <string name="am_no_space">目前可用存储空间不足，无法播放。</string>
+    <string name="am_closed">钱包目前无法保留此文件。请关闭应用，重新打开后再试。</string>
+    <string name="am_starting">钱包仍在启动。请稍后再试。</string>
+    <string name="am_not_ipfs">此文件不在 IPFS 上。本钱包不会获取它。</string>
+    <string name="am_in_folder">此文件位于 IPFS 的文件夹中。本钱包不会获取它。</string>
+    <string name="am_not_opened">本钱包不打开这种文件。</string>
+    <string name="am_old_android">本钱包在此 Android 版本上不播放视频或音频。</string>
+    <string name="am_copy_file_id">复制文件 ID</string>
+    <string name="am_file">文件</string>
+    <string name="am_more">此资产还有其他文件未在此处显示。</string>
+    <string name="am_artwork_full_screen">资产图片，全屏</string>
+    <string name="al_has_media">含有视频或音频</string>
 </resources>

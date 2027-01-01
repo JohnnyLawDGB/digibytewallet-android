@@ -65,11 +65,11 @@ sealed interface PlaybackState {
 
     /**
      * [durationMs] is what the file says, when it says. [width] and [height] are the picture as shown, 0 until
-     * there is one. Not [canSeek] for an MP4 laid out in fragments.
+     * there is one; [hasPicture] is known before that. Not [canSeek] for an MP4 laid out in fragments.
      */
     data class Ready(
         val playing: Boolean, val positionMs: Long, val durationMs: Long?, val canSeek: Boolean, val muted: Boolean,
-        val width: Int = 0, val height: Int = 0,
+        val width: Int = 0, val height: Int = 0, val hasPicture: Boolean = false,
     ) : PlaybackState
 
     /** The player is gone. Playing again is another tap, from the fetch on. */
@@ -196,6 +196,7 @@ class AssetMediaPlayer internal constructor(
                 muted = at.volume == 0f,
                 width = (size.width * size.pixelWidthHeightRatio).toInt(),
                 height = size.height,
+                hasPicture = at.currentTracks.containsType(C.TRACK_TYPE_VIDEO),
             )
         }
 

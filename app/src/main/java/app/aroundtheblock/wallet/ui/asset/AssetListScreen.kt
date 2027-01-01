@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -235,12 +236,26 @@ private fun AssetCard(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // ── Icon / thumbnail ─────────────────────────────────────
-            AssetIcon(
-                imageUrl = asset.metadata?.imageUrl,
-                firstLetter = firstLetter,
-                iconColor = iconColor,
-                size = 56.dp
-            )
+            Box {
+                AssetIcon(
+                    imageUrl = asset.metadata?.imageUrl,
+                    firstLetter = firstLetter,
+                    iconColor = iconColor,
+                    size = 56.dp
+                )
+                // Said, not offered: a file is played on the detail screen only.
+                if (AssetMediaFiles.hasVideoOrSong(asset.metadata?.media.orEmpty())) {
+                    Icon(
+                        Icons.Default.PlayCircle,
+                        contentDescription = stringResource(R.string.al_has_media),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(20.dp)
+                            .background(MaterialTheme.colorScheme.surface, CircleShape)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 

@@ -364,11 +364,11 @@
     <string name="ad_balance">Saldo</string>
     <string name="ad_info">Informações do ativo</string>
     <string name="ad_description">Descrição</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Mídia</string>
     <string name="ad_media_audio">Áudio</string>
     <string name="ad_media_video">Vídeo</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Fornecimento total</string>
     <string name="ad_unknown">Desconhecido</string>
@@ -1220,4 +1220,59 @@
     <string name="contact_switch_dgb">Este contato tem um endereço DigiByte. Enviar DGB para ele em vez de DigiDollar? O valor digitado é apagado.</string>
     <string name="contact_switch_use">Usar este endereço</string>
     <string name="contact_not_for_asset">Este contato tem um endereço DigiDollar. Não é possível enviar um ativo para ele.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">Reproduzir</string>
+    <string name="am_getting">Obtendo o arquivo…</string>
+    <string name="am_progress">%1$s de %2$s</string>
+    <string name="am_cancel_download">Cancelar download</string>
+    <string name="am_opening">Abrindo…</string>
+    <string name="am_q_tor_off">O Tor está ativado nas Configurações, mas não está conectado. Este download não usará o Tor, e a DigiScope verá seu endereço de rede.</string>
+    <string name="am_q_over_tor">Pelo Tor, este download pode levar vários minutos.</string>
+    <string name="am_q_metered">Você está usando dados móveis ou outra conexão com dados limitados.</string>
+    <string name="am_q_size">O arquivo tem %1$s.</string>
+    <string name="am_q_size_up_to">O arquivo pode ter até %1$s.</string>
+    <string name="am_q_download">Baixar</string>
+    <string name="am_try_again">Tentar novamente</string>
+    <string name="am_pause">Pausar</string>
+    <string name="am_mute">Silenciar</string>
+    <string name="am_unmute">Ativar som</string>
+    <string name="am_full_screen">Tela cheia</string>
+    <string name="am_close">Fechar</string>
+    <string name="am_position">Posição no arquivo</string>
+    <string name="am_position_of">%1$s de %2$s</string>
+    <string name="am_check_file_id">Conferido com o ID de arquivo do ativo.</string>
+    <string name="am_check_server">Fornecido pela DigiScope. Esta carteira não consegue conferir este arquivo com o ID de arquivo do ativo.</string>
+    <string name="am_not_here">Este arquivo não estava no servidor na última vez que a carteira perguntou. Você pode tentar novamente depois das %1$s.</string>
+    <string name="am_too_large">Este arquivo é grande demais para ser reproduzido na carteira. O limite é %1$s.</string>
+    <string name="am_too_large_size">Este arquivo é grande demais para ser reproduzido na carteira: %2$s. O limite é %1$s.</string>
+    <string name="am_larger_than_said">O arquivo era maior do que o servidor informou. Nada foi guardado.</string>
+    <string name="am_failed">Não foi possível baixar o arquivo. Nada foi guardado.</string>
+    <string name="am_route_changed">Isto foi interrompido porque a configuração ou a conexão do Tor mudou. Nada foi guardado.</string>
+    <string name="am_no_tor">O Tor não está conectado, então nada foi baixado. Tente novamente quando estiver.</string>
+    <string name="am_busy">O servidor está ocupado. Tente novamente em alguns minutos.</string>
+    <string name="am_busy_until">O servidor está ocupado. Você pode tentar novamente depois das %1$s.</string>
+    <string name="am_wrong_file">Este arquivo não corresponde ao seu ID de arquivo. Nada foi guardado.</string>
+    <string name="am_cannot_check">Esta carteira não consegue conferir este tipo de ID de arquivo, por isso não pediu o arquivo.</string>
+    <string name="am_not_media">Este não é um arquivo de vídeo ou áudio que esta carteira possa reproduzir.</string>
+    <string name="am_format">Este arquivo está em um formato que esta carteira não reproduz.</string>
+    <string name="am_cannot_play_format">Esta carteira não consegue reproduzir o formato deste arquivo neste telefone.</string>
+    <string name="am_protected">Este arquivo é protegido contra cópia. Esta carteira não o reproduz.</string>
+    <string name="am_picture_too_large">A imagem deste vídeo é maior do que esta carteira reproduz.</string>
+    <string name="am_too_long">Este arquivo tem mais de 30 minutos. Esta carteira não o reproduz.</string>
+    <string name="am_time_limit">A carteira reproduz por no máximo 30 minutos, por isso parou.</string>
+    <string name="am_broken">Não foi possível reproduzir este arquivo. Ele pode estar danificado.</string>
+    <string name="am_low_memory">Não há memória suficiente para reproduzir isto agora.</string>
+    <string name="am_no_space">Não há armazenamento livre suficiente para reproduzir isto agora.</string>
+    <string name="am_closed">A carteira não pode guardar este arquivo agora. Feche o aplicativo, abra-o de novo e tente novamente.</string>
+    <string name="am_starting">A carteira ainda está iniciando. Tente novamente em instantes.</string>
+    <string name="am_not_ipfs">Este arquivo não está no IPFS. Esta carteira não o busca.</string>
+    <string name="am_in_folder">Este arquivo está dentro de uma pasta no IPFS. Esta carteira não o busca.</string>
+    <string name="am_not_opened">Esta carteira não abre este tipo de arquivo.</string>
+    <string name="am_old_android">Esta carteira não reproduz vídeo nem áudio nesta versão do Android.</string>
+    <string name="am_copy_file_id">Copiar ID de arquivo</string>
+    <string name="am_file">Arquivo</string>
+    <string name="am_more">Este ativo tem mais arquivos que não são mostrados aqui.</string>
+    <string name="am_artwork_full_screen">Imagem do ativo, tela cheia</string>
+    <string name="al_has_media">Contém vídeo ou áudio</string>
 </resources>
