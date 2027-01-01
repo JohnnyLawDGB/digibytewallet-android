@@ -1272,6 +1272,8 @@
     <string name="am_cannot_play_format">Ví này không thể phát định dạng của tệp này trên điện thoại này.</string>
     <string name="am_protected">Tệp này được bảo vệ chống sao chép. Ví này không phát tệp này.</string>
     <string name="am_picture_too_large">Hình ảnh trong video này lớn hơn mức ví này phát.</string>
+    <string name="am_picture_too_large_phone">Hình ảnh trong video này lớn hơn mức điện thoại này phát được.</string>
+    <string name="am_picture_too_small">Hình ảnh trong video này quá nhỏ để điện thoại này phát được.</string>
     <string name="am_too_long">Tệp này dài hơn 30 phút. Ví này không phát tệp này.</string>
     <string name="am_time_limit">Ví chỉ phát tối đa 30 phút nên đã dừng.</string>
     <string name="am_broken">Không thể phát tệp này. Tệp có thể bị hỏng.</string>
