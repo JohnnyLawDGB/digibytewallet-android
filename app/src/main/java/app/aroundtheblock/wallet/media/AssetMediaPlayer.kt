@@ -78,7 +78,7 @@ sealed interface PlaybackState {
 
 /**
  * Plays one downloaded file, once. Design: `docs/superpowers/specs/2026-11-22-asset-media-player-design.md`,
- * whose section 13 is as built.
+ * whose section 14 is as built.
  *
  * It reads one local file ([OneFileSource]) with the parser for the container the wallet found
  * ([HeldExtractor]), and has no means to do anything else: no address, playlist, licence server, subtitle,
@@ -167,8 +167,6 @@ class AssetMediaPlayer internal constructor(
                 end(PlaybackEnd.STOPPED)
             }
             if (over) return
-            // The MP4 parser does not say so of every protected track. The wallet's own look at the boxes does.
-            if (ready.media.isProtected) return end(PlaybackEnd.PROTECTED)
             player = build(ready.media.container, source).also {
                 it.addListener(this)
                 it.playWhenReady = true

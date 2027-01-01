@@ -9,6 +9,9 @@ import android.os.Looper
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.media3.common.C
+import androidx.media3.common.DrmInitData
+import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -17,9 +20,13 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
+import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.wav.WavExtractor
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.media.AssetMediaStores
+import app.aroundtheblock.wallet.core.media.FileRefusal
 import app.aroundtheblock.wallet.core.media.MediaCheck
 import app.aroundtheblock.wallet.core.media.MediaContainer
 import app.aroundtheblock.wallet.core.media.MediaFile
@@ -182,11 +189,24 @@ class AssetMediaPlayerTest {
         }
     }
 
-    @Test fun `a protected file is refused although its parser says nothing`() {
-        val player = player()
-        player.play(ready("protected.mp4"), screen)
+    @Test fun `a track its parser calls protected is refused before any decoder is asked for`() {
+        val drm = DrmInitData(DrmInitData.SchemeData(C.UUID_NIL, MimeTypes.VIDEO_MP4, ByteArray(4)))
+        val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setChannelCount(1).setSampleRate(48_000).setDrmInitData(drm).build()
+        // The check before opening refuses an encrypted file, so the parser here is one that found what it did not.
+        val player = player(parsers = { container, buffered ->
+            arrayOf(HeldExtractor(object : Extractor by WavExtractor() {
+                override fun init(output: ExtractorOutput) {
+                    output.track(0, C.TRACK_TYPE_AUDIO).format(format)
+                    output.endTracks()
+                    output.seekMap(SeekMap.Unseekable(1_000_000))
+                }
+                override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int = Extractor.RESULT_END_OF_INPUT
+            }, container, buffered))
+        })
+        player.play(ready("sound.m4a"), screen)
         assertEquals(PlaybackEnd.PROTECTED, player.over())
         assertEquals(emptyList<String>(), asked.toList() + made)
+        assertEquals(FileRefusal.PROTECTED, MediaFileCheck.read(mediaFile("protected.mp4")))
     }
 
     @Test fun `only the parser for the container it was told is used`() {

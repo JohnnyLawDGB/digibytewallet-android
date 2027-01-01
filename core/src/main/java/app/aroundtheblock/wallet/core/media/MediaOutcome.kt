@@ -75,6 +75,8 @@ sealed interface MediaOutcome {
     /** A video or a song in a format this wallet does not play ([FileRefusal.FORMAT_NOT_PLAYED]). */
     data object FormatNotPlayed : MediaOutcome
 
+    data object Protected : MediaOutcome
+
     /** Longer than [MediaFileCheck.MAX_PLAY_SECONDS]. */
     data object TooLong : MediaOutcome
 

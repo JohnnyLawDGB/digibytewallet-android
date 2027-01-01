@@ -8,6 +8,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
 import app.aroundtheblock.wallet.core.media.MediaContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,10 +71,22 @@ class TrackRulesTest {
         assertEquals("precondition: the width", 3_840, (bytes[entry].toInt() and 0xFF shl 8) or (bytes[entry + 1].toInt() and 0xFF))
         bytes[entry] = 0; bytes[entry + 1] = 64; bytes[entry + 2] = 0; bytes[entry + 3] = 48
         val file = java.io.File.createTempFile("small", null).apply { deleteOnExit(); writeBytes(bytes) }
-        parse(arrayOf(androidx.media3.extractor.mp4.Mp4Extractor(androidx.media3.extractor.text.SubtitleParser.Factory.UNSUPPORTED)), OneFileSource(file, 0), out)
+        parse(arrayOf(Mp4Extractor(androidx.media3.extractor.text.SubtitleParser.Factory.UNSUPPORTED)), OneFileSource(file, 0), out)
         val format = out.tracks.values.first().formats.first()
         assertEquals("the box says it is small", 64 to 48, format.width to format.height)
         assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, refusal(format))
+    }
+
+    /**
+     * The check before opening bounds what Media3's MP4 parsers read as they are set up here. Closed captions, sample
+     * dependencies, SEF data, auxiliary tracks, `emsg` and `mfra` each make them read more, which it does not.
+     */
+    @Test fun `the MP4 parsers are set up to read nothing the check does not bound`() {
+        fun Any.field(name: String): Any? = javaClass.getDeclaredField(name).run { isAccessible = true; get(this@field) }
+        val (plain, fragmented) = HeldExtractor.of(MediaContainer.MP4) { 0 }.map { it.underlyingImplementation }
+        assertEquals("plain: no flag but this", Mp4Extractor.FLAG_DISABLE_ARTWORK_METADATA, (plain as Mp4Extractor).field("flags"))
+        assertEquals("fragmented: no flag but this", FragmentedMp4Extractor.FLAG_DISABLE_ARTWORK_METADATA, (fragmented as FragmentedMp4Extractor).field("flags"))
+        assertEquals("closed captions", emptyList<Any>(), fragmented.field("closedCaptionFormats"))
     }
 
     @Test fun `a decoder is offered for the listed codecs only, and never a secure one`() {
