@@ -95,13 +95,13 @@ class PinLayerFailurePathTest {
         assertEquals(PinVerifyResult.KeyNotReady, PinManager(store, Kdf { run, _ -> if (run == 2) throw OutOfMemoryError() }, StillClock).verifyPin(pin))
         assertEquals(0, store.getInt("pin_fail_count", -1))
         // The stored key does not open with the verified PIN, twice: only then is it lost.
-        val layered = PinManager(store, Kdf { run, out -> if (run >= 2) out[0]++ }, StillClock, DataKeyHolder()) { setOf("another") }
+        val layered = PinManager(store, Kdf { run, out -> if (run >= 2) out[0]++ }, StillClock, DataKeyHolder(), recordKeyIds = { setOf("another") })
         assertEquals(PinVerifyResult.KeyLost, layered.verifyPin(pin))
         assertTrue(layered.layerKeyLost)
-        val once = PinManager(store, Kdf { run, out -> if (run == 2) out[0]++ }, StillClock, DataKeyHolder()) { setOf("another") }
+        val once = PinManager(store, Kdf { run, out -> if (run == 2) out[0]++ }, StillClock, DataKeyHolder(), recordKeyIds = { setOf("another") })
         assertEquals("one bad run was taken for a lost key", PinVerifyResult.Success, once.verifyPin(pin))
         store.putString("pin_layer_dk", "not hex")
-        assertEquals(PinVerifyResult.KeyLost, PinManager(store, Kdf(), StillClock, DataKeyHolder()) { setOf("another") }.verifyPin(pin))
+        assertEquals(PinVerifyResult.KeyLost, PinManager(store, Kdf(), StillClock, DataKeyHolder(), recordKeyIds = { setOf("another") }).verifyPin(pin))
     }
 
     @Test fun `with no layered record a key that is gone or does not open is simply made`() {
@@ -109,14 +109,14 @@ class PinLayerFailurePathTest {
             val store = installed()
             if (left == null) store.remove("pin_layer_dk") else store.putString("pin_layer_dk", left)
             val holder = DataKeyHolder()
-            assertEquals(PinVerifyResult.Success, PinManager(store, Kdf(), StillClock, holder) { emptySet() }.verifyPin(pin))
+            assertEquals(PinVerifyResult.Success, PinManager(store, Kdf(), StillClock, holder, recordKeyIds = { emptySet() }).verifyPin(pin))
             assertTrue(holder.held())
         }
     }
 
     @Test fun `asking the records fails - try again, no key is made`() {
         val store = installedBeforeTheLayer()
-        val mgr = PinManager(store, Kdf(), StillClock, DataKeyHolder()) { throw IllegalStateException("prefs") }
+        val mgr = PinManager(store, Kdf(), StillClock, DataKeyHolder(), recordKeyIds = { throw IllegalStateException("prefs") })
         assertEquals(PinVerifyResult.KeyNotReady, mgr.verifyPin(pin))
         assertNull(store.getString("pin_layer_dk"))
     }
@@ -223,10 +223,10 @@ class PinLayerFailurePathTest {
         val none = Argon2idHash { _, _ -> throw UnsatisfiedLinkError("no argon2") }
         PinManager(store, none, StillClock, DataKeyHolder()).setPin(pin)
         store.putBoolean("pin_layer_new_key_allowed", true) // a phrase was proven after the key was lost
-        val mgr = PinManager(store, none, StillClock, DataKeyHolder()) { setOf("another") }
+        val mgr = PinManager(store, none, StillClock, DataKeyHolder(), recordKeyIds = { setOf("another") })
         assertEquals(PinVerifyResult.KeyLost, mgr.verifyPin(pin))
         assertTrue("the other wallets' phrases are refused until the KDF runs", mgr.layerKeyLost)
-        assertEquals("with no layered record it opens as before", PinVerifyResult.Success, PinManager(store, none, StillClock, DataKeyHolder()) { emptySet() }.verifyPin(pin))
+        assertEquals("with no layered record it opens as before", PinVerifyResult.Success, PinManager(store, none, StillClock, DataKeyHolder(), recordKeyIds = { emptySet() }).verifyPin(pin))
     }
 
     @Test fun `on a phone where no key can be made the first right PIN still ends the fingerprint's way in`() {

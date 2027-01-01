@@ -59,11 +59,13 @@ object AppModule {
         registry: WalletRegistry,
         walletManagerFactory: WalletManagerFactory,
         eraser: WalletStoreEraser,
+        pinManager: PinManager,
     ): WalletProvisioner = WalletProvisioner(
         registry,
         walletManagerFactory,
         eraser,
         deriveSeed = { m, p -> app.aroundtheblock.wallet.core.bridge.NativeBridge.mnemonicToSeed(m, p) },
+        gate = app.aroundtheblock.wallet.core.wallets.AddWalletGate(pinManager),
     )
 
     @Provides @Singleton

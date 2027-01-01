@@ -13,6 +13,7 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.security.OnboardingPin
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.core.wallets.AddResult
+import app.aroundtheblock.wallet.core.wallets.AddWalletProof
 import app.aroundtheblock.wallet.core.wallets.WalletEntry
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletProvisioner
@@ -402,8 +403,8 @@ class OnboardingViewModel @Inject constructor(
     /**
      * Whether this flow keeps the stored app PIN: it then asks for that PIN before the phrase is
      * shown or typed, shows no PIN setup and sets none. Asked afresh each time, off the main
-     * thread; a screen reads it once when it opens. Never in ADD mode, which touches no PIN and
-     * runs behind the unlock.
+     * thread; a screen reads it once when it opens. Never in ADD mode, which touches no PIN; what
+     * that mode asks for is [currentPinOwed]'s.
      */
     suspend fun keepsStoredPin(): Boolean {
         if (mode != OnboardingMode.FIRST_RUN) return false
@@ -413,14 +414,27 @@ class OnboardingViewModel @Inject constructor(
     /** The screen calls this once the app's PIN check has accepted the current PIN. */
     fun onCurrentPinVerified() {
         pinHeldInVisit = foregroundVisits.current()
+        if (mode == OnboardingMode.ADD) addProof = provisioner.gate.proofNow()
     }
+
+    /** ADD mode: what was entered for it. Good for the stay in the foreground it was given in, as the PIN above. */
+    @Volatile private var addProof: AddWalletProof? = null
+
+    private fun heldAddProof(): AddWalletProof? = addProof.takeIf { holdsPin() }
+
+    /** ADD mode: a fingerprint may stand in for the PIN ([app.aroundtheblock.wallet.core.wallets.AddWalletGate]). */
+    fun addTakesFingerprint(): Boolean = mode == OnboardingMode.ADD && provisioner.gate.takesFingerprint()
 
     /**
      * True while a first run must ask for the current PIN before it goes on: the stored PIN guards
      * a wallet (or that has not been read yet, which is not read as "no PIN") and this flow does
-     * not hold it in this stay in the foreground.
+     * not hold it in this stay in the foreground. In ADD mode, until what the gate asks for was
+     * entered in this stay: on the first screen, and again at the write if the app was left meanwhile.
      */
-    fun currentPinOwed(): Boolean = mode == OnboardingMode.FIRST_RUN && keepsPinAnswer != false && !holdsPin()
+    fun currentPinOwed(): Boolean = when (mode) {
+        OnboardingMode.FIRST_RUN -> keepsPinAnswer != false && !holdsPin()
+        OnboardingMode.ADD -> !provisioner.gate.admits(heldAddProof())
+    }
 
     /** A PIN store that cannot be read beside a wallet record counts as guarding it. */
     private fun storedPinGuardsAWallet(): Boolean = try {
@@ -701,12 +715,14 @@ class OnboardingViewModel @Inject constructor(
         // anything is reserved). A wallet created here is never asked and takes no restore's answer.
         val identity = if (origin == WalletOrigin.RESTORED) restoredIdentity() else WalletIdentityProperties.forCreated()
         val net = testnet
+        // Read as the write is asked for: the seed-key prompt below can itself stop the app.
+        val proof = heldAddProof()
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
             var reserved: WalletEntry? = null
             var answered = false
             val result = try {
-                if (phrase.isBlank() || identity == null) {
+                if (phrase.isBlank() || identity == null || !provisioner.gate.admits(proof)) {
                     AddResult.Failed
                 } else {
                     // Noted inside the block: a cancellation that lands while it runs still knows what to give back.
@@ -717,8 +733,13 @@ class OnboardingViewModel @Inject constructor(
                         AddResult.CapReached
                     } else {
                         prepareSeedKeyThenPrompt(prepare = { prepared.second }, prompt = seedKeyPrompt)
-                        withContext(Dispatchers.Default) { provisioner.add(prepared.first, phrase, pass, creationTime, identity) }
-                            .also { answered = true }
+                        // Locked while the prompt was up: whoever is here now entered nothing for this add.
+                        if (walletManager.walletState.value !is app.aroundtheblock.wallet.core.WalletState.Unlocked) {
+                            AddResult.Failed
+                        } else {
+                            withContext(Dispatchers.Default) { provisioner.add(prepared.first, proof, phrase, pass, creationTime, identity) }
+                                .also { answered = true }
+                        }
                     }
                 }
             } catch (e: CancellationException) {

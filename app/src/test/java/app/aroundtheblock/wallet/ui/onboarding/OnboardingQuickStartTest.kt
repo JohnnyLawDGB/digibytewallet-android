@@ -100,7 +100,7 @@ class OnboardingQuickStartTest {
         every { scans.serviceFor(QuickStartSource.DIGISCOPE, any()) } returns (service to "digiscope.me")
         coEvery { service.scan(phrase, null, true) } returns done(100_000_000L, 50_000_000L)
         every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
         val v = vm()
 
         v.runQuickStart(QuickStartSource.DIGISCOPE)
@@ -130,7 +130,7 @@ class OnboardingQuickStartTest {
         }
         coEvery { service.scan(phrase, null, true) } returns partial
         every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
         val v = vm()
 
         v.runQuickStart(QuickStartSource.DIGISCOPE)
@@ -149,7 +149,7 @@ class OnboardingQuickStartTest {
         every { scans.serviceFor(QuickStartSource.DIGISCOPE, any()) } returns (service to "digiscope.me")
         coEvery { service.scan(phrase, null, true) } returns result
         every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
         val written = slot<QuickStart>()
         every { QuickStartStore.write(any(), WalletScope(entry.id, false), capture(written)) } returns true
         val v = vm()
@@ -202,7 +202,7 @@ class OnboardingQuickStartTest {
         val capped = done(100_000_000L).let { d -> d.copy(results = d.results.mapIndexed { i, r -> if (i == 0) r.copy(capped = true) else r }) }
         coEvery { service.scan(phrase, null, true) } returns capped
         every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
         val v = vm()
 
         v.runQuickStart(QuickStartSource.DIGISCOPE)

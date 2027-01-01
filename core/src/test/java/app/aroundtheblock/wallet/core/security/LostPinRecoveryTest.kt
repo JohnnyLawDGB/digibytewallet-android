@@ -126,7 +126,7 @@ class LostPinRecoveryTest {
                 checkpointTimeNative = { 1_400_000_000L + it },
             )
         }
-        val provisioner = WalletProvisioner(registry, factory, eraser, deriveSeed, nowSecs = { 1_800_000_000L })
+        val provisioner = WalletProvisioner(registry, factory, eraser, deriveSeed, app.aroundtheblock.wallet.core.wallets.AddWalletGate(PinManager(RecordingPinStore())), nowSecs = { 1_800_000_000L })
         val pinStore = RecordingPinStore()
         val pinManager = PinManager(pinStore, clock = clock)
         val onboardingPin = OnboardingPin(pinManager, registry, factory)
@@ -154,7 +154,7 @@ class LostPinRecoveryTest {
         fun addWallet(phrase: String, pass: ByteArray? = null, testnet: Boolean = false): String {
             val entry = provisioner.prepareSeedKey(testnet, WalletOrigin.RESTORED)!!.first
             testnetOf[entry.id] = testnet
-            val r = provisioner.add(entry, phrase, pass, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
+            val r = provisioner.add(entry, app.aroundtheblock.wallet.core.wallets.AddWalletProof.PIN, phrase, pass, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
             assertTrue("$r", r is AddResult.Added)
             derived.clear()
             vault.events.clear()
@@ -219,13 +219,13 @@ class LostPinRecoveryTest {
         assertEquals(LostPinOutcome.Opened(false), d.prove(phraseA))
     }
 
-    @Test fun `the right mnemonic with a wrong or missing passphrase is refused, and said so`() {
+    @Test fun `the right mnemonic with a wrong or missing passphrase is a mismatch`() {
         val d = Device()
         d.installLegacy()
         d.addWallet(phraseB, "secret".toByteArray())
 
-        assertFalse((d.check(phraseB) as LostPinCheck.PassphraseDiffers).guessed)
-        assertTrue((d.check(phraseB, "Secret") as LostPinCheck.PassphraseDiffers).guessed)
+        assertTrue(d.check(phraseB) is LostPinCheck.Mismatch)
+        assertTrue(d.check(phraseB, "Secret") is LostPinCheck.Mismatch)
         assertEquals(0, d.decrypts())
         val m = d.check(phraseB, "secret")
         assertTrue("$m", m is LostPinCheck.Matched)

@@ -154,7 +154,7 @@ class UnlockWalletsViewModel internal constructor(
             return when {
                 opened -> {
                     // One data key serves every wallet: the ones still sealed without it are layered now.
-                    if (!byFingerprint) layerEvery()
+                    if (byFingerprint) pinManager.fingerprintOpenedWallet() else layerEvery()
                     UnlockStep.ToWallet
                 }
                 pinFirst -> UnlockStep.Say(R.string.unlock_subtitle)

@@ -23,7 +23,7 @@ import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 
 /**
- * ADD mode's last step. Writes only the new wallet's record ([OnboardingViewModel.commitAdd]) and,
+ * ADD mode's last step. Asks for the PIN again when the app was left since it was entered. Writes only the new wallet's record ([OnboardingViewModel.commitAdd]) and,
  * once it is added, restarts the app into it. No PIN is set or cleared here: the app PIN already
  * protects every wallet, and the running wallet's record is never written.
  *
@@ -42,17 +42,24 @@ fun AddWalletCommitScreen(
     val promptSubtitle = stringResource(R.string.ksb_prompt_subtitle)
     val result by viewModel.addResult.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
+    // The PIN entered on the first screen is good until the app is left: asked for again here then.
+    var declined by remember { mutableStateOf(false) }
+    val afterCurrentPin = rememberCurrentPinStep(viewModel, navController, onDeclined = { declined = true })
+    val start: () -> Unit = {
+        declined = false
         if (viewModel.addResult.value == null) {
-            viewModel.commitAdd(
-                seedKeyPromptFor(
-                    biometricAuth,
-                    context as? androidx.fragment.app.FragmentActivity,
-                    promptTitle, promptSubtitle,
-                ),
-            ) { }
+            afterCurrentPin {
+                viewModel.commitAdd(
+                    seedKeyPromptFor(
+                        biometricAuth,
+                        context as? androidx.fragment.app.FragmentActivity,
+                        promptTitle, promptSubtitle,
+                    ),
+                ) { }
+            }
         }
     }
+    LaunchedEffect(Unit) { start() }
 
     // Leaving the add: back to where it was started from. The phrase is already wiped by now, so
     // the onboarding screens behind this one have nothing left to continue with.
@@ -68,7 +75,7 @@ fun AddWalletCommitScreen(
     }
 
     // No way back while the add runs; afterwards back leaves the add flow.
-    BackHandler(enabled = true) { if (result != null && result !is AddResult.Added) leave() }
+    BackHandler(enabled = true) { if (declined || (result != null && result !is AddResult.Added)) leave() }
 
     Box(
         modifier = Modifier
@@ -79,7 +86,17 @@ fun AddWalletCommitScreen(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             when (val r = result) {
-                null, is AddResult.Added -> {
+                null, is AddResult.Added -> if (declined) {
+                    Text(stringResource(R.string.sec_verify_pin_sub), color = Color.White, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(24.dp))
+                    Button(onClick = start, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(R.string.recover_continue))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = leave, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Text(stringResource(R.string.common_back))
+                    }
+                } else {
                     CircularProgressIndicator(color = DigiByteAccent)
                     Spacer(Modifier.height(16.dp))
                     Text(stringResource(R.string.wallet_add_saving), color = Color(0xFFB0BEC5), textAlign = TextAlign.Center)

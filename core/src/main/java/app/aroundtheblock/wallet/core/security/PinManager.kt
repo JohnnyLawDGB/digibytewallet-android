@@ -325,6 +325,10 @@ class PinManager internal constructor(
      * and before an old one is dropped. Throws when the records cannot be listed.
      */
     private val recordKeyIds: () -> Set<String> = { emptySet() },
+    /** The same for dropping a kept key, where null says it cannot be told: then every kept key stays. */
+    private val recordKeyIdsForDrop: () -> Set<String>? = recordKeyIds,
+    /** Owner decision pending ([FirstPinPolicy]). */
+    private val fingerprintClearsCountBeforeFirstPin: Boolean = FirstPinPolicy.FINGERPRINT_CLEARS_COUNT,
 ) {
 
     /** Production constructor used by Hilt — the sealed PIN store file (PIN-STORE), migrated from the old
@@ -332,7 +336,8 @@ class PinManager internal constructor(
      *  unreadable, or the old store failing to open -- becomes [UnavailablePinStore] rather than a crash
      *  at injection, and never "no PIN". */
     constructor(context: Context) : this(openStore { PinStoreMigration.open(context) }, clock = DeviceClock(context.contentResolver), layerKey = PinLayerKey,
-        recordKeyIds = { app.aroundtheblock.wallet.core.wallets.ActiveWallet.layerKeyIds(context) })
+        recordKeyIds = { app.aroundtheblock.wallet.core.wallets.ActiveWallet.layerKeyIds(context) },
+        recordKeyIdsForDrop = { app.aroundtheblock.wallet.core.wallets.ActiveWallet.layerKeyIdsForDrop(context) })
 
     /** False when the PIN store could not be opened: nothing can be checked, so nothing is unlocked
      *  and no new PIN can be set. The app shows the PIN-store-unavailable screen instead. */
@@ -647,15 +652,14 @@ class PinManager internal constructor(
      * stored one is kept aside in the same commit, as it is: still wrapped under the PIN it had, so only
      * that PIN opens it, and it opens only the records that already needed it. It goes once no record
      * names it. Nothing in the app opens a kept key yet. A re-wrap of the same key (a PIN change) keeps
-     * nothing and leaves the kept ones alone. Throws, nothing written, when what the records need cannot
-     * be told.
+     * nothing and leaves the kept ones alone. When it cannot be told what the records need, all are kept.
      */
     private fun commitWithKey(edit: PinStoreEdit, blob: String, key: ByteArray) {
         val id = DataKeyHolder.idOf(key)
         val stored = store.getString(KEY_DATA_KEY)
         val storedId = store.getString(KEY_DATA_KEY_ID) ?: UNKNOWN_KEY_ID
         if (stored != null && storedId != id) {
-            keepNeeded(edit, keptKeys().filterNot { it.first == storedId } + (storedId to stored), needed = recordKeyIds() - id)
+            keepNeeded(edit, keptKeys().filterNot { it.first == storedId } + (storedId to stored), needed = neededKeys(id))
         }
         edit.putString(KEY_DATA_KEY, blob).putString(KEY_DATA_KEY_ID, id).putBoolean(KEY_PIN_TYPED, true)
         store.commit(edit.remove(KEY_DATA_KEY_STAGED).remove(KEY_NEW_KEY_ALLOWED))
@@ -666,20 +670,23 @@ class PinManager internal constructor(
 
     /**
      * Puts those of [keys] some record still needs into [edit]. One whose ID was never written stays while a
-     * record names a key that none of the others is.
+     * record names a key that none of the others is. [needed] null: it cannot be told now, and all stay.
      */
-    private fun keepNeeded(edit: PinStoreEdit, keys: List<Pair<String, String>>, needed: Set<String>) {
-        val unexplained = (needed - keys.map { it.first }.toSet()).isNotEmpty()
-        val keep = keys.filter { (id, _) -> id in needed || (id == UNKNOWN_KEY_ID && unexplained) }.takeLast(KEPT_KEYS_MAX)
+    private fun keepNeeded(edit: PinStoreEdit, keys: List<Pair<String, String>>, needed: Set<String>?) {
+        val unexplained = needed != null && (needed - keys.map { it.first }.toSet()).isNotEmpty()
+        val keep = keys.filter { (id, _) -> needed == null || id in needed || (id == UNKNOWN_KEY_ID && unexplained) }.takeLast(KEPT_KEYS_MAX)
         if (keep.isEmpty()) edit.remove(KEY_DATA_KEYS_KEPT) else edit.putString(KEY_DATA_KEYS_KEPT, keep.joinToString(";") { "${it.first}:${it.second}" })
     }
+
+    /** The keys records need beside the one in use, or null when that cannot be told. */
+    private fun neededKeys(inUse: String?): Set<String>? = runCatching { recordKeyIdsForDrop() }.getOrNull()?.minus(setOfNotNull(inUse))
 
     /** Drops the kept keys no record names any more (its wallet was repaired, or removed). Never throws; when in doubt they stay. */
     internal fun dropUnneededKeys() {
         runCatching {
             if (!store.contains(KEY_DATA_KEYS_KEPT)) return
             val edit = PinStoreEdit()
-            keepNeeded(edit, keptKeys(), needed = recordKeyIds() - setOfNotNull(store.getString(KEY_DATA_KEY_ID)))
+            keepNeeded(edit, keptKeys(), needed = neededKeys(store.getString(KEY_DATA_KEY_ID)))
             if (edit.strings[KEY_DATA_KEYS_KEPT] != store.getString(KEY_DATA_KEYS_KEPT)) store.commit(edit)
         }.onFailure { runCatching { android.util.Log.w("PinManager", "PIN-LAYER: kept keys not looked through (${it.javaClass.simpleName})") } }
     }
@@ -712,6 +719,17 @@ class PinManager internal constructor(
     fun awaitingFirstPin(): Boolean = storeAvailable && readOr(false, "first PIN") {
         store.contains(KEY_HASH) && !store.contains(KEY_FINGERPRINT) && !store.contains(KEY_DATA_KEY) &&
             !store.contains(KEY_PIN_TYPED) && recordKeyIds().isEmpty()
+    }
+
+    /**
+     * A fingerprint has just opened the wallet. Before the first PIN it clears the wrong-entry counts, as it
+     * did in 4.1.6, if [FirstPinPolicy] says so; at any other time it never does.
+     */
+    fun fingerprintOpenedWallet() {
+        if (!fingerprintClearsCountBeforeFirstPin || !awaitingFirstPin()) return
+        try { resetRateLimit() } catch (e: PinStoreWriteException) {
+            android.util.Log.e("PinManager", "the reset after a fingerprint did not persist") // counts left higher: safe
+        }
     }
 
     /** Stores the choice. The caller turns it on only after a successful prompt. Throws when it did not land. */

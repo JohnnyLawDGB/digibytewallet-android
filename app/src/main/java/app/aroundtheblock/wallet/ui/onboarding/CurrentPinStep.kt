@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
  * stored keeps that PIN and asks for it: on its first screen, before a phrase is shown or typed,
  * and again at the write if the app has left the foreground in between.
  *
+ * Adding a wallet passes here too, in the same two places ([app.aroundtheblock.wallet.core.wallets.AddWalletGate]).
+ *
  * Returns the step: called with what to do next, it runs that at once when no PIN is owed
  * ([OnboardingViewModel.currentPinOwed]), and otherwise only after the app's one PIN dialog has
  * accepted the current PIN (a wrong PIN there counts, cools down and wipes as anywhere else).
@@ -31,10 +33,12 @@ internal fun rememberCurrentPinStep(
     spendAuth.Dialogs()
     val scope = rememberCoroutineScope()
     val subtitle = stringResource(R.string.sec_verify_pin_sub)
+    val title = stringResource(R.string.wallet_add_title)
+    val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.fragment.app.FragmentActivity
     return { go ->
         if (viewModel.currentPinOwed()) {
             scope.launch {
-                if (spendAuth.authorizeWithPin(subtitle)) {
+                if (spendAuth.authorizeSetup(pinOnly = !viewModel.addTakesFingerprint(), activity, title, subtitle)) {
                     viewModel.onCurrentPinVerified()
                     go()
                 } else {

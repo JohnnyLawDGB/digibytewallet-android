@@ -294,29 +294,6 @@ class PinLayerWalletsTest {
         assertTrue("a testnet phrase set a PIN over a mainnet wallet", runCatching { p.onboarding().setFirstPin(newPin) }.isFailure)
     }
 
-    @Test fun `right words without their passphrase say so and are not counted, a wrong passphrase is`() {
-        for (testnet in listOf(false, true)) {
-            val p = phone(); p.pinManager.setPin(pin)
-            val s = p.add(phraseB, testnet = testnet, pass = "correct horse")
-            p.restart()
-            assertEquals(LostPinOutcome.PassphraseDiffers(), p.prove(phraseB, active = s, forgotten = true))
-            assertEquals(0, p.pinStore.getInt("pin_phrase_fail_count", 0))
-            assertEquals(LostPinOutcome.PassphraseDiffers(), p.prove(phraseB, active = s, forgotten = true, pass = "wrong"))
-            assertEquals("a guessed passphrase was free", 1, p.pinStore.getInt("pin_phrase_fail_count", 0))
-            assertEquals(LostPinOutcome.WrongPhrase(null), p.prove(strange, active = s, forgotten = true))
-            assertEquals(LostPinOutcome.Opened(false), p.prove(phraseB, active = s, forgotten = true, pass = "correct horse"))
-        }
-    }
-
-    @Test fun `a passphrase typed for a wallet that has none says so, and so does a repair`() {
-        val w = three(); val p = w.p
-        assertEquals(LostPinOutcome.PassphraseDiffers(), p.prove(phraseA, active = w.a, forgotten = true, pass = "none such"))
-        p.pinStore.remove("pin_layer_dk"); p.restart()
-        assertEquals(PinVerifyResult.KeyLost, p.pinManager.verifyPin(pin))
-        assertEquals(LostPinOutcome.PassphraseDiffers(), p.repair(phraseA, pass = "none such"))
-        assertEquals(LostPinOutcome.Mismatch, p.repair(strange))
-    }
-
     @Test fun `with no PIN stored the words are told from a wrong phrase too`() {
         val w = three(); val p = w.p
         p.losePin(); p.restart()
@@ -435,5 +412,46 @@ class PinLayerWalletsTest {
         assertEquals(PinVerifyResult.KeyNotReady, answer)
         p.restart()
         assertTrue("locked out by a phone short of memory", p.fingerprintOpens(w.a, phraseA))
+    }
+
+    @Test fun `a passphrase that is missing or wrong is refused like any phrase, and the record says nothing of the words`() {
+        val p = phone(); p.pinManager.setPin(pin)
+        val s = p.add(phraseB, pass = "correct horse")
+        p.restart()
+        for (typed in listOf(null, "wrong")) assertEquals(LostPinOutcome.WrongPhrase(null), p.prove(phraseB, active = s, forgotten = true, pass = typed))
+        assertEquals(2, p.pinStore.getInt("pin_phrase_fail_count", 0))
+        assertEquals(LostPinOutcome.Opened(false), p.prove(phraseB, active = s, forgotten = true, pass = "correct horse"))
+        val fields = p.ctx.getSharedPreferences(WalletStores.seedRecordPrefs(s), 0).all.keys
+        assertTrue("$fields", fields.none { "word" in it })
+    }
+
+    @Test fun `a record that reads as empty once costs no kept key`() {
+        val w = three(); val p = w.p
+        p.prove(phraseA, active = w.a, forgotten = true); p.onboarding().setFirstPin(newPin)
+        p.repair(phraseT) // B alone needs the old key now
+        p.restart()
+        p.prefs.prefsFor(WalletStores.seedRecordPrefs(w.b)).readAsEmpty()
+        assertEquals("an empty read holds up no unlock", PinVerifyResult.Success, p.pinManager.verifyPin(newPin))
+        // And a key replaced while it reads so is kept with the others.
+        p.prove(phraseA, active = w.a, forgotten = true); p.onboarding().setFirstPin("333444")
+        p.restart()
+        assertTrue("B's key was dropped over a read that failed", p.keptKeyOpens(w.b, pin, phraseB))
+        p.pinManager.verifyPin("333444"); p.repair(phraseT)
+        assertEquals("what is known again to be unneeded goes", setOf(p.keyIdOf(w.b)), p.kept().keys)
+    }
+
+    @Test fun `before the first PIN a fingerprint clears the counts only if the owner decides so`() {
+        for (clears in listOf(false, true)) {
+            val w = updated(); val p = w.p
+            fun pins() = p.pins(clears)
+            repeat(3) { pins().verifyPin("000000") }
+            pins().fingerprintOpenedWallet()
+            assertEquals(if (clears) 0 else 3, p.pinStore.getInt("pin_fail_count", -1))
+            assertEquals(PinVerifyResult.Success, pins().verifyPin(pin))
+            repeat(2) { pins().verifyPin("000000") }
+            pins().fingerprintOpenedWallet()
+            assertEquals("a fingerprint reset the count after the first PIN", 2, p.pinStore.getInt("pin_fail_count", -1))
+        }
+        assertFalse(FirstPinPolicy.FINGERPRINT_CLEARS_COUNT || FirstPinPolicy.OFFER_NEW_WALLET)
     }
 }

@@ -74,7 +74,7 @@ class OnboardingPhraseSourceTest {
         every { ActiveWallet.scope(any()) } returns WalletScope.legacy(false)
         every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
         every { provisioner.prepareSeedKey(any(), any()) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
     }
 
     @After fun tearDown() {
@@ -127,8 +127,8 @@ class OnboardingPhraseSourceTest {
         for ((source, row) in rows) {
             val vm = vm(OnboardingMode.ADD).apply { setPhraseSource(source) }
             assertTrue("$source", settle<AddResult> { vm.commitAdd(null, it) } is AddResult.Added)
-            verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), any()) }
-            verify(exactly = 1) { provisioner.add(any(), phrase, null, 9L, row) }
+            verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), any(), any()) }
+            verify(exactly = 1) { provisioner.add(any(), any(), phrase, null, 9L, row) }
             clearMocks(provisioner, answers = false)
         }
     }
@@ -137,7 +137,7 @@ class OnboardingPhraseSourceTest {
         val vm = vm(OnboardingMode.ADD)
         assertEquals(AddResult.Failed, settle<AddResult> { vm.commitAdd(null, it) })
         verify(exactly = 0) { provisioner.prepareSeedKey(any(), any()) }
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), any()) }
         assertTrue("the phrase outlived the failed add", vm.getMnemonicWords().isEmpty())
     }
 
@@ -156,8 +156,8 @@ class OnboardingPhraseSourceTest {
         assertTrue(settle<AddResult> { unasked.commitAdd(null, it) } is AddResult.Added)
         val stale = created(PhraseSource.COINOMI)
         assertTrue(settle<AddResult> { stale.commitAdd(null, it) } is AddResult.Added)
-        verify(exactly = 2) { provisioner.add(any(), phrase, null, any(), WalletIdentityProperties.forCreated()) }
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), rows.getValue(PhraseSource.COINOMI)) }
+        verify(exactly = 2) { provisioner.add(any(), any(), phrase, null, any(), WalletIdentityProperties.forCreated()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), rows.getValue(PhraseSource.COINOMI)) }
 
         val code = gate("ui/onboarding/OnboardingViewModel.kt").code
         // A new phrase of the app's own drops the answer, and the first-run create takes no identity at all.
@@ -175,7 +175,7 @@ class OnboardingPhraseSourceTest {
         val add = vm(OnboardingMode.ADD).apply { setPhraseSource(PhraseSource.COINOMI); setRecoveryMnemonic(other) }
         assertNull(add.restoreAnswer.value.source)
         assertEquals(AddResult.Failed, settle<AddResult> { add.commitAdd(null, it) })
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun `the answer can be changed until the restore, and goes with the phrase after it`() {
@@ -264,7 +264,7 @@ class OnboardingPhraseSourceTest {
         assertFalse(settle { failed.recoverWallet(it) })
         assertFalse("a failed restore still holds its phrase", failed.restorePhraseHeld.value)
         assertTrue(needs(failed))
-        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Failed
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Failed
         val add = vm(OnboardingMode.ADD).apply { setPhraseSource(PhraseSource.COINOMI) }
         settle<AddResult> { add.commitAdd(null, it) }
         assertFalse("a failed add still holds its phrase", add.restorePhraseHeld.value)

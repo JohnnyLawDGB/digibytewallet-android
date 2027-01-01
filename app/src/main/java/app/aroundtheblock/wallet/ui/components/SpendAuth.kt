@@ -313,6 +313,13 @@ class SpendAuth internal constructor(private val vm: AuthGateViewModel) {
     }
 
     /**
+     * The prompt of a setup flow: [authorizeWithPin], or [authorize] when not [pinOnly]: adding a wallet before
+     * the PIN was ever entered since the update ([app.aroundtheblock.wallet.core.wallets.AddWalletGate]).
+     */
+    suspend fun authorizeSetup(pinOnly: Boolean, activity: FragmentActivity?, title: String, subtitle: String): Boolean =
+        if (pinOnly) authorizeWithPin(subtitle) else authorize(activity, title, subtitle)
+
+    /**
      * Whether [authorizeWithPin] has a PIN to ask for. False with none stored and with a PIN store
      * that cannot be read: its caller tells "refused" from "could not be asked".
      */

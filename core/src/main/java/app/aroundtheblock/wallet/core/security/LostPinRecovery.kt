@@ -89,12 +89,6 @@ sealed class LostPinCheck {
     /** Not a wallet on this phone (or not under the passphrase typed). Nothing changed. */
     object Mismatch : LostPinCheck()
 
-    /**
-     * These are the words of a wallet on this phone, with another passphrase than it has (or none, or one it
-     * does not have). [guessed]: a passphrase was typed, so this was a guess at one.
-     */
-    class PassphraseDiffers internal constructor(val guessed: Boolean) : LostPinCheck()
-
     /** The phrase of a testnet wallet, while the phone holds a mainnet one, whose phrase is needed (Q1). */
     object TestnetPhrase : LostPinCheck()
 
@@ -120,9 +114,6 @@ sealed class LostPinOutcome {
      * cooldown it started ends (wall-clock epoch-ms, for the countdown), or null.
      */
     data class WrongPhrase(val lockedUntil: Long?) : LostPinOutcome()
-
-    /** The words are right and the passphrase is not ([LostPinCheck.PassphraseDiffers]). [lockedUntil] as in [WrongPhrase]. */
-    data class PassphraseDiffers(val lockedUntil: Long? = null) : LostPinOutcome()
 
     /** A testnet wallet's own phrase, where a mainnet wallet's is asked for. Not counted; nothing changed. */
     object TestnetPhrase : LostPinOutcome()
@@ -233,22 +224,16 @@ class LostPinRecovery(
         if (!inForgottenPinState()) return Forgotten.Checked(LostPinCheck.NotNeeded)
         var found: LostPinCheck = LostPinCheck.Unknown
         val counted = pinManager.verifyPhraseInstead {
-            val f = match(mnemonic, passphrase)
-            found = f
-            when (f) {
+            found = match(mnemonic, passphrase)
+            when (found) {
                 is LostPinCheck.Matched -> true
                 LostPinCheck.Mismatch -> false
-                // A typed passphrase is a guess and counts; right words without one, or a testnet wallet's
-                // own phrase, guess nothing.
-                is LostPinCheck.PassphraseDiffers -> if (f.guessed) false else null
+                // A testnet wallet's own phrase guesses nothing.
                 else -> null
             }
         }
         return when (counted) {
-            is PinVerifyResult.Wrong -> Forgotten.Refused(
-                if (found is LostPinCheck.PassphraseDiffers) LostPinOutcome.PassphraseDiffers(counted.lockedUntil)
-                else LostPinOutcome.WrongPhrase(counted.lockedUntil)
-            )
+            is PinVerifyResult.Wrong -> Forgotten.Refused(LostPinOutcome.WrongPhrase(counted.lockedUntil))
             is PinVerifyResult.LockedOut -> Forgotten.Refused(LostPinOutcome.LockedOut(counted.until))
             PinVerifyResult.Success, PinVerifyResult.Unavailable -> Forgotten.Checked(found)
             // The key step and the wipe belong to the PIN; a phrase never reaches them.
@@ -292,13 +277,9 @@ class LostPinRecovery(
             }
             // A record that could not be compared may be this phrase's: "could not be checked", never "wrong".
             if (unread) return LostPinCheck.Unknown
-            val records = PinLayerWallets(registry, managerFactory).everyRecord().map { (_, scope) -> managerFactory.forScope(scope) }
-            return when {
-                // Any record left that is this phrase's is a testnet one: every mainnet one was looked at.
-                records.any { it.names(v2) } -> LostPinCheck.TestnetPhrase
-                records.any { it.hasTheseWords(mnemonic, pass) } -> LostPinCheck.PassphraseDiffers(guessed = pass != null)
-                else -> LostPinCheck.Mismatch
-            }
+            // Any record left that is this phrase's is a testnet one: every mainnet one was looked at.
+            val testnet = PinLayerWallets(registry, managerFactory).everyRecord().any { (_, scope) -> managerFactory.forScope(scope).names(v2) }
+            return if (testnet) LostPinCheck.TestnetPhrase else LostPinCheck.Mismatch
         } finally {
             seed?.fill(0)
         }
@@ -306,17 +287,6 @@ class LostPinRecovery(
 
     /** The record says it is [identity]'s. */
     private fun WalletManager.names(identity: String): Boolean = recordIdentity() == identity || layerIdentity() == identity
-
-    /**
-     * The typed words are this wallet's although the passphrase is not: its own words under another
-     * passphrase ([WalletManager.wordsAre]), or a wallet with none and a passphrase [typed].
-     */
-    private fun WalletManager.hasTheseWords(mnemonic: ByteArray, typed: ByteArray?): Boolean {
-        if (wordsAre(mnemonic)) return true
-        if (typed == null) return false
-        val bare = try { deriveSeed(mnemonic, null)?.takeIf { it.isNotEmpty() } } catch (t: Throwable) { null } ?: return false
-        return try { names(SeedFingerprint.v2(bare)) } finally { bare.fill(0) }
-    }
 
     /** Step 4a: the sealed seed of the record whose fingerprint matched is the authority. */
     private fun confirm(entry: WalletEntry, scope: WalletScope, v2: String): LostPinCheck =
@@ -397,7 +367,6 @@ class LostPinRecovery(
         val match = when (val c = result) {
             is LostPinCheck.Matched -> c
             LostPinCheck.Mismatch -> return LostPinOutcome.Mismatch
-            is LostPinCheck.PassphraseDiffers -> return LostPinOutcome.PassphraseDiffers()
             LostPinCheck.TestnetPhrase -> return LostPinOutcome.TestnetPhrase
             LostPinCheck.Unknown -> return LostPinOutcome.Unchecked
             LostPinCheck.NotNeeded -> return LostPinOutcome.NotNeeded
@@ -481,9 +450,7 @@ class LostPinRecovery(
             pinManager.dropUnneededKeys()
             return LostPinOutcome.Repaired(entry.id, scope.testnet)
         }
-        val closed = PinLayerWallets(registry, managerFactory).everyRecord().map { (_, scope) -> managerFactory.forScope(scope) }
-            .filter { it.pinLayerState().let { s -> s == PinLayerState.LOCKED || s == PinLayerState.NEEDS_PHRASE } }
-        return if (closed.any { it.hasTheseWords(mnemonic, pass) }) LostPinOutcome.PassphraseDiffers() else LostPinOutcome.Mismatch
+        return LostPinOutcome.Mismatch
     }
 
     /** [openActive], with a record still closed by the PIN layer read as "did not open". */

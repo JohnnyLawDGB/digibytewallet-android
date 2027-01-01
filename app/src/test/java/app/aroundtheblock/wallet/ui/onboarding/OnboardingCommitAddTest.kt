@@ -100,7 +100,7 @@ class OnboardingCommitAddTest {
 
     @Test fun `an add that throws gives the reservation back`() {
         every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any(), any()) } throws IllegalStateException("native")
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("native")
         val vm = addingViewModel()
         val bytes = held(vm)!!
 
@@ -123,7 +123,7 @@ class OnboardingCommitAddTest {
         ViewModelStore().apply { put("onboarding", vm) }.clear()
 
         verify(timeout = 5_000, exactly = 1) { provisioner.abandon(entry.id) }
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), any()) }
         assertTrue(bytes.allZero())
         assertTrue("an exception escaped: $escaped", escaped.isEmpty())
     }
@@ -135,7 +135,7 @@ class OnboardingCommitAddTest {
 
         assertEquals(AddResult.CapReached, settle(vm))
 
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), any()) }
         verify(exactly = 0) { provisioner.abandon(any()) }
         assertTrue(bytes.allZero())
     }
@@ -149,8 +149,8 @@ class OnboardingCommitAddTest {
         for (answer in answers) {
             every { provisioner.prepareSeedKey(false, WalletOrigin.RESTORED) } returns (entry to SeedKeyReadiness.READY)
             val given = AtomicReference<ByteArray?>(null)
-            every { provisioner.add(any(), any(), any(), any(), any()) } answers {
-                given.set(arg<ByteArray?>(2))
+            every { provisioner.add(any(), any(), any(), any(), any(), any()) } answers {
+                given.set(arg<ByteArray?>(3))
                 answer
             }
             val vm = addingViewModel()
@@ -178,5 +178,68 @@ class OnboardingCommitAddTest {
         verify(exactly = 1) { provisioner.prepareSeedKey(any(), any()) }
         ViewModelStore().apply { put("onboarding", vm) }.clear()
         verify(timeout = 5_000, exactly = 1) { provisioner.abandon(entry.id) }
+    }
+
+    // ── PIN-LAYER: an open app is not enough to add a wallet ──────────────────────────────────────
+
+    private val visits = app.aroundtheblock.wallet.ForegroundVisits()
+    private val state = kotlinx.coroutines.flow.MutableStateFlow<app.aroundtheblock.wallet.core.WalletState>(app.aroundtheblock.wallet.core.WalletState.Unlocked)
+
+    private fun gated(awaitingFirstPin: () -> Boolean = { false }): OnboardingViewModel {
+        every { pinManager.awaitingFirstPin() } answers { awaitingFirstPin() }
+        every { walletManager.walletState } returns state
+        every { provisioner.prepareSeedKey(any(), any()) } returns (entry to SeedKeyReadiness.READY)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+        return onboardingViewModel(
+            walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner, pinHeld = false, foregroundVisits = visits,
+        ).apply { setRecoveryMnemonic(phrase); answeredOwnPhrase() }
+    }
+
+    private fun nothingAdded(vm: OnboardingViewModel) {
+        assertEquals(AddResult.Failed, settle(vm))
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test fun `with nothing entered the PIN is owed and the add writes nothing`() {
+        val vm = gated()
+        assertTrue(vm.currentPinOwed())
+        org.junit.Assert.assertFalse("a fingerprint was offered where only the PIN counts", vm.addTakesFingerprint())
+        nothingAdded(vm)
+    }
+
+    @Test fun `the PIN is good for this stay in the app only`() {
+        val vm = gated()
+        vm.onCurrentPinVerified()
+        org.junit.Assert.assertFalse(vm.currentPinOwed())
+        visits.left()
+        assertTrue("the app was left and the PIN is not asked for again", vm.currentPinOwed())
+        nothingAdded(vm)
+    }
+
+    @Test fun `with the PIN entered the add runs and carries it`() {
+        val vm = gated()
+        vm.onCurrentPinVerified()
+        assertTrue(settle(vm) is AddResult.Added)
+        verify(exactly = 1) { provisioner.add(any(), app.aroundtheblock.wallet.core.wallets.AddWalletProof.PIN, any(), any(), any(), any()) }
+    }
+
+    @Test fun `a wallet locked while the seed-key prompt was up adds nothing`() {
+        val vm = gated()
+        every { provisioner.prepareSeedKey(any(), any()) } returns (entry to SeedKeyReadiness.NEEDS_DEVICE_CREDENTIAL)
+        vm.onCurrentPinVerified()
+        assertEquals(AddResult.Failed, settle(vm) { state.value = app.aroundtheblock.wallet.core.WalletState.Locked })
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 1) { provisioner.abandon(entry.id) }
+    }
+
+    @Test fun `a fingerprint is enough until the PIN is first entered, and not a moment longer`() {
+        var awaiting = true
+        val vm = gated { awaiting }
+        assertTrue(vm.currentPinOwed() && vm.addTakesFingerprint())
+        vm.onCurrentPinVerified()
+        org.junit.Assert.assertFalse(vm.currentPinOwed())
+        awaiting = false // the PIN was entered meanwhile, on another prompt
+        assertTrue(vm.currentPinOwed())
+        nothingAdded(vm)
     }
 }

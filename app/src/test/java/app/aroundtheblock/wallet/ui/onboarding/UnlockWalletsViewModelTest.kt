@@ -53,6 +53,7 @@ class UnlockWalletsViewModelTest {
         every { pins.verifyPin(any()) } returns answer
         every { pins.fingerprintAllowed() } returns true
         every { pins.awaitingFirstPin() } returns awaiting
+        every { pins.fingerprintOpenedWallet() } answers { done += "by fingerprint" }
         every { wm.pinLayerState() } returns state
         every { wm.hasSavedWallet() } returns stored
         every { wm.isWalletReady() } returns ready
@@ -116,7 +117,7 @@ class UnlockWalletsViewModelTest {
     @Test fun `a fingerprint lifts the lock over an open wallet and never reads one from disk`() {
         fun by(vm: UnlockWalletsViewModel, has: Boolean = true) = runBlocking { vm.fingerprintAccepted(has) { error("no prompt is due") } }
         assertEquals(UnlockStep.ToWallet, by(vm(ready = true)))
-        assertEquals(listOf("lift"), done)
+        assertEquals(listOf("lift", "by fingerprint"), done)
         done.clear()
         assertNull(by(vm(ready = false)))
         assertNull(by(vm(ready = true), has = false))
@@ -163,7 +164,7 @@ class UnlockWalletsViewModelTest {
         awaiting = true
         val by = { vm: UnlockWalletsViewModel -> runBlocking { vm.fingerprintAccepted(true) { error("no prompt is due") } } }
         assertEquals(UnlockStep.ToWallet, by(vm()))
-        assertEquals(listOf("restore"), done)
+        assertEquals(listOf("restore", "by fingerprint"), done)
         done.clear()
         for (closed in PinLayerState.entries - PinLayerState.NOT_LAYERED) {
             state = closed

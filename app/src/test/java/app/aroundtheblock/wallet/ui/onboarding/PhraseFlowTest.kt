@@ -28,7 +28,6 @@ class PhraseFlowTest {
         assertEquals(PhraseStep.Go("pin_setup?pinOnly=true&open=w1:true"), phraseStep(LostPinOutcome.OpenAfterPin("w1", true)))
         assertEquals(PhraseStep.BackToUnlock, phraseStep(LostPinOutcome.Repaired("w1", false)))
         assertEquals(PhraseStep.Say(R.string.lost_pin_mismatch, 9L), phraseStep(LostPinOutcome.WrongPhrase(9L)))
-        assertEquals(PhraseStep.Say(R.string.phrase_passphrase_differs), phraseStep(LostPinOutcome.PassphraseDiffers()))
         assertEquals(PhraseStep.Say(R.string.phrase_is_testnet), phraseStep(LostPinOutcome.TestnetPhrase))
         assertEquals(PhraseStep.Say(null, 9L), phraseStep(LostPinOutcome.LockedOut(9L)))
         assertEquals(PhraseStep.KeyLost, phraseStep(LostPinOutcome.KeyLost))
@@ -48,7 +47,7 @@ class PhraseFlowTest {
         fun body(file: File) = Regex("""<string name="forgot_pin_body">(.*?)</string>""").find(file.readText())!!.groupValues[1]
         val files = File("src/main/res").listFiles()!!.map { File(it, "strings_wallet.xml") }.filter { it.isFile }
         assertEquals(13, files.size)
-        assertTrue("can’t be opened with the new PIN." in body(File("src/main/res/values/strings_wallet.xml")))
+        assertTrue("A wallet whose phrase you don’t have can’t be opened." in body(File("src/main/res/values/strings_wallet.xml")))
         // The loss is a sentence of its own, the last: one more than English would have without it.
         for (f in files) assertEquals(f.path, 6, Regex("""[.。।]""").findAll(body(f)).count())
     }

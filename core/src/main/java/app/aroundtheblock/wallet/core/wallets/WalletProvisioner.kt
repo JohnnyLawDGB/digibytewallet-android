@@ -29,6 +29,8 @@ class WalletProvisioner(
     private val eraser: WalletStoreEraser,
     /** BIP39 mnemonic + passphrase to the 64-byte seed (NativeBridge.mnemonicToSeed); null when it cannot. */
     private val deriveSeed: (ByteArray, ByteArray?) -> ByteArray?,
+    /** Asked by [add] before it writes anything. */
+    val gate: AddWalletGate,
     private val nowSecs: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     private sealed class Match {
@@ -87,6 +89,7 @@ class WalletProvisioner(
      * completes it as the active wallet of its network. On Duplicate or Failed it erases the scope
      * (the alias [prepareSeedKey] made included) and drops the entry.
      *
+     * @param proof what was entered for this add ([AddWalletGate]). Without it nothing is written.
      * @param creationTimeSecs the wallet's birth: now for a create, the chosen recovery date for a restore.
      * @param passphrase NFKD UTF-8 bytes, or null. The CALLER owns and zeroes them.
      * @param identity the new wallet's properties (its Digi-ID keys and the account trees a restore
@@ -97,6 +100,7 @@ class WalletProvisioner(
      */
     fun add(
         entry: WalletEntry,
+        proof: AddWalletProof?,
         mnemonic: String,
         passphrase: ByteArray?,
         creationTimeSecs: Long,
@@ -104,6 +108,11 @@ class WalletProvisioner(
     ): AddResult {
         val testnet = entry.testnet ?: return AddResult.Failed
         val scope = scopeOf(entry)
+        if (!gate.admits(proof)) {
+            Log.w(TAG, "wallet not added: the PIN was not entered for it")
+            abandon(entry, scope)
+            return AddResult.Failed
+        }
         when (val m = matchOrUnknown(testnet, mnemonic, passphrase)) {
             is Match.Of -> {
                 abandon(entry, scope)

@@ -1338,7 +1338,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Needs its own recovery phrase</string>
     <string name="unlock_forgot_pin">Forgot PIN?</string>
-    <string name="forgot_pin_body">Enter the recovery phrase of a wallet on this phone, then choose a new PIN. If that wallet has a passphrase, enter it too. Nothing changes until the phrase is accepted. A wrong phrase starts the same waiting time as a wrong PIN, but never erases a wallet. Afterwards, every other wallet on this phone asks for its own recovery phrase before it opens. A wallet whose phrase you don’t have can’t be opened with the new PIN.</string>
+    <string name="forgot_pin_body">Enter the recovery phrase of a wallet on this phone, then choose a new PIN. If that wallet has a passphrase, enter it too. Nothing changes until the phrase is accepted. A wrong phrase starts the same waiting time as a wrong PIN, but never erases a wallet. Afterwards, every other wallet on this phone asks for its own recovery phrase before it opens. A wallet whose phrase you don’t have can’t be opened.</string>
     <string name="wallet_phrase_body">Your PIN is right, but it does not open this wallet’s keys. Enter this wallet’s own recovery phrase to open it with your PIN again. If it has a passphrase, enter it too.</string>
     <string name="pin_layer_notice_title">Keep your recovery phrase safe</string>
     <string name="pin_layer_notice_body">Your PIN now also locks your wallet’s keys. If you forget it, only your recovery phrase brings the wallet back.</string>
@@ -1378,10 +1378,9 @@
     <string name="contact_switch_dgb">This contact has a DigiByte address. Send DGB to it instead of DigiDollar? The amount you entered is cleared.</string>
     <string name="contact_switch_use">Use this address</string>
     <string name="contact_not_for_asset">This contact has a DigiDollar address. An asset cannot be sent to it.</string>
-    <string name="phrase_passphrase_differs">These words are right, but the passphrase is not. Enter this wallet’s exact passphrase, or leave the field empty if it has none. Nothing was changed.</string>
     <string name="phrase_is_testnet">This is the phrase of a testnet wallet. This phone also holds a mainnet wallet: enter the recovery phrase of a mainnet wallet. Nothing was changed, and this was not counted.</string>
     <string name="first_pin_title">Enter your PIN once</string>
-    <string name="first_pin_body">Your PIN can now also lock your wallet’s keys. Enter it once to turn this on; from then on the app asks for it after each restart. If you no longer know your PIN, send your funds to a wallet whose recovery phrase you have.</string>
+    <string name="first_pin_body">Your PIN can now also lock your wallet’s keys. Enter it once to turn this on; from then on the app asks for it after each restart.</string>
     <string name="sec_biometric_off_pin_sub">Without fingerprint / face unlock, only your PIN opens the app. Enter it to turn this off.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
@@ -1443,4 +1442,6 @@
     <string name="am_more">This asset has more files that are not shown here.</string>
     <string name="am_artwork_full_screen">Asset artwork, full screen</string>
     <string name="al_has_media">Has video or audio</string>
+    <string name="first_pin_lost_send">If you no longer know your PIN: send the DigiByte, DigiDollar and assets, from each wallet, to a wallet whose recovery phrase you have. Send DigiByte last, because the others need it for fees.</string>
+    <string name="first_pin_lost_new_wallet">If you no longer know your PIN: add a wallet, write down its recovery phrase, then use that phrase under “Forgot PIN?” on the lock screen to choose a new PIN.</string>
 </resources>

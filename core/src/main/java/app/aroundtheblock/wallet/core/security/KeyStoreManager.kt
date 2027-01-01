@@ -160,11 +160,10 @@ class KeyStoreManager(
      */
     @Synchronized
     fun createAuthBoundKey(): Boolean {
-        // "Could not be asked" is not "absent": generating then would replace a key a record is sealed under.
-        when (authBoundKeyExists()) {
-            true -> return true
-            null -> return false
-            false -> Unit
+        when (boundKeyStep(authBoundKeyExists())) {
+            BoundKeyStep.USE -> return true
+            BoundKeyStep.LEAVE -> return false
+            BoundKeyStep.MAKE -> Unit
         }
         val binding = seedKeyBindingFor(Build.VERSION.SDK_INT, isDeviceSecure())
         if (binding == SeedKeyBinding.NONE) {
@@ -315,4 +314,16 @@ object AndroidKeyVault : KeyVault {
         val store = keyStore()
         if (store.containsAlias(alias)) store.deleteEntry(alias)
     }
+}
+
+internal enum class BoundKeyStep { USE, MAKE, LEAVE }
+
+/**
+ * What to do about the auth-bound key, by whether one exists (null: the Keystore could not be asked). "Could
+ * not be asked" is not "absent": generating then would replace a key a stored record is sealed under.
+ */
+internal fun boundKeyStep(exists: Boolean?): BoundKeyStep = when (exists) {
+    true -> BoundKeyStep.USE
+    false -> BoundKeyStep.MAKE
+    null -> BoundKeyStep.LEAVE
 }

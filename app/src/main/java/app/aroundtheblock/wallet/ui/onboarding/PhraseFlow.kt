@@ -31,7 +31,6 @@ fun phraseStep(outcome: LostPinOutcome): PhraseStep = when (outcome) {
     is LostPinOutcome.OpenAfterPin -> PhraseStep.Go(pinThenOpenRoute(WalletToOpen(outcome.id, outcome.testnet)))
     is LostPinOutcome.Repaired -> PhraseStep.BackToUnlock
     is LostPinOutcome.WrongPhrase -> PhraseStep.Say(R.string.lost_pin_mismatch, outcome.lockedUntil)
-    is LostPinOutcome.PassphraseDiffers -> PhraseStep.Say(R.string.phrase_passphrase_differs, outcome.lockedUntil)
     is LostPinOutcome.LockedOut -> PhraseStep.Say(null, outcome.until)
     LostPinOutcome.TestnetPhrase -> PhraseStep.Say(R.string.phrase_is_testnet)
     LostPinOutcome.Mismatch -> PhraseStep.Say(R.string.lost_pin_mismatch)

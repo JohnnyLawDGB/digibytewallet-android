@@ -107,11 +107,10 @@ Answered 2026-12-31 (Mark):
 5. **"Forgot PIN?" on the unlock screen.** The phrase of a wallet on this phone, then a new PIN; the same
    check as the lost-PIN screen (mainnet first). It answers Q4 of the lost-PIN design, which had left it
    out. How a wrong phrase counts is decision 10. A right one does not clear the counts; the new PIN does.
-   Two right answers have their own words: right words whose passphrase is missing or wrong (only a typed
-   passphrase counts as an entry), and a testnet wallet's phrase while a mainnet wallet is on the phone,
-   which Q1 of the lost-PIN design still refuses (never counted). The screen says that every other wallet
-   will ask for its own phrase, and that one whose phrase the user does not have can't be opened with the
-   new PIN. The new PIN always gets a new data key, also when the old one is still in memory, so one
+   A testnet wallet's phrase while a mainnet wallet is on the phone has its own words: Q1 of the lost-PIN
+   design still refuses it, and it is never counted. Any other refused phrase gets one answer, which also
+   says to check the passphrase; nothing is stored that could tell right words from wrong ones. The screen says that every other wallet
+   will ask for its own phrase, and that one whose phrase the user does not have can't be opened. The new PIN always gets a new data key, also when the old one is still in memory, so one
    wallet's phrase never opens another wallet.
 6. **A fingerprint during a wrong-PIN cooldown: no.** It neither unlocks nor approves a send, and it
    never resets the wrong-PIN count. Only the right PIN does (`PinManager.fingerprintAllowed`, asked
@@ -130,6 +129,9 @@ Answered 2027-01-01 (Mark, "yes" to all three):
    alone; a PIN changed there leaves the wrapped key under the PIN before it, which reads as lost and is
    kept aside at the repair like any other. **4.1.7 has no screen for the earlier PIN**: nothing opens a
    kept key yet.
+   When it cannot be told what the records need, every kept key stays: the directory does not list, or a
+   seed file on disk, or a listed wallet, shows no seed (a preferences file the system could not read opens
+   as an empty one). Making a key does not ask that, or a file left empty would hold up every unlock.
 9. **Until the PIN is first entered after the update from 4.1.6, a fingerprint opens the wallet as it did.**
    Someone who always used it may not know the PIN any more, and would otherwise be locked out of funds
    they could reach yesterday. Only when all of this holds (`PinManager.awaitingFirstPin`,
@@ -137,14 +139,36 @@ Answered 2027-01-01 (Mark, "yes" to all three):
    wrapped key is stored and no right PIN was entered since the update; no record on the phone is layered,
    so with wallets in mixed states it is over for all of them; and no cooldown or owed wipe. It resets no
    count. At each such unlock the wallet screen asks for the PIN once ("Enter PIN" / "Not now"), which
-   never blocks and tells someone who has lost the PIN to send their funds to a wallet whose phrase they
-   have. The first right PIN whose key step finished ends it for good (`pin_layer_pin_typed`, or the key
+   never blocks and tells someone who has lost the PIN to send the DigiByte, DigiDollar and assets of each
+   wallet to one whose phrase they have, DigiByte last because the others need it for fees. Open, asked
+   2027-01-01 and off until answered (`FirstPinPolicy`): whether such an unlock clears the wrong-entry
+   counts as it did in 4.1.6, and whether the prompt names the easier way instead (add a wallet, write
+   down its phrase, use it under "Forgot PIN?"). The first right PIN whose key step finished ends it for good (`pin_layer_pin_typed`, or the key
    itself); one answered `KeyNotReady` does not. In this state only, switching the fingerprint off asks for
    the PIN first, since it would leave nothing else to get in with.
 10. **A wrong phrase never counts toward the wipe.** Wrong PINs and wrong phrases (a typed wrong passphrase
     included) have a count each. The cooldown, which both share, goes by the sum, so trying phrases gives
     no extra PIN tries, and while it runs neither is looked at. Wipe-after-N goes by wrong PINs alone: ten
     phrase mistakes and one wrong PIN wipe nothing. The right PIN, or a new one, clears both counts.
+
+## Who may add a wallet
+
+"Forgot PIN?" takes the phrase of any wallet on the phone, so whoever could add a wallet of their own could
+replace the PIN. An open app is therefore not enough (third review, 2027-01-01; `AddWalletGate`):
+
+- Adding a wallet, new or restored, asks for the **PIN** before a phrase is shown or typed. A fingerprint is no
+  substitute: the added wallet could then replace the PIN by fingerprint. Only until the PIN is first
+  entered after the update (decision 9) does either do, since the fingerprint still opens and spends
+  everything there.
+- What was entered is good for that stay in the app. Left, it is asked for again at the write; a wallet
+  locked while the device-lock prompt was up adds nothing; and a fingerprint accepted earlier no longer
+  counts once the PIN was entered.
+- `WalletProvisioner.add`, the only writer of a wallet beside others, refuses without it whatever a screen
+  did. The two other writers of a seed record, the first-run create and restore, write only for a flow that
+  holds the PIN: the first one it set itself, or the stored one it asked for (INT-2026-11-19-B), also when
+  the selected network has no wallet yet. No link, intent or unlock-screen exit writes a record.
+- A wallet added in 4.1.5 or 4.1.6, which asked for nothing, still counts as proof: it cannot be told from
+  one its owner added, and refusing it could lock that owner out.
 
 ## The key step at an unlock
 
@@ -223,8 +247,7 @@ One data key serves every wallet on the phone; each envelope is bound to its own
   where it reads "on", as those versions behaved; "off" from every PIN setup until a prompt succeeded).
   All of it goes with the PIN store at a wipe.
 - Seed record, on a layered record only: `pin_layer_key_id` (a hash naming the data key; it gives nothing of
-  it away) and `pin_layer_identity`. On any record with a passphrase: `seed_words_id`, a salted hash of the
-  words alone. It lets someone who already holds the words and the file learn that a passphrase is missing.
+  it away) and `pin_layer_identity`.
 - Memory only: the data key (`PinLayerKey`), from the PIN that opened it until the process ends.
 
 ## Limits

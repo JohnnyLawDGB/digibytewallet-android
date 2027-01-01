@@ -46,6 +46,9 @@ internal class InMemoryPrefs : SharedPreferences {
     val durable = LinkedHashMap<String, Any?>()
     var refuseWrites = false
     fun reload() { memory.clear(); memory.putAll(durable) }
+
+    /** The file is there and could not be read: the platform hands out an empty map for the life of the process. */
+    fun readAsEmpty() = memory.clear()
     /** Called when a `commit()` that clears this store lands. */
     var onClear: (() -> Unit)? = null
 

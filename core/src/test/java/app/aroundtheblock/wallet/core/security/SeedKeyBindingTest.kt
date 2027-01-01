@@ -114,4 +114,10 @@ class SeedKeyBindingTest {
             assertEquals("no wallet (bound=$bound key=$key secure=$secure)", SeedKeyStatus.NO_WALLET, seedKeyStatusFor(false, bound, key, secure))
         }
     }
+
+    @Test fun `a Keystore that could not be asked makes no key`() {
+        assertEquals(BoundKeyStep.USE, boundKeyStep(true))
+        assertEquals(BoundKeyStep.MAKE, boundKeyStep(false))
+        assertEquals("a key a record is sealed under would be replaced", BoundKeyStep.LEAVE, boundKeyStep(null))
+    }
 }

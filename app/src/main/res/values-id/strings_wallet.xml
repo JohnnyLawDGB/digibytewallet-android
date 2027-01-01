@@ -1177,7 +1177,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Memerlukan frasa pemulihannya sendiri</string>
     <string name="unlock_forgot_pin">Lupa PIN?</string>
-    <string name="forgot_pin_body">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah memulai waktu tunggu yang sama seperti PIN yang salah, tetapi tidak pernah menghapus dompet. Setelah itu, setiap dompet lain di ponsel ini akan meminta frasa pemulihannya sendiri sebelum terbuka. Dompet yang frasanya tidak Anda miliki tidak dapat dibuka dengan PIN baru.</string>
+    <string name="forgot_pin_body">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah memulai waktu tunggu yang sama seperti PIN yang salah, tetapi tidak pernah menghapus dompet. Setelah itu, setiap dompet lain di ponsel ini akan meminta frasa pemulihannya sendiri sebelum terbuka. Dompet yang frasanya tidak Anda miliki tidak dapat dibuka.</string>
     <string name="wallet_phrase_body">PIN Anda benar, tetapi tidak membuka kunci dompet ini. Masukkan frasa pemulihan milik dompet ini agar dapat dibuka lagi dengan PIN Anda. Jika punya passphrase, masukkan juga.</string>
     <string name="pin_layer_notice_title">Simpan frasa pemulihan Anda dengan aman</string>
     <string name="pin_layer_notice_body">PIN Anda kini juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet.</string>
@@ -1216,10 +1216,9 @@
     <string name="contact_switch_dgb">Kontak ini memiliki alamat DigiByte. Kirim DGB ke alamat ini, bukan DigiDollar? Jumlah yang Anda masukkan akan dikosongkan.</string>
     <string name="contact_switch_use">Gunakan alamat ini</string>
     <string name="contact_not_for_asset">Kontak ini memiliki alamat DigiDollar. Aset tidak dapat dikirim ke alamat ini.</string>
-    <string name="phrase_passphrase_differs">Kata-kata ini benar, tetapi passphrase-nya tidak. Masukkan passphrase dompet ini dengan tepat, atau kosongkan kolomnya jika tidak ada. Tidak ada yang diubah.</string>
     <string name="phrase_is_testnet">Ini frasa dompet testnet. Ponsel ini juga menyimpan dompet mainnet: masukkan frasa pemulihan dompet mainnet. Tidak ada yang diubah dan tidak ada yang dihitung.</string>
     <string name="first_pin_title">Masukkan PIN Anda sekali</string>
-    <string name="first_pin_body">PIN Anda kini juga dapat mengunci kunci dompet Anda. Masukkan sekali untuk mengaktifkannya; setelah itu aplikasi akan memintanya setiap kali dimulai ulang. Jika Anda tidak lagi ingat PIN Anda, kirim dana Anda ke dompet yang frasa pemulihannya Anda miliki.</string>
+    <string name="first_pin_body">PIN Anda kini juga dapat mengunci kunci dompet Anda. Masukkan sekali untuk mengaktifkannya; setelah itu aplikasi akan memintanya setiap kali dimulai ulang.</string>
     <string name="sec_biometric_off_pin_sub">Tanpa sidik jari / wajah, hanya PIN Anda yang membuka aplikasi. Masukkan untuk menonaktifkannya.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
@@ -1277,4 +1276,6 @@
     <string name="am_more">Aset ini memiliki file lain yang tidak ditampilkan di sini.</string>
     <string name="am_artwork_full_screen">Gambar aset, layar penuh</string>
     <string name="al_has_media">Berisi video atau audio</string>
+    <string name="first_pin_lost_send">Jika Anda tidak lagi ingat PIN Anda: kirim DigiByte, DigiDollar, dan aset dari setiap dompet ke dompet yang frasa pemulihannya Anda miliki. Kirim DigiByte terakhir, karena yang lain membutuhkannya untuk biaya.</string>
+    <string name="first_pin_lost_new_wallet">Jika Anda tidak lagi ingat PIN Anda: tambahkan dompet, catat frasa pemulihannya, lalu gunakan frasa itu di “Lupa PIN?” pada layar kunci untuk memilih PIN baru.</string>
 </resources>

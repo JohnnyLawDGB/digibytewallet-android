@@ -6,6 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.aroundtheblock.wallet.R
+import app.aroundtheblock.wallet.core.security.FirstPinPolicy
 
 /**
  * PIN-LAYER: tells an existing user, once, that the PIN now also locks the wallet's keys (owner,
@@ -28,7 +29,12 @@ fun FirstPinPrompt(onEnterPin: () -> Unit, onNotNow: () -> Unit) {
     AlertDialog(
         onDismissRequest = onNotNow,
         title = { Text(stringResource(R.string.first_pin_title)) },
-        text = { Text(stringResource(R.string.first_pin_body)) },
+        text = {
+            Text(
+                stringResource(R.string.first_pin_body) + " " +
+                    stringResource(if (FirstPinPolicy.OFFER_NEW_WALLET) R.string.first_pin_lost_new_wallet else R.string.first_pin_lost_send)
+            )
+        },
         confirmButton = { TextButton(onClick = onEnterPin) { Text(stringResource(R.string.unlock_title)) } },
         dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.common_not_now)) } },
     )

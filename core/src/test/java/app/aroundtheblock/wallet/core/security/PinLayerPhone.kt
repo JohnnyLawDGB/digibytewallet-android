@@ -94,6 +94,8 @@ internal class PinLayerPhone(root: File, private val realFile: Boolean = false) 
     }
     /** As `ActiveWallet.layerKeyIds` reads them. */
     private fun keyIds(): Set<String> = scopes.filter(::holds).mapNotNullTo(HashSet()) { keyIdOf(it) }
+    /** As `ActiveWallet.layerKeyIdsForDrop`: a wallet on the phone whose record shows no seed means "cannot tell". */
+    private fun keyIdsForDrop(): Set<String>? = if (scopes.all(::holds)) keyIds() else null
     fun keyIdOf(scope: WalletScope): String? = record(scope).getString("pin_layer_key_id", null)
 
     /** The wrapped keys kept aside, by ID. */
@@ -122,8 +124,8 @@ internal class PinLayerPhone(root: File, private val realFile: Boolean = false) 
             seedOpenInProcess = false, allowedNow = pinManager.fingerprintAllowed(),
             awaitingFirstPin = pinManager.awaitingFirstPin(), recordPlain = wm(scope).pinLayerState() == PinLayerState.NOT_LAYERED,
         ) && opens(scope, phrase, pass)
-    fun pins() = PinManager(
-        pinStore, { p, s -> if (!Fault.op("kdf")) throw OutOfMemoryError("64 MiB"); MessageDigest.getInstance("SHA-256").run { update(s); digest(p) } }, clock, PinLayerKey, ::keyIds,
+    fun pins(fingerprintClears: Boolean = false) = PinManager(
+        pinStore, { p, s -> if (!Fault.op("kdf")) throw OutOfMemoryError("64 MiB"); MessageDigest.getInstance("SHA-256").run { update(s); digest(p) } }, clock, PinLayerKey, ::keyIds, ::keyIdsForDrop, fingerprintClears,
     )
     var pinManager = pins()
     fun recovery() = LostPinRecovery(pinManager, registry, factory, derive)

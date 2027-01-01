@@ -646,7 +646,10 @@ class PinStoreMigrationTest {
         var key: SecretKey? = null
         var blind = 0
         var made = 0
-        override fun existing(): SecretKey? = if (blind > 0) { blind--; null } else key
+        /** The lookup of this number (1-based) and every later one answers "not there". */
+        var blindFrom = Int.MAX_VALUE
+        var lookups = 0
+        override fun existing(): SecretKey? = if (++lookups >= blindFrom) null else if (blind > 0) { blind--; null } else key
         override fun create(): SecretKey = SoftwareCipher.newKey().also { key = it; made++ }
     }
 
@@ -669,5 +672,18 @@ class PinStoreMigrationTest {
         keys.key = null
         again.putInt("pin_fail_count", 0) // no file: a store may have its first key
         assertEquals(2, keys.made)
+    }
+
+    @Test fun `an old store migrated over the file never makes a new key either`() {
+        val keys = Keys()
+        FilePinStore.open(target, KeystorePinStoreCipher(keys)).putString("pin_layer_dk", "aa")
+        val first = keys.key
+        // An older build ran and changed the old store: it is migrated again, over the file. The file opens,
+        // and the lookup for the new copy's seal fails.
+        keys.lookups = 0; keys.blindFrom = 2
+        open(KeystorePinStoreCipher(keys), legacyWithPin())
+        keys.blindFrom = Int.MAX_VALUE
+        assertSame("the key the file is sealed under was replaced", first, keys.key)
+        assertEquals("aa", FilePinStore.open(target, KeystorePinStoreCipher(keys)).getString("pin_layer_dk"))
     }
 }

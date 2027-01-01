@@ -120,13 +120,6 @@ private const val KEY_HAS_PASSPHRASE = "seed_has_passphrase"
 private const val KEY_FINGERPRINT_V1 = "seed_fingerprint"
 private const val KEY_FINGERPRINT_V2 = "seed_fingerprint_v2"
 
-/**
- * On a record with a BIP39 passphrase: a salted hash of its words alone ([WalletManager.wordsAre]). The
- * fingerprints are over words AND passphrase, so without it right words typed without their passphrase
- * could only be called another wallet's.
- */
-private const val KEY_WORDS_ID = "seed_words_id"
-
 /** PIN-LAYER, on a layered record only: which data key it is sealed under ([DataKeyHolder.idOf]). */
 internal const val KEY_LAYER_KEY_ID = "pin_layer_key_id"
 
@@ -185,7 +178,7 @@ private sealed class PropertiesWrite {
 /** Every field of the seed record. */
 private val SEED_RECORD_FIELDS = V2_ENVELOPE_FIELDS + LEGACY_ENVELOPE_FIELDS +
     listOf(KEY_CREATION_TIME, KEY_RECORD_VERSION, KEY_HAS_PASSPHRASE, KEY_FINGERPRINT_V1, KEY_FINGERPRINT_V2, KEY_ORIGIN, KEY_NETWORK,
-        KEY_LAYER_KEY_ID, KEY_LAYER_IDENTITY, KEY_WORDS_ID)
+        KEY_LAYER_KEY_ID, KEY_LAYER_IDENTITY)
 
 /**
  * The creation time handed to native on a restore. Native picks the header anchor (and
@@ -655,21 +648,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
 
     /** PIN-LAYER: the identity a layered record was sealed with, or null on a record that is not layered. */
     fun layerIdentity(): String? = prefs.getString(KEY_LAYER_IDENTITY, null)
-
-    private fun wordsId(mnemonicBytes: ByteArray, salt: ByteArray): String {
-        val hash = java.security.MessageDigest.getInstance("SHA-256")
-        hash.update("holdfast/words/v1".toByteArray(Charsets.US_ASCII)); hash.update(salt)
-        return bytesToHex(salt) + bytesToHex(hash.digest(mnemonicBytes))
-    }
-
-    /**
-     * Whether [mnemonicBytes] are the words of this passphrase wallet, whatever passphrase was typed with
-     * them. False on a record that does not say: a wallet without a passphrase, or one not written since 4.1.7.
-     */
-    fun wordsAre(mnemonicBytes: ByteArray): Boolean {
-        val stored = prefs.getString(KEY_WORDS_ID, null)?.takeIf { it.length == 96 } ?: return false
-        return runCatching { wordsId(mnemonicBytes, hexToBytes(stored.take(32))) == stored }.getOrDefault(false)
-    }
 
     /** The record's mnemonic-based fingerprint (v1, records from before the derived identity), or null. */
     fun recordFingerprintV1(): String? = prefs.getString(KEY_FINGERPRINT_V1, null)
@@ -2133,7 +2111,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
         edit.putString(seedCt, seedHex).putString(seedIv, bytesToHex(sealed.seed.iv))
         sealed.passphrase?.let { edit.putString(passCt, bytesToHex(it.ciphertext)).putString(passIv, bytesToHex(it.iv)) }
         identity?.let { edit.putString(KEY_FINGERPRINT_V2, it) }
-        if (pass != null) edit.putString(KEY_WORDS_ID, wordsId(mnemonicBytes, ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }))
         sealed.layerKeyId?.let { id ->
             edit.putString(KEY_LAYER_KEY_ID, id)
             identity?.let { edit.putString(KEY_LAYER_IDENTITY, it) }

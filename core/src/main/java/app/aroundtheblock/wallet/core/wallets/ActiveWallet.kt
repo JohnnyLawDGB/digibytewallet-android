@@ -65,16 +65,35 @@ object ActiveWallet {
      * THROWS when the records cannot be listed: a caller about to make or drop a data key must not take
      * that for "no other wallets".
      */
-    fun layerKeyIds(context: Context): Set<String> {
+    fun layerKeyIds(context: Context): Set<String> = seedRecords(context).mapNotNullTo(HashSet()) { it.keyId }
+
+    /**
+     * [layerKeyIds] for DROPPING a data key: null when it cannot be told whether a record still needs one. A
+     * preferences file the system could not read opens as an empty one, so a seed file on disk, or a listed
+     * wallet, that shows no seed is not a wallet without one. Never asked for making a key: a file left
+     * empty would then hold up every unlock.
+     */
+    fun layerKeyIdsForDrop(context: Context): Set<String>? {
+        val records = try { seedRecords(context) } catch (e: java.io.IOException) { return null }
+        return if (records.any { it.expected && !it.hasSeed }) null else records.mapNotNullTo(HashSet()) { it.keyId }
+    }
+
+    /** One seed record: [expected] when something says it is there; [keyId] only beside a seed. */
+    private class SeedRecord(val expected: Boolean, val hasSeed: Boolean, val keyId: String?)
+
+    private fun seedRecords(context: Context): List<SeedRecord> {
         val app = context.applicationContext ?: context
         val dir = File(app.dataDir, "shared_prefs")
         val files = dir.list() ?: if (dir.exists()) throw java.io.IOException("the seed records could not be listed") else emptyArray()
-        val ids = files.mapNotNull(WalletStores::walletIdOfSeedPrefsFile) + registry(app).allEntryIds()
-        val names = ids.map { id -> WalletStores.seedRecordPrefs(WalletScope(id, false)) } +
-            WalletStores.seedRecordPrefs(WalletScope.legacy(false))
-        return names.distinct().mapNotNullTo(HashSet()) { name ->
-            val p = app.getSharedPreferences(name, Context.MODE_PRIVATE)
-            p.getString(KEY_LAYER_KEY_ID, null)?.takeIf { p.contains("encrypted_seed") || p.contains("encrypted_seed_v2") }
+        // A write that stopped half way leaves the record under ".bak".
+        val onDisk = files.mapNotNullTo(HashSet()) { WalletStores.walletIdOfSeedPrefsFile(it.removeSuffix(".bak")) }
+        val listed = registry(app).allEntryIds()
+        val legacyOnDisk = files.any { it.removeSuffix(".bak") == WalletStores.seedRecordPrefs(WalletScope.legacy(false)) + ".xml" }
+        val expected = (onDisk + listed).associateWith { true } + (WalletIds.LEGACY to legacyOnDisk)
+        return expected.map { (id, known) ->
+            val p = app.getSharedPreferences(WalletStores.seedRecordPrefs(WalletScope(id, false)), Context.MODE_PRIVATE)
+            val hasSeed = p.contains("encrypted_seed") || p.contains("encrypted_seed_v2")
+            SeedRecord(known, hasSeed, if (hasSeed) p.getString(KEY_LAYER_KEY_ID, null) else null)
         }
     }
 

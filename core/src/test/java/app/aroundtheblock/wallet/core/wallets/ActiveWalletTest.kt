@@ -78,4 +78,24 @@ class ActiveWalletTest {
         java.io.File(ctx.dataDir, "shared_prefs").writeText("not a directory") // listFiles answers null
         org.junit.Assert.assertThrows(java.io.IOException::class.java) { ActiveWallet.layerKeyIds(ctx) }
     }
+
+    @Test
+    fun `for dropping a key a seed file or a listed wallet that shows no seed cannot be told`() {
+        assertEquals(setOf("k"), ActiveWallet.layerKeyIdsForDrop(withLayeredSecond()))
+        assertEquals(emptySet<String>(), ActiveWallet.layerKeyIdsForDrop(context(false)))
+        for (name in listOf("dgb_wallet_seed.xml", "dgb_wallet_seed_ffffffffffffffff.xml", "dgb_wallet_seed_ffffffffffffffff.xml.bak")) {
+            val prefs = InMemoryPrefsFactory()
+            val ctx = context(false, prefs)
+            java.io.File(ctx.dataDir, "shared_prefs").mkdirs()
+            java.io.File(ctx.dataDir, "shared_prefs/$name").writeText("")
+            assertEquals(name, null, ActiveWallet.layerKeyIdsForDrop(ctx))
+            assertEquals("an empty leftover would hold up making a key", emptySet<String>(), ActiveWallet.layerKeyIds(ctx))
+        }
+        val listed = context(false)
+        ActiveWallet.registry(listed).reserve(false, WalletOrigin.CREATED, 1L)!!
+        assertEquals(null, ActiveWallet.layerKeyIdsForDrop(listed))
+        val unlistable = context(false)
+        java.io.File(unlistable.dataDir, "shared_prefs").writeText("not a directory")
+        assertEquals(null, ActiveWallet.layerKeyIdsForDrop(unlistable))
+    }
 }

@@ -38,6 +38,10 @@ import org.junit.rules.TemporaryFolder
  */
 class WalletProvisionerTest {
 
+    private var awaitingFirstPin = false
+    private val pins = mockk<app.aroundtheblock.wallet.core.security.PinManager>().also { io.mockk.every { it.awaitingFirstPin() } answers { awaitingFirstPin } }
+
+
     @get:Rule val tmp = TemporaryFolder()
 
     @Before fun setUp() {
@@ -97,7 +101,7 @@ class WalletProvisionerTest {
                 checkpointTimeNative = { 1_400_000_000L + it },
             )
         }
-        val provisioner = WalletProvisioner(registry, factory, eraser, deriveSeed, nowSecs = { 1_800_000_000L })
+        val provisioner = WalletProvisioner(registry, factory, eraser, deriveSeed, AddWalletGate(pins), nowSecs = { 1_800_000_000L })
 
         /** The legacy wallet of a 4.1.4 install, holding [phrase] (both fingerprints, as 4.1.4 wrote them). */
         fun installLegacy(phrase: String = phraseA) {
@@ -130,7 +134,7 @@ class WalletProvisionerTest {
         d.installLegacy()
         val entry = d.prepared()
 
-        val result = d.provisioner.add(entry, phraseB, null, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
+        val result = d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
 
         assertEquals(entry.id, (result as AddResult.Added).entry.id)
         assertEquals(entry.id, d.registry.activeId(false))
@@ -147,7 +151,7 @@ class WalletProvisionerTest {
         d.installLegacy()
         val entry = d.prepared(WalletOrigin.CREATED)
 
-        assertTrue(d.provisioner.add(entry, phraseB, null, 1_800_000_000L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
+        assertTrue(d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1_800_000_000L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
 
         assertEquals("created", d.prefs.prefsFor("dgb_wallet_seed_${entry.id}").getString("wallet_origin", null))
         assertEquals(WalletOrigin.CREATED, d.registry.find(entry.id)!!.origin)
@@ -160,7 +164,7 @@ class WalletProvisionerTest {
         assertEquals("legacy", d.provisioner.duplicateOf(false, phraseA, null)?.id)
 
         val entry = d.prepared()
-        val result = d.provisioner.add(entry, phraseA, null, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
+        val result = d.provisioner.add(entry, AddWalletProof.PIN, phraseA, null, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
 
         assertEquals("legacy", (result as AddResult.Duplicate).existing.id)
         assertTrue(d.prefs.prefsFor("dgb_wallet_seed_${entry.id}").all.isEmpty())
@@ -173,7 +177,7 @@ class WalletProvisionerTest {
         val entry = d.prepared()
         assertTrue("prepareSeedKey made no alias", d.masterAliasesOf(entry.id).isNotEmpty())
 
-        assertTrue(d.provisioner.add(entry, phraseA, null, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Duplicate)
+        assertTrue(d.provisioner.add(entry, AddWalletProof.PIN, phraseA, null, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Duplicate)
 
         assertTrue(d.registry.incomplete().isEmpty())
         assertNull(d.registry.find(entry.id))
@@ -184,7 +188,7 @@ class WalletProvisionerTest {
     @Test fun `a duplicate of a wallet added earlier is found`() {
         val d = Device()
         d.installLegacy(phraseA)
-        val b = (d.provisioner.add(d.prepared(), phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) as AddResult.Added).entry
+        val b = (d.provisioner.add(d.prepared(), AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) as AddResult.Added).entry
 
         assertEquals(b.id, d.provisioner.duplicateOf(false, phraseB, null)?.id)
         assertNull("a mainnet wallet is not a testnet duplicate", d.provisioner.duplicateOf(true, phraseB, null))
@@ -227,10 +231,10 @@ class WalletProvisionerTest {
     @Test fun `a phrase whose seed cannot be derived is not added`() {
         val d = Device()
         d.installLegacy(phraseA)
-        val provisioner = WalletProvisioner(d.registry, d.factory, d.eraser, { _, _ -> null })
+        val provisioner = WalletProvisioner(d.registry, d.factory, d.eraser, { _, _ -> null }, AddWalletGate(pins))
         val entry = provisioner.prepareSeedKey(false, WalletOrigin.RESTORED)!!.first
 
-        assertEquals(AddResult.Failed, provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
+        assertEquals(AddResult.Failed, provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
 
         assertTrue(d.registry.incomplete().isEmpty())
         assertFalse(d.eraser.anythingLeft(WalletScope(entry.id, false)))
@@ -262,7 +266,7 @@ class WalletProvisionerTest {
         assertEquals(EntryState.PENDING, entry.state)
         assertTrue("dgb_wallet_master_${entry.id}_v2" in d.vault.keys.keys)
 
-        assertTrue(d.provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
+        assertTrue(d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
     }
 
     @Test fun `a failed record write leaves no entry and no store`() {
@@ -271,7 +275,7 @@ class WalletProvisionerTest {
         val entry = d.prepared()
         d.prefs.refuseWritesTo("dgb_wallet_seed_${entry.id}")
 
-        assertEquals(AddResult.Failed, d.provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
+        assertEquals(AddResult.Failed, d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
 
         assertTrue(d.registry.incomplete().isEmpty())
         assertNull(d.registry.find(entry.id))
@@ -288,7 +292,7 @@ class WalletProvisionerTest {
         val legacyKeys = d.vault.keys.filterKeys { WalletStores.walletIdOfAlias(it) == WalletIds.LEGACY }
         val blocks = File(d.root, "files/saved_blocks.bin").readBytes().toList()
 
-        assertTrue(d.provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
+        assertTrue(d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
 
         val after = d.prefsSnapshot()
         for ((name, held) in before) assertEquals("store $name changed", held, after[name])
@@ -321,7 +325,7 @@ class WalletProvisionerTest {
     @Test fun `abandon never touches a wallet that is not being added`() {
         val d = Device()
         d.installLegacy()
-        val added = (d.provisioner.add(d.prepared(), phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) as AddResult.Added).entry
+        val added = (d.provisioner.add(d.prepared(), AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) as AddResult.Added).entry
         val before = d.prefsSnapshot()
         val keys = d.vault.keys.keys.toSet()
 
@@ -337,10 +341,10 @@ class WalletProvisionerTest {
     @Test fun `a derivation that throws fails the add and leaves nothing`() {
         val d = Device()
         d.installLegacy()
-        val provisioner = WalletProvisioner(d.registry, d.factory, d.eraser, { _, _ -> throw IllegalStateException("jni") })
+        val provisioner = WalletProvisioner(d.registry, d.factory, d.eraser, { _, _ -> throw IllegalStateException("jni") }, AddWalletGate(pins))
         val entry = provisioner.prepareSeedKey(false, WalletOrigin.RESTORED)!!.first
 
-        assertEquals(AddResult.Failed, provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
+        assertEquals(AddResult.Failed, provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
 
         assertNull(d.registry.find(entry.id))
         assertFalse(d.eraser.anythingLeft(WalletScope(entry.id, false)))
@@ -354,10 +358,10 @@ class WalletProvisionerTest {
             every { erase(any()) } throws IllegalStateException("disk")
             every { anythingLeft(any()) } throws IllegalStateException("disk")
         }
-        val provisioner = WalletProvisioner(d.registry, d.factory, eraser, { _, _ -> null })
+        val provisioner = WalletProvisioner(d.registry, d.factory, eraser, { _, _ -> null }, AddWalletGate(pins))
         val entry = provisioner.prepareSeedKey(false, WalletOrigin.RESTORED)!!.first
 
-        assertEquals(AddResult.Failed, provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
+        assertEquals(AddResult.Failed, provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
         assertFalse(provisioner.abandon(entry.id))
 
         assertEquals("housekeeping erases it at the next launch", listOf(entry.id), d.registry.incomplete().map { it.id })
@@ -370,7 +374,7 @@ class WalletProvisionerTest {
             if (scope.isLegacy) d.factory.forScope(scope)
             else mockk<WalletManager> { every { prepareSeedKeyForNewRecord() } throws IllegalStateException("keystore") }
         }
-        val provisioner = WalletProvisioner(d.registry, factory, d.eraser, d.deriveSeed)
+        val provisioner = WalletProvisioner(d.registry, factory, d.eraser, d.deriveSeed, AddWalletGate(pins))
 
         val (entry, readiness) = provisioner.prepareSeedKey(false, WalletOrigin.CREATED)!!
 
@@ -386,7 +390,7 @@ class WalletProvisionerTest {
         val entry = d.prepared()
         val legacyBefore = d.prefs.prefsFor("dgb_wallet_seed").all.toMap()
 
-        val result = d.provisioner.add(entry, phraseB, null, 1_704_067_200L, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49)))
+        val result = d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1_704_067_200L, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP44, WatchedAccount.COINOMI_BIP49)))
 
         assertTrue("$result", result is AddResult.Added)
         val record = d.prefs.prefsFor("dgb_wallet_seed_${entry.id}")
@@ -400,7 +404,7 @@ class WalletProvisionerTest {
         val d = Device()
         d.installLegacy()
         val entry = d.prepared()
-        assertTrue(d.provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
+        assertTrue(d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW) is AddResult.Added)
         assertFalse(d.prefs.prefsFor("dgb_wallet_seed_${entry.id}").contains(WatchedAccounts.KEY))
     }
 
@@ -409,7 +413,7 @@ class WalletProvisionerTest {
         d.installLegacy()
         val entry = d.prepared(WalletOrigin.CREATED)
 
-        assertEquals(AddResult.Failed, d.provisioner.add(entry, phraseB, null, 1L, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP44))))
+        assertEquals(AddResult.Failed, d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, WalletIdentityProperties.forRestoredUnasked(setOf(WatchedAccount.COINOMI_BIP44))))
 
         assertNull(d.registry.find(entry.id))
         assertFalse(d.eraser.anythingLeft(WalletScope(entry.id, false)))
@@ -428,7 +432,7 @@ class WalletProvisionerTest {
         val legacyBefore = d.prefs.prefsFor("dgb_wallet_seed").durable.toMap()
         val coinomi = app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties.forRestored(app.aroundtheblock.wallet.core.digiid.PhraseSource.COINOMI)
 
-        assertTrue(d.provisioner.add(entry, phraseB, null, 1_704_067_200L, coinomi) is AddResult.Added)
+        assertTrue(d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1_704_067_200L, coinomi) is AddResult.Added)
 
         val record = d.prefs.prefsFor("dgb_wallet_seed_${entry.id}")
         assertEquals("standard", record.durable["digiid_site_key_root"])
@@ -445,7 +449,7 @@ class WalletProvisionerTest {
         d.prefs.refuseWritesTo("dgb_wallet_seed_${entry.id}")
         val coinomi = app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties.forRestored(app.aroundtheblock.wallet.core.digiid.PhraseSource.COINOMI)
 
-        assertEquals(AddResult.Failed, d.provisioner.add(entry, phraseB, null, 1L, coinomi))
+        assertEquals(AddResult.Failed, d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, coinomi))
 
         assertNull(d.registry.find(entry.id))
         val record = d.prefs.prefsFor("dgb_wallet_seed_${entry.id}")
@@ -459,10 +463,35 @@ class WalletProvisionerTest {
         val entry = d.prepared(WalletOrigin.CREATED)
         val standard = app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties.UPGRADE_ROW.copy(siteKeyRoot = app.aroundtheblock.wallet.core.digiid.SiteKeyRoot.STANDARD)
 
-        assertEquals(AddResult.Failed, d.provisioner.add(entry, phraseB, null, 1L, standard))
+        assertEquals(AddResult.Failed, d.provisioner.add(entry, AddWalletProof.PIN, phraseB, null, 1L, standard))
 
         assertNull(d.registry.find(entry.id))
         assertFalse(d.eraser.anythingLeft(WalletScope(entry.id, false)))
         assertTrue(identityKeys.none { d.prefs.prefsFor("dgb_wallet_seed_${entry.id}").contains(it) })
+    }
+
+    // ── PIN-LAYER: an open app is not enough to add a wallet ──────────────────────────────────────
+
+    @Test fun `without the PIN nothing is written and nothing is left`() {
+        for (proof in listOf(null, AddWalletProof.FINGERPRINT)) {
+            val d = Device()
+            d.installLegacy()
+            val entry = d.prepared()
+            assertEquals("$proof", AddResult.Failed, d.provisioner.add(entry, proof, phraseB, null, 1L, WalletIdentityProperties.UPGRADE_ROW))
+            assertEquals("the refused add left a wallet", null, d.registry.find(entry.id))
+        }
+    }
+
+    @Test fun `a fingerprint is enough only until the PIN is first entered, asked at the write`() {
+        awaitingFirstPin = true
+        val gate = AddWalletGate(pins)
+        val early = gate.proofNow()
+        assertEquals(AddWalletProof.FINGERPRINT, early)
+        assertTrue(gate.takesFingerprint() && gate.admits(early))
+        awaitingFirstPin = false
+        assertFalse("a fingerprint from before the PIN still adds a wallet", gate.admits(early))
+        assertEquals(AddWalletProof.PIN, gate.proofNow())
+        assertTrue(gate.admits(AddWalletProof.PIN))
+        assertFalse(gate.admits(null))
     }
 }
