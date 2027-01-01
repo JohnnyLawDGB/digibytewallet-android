@@ -13,7 +13,7 @@
 //
 // Rig: the cf_checkpoint_veto_kat idiom. BRPeerManager.c is #include-d for its statics; synthetic
 // BRPeerNew() peers that are never added to connectedPeers (so the connected filter-peer count is
-// 0, the hatch branch), an unregistered stop hash (the alignment guard is a no-op), a chain
+// 0, the hatch branch), a made-up stop hash (cf_asked.h gives it a block), a chain
 // anchored just above the top compiled checkpoint (read from the real table), and a resident
 // floor block so a re-anchor has somewhere to go. No socket is touched.
 //
@@ -33,6 +33,7 @@
 #include <stdint.h>
 
 #include "BRPeerManager.c"
+#include "../cf_asked.h"   // its cfheaders batches are answers to requests
 
 #include "BRBIP32Sequence.h"
 #include "BRBIP39Mnemonic.h"
@@ -111,7 +112,9 @@ static void diverge(Rig *r, BRPeer *p, UInt256 prev)
     UInt256 batch[5];
     for (int i = 0; i < 5; i++) batch[i] = u256_fill((uint8_t)(0x90 + i));
     BRPeerCallbackInfo info = { .peer = p, .manager = r->manager, .hash = UINT256_ZERO };
-    _peerRelayedCFHeaders(&info, FILTER_TYPE_BASIC, u256_fill(0xEF), prev, batch, 5);
+    UInt256 stop = u256_fill(0xEF);          // a stop block per range: a re-anchored chain is asked about another one
+    stop.u32[0] = r->manager->compactFilterChain ? BRCompactFilterChainNextHeight(r->manager->compactFilterChain) : 0;
+    _peerRelayedCFHeaders(&info, FILTER_TYPE_BASIC, stop, prev, batch, 5);
 }
 
 static int chainIntact(const Rig *r)

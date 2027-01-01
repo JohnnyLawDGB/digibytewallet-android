@@ -173,7 +173,11 @@ run_bits() {
     # G5-QUORUM reference arms: each must fail exactly its own checks (the set of FAIL lines is compared whole).
     red_exact() {   # $1 = flag, $2 = label, remaining = the exact expected FAIL lines
         local flag="$1" label="$2"; shift 2
-        if ! build "$BUILD_DIR/$label${bits}" "$bits" "-D$flag"; then
+        local with=()
+        # The f795f60 shape took any peer's batch. With CF-UNSOLICITED a late probe answer is dropped by that check
+        # even without this shape's own, so the arm goes back to the acceptance of its time as well.
+        [ "$flag" = CF_CKPT_G5R2_UNFIXED ] && with=(-DCF_UNSOLICITED_UNFIXED)
+        if ! build "$BUILD_DIR/$label${bits}" "$bits" "-D$flag" "${with[@]}"; then
             echo "GATE FAILURE: ${bits}-bit $flag arm did not compile."; FAIL=1; return
         fi
         "$BUILD_DIR/$label${bits}" > "$BUILD_DIR/$label${bits}.log" 2>&1; local r=$?
