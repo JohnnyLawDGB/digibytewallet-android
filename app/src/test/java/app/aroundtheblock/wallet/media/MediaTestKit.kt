@@ -23,6 +23,7 @@ import org.robolectric.shadows.ShadowMediaCodec
 import java.io.EOFException
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The real media files, core's and this module's. */
 internal fun mediaFile(name: String): File =
@@ -133,6 +134,8 @@ internal class StandInDecoders {
     val made: MutableList<String> = Collections.synchronizedList(ArrayList())
     val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     var without = emptySet<String>()
+    /** Samples they were given. */
+    val decoded = AtomicInteger()
     /** None of them starts. */
     var fails = false
     /** The H.264 profiles the phone's decoder says it has. */
@@ -144,6 +147,7 @@ internal class StandInDecoders {
         val name = "test.$mime"
         ShadowMediaCodec.addDecoder(name, ShadowMediaCodec.CodecConfig(1 shl 20, 1 shl 20, object : ShadowMediaCodec.CodecConfig.Codec {
             override fun process(input: java.nio.ByteBuffer, output: java.nio.ByteBuffer) {
+                decoded.incrementAndGet()
                 input.position(input.limit())
                 output.put(ByteArray(4_096)) // silence, in whole frames
             }

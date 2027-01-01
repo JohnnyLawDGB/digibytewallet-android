@@ -35,7 +35,7 @@ enum class PlaybackEnd {
     /** The file could not be read or parsed. */
     BROKEN,
 
-    /** This phone's decoder or sound output gave up. The file may be good, and may play on another phone. */
+    /** This phone's decoder or sound output gave up, or nothing moved any more. The file may be good, and may play on another phone. */
     PHONE_FAILED,
 }
 
@@ -122,8 +122,6 @@ internal object TrackRules {
         null
     } catch (e: MediaRefused) {
         e.why
-    } catch (_: RuntimeException) {
-        PlaybackEnd.BROKEN // it ends inside a number
     }
 
     private fun audio(format: Format): PlaybackEnd? = when {

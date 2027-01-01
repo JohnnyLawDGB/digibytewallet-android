@@ -221,12 +221,7 @@ class AssetMediaPlayer internal constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val causes = generateSequence<Throwable>(error) { it.cause }.take(16).toList()
-            // Whatever a parser threw on the loading thread, running out of memory included, the file could not be read.
-            // An Error on the playback thread is not among these: Media3 does not catch it there, and it ends the app.
-            val why = causes.firstNotNullOfOrNull { (it as? MediaRefused)?.why }
-                ?: if (error.errorCode in PHONE_ERRORS) PlaybackEnd.PHONE_FAILED else PlaybackEnd.BROKEN
-            end(why, causes.last())
+            end(reason(error), causes(error).last())
         }
 
         /** Every track here is one [TrackRules] let through. One that is left out has no decoder on this phone. */
@@ -334,6 +329,22 @@ class AssetMediaPlayer internal constructor(
          * has passed on the Note 8 (owner, 2026-12-31). Android 8 never does: nothing there has been measured.
          */
         private const val ANDROID_9_MEASURED = false
+
+        private fun causes(error: Throwable) = generateSequence(error) { it.cause }.take(16).toList()
+
+        /**
+         * A file is called broken only for what the file did. Running out of memory comes here from the loading thread;
+         * on the playback thread Media3 does not catch an Error, and it ends the app.
+         */
+        internal fun reason(error: PlaybackException): PlaybackEnd {
+            val causes = causes(error)
+            return causes.firstNotNullOfOrNull { (it as? MediaRefused)?.why } ?: when {
+                causes.any { it is OutOfMemoryError } -> PlaybackEnd.LOW_MEMORY
+                // The timeout is Media3's, when nothing has moved for a while. Who is to blame is not known.
+                error.errorCode in PHONE_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT -> PlaybackEnd.PHONE_FAILED
+                else -> PlaybackEnd.BROKEN
+            }
+        }
 
         fun playsOn(android: Int): Boolean = android >= Build.VERSION_CODES.Q || (ANDROID_9_MEASURED && android == Build.VERSION_CODES.P)
 

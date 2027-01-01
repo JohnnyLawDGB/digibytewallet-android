@@ -83,36 +83,119 @@ class TrackRulesTest {
         assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, refusal(format))
     }
 
-    /** Bits of an H.264 picture description, a baseline one: what stands in front of the size, the size in blocks, the crop. */
-    private fun description(across: Int, down: Int, crop: List<Int>? = null, whole: Boolean = true): ByteArray {
-        val bits = StringBuilder()
-        fun number(v: Int) = (v + 1).toString(2).let { bits.append("0".repeat(it.length - 1)).append(it) }
-        bits.append("01000010").append("0".repeat(16)) // profile 66
-        number(0); number(0); number(2); number(1); bits.append('0')
-        number(across - 1); number(down - 1); bits.append(if (whole) "1" else "00").append('1')
-        bits.append(if (crop == null) '0' else '1'); crop?.forEach(::number)
-        bits.append("01")
-        val payload = bits.toString().chunked(8).map { it.padEnd(8, '0').toInt(2).toByte() }.toByteArray()
-        // An encoder puts a 3 behind two zeros, so that no start code stands in the data.
-        val escaped = ArrayList<Byte>()
-        for (b in payload) { if (escaped.takeLast(2) == listOf<Byte>(0, 0) && b in 0..3) escaped += 3; escaped += b }
-        return byteArrayOf(0, 0, 0, 1, 0x67) + escaped
+    /** The bits of an H.264 picture description, one field after another. */
+    private class Fields {
+        private val bits = StringBuilder()
+        fun raw(v: String) = apply { bits.append(v) }
+        fun byte(v: Int) = raw(v.toString(2).padStart(8, '0'))
+        /** A number with no sign, as `ue(v)`; [signed] is `se(v)`. */
+        fun number(v: Long) = (v + 1).toString(2).let { raw("0".repeat(it.length - 1)).raw(it) }
+        fun signed(v: Long) = number(if (v > 0) 2 * v - 1 else -2 * v)
+
+        /** With its start code, the bit that ends it, and a 3 wherever a start code could be read into it. */
+        fun unit(ended: Boolean = true): ByteArray {
+            val payload = (bits.toString() + if (ended) "1" else "").chunked(8).map { it.padEnd(8, '0').toInt(2).toByte() }
+            val escaped = ArrayList<Byte>()
+            for (b in payload) { if (escaped.takeLast(2) == listOf<Byte>(0, 0) && b in 0..3) escaped += 3; escaped += b }
+            return byteArrayOf(0, 0, 0, 1, 0x67) + escaped
+        }
     }
 
+    /** A description, by default one of the plain profile with nothing unusual; each part can be replaced. */
+    private fun description(
+        across: Long = 120, down: Long = 68, crop: List<Long>? = null, whole: Boolean = true, profile: Int = 66, id: Long = 0, high: Fields.() -> Unit = {},
+        frames: Long = 0, order: Fields.() -> Unit = { number(2) }, references: Long = 1, more: Fields.() -> Unit = {},
+    ): Fields = Fields().apply {
+        byte(profile); byte(0); byte(40); number(id)
+        high()
+        number(frames); order(); number(references); raw("0")
+        number(across - 1); number(down - 1); raw(if (whole) "1" else "00"); raw("1")
+        raw(if (crop == null) "0" else "1"); crop?.forEach { number(it) }
+        raw("0"); more()
+    }
+
+    /** What the High profile adds: colour, two depths, lossless, and the scaling lists if there are any. */
+    private fun colour(chroma: Long = 1, luma: Long = 0, chromaDepth: Long = 0, lists: Fields.() -> Unit = { raw("0") }): Fields.() -> Unit =
+        { number(chroma); number(luma); number(chromaDepth); raw("0"); lists() }
+
+    private fun judged(vararg setup: ByteArray) = refusal(video(MimeTypes.VIDEO_H264) { setInitializationData(setup.toList()) })
+
     @Test fun `the size that counts is the coded one, in front of any crop`() {
-        fun with(vararg setup: ByteArray) = refusal(video(MimeTypes.VIDEO_H264) { setInitializationData(setup.toList()) })
-        assertEquals("1080 lines are coded as 1088", null, with(description(120, 68, listOf(0, 0, 0, 4))))
-        assertEquals("upright", null, with(description(68, 120)))
-        assertEquals("in fields", null, with(description(120, 34, whole = false)))
-        assertEquals("4096x2304 cropped to 1920x1080", PlaybackEnd.PICTURE_TOO_LARGE, with(description(256, 144, listOf(0, 1_088, 0, 612))))
-        assertEquals("one block more across", PlaybackEnd.PICTURE_TOO_LARGE, with(description(121, 68)))
-        assertEquals("one block more down", PlaybackEnd.PICTURE_TOO_LARGE, with(description(120, 69)))
-        assertEquals("fields count double", PlaybackEnd.PICTURE_TOO_LARGE, with(description(120, 68, whole = false)))
-        assertEquals("nothing left behind the crop", PlaybackEnd.BROKEN, with(description(120, 68, listOf(0, 960, 0, 0))))
-        assertEquals("a crop larger than the picture", PlaybackEnd.BROKEN, with(description(120, 68, listOf(0, 0, 2_000, 0))))
-        assertEquals("cut off", PlaybackEnd.BROKEN, with(description(120, 68).copyOf(8)))
-        assertEquals("the second one counts too", PlaybackEnd.PICTURE_TOO_LARGE, with(description(120, 68), description(256, 144)))
-        assertEquals("behind another unit in one piece", PlaybackEnd.PICTURE_TOO_LARGE, with(byteArrayOf(0, 0, 0, 1, 0x68, 1, 2) + description(256, 144)))
+        val large = description(256, 144).unit()
+        assertEquals("1080 lines are coded as 1088", null, judged(description(crop = listOf(0, 0, 0, 4)).unit()))
+        assertEquals("upright", null, judged(description(68, 120).unit()))
+        assertEquals("in fields", null, judged(description(120, 34, whole = false).unit()))
+        assertEquals("4096x2304 cropped to 1920x1080", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(256, 144, listOf(0, 1_088, 0, 612)).unit()))
+        assertEquals("one block more across", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(121, 68).unit()))
+        assertEquals("one block more down", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(120, 69).unit()))
+        assertEquals("fields count double", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(120, 68, whole = false).unit()))
+        assertEquals("nothing left behind the crop", PlaybackEnd.BROKEN, judged(description(crop = listOf(0, 960, 0, 0)).unit()))
+        assertEquals("a crop larger than the picture", PlaybackEnd.BROKEN, judged(description(crop = listOf(0, 0, 2_000, 0)).unit()))
+        assertEquals("the second one counts too", PlaybackEnd.PICTURE_TOO_LARGE, judged(description().unit(), large))
+        assertEquals("behind another unit in one piece", PlaybackEnd.PICTURE_TOO_LARGE, judged(byteArrayOf(0, 0, 0, 1, 0x68, 1, 2) + large))
+    }
+
+    @Test fun `every part a real description has is read`() {
+        val flat: Fields.() -> Unit = { raw("1"); repeat(8) { raw("0") } }
+        // The first list is sent, each step the same; the second says at once that the standard's own is used; the last is long.
+        val sent: Fields.() -> Unit = { raw("1").raw("1"); repeat(16) { signed(0) }; raw("1").signed(-8); repeat(5) { raw("0") }; raw("1"); repeat(64) { signed(1) } }
+        val good = mapOf(
+            "Main" to description(profile = 77), "Extended" to description(profile = 88),
+            "High" to description(profile = 100, high = colour()), "High, grey" to description(profile = 100, high = colour(chroma = 0)),
+            "scaling lists, none sent" to description(profile = 100, high = colour(lists = flat)), "scaling lists" to description(profile = 100, high = colour(lists = sent)),
+            "the largest of everything" to description(id = 31, frames = 12, order = { number(0).number(12) }, references = 16),
+            "pictures in a cycle" to description(order = { number(1).raw("1").signed(-2_147_483_647).signed(2_147_483_647).number(255); repeat(255) { signed(-3) } }),
+            "something about how it is shown" to description(more = { raw("1011") }),
+        )
+        assertEquals(emptyMap<String, Any>(), good.mapValues { judged(it.value.unit()) }.filterValues { it != null })
+        // What is read in front of the size is stepped over exactly: a size one block too large is still found behind it.
+        for (high in listOf(colour(lists = flat), colour(lists = sent))) assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, judged(description(121, profile = 100, high = high).unit()))
+        for (cycle in listOf(0L, 1L, 7L, 255L)) assertEquals("a cycle of $cycle", PlaybackEnd.PICTURE_TOO_LARGE,
+            judged(description(121, order = { number(1).raw("0").signed(5).signed(-5).number(cycle); repeat(cycle.toInt()) { signed(it.toLong()) } }).unit()))
+        assertEquals("zeros behind it", null, judged(description().unit() + ByteArray(5), byteArrayOf(0, 0, 0, 1, 0x68, 1)))
+    }
+
+    @Test fun `a description two readers could read in two ways is refused`() {
+        fun zeros(n: Int): Fields.() -> Unit = { raw("0".repeat(n) + "1" + "0".repeat(n)) }
+        val broken = mapOf(
+            "offset_for_non_ref_pic with 33 zeros" to description(order = { number(1).raw("0"); zeros(33)(); signed(0).number(0) }),
+            "with 32" to description(order = { number(1).raw("0"); zeros(32)(); signed(0).number(0) }),
+            "with 64, which wrap round to nought" to description(order = { number(1).raw("0").raw("0".repeat(64) + "1" + "0".repeat(63) + "1").signed(0).number(0) }),
+            "the offset between fields" to description(order = { number(1).raw("0").signed(0); zeros(32)(); number(0) }),
+            "an offset in the cycle" to description(order = { number(1).raw("0").signed(0).signed(0).number(1); zeros(32)() }),
+            "a step of a scaling list" to description(profile = 100, high = colour(lists = { raw("1").raw("1"); zeros(32)() })),
+            "id 32" to description(id = 32), "frame numbers of 17 bits" to description(frames = 13),
+            "order of pictures 3" to description(order = { number(3) }), "order in 17 bits" to description(order = { number(0).number(13) }),
+            "a cycle of 256" to description(order = { number(1).raw("0").signed(0).signed(0).number(256); repeat(256) { signed(0) } }),
+            "17 references" to description(references = 17),
+            "colour 4" to description(profile = 100, high = colour(chroma = 4)), "15 bits" to description(profile = 100, high = colour(luma = 7)),
+            "15 bits of colour" to description(profile = 100, high = colour(chromaDepth = 7)),
+            "a step of 128" to description(profile = 100, high = colour(lists = { raw("1").raw("1").signed(128); repeat(15) { signed(0) }; repeat(7) { raw("0") } })),
+            "a step of -129" to description(profile = 100, high = colour(lists = { raw("1").raw("1").signed(-129); repeat(15) { signed(0) }; repeat(7) { raw("0") } })),
+            "4097 blocks" to description(across = 4_097), "a crop of 65521" to description(crop = listOf(0, 65_521, 0, 0)),
+        )
+        assertEquals(emptyMap<String, Any>(), broken.mapValues { judged(it.value.unit()) }.filterValues { it != PlaybackEnd.BROKEN })
+
+        val whole = description(crop = listOf(0, 0, 0, 4)).unit()
+        for (length in 5 until whole.size) assertEquals("ends after $length bytes", PlaybackEnd.BROKEN, judged(whole.copyOf(length)))
+        assertEquals("the flag behind the crop is missing", PlaybackEnd.BROKEN, judged(Fields().apply {
+            byte(66); byte(0); byte(40); number(0).number(0).number(2).number(1).raw("0").number(119).number(67).raw("1").raw("1").raw("0")
+        }.unit()))
+        assertEquals("two zeros and a 2", PlaybackEnd.BROKEN, judged(byteArrayOf(0, 0, 0, 1, 0x67, 66, 0, 0, 2, 40)))
+        assertEquals("a 3 in front of a 4", PlaybackEnd.BROKEN, judged(byteArrayOf(0, 0, 0, 1, 0x67, 66, 0, 0, 3, 4)))
+        assertEquals("5 KB", PlaybackEnd.BROKEN, judged(whole + ByteArray(5_000) { 1 }))
+    }
+
+    @Test fun `only the profiles that are played pass`() {
+        // 139, 134 and 135 name a colour format too. To a reader that does not know them, the size stands elsewhere.
+        for (profile in listOf(0, 44, 83, 86, 110, 118, 122, 128, 134, 135, 138, 139, 144, 244, 255)) for (high in listOf(colour(), {})) {
+            assertEquals("profile $profile", PlaybackEnd.CANNOT_PLAY_FORMAT, judged(description(profile = profile, high = high).unit()))
+        }
+        assertEquals("4:2:2 under the name of High", PlaybackEnd.CANNOT_PLAY_FORMAT, judged(description(profile = 100, high = colour(chroma = 2)).unit()))
+        assertEquals("10 bits under the name of High", PlaybackEnd.CANNOT_PLAY_FORMAT, judged(description(profile = 100, high = colour(luma = 2, chromaDepth = 2)).unit()))
+        fun second(of: Fields) = of.unit().also { it[4] = 0x6F }
+        assertEquals("a second view's", PlaybackEnd.CANNOT_PLAY_FORMAT, judged(second(description(profile = 118, high = colour()))))
+        assertEquals("a second view's is held to the size too", PlaybackEnd.PICTURE_TOO_LARGE, judged(second(description(121))))
     }
 
     @Test fun `the reviewer's cropped file is refused`() {
@@ -124,8 +207,8 @@ class TrackRulesTest {
     }
 
     @Test fun `a description inside a sample is read before the decoder has it, however it is cut up`() {
-        val good = description(120, 68)
-        val large = description(256, 144)
+        val good = description().unit()
+        val large = description(256, 144).unit()
         fun sample(bytes: ByteArray, piece: Int): PlaybackEnd? {
             val track = HeldOutput(Received(), MediaContainer.MP4, { 0 }, canSeek = true).track(0, C.TRACK_TYPE_VIDEO)
             track.format(video(MimeTypes.VIDEO_H264))
@@ -143,6 +226,41 @@ class TrackRulesTest {
             assertEquals("in pieces of $piece", null, sample(good + picture, piece))
             assertEquals("in pieces of $piece", PlaybackEnd.PICTURE_TOO_LARGE, sample(picture + large + picture, piece))
             assertEquals("last, in pieces of $piece", PlaybackEnd.PICTURE_TOO_LARGE, sample(picture + large, piece))
+        }
+    }
+
+    @Test fun `a start code that comes another way than the picture behind it is a start code`() {
+        // As the MP4 parser does it: it writes the start code itself, and the unit from the file.
+        val unit = description(256, 144).unit()
+        val track = HeldOutput(Received(), MediaContainer.MP4, { 0 }, canSeek = true).track(0, C.TRACK_TYPE_VIDEO)
+        track.format(video(MimeTypes.VIDEO_H264))
+        track.sampleData(ParsableByteArray(unit.copyOf(4)), 4)
+        var at = 4
+        val file = androidx.media3.common.DataReader { to, offset, most -> minOf(most, unit.size - at).also { System.arraycopy(unit, at, to, offset, it); at += it } }
+        track.sampleData(file, unit.size - 4, false)
+        assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, why { track.sampleMetadata(0, 0, unit.size, 0, null) })
+    }
+
+    @Test fun `a move forgets a description it cut off`() {
+        val output = HeldOutput(Received(), MediaContainer.MP4, { 0 }, canSeek = true)
+        val track = output.track(0, C.TRACK_TYPE_VIDEO)
+        track.format(video(MimeTypes.VIDEO_H264))
+        fun add(bytes: ByteArray) = track.sampleData(ParsableByteArray(bytes), bytes.size)
+        val picture = byteArrayOf(0, 0, 0, 1, 0x65, 9, 9)
+        for (cut in listOf(2, 3, 4, 5, 9)) {
+            add(description(256, 144).unit().copyOf(cut))
+            output.restarted()
+            add(picture)
+            assertEquals("cut after $cut", null, why { track.sampleMetadata(0, 0, picture.size, 0, null) })
+        }
+    }
+
+    @Test fun `a sample accounts for every byte written for it`() {
+        for ((size, offset, expected) in listOf(Triple(100, 0, null), Triple(60, 40, null), Triple(99, 0, PlaybackEnd.BROKEN), Triple(50, 40, PlaybackEnd.BROKEN), Triple(101, 0, PlaybackEnd.BROKEN))) {
+            held.restarted()
+            val track = track()
+            track.sampleData(ParsableByteArray(100), 100)
+            assertEquals("$size and $offset of 100", expected, why { track.sampleMetadata(0, 0, size, offset, null) })
         }
     }
 

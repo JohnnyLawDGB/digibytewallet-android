@@ -36,7 +36,10 @@ internal class AssetMediaCache(
     )
 
     /** What a kept file was when it arrived. */
-    private class Kept(val size: Long, val sha256: ByteArray)
+    private class Kept(val size: Long, val sha256: ByteArray) {
+        /** The last time it was opened, reading it failed. */
+        var readFailed = false
+    }
 
     /** Least recently opened first. */
     private val kept = LinkedHashMap<String, Kept>(16, 0.75f, true)
@@ -69,16 +72,22 @@ internal class AssetMediaCache(
     /**
      * The kept file of [cid] when it is still what was downloaded. One that is shown not to be is deleted, and that
      * is null. Null too, soon after [stopped] says so, and then nothing was decided about the file. A read that fails
-     * and a memory that is short are thrown, and leave the file where it is.
+     * and a memory that is short are thrown, and leave the file where it is; but one whose read fails twice running
+     * is deleted, so that a new download can take its place.
      */
     @Synchronized
     fun open(cid: String, stopped: () -> Boolean = { false }): Pair<File, MediaFile>? {
         val known = kept[cid] ?: return null
         val file = media(cid)
         val media = try {
-            if (file.length() == known.size && unchanged(cid, file, known, stopped)) MediaFileCheck.read(file, stopped) as? MediaFile else null
+            (if (file.length() == known.size && unchanged(cid, file, known, stopped)) MediaFileCheck.read(file, stopped) as? MediaFile else null)
+                .also { known.readFailed = false }
         } catch (e: IOException) {
-            if (stopped()) null else throw e
+            if (!stopped() && !known.readFailed) {
+                known.readFailed = true
+                throw e
+            }
+            null
         }
         if (media == null && stopped()) return null
         if (media == null) {
