@@ -23,13 +23,13 @@ the release branch is cut ([`RELEASING.md`](RELEASING.md) §1). "If ready" rows 
 |---|---|---|
 | **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted; built, draft PR #345, not merged |
 | **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 to 4. Item 5 shipped in 4.1.6. PIN-LAYER touches the same screens | accepted; not started |
-| **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | accepted; not started |
+| **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | accepted; built, not merged |
 | **DigiAsset media player** | Play a DigiAsset's video or audio in the app, after a tap, from a file downloaded once. Design: [`docs/superpowers/specs/2026-11-22-asset-media-player-design.md`](docs/superpowers/specs/2026-11-22-asset-media-player-design.md) | accepted (owner, 2026-12-31, back from 4.1.8); download, player and screen built; the checks on phones and with hostile files (MEDIA-CHECK) are not done |
 | **Address book, payment notes, CSV export** | Names for addresses, a note on a payment, and the history as a file. Names and notes stay on the phone and a wipe erases them; the file goes where the user saves it | accepted; design first |
-| **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | accepted; not started |
-| **SCAN-413-WORDS** | The same scan tells the owner of a very large wallet that the server will not take it, instead of "check network" | accepted; not started |
+| **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | accepted; built, not merged |
+| **SCAN-413-WORDS** | The same scan tells the owner of a very large wallet that the server will not take it, instead of "check network" | accepted; built, not merged |
 | **RECOVERY-EMPTY-ASSET-CHANGE** | Recover funds also moves plain DGB that an earlier asset send left as change on the other phrase | if ready |
-| **Screens that match the app** | The Tor setting says up front that the app goes back to a direct connection when Tor fails. Other screens are read against the code and corrected the same way | accepted; not started |
+| **Screens that match the app** | The Tor setting says up front that the app goes back to a direct connection when Tor fails. Other screens are read against the code and corrected the same way | accepted; built, not merged |
 | **Host suites in CI** | One flaky red arm, and shards that a slow runner cannot push over the time limit | if ready |
 
 ## After 4.1.7

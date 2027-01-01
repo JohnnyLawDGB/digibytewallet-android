@@ -119,9 +119,9 @@ Tor is opt-in and off by default (Settings → Network Info).
 **If Tor fails, the app connects directly.** While Tor is on and still starting, nothing goes out: peers
 are not dialled, and an HTTP request waits up to 30 s and then fails. The app gives up on Tor when its start
 fails or takes longer than 90 s, when the wallet still has 0 peers 120 s after the sync service started, or when a
-running Tor stops carrying peer connections. It then raises the "Tor unavailable" banner on the wallet screen, and
-from that moment peers **and** new HTTP connections go direct, showing the device's IP address. The
-banner's retry, or a restart of the app, brings Tor back. No setting keeps the app offline instead.
+running Tor stops carrying peer connections. It then raises the "Tor unavailable" banner on the wallet screen (since
+4.1.7 also a notification, once for each fallback, wherever that banner is not in view), and from that moment
+peers **and** new HTTP connections go direct, showing the device's IP address. The banner's retry, or a restart of the app, brings Tor back. No setting keeps the app offline instead.
 The background worker is the exception: with Tor on it dials peers only through a running Tor. Code:
 `core/tor/TorRoute.kt`, `di/NetworkModule.kt`, `SyncService.raiseTorFallback`, `WorkerPeerRoute.kt`.
 

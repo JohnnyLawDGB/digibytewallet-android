@@ -38,7 +38,7 @@ class RetiredAddressConfirmGateTest {
     private val enabledLines = mapOf(
         "SendConfirmationDialog" to "enabled = retiredSendAllowed(address, retiredConfirmed),",
         "DigiDollarConfirmationDialog" to "enabled = retiredSendAllowed(address, retiredConfirmed),",
-        "AssetSendConfirmDialog" to "enabled = !sending && retiredSendAllowed(recipientAddress, retiredConfirmed),",
+        "AssetSendConfirmDialog" to "enabled = retiredSendAllowed(recipientAddress, retiredConfirmed),",
     )
 
     @Test fun `every send confirmation keeps Send disabled until the warning is confirmed`() {

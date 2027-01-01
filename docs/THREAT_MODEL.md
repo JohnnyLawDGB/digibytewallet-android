@@ -163,7 +163,9 @@ exposure. Bold entries are known residual risks.
   and an own-node host name is refused (an IPv4 address is needed
   while Tor is on). **If Tor fails, the wallet falls back to direct
   connections**, for peers and for its own HTTP requests, after raising
-  the "Tor unavailable" banner (risk 5).
+  the "Tor unavailable" banner (risk 5), and, since 4.1.7, a notification
+  wherever that banner is not in view. The Tor setting says so
+  before Tor is turned on.
   **Not covered:** the in-app Market is a WebView whose network stack
   ignores the app's proxy; while Tor is on the wallet says so and
   loads it only if the user continues. Turning Tor on or off ends the

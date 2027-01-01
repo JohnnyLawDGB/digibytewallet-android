@@ -33,18 +33,28 @@ enum class AssetSendScreenState {
     /** Holding the asset, nothing sent yet — show the editable form. */
     FORM,
 
+    /** An approved send is out: being built, or published and waiting for a peer's answer (up to 25 s). The wallet may
+     *  no longer hold the asset, so this is drawn from the approval, never from the held asset. */
+    SENDING,
+
     /** A send completed, or may still go out ([of]'s `sendMayHaveGone`). Show a terminal result and a way
      *  out; never the form, never a spinner, and never an armed Send button. */
     DONE,
     ;
 
+    /** Whether Back and the top bar's arrow leave the screen. Not while a send is out: leaving before it is signed stops
+     *  it, and nothing would say so. */
+    val mayLeave: Boolean get() = this != SENDING
+
     companion object {
-        fun of(sendSucceeded: Boolean, assetLoaded: Boolean, sendMayHaveGone: Boolean = false): AssetSendScreenState = when {
+        fun of(sendSucceeded: Boolean, assetLoaded: Boolean, sendMayHaveGone: Boolean = false, sending: Boolean = false): AssetSendScreenState = when {
             // Checked FIRST, deliberately: after a successful send the asset is normally
             // gone, and asking about it first is what produced the permanent spinner.
             sendSucceeded -> DONE
             // PR 343 review 10 (design 5.6): taken back, but its saved copy may still go out. No form either.
             sendMayHaveGone -> DONE
+            // Before the asset too: its rows are marked spent while the send still waits for a peer.
+            sending -> SENDING
             assetLoaded -> FORM
             else -> LOADING
         }

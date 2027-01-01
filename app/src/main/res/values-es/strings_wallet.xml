@@ -82,7 +82,7 @@
     <string name="battery_body_samsung">\n\nEn Samsung, abre también Mantenimiento del dispositivo → Batería → \"Apps que nunca se suspenden\" y añade HoldFast Wallet.</string>
     <string name="battery_open_settings">Abrir ajustes</string>
     <string name="tor_title">Nueva función de privacidad</string>
-    <string name="tor_body">El enrutamiento Tor ya está disponible. Cuando se activa, tu billetera se conecta a la red DigiByte a través de Tor, ocultando tu dirección IP a los pares.\n\n¿Activar el enrutamiento Tor?</string>
+    <string name="tor_body">El enrutamiento Tor ya está disponible. Cuando se activa, tu billetera se conecta a la red DigiByte a través de Tor, ocultando tu dirección IP a los pares.\n\nSi Tor falla, la billetera se conecta directamente, y los pares y los servidores pueden ver tu dirección IP. La app te avisa cuando eso ocurre.\n\n¿Activar el enrutamiento Tor?</string>
     <string name="tor_enable">Activar</string>
     <string name="common_not_now">Ahora no</string>
 
@@ -114,7 +114,7 @@
     <string name="wallet_balance_refresh_failed">No se pudo actualizar el saldo</string>
     <string name="wallet_reconcile_unreachable">No pudimos contactar con el nodo de conciliación tras esta actualización. El saldo mostrado puede estar desactualizado.</string>
     <string name="wallet_tor_unavailable">Tor no disponible: usando conexiones directas</string>
-    <string name="wallet_tor_timeout">Tor no alcanzó la red a tiempo, así que la billetera se conecta directamente a los pares en esta sesión. Tu IP es visible para los pares hasta que reinicies la app.</string>
+    <string name="wallet_tor_timeout">Tor no se conectó o se detuvo. La billetera ahora se conecta directamente, así que los pares y los servidores pueden ver tu dirección IP. Para volver a intentar con Tor, toca “%1$s” o reinicia la app.</string>
     <string name="wallet_node_offline">Tu nodo está desconectado</string>
     <string name="wallet_node_offline_body">El nodo emparejado no está accesible o no está sirviendo filtros compactos ahora mismo. Comprueba que esté en marcha y accesible, y que tenga peerblockfilters=1 configurado.</string>
     <string name="wallet_node_not_dialled">Tu nodo no está conectado</string>
@@ -331,6 +331,8 @@
 
     <string name="as_send_title">Enviar activo</string>
     <string name="as_broadcast">Transacción difundida</string>
+    <string name="as_sending">Enviando…</string>
+    <string name="as_sending_wait">La billetera envía esto y espera a que un par lo acepte. Puede tardar medio minuto.</string>
     <string name="as_send_failed">Error al enviar</string>
     <string name="as_balance">Saldo: %1$s</string>
     <string name="as_quantity">Cantidad</string>
@@ -465,11 +467,12 @@
     <string name="ni_more_holes">+%1$d más…</string>
     <string name="ni_privacy">Privacidad</string>
     <string name="ni_tor">Enrutamiento Tor</string>
+    <string name="ni_tor_fallback">Si Tor falla, la billetera se conecta directamente, y los pares y los servidores pueden ver tu dirección IP. La app te avisa cuando eso ocurre.</string>
     <string name="ni_dandelion">Difusión Dandelion</string>
     <string name="ni_dandelion_sub">Oculta qué par vio primero tu transacción. Recurre a una difusión normal si no hay ningún nodo Dandelion accesible.</string>
     <string name="ni_own_node">Nodo propio</string>
     <string name="ni_use_own_node">Usar mi propio nodo</string>
-    <string name="ni_use_own_node_sub">Sincronizar solo a través de tu nodo DigiByte (filtros compactos). Tu nodo debe ejecutar peerblockfilters=1.</string>
+    <string name="ni_use_own_node_sub">La billetera prefiere tu nodo DigiByte (filtros compactos). También usa otros pares, salvo que “%1$s” esté activado. Tu nodo debe ejecutar peerblockfilters=1.</string>
     <string name="ni_setup_guide">Cómo configurar tu propio nodo</string>
     <string name="ni_setup_guide_sub">Dos líneas en digibyte.conf permiten que un nodo que ya ejecutas sirva a esta billetera. ¿Aún no tienes nodo? Empieza aquí.</string>
     <string name="ni_scan_node_qr">Escanear QR del nodo</string>
@@ -510,8 +513,8 @@
     <string name="sec_wipe_after_enabled">Borrado tras %1$d activado</string>
     <string name="sec_recovery_phrase">Frase de recuperación</string>
     <string name="sec_view_phrase">Ver frase de recuperación</string>
-    <string name="sec_view_phrase_sub">Requiere PIN + verificación biométrica</string>
-    <string name="sec_view_phrase_body">Tu frase de recuperación da acceso completo a tu billetera.\n\n• Nunca la compartas con nadie\n• Nunca la introduzcas en ningún sitio web\n• Guárdala sin conexión en un lugar seguro\n\nPara continuar se requiere PIN + autenticación biométrica.</string>
+    <string name="sec_view_phrase_sub">Pide tu PIN, y tu huella o tu rostro si la app puede usarlos en este teléfono</string>
+    <string name="sec_view_phrase_body">Tu frase de recuperación da acceso completo a tu billetera.\n\n• Nunca la compartas con nadie\n• Nunca la introduzcas en ningún sitio web\n• Guárdala sin conexión en un lugar seguro\n\nPara continuar, la app pide tu PIN, y tu huella o tu rostro si puede usarlos en este teléfono.</string>
     <string name="sec_understand">Lo entiendo: continuar</string>
     <string name="sec_danger_zone">Zona de peligro</string>
     <string name="sec_wipe_wallet">Borrar billetera</string>
@@ -629,7 +632,7 @@
     <string name="ab_security_value">Autocustodia</string>
     <string name="ab_security_desc">Tus claves nunca salen de este dispositivo. Ninguna empresa ni servidor guarda tus fondos: solo tú controlas tu billetera. Si pierdes tu frase semilla, nadie puede recuperarla por ti.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Verificación de Pago Simplificada: se sincroniza directamente con la red P2P de DigiByte sin descargar toda la cadena de bloques. Usa filtros de bloque compactos BIP157/158: tu billetera descarga los filtros y los comprueba en el dispositivo, así las direcciones que posees nunca salen de tu teléfono.</string>
+    <string name="ab_sync_desc">Verificación de Pago Simplificada: se sincroniza directamente con la red P2P de DigiByte sin descargar toda la cadena de bloques. Usa filtros de bloque compactos BIP157/158: tu billetera descarga los filtros y los comprueba en este teléfono, así la sincronización no envía tus direcciones a nadie. Una comprobación que inicias tú, como “%1$s”, las envía a un servidor.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">Este software se proporciona bajo la Licencia MIT.</string>
@@ -735,6 +738,10 @@
     <string name="reconcile_not_in_wallet">No está en esta billetera</string>
     <string name="reconcile_wallet_only">En la billetera, no informado por el nodo</string>
     <string name="reconcile_no_missing_funds">No se encontraron fondos faltantes.</string>
+    <string name="reconcile_history_not_read">No se pudo leer el historial de direcciones, así que esta búsqueda solo revisó las monedas sin gastar. Una transacción de DigiDollar o DigiAsset faltante no aparecería aquí. Inténtalo más tarde.</string>
+    <string name="reconcile_history_partial">No se pudo revisar todo el historial de direcciones. Es posible que una transacción de DigiDollar o DigiAsset faltante no aparezca aquí. Inténtalo más tarde.</string>
+    <string name="reconcile_history_partial_rescan">No se pudo revisar todo el historial de direcciones. Es posible que una transacción de DigiDollar o DigiAsset faltante no aparezca aquí.</string>
+    <string name="reconcile_history_too_large">El historial de direcciones de esta billetera es demasiado grande para el servidor de consulta, así que esta búsqueda solo revisó las monedas sin gastar. Una transacción de DigiDollar o DigiAsset faltante no aparecería aquí.</string>
     <string name="reconcile_intro_body">Normalmente la billetera encuentra tus transacciones por sí misma, con filtros de bloque compactos (BIP157/158) de pares de DigiByte. Si una sincronización se interrumpió, pueden faltar transacciones en la billetera aunque estén en la cadena.\n\nEste escaneo envía las direcciones de tu billetera a un nodo DigiByte, pregunta qué salidas sin gastar y transacciones les pertenecen, y añade las que le falten a la billetera.</string>
     <string name="reconcile_txs_already_in_wallet">Transacciones ya en la billetera</string>
     <string name="reconcile_txs_not_added">Transacciones no añadidas (no son de esta billetera)</string>
@@ -761,7 +768,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor y algunas billeteras antiguas guardan monedas en formatos de dirección que esta billetera no usa, así que la sincronización no puede verlas. Una comprobación puede encontrarlas, pero envía las direcciones que derivan de tu frase a DigiScope (api.digiscope.me), que informa de los fondos que tengan. No es necesaria para una frase de HoldFast Wallet o de la antigua app DigiByte. También puedes ejecutarla más tarde desde Ajustes → Recuperar fondos de otra billetera.</string>
     <string name="restore_other_check">Comprobar otros formatos</string>
     <string name="restore_nudge_title">¿Restaurada, pero sin fondos?</string>
-    <string name="restore_nudge_body">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. “%1$s” busca los dos formatos que más usan esas apps, aquí en el teléfono, y no envía nada a ningún servidor. “%2$s” revisa más formatos, incluidos los de billeteras DigiByte antiguas: envía las direcciones que derivan de tu frase a %3$s, que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
+    <string name="restore_nudge_body">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. “%1$s” busca los dos formatos que más usan esas apps, aquí en el teléfono. Un DigiAsset que encuentre se consulta en DigiStamp y DigiScope, como cualquier otro de esta billetera. “%2$s” revisa más formatos, incluidos los de billeteras DigiByte antiguas: envía las direcciones que derivan de tu frase a %3$s, que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
     <string name="restore_nudge_body_on">Si esta frase viene de otra app de billetera (Securus, Coinomi, Ledger, Trezor), sus monedas pueden estar en formatos de dirección que una restauración normal no revisa. “%1$s” revisa más formatos, incluidos los de billeteras DigiByte antiguas: envía las direcciones que derivan de tu frase a %2$s, que informa de los fondos que tengan. Si pusiste una frase de contraseña en la otra app, restaura de nuevo e introdúcela.</string>
     <string name="restore_nudge_look_here">Buscar en esta billetera</string>
     <string name="restore_scan_deriving">Derivando direcciones…</string>
@@ -908,6 +915,8 @@
         <item quantity="other">Sincronizando %1$d%% — %2$d pares</item>
     </plurals>
     <string name="sync_notif_connecting">Conectando con pares…</string>
+    <string name="sync_notif_only_no_address">Sin conexión: solo se permite tu nodo, y no tiene una dirección utilizable</string>
+    <string name="sync_notif_only_no_answer">Sin conexión: solo se permite tu nodo, y no responde</string>
     <string name="sync_notif_via_tor">" · mediante Tor"</string>
     <string name="notif_sends_channel">Tus envíos</string>
     <string name="notif_sends_channel_desc">Un envío en espera está listo, un envío aún no se ha confirmado o un envío que cancelaste se pagó al final.</string>
@@ -915,6 +924,9 @@
     <string name="notif_send_review">Un envío en espera necesita tu revisión.</string>
     <string name="notif_send_late">Un envío aún no se ha confirmado.</string>
     <string name="notif_send_lost">Un envío que cancelaste se pagó al final.</string>
+    <string name="notif_tor_channel">Conexión Tor</string>
+    <string name="notif_tor_channel_desc">Tor falló y la billetera se conecta directamente.</string>
+    <string name="notif_tor_direct">Tor no funciona. La billetera ahora se conecta directamente, y los pares y los servidores pueden ver tu dirección IP.</string>
     <string name="hub_handle_title">Elige tu alias</string>
     <string name="hub_handle_intro">Tu identidad pseudónima en la comunidad. De 3 a 20 caracteres, solo letras, números y guion bajo.</string>
     <string name="hub_handle_available_desc">Disponible</string>
@@ -959,6 +971,7 @@
     <string name="reconcile_stuck_button">Eliminar envíos atascados</string>
     <string name="reconcile_rebuild_title">Reconstrucción completa desde la cadena</string>
     <string name="reconcile_done_title">Búsqueda completada</string>
+    <string name="reconcile_incomplete_title">Búsqueda incompleta</string>
     <string name="reconcile_addresses_scanned">Direcciones analizadas</string>
     <string name="reconcile_txs_imported">Transacciones importadas</string>
     <string name="reconcile_history_recovered">Recuperadas del historial</string>
@@ -966,6 +979,7 @@
     <string name="reconcile_failed_title">La búsqueda falló</string>
     <string name="reconcile_fail_no_addresses">No hay direcciones disponibles (¿billetera no cargada?)</string>
     <string name="reconcile_fail_node">La solicitud al nodo falló — revisa la red o el punto de conexión</string>
+    <string name="reconcile_fail_too_large">Esta billetera es demasiado grande para el servidor de consulta, así que la búsqueda no se pudo completar. No es un problema de red y tus monedas no se ven afectadas. “%1$s”, más abajo, busca transacciones faltantes sin ese servidor.</string>
     <string name="reconcile_fail_error">La búsqueda se detuvo por un error: %1$s</string>
     <string name="reconcile_stage_pending">Comprobando transacciones pendientes…</string>
     <string name="reconcile_stage_history">Analizando el historial de direcciones…</string>
@@ -1008,7 +1022,7 @@
     <string name="restore_source_unsure">No estoy seguro</string>
     <string name="restore_source_unsure_sub">Inicia sesión como siempre lo ha hecho esta aplicación. Puedes activar el inicio de sesión compatible con Coinomi más tarde en Ajustes. Si faltan monedas, abre «%1$s» en Ajustes.</string>
     <string name="restore_source_continue">Continuar</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus y otras guardan monedas en tipos de dirección más antiguos. Esta billetera también buscará esas monedas, y las contará y gastará. Esa búsqueda no se puede desactivar después. Se hace en este teléfono y no envía nada a un servidor. Deja de usar la frase en la otra aplicación.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus y otras guardan monedas en tipos de dirección más antiguos. Esta billetera también buscará esas monedas, y las contará y gastará. Esa búsqueda no se puede desactivar después. Se hace en este teléfono. Un DigiAsset que encuentre se consulta en DigiStamp y DigiScope, como cualquier otro de esta billetera. Deja de usar la frase en la otra aplicación.</string>
     <string name="restore_source_unanswered">La billetera no se restauró. Vuelve atrás, indica de dónde viene esta frase e inténtalo otra vez.</string>
     <string name="restore_other_app_failed">La billetera no se restauró. Vuelve atrás, escribe tu frase de nuevo e inténtalo otra vez. Tus monedas están a salvo.</string>
     <string name="set_watch_accounts">Buscar también monedas de otra aplicación de billetera</string>
@@ -1022,7 +1036,7 @@
     <string name="set_watch_accounts_running_sub">La búsqueda está en curso. Podrás enviar cuando termine.</string>
     <string name="watch_accounts_title">Buscar monedas antiguas</string>
     <string name="watch_accounts_when">¿Cuándo se usó esta frase por primera vez?</string>
-    <string name="watch_accounts_cost">La billetera revisa en este teléfono cada bloque desde entonces. Puede tardar horas. No puedes enviar hasta que termine. La búsqueda no envía nada a un servidor.</string>
+    <string name="watch_accounts_cost">La billetera revisa en este teléfono cada bloque desde entonces. Puede tardar horas. No puedes enviar hasta que termine. Un DigiAsset que encuentre se consulta en DigiStamp y DigiScope, como cualquier otro de esta billetera.</string>
     <string name="watch_accounts_cannot_undo">Esto no se puede desactivar después.</string>
     <string name="watch_accounts_start">Iniciar</string>
     <string name="watch_accounts_not_started">La búsqueda no empezó. No se cambió nada. Inténtalo de nuevo.</string>

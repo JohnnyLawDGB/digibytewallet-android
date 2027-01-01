@@ -30,7 +30,9 @@ import androidx.compose.ui.res.stringResource
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.asset.AssetManager
 import app.aroundtheblock.wallet.core.reconcile.ChainReconciliationService
+import app.aroundtheblock.wallet.core.reconcile.ChainReconciliationService.Closing
 import app.aroundtheblock.wallet.core.reconcile.ChainReconciliationService.Failure
+import app.aroundtheblock.wallet.core.reconcile.ChainReconciliationService.HistoryHalf
 import app.aroundtheblock.wallet.core.reconcile.ChainReconciliationService.Stage
 import app.aroundtheblock.wallet.core.reconcile.DgbNodeClient
 import app.aroundtheblock.wallet.core.reconcile.ClassTotal
@@ -356,9 +358,10 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                                 )
                                 .padding(16.dp)
                         ) {
+                            val whole = s.history == HistoryHalf.READ
                             Text(
-                                stringResource(R.string.reconcile_done_title),
-                                color = Color(0xFF6BE8A3),
+                                stringResource(if (whole) R.string.reconcile_done_title else R.string.reconcile_incomplete_title),
+                                color = if (whole) Color(0xFF6BE8A3) else Color(0xFFFFB74D),
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp
                             )
@@ -396,13 +399,17 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                                 if (p.walletOnly.count > 0) {
                                     ResultRow(stringResource(R.string.reconcile_wallet_only), line(p.walletOnly))
                                 }
-                                if (missing.count == 0) {
-                                    Text(
-                                        stringResource(R.string.reconcile_no_missing_funds),
-                                        color = Color(0xFFB0BEC5),
-                                        fontSize = 12.sp
-                                    )
-                                }
+                            }
+                            // "No missing funds found" only when both halves of the scan were read (SCAN-HISTORY-UNSAID).
+                            when (s.closing) {
+                                Closing.NO_MISSING_FUNDS -> stringResource(R.string.reconcile_no_missing_funds)
+                                Closing.HISTORY_NOT_READ -> stringResource(R.string.reconcile_history_not_read)
+                                Closing.HISTORY_PARTIAL -> stringResource(R.string.reconcile_history_partial)
+                                Closing.HISTORY_PARTIAL_RESCAN -> stringResource(R.string.reconcile_history_partial_rescan)
+                                Closing.HISTORY_TOO_LARGE -> stringResource(R.string.reconcile_history_too_large)
+                                Closing.NOTHING -> null
+                            }?.let {
+                                Text(it, color = if (whole) Color(0xFFB0BEC5) else Color(0xFFFFB74D), fontSize = 12.sp)
                             }
                             Spacer(Modifier.height(8.dp))
                             ResultRow(
@@ -505,6 +512,8 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                                 when (s.failure) {
                                     Failure.NO_ADDRESSES -> stringResource(R.string.reconcile_fail_no_addresses)
                                     Failure.NODE_REQUEST -> stringResource(R.string.reconcile_fail_node)
+                                    Failure.TOO_LARGE -> stringResource(
+                                        R.string.reconcile_fail_too_large, stringResource(R.string.reconcile_rebuild_title))
                                     // The detail is an exception's own text: shown as it is, after
                                     // a line the user can read.
                                     Failure.ERROR -> stringResource(R.string.reconcile_fail_error, s.detail)
