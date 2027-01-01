@@ -7,7 +7,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.container.NalUnitUtil
 import app.aroundtheblock.wallet.core.media.MediaContainer
 import app.aroundtheblock.wallet.core.media.MediaFileCheck
 import java.io.IOException
@@ -32,7 +31,12 @@ enum class PlaybackEnd {
     /** It had played for [MediaLimits.MAX_PLAY_MS]. */
     TIME_LIMIT,
     LOW_MEMORY,
+
+    /** The file could not be read or parsed. */
     BROKEN,
+
+    /** This phone's decoder or sound output gave up. The file may be good, and may play on another phone. */
+    PHONE_FAILED,
 }
 
 /** Ends the load. Carries no text: what a file says about itself is not repeated anywhere. */
@@ -67,7 +71,13 @@ object MediaLimits {
     const val OPEN_MS = 10_000L
     const val NO_PROGRESS_MS = 5_000
 
-    fun fits(width: Int, height: Int) = max(width, height) <= LONG_SIDE && min(width, height) <= SHORT_SIDE
+    fun fits(width: Int, height: Int) = width > 0 && height > 0 && max(width, height) <= LONG_SIDE && min(width, height) <= SHORT_SIDE
+
+    /**
+     * How wide a picture of [width] is shown. A file names the shape of its pixels as it likes, also none or one
+     * two billion wide. Beyond four to one it is not believed, and the pixels are square.
+     */
+    fun shownWidth(width: Int, pixelShape: Float): Int = (width * if (pixelShape in 0.25f..4f) pixelShape else 1f).roundToInt()
 }
 
 /**
@@ -100,17 +110,20 @@ internal object TrackRules {
 
     private fun video(format: Format): PlaybackEnd? = when {
         format.width <= 0 || format.height <= 0 -> PlaybackEnd.BROKEN
-        !MediaLimits.fits(format.width, format.height) || !setupFits(format) -> PlaybackEnd.PICTURE_TOO_LARGE
+        !MediaLimits.fits(format.width, format.height) -> PlaybackEnd.PICTURE_TOO_LARGE
         // A rate worked out from a rounded duration can be a little over. One not declared cannot be judged.
         format.frameRate != Format.NO_VALUE.toFloat() && format.frameRate.roundToInt() > MediaLimits.MAX_FRAME_RATE -> PlaybackEnd.CANNOT_PLAY_FORMAT
-        else -> null
+        else -> setup(format)
     }
 
-    /** H.264 says the picture's size a second time, in the setup the decoder goes by. */
-    private fun setupFits(format: Format): Boolean = format.sampleMimeType != MimeTypes.VIDEO_H264 || format.initializationData.all { nal ->
-        // A start code of four bytes, then the unit; type 7 describes the picture.
-        nal.size < 5 || nal[4].toInt() and 0x1F != 7 ||
-            NalUnitUtil.parseSpsNalUnit(nal, 4, nal.size).let { MediaLimits.fits(it.width, it.height) }
+    /** H.264 names the size again in the setup the decoder goes by ([H264Sizes]). VP8 and VP9 name it only in the pictures. */
+    private fun setup(format: Format): PlaybackEnd? = if (format.sampleMimeType != MimeTypes.VIDEO_H264) null else try {
+        format.initializationData.forEach { bytes -> H264Sizes().run { feed(bytes, 0, bytes.size); end() } }
+        null
+    } catch (e: MediaRefused) {
+        e.why
+    } catch (_: RuntimeException) {
+        PlaybackEnd.BROKEN // it ends inside a number
     }
 
     private fun audio(format: Format): PlaybackEnd? = when {

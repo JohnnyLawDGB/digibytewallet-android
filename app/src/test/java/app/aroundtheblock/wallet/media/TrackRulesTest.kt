@@ -6,10 +6,16 @@ import androidx.media3.common.DrmInitData
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
+import androidx.media3.extractor.DefaultExtractorInput
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.wav.WavExtractor
 import app.aroundtheblock.wallet.core.media.MediaContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -75,6 +81,122 @@ class TrackRulesTest {
         val format = out.tracks.values.first().formats.first()
         assertEquals("the box says it is small", 64 to 48, format.width to format.height)
         assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, refusal(format))
+    }
+
+    /** Bits of an H.264 picture description, a baseline one: what stands in front of the size, the size in blocks, the crop. */
+    private fun description(across: Int, down: Int, crop: List<Int>? = null, whole: Boolean = true): ByteArray {
+        val bits = StringBuilder()
+        fun number(v: Int) = (v + 1).toString(2).let { bits.append("0".repeat(it.length - 1)).append(it) }
+        bits.append("01000010").append("0".repeat(16)) // profile 66
+        number(0); number(0); number(2); number(1); bits.append('0')
+        number(across - 1); number(down - 1); bits.append(if (whole) "1" else "00").append('1')
+        bits.append(if (crop == null) '0' else '1'); crop?.forEach(::number)
+        bits.append("01")
+        val payload = bits.toString().chunked(8).map { it.padEnd(8, '0').toInt(2).toByte() }.toByteArray()
+        // An encoder puts a 3 behind two zeros, so that no start code stands in the data.
+        val escaped = ArrayList<Byte>()
+        for (b in payload) { if (escaped.takeLast(2) == listOf<Byte>(0, 0) && b in 0..3) escaped += 3; escaped += b }
+        return byteArrayOf(0, 0, 0, 1, 0x67) + escaped
+    }
+
+    @Test fun `the size that counts is the coded one, in front of any crop`() {
+        fun with(vararg setup: ByteArray) = refusal(video(MimeTypes.VIDEO_H264) { setInitializationData(setup.toList()) })
+        assertEquals("1080 lines are coded as 1088", null, with(description(120, 68, listOf(0, 0, 0, 4))))
+        assertEquals("upright", null, with(description(68, 120)))
+        assertEquals("in fields", null, with(description(120, 34, whole = false)))
+        assertEquals("4096x2304 cropped to 1920x1080", PlaybackEnd.PICTURE_TOO_LARGE, with(description(256, 144, listOf(0, 1_088, 0, 612))))
+        assertEquals("one block more across", PlaybackEnd.PICTURE_TOO_LARGE, with(description(121, 68)))
+        assertEquals("one block more down", PlaybackEnd.PICTURE_TOO_LARGE, with(description(120, 69)))
+        assertEquals("fields count double", PlaybackEnd.PICTURE_TOO_LARGE, with(description(120, 68, whole = false)))
+        assertEquals("nothing left behind the crop", PlaybackEnd.BROKEN, with(description(120, 68, listOf(0, 960, 0, 0))))
+        assertEquals("a crop larger than the picture", PlaybackEnd.BROKEN, with(description(120, 68, listOf(0, 0, 2_000, 0))))
+        assertEquals("cut off", PlaybackEnd.BROKEN, with(description(120, 68).copyOf(8)))
+        assertEquals("the second one counts too", PlaybackEnd.PICTURE_TOO_LARGE, with(description(120, 68), description(256, 144)))
+        assertEquals("behind another unit in one piece", PlaybackEnd.PICTURE_TOO_LARGE, with(byteArrayOf(0, 0, 0, 1, 0x68, 1, 2) + description(256, 144)))
+    }
+
+    @Test fun `the reviewer's cropped file is refused`() {
+        val out = Received()
+        parse(arrayOf(Mp4Extractor(androidx.media3.extractor.text.SubtitleParser.Factory.UNSUPPORTED)), OneFileSource(mediaFile("cropped.mp4"), 0), out)
+        val format = out.tracks.values.first().formats.first()
+        assertEquals("precondition: Media3 tells what is left of it", 1_920 to 1_080, format.width to format.height)
+        assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, refusal(format))
+    }
+
+    @Test fun `a description inside a sample is read before the decoder has it, however it is cut up`() {
+        val good = description(120, 68)
+        val large = description(256, 144)
+        fun sample(bytes: ByteArray, piece: Int): PlaybackEnd? {
+            val track = HeldOutput(Received(), MediaContainer.MP4, { 0 }, canSeek = true).track(0, C.TRACK_TYPE_VIDEO)
+            track.format(video(MimeTypes.VIDEO_H264))
+            return why {
+                var at = 0
+                val reader = androidx.media3.common.DataReader { to, offset, most ->
+                    minOf(piece, most, bytes.size - at).also { System.arraycopy(bytes, at, to, offset, it); at += it }
+                }
+                while (at < bytes.size) track.sampleData(reader, bytes.size - at, false)
+                track.sampleMetadata(0, 0, bytes.size, 0, null)
+            }
+        }
+        val picture = byteArrayOf(0, 0, 0, 1, 0x65) + ByteArray(300) { 5 }
+        for (piece in listOf(1, 2, 3, 7, 4_096)) {
+            assertEquals("in pieces of $piece", null, sample(good + picture, piece))
+            assertEquals("in pieces of $piece", PlaybackEnd.PICTURE_TOO_LARGE, sample(picture + large + picture, piece))
+            assertEquals("last, in pieces of $piece", PlaybackEnd.PICTURE_TOO_LARGE, sample(picture + large, piece))
+        }
+    }
+
+    @Test fun `the shape of a pixel is believed up to four to one`() {
+        val shown = listOf(1f, 2f, 0.5f, 4f, 0.25f, 4.1f, 0.2f, 0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, 4.656613E-10f).map { MediaLimits.shownWidth(64, it) }
+        assertEquals(listOf(64, 128, 32, 256, 16, 64, 64, 64, 64, 64, 64, 64), shown)
+    }
+
+    // ── What a parser may ask for ────────────────────────────────────────────
+
+    private class Asking(private val ask: (ExtractorInput) -> Unit) : Extractor by WavExtractor() {
+        override fun init(output: ExtractorOutput) = Unit
+        override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int { ask(input); return Extractor.RESULT_END_OF_INPUT }
+    }
+
+    private fun asking(ask: (ExtractorInput) -> Unit): PlaybackEnd? {
+        val parser = HeldExtractor(Asking(ask), MediaContainer.WAV, { 0 })
+        parser.init(Received())
+        val endless = androidx.media3.common.DataReader { _, _, most -> most }
+        return why { parser.read(DefaultExtractorInput(endless, 0, 1L shl 30), PositionHolder()) }
+    }
+
+    @Test fun `a parser looks at most 1 MiB ahead, and never skips backwards`() {
+        val mib = 1 shl 20
+        val ways = mapOf<String, (ExtractorInput, Int) -> Unit>(
+            "peek" to { i, n -> i.peek(ByteArray(maxOf(n, 0)), 0, n) },
+            "peekFully" to { i, n -> i.peekFully(ByteArray(maxOf(n, 0)), 0, n) },
+            "peekFully to the end" to { i, n -> i.peekFully(ByteArray(maxOf(n, 0)), 0, n, true) },
+            "advancePeekPosition" to { i, n -> i.advancePeekPosition(n) },
+            "advancePeekPosition to the end" to { i, n -> i.advancePeekPosition(n, true) },
+        )
+        for ((way, look) in ways) {
+            assertEquals(way, null, asking { look(it, mib) })
+            assertEquals("$way: one more", PlaybackEnd.BROKEN, asking { look(it, mib + 1) })
+            assertEquals("$way: in two steps", PlaybackEnd.BROKEN, asking { it.advancePeekPosition(mib); look(it, 1) })
+            assertEquals("$way: negative", PlaybackEnd.BROKEN, asking { look(it, -1) })
+        }
+        for ((way, skip) in mapOf<String, (ExtractorInput) -> Unit>("skip" to { it.skip(-1) }, "skipFully" to { it.skipFully(-1) }, "skipFully to the end" to { it.skipFully(-1, true) })) {
+            assertEquals(way, PlaybackEnd.BROKEN, asking(skip))
+        }
+    }
+
+    @Test fun `samples are counted from each place anew`() {
+        var out: TrackOutput? = null
+        val parser = HeldExtractor(object : Extractor by WavExtractor() {
+            override fun init(output: ExtractorOutput) { out = output.track(0, C.TRACK_TYPE_AUDIO).apply { format(audio(MimeTypes.AUDIO_RAW)) } }
+            override fun seek(position: Long, timeUs: Long) = Unit
+        }, MediaContainer.WAV, { 0 })
+        parser.init(Received())
+        fun many() = why { repeat(40_000) { out!!.sampleMetadata(0, 0, 0, 0, null) } }
+        assertEquals("in one go they are allowed", null, many())
+        parser.seek(0, 0)
+        assertEquals("and again after a move", null, many())
+        assertEquals("not twice as many without one", PlaybackEnd.BROKEN, many())
     }
 
     /**
