@@ -110,7 +110,7 @@
 
     <!-- ── Tor prompt ───────────────────────────────────────────────────────────── -->
     <string name="tor_title">New Privacy Feature</string>
-    <string name="tor_body">Tor routing is now available. When enabled, your wallet connects to the DigiByte network through Tor, hiding your IP address from peers.\n\nEnable Tor routing?</string>
+    <string name="tor_body">Tor routing is now available. When enabled, your wallet connects to the DigiByte network through Tor, hiding your IP address from peers.\n\nIf Tor fails, the wallet connects directly, and peers and servers can see your IP address. The app tells you when that happens.\n\nEnable Tor routing?</string>
     <string name="tor_enable">Enable</string>
 
     <string name="common_not_now">Not now</string>
@@ -148,7 +148,7 @@
     <string name="wallet_balance_refresh_failed">Balance refresh failed</string>
     <string name="wallet_reconcile_unreachable">We couldn\'t reach the reconcile node after this upgrade. Your balance shown may be out of date.</string>
     <string name="wallet_tor_unavailable">Tor unavailable: using direct connections</string>
-    <string name="wallet_tor_timeout">Tor didn\'t reach the network in time so the wallet is connecting directly to peers for this session. Your IP is visible to peers until you restart the app.</string>
+    <string name="wallet_tor_timeout">Tor did not connect, or it stopped. The wallet now connects directly, so peers and servers can see your IP address. To try Tor again, tap “%1$s” or restart the app.</string>
     <string name="wallet_node_offline">Your node is offline</string>
     <!-- peerblockfilters=1 is a config key in the user\'s node file - do NOT translate it. -->
     <string name="wallet_node_offline_body">The paired node isn\'t reachable or isn\'t serving compact filters right now. Check that it\'s running and reachable, and that it has peerblockfilters=1 set.</string>
@@ -403,6 +403,8 @@
     <!-- ── DigiAsset send ───────────────────────────────────────────────────────── -->
     <string name="as_send_title">Send Asset</string>
     <string name="as_broadcast">Transaction broadcast</string>
+    <string name="as_sending">Sending…</string>
+    <string name="as_sending_wait">The wallet sends this and waits for a peer to take it. This can take half a minute.</string>
     <string name="as_send_failed">Send failed</string>
     <string name="as_balance">Balance: %1$s</string>
     <string name="as_quantity">Quantity</string>
@@ -438,11 +440,11 @@
     <string name="ad_balance">Balance</string>
     <string name="ad_info">Asset Info</string>
     <string name="ad_description">Description</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Media</string>
     <string name="ad_media_audio">Audio</string>
     <string name="ad_media_video">Video</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Total Supply</string>
     <string name="ad_unknown">Unknown</string>
@@ -550,12 +552,13 @@
     <string name="ni_more_holes">+%1$d more…</string>
     <string name="ni_privacy">Privacy</string>
     <string name="ni_tor">Tor Routing</string>
+    <string name="ni_tor_fallback">If Tor fails, the wallet connects directly, and peers and servers can see your IP address. The app tells you when that happens.</string>
     <string name="ni_dandelion">Dandelion broadcast</string>
     <string name="ni_dandelion_sub">Hides which peer first saw your transaction. Falls back to a normal broadcast if no Dandelion node is reachable.</string>
     <string name="ni_own_node">Own node</string>
     <string name="ni_use_own_node">Use my own node</string>
     <!-- peerblockfilters=1 is a config key - do NOT translate it. -->
-    <string name="ni_use_own_node_sub">Sync only through your DigiByte node (compact filters). Your node must run peerblockfilters=1.</string>
+    <string name="ni_use_own_node_sub">The wallet prefers your DigiByte node (compact filters). It also uses other peers, unless “%1$s” is on. Your node must run peerblockfilters=1.</string>
     <string name="ni_setup_guide">How to set up your own node</string>
     <!-- digibyte.conf is a filename - do NOT translate it. -->
     <string name="ni_setup_guide_sub">Two lines in digibyte.conf let a node you already run serve this wallet. No node yet? Start here.</string>
@@ -601,9 +604,9 @@
     <string name="sec_wipe_after_enabled">Wipe-after-%1$d enabled</string>
     <string name="sec_recovery_phrase">Recovery Phrase</string>
     <string name="sec_view_phrase">View Recovery Phrase</string>
-    <string name="sec_view_phrase_sub">Requires PIN + biometric verification</string>
+    <string name="sec_view_phrase_sub">Asks for your PIN, and for your fingerprint or face if the app can use it on this phone</string>
     <!-- WARNING: the three bullets are the only guidance before the phrase is shown. -->
-    <string name="sec_view_phrase_body">Your recovery phrase gives complete access to your wallet.\n\n• Never share it with anyone\n• Never enter it on any website\n• Store it offline in a safe place\n\nContinuing requires PIN + biometric authentication.</string>
+    <string name="sec_view_phrase_body">Your recovery phrase gives complete access to your wallet.\n\n• Never share it with anyone\n• Never enter it on any website\n• Store it offline in a safe place\n\nTo continue, the app asks for your PIN, and for your fingerprint or face if it can use it on this phone.</string>
     <string name="sec_understand">I Understand, Continue</string>
     <string name="sec_danger_zone">Danger Zone</string>
     <string name="sec_wipe_wallet">Wipe Wallet</string>
@@ -744,7 +747,7 @@
     <!-- WARNING: "nobody can recover it for you" is the whole point of self-custody. -->
     <string name="ab_security_desc">Your keys never leave this device. No company or server holds your funds: only you control your wallet. If you lose your seed phrase, nobody can recover it for you.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Simplified Payment Verification: syncs directly with the DigiByte P2P network without downloading the full blockchain. Uses BIP157/158 compact block filters: your wallet downloads filters and checks them on-device, so the addresses you own never leave your phone.</string>
+    <string name="ab_sync_desc">Simplified Payment Verification: syncs directly with the DigiByte P2P network without downloading the full blockchain. Uses BIP157/158 compact block filters: your wallet downloads filters and checks them on this phone, so syncing sends your addresses to nobody. A check you start yourself, such as “%1$s”, sends them to a server.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">This software is provided under the MIT License.</string>
@@ -872,6 +875,10 @@
     <string name="reconcile_not_in_wallet">Not in this wallet</string>
     <string name="reconcile_wallet_only">In the wallet, not reported by the node</string>
     <string name="reconcile_no_missing_funds">No missing funds found.</string>
+    <string name="reconcile_history_not_read">The address history could not be read, so this scan checked unspent coins only. A missing DigiDollar or DigiAsset transaction would not show here. Try again later.</string>
+    <string name="reconcile_history_partial">The address history could not be checked in full. A missing DigiDollar or DigiAsset transaction may not show here. Try again later.</string>
+    <string name="reconcile_history_partial_rescan">The address history could not be checked in full. A missing DigiDollar or DigiAsset transaction may not show here.</string>
+    <string name="reconcile_history_too_large">This wallet\'s address history is too large for the lookup server, so this scan checked unspent coins only. A missing DigiDollar or DigiAsset transaction would not show here.</string>
     <string name="reconcile_intro_body">The wallet normally finds your transactions itself, using compact block filters (BIP157/158) from DigiByte peers. If a sync was interrupted, some transactions may be missing from the wallet even though they are on the chain.\n\nThis scan sends your wallet\'s addresses to a DigiByte node, asks which unspent outputs and transactions belong to them, and adds any the wallet is missing.</string>
     <string name="reconcile_txs_already_in_wallet">Transactions already in wallet</string>
     <string name="reconcile_txs_not_added">Transactions not added (not this wallet\'s)</string>
@@ -902,9 +909,10 @@
          button opens the check, so it must keep saying that the check SENDS the addresses the
          phrase derives to the server named (%3$s: the server that check really asks, e.g.
          "DigiScope (api.digiscope.me)"). %1$s and %2$s are the two buttons; the first searches on
-         the phone and sends nothing. Translate faithfully; never soften it. -->
+         the phone, and a DigiAsset it finds is looked up at DigiStamp and DigiScope, like any the wallet holds.
+         Translate faithfully; never soften it. -->
     <string name="restore_nudge_title">Restored, but no funds found?</string>
-    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone, and sends nothing to a server. “%2$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds. “%2$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_nudge_look_here">Look in this wallet</string>
     <string name="restore_scan_deriving">Deriving addresses…</string>
@@ -1047,6 +1055,8 @@
         <item quantity="other">Syncing %1$d%% — %2$d peers</item>
     </plurals>
     <string name="sync_notif_connecting">Connecting to peers…</string>
+    <string name="sync_notif_only_no_address">Offline: only your node is allowed, and it has no usable address</string>
+    <string name="sync_notif_only_no_answer">Offline: only your node is allowed, and it does not answer</string>
     <string name="sync_notif_via_tor">" · via Tor"</string>
     <string name="notif_sends_channel">Your sends</string>
     <string name="notif_sends_channel_desc">A waiting send is ready, a send has not confirmed yet, or a send you cancelled was paid after all.</string>
@@ -1054,6 +1064,9 @@
     <string name="notif_send_review">A waiting send needs your review.</string>
     <string name="notif_send_late">A send has not confirmed yet.</string>
     <string name="notif_send_lost">A send you cancelled was paid after all.</string>
+    <string name="notif_tor_channel">Tor connection</string>
+    <string name="notif_tor_channel_desc">Tor failed and the wallet connects directly.</string>
+    <string name="notif_tor_direct">Tor is not working. The wallet now connects directly, and peers and servers can see your IP address.</string>
     <string name="hub_handle_title">Choose Your Handle</string>
     <string name="hub_handle_intro">Your pseudonymous community identity. 3-20 characters, alphanumeric and underscore only.</string>
     <string name="hub_handle_available_desc">Available</string>
@@ -1098,6 +1111,7 @@
     <string name="reconcile_stuck_button">Clear stuck sends</string>
     <string name="reconcile_rebuild_title">Full rebuild from chain</string>
     <string name="reconcile_done_title">Scan complete</string>
+    <string name="reconcile_incomplete_title">Scan incomplete</string>
     <string name="reconcile_addresses_scanned">Addresses scanned</string>
     <string name="reconcile_txs_imported">Transactions imported</string>
     <string name="reconcile_history_recovered">Recovered from history</string>
@@ -1105,6 +1119,7 @@
     <string name="reconcile_failed_title">Scan failed</string>
     <string name="reconcile_fail_no_addresses">No addresses available (wallet not loaded?)</string>
     <string name="reconcile_fail_node">Node request failed — check network or endpoint</string>
+    <string name="reconcile_fail_too_large">This wallet is too large for the lookup server, so the scan could not finish. This is not a network problem, and your coins are not affected. “%1$s” below looks for missing transactions without that server.</string>
     <string name="reconcile_fail_error">The scan stopped on an error: %1$s</string>
     <string name="reconcile_stage_pending">Checking pending transactions…</string>
     <string name="reconcile_stage_history">Scanning address history…</string>
@@ -1143,7 +1158,7 @@
     <string name="restore_source_unsure">Not sure</string>
     <string name="restore_source_unsure_sub">Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.</string>
     <string name="restore_source_continue">Continue</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the phrase in the other app.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds. Stop using the phrase in the other app.</string>
     <string name="restore_source_unanswered">The wallet was not restored. Go back and say where this phrase is from, then try again.</string>
     <string name="restore_other_app_failed">The wallet was not restored. Go back, enter your phrase again and try once more. Your coins are safe.</string>
     <string name="set_watch_accounts">Also look for coins from another wallet app</string>
@@ -1157,7 +1172,7 @@
     <string name="set_watch_accounts_running_sub">The search is running. You can send when it finishes.</string>
     <string name="watch_accounts_title">Look for older coins</string>
     <string name="watch_accounts_when">When was this phrase first used?</string>
-    <string name="watch_accounts_cost">The wallet checks every block since then on this phone. This can take hours. You cannot send until it finishes. The search sends nothing to a server.</string>
+    <string name="watch_accounts_cost">The wallet checks every block since then on this phone. This can take hours. You cannot send until it finishes. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds.</string>
     <string name="watch_accounts_cannot_undo">This cannot be turned off later.</string>
     <string name="watch_accounts_start">Start</string>
     <string name="watch_accounts_not_started">The search did not start. Nothing was changed. Try again.</string>
@@ -1358,4 +1373,88 @@
     <string name="contact_switch_dgb">This contact has a DigiByte address. Send DGB to it instead of DigiDollar? The amount you entered is cleared.</string>
     <string name="contact_switch_use">Use this address</string>
     <string name="contact_not_for_asset">This contact has a DigiDollar address. An asset cannot be sent to it.</string>
+    <!-- Export history (4.1.7): the CSV file. “unknown” is the word the file itself uses. -->
+    <string name="export_title">Export history</string>
+    <string name="export_sub">Save your payments as a CSV file</string>
+    <string name="export_warning">The file is not encrypted. Anyone who can open it can read your payments, addresses, contact names and notes, and so can a cloud service if you save it there. Erasing the wallet does not delete the file.</string>
+    <string name="export_about">The file holds every payment this wallet has found on this network, oldest first, for use in a spreadsheet. Column names, payment types and the word “unknown” are in English in every language. Dates are in UTC. No prices are in it.</string>
+    <string name="export_incomplete_now">This wallet’s history is not complete right now. The file may be missing payments or details.</string>
+    <string name="export_locks">The wallet locks while you choose a place. Unlock it afterwards, and the file is written.</string>
+    <string name="export_choose">Choose where to save</string>
+    <string name="export_writing">Writing payments: %1$d of %2$d</string>
+    <string name="export_stop">Stop</string>
+    <string name="export_saved">The file was saved. Payments in it: %1$d</string>
+    <string name="export_saved_incomplete">The wallet’s history was not complete when the file was written. It may be missing payments or details.</string>
+    <string name="export_records_unread">Contacts and notes could not be read, so their columns are empty.</string>
+    <string name="export_cancelled">The export was cancelled.</string>
+    <string name="export_failed">The file could not be written.</string>
+    <string name="export_nothing_saved">Nothing was saved.</string>
+    <string name="export_left">The file “%1$s” is incomplete, and the wallet could not delete it. Please delete it yourself.</string>
+    <string name="export_left_unnamed">An incomplete file was left where you chose to save, and the wallet could not delete it. Please delete it yourself.</string>
+    <string name="export_may_be_left">The file “%1$s” may have been left incomplete where you saved it. Please look, and delete it yourself.</string>
+    <string name="export_may_be_left_unnamed">An export was stopped, and an incomplete file may have been left where you chose to save it. Please look, and delete it yourself.</string>
+    <string name="export_no_picker">This phone has no app to choose where to save a file.</string>
+    <string name="export_add_up">To add up your payments, use the column wallet_change_dgb, not amount_dgb, and leave out rows with 0 confirmations. If a row reads “unknown” there, the sum is not complete.</string>
+    <string name="export_restore_date">If you restored this wallet with a date, payments from before it may be missing.</string>
+    <string name="export_app_closed">If the app is closed before the file is finished, an incomplete file can stay behind.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">Play</string>
+    <string name="am_getting">Getting the file…</string>
+    <!-- %1$s: what has arrived, %2$s: the size of the file, both formatted, e.g. "2.1 MB". -->
+    <string name="am_progress">%1$s of %2$s</string>
+    <string name="am_cancel_download">Cancel download</string>
+    <string name="am_opening">Opening…</string>
+    <string name="am_q_tor_off">Tor is on in Settings but not connected. This download will not use Tor, and DigiScope will see your network address.</string>
+    <string name="am_q_over_tor">Over Tor this download can take several minutes.</string>
+    <string name="am_q_metered">You are on mobile data or another connection with limited data.</string>
+    <string name="am_q_size">The file is %1$s.</string>
+    <string name="am_q_size_up_to">The file can be up to %1$s.</string>
+    <string name="am_q_download">Download</string>
+    <string name="am_try_again">Try again</string>
+    <string name="am_pause">Pause</string>
+    <string name="am_mute">Mute</string>
+    <string name="am_unmute">Unmute</string>
+    <string name="am_full_screen">Full screen</string>
+    <string name="am_close">Close</string>
+    <string name="am_position">Position in the file</string>
+    <!-- Read aloud: two spans of time in words, e.g. "1 minute 5 seconds". -->
+    <string name="am_position_of">%1$s of %2$s</string>
+    <string name="am_check_file_id">Checked against the asset\'s file ID.</string>
+    <string name="am_check_server">Served by DigiScope. This wallet cannot check this file against the asset\'s file ID.</string>
+    <!-- %1$s: a time of day. The same in am_busy_until. -->
+    <string name="am_not_here">This file was not on the server when the wallet last asked. You can try again after %1$s.</string>
+    <!-- %1$s: the limit; %2$s: the size of this file. -->
+    <string name="am_too_large">This file is too large for the wallet to play. The limit is %1$s.</string>
+    <string name="am_too_large_size">This file is too large for the wallet to play: %2$s. The limit is %1$s.</string>
+    <string name="am_larger_than_said">The file was larger than the server said. Nothing was kept.</string>
+    <string name="am_failed">The file could not be downloaded. Nothing was kept.</string>
+    <string name="am_route_changed">This was stopped because Tor\'s setting or connection changed. Nothing was kept.</string>
+    <string name="am_no_tor">Tor is not connected, so nothing was downloaded. Try again when it is.</string>
+    <string name="am_busy">The server is busy. Try again in a few minutes.</string>
+    <string name="am_busy_until">The server is busy. You can try again after %1$s.</string>
+    <string name="am_wrong_file">This file does not match its file ID. Nothing was kept.</string>
+    <string name="am_cannot_check">This wallet cannot check this kind of file ID, so it did not ask for the file.</string>
+    <string name="am_not_media">This is not a video or audio file this wallet can play.</string>
+    <string name="am_format">This file is in a format this wallet does not play.</string>
+    <string name="am_cannot_play_format">This wallet cannot play this file\'s format on this phone.</string>
+    <string name="am_protected">This file is copy-protected. This wallet does not play it.</string>
+    <string name="am_picture_too_large">The picture in this video is larger than this wallet plays.</string>
+    <string name="am_too_long">This file is longer than 30 minutes. This wallet does not play it.</string>
+    <string name="am_time_limit">The wallet plays for at most 30 minutes, so it stopped.</string>
+    <string name="am_broken">This file could not be played. It may be damaged.</string>
+    <string name="am_phone_failed">This phone could not play this file.</string>
+    <string name="am_low_memory">Not enough memory to play this right now.</string>
+    <string name="am_no_space">Not enough free storage to play this right now.</string>
+    <string name="am_closed">The wallet cannot keep this file right now. Close the app, open it again, then try again.</string>
+    <string name="am_starting">The wallet is still starting. Try again in a moment.</string>
+    <string name="am_not_ipfs">This file is not on IPFS. This wallet does not fetch it.</string>
+    <string name="am_in_folder">This file is inside a folder on IPFS. This wallet does not fetch it.</string>
+    <string name="am_not_opened">This wallet does not open this kind of file.</string>
+    <string name="am_old_android">This wallet does not play video or audio on this version of Android.</string>
+    <string name="am_copy_file_id">Copy file ID</string>
+    <string name="am_file">File</string>
+    <string name="am_more">This asset has more files that are not shown here.</string>
+    <string name="am_artwork_full_screen">Asset artwork, full screen</string>
+    <string name="al_has_media">Has video or audio</string>
 </resources>

@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\nSa Samsung, buksan din ang Device Care → Battery → \"Never sleeping apps\" at idagdag ang HoldFast Wallet.</string>
     <string name="battery_open_settings">Buksan ang mga setting</string>
     <string name="tor_title">Bagong Feature sa Privacy</string>
-    <string name="tor_body">Available na ang Tor routing. Kapag naka-enable, kumokonekta ang iyong wallet sa DigiByte network sa pamamagitan ng Tor, na itinatago ang iyong IP address sa mga peer.\n\nI-enable ang Tor routing?</string>
+    <string name="tor_body">Available na ang Tor routing. Kapag naka-enable, kumokonekta ang iyong wallet sa DigiByte network sa pamamagitan ng Tor, na itinatago ang iyong IP address sa mga peer.\n\nKung pumalya ang Tor, direktang kumokonekta ang wallet, at nakikita ng mga peer at server ang IP address mo. Sinasabi sa iyo ng app kapag nangyari iyon.\n\nI-enable ang Tor routing?</string>
     <string name="tor_enable">I-enable</string>
     <string name="common_not_now">Hindi muna</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">Nabigo ang pag-refresh ng balanse</string>
     <string name="wallet_reconcile_unreachable">Hindi namin naabot ang reconcile node pagkatapos ng upgrade na ito. Maaaring hindi napapanahon ang ipinapakitang balanse.</string>
     <string name="wallet_tor_unavailable">Hindi available ang Tor: gumagamit ng direktang koneksyon</string>
-    <string name="wallet_tor_timeout">Hindi naabot ng Tor ang network sa tamang oras, kaya direktang kumokonekta ang wallet sa mga peer sa session na ito. Nakikita ng mga peer ang IP mo hanggang i-restart mo ang app.</string>
+    <string name="wallet_tor_timeout">Hindi nakakonekta ang Tor, o huminto ito. Direkta nang kumokonekta ang wallet, kaya nakikita ng mga peer at server ang IP address mo. Para subukan ulit ang Tor, i-tap ang “%1$s” o i-restart ang app.</string>
     <string name="wallet_node_offline">Offline ang node mo</string>
     <string name="wallet_node_offline_body">Hindi maabot ang naka-pair na node o hindi ito nagse-serve ng compact filters ngayon. Tiyaking tumatakbo ito at naaabot, at nakatakda ang peerblockfilters=1.</string>
     <string name="wallet_node_not_dialled">Hindi konektado ang node mo</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Magpadala ng Asset</string>
     <string name="as_broadcast">Na-broadcast ang transaksyon</string>
+    <string name="as_sending">Ipinapadala…</string>
+    <string name="as_sending_wait">Ipinapadala ito ng wallet at naghihintay na tanggapin ito ng isang peer. Maaari itong tumagal nang kalahating minuto.</string>
     <string name="as_send_failed">Nabigo ang pagpapadala</string>
     <string name="as_balance">Balanse: %1$s</string>
     <string name="as_quantity">Dami</string>
@@ -361,11 +363,11 @@
     <string name="ad_balance">Balanse</string>
     <string name="ad_info">Impormasyon ng Asset</string>
     <string name="ad_description">Paglalarawan</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Media</string>
     <string name="ad_media_audio">Audio</string>
     <string name="ad_media_video">Video</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Kabuuang Supply</string>
     <string name="ad_unknown">Hindi alam</string>
@@ -460,11 +462,12 @@
     <string name="ni_more_holes">+%1$d pa…</string>
     <string name="ni_privacy">Privacy</string>
     <string name="ni_tor">Tor Routing</string>
+    <string name="ni_tor_fallback">Kung pumalya ang Tor, direktang kumokonekta ang wallet, at nakikita ng mga peer at server ang IP address mo. Sinasabi sa iyo ng app kapag nangyari iyon.</string>
     <string name="ni_dandelion">Dandelion broadcast</string>
     <string name="ni_dandelion_sub">Itinatago kung aling peer ang unang nakakita ng transaksyon mo. Babalik sa normal na broadcast kung walang maabot na Dandelion node.</string>
     <string name="ni_own_node">Sariling node</string>
     <string name="ni_use_own_node">Gamitin ang sarili kong node</string>
-    <string name="ni_use_own_node_sub">Mag-sync lamang sa pamamagitan ng iyong DigiByte node (compact filters). Kailangang naka-set ang peerblockfilters=1 sa node mo.</string>
+    <string name="ni_use_own_node_sub">Mas pinipili ng wallet ang iyong DigiByte node (compact filters). Gumagamit din ito ng ibang peer, maliban kung naka-on ang “%1$s”. Kailangang naka-set ang peerblockfilters=1 sa node mo.</string>
     <string name="ni_setup_guide">Paano mag-set up ng sariling node</string>
     <string name="ni_setup_guide_sub">Dalawang linya sa digibyte.conf ang magpapahintulot sa node na pinapatakbo mo na para maghain sa wallet na ito. Wala pang node? Magsimula rito.</string>
     <string name="ni_scan_node_qr">I-scan ang QR ng node</string>
@@ -505,8 +508,8 @@
     <string name="sec_wipe_after_enabled">Naka-on ang pagbura pagkatapos ng %1$d</string>
     <string name="sec_recovery_phrase">Recovery Phrase</string>
     <string name="sec_view_phrase">Tingnan ang Recovery Phrase</string>
-    <string name="sec_view_phrase_sub">Kailangan ng PIN + biometric verification</string>
-    <string name="sec_view_phrase_body">Ang recovery phrase mo ay nagbibigay ng buong access sa wallet mo.\n\n• Huwag kailanman ibahagi kaninuman\n• Huwag kailanman ilagay sa anumang website\n• Itago nang offline sa ligtas na lugar\n\nKailangan ng PIN + biometric authentication para magpatuloy.</string>
+    <string name="sec_view_phrase_sub">Hinihingi ang PIN mo, at ang fingerprint o mukha mo kung magagamit ito ng app sa teleponong ito</string>
+    <string name="sec_view_phrase_body">Ang recovery phrase mo ay nagbibigay ng buong access sa wallet mo.\n\n• Huwag kailanman ibahagi kaninuman\n• Huwag kailanman ilagay sa anumang website\n• Itago nang offline sa ligtas na lugar\n\nPara magpatuloy, hihingin ng app ang PIN mo, at ang fingerprint o mukha mo kung magagamit nito sa teleponong ito.</string>
     <string name="sec_understand">Naiintindihan Ko: Magpatuloy</string>
     <string name="sec_danger_zone">Danger Zone</string>
     <string name="sec_wipe_wallet">Burahin ang Wallet</string>
@@ -624,7 +627,7 @@
     <string name="ab_security_value">Self-Custodial</string>
     <string name="ab_security_desc">Hindi kailanman lumalabas sa device na ito ang mga key mo. Walang kompanya o server na humahawak ng pondo mo: ikaw lang ang may kontrol sa wallet mo. Kapag nawala ang seed phrase mo, walang makakabawi nito para sa iyo.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Simplified Payment Verification: direktang nagsi-sync sa DigiByte P2P network nang hindi dina-download ang buong blockchain. Gumagamit ng BIP157/158 compact block filters: dina-download ng wallet mo ang mga filter at sinusuri ang mga ito sa device, kaya hindi kailanman lumalabas sa telepono mo ang mga address na pag-aari mo.</string>
+    <string name="ab_sync_desc">Simplified Payment Verification: direktang nagsi-sync sa DigiByte P2P network nang hindi dina-download ang buong blockchain. Gumagamit ng BIP157/158 compact block filters: dina-download ng wallet mo ang mga filter at sinusuri ang mga ito sa teleponong ito, kaya walang pinapadalhan ng mga address mo ang pag-sync. Ang pagsusuring ikaw mismo ang nagsimula, tulad ng “%1$s”, ay nagpapadala ng mga ito sa isang server.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">Ang software na ito ay ibinibigay sa ilalim ng MIT License.</string>
@@ -730,6 +733,10 @@
     <string name="reconcile_not_in_wallet">Wala sa wallet na ito</string>
     <string name="reconcile_wallet_only">Nasa wallet, hindi iniulat ng node</string>
     <string name="reconcile_no_missing_funds">Walang nakitang nawawalang pondo.</string>
+    <string name="reconcile_history_not_read">Hindi nabasa ang history ng mga address, kaya mga hindi pa nagagastos na coin lang ang sinuri ng scan na ito. Hindi lalabas dito ang nawawalang transaksyong DigiDollar o DigiAsset. Subukan ulit mamaya.</string>
+    <string name="reconcile_history_partial">Hindi nasuri nang buo ang history ng mga address. Maaaring hindi lumabas dito ang nawawalang transaksyong DigiDollar o DigiAsset. Subukan ulit mamaya.</string>
+    <string name="reconcile_history_partial_rescan">Hindi nasuri nang buo ang history ng mga address. Maaaring hindi lumabas dito ang nawawalang transaksyong DigiDollar o DigiAsset.</string>
+    <string name="reconcile_history_too_large">Masyadong malaki ang history ng mga address ng wallet na ito para sa lookup server, kaya mga hindi pa nagagastos na coin lang ang sinuri ng scan na ito. Hindi lalabas dito ang nawawalang transaksyong DigiDollar o DigiAsset.</string>
     <string name="reconcile_intro_body">Karaniwang ang wallet mismo ang nakakahanap ng iyong mga transaksyon, gamit ang compact block filters (BIP157/158) mula sa mga DigiByte peer. Kung naputol ang isang sync, maaaring may mga transaksyong wala sa wallet kahit nasa chain ang mga ito.\n\nIpinapadala ng scan na ito ang mga address ng iyong wallet sa isang DigiByte node, itinatanong kung aling mga hindi pa nagagastos na output at transaksyon ang sa mga iyon, at idinadagdag ang mga wala pa sa wallet.</string>
     <string name="reconcile_txs_already_in_wallet">Mga transaksyong nasa wallet na</string>
     <string name="reconcile_txs_not_added">Mga transaksyong hindi naidagdag (hindi sa wallet na ito)</string>
@@ -756,7 +763,7 @@
     <string name="restore_other_body">Ang Securus, Coinomi, Ledger, Trezor at ilang lumang wallet ay naglalagay ng coin sa mga address format na hindi ginagamit ng wallet na ito, kaya hindi ito nakikita ng sync. Mahahanap ito ng isang pagsusuri, pero ipinapadala nito ang mga address na nagmumula sa iyong phrase sa DigiScope (api.digiscope.me), na mag-uulat ng anumang pondo sa mga ito. Hindi kailangan para sa phrase mula sa HoldFast Wallet o sa lumang DigiByte app. Maaari mo rin itong patakbuhin mamaya mula sa Mga Setting → Bawiin ang pondo mula sa ibang wallet.</string>
     <string name="restore_other_check">Suriin ang ibang format</string>
     <string name="restore_nudge_title">Na-restore, pero walang nakitang pondo?</string>
-    <string name="restore_nudge_body">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Hinahanap ng “%1$s” ang dalawang format na pinakaginagamit ng mga app na iyon, dito sa phone na ito, at walang ipinapadala sa anumang server. Sinusuri ng “%2$s” ang mas maraming format, kasama ang sa mga lumang DigiByte wallet: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %3$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
+    <string name="restore_nudge_body">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Hinahanap ng “%1$s” ang dalawang format na pinakaginagamit ng mga app na iyon, dito sa phone na ito. Ang DigiAsset na makita nito ay hinahanap sa DigiStamp at DigiScope, tulad ng iba pang hawak ng wallet na ito. Sinusuri ng “%2$s” ang mas maraming format, kasama ang sa mga lumang DigiByte wallet: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %3$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
     <string name="restore_nudge_body_on">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Sinusuri ng “%1$s” ang mas maraming format, kasama ang sa mga lumang DigiByte wallet: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %2$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
     <string name="restore_nudge_look_here">Hanapin sa wallet na ito</string>
     <string name="restore_scan_deriving">Dine-derive ang mga address…</string>
@@ -899,6 +906,8 @@
         <item quantity="other">Nagsi-sync %1$d%% — %2$d peer</item>
     </plurals>
     <string name="sync_notif_connecting">Kumokonekta sa mga peer…</string>
+    <string name="sync_notif_only_no_address">Offline: node mo lang ang pinapayagan, at wala itong magagamit na address</string>
+    <string name="sync_notif_only_no_answer">Offline: node mo lang ang pinapayagan, at hindi ito sumasagot</string>
     <string name="sync_notif_via_tor">" · sa pamamagitan ng Tor"</string>
     <string name="notif_sends_channel">Mga padala mo</string>
     <string name="notif_sends_channel_desc">Handa na ang naghihintay na padala, hindi pa nakukumpirma ang isang padala, o nabayaran pa rin ang padalang kinansela mo.</string>
@@ -906,6 +915,9 @@
     <string name="notif_send_review">May naghihintay na padalang kailangan mong suriin.</string>
     <string name="notif_send_late">May padalang hindi pa nakukumpirma.</string>
     <string name="notif_send_lost">Nabayaran pa rin ang padalang kinansela mo.</string>
+    <string name="notif_tor_channel">Koneksyon sa Tor</string>
+    <string name="notif_tor_channel_desc">Pumalya ang Tor at direktang kumokonekta ang wallet.</string>
+    <string name="notif_tor_direct">Hindi gumagana ang Tor. Direkta nang kumokonekta ang wallet, at nakikita ng mga peer at server ang IP address mo.</string>
     <string name="hub_handle_title">Piliin ang Iyong Handle</string>
     <string name="hub_handle_intro">Ang iyong pseudonymous na pagkakakilanlan sa komunidad. 3-20 character, letra, numero at underscore lamang.</string>
     <string name="hub_handle_available_desc">Available</string>
@@ -950,6 +962,7 @@
     <string name="reconcile_stuck_button">Alisin ang mga naipit na padala</string>
     <string name="reconcile_rebuild_title">Buong muling pagbuo mula sa chain</string>
     <string name="reconcile_done_title">Tapos na ang pag-scan</string>
+    <string name="reconcile_incomplete_title">Hindi kumpleto ang scan</string>
     <string name="reconcile_addresses_scanned">Mga address na na-scan</string>
     <string name="reconcile_txs_imported">Mga transaksyong na-import</string>
     <string name="reconcile_history_recovered">Nabawi mula sa history</string>
@@ -957,6 +970,7 @@
     <string name="reconcile_failed_title">Nabigo ang pag-scan</string>
     <string name="reconcile_fail_no_addresses">Walang available na address (hindi na-load ang wallet?)</string>
     <string name="reconcile_fail_node">Nabigo ang request sa node — tingnan ang network o endpoint</string>
+    <string name="reconcile_fail_too_large">Masyadong malaki ang wallet na ito para sa lookup server, kaya hindi natapos ang scan. Hindi ito problema sa network, at hindi apektado ang mga coin mo. Hinahanap ng “%1$s” sa ibaba ang mga nawawalang transaksyon nang wala ang server na iyon.</string>
     <string name="reconcile_fail_error">Huminto ang pag-scan dahil sa error: %1$s</string>
     <string name="reconcile_stage_pending">Sinusuri ang mga nakabinbing transaksyon…</string>
     <string name="reconcile_stage_history">Ini-scan ang history ng mga address…</string>
@@ -995,7 +1009,7 @@
     <string name="restore_source_unsure">Hindi sigurado</string>
     <string name="restore_source_unsure_sub">Nagsa-sign in gaya ng dati nang ginagawa ng app na ito. Maaari mong i-on ang sign-in na tugma sa Coinomi sa Mga Setting sa ibang pagkakataon. Kung may kulang na coin, buksan ang “%1$s” sa Mga Setting.</string>
     <string name="restore_source_continue">Magpatuloy</string>
-    <string name="restore_source_watch_note">Ang Coinomi, Ledger, Trezor, Securus at iba pa ay nagtatago ng mga coin sa mas lumang uri ng address. Hahanapin din ng wallet na ito ang mga coin na iyon, at bibilangin at gagastusin ang mga iyon. Hindi na mapapatay ang paghahanap na iyon pagkatapos. Sa teleponong ito ito tumatakbo at wala itong ipinapadala sa server. Itigil ang paggamit ng phrase sa ibang app.</string>
+    <string name="restore_source_watch_note">Ang Coinomi, Ledger, Trezor, Securus at iba pa ay nagtatago ng mga coin sa mas lumang uri ng address. Hahanapin din ng wallet na ito ang mga coin na iyon, at bibilangin at gagastusin ang mga iyon. Hindi na mapapatay ang paghahanap na iyon pagkatapos. Sa teleponong ito ito tumatakbo. Ang DigiAsset na makita nito ay hinahanap sa DigiStamp at DigiScope, tulad ng iba pang hawak ng wallet na ito. Itigil ang paggamit ng phrase sa ibang app.</string>
     <string name="restore_source_unanswered">Hindi na-restore ang wallet. Bumalik at sabihin kung saan galing ang phrase na ito, pagkatapos ay subukan ulit.</string>
     <string name="restore_other_app_failed">Hindi na-restore ang wallet. Bumalik, ilagay muli ang iyong phrase at subukan ulit. Ligtas ang iyong mga coin.</string>
     <string name="set_watch_accounts">Hanapin din ang mga coin mula sa ibang wallet app</string>
@@ -1009,7 +1023,7 @@
     <string name="set_watch_accounts_running_sub">Tumatakbo ang paghahanap. Makakapagpadala ka kapag tapos na ito.</string>
     <string name="watch_accounts_title">Hanapin ang mga lumang coin</string>
     <string name="watch_accounts_when">Kailan unang ginamit ang phrase na ito?</string>
-    <string name="watch_accounts_cost">Sinusuri ng wallet sa teleponong ito ang bawat block mula noon. Maaari itong tumagal nang ilang oras. Hindi ka makakapagpadala hangga\'t hindi ito tapos. Walang ipinapadala sa server ang paghahanap.</string>
+    <string name="watch_accounts_cost">Sinusuri ng wallet sa teleponong ito ang bawat block mula noon. Maaari itong tumagal nang ilang oras. Hindi ka makakapagpadala hangga\'t hindi ito tapos. Ang DigiAsset na makita nito ay hinahanap sa DigiStamp at DigiScope, tulad ng iba pang hawak ng wallet na ito.</string>
     <string name="watch_accounts_cannot_undo">Hindi na ito mapapatay pagkatapos.</string>
     <string name="watch_accounts_start">Simulan</string>
     <string name="watch_accounts_not_started">Hindi nagsimula ang paghahanap. Walang nabago. Subukang muli.</string>
@@ -1208,4 +1222,83 @@
     <string name="contact_switch_dgb">DigiByte address ang nasa contact na ito. Magpadala ng DGB dito sa halip na DigiDollar? Buburahin ang inilagay mong halaga.</string>
     <string name="contact_switch_use">Gamitin ang address na ito</string>
     <string name="contact_not_for_asset">DigiDollar address ang nasa contact na ito. Hindi ito mapapadalhan ng asset.</string>
+    <string name="export_title">I-export ang kasaysayan</string>
+    <string name="export_sub">I-save ang mga bayad mo bilang CSV file</string>
+    <string name="export_warning">Hindi naka-encrypt ang file. Mababasa ng sinumang makakabukas nito ang iyong mga bayad, address, pangalan ng contact, at tala, pati ng cloud service kung doon mo ito ise-save. Hindi nabubura ang file kapag binura ang wallet.</string>
+    <string name="export_about">Laman ng file ang lahat ng bayad na nahanap ng wallet na ito sa network na ito, pinakaluma muna, para magamit sa spreadsheet. Nasa Ingles sa lahat ng wika ang mga pangalan ng column, uri ng bayad, at ang salitang “unknown” (hindi alam). Nasa UTC ang mga petsa. Walang presyo rito.</string>
+    <string name="export_incomplete_now">Hindi kumpleto ang kasaysayan ng wallet na ito ngayon. Maaaring may kulang na bayad o detalye sa file.</string>
+    <string name="export_locks">Nagla-lock ang wallet habang pumipili ka ng lugar. I-unlock ito pagkatapos, at isusulat ang file.</string>
+    <string name="export_choose">Piliin kung saan ise-save</string>
+    <string name="export_writing">Isinusulat ang mga bayad: %1$d sa %2$d</string>
+    <string name="export_stop">Ihinto</string>
+    <string name="export_saved">Na-save ang file. Bilang ng bayad dito: %1$d</string>
+    <string name="export_saved_incomplete">Hindi kumpleto ang kasaysayan ng wallet nang isulat ang file. Maaaring may kulang na bayad o detalye.</string>
+    <string name="export_records_unread">Hindi mabasa ang mga contact at tala, kaya walang laman ang mga column ng mga ito.</string>
+    <string name="export_cancelled">Kinansela ang pag-export.</string>
+    <string name="export_failed">Hindi maisulat ang file.</string>
+    <string name="export_nothing_saved">Walang na-save.</string>
+    <string name="export_left">Hindi kumpleto ang file na “%1$s” at hindi ito mabura ng wallet. Pakibura ito.</string>
+    <string name="export_left_unnamed">May naiwang hindi kumpletong file sa lugar na pinili mo at hindi ito mabura ng wallet. Pakibura ito.</string>
+    <string name="export_may_be_left">Maaaring naiwang hindi kumpleto ang file na “%1$s” kung saan mo ito na-save. Pakitingnan at pakibura ito.</string>
+    <string name="export_may_be_left_unnamed">May nahintong pag-export at maaaring may naiwang hindi kumpletong file sa lugar na pinili mo. Pakitingnan at pakibura ito.</string>
+    <string name="export_no_picker">Walang app ang teleponong ito para pumili kung saan magse-save ng file.</string>
+    <string name="export_add_up">Para pagsamahin ang mga bayad mo, gamitin ang column na wallet_change_dgb, hindi ang amount_dgb, at huwag isama ang mga row na may 0 kumpirmasyon. Kung may nakasulat na “unknown”, hindi kumpleto ang kabuuan.</string>
+    <string name="export_restore_date">Kung ni-restore mo ang wallet na ito gamit ang isang petsa, maaaring kulang ang mga bayad bago iyon.</string>
+    <string name="export_app_closed">Kung magsara ang app bago matapos ang file, maaaring may maiwang hindi kumpletong file.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">I-play</string>
+    <string name="am_getting">Kinukuha ang file…</string>
+    <string name="am_progress">%1$s sa %2$s</string>
+    <string name="am_cancel_download">Kanselahin ang download</string>
+    <string name="am_opening">Binubuksan…</string>
+    <string name="am_q_tor_off">Naka-on ang Tor sa Settings pero hindi nakakonekta. Hindi gagamit ng Tor ang download na ito, at makikita ng DigiScope ang network address mo.</string>
+    <string name="am_q_over_tor">Sa Tor, maaaring tumagal nang ilang minuto ang download na ito.</string>
+    <string name="am_q_metered">Naka-mobile data ka o nasa ibang koneksyong may limitadong data.</string>
+    <string name="am_q_size">Ang laki ng file ay %1$s.</string>
+    <string name="am_q_size_up_to">Ang laki ng file ay maaaring umabot sa %1$s.</string>
+    <string name="am_q_download">I-download</string>
+    <string name="am_try_again">Subukan ulit</string>
+    <string name="am_pause">I-pause</string>
+    <string name="am_mute">I-mute</string>
+    <string name="am_unmute">I-unmute</string>
+    <string name="am_full_screen">Full screen</string>
+    <string name="am_close">Isara</string>
+    <string name="am_position">Posisyon sa file</string>
+    <string name="am_position_of">%1$s sa %2$s</string>
+    <string name="am_check_file_id">Nasuri laban sa file ID ng asset.</string>
+    <string name="am_check_server">Galing sa DigiScope. Hindi masusuri ng wallet na ito ang file laban sa file ID ng asset.</string>
+    <string name="am_not_here">Wala sa server ang file na ito noong huling nagtanong ang wallet. Puwede mong subukan ulit pagkatapos ng %1$s.</string>
+    <string name="am_too_large">Masyadong malaki ang file na ito para i-play ng wallet. Ang limitasyon ay %1$s.</string>
+    <string name="am_too_large_size">Masyadong malaki ang file na ito para i-play ng wallet: %2$s. Ang limitasyon ay %1$s.</string>
+    <string name="am_larger_than_said">Mas malaki ang file kaysa sa sinabi ng server. Walang itinabi.</string>
+    <string name="am_failed">Hindi ma-download ang file. Walang itinabi.</string>
+    <string name="am_route_changed">Itinigil ito dahil nagbago ang setting o koneksyon ng Tor. Walang itinabi.</string>
+    <string name="am_no_tor">Hindi nakakonekta ang Tor, kaya walang na-download. Subukan ulit kapag nakakonekta na ito.</string>
+    <string name="am_busy">Abala ang server. Subukan ulit pagkalipas ng ilang minuto.</string>
+    <string name="am_busy_until">Abala ang server. Puwede mong subukan ulit pagkatapos ng %1$s.</string>
+    <string name="am_wrong_file">Hindi tugma ang file na ito sa file ID nito. Walang itinabi.</string>
+    <string name="am_cannot_check">Hindi masusuri ng wallet na ito ang ganitong uri ng file ID, kaya hindi nito hiningi ang file.</string>
+    <string name="am_not_media">Hindi ito video o audio file na kayang i-play ng wallet na ito.</string>
+    <string name="am_format">Nasa format ang file na ito na hindi pine-play ng wallet na ito.</string>
+    <string name="am_cannot_play_format">Hindi ma-play ng wallet na ito ang format ng file na ito sa teleponong ito.</string>
+    <string name="am_protected">Protektado laban sa pagkopya ang file na ito. Hindi ito pine-play ng wallet na ito.</string>
+    <string name="am_picture_too_large">Mas malaki ang larawan ng video na ito kaysa sa pine-play ng wallet na ito.</string>
+    <string name="am_too_long">Mas mahaba sa 30 minuto ang file na ito. Hindi ito pine-play ng wallet na ito.</string>
+    <string name="am_time_limit">Hanggang 30 minuto lang nagpe-play ang wallet, kaya huminto ito.</string>
+    <string name="am_broken">Hindi ma-play ang file na ito. Maaaring sira ito.</string>
+    <string name="am_phone_failed">Hindi na-play ng teleponong ito ang file na ito.</string>
+    <string name="am_low_memory">Kulang ang memory para i-play ito ngayon.</string>
+    <string name="am_no_space">Kulang ang libreng storage para i-play ito ngayon.</string>
+    <string name="am_closed">Hindi maitabi ng wallet ang file na ito ngayon. Isara ang app, buksan ulit, saka subukan ulit.</string>
+    <string name="am_starting">Nagsisimula pa ang wallet. Subukan ulit maya-maya.</string>
+    <string name="am_not_ipfs">Wala sa IPFS ang file na ito. Hindi ito kinukuha ng wallet na ito.</string>
+    <string name="am_in_folder">Nasa loob ng folder sa IPFS ang file na ito. Hindi ito kinukuha ng wallet na ito.</string>
+    <string name="am_not_opened">Hindi binubuksan ng wallet na ito ang ganitong uri ng file.</string>
+    <string name="am_old_android">Hindi nagpe-play ng video o audio ang wallet na ito sa bersyong ito ng Android.</string>
+    <string name="am_copy_file_id">Kopyahin ang file ID</string>
+    <string name="am_file">File</string>
+    <string name="am_more">May iba pang file ang asset na ito na hindi ipinapakita rito.</string>
+    <string name="am_artwork_full_screen">Larawan ng asset, full screen</string>
+    <string name="al_has_media">May video o audio</string>
 </resources>

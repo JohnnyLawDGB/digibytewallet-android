@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\nНа Samsung также откройте Обслуживание устройства → Батарея → \"Приложения, которые никогда не спят\" и добавьте HoldFast Wallet.</string>
     <string name="battery_open_settings">Открыть настройки</string>
     <string name="tor_title">Новая функция приватности</string>
-    <string name="tor_body">Маршрутизация через Tor теперь доступна. При включении кошелёк подключается к сети DigiByte через Tor, скрывая ваш IP-адрес от узлов.\n\nВключить маршрутизацию Tor?</string>
+    <string name="tor_body">Маршрутизация через Tor теперь доступна. При включении кошелёк подключается к сети DigiByte через Tor, скрывая ваш IP-адрес от узлов.\n\nЕсли Tor не работает, кошелёк соединяется напрямую, и узлы и серверы видят ваш IP-адрес. Приложение сообщит, когда это произойдёт.\n\nВключить маршрутизацию Tor?</string>
     <string name="tor_enable">Включить</string>
     <string name="common_not_now">Не сейчас</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">Не удалось обновить баланс</string>
     <string name="wallet_reconcile_unreachable">После этого обновления не удалось связаться с узлом сверки. Показанный баланс может быть неактуальным.</string>
     <string name="wallet_tor_unavailable">Tor недоступен: используются прямые подключения</string>
-    <string name="wallet_tor_timeout">Tor не подключился к сети вовремя, поэтому в этой сессии кошелёк соединяется с узлами напрямую. Ваш IP виден узлам, пока вы не перезапустите приложение.</string>
+    <string name="wallet_tor_timeout">Tor не подключился или остановился. Теперь кошелёк соединяется напрямую, поэтому узлы и серверы видят ваш IP-адрес. Чтобы снова попробовать Tor, нажмите «%1$s» или перезапустите приложение.</string>
     <string name="wallet_node_offline">Ваш узел офлайн</string>
     <string name="wallet_node_offline_body">Связанный узел недоступен или сейчас не отдаёт compact filters. Проверьте, что он запущен и доступен и что задан параметр peerblockfilters=1.</string>
     <string name="wallet_node_not_dialled">Ваш узел не подключён</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Отправить актив</string>
     <string name="as_broadcast">Транзакция отправлена</string>
+    <string name="as_sending">Отправка…</string>
+    <string name="as_sending_wait">Кошелёк отправляет это и ждёт, пока узел примет. Это может занять полминуты.</string>
     <string name="as_send_failed">Не удалось отправить</string>
     <string name="as_balance">Баланс: %1$s</string>
     <string name="as_quantity">Количество</string>
@@ -367,11 +369,11 @@
     <string name="ad_balance">Баланс</string>
     <string name="ad_info">Информация об активе</string>
     <string name="ad_description">Описание</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Медиа</string>
     <string name="ad_media_audio">Аудио</string>
     <string name="ad_media_video">Видео</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Общее предложение</string>
     <string name="ad_unknown">Неизвестно</string>
@@ -466,11 +468,12 @@
     <string name="ni_more_holes">и ещё %1$d…</string>
     <string name="ni_privacy">Конфиденциальность</string>
     <string name="ni_tor">Маршрутизация Tor</string>
+    <string name="ni_tor_fallback">Если Tor не работает, кошелёк соединяется напрямую, и узлы и серверы видят ваш IP-адрес. Приложение сообщит, когда это произойдёт.</string>
     <string name="ni_dandelion">Передача через Dandelion</string>
     <string name="ni_dandelion_sub">Скрывает, какой узел первым увидел вашу транзакцию. Возвращается к обычной передаче, если ни один узел Dandelion недоступен.</string>
     <string name="ni_own_node">Свой узел</string>
     <string name="ni_use_own_node">Использовать свой узел</string>
-    <string name="ni_use_own_node_sub">Синхронизироваться только через ваш узел DigiByte (compact filters). На узле должен быть задан peerblockfilters=1.</string>
+    <string name="ni_use_own_node_sub">Кошелёк предпочитает ваш узел DigiByte (compact filters). Он использует и другие узлы, если не включён режим «%1$s». На узле должен быть задан peerblockfilters=1.</string>
     <string name="ni_setup_guide">Как настроить свой узел</string>
     <string name="ni_setup_guide_sub">Две строки в digibyte.conf позволяют уже запущенному узлу обслуживать этот кошелёк. Узла ещё нет? Начните отсюда.</string>
     <string name="ni_scan_node_qr">Сканировать QR узла</string>
@@ -511,8 +514,8 @@
     <string name="sec_wipe_after_enabled">Удаление после %1$d включено</string>
     <string name="sec_recovery_phrase">Фраза восстановления</string>
     <string name="sec_view_phrase">Показать фразу восстановления</string>
-    <string name="sec_view_phrase_sub">Требуется PIN-код и биометрическая проверка</string>
-    <string name="sec_view_phrase_body">Фраза восстановления даёт полный доступ к вашему кошельку.\n\n• Никогда никому её не сообщайте\n• Никогда не вводите её ни на одном сайте\n• Храните её офлайн в надёжном месте\n\nДля продолжения нужны PIN-код и биометрическая аутентификация.</string>
+    <string name="sec_view_phrase_sub">Запрашивает PIN-код, а также отпечаток или лицо, если приложение может использовать их на этом телефоне</string>
+    <string name="sec_view_phrase_body">Фраза восстановления даёт полный доступ к вашему кошельку.\n\n• Никогда никому её не сообщайте\n• Никогда не вводите её ни на одном сайте\n• Храните её офлайн в надёжном месте\n\nЧтобы продолжить, приложение запросит PIN-код, а также отпечаток или лицо, если может использовать их на этом телефоне.</string>
     <string name="sec_understand">Я понимаю: продолжить</string>
     <string name="sec_danger_zone">Опасная зона</string>
     <string name="sec_wipe_wallet">Удалить кошелёк</string>
@@ -630,7 +633,7 @@
     <string name="ab_security_value">Самостоятельное хранение</string>
     <string name="ab_security_desc">Ваши ключи никогда не покидают это устройство. Ни компания, ни сервер не хранят ваши средства: кошельком управляете только вы. Если вы потеряете сид-фразу, никто не сможет восстановить её за вас.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Упрощённая проверка платежей: синхронизация напрямую с P2P-сетью DigiByte без загрузки всего блокчейна. Используются компактные блок-фильтры BIP157/158: кошелёк скачивает фильтры и проверяет их на устройстве, поэтому ваши адреса никогда не покидают телефон.</string>
+    <string name="ab_sync_desc">Упрощённая проверка платежей: синхронизация напрямую с P2P-сетью DigiByte без загрузки всего блокчейна. Используются компактные блок-фильтры BIP157/158: кошелёк скачивает фильтры и проверяет их на этом телефоне, поэтому при синхронизации ваши адреса никому не отправляются. Проверка, которую вы запускаете сами, например «%1$s», отправляет их на сервер.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">Это программное обеспечение распространяется по лицензии MIT.</string>
@@ -736,6 +739,10 @@
     <string name="reconcile_not_in_wallet">Нет в этом кошельке</string>
     <string name="reconcile_wallet_only">В кошельке, но узел о них не сообщил</string>
     <string name="reconcile_no_missing_funds">Пропавших средств не найдено.</string>
+    <string name="reconcile_history_not_read">Историю адресов прочитать не удалось, поэтому поиск проверил только непотраченные монеты. Пропавшая транзакция DigiDollar или DigiAsset здесь не отобразится. Повторите попытку позже.</string>
+    <string name="reconcile_history_partial">Историю адресов не удалось проверить полностью. Пропавшая транзакция DigiDollar или DigiAsset может здесь не отобразиться. Повторите попытку позже.</string>
+    <string name="reconcile_history_partial_rescan">Историю адресов не удалось проверить полностью. Пропавшая транзакция DigiDollar или DigiAsset может здесь не отобразиться.</string>
+    <string name="reconcile_history_too_large">История адресов этого кошелька слишком велика для сервера поиска, поэтому проверены только непотраченные монеты. Пропавшая транзакция DigiDollar или DigiAsset здесь не отобразится.</string>
     <string name="reconcile_intro_body">Обычно кошелёк находит ваши транзакции сам, с помощью компактных фильтров блоков (BIP157/158) от узлов сети DigiByte. Если синхронизация была прервана, часть транзакций может отсутствовать в кошельке, хотя они есть в цепочке.\n\nЭто сканирование отправляет адреса вашего кошелька узлу DigiByte, спрашивает, какие непотраченные выходы и транзакции к ним относятся, и добавляет те, которых в кошельке нет.</string>
     <string name="reconcile_txs_already_in_wallet">Транзакции, уже находящиеся в кошельке</string>
     <string name="reconcile_txs_not_added">Не добавленные транзакции (не из этого кошелька)</string>
@@ -762,7 +769,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor и некоторые старые кошельки хранят монеты на форматах адресов, которые этот кошелёк не использует, поэтому синхронизация их не видит. Проверка может их найти, но она отправляет адреса, производные от вашей фразы, в DigiScope (api.digiscope.me), который сообщает о средствах на них. Для фразы из HoldFast Wallet или из старого приложения DigiByte не требуется. Её также можно запустить позже: Настройки → Восстановить средства из другого кошелька.</string>
     <string name="restore_other_check">Проверить другие форматы</string>
     <string name="restore_nudge_title">Кошелёк восстановлен, но средств нет?</string>
-    <string name="restore_nudge_body">Если эта фраза из другого приложения-кошелька (Securus, Coinomi, Ledger, Trezor), её монеты могут находиться на форматах адресов, которые обычное восстановление не проверяет. «%1$s» ищет два формата, которые эти приложения используют чаще всего, прямо на этом телефоне и ничего не отправляет на сервер. «%2$s» проверяет больше форматов, включая форматы старых кошельков DigiByte: адреса, производные от вашей фразы, отправляются на %3$s, который сообщает о средствах на них. Если в другом приложении вы задали парольную фразу, восстановите кошелёк ещё раз и введите её.</string>
+    <string name="restore_nudge_body">Если эта фраза из другого приложения-кошелька (Securus, Coinomi, Ledger, Trezor), её монеты могут находиться на форматах адресов, которые обычное восстановление не проверяет. «%1$s» ищет два формата, которые эти приложения используют чаще всего, прямо на этом телефоне. Сведения о найденном DigiAsset запрашиваются у DigiStamp и DigiScope, как и о любом другом в этом кошельке. «%2$s» проверяет больше форматов, включая форматы старых кошельков DigiByte: адреса, производные от вашей фразы, отправляются на %3$s, который сообщает о средствах на них. Если в другом приложении вы задали парольную фразу, восстановите кошелёк ещё раз и введите её.</string>
     <string name="restore_nudge_body_on">Если эта фраза из другого приложения-кошелька (Securus, Coinomi, Ledger, Trezor), её монеты могут находиться на форматах адресов, которые обычное восстановление не проверяет. «%1$s» проверяет больше форматов, включая форматы старых кошельков DigiByte: адреса, производные от вашей фразы, отправляются на %2$s, который сообщает о средствах на них. Если в другом приложении вы задали парольную фразу, восстановите кошелёк ещё раз и введите её.</string>
     <string name="restore_nudge_look_here">Искать в этом кошельке</string>
     <string name="restore_scan_deriving">Деривация адресов…</string>
@@ -913,6 +920,8 @@
         <item quantity="other">Синхронизация %1$d%% — %2$d узла</item>
     </plurals>
     <string name="sync_notif_connecting">Подключение к узлам…</string>
+    <string name="sync_notif_only_no_address">Не в сети: разрешён только ваш узел, а пригодного адреса у него нет</string>
+    <string name="sync_notif_only_no_answer">Не в сети: разрешён только ваш узел, а он не отвечает</string>
     <string name="sync_notif_via_tor">" · через Tor"</string>
     <string name="notif_sends_channel">Ваши отправки</string>
     <string name="notif_sends_channel_desc">Ожидающая отправка готова, отправка ещё не подтверждена или отменённая вами отправка всё-таки оплачена.</string>
@@ -920,6 +929,9 @@
     <string name="notif_send_review">Ожидающую отправку нужно проверить.</string>
     <string name="notif_send_late">Отправка ещё не подтверждена.</string>
     <string name="notif_send_lost">Отменённая вами отправка всё-таки оплачена.</string>
+    <string name="notif_tor_channel">Соединение через Tor</string>
+    <string name="notif_tor_channel_desc">Tor не работает, и кошелёк соединяется напрямую.</string>
+    <string name="notif_tor_direct">Tor не работает. Теперь кошелёк соединяется напрямую, и узлы и серверы видят ваш IP-адрес.</string>
     <string name="hub_handle_title">Выберите псевдоним</string>
     <string name="hub_handle_intro">Ваша псевдонимная личность в сообществе. От 3 до 20 символов: только буквы, цифры и подчёркивание.</string>
     <string name="hub_handle_available_desc">Доступно</string>
@@ -964,6 +976,7 @@
     <string name="reconcile_stuck_button">Удалить зависшие отправки</string>
     <string name="reconcile_rebuild_title">Полная перестройка из цепочки</string>
     <string name="reconcile_done_title">Сканирование завершено</string>
+    <string name="reconcile_incomplete_title">Поиск не завершён полностью</string>
     <string name="reconcile_addresses_scanned">Проверено адресов</string>
     <string name="reconcile_txs_imported">Импортировано транзакций</string>
     <string name="reconcile_history_recovered">Восстановлено из истории</string>
@@ -971,6 +984,7 @@
     <string name="reconcile_failed_title">Сканирование не удалось</string>
     <string name="reconcile_fail_no_addresses">Нет доступных адресов (кошелёк не загружен?)</string>
     <string name="reconcile_fail_node">Запрос к узлу не удался — проверьте сеть или адрес узла</string>
+    <string name="reconcile_fail_too_large">Этот кошелёк слишком велик для сервера поиска, поэтому поиск не удалось завершить. Дело не в сети, и ваши монеты не затронуты. «%1$s» ниже ищет пропавшие транзакции без этого сервера.</string>
     <string name="reconcile_fail_error">Сканирование остановлено из-за ошибки: %1$s</string>
     <string name="reconcile_stage_pending">Проверка ожидающих транзакций…</string>
     <string name="reconcile_stage_history">Сканирование истории адресов…</string>
@@ -1017,7 +1031,7 @@
     <string name="restore_source_unsure">Не уверен(а)</string>
     <string name="restore_source_unsure_sub">Входит так, как это приложение делало всегда. Вход, совместимый с Coinomi, можно включить позже в Настройках. Если монет не хватает, откройте «%1$s» в Настройках.</string>
     <string name="restore_source_continue">Продолжить</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus и другие хранят монеты на адресах старых типов. Этот кошелёк будет искать и эти монеты, учитывать их и тратить. Этот поиск потом нельзя отключить. Он идёт на этом телефоне и ничего не отправляет на сервер. Больше не используйте фразу в другом приложении.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus и другие хранят монеты на адресах старых типов. Этот кошелёк будет искать и эти монеты, учитывать их и тратить. Этот поиск потом нельзя отключить. Он идёт на этом телефоне. Сведения о найденном DigiAsset запрашиваются у DigiStamp и DigiScope, как и о любом другом в этом кошельке. Больше не используйте фразу в другом приложении.</string>
     <string name="restore_source_unanswered">Кошелёк не восстановлен. Вернитесь назад, укажите, откуда эта фраза, и попробуйте ещё раз.</string>
     <string name="restore_other_app_failed">Кошелёк не восстановлен. Вернитесь назад, введите фразу снова и попробуйте ещё раз. Ваши монеты в безопасности.</string>
     <string name="set_watch_accounts">Искать также монеты из другого приложения-кошелька</string>
@@ -1031,7 +1045,7 @@
     <string name="set_watch_accounts_running_sub">Поиск выполняется. Отправлять можно будет после его завершения.</string>
     <string name="watch_accounts_title">Поиск старых монет</string>
     <string name="watch_accounts_when">Когда эта фраза была впервые использована?</string>
-    <string name="watch_accounts_cost">Кошелёк проверяет на этом телефоне каждый блок с того времени. Это может занять часы. До завершения отправлять нельзя. Поиск ничего не отправляет на сервер.</string>
+    <string name="watch_accounts_cost">Кошелёк проверяет на этом телефоне каждый блок с того времени. Это может занять часы. До завершения отправлять нельзя. Сведения о найденном DigiAsset запрашиваются у DigiStamp и DigiScope, как и о любом другом в этом кошельке.</string>
     <string name="watch_accounts_cannot_undo">Отключить это потом нельзя.</string>
     <string name="watch_accounts_start">Начать</string>
     <string name="watch_accounts_not_started">Поиск не начался. Ничего не изменено. Попробуйте ещё раз.</string>
@@ -1232,4 +1246,83 @@
     <string name="contact_switch_dgb">У этого контакта адрес DigiByte. Отправить на него DGB вместо DigiDollar? Введённая сумма будет стёрта.</string>
     <string name="contact_switch_use">Использовать этот адрес</string>
     <string name="contact_not_for_asset">У этого контакта адрес DigiDollar. Отправить на него актив нельзя.</string>
+    <string name="export_title">Экспорт истории</string>
+    <string name="export_sub">Сохранить платежи в файл CSV</string>
+    <string name="export_warning">Файл не зашифрован. Любой, кто сможет его открыть, увидит ваши платежи, адреса, имена контактов и заметки. Их увидит и облачный сервис, если сохранить файл там. При стирании кошелька файл не удаляется.</string>
+    <string name="export_about">В файле все платежи, которые этот кошелёк нашёл в этой сети, начиная с самых старых, для работы в электронной таблице. Названия столбцов, типы платежей и слово «unknown» (неизвестно) на всех языках остаются английскими. Даты указаны в UTC. Цен в файле нет.</string>
+    <string name="export_incomplete_now">История этого кошелька сейчас неполная. В файле может не хватать платежей или сведений.</string>
+    <string name="export_locks">Пока вы выбираете место, кошелёк блокируется. Разблокируйте его после этого, и файл будет записан.</string>
+    <string name="export_choose">Выбрать, куда сохранить</string>
+    <string name="export_writing">Запись платежей: %1$d из %2$d</string>
+    <string name="export_stop">Остановить</string>
+    <string name="export_saved">Файл сохранён. Платежей в нём: %1$d</string>
+    <string name="export_saved_incomplete">Когда файл записывался, история кошелька была неполной. В нём может не хватать платежей или сведений.</string>
+    <string name="export_records_unread">Контакты и заметки не удалось прочитать, поэтому их столбцы пусты.</string>
+    <string name="export_cancelled">Экспорт отменён.</string>
+    <string name="export_failed">Не удалось записать файл.</string>
+    <string name="export_nothing_saved">Ничего не сохранено.</string>
+    <string name="export_left">Файл «%1$s» неполный, и кошелёк не смог его удалить. Удалите его сами.</string>
+    <string name="export_left_unnamed">В выбранном месте остался неполный файл, и кошелёк не смог его удалить. Удалите его сами.</string>
+    <string name="export_may_be_left">Возможно, файл «%1$s» остался неполным там, где вы его сохранили. Проверьте и удалите его сами.</string>
+    <string name="export_may_be_left_unnamed">Экспорт был прерван, и в выбранном месте мог остаться неполный файл. Проверьте и удалите его сами.</string>
+    <string name="export_no_picker">На этом телефоне нет приложения для выбора места сохранения файла.</string>
+    <string name="export_add_up">Чтобы сложить платежи, используйте столбец wallet_change_dgb, а не amount_dgb, и пропускайте строки с 0 подтверждений. Если где-то стоит «unknown», сумма неполная.</string>
+    <string name="export_restore_date">Если вы восстановили этот кошелёк с указанием даты, более ранних платежей может не быть.</string>
+    <string name="export_app_closed">Если приложение закроется до завершения записи, может остаться неполный файл.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">Воспроизвести</string>
+    <string name="am_getting">Получение файла…</string>
+    <string name="am_progress">%1$s из %2$s</string>
+    <string name="am_cancel_download">Отменить загрузку</string>
+    <string name="am_opening">Открытие…</string>
+    <string name="am_q_tor_off">Tor включён в настройках, но не подключён. Эта загрузка пойдёт не через Tor, и DigiScope увидит ваш сетевой адрес.</string>
+    <string name="am_q_over_tor">Через Tor эта загрузка может занять несколько минут.</string>
+    <string name="am_q_metered">Вы используете мобильные данные или другое подключение с ограниченным трафиком.</string>
+    <string name="am_q_size">Размер файла: %1$s.</string>
+    <string name="am_q_size_up_to">Размер файла может достигать %1$s.</string>
+    <string name="am_q_download">Загрузить</string>
+    <string name="am_try_again">Повторить</string>
+    <string name="am_pause">Пауза</string>
+    <string name="am_mute">Выключить звук</string>
+    <string name="am_unmute">Включить звук</string>
+    <string name="am_full_screen">Во весь экран</string>
+    <string name="am_close">Закрыть</string>
+    <string name="am_position">Позиция в файле</string>
+    <string name="am_position_of">%1$s из %2$s</string>
+    <string name="am_check_file_id">Проверено по идентификатору файла актива.</string>
+    <string name="am_check_server">Предоставлено DigiScope. Этот кошелёк не может проверить файл по идентификатору файла актива.</string>
+    <string name="am_not_here">Этого файла не было на сервере, когда кошелёк запрашивал его в последний раз. Повторить можно после %1$s.</string>
+    <string name="am_too_large">Этот файл слишком велик для воспроизведения в кошельке. Ограничение: %1$s.</string>
+    <string name="am_too_large_size">Этот файл слишком велик для воспроизведения в кошельке: %2$s. Ограничение: %1$s.</string>
+    <string name="am_larger_than_said">Файл оказался больше, чем сообщил сервер. Ничего не сохранено.</string>
+    <string name="am_failed">Не удалось загрузить файл. Ничего не сохранено.</string>
+    <string name="am_route_changed">Остановлено, потому что изменились настройка или подключение Tor. Ничего не сохранено.</string>
+    <string name="am_no_tor">Tor не подключён, поэтому ничего не загружено. Повторите, когда он подключится.</string>
+    <string name="am_busy">Сервер занят. Повторите через несколько минут.</string>
+    <string name="am_busy_until">Сервер занят. Повторить можно после %1$s.</string>
+    <string name="am_wrong_file">Этот файл не соответствует своему идентификатору. Ничего не сохранено.</string>
+    <string name="am_cannot_check">Этот кошелёк не может проверить идентификатор файла такого типа, поэтому не запрашивал файл.</string>
+    <string name="am_not_media">Это не видео- или аудиофайл, который может воспроизвести этот кошелёк.</string>
+    <string name="am_format">Этот файл в формате, который этот кошелёк не воспроизводит.</string>
+    <string name="am_cannot_play_format">Этот кошелёк не может воспроизвести формат этого файла на этом телефоне.</string>
+    <string name="am_protected">Этот файл защищён от копирования. Этот кошелёк его не воспроизводит.</string>
+    <string name="am_picture_too_large">Изображение в этом видео больше, чем воспроизводит этот кошелёк.</string>
+    <string name="am_too_long">Этот файл длиннее 30 минут. Этот кошелёк его не воспроизводит.</string>
+    <string name="am_time_limit">Кошелёк воспроизводит не дольше 30 минут, поэтому остановился.</string>
+    <string name="am_broken">Не удалось воспроизвести этот файл. Возможно, он повреждён.</string>
+    <string name="am_phone_failed">Этот телефон не смог воспроизвести этот файл.</string>
+    <string name="am_low_memory">Сейчас недостаточно памяти для воспроизведения.</string>
+    <string name="am_no_space">Сейчас недостаточно свободного места для воспроизведения.</string>
+    <string name="am_closed">Сейчас кошелёк не может сохранить этот файл. Закройте приложение, откройте его снова и повторите попытку.</string>
+    <string name="am_starting">Кошелёк ещё запускается. Повторите через минуту.</string>
+    <string name="am_not_ipfs">Этот файл не в IPFS. Этот кошелёк его не запрашивает.</string>
+    <string name="am_in_folder">Этот файл находится внутри папки в IPFS. Этот кошелёк его не запрашивает.</string>
+    <string name="am_not_opened">Этот кошелёк не открывает файлы такого типа.</string>
+    <string name="am_old_android">Этот кошелёк не воспроизводит видео и аудио на этой версии Android.</string>
+    <string name="am_copy_file_id">Копировать идентификатор файла</string>
+    <string name="am_file">Файл</string>
+    <string name="am_more">У этого актива есть и другие файлы, которые здесь не показаны.</string>
+    <string name="am_artwork_full_screen">Изображение актива, во весь экран</string>
+    <string name="al_has_media">Содержит видео или аудио</string>
 </resources>

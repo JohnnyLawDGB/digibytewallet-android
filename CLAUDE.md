@@ -185,10 +185,12 @@ read 0). `sendAsset` takes `approvedDecimals` with no default and refuses anythi
 
 **Media is classified by MIME type, not by file name (#308).** The files an asset's metadata
 declares are stored in `asset_metadata.mediaJson` (`MIGRATION_12_13` in `Migration_12_13.kt`, Room schema 13). The media
-player is a 4.1.7 item (owner, 2026-12-31). Its download half is built (`core/media/`, `AssetMediaDownloads`), and its
-engine (`app/.../media/`, `AssetMediaPlayer`: Media3 ExoPlayer over one local file; only that package may name Media3); no screen
-starts either yet. `scripts/check-media-apk.py` reads what of Media3 is left in a minified APK (CI, `build-release.sh`). The files live in `cacheDir/asset_media<suffix>`, per wallet and network (`WalletStores.WALLET_AND_NETWORK_CACHE_DIRS`), only
-as long as the process, and go with a removed wallet and with the wipe. Design, whose sections 12 to 14 are as built:
+player is a 4.1.7 item (owner, 2026-12-31): a tap on the asset's detail screen (`ui/asset/AssetMediaCard.kt`, `AssetMediaPlayback.kt`)
+downloads the file once (`core/media/`, `AssetMediaDownloads`) and plays it (`app/.../media/`, `AssetMediaPlayer`: Media3 ExoPlayer over
+one local file; only that package may name Media3). Nothing is asked for before the tap, and a tap is refused until
+`BootGuard.settled`. While a file plays, and only then, the screen is held on and the auto-lock waits, 30 minutes after the last
+touch at most (`PlaybackActivity`). Android 10 and later; 9 is off by one constant (`ANDROID_9_MEASURED`). `scripts/check-media-apk.py` reads what of Media3 is left in a minified APK (CI, `build-release.sh`). The files live in `cacheDir/asset_media<suffix>`, per wallet and network (`WalletStores.WALLET_AND_NETWORK_CACHE_DIRS`), only
+as long as the process, and go with a removed wallet and with the wipe. Design, whose sections 12 to 15 are as built:
 `docs/superpowers/specs/2026-11-22-asset-media-player-design.md`.
 
 ### The handoff specs (`docs/specs/`)
@@ -350,6 +352,7 @@ C bodies are named `NativeBridge_<methodName>` and bound with `RegisterNatives` 
   - `<txid>.missing` and `<txid>.testnet` (in `dgb_outgoing_tx`): the wallet's complete history does not have the send (marked only at the tip, never settled for being absent: `StrandedSendSelector`), and the network it was made on.
 - **TX-QUEUE marks of PR 10, new in 4.1.6:** no new store. `ready_told` (in `dgb_waiting_send`, beside the request) and `told.late.<txid>` / `told.lost.<txid>` (in `dgb_send_marks`): Ints, how many times a notification about that send was shown (`Told`, `SendNotifications`). Written before it is shown; negative once what it said is known to be untrue, so it may be said again, three times in all.
 - `user_records<suffix>.bin` (+ `.bin.tmp`) in `filesDir`, per wallet and network (`UserRecordsStore`; 4.1.7, absent in 4.1.6): payment notes, and names for addresses (contacts). **The only copy there is.** A name is looked up from an address to be shown beside it, never the other way round: nothing that builds, holds, approves or signs a send may see a contact (`ContactsTest` names the files that may), and the full address stands on every approval. Sealed under a Keystore key of its own (`dgb_user_records_key<suffix>`, not a seed key), the owner's v2 fingerprint in an authenticated clear header. A file that cannot be read is never written over and never deleted by a read. Kept by every rebuild, the crash-loop breaker and a restore of the same phrase; deleted by a create, a restore of another phrase, a removal and the wipe, the last two with its key. Design: `docs/superpowers/specs/2026-12-31-address-book-notes-export-design.md`; do not restate it here
+- **The CSV export (4.1.7, `ui/export/HistoryExport`)** streams to the document the user chose, never through a file of the app's. Its one store is `dgb_unfinished_export` (`UnfinishedExport`; one for the device): the name of a file that is not finished, for the next start to say, erased by the wipe. `AppRestart` and the start of a wipe end an export first, two seconds at most. It is a process singleton and its picker is `MainActivity`'s, because the system's dialog locks the wallet and takes the screen away. Its rows are the activity list's (`ActivityRowReads`, one copy). Columns and rules: the same design, section "CSV"
 - `dgb_settings`: `sync_mode` (legacy key, now ignored: sync is always compact-filters-only; see `syncModeFor`), `cf_birth_height` (compact-filter scan floor), `dgb_network_testnet` (the network switch)
 - `dgb_digiscope`: the OLD plain Hub token store (`HubTokenStore.LEGACY_PREFS_NAME`); the live one is `dgb_hub_session` (EncryptedSharedPreferences, key `dgb_jwt`)
 - `dgb_db_key` — encrypted DB passphrase

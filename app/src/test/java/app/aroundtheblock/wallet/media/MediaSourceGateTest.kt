@@ -36,4 +36,11 @@ class MediaSourceGateTest {
             .filter { "media3" in it && !it.startsWith("//") && !it.startsWith("testImplementation") }
         assertEquals(listOf("implementation(libs.androidx.media3.exoplayer)"), asked)
     }
+
+    @Test fun `a switch of wallet ends the media before the process is ended`() {
+        val module = File("src/main/java/app/aroundtheblock/wallet/di/AppModule.kt").code().joinToString("\n")
+        val switcher = module.substring(module.indexOf("fun provideWalletSwitcher(")).substringBefore("@Provides")
+        val close = switcher.indexOf("AssetMediaStores.closeAll()")
+        assertTrue("closed, then restarted", close >= 0 && close < switcher.indexOf("AppRestart.restart(context)"))
+    }
 }

@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\nSamsung では、デバイスケア → バッテリー → \"スリープにしないアプリ\" も開き、HoldFast Wallet を追加してください。</string>
     <string name="battery_open_settings">設定を開く</string>
     <string name="tor_title">新しいプライバシー機能</string>
-    <string name="tor_body">Tor ルーティングが利用可能になりました。有効にすると、ウォレットは Tor 経由で DigiByte ネットワークに接続し、ピアから IP アドレスを隠します。\n\nTor ルーティングを有効にしますか？</string>
+    <string name="tor_body">Tor ルーティングが利用可能になりました。有効にすると、ウォレットは Tor 経由で DigiByte ネットワークに接続し、ピアから IP アドレスを隠します。\n\nTor が使えなくなると、ウォレットは直接接続し、ピアとサーバーに IP アドレスが見えます。そのときはアプリがお知らせします。\n\nTor ルーティングを有効にしますか？</string>
     <string name="tor_enable">有効にする</string>
     <string name="common_not_now">後で</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">残高の更新に失敗しました</string>
     <string name="wallet_reconcile_unreachable">このアップグレード後、照合ノードに接続できませんでした。表示されている残高は最新でない可能性があります。</string>
     <string name="wallet_tor_unavailable">Tor を利用できません：直接接続を使用します</string>
-    <string name="wallet_tor_timeout">Tor が時間内にネットワークへ到達しなかったため、このセッションではウォレットがピアへ直接接続します。アプリを再起動するまで、IP アドレスはピアに見えます。</string>
+    <string name="wallet_tor_timeout">Tor に接続できなかったか、Tor が停止しました。ウォレットは現在直接接続しているため、ピアとサーバーに IP アドレスが見えます。Tor をもう一度試すには、「%1$s」をタップするか、アプリを再起動してください。</string>
     <string name="wallet_node_offline">ノードがオフラインです</string>
     <string name="wallet_node_offline_body">ペアリングされたノードに到達できないか、現在 compact filters を提供していません。稼働・到達可能であること、peerblockfilters=1 が設定されていることを確認してください。</string>
     <string name="wallet_node_not_dialled">ノードに接続していません</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">アセットを送る</string>
     <string name="as_broadcast">取引をブロードキャストしました</string>
+    <string name="as_sending">送信中…</string>
+    <string name="as_sending_wait">ウォレットはこれを送信し、ピアが受け取るのを待ちます。30 秒ほどかかることがあります。</string>
     <string name="as_send_failed">送信に失敗しました</string>
     <string name="as_balance">残高: %1$s</string>
     <string name="as_quantity">数量</string>
@@ -358,11 +360,11 @@
     <string name="ad_balance">残高</string>
     <string name="ad_info">アセット情報</string>
     <string name="ad_description">説明</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">メディア</string>
     <string name="ad_media_audio">音声</string>
     <string name="ad_media_video">動画</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">総供給量</string>
     <string name="ad_unknown">不明</string>
@@ -457,11 +459,12 @@
     <string name="ni_more_holes">他 %1$d 件…</string>
     <string name="ni_privacy">プライバシー</string>
     <string name="ni_tor">Tor ルーティング</string>
+    <string name="ni_tor_fallback">Tor が使えなくなると、ウォレットは直接接続し、ピアとサーバーに IP アドレスが見えます。そのときはアプリがお知らせします。</string>
     <string name="ni_dandelion">Dandelion ブロードキャスト</string>
     <string name="ni_dandelion_sub">あなたの取引を最初に見たピアを隠します。Dandelion ノードに到達できない場合は通常のブロードキャストに戻ります。</string>
     <string name="ni_own_node">自分のノード</string>
     <string name="ni_use_own_node">自分のノードを使う</string>
-    <string name="ni_use_own_node_sub">自分の DigiByte ノードのみで同期します（compact filters）。ノードで peerblockfilters=1 を有効にしてください。</string>
+    <string name="ni_use_own_node_sub">ウォレットは自分の DigiByte ノードを優先します（compact filters）。「%1$s」がオンでない限り、他のピアも使います。ノードで peerblockfilters=1 を有効にしてください。</string>
     <string name="ni_setup_guide">自分のノードを設定する方法</string>
     <string name="ni_setup_guide_sub">digibyte.conf に 2 行加えるだけで、すでに運用中のノードがこのウォレットに対応できます。ノードがまだない場合はこちらから。</string>
     <string name="ni_scan_node_qr">ノードの QR をスキャン</string>
@@ -502,8 +505,8 @@
     <string name="sec_wipe_after_enabled">%1$d 回で消去を有効にしました</string>
     <string name="sec_recovery_phrase">リカバリーフレーズ</string>
     <string name="sec_view_phrase">リカバリーフレーズを表示</string>
-    <string name="sec_view_phrase_sub">PIN と生体認証が必要です</string>
-    <string name="sec_view_phrase_body">リカバリーフレーズはウォレットへの完全なアクセス権を与えます。\n\n• 誰にも共有しないでください\n• どのウェブサイトにも入力しないでください\n• オフラインの安全な場所に保管してください\n\n続行には PIN と生体認証が必要です。</string>
+    <string name="sec_view_phrase_sub">PIN を求めます。このスマートフォンでアプリが使える場合は、指紋または顔も求めます</string>
+    <string name="sec_view_phrase_body">リカバリーフレーズはウォレットへの完全なアクセス権を与えます。\n\n• 誰にも共有しないでください\n• どのウェブサイトにも入力しないでください\n• オフラインの安全な場所に保管してください\n\n続行するには、アプリが PIN を求めます。このスマートフォンで使える場合は、指紋または顔も求めます。</string>
     <string name="sec_understand">理解しました：続行</string>
     <string name="sec_danger_zone">危険な操作</string>
     <string name="sec_wipe_wallet">ウォレットを消去</string>
@@ -621,7 +624,7 @@
     <string name="ab_security_value">自己管理</string>
     <string name="ab_security_desc">鍵がこの端末から出ることはありません。企業もサーバーもあなたの資金を預かりません：ウォレットを管理できるのはあなただけです。リカバリーフレーズを失うと、誰も代わりに復元できません。</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">簡易支払い検証：ブロックチェーン全体をダウンロードせずに DigiByte の P2P ネットワークと直接同期します。BIP157/158 のコンパクトブロックフィルターを使用し、ウォレットはフィルターを取得して端末上で照合するため、保有アドレスが端末外に出ることはありません。</string>
+    <string name="ab_sync_desc">簡易支払い検証：ブロックチェーン全体をダウンロードせずに DigiByte の P2P ネットワークと直接同期します。BIP157/158 のコンパクトブロックフィルターを使用し、ウォレットはフィルターを取得してこのスマートフォン上で照合するため、同期でアドレスが誰かに送信されることはありません。「%1$s」のように自分で開始する確認では、アドレスがサーバーに送信されます。</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">本ソフトウェアは MIT ライセンスのもとで提供されています。</string>
@@ -727,6 +730,10 @@
     <string name="reconcile_not_in_wallet">このウォレットにはありません</string>
     <string name="reconcile_wallet_only">ウォレットにありますが、ノードから報告されていません</string>
     <string name="reconcile_no_missing_funds">不足している資金は見つかりませんでした。</string>
+    <string name="reconcile_history_not_read">アドレス履歴を読み取れなかったため、このスキャンは未使用のコインのみを確認しました。不足している DigiDollar や DigiAsset のトランザクションがあっても、ここには表示されません。後でもう一度お試しください。</string>
+    <string name="reconcile_history_partial">アドレス履歴のすべてを確認できませんでした。不足している DigiDollar や DigiAsset のトランザクションが、ここに表示されない可能性があります。後でもう一度お試しください。</string>
+    <string name="reconcile_history_partial_rescan">アドレス履歴のすべてを確認できませんでした。不足している DigiDollar や DigiAsset のトランザクションが、ここに表示されない可能性があります。</string>
+    <string name="reconcile_history_too_large">このウォレットのアドレス履歴は照会サーバーには大きすぎるため、このスキャンは未使用のコインのみを確認しました。不足している DigiDollar や DigiAsset のトランザクションがあっても、ここには表示されません。</string>
     <string name="reconcile_intro_body">ウォレットは通常、DigiByte のピアから受け取るコンパクトブロックフィルター（BIP157/158）を使って、自分で取引を見つけます。同期が中断されると、チェーン上にある取引がウォレットに表示されないことがあります。\n\nこのスキャンは、ウォレットのアドレスを DigiByte ノードに送り、それらに属する未使用の出力と取引を問い合わせて、ウォレットにないものを追加します。</string>
     <string name="reconcile_txs_already_in_wallet">すでにウォレットにある取引</string>
     <string name="reconcile_txs_not_added">追加されなかった取引（このウォレットのものではありません）</string>
@@ -753,7 +760,7 @@
     <string name="restore_other_body">Securus、Coinomi、Ledger、Trezor や一部の古いウォレットは、このウォレットが使わないアドレス形式でコインを保管しているため、同期では見つけられません。チェックを実行すると見つけられますが、その際、フレーズから導出したアドレスを DigiScope (api.digiscope.me) に送信し、DigiScope がそれらのアドレス上の資金を報告します。HoldFast Wallet または旧アプリ DigiByte のフレーズであれば不要です。後から「設定 → 別のウォレットから資金を復元」で実行することもできます。</string>
     <string name="restore_other_check">他の形式をチェック</string>
     <string name="restore_nudge_title">復元したのに資金が見つかりませんか？</string>
-    <string name="restore_nudge_body">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」は、それらのアプリが最もよく使う 2 つの形式をこのスマートフォン上で探し、サーバーには何も送信しません。「%2$s」は、古い DigiByte ウォレットの形式を含む、より多くの形式を確認します。フレーズから導出したアドレスを %3$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
+    <string name="restore_nudge_body">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」は、それらのアプリが最もよく使う 2 つの形式をこのスマートフォン上で探します。見つかった DigiAsset は、このウォレットの他の DigiAsset と同じように DigiStamp と DigiScope に照会されます。「%2$s」は、古い DigiByte ウォレットの形式を含む、より多くの形式を確認します。フレーズから導出したアドレスを %3$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
     <string name="restore_nudge_body_on">このフレーズが別のウォレットアプリ（Securus、Coinomi、Ledger、Trezor）のものである場合、コインは通常の復元では確認しないアドレス形式にある可能性があります。「%1$s」は、古い DigiByte ウォレットの形式を含む、より多くの形式を確認します。フレーズから導出したアドレスを %2$s に送信し、そこがそれらのアドレス上の資金を報告します。別のアプリでパスフレーズを設定していた場合は、もう一度復元してパスフレーズを入力してください。</string>
     <string name="restore_nudge_look_here">このウォレットで探す</string>
     <string name="restore_scan_deriving">アドレスを導出しています…</string>
@@ -892,6 +899,8 @@
         <item quantity="other">同期中 %1$d%% — ピア %2$d 件</item>
     </plurals>
     <string name="sync_notif_connecting">ピアに接続中…</string>
+    <string name="sync_notif_only_no_address">オフライン：自分のノードのみ許可されていますが、使えるアドレスがありません</string>
+    <string name="sync_notif_only_no_answer">オフライン：自分のノードのみ許可されていますが、応答がありません</string>
     <string name="sync_notif_via_tor">" · Tor 経由"</string>
     <string name="notif_sends_channel">送金のお知らせ</string>
     <string name="notif_sends_channel_desc">待機中の送金の準備ができたとき、送金がまだ承認されていないとき、またはキャンセルした送金が結局支払われたときにお知らせします。</string>
@@ -899,6 +908,9 @@
     <string name="notif_send_review">確認が必要な待機中の送金があります。</string>
     <string name="notif_send_late">まだ承認されていない送金があります。</string>
     <string name="notif_send_lost">キャンセルした送金は結局支払われました。</string>
+    <string name="notif_tor_channel">Tor 接続</string>
+    <string name="notif_tor_channel_desc">Tor が使えなくなり、ウォレットが直接接続しています。</string>
+    <string name="notif_tor_direct">Tor が機能していません。ウォレットは現在直接接続しており、ピアとサーバーに IP アドレスが見えます。</string>
     <string name="hub_handle_title">ハンドルを選択</string>
     <string name="hub_handle_intro">コミュニティでの匿名のIDです。3〜20文字、英数字とアンダースコアのみ使えます。</string>
     <string name="hub_handle_available_desc">使用できます</string>
@@ -943,6 +955,7 @@
     <string name="reconcile_stuck_button">止まった送金を消去</string>
     <string name="reconcile_rebuild_title">チェーンから完全に再構築</string>
     <string name="reconcile_done_title">スキャン完了</string>
+    <string name="reconcile_incomplete_title">スキャンは不完全です</string>
     <string name="reconcile_addresses_scanned">スキャンしたアドレス</string>
     <string name="reconcile_txs_imported">インポートした取引</string>
     <string name="reconcile_history_recovered">履歴から復元</string>
@@ -950,6 +963,7 @@
     <string name="reconcile_failed_title">スキャンに失敗しました</string>
     <string name="reconcile_fail_no_addresses">利用できるアドレスがありません（ウォレットが読み込まれていない可能性があります）</string>
     <string name="reconcile_fail_node">ノードへのリクエストに失敗しました。ネットワークまたはエンドポイントを確認してください</string>
+    <string name="reconcile_fail_too_large">このウォレットは照会サーバーには大きすぎるため、スキャンを完了できませんでした。ネットワークの問題ではなく、コインに影響はありません。下の「%1$s」は、そのサーバーを使わずに不足しているトランザクションを探します。</string>
     <string name="reconcile_fail_error">スキャンはエラーで停止しました：%1$s</string>
     <string name="reconcile_stage_pending">保留中の取引を確認しています…</string>
     <string name="reconcile_stage_history">アドレス履歴をスキャンしています…</string>
@@ -984,7 +998,7 @@
     <string name="restore_source_unsure">わからない</string>
     <string name="restore_source_unsure_sub">このアプリがこれまでと同じ方法でサインインします。Coinomi 互換のサインインは、後で設定からオンにできます。コインが見つからない場合は、設定の「%1$s」を開いてください。</string>
     <string name="restore_source_continue">続ける</string>
-    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus などは、古い種類のアドレスにコインを保管します。このウォレットはそれらのコインも探し、残高に含めて使えるようにします。この検索は後でオフにすることはできません。検索はこのスマートフォン上で行われ、サーバーには何も送信しません。別のアプリではこのフレーズを使わないでください。</string>
+    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus などは、古い種類のアドレスにコインを保管します。このウォレットはそれらのコインも探し、残高に含めて使えるようにします。この検索は後でオフにすることはできません。検索はこのスマートフォン上で行われます。見つかった DigiAsset は、このウォレットの他の DigiAsset と同じように DigiStamp と DigiScope に照会されます。別のアプリではこのフレーズを使わないでください。</string>
     <string name="restore_source_unanswered">ウォレットは復元されませんでした。前に戻り、このフレーズがどこのものかを選んでから、やり直してください。</string>
     <string name="restore_other_app_failed">ウォレットは復元されませんでした。前に戻り、フレーズをもう一度入力してやり直してください。コインは安全です。</string>
     <string name="set_watch_accounts">別のウォレットアプリのコインも探す</string>
@@ -998,7 +1012,7 @@
     <string name="set_watch_accounts_running_sub">検索中です。終わると送金できます。</string>
     <string name="watch_accounts_title">古いコインを探す</string>
     <string name="watch_accounts_when">このフレーズを最初に使ったのはいつですか？</string>
-    <string name="watch_accounts_cost">ウォレットは、その時点以降のすべてのブロックをこのスマートフォン上で確認します。数時間かかることがあります。終わるまで送金できません。検索はサーバーに何も送信しません。</string>
+    <string name="watch_accounts_cost">ウォレットは、その時点以降のすべてのブロックをこのスマートフォン上で確認します。数時間かかることがあります。終わるまで送金できません。見つかった DigiAsset は、このウォレットの他の DigiAsset と同じように DigiStamp と DigiScope に照会されます。</string>
     <string name="watch_accounts_cannot_undo">後でオフにすることはできません。</string>
     <string name="watch_accounts_start">開始</string>
     <string name="watch_accounts_not_started">検索は開始されませんでした。何も変更されていません。もう一度お試しください。</string>
@@ -1196,4 +1210,83 @@
     <string name="contact_switch_dgb">この連絡先は DigiByte アドレスです。DigiDollar ではなく DGB を送りますか？入力した金額は消去されます。</string>
     <string name="contact_switch_use">このアドレスを使う</string>
     <string name="contact_not_for_asset">この連絡先は DigiDollar アドレスです。アセットは送れません。</string>
+    <string name="export_title">履歴を書き出す</string>
+    <string name="export_sub">支払いをCSVファイルに保存します</string>
+    <string name="export_warning">このファイルは暗号化されません。ファイルを開ける人は誰でも、支払い、アドレス、連絡先の名前、メモを読めます。クラウドに保存した場合は、そのサービスも読めます。ウォレットを消去しても、このファイルは削除されません。</string>
+    <string name="export_about">このネットワークでこのウォレットが見つけたすべての支払いを、古い順に、表計算ソフトで使える形で保存します。列名、支払いの種類、「unknown」（不明）という語は、どの言語でも英語です。日時はUTCです。価格は含まれません。</string>
+    <string name="export_incomplete_now">このウォレットの履歴は現在完全ではありません。ファイルに支払いや詳細が欠けている可能性があります。</string>
+    <string name="export_locks">保存先を選んでいる間、ウォレットはロックされます。その後ロックを解除すると、ファイルが書き込まれます。</string>
+    <string name="export_choose">保存先を選ぶ</string>
+    <string name="export_writing">支払いを書き込み中：%1$d / %2$d</string>
+    <string name="export_stop">中止</string>
+    <string name="export_saved">ファイルを保存しました。含まれる支払い：%1$d件</string>
+    <string name="export_saved_incomplete">ファイルの書き込み時、ウォレットの履歴は完全ではありませんでした。支払いや詳細が欠けている可能性があります。</string>
+    <string name="export_records_unread">連絡先とメモを読み取れなかったため、それらの列は空です。</string>
+    <string name="export_cancelled">書き出しはキャンセルされました。</string>
+    <string name="export_failed">ファイルを書き込めませんでした。</string>
+    <string name="export_nothing_saved">何も保存されていません。</string>
+    <string name="export_left">ファイル「%1$s」は不完全で、ウォレットでは削除できませんでした。ご自身で削除してください。</string>
+    <string name="export_left_unnamed">選んだ保存先に不完全なファイルが残っていますが、ウォレットでは削除できませんでした。ご自身で削除してください。</string>
+    <string name="export_may_be_left">ファイル「%1$s」が、保存先に不完全なまま残っている可能性があります。確認して、ご自身で削除してください。</string>
+    <string name="export_may_be_left_unnamed">書き出しが中断され、選んだ保存先に不完全なファイルが残っている可能性があります。確認して、ご自身で削除してください。</string>
+    <string name="export_no_picker">この端末には、ファイルの保存先を選ぶアプリがありません。</string>
+    <string name="export_add_up">支払いを合計するときは、amount_dgbではなくwallet_change_dgbの列を使い、承認数が0の行は除いてください。「unknown」の行がある場合、合計は完全ではありません。</string>
+    <string name="export_restore_date">日付を指定してこのウォレットを復元した場合、それより前の支払いが欠けている可能性があります。</string>
+    <string name="export_app_closed">ファイルが完成する前にアプリが終了すると、不完全なファイルが残ることがあります。</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">再生</string>
+    <string name="am_getting">ファイルを取得しています…</string>
+    <string name="am_progress">%1$s / %2$s</string>
+    <string name="am_cancel_download">ダウンロードをキャンセル</string>
+    <string name="am_opening">開いています…</string>
+    <string name="am_q_tor_off">設定で Tor がオンですが、接続されていません。このダウンロードは Tor を使わず、DigiScope にあなたのネットワークアドレスが見えます。</string>
+    <string name="am_q_over_tor">Tor 経由では、このダウンロードに数分かかることがあります。</string>
+    <string name="am_q_metered">モバイルデータ、またはデータ量に制限のある接続を使用しています。</string>
+    <string name="am_q_size">ファイルのサイズは %1$s です。</string>
+    <string name="am_q_size_up_to">ファイルのサイズは最大 %1$s です。</string>
+    <string name="am_q_download">ダウンロード</string>
+    <string name="am_try_again">再試行</string>
+    <string name="am_pause">一時停止</string>
+    <string name="am_mute">ミュート</string>
+    <string name="am_unmute">ミュート解除</string>
+    <string name="am_full_screen">全画面</string>
+    <string name="am_close">閉じる</string>
+    <string name="am_position">ファイル内の位置</string>
+    <string name="am_position_of">%1$s / %2$s</string>
+    <string name="am_check_file_id">アセットのファイル ID と照合済みです。</string>
+    <string name="am_check_server">DigiScope から提供されました。このウォレットは、このファイルをアセットのファイル ID と照合できません。</string>
+    <string name="am_not_here">ウォレットが前回問い合わせたとき、このファイルはサーバーにありませんでした。%1$s 以降に再試行できます。</string>
+    <string name="am_too_large">このファイルは大きすぎるため、ウォレットで再生できません。上限は %1$s です。</string>
+    <string name="am_too_large_size">このファイルは大きすぎるため、ウォレットで再生できません：%2$s。上限は %1$s です。</string>
+    <string name="am_larger_than_said">ファイルはサーバーが示したサイズより大きいものでした。何も保存していません。</string>
+    <string name="am_failed">ファイルをダウンロードできませんでした。何も保存していません。</string>
+    <string name="am_route_changed">Tor の設定または接続が変わったため、停止しました。何も保存していません。</string>
+    <string name="am_no_tor">Tor が接続されていないため、何もダウンロードしていません。接続されてから再試行してください。</string>
+    <string name="am_busy">サーバーが混み合っています。数分後に再試行してください。</string>
+    <string name="am_busy_until">サーバーが混み合っています。%1$s 以降に再試行できます。</string>
+    <string name="am_wrong_file">このファイルはファイル ID と一致しません。何も保存していません。</string>
+    <string name="am_cannot_check">このウォレットはこの種類のファイル ID を照合できないため、ファイルを要求しませんでした。</string>
+    <string name="am_not_media">これは、このウォレットで再生できる動画または音声ファイルではありません。</string>
+    <string name="am_format">このファイルは、このウォレットが再生しない形式です。</string>
+    <string name="am_cannot_play_format">このウォレットは、このスマートフォンでこのファイルの形式を再生できません。</string>
+    <string name="am_protected">このファイルはコピー保護されています。このウォレットでは再生しません。</string>
+    <string name="am_picture_too_large">この動画の映像は、このウォレットが再生する大きさを超えています。</string>
+    <string name="am_too_long">このファイルは 30 分を超えています。このウォレットでは再生しません。</string>
+    <string name="am_time_limit">ウォレットの再生は最長 30 分のため、停止しました。</string>
+    <string name="am_broken">このファイルを再生できませんでした。破損している可能性があります。</string>
+    <string name="am_phone_failed">このスマートフォンではこのファイルを再生できませんでした。</string>
+    <string name="am_low_memory">現在、再生に必要なメモリが足りません。</string>
+    <string name="am_no_space">現在、再生に必要な空き容量が足りません。</string>
+    <string name="am_closed">ウォレットは現在このファイルを保存できません。アプリを閉じて開き直してから、再試行してください。</string>
+    <string name="am_starting">ウォレットはまだ起動中です。しばらくしてから再試行してください。</string>
+    <string name="am_not_ipfs">このファイルは IPFS にありません。このウォレットでは取得しません。</string>
+    <string name="am_in_folder">このファイルは IPFS のフォルダー内にあります。このウォレットでは取得しません。</string>
+    <string name="am_not_opened">このウォレットはこの種類のファイルを開きません。</string>
+    <string name="am_old_android">このウォレットは、この Android バージョンでは動画や音声を再生しません。</string>
+    <string name="am_copy_file_id">ファイル ID をコピー</string>
+    <string name="am_file">ファイル</string>
+    <string name="am_more">このアセットには、ここに表示されていないファイルがほかにもあります。</string>
+    <string name="am_artwork_full_screen">アセットの画像、全画面</string>
+    <string name="al_has_media">動画または音声あり</string>
 </resources>

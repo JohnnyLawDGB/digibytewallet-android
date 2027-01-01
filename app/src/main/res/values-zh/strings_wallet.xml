@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\n在三星设备上，还请打开设备维护 → 电池 → \"永不休眠的应用\"，并添加 HoldFast Wallet。</string>
     <string name="battery_open_settings">打开设置</string>
     <string name="tor_title">新的隐私功能</string>
-    <string name="tor_body">现已支持 Tor 路由。启用后，您的钱包将通过 Tor 连接到 DigiByte 网络，向节点隐藏您的 IP 地址。\n\n是否启用 Tor 路由？</string>
+    <string name="tor_body">现已支持 Tor 路由。启用后，您的钱包将通过 Tor 连接到 DigiByte 网络，向节点隐藏您的 IP 地址。\n\n如果 Tor 失败，钱包会直接连接，节点和服务器可以看到您的 IP 地址。发生这种情况时，应用会告诉您。\n\n是否启用 Tor 路由？</string>
     <string name="tor_enable">启用</string>
     <string name="common_not_now">暂不</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">余额刷新失败</string>
     <string name="wallet_reconcile_unreachable">本次升级后无法连接对账节点。显示的余额可能不是最新的。</string>
     <string name="wallet_tor_unavailable">Tor 不可用：正在使用直接连接</string>
-    <string name="wallet_tor_timeout">Tor 未能及时连接到网络，因此本次会话中钱包将直接连接节点。在您重启应用前，您的 IP 对节点可见。</string>
+    <string name="wallet_tor_timeout">Tor 未能连接或已停止。钱包现在直接连接，因此节点和服务器可以看到您的 IP 地址。要重试 Tor，请点按“%1$s”或重启应用。</string>
     <string name="wallet_node_offline">您的节点已离线</string>
     <string name="wallet_node_offline_body">配对的节点当前不可达，或未提供 compact filters。请检查它是否正在运行且可达，并已设置 peerblockfilters=1。</string>
     <string name="wallet_node_not_dialled">您的节点未连接</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">发送资产</string>
     <string name="as_broadcast">交易已广播</string>
+    <string name="as_sending">正在发送…</string>
+    <string name="as_sending_wait">钱包会发送此笔转账，并等待节点接收。这可能需要半分钟。</string>
     <string name="as_send_failed">发送失败</string>
     <string name="as_balance">余额：%1$s</string>
     <string name="as_quantity">数量</string>
@@ -358,11 +360,11 @@
     <string name="ad_balance">余额</string>
     <string name="ad_info">资产信息</string>
     <string name="ad_description">描述</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">媒体</string>
     <string name="ad_media_audio">音频</string>
     <string name="ad_media_video">视频</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">总供应量</string>
     <string name="ad_unknown">未知</string>
@@ -457,11 +459,12 @@
     <string name="ni_more_holes">还有 %1$d 项…</string>
     <string name="ni_privacy">隐私</string>
     <string name="ni_tor">Tor 路由</string>
+    <string name="ni_tor_fallback">如果 Tor 失败，钱包会直接连接，节点和服务器可以看到您的 IP 地址。发生这种情况时，应用会告诉您。</string>
     <string name="ni_dandelion">Dandelion 广播</string>
     <string name="ni_dandelion_sub">隐藏哪个节点最先看到您的交易。若无可用的 Dandelion 节点，将回退为普通广播。</string>
     <string name="ni_own_node">自有节点</string>
     <string name="ni_use_own_node">使用我自己的节点</string>
-    <string name="ni_use_own_node_sub">仅通过您的 DigiByte 节点同步（compact filters）。您的节点必须启用 peerblockfilters=1。</string>
+    <string name="ni_use_own_node_sub">钱包优先使用您的 DigiByte 节点（compact filters）。除非“%1$s”已开启，否则也会使用其他节点。您的节点必须启用 peerblockfilters=1。</string>
     <string name="ni_setup_guide">如何搭建自己的节点</string>
     <string name="ni_setup_guide_sub">在 digibyte.conf 中加两行，即可让您已经运行的节点为此钱包服务。还没有节点？从这里开始。</string>
     <string name="ni_scan_node_qr">扫描节点二维码</string>
@@ -502,8 +505,8 @@
     <string name="sec_wipe_after_enabled">已开启输错 %1$d 次清除</string>
     <string name="sec_recovery_phrase">恢复助记词</string>
     <string name="sec_view_phrase">查看恢复助记词</string>
-    <string name="sec_view_phrase_sub">需要 PIN 码 + 生物识别验证</string>
-    <string name="sec_view_phrase_body">您的恢复助记词可完全访问您的钱包。\n\n• 切勿与任何人分享\n• 切勿在任何网站上输入\n• 请离线保存在安全的地方\n\n继续需要 PIN 码 + 生物识别认证。</string>
+    <string name="sec_view_phrase_sub">需要您的 PIN 码；如果应用可在本手机上使用指纹或面容，也会要求验证</string>
+    <string name="sec_view_phrase_body">您的恢复助记词可完全访问您的钱包。\n\n• 切勿与任何人分享\n• 切勿在任何网站上输入\n• 请离线保存在安全的地方\n\n要继续，应用需要您的 PIN 码；如果可在本手机上使用指纹或面容，也会要求验证。</string>
     <string name="sec_understand">我已了解：继续</string>
     <string name="sec_danger_zone">危险区域</string>
     <string name="sec_wipe_wallet">清除钱包</string>
@@ -621,7 +624,7 @@
     <string name="ab_security_value">自我托管</string>
     <string name="ab_security_desc">您的密钥永远不会离开此设备。没有任何公司或服务器持有您的资金：只有您控制自己的钱包。如果您丢失助记词，没有人能替您找回。</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">简化支付验证：无需下载完整区块链即可直接与 DigiByte P2P 网络同步。使用 BIP157/158 紧凑区块过滤器：您的钱包下载过滤器并在设备本地检查，因此您拥有的地址永远不会离开您的手机。</string>
+    <string name="ab_sync_desc">简化支付验证：无需下载完整区块链即可直接与 DigiByte P2P 网络同步。使用 BIP157/158 紧凑区块过滤器：您的钱包下载过滤器并在本手机上检查，因此同步不会把您的地址发送给任何人。您自己启动的检查（例如“%1$s”）会把地址发送到服务器。</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">本软件依据 MIT 许可证提供。</string>
@@ -727,6 +730,10 @@
     <string name="reconcile_not_in_wallet">不在此钱包中</string>
     <string name="reconcile_wallet_only">在钱包中，节点未报告</string>
     <string name="reconcile_no_missing_funds">未发现缺失的资金。</string>
+    <string name="reconcile_history_not_read">无法读取地址历史，因此本次扫描只检查了未花费的币。如果缺少 DigiDollar 或 DigiAsset 交易，这里不会显示。请稍后重试。</string>
+    <string name="reconcile_history_partial">未能完整检查地址历史。缺少的 DigiDollar 或 DigiAsset 交易可能不会在这里显示。请稍后重试。</string>
+    <string name="reconcile_history_partial_rescan">未能完整检查地址历史。缺少的 DigiDollar 或 DigiAsset 交易可能不会在这里显示。</string>
+    <string name="reconcile_history_too_large">此钱包的地址历史对查询服务器来说太大，因此本次扫描只检查了未花费的币。如果缺少 DigiDollar 或 DigiAsset 交易，这里不会显示。</string>
     <string name="reconcile_intro_body">钱包通常使用来自 DigiByte 节点的紧凑区块过滤器（BIP157/158）自行查找您的交易。如果同步曾被中断，某些交易即使已在链上，也可能不在钱包中。\n\n此扫描会把您钱包的地址发送给一个 DigiByte 节点，询问哪些未花费输出和交易属于这些地址，并添加钱包中缺少的部分。</string>
     <string name="reconcile_txs_already_in_wallet">已在钱包中的交易</string>
     <string name="reconcile_txs_not_added">未添加的交易（不属于此钱包）</string>
@@ -753,7 +760,7 @@
     <string name="restore_other_body">Securus、Coinomi、Ledger、Trezor 及一些较旧的钱包会把币存放在本钱包不使用的地址格式上，因此同步无法看到它们。检查可以找到这些币，但它会把由您的助记词派生的地址发送给 DigiScope (api.digiscope.me)，由其报告这些地址上的资金。若助记词来自 HoldFast Wallet 或旧版 DigiByte 应用，则无需检查。您也可以稍后在“设置 → 从其他钱包恢复资金”中运行。</string>
     <string name="restore_other_check">检查其他格式</string>
     <string name="restore_nudge_title">已恢复，但没有找到资金？</string>
-    <string name="restore_nudge_body">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会在本手机上查找这些应用最常用的两种格式，不向任何服务器发送内容。“%2$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %3$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
+    <string name="restore_nudge_body">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会在本手机上查找这些应用最常用的两种格式。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。“%2$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %3$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
     <string name="restore_nudge_body_on">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %2$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
     <string name="restore_nudge_look_here">在此钱包中查找</string>
     <string name="restore_scan_deriving">正在派生地址…</string>
@@ -892,6 +899,8 @@
         <item quantity="other">正在同步 %1$d%% — %2$d 个节点</item>
     </plurals>
     <string name="sync_notif_connecting">正在连接节点…</string>
+    <string name="sync_notif_only_no_address">离线：仅允许您的节点，但它没有可用的地址</string>
+    <string name="sync_notif_only_no_answer">离线：仅允许您的节点，但它没有响应</string>
     <string name="sync_notif_via_tor">" · 通过 Tor"</string>
     <string name="notif_sends_channel">您的发送</string>
     <string name="notif_sends_channel_desc">等待中的发送已就绪、某笔发送尚未确认，或您取消的发送最终还是付款了。</string>
@@ -899,6 +908,9 @@
     <string name="notif_send_review">一笔等待中的发送需要您查看。</string>
     <string name="notif_send_late">一笔发送尚未确认。</string>
     <string name="notif_send_lost">您取消的一笔发送最终还是付款了。</string>
+    <string name="notif_tor_channel">Tor 连接</string>
+    <string name="notif_tor_channel_desc">Tor 失败，钱包直接连接。</string>
+    <string name="notif_tor_direct">Tor 无法工作。钱包现在直接连接，节点和服务器可以看到您的 IP 地址。</string>
     <string name="hub_handle_title">选择你的昵称</string>
     <string name="hub_handle_intro">你在社区中的匿名身份。3-20 个字符，仅限字母、数字和下划线。</string>
     <string name="hub_handle_available_desc">可用</string>
@@ -943,6 +955,7 @@
     <string name="reconcile_stuck_button">清除卡住的发送</string>
     <string name="reconcile_rebuild_title">从链上完全重建</string>
     <string name="reconcile_done_title">扫描完成</string>
+    <string name="reconcile_incomplete_title">扫描不完整</string>
     <string name="reconcile_addresses_scanned">已扫描的地址</string>
     <string name="reconcile_txs_imported">已导入的交易</string>
     <string name="reconcile_history_recovered">从历史记录中恢复</string>
@@ -950,6 +963,7 @@
     <string name="reconcile_failed_title">扫描失败</string>
     <string name="reconcile_fail_no_addresses">没有可用的地址（钱包未加载？）</string>
     <string name="reconcile_fail_node">节点请求失败——请检查网络或端点</string>
+    <string name="reconcile_fail_too_large">此钱包对查询服务器来说太大，因此扫描无法完成。这不是网络问题，您的币不受影响。下方的“%1$s”会在不使用该服务器的情况下查找缺失的交易。</string>
     <string name="reconcile_fail_error">扫描因错误而停止：%1$s</string>
     <string name="reconcile_stage_pending">正在检查待确认的交易…</string>
     <string name="reconcile_stage_history">正在扫描地址历史…</string>
@@ -984,7 +998,7 @@
     <string name="restore_source_unsure">不确定</string>
     <string name="restore_source_unsure_sub">以此应用一直以来的方式登录。您以后可以在设置中开启与 Coinomi 兼容的登录。如果缺少币，请在设置中打开“%1$s”。</string>
     <string name="restore_source_continue">继续</string>
-    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus 等会把币存放在较旧类型的地址上。此钱包也会查找这些币，并统计和花费它们。这项搜索之后无法关闭。搜索在本手机上进行，不会向服务器发送任何内容。请不要再在其他应用中使用此助记词。</string>
+    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus 等会把币存放在较旧类型的地址上。此钱包也会查找这些币，并统计和花费它们。这项搜索之后无法关闭。搜索在本手机上进行。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。请不要再在其他应用中使用此助记词。</string>
     <string name="restore_source_unanswered">钱包未恢复。请返回，说明此助记词来自哪里，然后重试。</string>
     <string name="restore_other_app_failed">钱包未恢复。请返回，重新输入助记词，再试一次。您的币是安全的。</string>
     <string name="set_watch_accounts">同时查找来自其他钱包应用的币</string>
@@ -998,7 +1012,7 @@
     <string name="set_watch_accounts_running_sub">搜索正在进行。完成后即可发送。</string>
     <string name="watch_accounts_title">查找旧币</string>
     <string name="watch_accounts_when">此助记词最初是什么时候使用的？</string>
-    <string name="watch_accounts_cost">钱包会在本手机上检查从那时起的每个区块。这可能需要数小时。完成之前您无法发送。搜索不会向服务器发送任何内容。</string>
+    <string name="watch_accounts_cost">钱包会在本手机上检查从那时起的每个区块。这可能需要数小时。完成之前您无法发送。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。</string>
     <string name="watch_accounts_cannot_undo">之后无法关闭此项。</string>
     <string name="watch_accounts_start">开始</string>
     <string name="watch_accounts_not_started">搜索未开始。没有任何更改。请重试。</string>
@@ -1196,4 +1210,83 @@
     <string name="contact_switch_dgb">此联系人的地址是 DigiByte 地址。要改为向它发送 DGB 而不是 DigiDollar 吗？您输入的金额将被清除。</string>
     <string name="contact_switch_use">使用此地址</string>
     <string name="contact_not_for_asset">此联系人的地址是 DigiDollar 地址，无法向它发送资产。</string>
+    <string name="export_title">导出历史记录</string>
+    <string name="export_sub">将您的付款保存为 CSV 文件</string>
+    <string name="export_warning">该文件未加密。任何能打开它的人都可以读取您的付款、地址、联系人名称和备注；如果保存到云服务，该服务也可以读取。清除钱包不会删除该文件。</string>
+    <string name="export_about">该文件包含此钱包在此网络上找到的所有付款，按从旧到新排列，供电子表格使用。列名、付款类型和“unknown”（未知）一词在所有语言中均为英文。日期为 UTC 时间。文件中不含价格。</string>
+    <string name="export_incomplete_now">此钱包的历史记录目前不完整。文件中可能缺少付款或详细信息。</string>
+    <string name="export_locks">您选择位置时，钱包会锁定。之后请解锁钱包，文件随即写入。</string>
+    <string name="export_choose">选择保存位置</string>
+    <string name="export_writing">正在写入付款：%1$d / %2$d</string>
+    <string name="export_stop">停止</string>
+    <string name="export_saved">文件已保存。其中的付款数：%1$d</string>
+    <string name="export_saved_incomplete">写入文件时，钱包的历史记录不完整。文件中可能缺少付款或详细信息。</string>
+    <string name="export_records_unread">无法读取联系人和备注，因此这些列为空。</string>
+    <string name="export_cancelled">导出已取消。</string>
+    <string name="export_failed">无法写入文件。</string>
+    <string name="export_nothing_saved">未保存任何内容。</string>
+    <string name="export_left">文件“%1$s”不完整，且钱包无法将其删除。请自行删除。</string>
+    <string name="export_left_unnamed">您选择的位置留下了一个不完整的文件，且钱包无法将其删除。请自行删除。</string>
+    <string name="export_may_be_left">文件“%1$s”可能不完整地留在您保存它的位置。请查看并自行删除。</string>
+    <string name="export_may_be_left_unnamed">一次导出已中止，您选择的位置可能留下了一个不完整的文件。请查看并自行删除。</string>
+    <string name="export_no_picker">此手机没有可用于选择文件保存位置的应用。</string>
+    <string name="export_add_up">要对付款求和，请使用 wallet_change_dgb 列，而不是 amount_dgb，并排除确认数为 0 的行。如有一行显示“unknown”，则总和不完整。</string>
+    <string name="export_restore_date">如果您恢复此钱包时设置了日期，则可能缺少该日期之前的付款。</string>
+    <string name="export_app_closed">如果应用在文件完成之前关闭，可能会留下不完整的文件。</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">播放</string>
+    <string name="am_getting">正在获取文件…</string>
+    <string name="am_progress">%1$s / %2$s</string>
+    <string name="am_cancel_download">取消下载</string>
+    <string name="am_opening">正在打开…</string>
+    <string name="am_q_tor_off">设置中已开启 Tor，但尚未连接。此次下载不会使用 Tor，DigiScope 会看到您的网络地址。</string>
+    <string name="am_q_over_tor">通过 Tor 下载可能需要几分钟。</string>
+    <string name="am_q_metered">您正在使用移动数据或其他流量有限的连接。</string>
+    <string name="am_q_size">文件大小为 %1$s。</string>
+    <string name="am_q_size_up_to">文件大小最多可达 %1$s。</string>
+    <string name="am_q_download">下载</string>
+    <string name="am_try_again">重试</string>
+    <string name="am_pause">暂停</string>
+    <string name="am_mute">静音</string>
+    <string name="am_unmute">取消静音</string>
+    <string name="am_full_screen">全屏</string>
+    <string name="am_close">关闭</string>
+    <string name="am_position">文件中的位置</string>
+    <string name="am_position_of">%1$s / %2$s</string>
+    <string name="am_check_file_id">已根据资产的文件 ID 校验。</string>
+    <string name="am_check_server">由 DigiScope 提供。本钱包无法根据资产的文件 ID 校验此文件。</string>
+    <string name="am_not_here">钱包上次询问时，服务器上没有此文件。您可以在 %1$s 之后重试。</string>
+    <string name="am_too_large">此文件太大，钱包无法播放。上限为 %1$s。</string>
+    <string name="am_too_large_size">此文件太大，钱包无法播放：%2$s。上限为 %1$s。</string>
+    <string name="am_larger_than_said">文件比服务器所说的更大。未保留任何内容。</string>
+    <string name="am_failed">无法下载此文件。未保留任何内容。</string>
+    <string name="am_route_changed">由于 Tor 的设置或连接发生变化，操作已停止。未保留任何内容。</string>
+    <string name="am_no_tor">Tor 未连接，因此没有下载任何内容。请在连接后重试。</string>
+    <string name="am_busy">服务器繁忙。请过几分钟再试。</string>
+    <string name="am_busy_until">服务器繁忙。您可以在 %1$s 之后重试。</string>
+    <string name="am_wrong_file">此文件与其文件 ID 不匹配。未保留任何内容。</string>
+    <string name="am_cannot_check">本钱包无法校验这种文件 ID，因此没有请求该文件。</string>
+    <string name="am_not_media">这不是本钱包可以播放的视频或音频文件。</string>
+    <string name="am_format">此文件的格式不受本钱包支持。</string>
+    <string name="am_cannot_play_format">本钱包无法在这部手机上播放此文件的格式。</string>
+    <string name="am_protected">此文件有复制保护。本钱包不播放它。</string>
+    <string name="am_picture_too_large">此视频的画面超出了本钱包可播放的大小。</string>
+    <string name="am_too_long">此文件超过 30 分钟。本钱包不播放它。</string>
+    <string name="am_time_limit">钱包最多播放 30 分钟，因此已停止。</string>
+    <string name="am_broken">无法播放此文件。文件可能已损坏。</string>
+    <string name="am_phone_failed">这部手机无法播放此文件。</string>
+    <string name="am_low_memory">目前内存不足，无法播放。</string>
+    <string name="am_no_space">目前可用存储空间不足，无法播放。</string>
+    <string name="am_closed">钱包目前无法保留此文件。请关闭应用，重新打开后再试。</string>
+    <string name="am_starting">钱包仍在启动。请稍后再试。</string>
+    <string name="am_not_ipfs">此文件不在 IPFS 上。本钱包不会获取它。</string>
+    <string name="am_in_folder">此文件位于 IPFS 的文件夹中。本钱包不会获取它。</string>
+    <string name="am_not_opened">本钱包不打开这种文件。</string>
+    <string name="am_old_android">本钱包在此 Android 版本上不播放视频或音频。</string>
+    <string name="am_copy_file_id">复制文件 ID</string>
+    <string name="am_file">文件</string>
+    <string name="am_more">此资产还有其他文件未在此处显示。</string>
+    <string name="am_artwork_full_screen">资产图片，全屏</string>
+    <string name="al_has_media">含有视频或音频</string>
 </resources>

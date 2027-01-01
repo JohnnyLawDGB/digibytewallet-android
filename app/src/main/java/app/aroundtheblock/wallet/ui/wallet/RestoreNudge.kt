@@ -6,7 +6,8 @@ import app.aroundtheblock.wallet.R
  * The "restored, but no funds found?" card on the wallet screen (SECURUS-MIGRATION). A phrase from
  * another wallet app can hold its coins on address formats a normal restore does not look at. The
  * card offers two things, and starts neither: "Look in this wallet" opens the account-trees flow
- * (design 9.4; it searches on the phone and sends nothing), and the existing other-formats check
+ * (design 9.4; it searches on the phone, and a DigiAsset it finds is looked up at DigiStamp and
+ * DigiScope, like any other), and the existing other-formats check
  * opens Recover funds, which sends the phrase's derived addresses to the lookup server it names and
  * asks nothing before its own tap. With the account trees on the card still shows (design 9.4: the
  * coins may be on a format the wallet does not track), without "Look in this wallet".

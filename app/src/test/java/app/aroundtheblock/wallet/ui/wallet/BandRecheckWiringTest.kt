@@ -23,6 +23,7 @@ class BandRecheckWiringTest {
             assertTrue("$root", root.isDirectory)
             root.walkTopDown().filter { it.extension == "kt" && it.readText().contains("recheckBand(") }.map { it.name }.toList()
         }
-        assertEquals(setOf("CfAbandonmentStore.kt", "WalletViewModel.kt"), readers.toSet())
+        // The export only tells the user that the file may be incomplete, as the banner does.
+        assertEquals(setOf("CfAbandonmentStore.kt", "WalletViewModel.kt", "HistoryExportWiring.kt"), readers.toSet())
     }
 }

@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -161,6 +162,9 @@ class AssetViewModel @Inject constructor(
     /** The size of a file an asset declares, when an answer the wallet already has gave it; else
      *  null. Asks nothing of the network ([app.aroundtheblock.wallet.core.ipfs.IpfsClient.knownSize]). */
     fun knownMediaSize(url: String): Long? = ipfsClient.knownSize(url)
+
+    /** Whether the picture at [url], which did not load, is none ([AssetPicture.neverDrawn]). Asks nothing of the network. */
+    fun pictureNeverDrawn(url: String?): Boolean = AssetPicture.neverDrawn(url, ipfsClient::isKnownNotAPicture)
 
     val ownedAssets: StateFlow<List<OwnedAsset>> = assetManager.getOwnedAssets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -483,6 +487,7 @@ class AssetViewModel @Inject constructor(
     /** Reset the send flow state — call on confirm dialog dismiss, screen
      *  re-entry, or after the user has seen a terminal result. */
     fun resetSendState() {
+        if (_sendState.value is SendState.Sending) return   // not seen a result yet: see [cancelConfirm]
         _sendState.value = SendState.Idle
     }
 
@@ -590,8 +595,10 @@ class AssetViewModel @Inject constructor(
      *  the issuance fixes ([scaleHold] asks that). */
     private fun divisibilityOf(asset: OwnedAsset): Int = asset.metadata?.decimals ?: 0
 
-    /** The confirmation was dismissed, or the credential prompt was: nothing is on screen to send. */
+    /** The confirmation was dismissed, or the credential prompt was: nothing is on screen to send. Not once the send is
+     *  out: it may be published already, and only its own result ([finish]) ends it. */
     fun cancelConfirm() {
+        if (_sendState.value is SendState.Sending) return
         planJob?.cancel()
         confirmation.close()
         _plannedCost.value = null
@@ -640,19 +647,28 @@ class AssetViewModel @Inject constructor(
 
         _sendState.value = SendState.Sending
         viewModelScope.launch {
-            // The approval was read, and is shown, at one divisibility. If that is not the one the issuance fixes, the
-            // text on screen and the units held here are not one quantity: nothing is sent.
-            scaleHold(approved)?.let { holdInstead(it); return@launch }
-            val result = assetManager.sendAsset(
-                assetId = approved.assetId,
-                quantity = approved.units,
-                approvedDecimals = approved.divisibility,
-                toAddress = approved.address,
-                feePerKb = approved.feePerKb,
-                maxFeeSats = approved.feeEstimateSats,
-                fromRequest = desk.slot(approved.ask()),
-            )
-            if (result is TxResult.Success) finish(result.toSendState()) else notSent(approved, result)
+            try {
+                // The approval was read, and is shown, at one divisibility. If that is not the one the issuance fixes, the
+                // text on screen and the units held here are not one quantity: nothing is sent.
+                scaleHold(approved)?.let { holdInstead(it); return@launch }
+                val result = assetManager.sendAsset(
+                    assetId = approved.assetId,
+                    quantity = approved.units,
+                    approvedDecimals = approved.divisibility,
+                    toAddress = approved.address,
+                    feePerKb = approved.feePerKb,
+                    maxFeeSats = approved.feeEstimateSats,
+                    fromRequest = desk.slot(approved.ask()),
+                )
+                if (result is TxResult.Success) finish(result.toSendState()) else notSent(approved, result)
+            } catch (t: Throwable) {
+                // The screen itself is gone: nothing to show. A cancellation from inside the send (a timeout) is an end.
+                ensureActive()
+                // Every end of a send must end Sending: the screen cannot be left until then. What threw may have done so
+                // after the transfer was signed, so it is never said to have failed, and the form does not come back.
+                android.util.Log.e("AssetViewModel", "asset send threw ${t::class.java.simpleName}")
+                finish(SendState.Unsure())
+            }
         }
     }
 
@@ -660,7 +676,7 @@ class AssetViewModel @Inject constructor(
         object Idle : SendState()
         object Sending : SendState()
         data class Success(val txid: String) : SendState()
-        /** Saved and held, but the publisher gave no answer; the wallet keeps publishing it. Never "broadcast". */
+        /** Saved and held, but no peer has taken it yet; the wallet keeps publishing it. Never "broadcast". */
         data class NotYetRelayed(val txid: String) : SendState()
         data class Failure(val message: String) : SendState()
         /** TX-QUEUE (design 5.6): taken back, but the wallet could not confirm its saved copy is gone, so it may
@@ -689,8 +705,9 @@ class AssetViewModel @Inject constructor(
 /** What the asset send screen shows for [result]. */
 internal fun assetSendStateOf(result: TxResult): AssetViewModel.SendState = when (result) {
     is TxResult.Success ->
-        if (result.delivery == app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED) AssetViewModel.SendState.NotYetRelayed(result.txid)
-        else AssetViewModel.SendState.Success(result.txid)
+        // "Transaction broadcast" on a peer's word only (ASSET-SAYS-BROADCAST), as SendViewModel does.
+        if (result.delivery == app.aroundtheblock.wallet.core.Delivery.RELAYED) AssetViewModel.SendState.Success(result.txid)
+        else AssetViewModel.SendState.NotYetRelayed(result.txid)
     is TxResult.Error ->
         when (app.aroundtheblock.wallet.core.send.SendFailure.of(result.message).kind) {
             app.aroundtheblock.wallet.core.send.SendFailure.Kind.UNSURE -> AssetViewModel.SendState.Unsure()

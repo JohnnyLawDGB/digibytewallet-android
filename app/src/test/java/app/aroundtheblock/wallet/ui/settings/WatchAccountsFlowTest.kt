@@ -172,7 +172,9 @@ class WatchAccountsFlowTest {
         assertTrue(text("watch_accounts_cost").contains("cannot send until it finishes"))
         assertTrue(text("watch_accounts_sends_pending").contains("Wait until it has, then restart the app"))
         assertFalse(text("watch_accounts_on_scan_pending").contains("Nothing was changed"))
-        // The wallet has other requests (the user's own "Scan for missing transactions"): the claim is about this search.
-        for (key in listOf("restore_source_watch_note", "watch_accounts_cost")) assertTrue(text(key), text(key).contains("search") && !text(key).contains("Nothing is sent"))
+        // The search runs on the phone, but a DigiAsset it finds is looked up (OLD-ACCOUNT-SCAN-WORDS; ScreensSayWhatIsTrueTest).
+        for (key in listOf("restore_source_watch_note", "watch_accounts_cost")) {
+            assertTrue(text(key), text(key).contains("on this phone") && text(key).contains("looked up at DigiStamp and DigiScope"))
+        }
     }
 }

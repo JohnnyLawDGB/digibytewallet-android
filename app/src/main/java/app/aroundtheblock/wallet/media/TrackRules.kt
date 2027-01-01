@@ -43,8 +43,13 @@ enum class PlaybackEnd {
 internal class MediaRefused(val why: PlaybackEnd) : IOException(why.name)
 
 object MediaLimits {
-    const val LONG_SIDE = 1_920
-    const val SHORT_SIDE = 1_080
+    /**
+     * The largest picture, either way up: the one place for it. 1080x2400 is what tall phones record of their screen
+     * (owner, 2027-01-01), and 1080 lines are coded as 1088, in blocks of 16. The two together are the cap on pixels,
+     * 2,611,200: a quarter more than 1920x1088, and 1440x2400 is out.
+     */
+    const val LONG_SIDE = 2_400
+    const val SHORT_SIDE = 1_088
     const val MAX_FRAME_RATE = 60
     const val MAX_CHANNELS = 8
     val SAMPLE_RATES = 8_000..192_000
@@ -71,6 +76,7 @@ object MediaLimits {
     const val OPEN_MS = 10_000L
     const val NO_PROGRESS_MS = 5_000
 
+    /** Asked of the size a file says, of the one H.264 codes, and of the one a decoder reports. */
     fun fits(width: Int, height: Int) = width > 0 && height > 0 && max(width, height) <= LONG_SIDE && min(width, height) <= SHORT_SIDE
 
     /**

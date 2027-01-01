@@ -613,6 +613,18 @@ static void case_rebuilt_manager(void)
     fxFree(&f);
 }
 
+// The probes that follow a disagreement are requests too: three hosts that answer them still win the chain back.
+static void case_probe_answers_count(void)
+{
+    Fx f; requestFx(&f, &BRMainNetParams, aboveTable(), 4);
+    f.lie = f.start; for (uint32_t h = f.low; h <= f.tip; h++) setHeaders(&f, h);
+    drive(&f, 1);
+    check(answerLast(&f, 1, 1) && f.m->cfDisagreedCount == 1, "setup: the asked peer contradicts our tip");
+    check(answerLast(&f, 2, 1) && answerLast(&f, 3, 1), "the other filter peers are probed, and answer");
+    check(f.m->cfReanchorCount == 1 && f.m->compactFilterChain == NULL, "three agreeing hosts replace the chain");
+    fxFree(&f);
+}
+
 // ---- cases: rescan ----------------------------------------------------------------------------------
 
 // One new block; peers a, b, c (in turn asked, probed, probed) say our tip is wrong. `forged` is what they claim.
@@ -1189,6 +1201,7 @@ static const Case CASES[] = {
     { "late_answer_no_penalty",           case_late_answer_no_penalty },
     { "slow_lone_peer_progresses",        case_slow_lone_peer_progresses },
     { "reorg_between_request_and_answer", case_reorg_between_request_and_answer },
+    { "probe_answers_count",              case_probe_answers_count },
     { "testnet_and_own_node",             case_testnet_and_own_node },
     { "rebuilt_manager",                  case_rebuilt_manager },
     { "quorum_rebuild_rescans",           case_quorum_rebuild_rescans },

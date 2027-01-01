@@ -66,12 +66,18 @@ class OnboardingHardcodedStringTest {
         "ui/contacts/Contacts.kt",
         "ui/contacts/ContactEditor.kt",
         "ui/contacts/ContactsScreen.kt",
+        // 4.1.7: the CSV export, and what it says of a file that is not encrypted or not whole.
+        "ui/export/HistoryExportScreen.kt",
         "ui/wallet/SendScreen.kt",
         "ui/settings/SettingsScreen.kt",
         "ui/locale/LanguagePickerSheet.kt",
         "ui/asset/AssetSendScreen.kt",
         "ui/asset/AssetDetailScreen.kt",
         "ui/asset/AssetListScreen.kt",
+        // MEDIA-UI: what leaves the phone before a download, what vouches for a file, and every refusal.
+        "ui/asset/AssetMediaCard.kt",
+        "ui/asset/AssetMediaPlayback.kt",
+        "ui/asset/AssetMediaViewer.kt",
         "ui/asset/TransferRuleCard.kt",
         "ui/recovery/RecoverFundsScreen.kt",
         "ui/settings/NetworkInfoScreen.kt",
@@ -140,7 +146,7 @@ class OnboardingHardcodedStringTest {
         "recover_funds", "mnemonic_input", "recovery_scan", "recovery_date",
         "seed_display/{wordCount}", "seed_display/\$selectedWordCount",
         "settings_security", "settings_network", "settings_display", "settings_reconcile",
-        "settings_about", "watch_accounts", "settings_digiid", "settings_contacts",
+        "settings_about", "watch_accounts", "settings_digiid", "settings_contacts", "settings_export",
         // Onboarding's mode argument and the add flow's routes (OnboardingRoutes.kt).
         "onboarding?mode={mode}", "onboarding?mode=", "first_run", "add",
         "add_wallet_commit", "restore_quick_start",
@@ -151,6 +157,7 @@ class OnboardingHardcodedStringTest {
         "question_transition", "pin_step_label", "UnlockScreen", "MainActivity",
         // Log messages and pref keys, never rendered.
         "battery_prompt_dismissed", "notification_permission_asked", "beta_updates",
+        "AssetMediaPlayback",
         "dgb_settings", "digiid://", "connection refused", "backstop wipe failed",
         // The wallet switcher's last-known balance reader: a prefs file and its keys.
         "dgb_sync_data", "has_synced", "last_balance", "last_dd_balance", "WalletsViewModel",

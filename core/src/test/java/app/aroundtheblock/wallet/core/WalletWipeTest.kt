@@ -443,6 +443,8 @@ class WalletWipeTest {
             "dgb_watched_addrs", "dgb_outgoing_tx", "dgb_asset_backfill", "dgb_asset_heal", "dgb_db_key", "dgb_diag", "dgb_log_tag",
             // App-wide since multi-wallet step 1, and still reset by the wipe (AutoLockPrefs).
             AutoLockPrefs.PREFS,
+            // 4.1.7: the name of a CSV file an export left unfinished.
+            "dgb_unfinished_export",
         )
 
         fun files(): List<File> = networks.flatMap { net ->

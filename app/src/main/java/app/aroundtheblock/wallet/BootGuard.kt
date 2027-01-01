@@ -200,6 +200,14 @@ object BootGuard {
     }
 
     /**
+     * Whether a crash now would be taken for a corrupt wallet by nobody: this start is counted healthy, and no
+     * restore is being watched. Until then no stranger's file is fetched or opened: one that kills the process
+     * would cost the user the sync state, or the database (the media player's design, 4.8).
+     */
+    fun settled(context: Context): Boolean =
+        prefs(context).let { it.getInt(KEY_PENDING, 0) == 0 && !it.getBoolean(KEY_RESTORE_PENDING, false) }
+
+    /**
      * Call in `Application.onCreate` immediately after [beginBoot], before the
      * UI/unlock flow can start a restore. If `restore_pending` is STILL true, a
      * restore started last launch and never reached [markRestoreHealthy] — it

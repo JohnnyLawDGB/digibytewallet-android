@@ -1,8 +1,10 @@
 package app.aroundtheblock.wallet.service
 
+import app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,6 +17,7 @@ class SyncNotificationTextTest {
         override fun connecting() = "Connecting to peers…"
         override fun syncing(pct: Int, peers: Int) = "Syncing $pct% — $peers peers"
         override fun viaTor() = " · via Tor"
+        override fun offline(why: OwnNodeOffline) = "Offline: $why"
     }
 
     @Test fun `one wallet shows the app name only`() {
@@ -26,9 +29,42 @@ class SyncNotificationTextTest {
     }
 
     @Test fun `the text follows the sync state`() {
-        assertEquals(en.synced(3), notificationText(100, 3, false, en))
-        assertEquals(en.connecting(), notificationText(0, 0, false, en))
-        assertEquals(en.syncing(42, 2) + en.viaTor(), notificationText(42, 2, true, en))
+        assertEquals(en.synced(3), notificationText(100, 3, false, null, en))
+        assertEquals(en.connecting(), notificationText(0, 0, false, null, en))
+        assertEquals(en.syncing(42, 2) + en.viaTor(), notificationText(42, 2, true, null, en))
+    }
+
+    private val noAddress = OwnNodePlan(only = true, pin = null, notDialled = OwnNodePlan.NotDialled.NAME_NOT_FOUND)
+    private val dialled = OwnNodePlan(only = true, pin = "10.0.0.5" to 12024, notDialled = null)
+
+    private fun offline(plan: OwnNodePlan?, health: OwnNodeHealth = OwnNodeHealth.DARK, peers: Int = 0, torStarting: Boolean = false) =
+        OwnNodeOffline.of(plan, health, peers, torStarting)
+
+    @Test fun `a wallet that only its own node may serve says why it is offline`() {
+        assertEquals(OwnNodeOffline.NO_ADDRESS, offline(noAddress))
+        assertEquals("the lookup under Tor does not wait for Tor", OwnNodeOffline.NO_ADDRESS, offline(noAddress, torStarting = true))
+        assertEquals(OwnNodeOffline.NO_ANSWER, offline(dialled))
+        for (pct in listOf(0, 42, 100)) {
+            assertEquals("not connecting, and not via Tor", "Offline: NO_ADDRESS",
+                notificationText(pct, 0, true, OwnNodeOffline.NO_ADDRESS, en))
+        }
+    }
+
+    @Test fun `it says connecting while it is`() {
+        assertNull("the lookup has not ended", offline(null))
+        assertNull("still dialling", offline(dialled, OwnNodeHealth.CONNECTING))
+        assertNull("Tor is starting", offline(dialled, torStarting = true))
+        assertNull("a peer is connected", offline(dialled, peers = 1))
+        assertNull("other peers are allowed", offline(dialled.copy(only = false)))
+        assertNull("after Use public peers", offline(noAddress.copy(only = false)))
+        assertEquals(en.connecting(), notificationText(0, 0, false, null, en))
+    }
+
+    @Test fun `the service hands the reason to the notification, and shows no running bar with it`() {
+        val src = File("src/main/java/app/aroundtheblock/wallet/service/SyncService.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(src.contains("OwnNodeOffline.of( _ownNodePlan.value, _ownNodeHealth.value, peerCount, torStarting = torManager.isEnabled && !torProxyActive && !_torFailureActive.value, )"))
+        assertTrue(src.contains("notificationText(pct, peerCount, torProxyActive, offline, object"))
+        assertTrue(src.contains("val indeterminate = pct == 0 && peerCount == 0 && offline == null"))
     }
 
     @Test fun `the Tor suffix keeps its leading space in every locale`() {

@@ -9,6 +9,7 @@ import app.aroundtheblock.wallet.core.send.SendGate
 import app.aroundtheblock.wallet.core.settle
 import app.aroundtheblock.wallet.core.write
 import app.aroundtheblock.wallet.core.asTxResult
+import app.aroundtheblock.wallet.core.withDelivery
 import app.aroundtheblock.wallet.core.asset.rules.AssetTransferRuleGate
 import app.aroundtheblock.wallet.core.asset.rules.TransferRuleState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
@@ -93,6 +94,8 @@ data class AssetTxAmount(
     val label: String?,
     /** The asset's name, when known. */
     val name: String?,
+    /** The asset's id, when it is resolved. */
+    val assetId: String? = null,
 ) {
     /** [units] in human units at [decimals]: (5000, 2) -> "50.00". */
     val quantityText: String get() = formatAssetCount(units, decimals)
@@ -710,6 +713,13 @@ class AssetManager(
     /** Seam for ONE-FAMILY: whether [txid]:[vout] may be spent by no asset send (true), may be
      *  (false), or cannot be judged (null). Null in production, where native answers. */
     private val outpointOtherFamily: ((String, Int) -> Boolean?)? = null,
+    /** Whether a peer took a published transfer: the same wait as a DGB and a DigiDollar send
+     *  ([app.aroundtheblock.wallet.core.Delivery.await]). A test supplies the answer. */
+    private val awaitDelivery: suspend (String) -> app.aroundtheblock.wallet.core.Delivery = { txid ->
+        app.aroundtheblock.wallet.core.Delivery.await {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { NativeBridge.getPublishResult(txid) }
+        }
+    },
 ) {
 
     // Seams for [sendAsset]'s native calls, as [registerAssetOutpoint] is: a test replaces them to see what is handed to
@@ -3178,6 +3188,24 @@ class AssetManager(
         return if (total > 0L) total else null
     }
 
+    /**
+     * Whether [txHashHex] is seen to move more than one asset, from the resolved ids of the wallet's own asset outputs it
+     * makes and spends. False also when that cannot be told: a send that keeps nothing of its second asset, whose spent
+     * outputs the wallet no longer has rows for.
+     */
+    suspend fun movesSeveralAssets(txHashHex: String): Boolean =
+        movesSeveralAssets(txHashHex, runCatching { NativeBridge.getTransactionInputsForHash(txHashHex)?.toList() }.getOrNull().orEmpty())
+
+    /** [inputs] as the bridge lists them, "prevTxid|prevVout". */
+    internal suspend fun movesSeveralAssets(txHashHex: String, inputs: List<String>): Boolean {
+        val made = utxoDao.getAssetUtxosForTxNow(txHashHex).map { it.assetId }
+        val spent = inputs.map { line ->
+            val vout = line.substringAfter('|').toIntOrNull() ?: return@map null
+            utxoDao.getAssetUtxoAt(line.substringBefore('|'), vout)?.assetId
+        }
+        return (made + spent).filterNotNull().filterNot { it.isBlank() || it.startsWith("unresolved:") }.distinct().size > 1
+    }
+
     /** The units a receive delivered, as its backed rows record them; null when none are. */
     internal fun receivedBackedUnits(rows: List<UtxoEntity>): Long? {
         val total = AssetSums.saturating(rows.filter { AssetCredit.counts(it.assetCredit) }.map { it.assetQuantity })
@@ -3196,13 +3224,15 @@ class AssetManager(
         ownedScriptHexes: Set<String>? = null,
     ): AssetTxAmount? {
         val count = assetTokenCountForTx(txHashHex, isSend, ownedScriptHexes) ?: return null
-        val meta = utxoDao.getResolvedAssetIdForTx(txHashHex)?.let { metadataDao.getMetadata(it) }?.displaySafe()
+        val assetId = utxoDao.getResolvedAssetIdForTx(txHashHex)
+        val meta = assetId?.let { metadataDao.getMetadata(it) }?.displaySafe()
         val name = meta?.name?.takeIf { it.isNotBlank() }
         return AssetTxAmount(
             units = count,
             decimals = meta?.decimals ?: 0,
             label = meta?.symbol?.takeIf { it.isNotBlank() } ?: name,
             name = name,
+            assetId = assetId,
         )
     }
 
@@ -3504,8 +3534,9 @@ class AssetManager(
         walletTxPersister?.persist()
         if (requestTxid != null) fromRequest.settle(requestTxid, sent)
 
-        // With whether it was published, as a plain send answers: saved and not published is "not yet relayed".
-        return sent.asTxResult()
+        // As a plain send answers (ASSET-SAYS-BROADCAST): "broadcast" only when a peer took it. Saved and not
+        // published is "not yet relayed", and nobody is asked. Everything is recorded before the wait.
+        return sent.asTxResult().withDelivery(awaitDelivery)
     }
 
     private fun ByteArray.toHex(): String =
