@@ -1045,18 +1045,18 @@ The PR 2 column of 8.3, in `core/.../media/`. Where this section and an earlier 
 
 ## 13. Every box the parsers read (as built, 4.1.7)
 
-Three reviews each found a box that Media3 reads and the check did not (`smta`, chapter tracks, `chpl`). This list closes the class. It was made by reading `Mp4Extractor`, `FragmentedMp4Extractor`, `BoxParser`, `MetadataUtil`, `SmtaAtomUtil`, `PsshAtomUtil`, `AvcConfig` and `TrackFragment` of 1.11.1. `MediaParserBoxesTest` reads the table: it fails when the parsers have a box constant that is not here, when a row that says "refused" or "played" is not what the check does, and when Media3 has another version, so that the parsers are read again.
+Three reviews each found a box that Media3 reads and the check did not (`smta`, chapter tracks, `chpl`). This list closes the class. It was made by reading `Mp4Extractor`, `FragmentedMp4Extractor`, `BoxParser`, `MetadataUtil`, `SmtaAtomUtil`, `PsshAtomUtil`, `AvcConfig` and `TrackFragment` of 1.11.1. `MediaParserBoxesTest` reads the table: it fails when the parsers have a box constant that is not here, when a row is not what the check does, or has a word of its own, and when Media3 has another version, so that the parsers are read again.
 
-What bounds every row: a box fills its parent exactly and has a 32-bit size; a top-level box other than media is at most 4 MiB, a `moof` 1 MiB; 4,096 boxes inside one, 65,536 in all, 8 deep. A parser that reads a box "whole" allocates no more than that. The words: **walked**, the check goes into it; **checked**, its counts or lengths are held; **fixed**, the parser reads a fixed number of bytes or the box whole; **beside**, the track is passed over; **not read**, not by these parsers without a flag the player does not set.
+What bounds every row: a box fills its parent exactly and has a 32-bit size; a top-level box other than media is at most 4 MiB, a `moof` 1 MiB; 4,096 boxes inside one, 65,536 in all, 8 deep. A parser that reads a box "whole" allocates no more than that. The words, which the test holds to what the check does: **walked**, the check goes into it; **checked**, its counts, lengths or version are held, and a senseless one is refused; **a tag** and **in a tag**, each size lies in the one around it; **fixed**, the parser reads a fixed number of bytes or the box whole, and the check does not look; **compared**, a kind and not a box; **not read**, not by these parsers without a flag the player does not set; **beside**, the track is passed over; **played** and **refused**, as they say.
 
 <!-- parser boxes: begin -->
 
 | Boxes | In the check | What the parser could allocate or loop on, and the bound |
 |---|---|---|
-| `moov` `trak` `mdia` `minf` `stbl` `edts` `tref` `mvex` `moof` `traf` `axte` `wave` `sv3d` | walked | One `moov`; at most 8 `trak`, none inside another. |
+| `moov` `trak` `mdia` `minf` `stbl` `edts` `tref` `mvex` `moof` `traf` `axte` `wave` `sv3d` | walked | One `moov`; at most 8 `trak`, all of them the movie's own. |
 | `udta` `meta` `ilst` | walked | `meta` in both its forms, none shorter than 8 bytes. The parser copies its list for each thing it adds: one `meta`, `smta`, `chpl` and `©xyz` in a `udta`, 512 tags in an `ilst`. |
 | `ftyp` | checked: once, first | At most 4,096 bytes. A second one, or a later brand `qt`, would change how sound entries are read: refused. |
-| `mvhd` `tkhd` `mdhd` `mehd` `tfdt` | checked: version 0 or 1 | Fixed fields, whose width goes by the version. The parser takes any version but 0 (for `tfdt`, only 1) as wide. A `tkhd` read otherwise hides a chapter track. |
+| `mvhd` `tkhd` `mdhd` `mehd` `tfdt` | checked: version 0 or 1 | Fixed fields, whose width goes by the version. The parser takes any version but 0 (for `tfdt`, only 1) as wide. A `tkhd` read otherwise hides a chapter track: one in a track. |
 | `elst` | checked: version 0 or 1 | Two numbers for each edit. The count lies in the box, and edits times samples count as table bytes. |
 | `stsd` | checked | An object for each entry named, and each entry's setup: at most 16, all in the box. |
 | `stsz` | checked | 24 to 56 bytes for each sample named: 24 MiB for all tracks. One sample 4 MiB, a track's no more than the file. |
@@ -1065,21 +1065,22 @@ What bounds every row: a box fills its parent exactly and has a 32-bit size; a t
 | `stz2` | refused | The short form of `stsz`. |
 | `avcC` | checked | Up to 286 pieces of up to 64 KiB, read on past the box: each lies in it. |
 | `esds` | checked | A buffer of the length named, up to 256 MB, and for Vorbis up to 255 times the setup: inside the box, 32 KiB. Only the object types of what is played. |
-| `dOps` `proj` | checked | Copied whole: the size lies in the entry. |
-| `chap` | checked | The parser reads each chapter of the track it names. Every number in the box counts as named: 4,096 chapters, one edit, and no track that is played. |
+| `dOps` `proj` `saut` | fixed | Copied whole or read in part: the size lies in the box around it, as every box's does. |
+| `chap` | checked | The parser reads each chapter of the track it names. Every number in the box counts as named, at most 8 in one box of a track: 4,096 chapters, one edit, and no track that is played. |
 | `chpl` | checked | A free count, read on to the end of `udta`: 255, each in the box. |
-| `smta` `saut` | checked | A size of zero loops for ever: each size fits. |
+| `smta` | checked | A size of zero loops for ever: each size fits. |
 | `keys` | checked | A table of the count named: 512, in the box. |
-| `data` `mean` `name` | checked | A buffer or a text of the size named: each fits its tag. |
-| `covr` `gnre` `disk` `trkn` `tmpo` `cpil` `aART` `sonm` `soal` `soar` `soaa` `soco` `rtng` `pgap` `sosn` `tvsh` `----` | checked | Tags of an `ilst`, and those that begin with `©`: what is in them is walked. |
+| `data` `mean` `name` | in a tag | A buffer or a text of the size named: each fits its tag. |
+| `covr` `gnre` `disk` `trkn` `tmpo` `cpil` `aART` `sonm` `soal` `soar` `soaa` `soco` `rtng` `pgap` `sosn` `tvsh` `----` | a tag | Tags of an `ilst`, and those that begin with `©`: what is in them is walked. |
 | `trun` | checked | 18 bytes for each sample named, with nothing in the file behind it: 250,000 in all fragments. |
 | `sidx` | checked: version 0 or 1 | 28 bytes for each entry, at most 65,535, and the whole index copied for each further `sidx`: the entries lie in the box, boxes times entries at most 1,000,000. |
 | `avc1` `avc3` `vp08` `vp09` `mp4a` `.mp3` `Opus` | played | Fixed fields, then the setups above. QuickTime's three forms of sound entry are told apart as the parser does. |
-| `text` `tx3g` `wvtt` `stpp` `c608` `mett` `camm` | beside | The entry copied or read as text, inside its box. |
-| `mp4s` | beside: its `esds` is checked | The setup of picture subtitles is read as that of sound. |
+| `text` `tx3g` `wvtt` `stpp` `c608` `camm` | beside | `tx3g` is copied, inside its box. Of the others the parser reads no more than the name. |
+| `mett` | beside | Two texts in each entry, read past it to the end of `stsd`: 19 MB was seen. With a `mett` in it, `stsd` is at most 64 KiB. |
+| `mp4s` | beside, checked | The setup of picture subtitles is read as that of sound. |
 | `vpcC` `colr` `btrt` `pasp` `clli` `mdcv` `st3d` `hdlr` `srfr` `©xyz` `tfhd` `trex` `sbgp` `sgpd` | fixed | `sbgp` and `sgpd` with more than one entry end the parse. |
 | `uuid` `emsg` | fixed | Read whole. The parser goes on only for one `uuid` (encryption), and drops an `emsg`. |
-| `clcp` `mdta` `nclc` `nclx` `sbtl` `soun` `subt` `subp` `vide` | fixed | Not boxes: kinds of handler and of colour, compared only. |
+| `clcp` `mdta` `nclc` `nclx` `sbtl` `soun` `subt` `subp` `vide` | compared | Kinds of handler and of colour. |
 | `encv` `enca` | refused, an encrypted entry | |
 | `pssh` `sinf` `schm` `schi` `tenc` `saiz` `saio` `senc` | refused, encryption | `saiz` names 255 bytes for each sample; `pssh` a list of keys by a free count. |
 | `apv1` `hvc1` `hev1` `vvc1` `vvi1` `av01` `dvav` `dva1` `dvhe` `dvh1` `dav1` `s263` `H263` `h263` `m1v` `mp4v` `.mp2` `mha1` `mhm1` `lpcm` `sowt` `twos` `ipcm` `fpcm` `ac-3` `ec-3` `ac-4` `mlpa` `dtsc` `dtsh` `dtsl` `dtse` `dtsx` `samr` `sawb` `alac` `alaw` `ulaw` `fLaC` `iamf` `TTML` `it35` | refused, an entry | Formats that are not played. |
@@ -1092,9 +1093,11 @@ What bounds every row: a box fills its parent exactly and has a 32-bit size; a t
 
 Entries the parsers do not know pass beside what is played when they are on a short list (timecode, a camera's notes, pictures of chapters, spatial sound beside ordinary sound); any other is `FormatNotPlayed`.
 
-**MP3** (`Mp3Extractor`, `Id3Peeker`, `Id3Decoder`, `XingFrame`, `VbriSeeker`). The parser looks for ID3 tags only at the place it starts from, which is a frame, so it reads none. From the first frame: at most 2,881 bytes; a `Xing` or `Info` table of 100 numbers; a `VBRI` table of at most 65,535 entries of 16 bytes. Looking for the next frame after damage ends after 128 KiB.
+**MP3** (`Mp3Extractor`, `Id3Peeker`, `Id3Decoder`, `XingFrame`, `VbriSeeker`). The parser looks for ID3 tags only at the place it starts from, which is a frame, so it reads none. The check steps over at most 16. From the first frame: at most 2,881 bytes; a `Xing` or `Info` table of 100 numbers; a `VBRI` table of at most 65,535 entries of 16 bytes. Looking for the next frame after damage ends after 128 KiB.
 
 **WAV** (`WavExtractor`, `WavHeaderReader`). The `fmt ` chunk is copied whole: 16 to 4,096 bytes, in the file. Other chunks are stepped over, at most 1,024; `ds64` is refused. A sample is a tenth of a second: 614 KB at the highest rate, channels and bits the check allows. Compressed kinds, which have tables of their own, are refused.
+
+**The check itself** is held to the same bounds as the parsers: 16 MiB and 1.5 seconds of processor time on the test machine, for files of up to 32 MiB made to keep it busy, and for every file of the fuzzer. It reads through one buffer of 4 KiB, and a stop of the download stops it at the next one. If the memory is short all the same, the file is given up and the app goes on.
 
 ## 14. MEDIA-ENGINE (as built, 4.1.7)
 

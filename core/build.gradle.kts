@@ -45,7 +45,12 @@ android {
     // free of 512 in one run, and in the test's own fixture at lower heaps in the reviewer's. The
     // heap is set, not left to the default.
     testOptions {
-        unitTests.all { it.maxHeapSize = "1536m" }
+        unitTests.all {
+            it.maxHeapSize = "1536m"
+            // MediaParserBoxesTest reads a table in it. Undeclared, a change to the table alone left the tests up to date.
+            it.inputs.file(rootProject.file("docs/superpowers/specs/2026-11-22-asset-media-player-design.md"))
+                .withPropertyName("mediaPlayerDesign").withPathSensitivity(PathSensitivity.RELATIVE)
+        }
     }
 }
 
