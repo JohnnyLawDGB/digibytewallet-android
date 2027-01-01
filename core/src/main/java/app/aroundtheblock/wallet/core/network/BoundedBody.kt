@@ -4,11 +4,12 @@ import okhttp3.ResponseBody
 import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.decodeHex
+import okio.Sink
 import okio.Source
 import java.nio.charset.Charset
 
 /**
- * The one way the wallet reads a network answer into memory: never more than a cap its caller
+ * The one way the wallet reads a network answer, into memory or to a file: never more than a cap its caller
  * names for that endpoint. Every response body in the app is read here (`NetworkSourceGateTest`).
  *
  *  - An answer whose declared length is over the cap is refused before a byte is read.
@@ -39,6 +40,34 @@ object BoundedBody {
             if (source.read(held, minOf(CHUNK, limit - held.size)) == -1L) return held.readByteString()
         }
         return null
+    }
+
+    /**
+     * Writes [source] to [sink] by the rules of [read], holding one chunk at a time: the number of bytes
+     * written when there are at most [cap], else null. What was written before an answer proved to be over
+     * the cap stays in [sink]; the caller throws it away.
+     */
+    fun copyTo(source: Source, declaredLength: Long, cap: Long, sink: Sink): Long? {
+        require(cap in 0 until Long.MAX_VALUE) { "cap out of range: $cap" }
+        if (declaredLength > cap) return null
+        val chunk = Buffer()
+        var total = 0L
+        while (true) {
+            val read = source.read(chunk, minOf(CHUNK, cap + 1 - total))
+            if (read == -1L) return total
+            total += read
+            if (total > cap) return null
+            sink.write(chunk, read)
+        }
+    }
+
+    /**
+     * [copyTo] for a response body. Closes neither: closing the body of a refused answer reads on for a
+     * moment, so the caller cancels the call first.
+     */
+    fun copyTo(body: ResponseBody, cap: Long, sink: Sink): Long? {
+        val declared = body.contentLength()
+        return if (declared > cap) null else copyTo(body.source(), declared, cap, sink)
     }
 
     /** [body]'s bytes when it fits in [cap], else null. Null for no body. Closes [body]. */

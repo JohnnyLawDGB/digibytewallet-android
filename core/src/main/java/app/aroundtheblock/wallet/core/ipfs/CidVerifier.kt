@@ -73,6 +73,19 @@ class CidVerifier {
      */
     fun codec(cid: String): Long? = parse(cid)?.takeIf { parseMultihashDigest(it.multihash) != null }?.codec
 
+    /**
+     * A new digest of the hash function [cid] names, for a file that is hashed while it streams. Null when
+     * [verify] could never answer true for [cid]: no CID, a function it does not compute, or a digest of
+     * another length than that function's.
+     */
+    fun newDigest(cid: String): MessageDigest? {
+        val expected = extractDigest(cid) ?: return null
+        return extractHashAlgorithm(cid)?.let(MessageDigest::getInstance)?.takeIf { it.digestLength == expected.size }
+    }
+
+    /** [verify] for content already hashed with [newDigest]: whether [digest] is the one in [cid]. */
+    fun matches(cid: String, digest: ByteArray): Boolean = MessageDigest.isEqual(extractDigest(cid) ?: return false, digest)
+
     // -------------------------------------------------------------------------
     // Internal helpers (internal so tests can reach them directly)
     // -------------------------------------------------------------------------
