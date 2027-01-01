@@ -1,19 +1,29 @@
 package app.aroundtheblock.wallet.media
 
+import android.media.MediaCodecInfo.CodecCapabilities
+import android.media.MediaCodecInfo.CodecProfileLevel
+import android.media.MediaFormat
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import org.robolectric.shadows.MediaCodecInfoBuilder
+import org.robolectric.shadows.ShadowMediaCodec
 import java.io.EOFException
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The real media files, core's and this module's. */
 internal fun mediaFile(name: String): File =
@@ -108,4 +118,54 @@ private class Parsing(private val parsers: Array<Extractor>, private val source:
         run(point.position)
         return true
     }
+}
+
+/** [seconds] of silence, 192 KB each. Over about 80 is more than the player reads ahead, so it holds the file open. */
+internal fun silentWav(seconds: Int, rate: Int = 48_000, channels: Int = 2): ByteArray {
+    fun le(v: Int, bytes: Int = 4) = ByteArray(bytes) { (v shr (8 * it)).toByte() }
+    val size = seconds * rate * channels * 2
+    return cat("RIFF".toByteArray(), le(size + 36), "WAVEfmt ".toByteArray(), le(16), le(1, 2), le(channels, 2), le(rate), le(rate * channels * 2), le(channels * 2, 2), le(16, 2),
+        "data".toByteArray(), le(size), ByteArray(size))
+}
+
+/** A quarter of an hour, in 14 MB: for a test that needs a song to go on. */
+internal val LONG_SONG: ByteArray by lazy { silentWav(900, rate = 8_000, channels = 1) }
+
+/** The phone's decoders, for Robolectric: they hand silence back, and note when one is made. */
+internal class StandInDecoders {
+    /** Codecs a decoder was made for. */
+    val made: MutableList<String> = Collections.synchronizedList(ArrayList())
+    val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
+    var without = emptySet<String>()
+    /** Samples they were given. */
+    val decoded = AtomicInteger()
+    /** None of them starts. */
+    var fails = false
+    /** The H.264 profiles the phone's decoder says it has. */
+    var profiles = listOf(CodecProfileLevel.AVCProfileBaseline, CodecProfileLevel.AVCProfileMain, CodecProfileLevel.AVCProfileHigh)
+
+    val selector = MediaCodecSelector { mime, _, _ ->
+        asked += mime
+        if (mime in without) return@MediaCodecSelector emptyList()
+        val name = "test.$mime"
+        ShadowMediaCodec.addDecoder(name, ShadowMediaCodec.CodecConfig(1 shl 20, 1 shl 20, object : ShadowMediaCodec.CodecConfig.Codec {
+            override fun process(input: java.nio.ByteBuffer, output: java.nio.ByteBuffer) {
+                decoded.incrementAndGet()
+                input.position(input.limit())
+                output.put(ByteArray(4_096)) // silence, in whole frames
+            }
+            override fun onConfigured(format: MediaFormat?, surface: android.view.Surface?, crypto: android.media.MediaCrypto?, flags: Int) {
+                made += mime
+                if (fails) throw IllegalStateException("the codec service said no")
+            }
+        }))
+        val format = if (MimeTypes.isVideo(mime)) MediaFormat.createVideoFormat(mime, 4_096, 4_096) else MediaFormat.createAudioFormat(mime, 48_000, 2)
+        val levels = if (mime == MimeTypes.VIDEO_H264) profiles.map { it to CodecProfileLevel.AVCLevel62 } else listOf(CodecProfileLevel.AACObjectLC to 0)
+        val capabilities: CodecCapabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
+            .setProfileLevels(levels.map { (profile, level) -> CodecProfileLevel().also { it.profile = profile; it.level = level } }.toTypedArray())
+            .apply { if (MimeTypes.isVideo(mime)) setColorFormats(intArrayOf(CodecCapabilities.COLOR_FormatYUV420Flexible)) }.build()
+        listOf(MediaCodecInfo.newInstance(name, mime, mime, capabilities, false, true, false, false, false))
+    }
+
+    fun clear() = ShadowMediaCodec.clearCodecs()
 }

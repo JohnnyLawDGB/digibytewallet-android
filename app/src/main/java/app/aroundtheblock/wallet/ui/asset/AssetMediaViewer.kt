@@ -19,6 +19,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.stringResource
+import app.aroundtheblock.wallet.R
 import coil.compose.AsyncImage
 
 /**
@@ -36,10 +38,8 @@ import coil.compose.AsyncImage
  * Dismissed by tapping anywhere, by the close button, or by the system back gesture —
  * viewing artwork should never be something the user has to work out how to leave.
  *
- * **Scope:** static images only (PNG/JPEG/WebP, and the first frame of a GIF). The project
- * depends on `coil-compose` alone, so animation and video would each need a new dependency
- * rather than a change here. An asset's audio or video is named on the detail screen
- * ([AssetMediaSummary]); it is not shown or played here.
+ * **Scope:** static images only (PNG/JPEG/WebP, and the first frame of a GIF). An asset's audio or video has a
+ * card of its own on the detail screen ([AssetMediaCard]).
  *
  * **Never an empty black screen.** The caller opens this only once the picture is on screen in
  * the header. Should the picture then fail here (it is fetched again when it has left the memory
@@ -72,7 +72,7 @@ fun AssetMediaViewer(
         ) {
             AsyncImage(
                 model = model,
-                contentDescription = "Asset artwork, full screen",
+                contentDescription = stringResource(R.string.am_artwork_full_screen),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
                 onError = { onDismiss() },
@@ -86,7 +86,7 @@ fun AssetMediaViewer(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Close",
+                    contentDescription = stringResource(R.string.am_close),
                     tint = Color.White,
                 )
             }

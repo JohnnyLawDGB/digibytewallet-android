@@ -86,8 +86,8 @@ AAPT2="$AAPT2" ./scripts/check-play-device-reach.sh "$APK" "$AAB" \
 # ── The media player in them is the small one ───────────────────────────────────────────────────
 # Each file with its own R8 mapping: none of Media3's code for addresses, licences, downloads or other
 # containers, and no permission that is not on the script's list. It reads classes and needs no key.
-AAPT2="$AAPT2" ./scripts/check-media-apk.py "$APK" app/build/outputs/mapping/mainnetSideloadRelease/mapping.txt \
-    && AAPT2="$AAPT2" ./scripts/check-media-apk.py "$AAB" app/build/outputs/mapping/mainnetPlayRelease/mapping.txt \
+AAPT2="$AAPT2" ./scripts/check-media-apk.py --expect-player "$APK" app/build/outputs/mapping/mainnetSideloadRelease/mapping.txt \
+    && AAPT2="$AAPT2" ./scripts/check-media-apk.py --expect-player "$AAB" app/build/outputs/mapping/mainnetPlayRelease/mapping.txt \
     || die "the signed artifacts fail scripts/check-media-apk.py (see FAIL lines above)"
 
 # ── Collect ─────────────────────────────────────────────────────────────────────────────────────
