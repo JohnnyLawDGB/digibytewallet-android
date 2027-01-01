@@ -83,7 +83,7 @@ class IpfsFetcherSizeRefusalTest {
     }
 
     private fun fetch() = runBlocking {
-        val uri = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.host } returns cid }
+        val uri = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.path } returns ""; every { it.host } returns cid }
         IpfsFetcher(uri, mockk(relaxed = true), client, decodes).fetch()
     }
 
@@ -146,7 +146,7 @@ class IpfsFetcherSizeRefusalTest {
         assertNull("inside the wait nobody is asked", fetch())
         assertEquals(1, askedOf(TRUSTED))
 
-        val uri = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.host } returns cid }
+        val uri = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.path } returns ""; every { it.host } returns cid }
         assertNotNull(runBlocking { IpfsFetcher(uri, mockk(relaxed = true), IpfsClient(http), decodes).fetch() })
         assertEquals(2, askedOf(TRUSTED))
     }

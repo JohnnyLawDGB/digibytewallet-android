@@ -237,6 +237,10 @@ class IpfsClient internal constructor(
             "https://api.digiscope.me/"
         )
 
+        /** The entries of [DEFAULT_GATEWAYS] that are trusted: the only gateways an asset's media file is asked of. */
+        val TRUSTED_GATEWAYS: List<String> =
+            DEFAULT_GATEWAYS.filter { gateway -> TRUSTED_GATEWAY_PREFIXES.any(gateway::startsWith) }
+
         /** Per-request timeout in milliseconds (used by the shared OkHttpClient). */
         const val TIMEOUT_MS = 15_000L
 

@@ -55,6 +55,9 @@ class DigiByteApp : Application(), Configuration.Provider, ImageLoaderFactory {
         // here, and its database cannot be deleted under a live one. A throw leaves it for next launch.
         runCatching { app.aroundtheblock.wallet.core.wallets.WalletHousekeeping(this).run() }
             .onFailure { android.util.Log.w("WalletHousekeeping", "launch housekeeping failed; retried next launch", it) }
+        // Asset media files live as long as the process that fetched them: what an earlier one left goes now.
+        runCatching { app.aroundtheblock.wallet.core.media.AssetMediaStores.emptyAtStart(cacheDir) }
+            .onFailure { android.util.Log.w("AssetMediaStores", "media of an earlier process not deleted", it) }
         // Before any WebView or CookieManager exists in this process: web data left by another wallet
         // is deleted here, whether or not the switch's own clear finished before the process ended.
         runCatching { WebSessionIsolation.isolateAtLaunch(this) }
