@@ -111,6 +111,13 @@ class RecoverFundsSeedAuthTest {
 
     private fun zeroed(b: ByteArray) = b.all { it == 0.toByte() }
 
+    /** The screen shows its result before the work's `finally` zeroes the seed, so a test that has seen the result waits for that. */
+    private fun assertZeroed(message: String, b: ByteArray) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!zeroed(b) && System.nanoTime() < end) Thread.sleep(2)
+        assertTrue(message, zeroed(b))
+    }
+
     private fun error(vm: RecoverFundsViewModel): String =
         (awaitState(vm, "an error") { it is RecoverFundsViewModel.UiState.Error }
             as RecoverFundsViewModel.UiState.Error).reason
@@ -215,7 +222,7 @@ class RecoverFundsSeedAuthTest {
         val seeds = ScriptedSeeds(::seed, ::needsAuth)
         val vm = viewModel(seeds)
         classified(vm)
-        assertTrue("the scan's seed was not zeroed", seeds.handedOut.single().all { it == 0.toByte() })
+        assertZeroed("the scan's seed was not zeroed", seeds.handedOut.single())
 
         vm.sweep(SweepDestination.External("dgb1qtestdestination"))
 
@@ -263,7 +270,7 @@ class RecoverFundsSeedAuthTest {
 
         awaitState(vm, "findings") { it is RecoverFundsViewModel.UiState.Findings }
         assertEquals(2, seeds.calls)
-        assertTrue("the retried scan's seed was not zeroed", zeroed(seeds.handedOut.single()))
+        assertZeroed("the retried scan's seed was not zeroed", seeds.handedOut.single())
         assertNothingUncaught()
     }
 
@@ -473,7 +480,7 @@ class RecoverFundsSeedAuthTest {
                 it !is RecoverFundsViewModel.UiState.SplittingForAssets
         }
         assertEquals(3, seeds.calls)
-        assertTrue("the retried sweep's seed was not zeroed", zeroed(seeds.handedOut.last()))
+        assertZeroed("the retried sweep's seed was not zeroed", seeds.handedOut.last())
         assertNothingUncaught()
     }
 }
