@@ -6,6 +6,7 @@
 #include <string.h>
 #include "BRKey.h"
 #include "BRBIP32Sequence.h"
+#include "BRPhraseKey.h"   /* BRRecoveryInputKey */
 
 /*
  * The keys that sign a DigiDollar recovery transfer's fee inputs, each from the derivation its own coin
@@ -43,7 +44,8 @@ typedef struct {
 } DdFeeInputPath;
 
 /* keys[i] for each fee input, derived from paths[i]: 1 when every key was derived, 0 when a path cannot
- * be used (no HMAC key, or a prefix longer than DD_FEE_PATH_MAX) -- then no key is to be used. */
+ * be used (no HMAC key, a prefix longer than DD_FEE_PATH_MAX, or the phrase key named for a secret that
+ * has none) -- then no key is to be used. seed is the whole recovery secret (SeedBuffer.bytes, .total). */
 static inline int dd_fee_input_keys(BRKey *keys, const DdFeeInputPath *paths, size_t count,
                                     const void *seed, size_t seedLen)
 {
@@ -60,7 +62,7 @@ static inline int dd_fee_input_keys(BRKey *keys, const DdFeeInputPath *paths, si
         memcpy(full, d->prefix, d->prefixLen * sizeof(uint32_t));
         full[d->prefixLen] = paths[i].chain;
         full[d->prefixLen + 1] = paths[i].index;
-        BRBIP32PrivKeyArrayPath(&keys[i], seed, seedLen, d->hmacKey, full, d->prefixLen + 2);
+        if (!BRRecoveryInputKey(&keys[i], seed, seedLen, d->hmacKey, full, d->prefixLen + 2)) return 0;
     }
     return 1;
 }

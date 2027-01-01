@@ -441,6 +441,20 @@
     <string name="rf_notice_server_custom">查询的服务器：%1$s（您在“%2$s”中设置）</string>
     <string name="rf_notice_sweep">转移币时，还会把其交易 ID 以及其中所含 DigiAsset 的 ID 发送给 %1$s，必要时也发送给 %2$s，即使您设置了自己的服务器。</string>
     <string name="rf_notice_sweep_rules">检查资产的转移规则时，还可能把该资产历史中较早交易的 ID 发送给这些服务器。</string>
+    <!-- KOMODO-PHRASE: the Komodo Wallet format, and a sweep split into several transactions. Product names stay as they are. -->
+    <string name="rf_komodo_note">来自 Komodo Wallet (AtomicDEX)？请在此输入该助记词，并将密码短语留空。如果 Komodo 的“自定义种子”不是 12 或 24 个词的恢复助记词，则无法在此使用。</string>
+    <string name="rf_phrase_key_skipped">未检查 Komodo Wallet (AtomicDEX)，因为它不使用密码短语。如需检查，请在设置中打开“%1$s”，选择“%2$s”，输入助记词并将密码短语留空。</string>
+    <string name="rf_path_too_large">%1$s：币的数量超出查询服务器可列出的范围，因此未在此显示。这不是网络问题，重试也不会改变，您的币不受影响。</string>
+    <string name="rf_preview">交易数：%1$d\n网络手续费：%2$s\n到账：%3$s</string>
+    <string name="rf_preview_moves">DigiAsset 和 DigiDollar 会先转移，可能改变这些数字。</string>
+    <string name="rf_split_note">一笔交易装不下所有这些币。最大的币会先发送。如果有交易未能发出，请再次运行恢复资金以转移其余部分。</string>
+    <string name="rf_small_left">金额太小、无法以合理手续费转移的币：%1$d（%2$s）。它们会留在原处。</string>
+    <string name="rf_part">第 %1$d 笔，共 %2$d 笔</string>
+    <string name="rf_sweep_partly">仅发送了一部分</string>
+    <string name="rf_sweep_partly_body">已发送 %2$d 笔交易中的 %1$d 笔。请稍后再次运行恢复资金以转移剩余部分。</string>
+    <string name="rf_fail_too_small">这些币金额太小，无法以合理手续费转移。它们会留在原处。</string>
+    <string name="rf_fail_not_tried">未发送，因为之前的一笔交易未能发出。这些币没有移动。</string>
+    <string name="restore_source_komodo_note">助记词来自 Komodo Wallet (AtomicDEX)？恢复钱包时看不到它保存的币。恢复后，请在设置中打开“%1$s”来查找并转移它们。</string>
     <string name="recover_count_here">在此钱包中计入这些币</string>
     <string name="recover_count_here_sub">无需转移，也无手续费。此钱包会计入这里在其搜索范围内的币，并在原处花费它们。它不计入的币，此页面仍会提供转移。</string>
     <string name="recover_beyond_window">此钱包未计入。例如：超出其查看范围、早于您选择的日期，或其搜索尚未完成</string>
@@ -757,11 +771,11 @@
     <string name="restore_scan_title">私密恢复</string>
     <string name="restore_scan_body">继续后，这部手机会自行查找您钱包的交易（原生 (dgb1q…)、Legacy (D…)、Taproot 和 DigiDollar 地址）不会将您的地址发送给任何人。</string>
     <string name="restore_other_title">助记词来自其他钱包应用？</string>
-    <string name="restore_other_body">Securus、Coinomi、Ledger、Trezor 及一些较旧的钱包会把币存放在本钱包不使用的地址格式上，因此同步无法看到它们。检查可以找到这些币，但它会把由您的助记词派生的地址发送给 DigiScope (api.digiscope.me)，由其报告这些地址上的资金。若助记词来自 HoldFast Wallet 或旧版 DigiByte 应用，则无需检查。您也可以稍后在“设置 → 从其他钱包恢复资金”中运行。</string>
+    <string name="restore_other_body">Securus、Coinomi、Komodo Wallet (AtomicDEX)、Ledger、Trezor 及一些较旧的钱包会把币存放在本钱包不使用的地址格式上，因此同步无法看到它们。检查可以找到这些币，但它会把由您的助记词派生的地址发送给 DigiScope (api.digiscope.me)，由其报告这些地址上的资金。若助记词来自 HoldFast Wallet 或旧版 DigiByte 应用，则无需检查。您也可以稍后在“设置 → 从其他钱包恢复资金”中运行。</string>
     <string name="restore_other_check">检查其他格式</string>
     <string name="restore_nudge_title">已恢复，但没有找到资金？</string>
-    <string name="restore_nudge_body">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会在本手机上查找这些应用最常用的两种格式。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。“%2$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %3$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
-    <string name="restore_nudge_body_on">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %2$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
+    <string name="restore_nudge_body">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会在本手机上查找这些应用最常用的两种格式。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。“%2$s”会检查更多格式，包括 Komodo Wallet (AtomicDEX) 和旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %3$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
+    <string name="restore_nudge_body_on">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会检查更多格式，包括 Komodo Wallet (AtomicDEX) 和旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %2$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
     <string name="restore_nudge_look_here">在此钱包中查找</string>
     <string name="restore_scan_deriving">正在派生地址…</string>
     <string name="restore_scan_duration">根据节点不同，这可能需要 30-90 秒。</string>

@@ -42,9 +42,13 @@
 #include "sweep_fee_guard.h"
 #include "BRDigiDollar.h"
 #include "BRNetwork.h"
+#include "BRRecoveryDerive.h"      /* the recovery secret, and the phrase key's address (KOMODO-PHRASE) */
+#include "BRLegacySweepPlan.h"     /* which coin goes in which sweep transaction */
 #include "digidollar_transfer_layout.h"
 #include "digidollar_fee_keys.h"   /* each fee input's key, from its own derivation (dd_fee_profiles_kat) */
 #include "digidollar_transfer_guard.h"   /* distinct inputs and the fee on both sides, before signing (dd_transfer_guard_kat) */
+
+typedef char _seed_buffer_holds_a_recovery_secret[(SEED_BUFFER_SECRET_LEN == BR_RECOVERY_SECRET_LEN) ? 1 : -1];
 
 #define LOG_TAG "DGB-Derive"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -209,6 +213,91 @@ NativeBridge_mnemonicToSeed(
 }
 
 /**
+ * The recovery secret of a phrase (KOMODO-PHRASE): what Recover funds hands every step in place of the bare
+ * seed. 96 bytes without a passphrase: the BIP39 seed, then the phrase key (Komodo Wallet's one key, made from
+ * the phrase string itself). 64 bytes, the seed alone, with a passphrase. Null on a refusal. The rule is the
+ * core's BRRecoverySecretFromPhrase; the phrase is hashed exactly as given, so the caller normalises it.
+ *
+ * Kotlin signature:
+ *   external fun recoverySecretFromPhrase(phraseBytes: ByteArray, passphrase: ByteArray?): ByteArray?
+ *
+ * Caller zeroes the returned ByteArray.
+ */
+jbyteArray JNICALL
+NativeBridge_recoverySecretFromPhrase(
+    JNIEnv *env, jobject thiz,
+    jbyteArray phraseBytes,
+    jbyteArray passphrase)
+{
+    (void)thiz;
+    if (!phraseBytes) return NULL;
+
+    char phrase[BR_RECOVERY_PHRASE_MAX + 1], pass[BR_RECOVERY_PASSPHRASE_MAX + 1];
+    const jsize phraseLen = (*env)->GetArrayLength(env, phraseBytes);
+    const jsize passLen = passphrase ? (*env)->GetArrayLength(env, passphrase) : 0;
+    if (phraseLen <= 0 || (size_t)phraseLen > BR_RECOVERY_PHRASE_MAX) return NULL;
+    if (passLen < 0 || (size_t)passLen > BR_RECOVERY_PASSPHRASE_MAX) return NULL;
+
+    (*env)->GetByteArrayRegion(env, phraseBytes, 0, phraseLen, (jbyte *)phrase);
+    if (passLen > 0) (*env)->GetByteArrayRegion(env, passphrase, 0, passLen, (jbyte *)pass);
+
+    uint8_t secret[BR_RECOVERY_SECRET_LEN];
+    const size_t n = BRRecoverySecretFromPhrase(secret, phrase, (size_t)phraseLen, pass, (size_t)passLen);
+    secure_zero(phrase, sizeof(phrase));
+    secure_zero(pass, sizeof(pass));
+
+    jbyteArray result = n ? (*env)->NewByteArray(env, (jsize)n) : NULL;
+    if (result) (*env)->SetByteArrayRegion(env, result, 0, (jsize)n, (const jbyte *)secret);
+    secure_zero(secret, sizeof(secret));
+    return result;
+}
+
+/**
+ * Which coin goes in which sweep transaction, by the core's BRLegacySweepPlan.
+ *
+ * Kotlin signature:
+ *   external fun legacySweepPlan(amounts: LongArray, feePerKb: Long): LongArray?
+ *
+ * Returns [n, fee of transaction 0 .. n-1, then per coin the number of its transaction or -1]. Null when
+ * there are no coins or memory ran out.
+ */
+jlongArray JNICALL
+NativeBridge_legacySweepPlan(
+    JNIEnv *env, jobject thiz,
+    jlongArray amounts,
+    jlong feePerKb)
+{
+    (void)thiz;
+    if (!amounts) return NULL;
+    const jsize count = (*env)->GetArrayLength(env, amounts);
+    if (count <= 0) return NULL;
+
+    /* A negative amount or rate reads as one above every bound, and the signer refuses it. */
+    const size_t maxTxs = BRLegacySweepPlanMaxTxs((size_t)count, (uint64_t)feePerKb);
+    uint64_t *sats = (uint64_t *)calloc((size_t)count, sizeof(uint64_t));
+    uint64_t *fees = (uint64_t *)calloc(maxTxs, sizeof(uint64_t));
+    int32_t *txOf = (int32_t *)calloc((size_t)count, sizeof(int32_t));
+    size_t *work = (size_t *)calloc((size_t)count, sizeof(size_t));
+    jlong *out = (jlong *)calloc(1 + maxTxs + (size_t)count, sizeof(jlong));
+    jlong *amt = (*env)->GetLongArrayElements(env, amounts, NULL);
+    jlongArray result = NULL;
+
+    if (sats && fees && txOf && work && out && amt) {
+        for (jsize i = 0; i < count; i++) sats[i] = (uint64_t)amt[i];
+        const size_t n = BRLegacySweepPlan(sats, (size_t)count, (uint64_t)feePerKb, txOf, fees, maxTxs, work);
+        out[0] = (jlong)n;
+        for (size_t t = 0; t < n; t++) out[1 + t] = (jlong)fees[t];
+        for (jsize i = 0; i < count; i++) out[1 + n + (size_t)i] = (jlong)txOf[i];
+        const jsize len = (jsize)(1 + n + (size_t)count);
+        result = (*env)->NewLongArray(env, len);
+        if (result) (*env)->SetLongArrayRegion(env, result, 0, len, out);
+    }
+    if (amt) (*env)->ReleaseLongArrayElements(env, amounts, amt, JNI_ABORT);
+    free(sats); free(fees); free(txOf); free(work); free(out);
+    return result;
+}
+
+/**
  * Derive external + internal addresses under a hardened path prefix.
  *
  * Kotlin signature:
@@ -278,6 +367,25 @@ NativeBridge_deriveAddresses(
             return NULL;
         }
         for (jsize i = 0; i < pathLen; i++) path[i] = (uint32_t)pathJ[i];
+    }
+
+    /* KOMODO-PHRASE: the phrase key has no path and one address; the core answers it. A secret without the
+     * key (a passphrase wallet's), a path, or an encoding Komodo does not use: null, never another key's. */
+    if (BRDerivationIsPhraseKey(hmac)) {
+        char only[BR_RECOVERY_ADDRESS_SLOT];
+        const int derived = BRRecoveryDeriveAddresses(only, 1, seed.bytes, seed.total, hmac, path,
+                                                      (size_t)pathLen, 1, 0, addressFormat);
+        if (path) { secure_zero(path, (size_t)pathLen * sizeof(uint32_t)); free(path); }
+        (*env)->ReleaseIntArrayElements(env, prefixPath, pathJ, JNI_ABORT);
+        (*env)->ReleaseStringUTFChars(env, hmacKey, hmac);
+        seed_buffer_release(&seed);
+        if (!derived || !only[0]) return NULL;
+
+        jclass strings = (*env)->FindClass(env, "java/lang/String");
+        if (!strings) return NULL;
+        jobjectArray one = (*env)->NewObjectArray(env, gapExternal + gapInternal, strings, NULL);
+        if (one && gapExternal > 0) (*env)->SetObjectArrayElement(env, one, 0, (*env)->NewStringUTF(env, only));
+        return one;
     }
 
     BRMasterPubKey mpk = BRBIP32MasterPubKeyPath(
@@ -380,14 +488,18 @@ NativeBridge_derivePrivateKeyWIF(
         for (jsize i = 0; i < pathLen; i++) path[i] = (uint32_t)pathJ[i];
     }
 
+    /* KOMODO-PHRASE: the phrase key never leaves as a String. */
+    const int phraseKey = BRDerivationIsPhraseKey(hmac);
     BRKey key;
-    BRBIP32PrivKeyArrayPath(&key, seed.bytes, seed.len,
-                            hmac, path, (size_t)pathLen);
+    if (phraseKey) memset(&key, 0, sizeof(key));
+    else BRBIP32PrivKeyArrayPath(&key, seed.bytes, seed.len, hmac, path, (size_t)pathLen);
 
     if (path) { secure_zero(path, (size_t)pathLen * sizeof(uint32_t)); free(path); }
     (*env)->ReleaseIntArrayElements(env, fullPath, pathJ, JNI_ABORT);
     (*env)->ReleaseStringUTFChars(env, hmacKey, hmac);
     seed_buffer_release(&seed);
+
+    if (phraseKey) return NULL;
 
     char wif[80];
     size_t n = BRKeyPrivKey(&key, wif, sizeof(wif));
@@ -552,9 +664,11 @@ NativeBridge_buildAndSignLegacySweep(
         /* Derive key at prefix + chain + index. */
         fullPath[prefixLen] = (uint32_t)chainJ[i];
         fullPath[prefixLen + 1] = (uint32_t)addrIdxJ[i];
-        BRBIP32PrivKeyArrayPath(&keys[i], seed.bytes, seed.len,
-                                hmac, fullPath, (size_t)prefixLen + 2);
-        /* BRBIP32PrivKeyArrayPath → BRKeySetSecret(compressed=1) internally. */
+        if (!BRRecoveryInputKey(&keys[i], seed.bytes, seed.total, hmac, fullPath, (size_t)prefixLen + 2)) {
+            ok = 0;
+            break;
+        }
+        /* BRRecoveryInputKey → BRKeySetSecret(compressed=1) internally. */
 
         BRTransactionAddInput(tx, txHash, (uint32_t)voutJ[i],
                               (uint64_t)amtJ[i],
@@ -850,8 +964,10 @@ NativeBridge_buildAndSignForeignAssetTransfer(
         for (jsize p = 0; p < prefixLen; p++) fullPath[p] = (uint32_t)prefixJ[p];
         fullPath[prefixLen]     = (uint32_t)chainJ[i];
         fullPath[prefixLen + 1] = (uint32_t)addrIdxJ[i];
-        BRBIP32PrivKeyArrayPath(&keys[i], seed.bytes, seed.len,
-                                hmac, fullPath, (size_t)prefixLen + 2);
+        if (!BRRecoveryInputKey(&keys[i], seed.bytes, seed.total, hmac, fullPath, (size_t)prefixLen + 2)) {
+            ok = 0;
+            break;
+        }
 
         BRTransactionAddInput(tx, txHash, (uint32_t)voutJ[i], (uint64_t)amtJ[i],
                               scriptBytes, scriptLen, NULL, 0, NULL, 0, TXIN_SEQUENCE);
@@ -1226,7 +1342,7 @@ NativeBridge_buildAndSignForeignDigiDollarTransfer(
 
     /* Every fee input's key, each from its own derivation, so coins found under two profiles can pay
      * one transfer's fee (dd_fee_profiles_kat signs such a transfer on the host). */
-    if (ok && !dd_fee_input_keys(&keys[ddCount], feePaths, (size_t)feeCount, seed.bytes, seed.len)) {
+    if (ok && !dd_fee_input_keys(&keys[ddCount], feePaths, (size_t)feeCount, seed.bytes, seed.total)) {
         LOGW("foreignDD: a fee input's derivation cannot be used");
         ok = 0;
     }

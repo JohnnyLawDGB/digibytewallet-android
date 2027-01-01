@@ -176,7 +176,7 @@ class ForeignAssetTransferService(
         precomputedVerdicts: Map<app.aroundtheblock.wallet.core.reconcile.UtxoEntry, ForeignUtxoAssetClassifier.Verdict>? = null,
     ): Result = withContext(Dispatchers.IO) {
         val verdicts = precomputedVerdicts
-            ?: assetClassifier.classify(results.flatMap { it.utxos })
+            ?: assetClassifier.classify(results.flatMap { it.utxos }, suppliedParents(results))
         val moves = mutableListOf<Move>()
 
         for (result in results) {
@@ -341,7 +341,12 @@ class ForeignAssetTransferService(
             val feeCandidates = provenPlain.mapNotNull { toSpend(it, byAddress) }
             val feePool = mutableListOf<ForeignAssetTransferPlan.Spend>()
             var feeUnverified = false
-            for (coin in feeCandidates) {
+            // Each of these is a request of its own. A wallet can hold thousands of coins and a move takes
+            // one or two, so past FEE_COINS_CHECKED only the largest are asked about.
+            val asked = maxOf(FEE_COINS_CHECKED, 2 * assets.size)
+            val feeAsked = if (feeCandidates.size <= asked) feeCandidates
+                else feeCandidates.sortedByDescending { it.amountSat }.take(asked)
+            for (coin in feeAsked) {
                 when (val l = stackOf?.invoke(coin.txid, coin.vout) ?: app.aroundtheblock.wallet.core.asset.send.StackLookup.Unavailable) {
                     is app.aroundtheblock.wallet.core.asset.send.StackLookup.Found -> if (l.entries.isEmpty()) feePool += coin
                     is app.aroundtheblock.wallet.core.asset.send.StackLookup.NotUnspent -> Unit
@@ -527,6 +532,9 @@ class ForeignAssetTransferService(
     companion object {
         /** Matches LegacySweepService's tag convention so a whole recovery reads as one story. */
         private const val TAG = "ForeignAssetMove"
+
+        /** The most fee coins looked up in the asset indexer per path, unless its assets need more. */
+        internal const val FEE_COINS_CHECKED = 40
 
         private fun nativeParseOutputs(rawTx: ByteArray): List<ForeignAssetQuantity.Output>? =
             NativeBridge.getRawTransactionOutputs(rawTx)?.mapNotNull { line ->

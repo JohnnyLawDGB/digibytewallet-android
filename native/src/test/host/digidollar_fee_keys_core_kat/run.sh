@@ -104,7 +104,7 @@ strip_comments() {   # a C file with // and /* */ comments removed
 }
 CODE="$(strip_comments "$HEADER")"
 includes="$(grep -E '^[[:space:]]*#[[:space:]]*include' <<<"$CODE" | sed -E 's/.*include[[:space:]]*//; s/[[:space:]]+$//' | LC_ALL=C sort -u | tr '\n' ' ')"
-want='"BRBIP32Sequence.h" "BRKey.h" <stddef.h> <stdint.h> <string.h> '
+want='"BRBIP32Sequence.h" "BRKey.h" "BRPhraseKey.h" <stddef.h> <stdint.h> <string.h> '
 if [ "$includes" != "$want" ]; then
     echo "PORTABILITY GATE FAILED: the header includes $includes(want $want)"; FAIL=1
 fi

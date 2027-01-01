@@ -260,13 +260,13 @@ object AppModule {
 
     /**
      * Seed seam for the recovery flow. Delegates to the existing seed store via
-     * [WalletManager.loadBip39Seed], which decrypts the stored mnemonic and
+     * [WalletManager.loadRecoverySecret], which decrypts the stored mnemonic and
      * converts it once to the 64-byte BIP39 seed (zeroing the mnemonic). The
      * RecoverFundsViewModel owns and zeros the returned seed.
      */
     @Provides @Singleton
     fun provideSeedProvider(walletManager: WalletManager): app.aroundtheblock.wallet.core.recovery.SeedProvider =
-        app.aroundtheblock.wallet.core.recovery.SeedProvider { walletManager.loadBip39Seed() }
+        app.aroundtheblock.wallet.core.recovery.SeedProvider { walletManager.loadRecoverySecret() }
 
     @Provides @Singleton
     fun providePriceProvider(

@@ -79,6 +79,7 @@ class SeedRecordIdentityTest {
             dataEraser = mockk(relaxed = true),
             quiesceNative = { },
             seedNative = { m, p -> derive(m, p) },
+            recoverySecretNative = { m, p -> derive(m, p).let { if (p == null) it + ByteArray(32) { 9 } else it } },
             releaseDatabaseKey = { true },
         )
     }
@@ -105,6 +106,19 @@ class SeedRecordIdentityTest {
         h.record(identityOf = passphrase)
 
         assertNull("a recovery key was derived with no passphrase for a wallet that has one", h.walletManager().loadBip39Seed())
+    }
+
+    /** KOMODO-PHRASE: what Recover funds reads goes through the same refusals as the seed it starts with. */
+    @Test fun `no recovery secret is derived from a record whose identity contradicts a no-passphrase reading`() {
+        val h = Harness()
+        h.record(identityOf = passphrase)
+        assertNull(h.walletManager().loadRecoverySecret())
+
+        val sound = Harness()
+        sound.record(identityOf = null)
+        val secret = sound.walletManager().loadRecoverySecret()
+        assertEquals("the seed and the phrase key", 96, secret?.size)
+        assertEquals(sound.walletManager().loadBip39Seed()!!.toList(), secret!!.take(64))
     }
 
     @Test fun `the phrase screen is not told there is no passphrase when the record's identity says otherwise`() {

@@ -1014,6 +1014,18 @@ object NativeBridge {
      *  Caller must `fill(0)` the returned ByteArray when done. */
     external fun mnemonicToSeed(phraseBytes: ByteArray, passphrase: ByteArray?): ByteArray?
 
+    /** What Recover funds hands each of its steps (KOMODO-PHRASE): without a passphrase the BIP39 seed
+     *  followed by the 32-byte key Komodo Wallet makes from the phrase itself (96 bytes), with one the
+     *  seed alone (64). Takes the place of the seed in [deriveAddresses], [deriveDigiDollarAddresses] and
+     *  the recovery signers. The phrase is hashed exactly as given: normalise it first.
+     *  Caller must `fill(0)` the returned ByteArray when done. Null when it cannot be derived. */
+    external fun recoverySecretFromPhrase(phraseBytes: ByteArray, passphrase: ByteArray?): ByteArray?
+
+    /** Which coin goes in which sweep transaction (the core's BRLegacySweepPlan.h):
+     *  `[n, fee of transaction 0 … n-1, then per coin its transaction's number, or -1 when it is left]`.
+     *  Null for no coins. Read through `core/recovery/SweepPlan`. */
+    external fun legacySweepPlan(amounts: LongArray, feePerKb: Long): LongArray?
+
     /** Derive external + internal addresses under a hardened path prefix.
      *  Returns external[0..gapExternal-1] followed by internal[0..gapInternal-1].
      *  Empty strings at positions where derivation failed (rare).

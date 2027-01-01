@@ -200,6 +200,9 @@ fun RecoverFundsScreen(
                         assetOutpointCount = s.assetOutpointCount,
                         digiDollar = s.digiDollar,
                         beyondWindowPaths = s.beyondWindowPaths,
+                        tooLargePaths = s.tooLargePaths,
+                        phraseKeySkipped = s.phraseKeySkipped,
+                        preview = s.preview,
                         // Opens the Settings flow; it asks for the date and the PIN and sends nothing.
                         onCountHere = if (s.offerCountHere) ({ navController.navigate("watch_accounts") { launchSingleTop = true } }) else null,
                     )
@@ -313,6 +316,12 @@ private fun FindingsBody(
     beyondWindowPaths: List<String> = emptyList(),
     /** The offer to count BIP44 / BIP49 finds in this wallet, above Sweep; null when not offered. */
     onCountHere: (() -> Unit)? = null,
+    /** Paths the server refused for their size. */
+    tooLargePaths: List<String> = emptyList(),
+    /** The Komodo Wallet format was not looked at: the phrase has a passphrase. */
+    phraseKeySkipped: Boolean = false,
+    /** What the sweep would do, said above its button. */
+    preview: app.aroundtheblock.wallet.core.recovery.SweepPreview? = null,
 ) {
     var externalExpanded by remember { mutableStateOf(false) }
     var externalAddress by remember { mutableStateOf("") }
@@ -379,6 +388,15 @@ private fun FindingsBody(
             }
         }
 
+        if (hasValue && tooLargePaths.isNotEmpty()) {
+            item { FindingsNote(stringResource(R.string.rf_path_too_large, tooLargePaths.joinToString(", "))) }
+        }
+
+        // KOMODO-PHRASE: not looked at is not "nothing there". Said with or without findings.
+        if (phraseKeySkipped) {
+            item { FindingsNote(komodoSkippedText()) }
+        }
+
         if (findings.isEmpty() && !hasValue) {
             // Clean empty state — no balance header, no section header
             item {
@@ -396,7 +414,7 @@ private fun FindingsBody(
                     // unchecked too (DS-FAIL-NOT-EMPTY). A passphrase was supplied and a complete scan
                     // found nothing: a passphrase has no checksum, so a typo opens a different, empty
                     // wallet without any error; say so rather than a bare "no funds".
-                    val empty = EmptyFindings.of(partialFailurePaths, cappedPaths, verdict, digiDollar)
+                    val empty = EmptyFindings.of(partialFailurePaths, cappedPaths, verdict, digiDollar, tooLargePaths)
                     val incomplete = empty.incomplete
                     val typo = empty == EmptyFindings.PASSPHRASE_TYPO
                     Icon(
@@ -425,6 +443,8 @@ private fun FindingsBody(
                                 R.string.rf_partial_body,
                                 partialFailurePaths.joinToString(", "),
                             )
+                            EmptyFindings.PATHS_TOO_LARGE ->
+                                stringResource(R.string.rf_path_too_large, tooLargePaths.joinToString(", "))
                             EmptyFindings.PATHS_CAPPED -> stringResource(R.string.rf_capped_body, cappedPaths.joinToString(", "))
                             EmptyFindings.DIGIDOLLAR_UNCHECKED -> stringResource(R.string.rf_dd_unreachable)
                             EmptyFindings.NONE_FOUND -> stringResource(R.string.rf_no_coins)
@@ -688,6 +708,11 @@ private fun FindingsBody(
                 }
                 val canSweep = !allowExternal || !externalExpanded ||
                         (trimmedAddr.isNotEmpty() && addressValid == true && retiredSendAllowed(trimmedAddr, retiredConfirmed))
+                // Said before the button: how many transactions, the fee, what arrives.
+                if (preview != null && (preview.transactions > 0 || preview.leftSmallCount > 0)) {
+                    SweepPreviewCard(preview, otherMovesFirst = assetOutpointCount > 0 || digiDollar?.hasDollars == true)
+                    Spacer(Modifier.height(10.dp))
+                }
                 Button(
                     onClick = {
                         if (allowExternal && externalExpanded && trimmedAddr.isNotEmpty()) {
@@ -755,6 +780,50 @@ private fun FindingsBody(
 }
 
 /** "Count these in this wallet": opens the account-trees flow. No sweep, no fee, nothing sent. */
+/** An amber line above the findings: something the answer below does not cover. */
+@Composable
+private fun FindingsNote(text: String) {
+    Text(
+        text = text,
+        color = AMBER,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}
+
+/** The Komodo Wallet format was not checked, and how to check it. Shared with the restore's own scan. */
+@Composable
+internal fun komodoSkippedText(): String = stringResource(
+    R.string.rf_phrase_key_skipped, stringResource(R.string.set_recover_other), stringResource(R.string.rf_other_phrase),
+)
+
+/** What the sweep button will do: how many transactions, what they cost, what arrives and what stays. */
+@Composable
+private fun SweepPreviewCard(preview: app.aroundtheblock.wallet.core.recovery.SweepPreview, otherMovesFirst: Boolean) {
+    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = CARD)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (preview.transactions > 0) {
+                Text(
+                    stringResource(
+                        R.string.rf_preview, preview.transactions,
+                        formatSatToDgb(preview.feeSat), formatSatToDgb(preview.arrivingSat),
+                    ),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (preview.transactions > 1) PreviewLine(stringResource(R.string.rf_split_note))
+            if (preview.leftSmallCount > 0) {
+                PreviewLine(stringResource(R.string.rf_small_left, preview.leftSmallCount, formatSatToDgb(preview.leftSmallSat)))
+            }
+            if (otherMovesFirst) PreviewLine(stringResource(R.string.rf_preview_moves))
+        }
+    }
+}
+
+@Composable
+private fun PreviewLine(text: String) = Text(text, color = MUTED, style = MaterialTheme.typography.bodySmall)
+
 @Composable
 private fun CountHereCard(onCountHere: () -> Unit) {
     Card(
@@ -864,27 +933,34 @@ private fun ResultBody(
         // told "Sweep submitted" all the same.
         val broadcastSomething = outcomes.any { it.txid != null } ||
                 assetMoves.any { it.moved } || digiDollar?.moved == true
+        // A sweep of several transactions that stopped on the way: neither "submitted" nor "nothing moved".
+        val split = splitProgress(outcomes)
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(bottom = 4.dp)
             ) {
                 Icon(
-                    imageVector = if (broadcastSomething) Icons.Default.CheckCircle
+                    imageVector = if (broadcastSomething && split == null) Icons.Default.CheckCircle
                                   else Icons.Default.ErrorOutline,
                     contentDescription = null,
-                    tint = if (broadcastSomething) SUCCESS_GREEN else AMBER,
+                    tint = if (broadcastSomething && split == null) SUCCESS_GREEN else AMBER,
                     modifier = Modifier.size(26.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = if (broadcastSomething) stringResource(R.string.rf_sweep_submitted)
+                    text = if (split != null) stringResource(R.string.rf_sweep_partly)
+                           else if (broadcastSomething) stringResource(R.string.rf_sweep_submitted)
                            else stringResource(R.string.rf_nothing_moved),
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+
+        if (split != null) {
+            item { FindingsNote(stringResource(R.string.rf_sweep_partly_body, split.first, split.second)) }
         }
 
         items(outcomes) { outcome ->
@@ -926,6 +1002,16 @@ private fun ResultBody(
             }
         }
     }
+}
+
+/**
+ * How many of a split sweep's transactions were sent, and how many there were, when some were and some were not;
+ * null otherwise (KOMODO-PHRASE). Counted over the profiles that were split.
+ */
+internal fun splitProgress(outcomes: List<LegacySweepService.SweepOutcome>): Pair<Int, Int>? {
+    val parts = outcomes.filter { it.parts > 1 }
+    val sent = parts.count { it.txid != null }
+    return (sent to parts.size).takeIf { sent in 1 until parts.size }
 }
 
 /**
@@ -1218,6 +1304,13 @@ private fun OutcomeCard(
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                     )
+                    if (outcome.parts > 1) {
+                        Text(
+                            text = stringResource(R.string.rf_part, outcome.part, outcome.parts),
+                            color = MUTED,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
                 if (succeeded) {
                     Text(
@@ -1269,6 +1362,11 @@ private fun OutcomeCard(
                     color = WARNING_RED,
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+
+            if (outcome.leftSmallCount > 0) {
+                Spacer(Modifier.height(8.dp))
+                PreviewLine(stringResource(R.string.rf_small_left, outcome.leftSmallCount, formatSatToDgb(outcome.leftSmallSat)))
             }
 
             // Coins deliberately left behind. Shown on failed outcomes too: someone
@@ -1479,6 +1577,8 @@ private fun friendlyFailureReason(
     reason: String?,
 ): String = when {
     reason == null -> res.getString(R.string.rf_fail_unknown)
+    reason == LegacySweepService.TOO_SMALL_REASON -> res.getString(R.string.rf_fail_too_small)
+    reason == LegacySweepService.NOT_TRIED_REASON -> res.getString(R.string.rf_fail_not_tried)
     reason.contains("no mappable UTXOs", ignoreCase = true) ->
         res.getString(R.string.rf_fail_no_utxos)
     reason.contains("seed derivation failed", ignoreCase = true) ->
@@ -1536,6 +1636,12 @@ private fun PhraseEntry(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text(
             stringResource(R.string.rf_other_phrase_body),
+            color = Color(0xFFB0BEC5),
+            fontSize = 13.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.rf_komodo_note),
             color = Color(0xFFB0BEC5),
             fontSize = 13.sp
         )

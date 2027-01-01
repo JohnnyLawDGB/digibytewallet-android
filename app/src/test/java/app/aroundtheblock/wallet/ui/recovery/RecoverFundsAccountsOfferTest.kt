@@ -118,19 +118,34 @@ class RecoverFundsAccountsOfferTest {
         assertTrue(f.beyondWindowPaths.isEmpty())
     }
 
-    @Test fun `trees off, the findings are today's and the wallet is not asked`() {
+    @Test fun `trees off, the findings are today's`() {
         asked = 0
         val f = findingsOf(viewModel(listOf(result(bip44, heldCoin, furtherCoin), result(legacy, heldCoin)), 0))
         assertEquals(listOf(listOf(heldCoin, furtherCoin), listOf(heldCoin)), f.findings.map { it.utxos })
-        assertEquals(0, asked)
+        // Asked once per path, and only for coins its own transactions spend (KOMODO-PHRASE).
+        assertEquals(2, asked)
         assertTrue(f.beyondWindowPaths.isEmpty())
     }
 
-    @Test fun `a foreign phrase is never filtered`() {
+    /** A sweep already on its way from here: its coins are not counted or offered a second time. */
+    @Test fun `a coin this wallet already spends is not offered again, on either tab`() {
+        for (foreign in listOf(false, true)) {
+            val vm = viewModel(listOf(result(legacy, heldCoin, furtherCoin)), 0).also { vm ->
+                vm.walletOutpointCodes = { lines ->
+                    IntArray(lines.size) { if (lines[it] == "${heldCoin.txid}|${heldCoin.vout}") WalletOutpointCode.SPENT else WalletOutpointCode.NOT_HELD }
+                }
+            }
+            val f = findingsOf(vm, foreign)
+            assertEquals(listOf(furtherCoin), f.findings.flatMap { it.utxos })
+            assertEquals(furtherCoin.amountSatoshi, f.totalSat)
+        }
+    }
+
+    @Test fun `a foreign phrase is never filtered by what this wallet holds`() {
         asked = 0
         val f = findingsOf(viewModel(listOf(result(bip44, heldCoin)), both, setting = on), foreign = true)
         assertEquals(listOf(heldCoin), f.findings.flatMap { it.utxos })
-        assertEquals(0, asked)
+        assertEquals(1, asked)
         assertFalse(f.offerCountHere)
     }
 
@@ -156,7 +171,7 @@ class RecoverFundsAccountsOfferTest {
         val code = KotlinSourceGate.of(
             File("src/main/java/app/aroundtheblock/wallet/ui/recovery/RecoverFundsViewModel.kt").readText(),
         ).code
-        assertTrue(code.contains("current = if (isForeign) rescanned.allWithFunds else ownOffer(rescanned).done.nonNativeWithFunds"))
+        assertTrue(code.contains("current = if (isForeign) unspentHere(rescanned).allWithFunds else ownOffer(rescanned).done.nonNativeWithFunds"))
         // Every own-phrase answer is offered through ownOffer: no other read of nonNativeWithFunds of a raw scan.
         assertEquals(listOf("o.nonNativeWithFunds"), Regex("""\b\w+\.nonNativeWithFunds""").findAll(code).map { it.value }.distinct()
             .filter { it != "done.nonNativeWithFunds" }.toList())

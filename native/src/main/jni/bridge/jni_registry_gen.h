@@ -117,6 +117,7 @@ jboolean JNICALL NativeBridge_isValidDigiDollarAddress(JNIEnv *env, jobject thiz
 jboolean JNICALL NativeBridge_isValidMnemonic(JNIEnv *env, jobject thiz, jstring phrase);  /* jni_wallet.c */
 jboolean JNICALL NativeBridge_isWalletLoaded(JNIEnv *env, jobject thiz);  /* jni_wallet.c */
 void JNICALL NativeBridge_keepAlivePeers(JNIEnv *env, jobject thiz);  /* jni_peer.c */
+jlongArray JNICALL NativeBridge_legacySweepPlan(JNIEnv *env, jobject thiz, jlongArray amounts, jlong feePerKb);  /* jni_derive.c */
 jint JNICALL NativeBridge_loadPeerPenalties(JNIEnv *env, jobject thiz, jbyteArray blob);  /* jni_peer.c */
 jint JNICALL NativeBridge_loadSavedBlocks(JNIEnv *env, jobject thiz, jbyteArray data);  /* jni_peer.c */
 jint JNICALL NativeBridge_loadSavedPeers(JNIEnv *env, jobject thiz, jbyteArray data);  /* jni_peer.c */
@@ -154,6 +155,7 @@ jint JNICALL NativeBridge_recoveryDigiDollarWholeGapOutcome(JNIEnv *env, jobject
 jint JNICALL NativeBridge_recoveryGapNext(JNIEnv *env, jobject thiz, jint chain, jint count, jint highestUsed);  /* jni_recovery_gap.c */
 jint JNICALL NativeBridge_recoveryGapOutcome(JNIEnv *env, jobject thiz, jint externalCount, jint internalCount, jint nextExternal, jint nextInternal, jint usedExternal, jint usedInternal, jint round, jint bound);  /* jni_recovery_gap.c */
 jint JNICALL NativeBridge_recoveryGapRoundBound(JNIEnv *env, jobject thiz, jint startExternal, jint startInternal);  /* jni_recovery_gap.c */
+jbyteArray JNICALL NativeBridge_recoverySecretFromPhrase(JNIEnv *env, jobject thiz, jbyteArray phraseBytes, jbyteArray passphrase);  /* jni_derive.c */
 jboolean JNICALL NativeBridge_recreateContinuesAfterFailure(JNIEnv *env, jobject thiz, jint step);  /* jni_recreate_sequence.c */
 jint JNICALL NativeBridge_recreateStepAt(JNIEnv *env, jobject thiz, jint index);  /* jni_recreate_sequence.c */
 jint JNICALL NativeBridge_recreateStepCount(JNIEnv *env, jobject thiz);  /* jni_recreate_sequence.c */
@@ -317,6 +319,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "isValidMnemonic", "(Ljava/lang/String;)Z", (void *) NativeBridge_isValidMnemonic }, \
     { "isWalletLoaded", "()Z", (void *) NativeBridge_isWalletLoaded }, \
     { "keepAlivePeers", "()V", (void *) NativeBridge_keepAlivePeers }, \
+    { "legacySweepPlan", "([JJ)[J", (void *) NativeBridge_legacySweepPlan }, \
     { "loadPeerPenalties", "([B)I", (void *) NativeBridge_loadPeerPenalties }, \
     { "loadSavedBlocks", "([B)I", (void *) NativeBridge_loadSavedBlocks }, \
     { "loadSavedPeers", "([B)I", (void *) NativeBridge_loadSavedPeers }, \
@@ -354,6 +357,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "recoveryGapNext", "(III)I", (void *) NativeBridge_recoveryGapNext }, \
     { "recoveryGapOutcome", "(IIIIIIII)I", (void *) NativeBridge_recoveryGapOutcome }, \
     { "recoveryGapRoundBound", "(II)I", (void *) NativeBridge_recoveryGapRoundBound }, \
+    { "recoverySecretFromPhrase", "([B[B)[B", (void *) NativeBridge_recoverySecretFromPhrase }, \
     { "recreateContinuesAfterFailure", "(I)Z", (void *) NativeBridge_recreateContinuesAfterFailure }, \
     { "recreateStepAt", "(I)I", (void *) NativeBridge_recreateStepAt }, \
     { "recreateStepCount", "()I", (void *) NativeBridge_recreateStepCount }, \
@@ -406,6 +410,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 198
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 200
 
 #endif

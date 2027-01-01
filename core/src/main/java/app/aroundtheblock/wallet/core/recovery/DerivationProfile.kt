@@ -64,6 +64,9 @@ data class DerivationProfile(
         private const val DEFAULT_GAP_INTERNAL = 100
         const val HMAC_STANDARD = "Bitcoin seed"
         const val HMAC_DIGIBYTE = "DigiByte seed"
+
+        /** Not an HMAC key: the core's marker for the phrase key (BR_DERIVATION_HMAC_PHRASE). */
+        const val HMAC_PHRASE = "SHA-256(phrase)"
         private const val P2PKH = 0
         private const val P2WPKH = 1
         private const val P2SH_P2WPKH = 2
@@ -145,7 +148,30 @@ data class DerivationProfile(
                 isNative = true,
             ),
         )
+
+        /**
+         * KOMODO-PHRASE: Komodo Wallet (AtomicDEX) keeps its DGB under one key made from the phrase
+         * string itself: no BIP39 seed, no path, no change address. The core's BRPhraseKeyProfile
+         * (KomodoProfileCoreGateTest). Not in [BUILT_INS], which are derivation paths.
+         */
+        val KOMODO = DerivationProfile(
+            label = "Komodo Wallet (AtomicDEX)",
+            description = "One key made from the phrase itself — D… and dgb1q… addresses",
+            hmacKey = HMAC_PHRASE,
+            prefixPath = IntArray(0),
+            addressFormat = P2PKH,
+            extraAddressFormats = listOf(P2WPKH),
+            isNative = false,
+            gapExternal = 1,
+            gapInternal = 0,
+        )
+
+        /** Everything Recover funds looks at. */
+        val RECOVERY: List<DerivationProfile> = BUILT_INS + KOMODO
     }
+
+    /** One key from the phrase itself: one address per encoding, so its window never widens. */
+    val isPhraseKey: Boolean get() = hmacKey == HMAC_PHRASE
 
     // IntArray requires manual equals/hashCode for data class semantics to work
     override fun equals(other: Any?): Boolean {
@@ -168,7 +194,7 @@ data class DerivationProfile(
     }
 
     /** Format the prefix as a human-readable path for logs / UI. */
-    fun pathString(): String = buildString {
+    fun pathString(): String = if (isPhraseKey) HMAC_PHRASE else buildString {
         append("m")
         for (p in prefixPath) {
             val hard = (p.toLong() and 0x80000000L) != 0L

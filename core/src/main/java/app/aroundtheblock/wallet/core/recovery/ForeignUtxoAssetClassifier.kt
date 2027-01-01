@@ -48,6 +48,12 @@ class ForeignUtxoAssetClassifier(
      * Required: a test with no scripts passes a reader that returns null.
      */
     private val rawOutputScripts: (ByteArray) -> List<ByteArray>?,
+    /**
+     * The id of raw transaction bytes, or null when they have none. Lets [classify] use bytes the caller
+     * already holds: bytes whose own id is the txid ARE that transaction, whoever sent them. Production:
+     * [RawTxBinding.transactionId]. The default binds nothing, so every parent is fetched.
+     */
+    private val txidOf: (ByteArray) -> String? = { null },
 ) {
 
     /** What was learned about one outpoint. */
@@ -73,15 +79,22 @@ class ForeignUtxoAssetClassifier(
      * aborting the scan: one unreachable transaction must not strand a whole wallet's recovery,
      * and the unknown outpoints are reported to the user rather than silently dropped. A resolver
      * failure yields an ASSET verdict with rule state UNKNOWN: the outpoint is held AND not moved.
+     *
+     * [supplied] is the parents the scan's own answer carried. One whose computed id is its txid is used;
+     * anything else is fetched. An address can hold thousands of coins, and fetching a parent for each, one
+     * after the other, runs into the server's rate limit and holds the rest back as "could not check".
      */
-    suspend fun classify(utxos: List<UtxoEntry>): Map<UtxoEntry, Verdict> {
+    suspend fun classify(
+        utxos: List<UtxoEntry>,
+        supplied: Map<String, app.aroundtheblock.wallet.core.reconcile.RawTxEntry> = emptyMap(),
+    ): Map<UtxoEntry, Verdict> {
         val byTxid = mutableMapOf<String, Verdict>()
         val out = mutableMapOf<UtxoEntry, Verdict>()
 
         for (utxo in utxos) {
             val verdict = byTxid.getOrPut(utxo.txid) {
                 try {
-                    val raw = fetchRawTx(utxo.txid)
+                    val raw = suppliedRaw(utxo.txid, supplied) ?: fetchRawTx(utxo.txid)
                     when {
                         raw == null || raw.isEmpty() -> Verdict.UNKNOWN
                         // ONE-FAMILY: a DigiDollar transaction that also carries a DigiAsset tag is
@@ -99,6 +112,14 @@ class ForeignUtxoAssetClassifier(
             out[utxo] = verdict
         }
         return out
+    }
+
+    private fun suppliedRaw(
+        txid: String,
+        supplied: Map<String, app.aroundtheblock.wallet.core.reconcile.RawTxEntry>,
+    ): ByteArray? {
+        val raw = supplied[txid]?.hex?.let(::hexBytesOrNull) ?: return null
+        return raw.takeIf { runCatching { txidOf(it) }.getOrNull().equals(txid, ignoreCase = true) }
     }
 
     /** ONE-FAMILY's DigiDollar marking: the nVersion marker, or a DigiDollar OP_RETURN among the outputs.

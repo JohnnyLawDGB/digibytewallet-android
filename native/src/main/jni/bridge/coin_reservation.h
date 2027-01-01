@@ -23,8 +23,10 @@
 
 /** Seconds a claim lasts when its transaction is never published. */
 #define COIN_RESERVATION_TTL_S 60.0
-/** Outpoints held at once; a claim that would not fit is refused (the send is not signed). */
-#define COIN_RESERVATION_MAX 512
+/** Outpoints held at once; a claim that would not fit is refused (the send is not signed). Room for three
+ *  of the largest sweep transactions (624 coins, the core's BRLegacySweepPlan.h): at 512 a sweep of more
+ *  coins than that could never be signed (KOMODO-PHRASE; sweep_plan_kat drives it through this table). */
+#define COIN_RESERVATION_MAX 2048
 
 /* Claim inputs[0..inCount) for owner at time now (seconds, monotonic). 1: granted (a claim the owner
  * already holds is renewed); 0: refused -- one of them is held by another owner, or the table is full.
