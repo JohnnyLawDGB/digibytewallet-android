@@ -5,9 +5,7 @@ import android.content.ComponentCallbacks
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContextWrapper
-import android.media.MediaCodecInfo.CodecCapabilities
 import android.media.MediaCodecInfo.CodecProfileLevel
-import android.media.MediaFormat
 import android.os.Looper
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -20,8 +18,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DataSpec
-import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.Extractor
@@ -52,17 +48,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowLog
-import org.robolectric.shadows.ShadowMediaCodec
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
-import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -70,8 +62,9 @@ import kotlin.concurrent.thread
  * hand silence back, and note when one is made.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, manifest = Config.NONE)
+@Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], manifest = Config.NONE)
 class AssetMediaPlayerTest {
+    @get:Rule(order = -1) val limit = PlayingTestLimit()
     @get:Rule val tmp = TemporaryFolder()
 
     private class Screen : LifecycleOwner {
@@ -83,48 +76,22 @@ class AssetMediaPlayerTest {
     private var screen = Screen()
     private val heap = PlaybackWatchTest.FakeHeap()
     private var clock = 0L
-    /** Codecs a decoder was made for. */
-    private val made: MutableList<String> = Collections.synchronizedList(ArrayList())
-    private val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
-    private var without = emptySet<String>()
-    private var decoderFails = false
-    /** Samples a decoder was given. */
-    private val decoded = AtomicInteger()
-    /** The H.264 profiles the phone's decoder says it has. */
-    private var profiles = listOf(CodecProfileLevel.AVCProfileBaseline, CodecProfileLevel.AVCProfileMain, CodecProfileLevel.AVCProfileHigh)
-
-    private val phone = MediaCodecSelector { mime, _, _ ->
-        asked += mime
-        if (mime in without) return@MediaCodecSelector emptyList()
-        val name = "test.$mime"
-        ShadowMediaCodec.addDecoder(name, ShadowMediaCodec.CodecConfig(1 shl 20, 1 shl 20, object : ShadowMediaCodec.CodecConfig.Codec {
-            override fun process(input: java.nio.ByteBuffer, output: java.nio.ByteBuffer) {
-                decoded.incrementAndGet()
-                input.position(input.limit())
-                output.put(ByteArray(4_096)) // silence, in whole frames
-            }
-            override fun onConfigured(format: MediaFormat?, surface: android.view.Surface?, crypto: android.media.MediaCrypto?, flags: Int) {
-                made += mime
-                if (decoderFails) throw IllegalStateException("the codec service said no")
-            }
-        }))
-        val format = if (MimeTypes.isVideo(mime)) MediaFormat.createVideoFormat(mime, 4_096, 4_096) else MediaFormat.createAudioFormat(mime, 48_000, 2)
-        val levels = if (mime == MimeTypes.VIDEO_H264) profiles.map { it to CodecProfileLevel.AVCLevel62 } else listOf(CodecProfileLevel.AACObjectLC to 0)
-        val capabilities: CodecCapabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
-            .setProfileLevels(levels.map { (profile, level) -> CodecProfileLevel().also { it.profile = profile; it.level = level } }.toTypedArray())
-            .apply { if (MimeTypes.isVideo(mime)) setColorFormats(intArrayOf(CodecCapabilities.COLOR_FormatYUV420Flexible)) }.build()
-        listOf(MediaCodecInfo.newInstance(name, mime, mime, capabilities, false, true, false, false, false))
-    }
+    private val decoders = StandInDecoders()
+    private val made get() = decoders.made
+    private val asked get() = decoders.asked
+    private var without by decoders::without
+    private var profiles by decoders::profiles
+    private val decoded get() = decoders.decoded
 
     private fun player(
         android: Int = 34, walletId: String = "legacy", context: Context = RuntimeEnvironment.getApplication(),
         parsers: (MediaContainer, () -> Int) -> Array<Extractor> = HeldExtractor::of,
-    ) = AssetMediaPlayer(context, walletId, wallet, android, phone, heap, { clock }, parsers).also { players += it }
+    ) = AssetMediaPlayer(context, walletId, wallet, android, decoders.selector, heap, { clock }, parsers).also { players += it }
     private val players = ArrayList<AssetMediaPlayer>()
 
     @After fun tearDown() {
         players.forEach { it.stop() }
-        ShadowMediaCodec.clearCodecs()
+        decoders.clear()
     }
 
     private fun ready(name: String, container: MediaContainer? = null): MediaOutcome.Ready {
@@ -135,23 +102,11 @@ class AssetMediaPlayerTest {
 
     /** 100 seconds of silence, 19 MB: more than the player reads ahead, so it holds the file open. */
     private fun long(): MediaOutcome.Ready {
-        fun le(v: Int, bytes: Int = 4) = ByteArray(bytes) { (v shr (8 * it)).toByte() }
-        val size = 100 * 192_000
-        val file = tmp.newFile("bafySECRETCID-long").apply {
-            writeBytes(cat("RIFF".toByteArray(), le(size + 36), "WAVEfmt ".toByteArray(), le(16), le(1, 2), le(2, 2), le(48_000), le(192_000), le(4, 2), le(16, 2),
-                "data".toByteArray(), le(size), ByteArray(size)))
-        }
+        val file = tmp.newFile("bafySECRETCID-long").apply { writeBytes(silentWav(100)) }
         return MediaOutcome.Ready(file, MediaFile(MediaContainer.WAV), MediaCheck.BY_SERVER)
     }
 
-    private fun until(what: String, done: () -> Boolean) {
-        val end = System.nanoTime() + 20_000_000_000
-        while (!done()) {
-            assertTrue("never: $what", System.nanoTime() < end)
-            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS)
-            Thread.sleep(2)
-        }
-    }
+    private fun until(what: String, done: () -> Boolean) = waitOnMain({ what }, done)
 
     private fun AssetMediaPlayer.over(): PlaybackEnd {
         until("over") { state.value is PlaybackState.Over }
@@ -172,7 +127,7 @@ class AssetMediaPlayerTest {
     @Test fun `every good file plays to its end, and nothing of it is left open`() {
         val expected = mapOf(
             "plain.mp4" to setOf("video/avc", "audio/mp4a-latm"), "fragmented.mp4" to setOf("video/avc", "audio/mp4a-latm"),
-            "portrait.mp4" to setOf("video/avc"), "sound.m4a" to setOf("audio/mp4a-latm"), "bare.mp3" to setOf("audio/mpeg"),
+            "portrait.mp4" to setOf("video/avc"), "tall.mp4" to setOf("video/avc"), "sound.m4a" to setOf("audio/mp4a-latm"), "bare.mp3" to setOf("audio/mpeg"),
             "sound.wav" to emptySet(), "chapters.m4b" to setOf("audio/mp4a-latm"),
         )
         for ((name, decoders) in expected) {
@@ -257,6 +212,11 @@ class AssetMediaPlayerTest {
         val other = player()
         other.play(ready("plain.mp4"), screen)
         assertEquals("a profile its decoder does not have", PlaybackEnd.CANNOT_PLAY_FORMAT, other.over())
+        profiles = listOf(CodecProfileLevel.AVCProfileHigh)
+        decoders.highest = CodecProfileLevel.AVCLevel42 // 1080p at 60 pictures a second, and no larger picture
+        val third = player()
+        third.play(ready("tall.mp4"), screen)
+        assertEquals("a picture too tall for its decoder", PlaybackEnd.CANNOT_PLAY_FORMAT, third.over())
     }
 
     @Test fun `whatever a parser throws ends playback, and the file is called bad only for what the file did`() {
@@ -345,18 +305,19 @@ class AssetMediaPlayerTest {
     @Test fun `a picture that grows while it plays ends it, and lost sound pauses it for good`() {
         val player = player().playing()
         player.listener!!.onVideoSizeChanged(VideoSize(1_080, 1_920))
+        player.listener!!.onVideoSizeChanged(VideoSize(1_080, 2_400))
         assertTrue("within the limit", player.state.value is PlaybackState.Ready)
         player.listener!!.onVideoSizeChanged(VideoSize.UNKNOWN)
         assertTrue("no picture at the moment", player.state.value is PlaybackState.Ready)
         player.listener!!.onPlaybackSuppressionReasonChanged(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
         player.listener!!.onPlaybackSuppressionReasonChanged(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
         until("paused") { (player.state.value as? PlaybackState.Ready)?.playing == false }
-        player.listener!!.onVideoSizeChanged(VideoSize(3_840, 2_160))
+        player.listener!!.onVideoSizeChanged(VideoSize(1_440, 2_400))
         assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, (player.state.value as PlaybackState.Over).why)
     }
 
     @Test fun `a decoder that does not start is the phone's failure, and no second one is tried`() {
-        decoderFails = true
+        decoders.fails = true
         val player = player()
         player.play(ready("bare.mp3"), screen)
         assertEquals(PlaybackEnd.PHONE_FAILED, player.over())
@@ -520,7 +481,8 @@ class AssetMediaPlayerTest {
 
     @Test fun `30 minutes on the clock is the end`() {
         val player = player().playing()
-        clock += 31L * 60_000
+        // In steps: time that passes while a loaded machine has the player waiting for data does not count as played.
+        until("over") { clock += 60_000; player.state.value is PlaybackState.Over }
         assertEquals(PlaybackEnd.TIME_LIMIT, player.over())
     }
 

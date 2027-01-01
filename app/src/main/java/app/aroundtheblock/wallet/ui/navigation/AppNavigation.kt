@@ -116,7 +116,8 @@ private val fullScreenRoutes = setOf(
     "digirunner_leaderboard",
     "recover_funds",
     "watch_accounts",
-    "settings_contacts"
+    "settings_contacts",
+    "settings_export"
 )
 
 @Composable
@@ -686,6 +687,10 @@ fun AppNavigation(
 
             composable("settings_contacts") {
                 app.aroundtheblock.wallet.ui.contacts.ContactsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+
+            composable("settings_export") {
+                app.aroundtheblock.wallet.ui.export.HistoryExportScreen(onNavigateBack = { navController.popBackStack() })
             }
 
             composable("settings_display") {

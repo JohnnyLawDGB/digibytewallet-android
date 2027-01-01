@@ -1,8 +1,5 @@
 package app.aroundtheblock.wallet.media
 
-import kotlin.math.max
-import kotlin.math.min
-
 /**
  * Reads every H.264 picture description (SPS) in the bytes on their way to the decoder, and ends playback for one
  * whose pictures are too large. The sizes that count are the CODED ones: what the decoder makes room for. A
@@ -80,8 +77,7 @@ internal class H264Sizes {
         bits.flag()
         val crop = if (bits.flag()) List(4) { bits.number(0..MOST_BLOCKS * 16) } else listOf(0, 0, 0, 0)
         bits.flag() // whether more follows, about how it is shown
-        // Sizes in whole blocks of 16: 1080 lines are coded as 1088.
-        if (max(width, height) > MediaLimits.LONG_SIDE || min(width, height) > CODED_SHORT_SIDE) refuse(PlaybackEnd.PICTURE_TOO_LARGE)
+        if (!MediaLimits.fits(width, height)) refuse(PlaybackEnd.PICTURE_TOO_LARGE)
         val across = if (chroma == 1) 2 else 1
         val down = across * if (whole) 1 else 2
         hold((crop[0] + crop[1]) * across < width && (crop[2] + crop[3]) * down < height)
@@ -159,7 +155,6 @@ internal class H264Sizes {
         const val SUBSET_SPS = 15
         /** An honest one is under a hundred bytes. */
         const val MAX_DESCRIPTION = 4_096
-        const val CODED_SHORT_SIDE = 1_088
         /** Far beyond the largest level: larger is not a size. */
         const val MOST_BLOCKS = 4_095
         const val HIGH = 100

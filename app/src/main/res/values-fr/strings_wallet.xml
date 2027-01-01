@@ -354,11 +354,11 @@
     <string name="ad_balance">Solde</string>
     <string name="ad_info">Infos sur l\'actif</string>
     <string name="ad_description">Description</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Média</string>
     <string name="ad_media_audio">Audio</string>
     <string name="ad_media_video">Vidéo</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Offre totale</string>
     <string name="ad_unknown">Inconnu</string>
@@ -1200,4 +1200,83 @@
     <string name="contact_switch_dgb">Ce contact a une adresse DigiByte. Lui envoyer des DGB au lieu de DigiDollar ? Le montant saisi est effacé.</string>
     <string name="contact_switch_use">Utiliser cette adresse</string>
     <string name="contact_not_for_asset">Ce contact a une adresse DigiDollar. Un actif ne peut pas y être envoyé.</string>
+    <string name="export_title">Exporter l’historique</string>
+    <string name="export_sub">Enregistrer vos paiements dans un fichier CSV</string>
+    <string name="export_warning">Le fichier n’est pas chiffré. Toute personne qui peut l’ouvrir peut lire vos paiements, adresses, noms de contacts et notes, tout comme un service cloud si vous l’y enregistrez. Effacer le portefeuille ne supprime pas le fichier.</string>
+    <string name="export_about">Le fichier contient tous les paiements que ce portefeuille a trouvés sur ce réseau, du plus ancien au plus récent, pour une utilisation dans un tableur. Les noms des colonnes, les types de paiement et le mot « unknown » (inconnu) sont en anglais dans toutes les langues. Les dates sont en UTC. Il ne contient aucun prix.</string>
+    <string name="export_incomplete_now">L’historique de ce portefeuille n’est pas complet pour le moment. Il peut manquer des paiements ou des détails dans le fichier.</string>
+    <string name="export_locks">Le portefeuille se verrouille pendant que vous choisissez un emplacement. Déverrouillez-le ensuite et le fichier sera écrit.</string>
+    <string name="export_choose">Choisir où enregistrer</string>
+    <string name="export_writing">Écriture des paiements : %1$d sur %2$d</string>
+    <string name="export_stop">Arrêter</string>
+    <string name="export_saved">Le fichier a été enregistré. Paiements inclus : %1$d</string>
+    <string name="export_saved_incomplete">L’historique du portefeuille n’était pas complet lors de l’écriture du fichier. Il peut manquer des paiements ou des détails.</string>
+    <string name="export_records_unread">Les contacts et les notes n’ont pas pu être lus, leurs colonnes sont donc vides.</string>
+    <string name="export_cancelled">L’exportation a été annulée.</string>
+    <string name="export_failed">Le fichier n’a pas pu être écrit.</string>
+    <string name="export_nothing_saved">Rien n’a été enregistré.</string>
+    <string name="export_left">Le fichier « %1$s » est incomplet et le portefeuille n’a pas pu le supprimer. Veuillez le supprimer vous-même.</string>
+    <string name="export_left_unnamed">Un fichier incomplet est resté à l’emplacement choisi et le portefeuille n’a pas pu le supprimer. Veuillez le supprimer vous-même.</string>
+    <string name="export_may_be_left">Le fichier « %1$s » est peut-être resté incomplet là où vous l’avez enregistré. Veuillez vérifier et le supprimer vous-même.</string>
+    <string name="export_may_be_left_unnamed">Une exportation a été interrompue et un fichier incomplet est peut-être resté à l’emplacement choisi. Veuillez vérifier et le supprimer vous-même.</string>
+    <string name="export_no_picker">Ce téléphone n’a aucune application permettant de choisir où enregistrer un fichier.</string>
+    <string name="export_add_up">Pour additionner vos paiements, utilisez la colonne wallet_change_dgb, pas amount_dgb, sans les lignes à 0 confirmation. Si l’une indique « unknown », la somme est incomplète.</string>
+    <string name="export_restore_date">Si vous avez restauré ce portefeuille avec une date, des paiements antérieurs à celle-ci peuvent manquer.</string>
+    <string name="export_app_closed">Si l’application est fermée avant la fin de l’écriture, un fichier incomplet peut subsister.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">Lire</string>
+    <string name="am_getting">Récupération du fichier…</string>
+    <string name="am_progress">%1$s sur %2$s</string>
+    <string name="am_cancel_download">Annuler le téléchargement</string>
+    <string name="am_opening">Ouverture…</string>
+    <string name="am_q_tor_off">Tor est activé dans les paramètres mais n\'est pas connecté. Ce téléchargement ne passera pas par Tor et DigiScope verra votre adresse réseau.</string>
+    <string name="am_q_over_tor">Via Tor, ce téléchargement peut prendre plusieurs minutes.</string>
+    <string name="am_q_metered">Vous utilisez les données mobiles ou une autre connexion à données limitées.</string>
+    <string name="am_q_size">Le fichier fait %1$s.</string>
+    <string name="am_q_size_up_to">Le fichier peut faire jusqu\'à %1$s.</string>
+    <string name="am_q_download">Télécharger</string>
+    <string name="am_try_again">Réessayer</string>
+    <string name="am_pause">Pause</string>
+    <string name="am_mute">Couper le son</string>
+    <string name="am_unmute">Rétablir le son</string>
+    <string name="am_full_screen">Plein écran</string>
+    <string name="am_close">Fermer</string>
+    <string name="am_position">Position dans le fichier</string>
+    <string name="am_position_of">%1$s sur %2$s</string>
+    <string name="am_check_file_id">Vérifié par rapport à l\'identifiant de fichier de l\'actif.</string>
+    <string name="am_check_server">Fourni par DigiScope. Ce portefeuille ne peut pas vérifier ce fichier par rapport à l\'identifiant de fichier de l\'actif.</string>
+    <string name="am_not_here">Ce fichier n\'était pas sur le serveur la dernière fois que le portefeuille l\'a demandé. Vous pourrez réessayer après %1$s.</string>
+    <string name="am_too_large">Ce fichier est trop volumineux pour être lu dans le portefeuille. La limite est de %1$s.</string>
+    <string name="am_too_large_size">Ce fichier est trop volumineux pour être lu dans le portefeuille : %2$s. La limite est de %1$s.</string>
+    <string name="am_larger_than_said">Le fichier était plus volumineux que ce que le serveur avait annoncé. Rien n\'a été conservé.</string>
+    <string name="am_failed">Le fichier n\'a pas pu être téléchargé. Rien n\'a été conservé.</string>
+    <string name="am_route_changed">Opération arrêtée, car le réglage ou la connexion de Tor a changé. Rien n\'a été conservé.</string>
+    <string name="am_no_tor">Tor n\'est pas connecté, donc rien n\'a été téléchargé. Réessayez quand il le sera.</string>
+    <string name="am_busy">Le serveur est occupé. Réessayez dans quelques minutes.</string>
+    <string name="am_busy_until">Le serveur est occupé. Vous pourrez réessayer après %1$s.</string>
+    <string name="am_wrong_file">Ce fichier ne correspond pas à son identifiant de fichier. Rien n\'a été conservé.</string>
+    <string name="am_cannot_check">Ce portefeuille ne peut pas vérifier ce type d\'identifiant de fichier, il n\'a donc pas demandé le fichier.</string>
+    <string name="am_not_media">Ce n\'est pas un fichier vidéo ou audio que ce portefeuille peut lire.</string>
+    <string name="am_format">Ce fichier est dans un format que ce portefeuille ne lit pas.</string>
+    <string name="am_cannot_play_format">Ce portefeuille ne peut pas lire le format de ce fichier sur ce téléphone.</string>
+    <string name="am_protected">Ce fichier est protégé contre la copie. Ce portefeuille ne le lit pas.</string>
+    <string name="am_picture_too_large">L\'image de cette vidéo est plus grande que ce que ce portefeuille peut lire.</string>
+    <string name="am_too_long">Ce fichier dure plus de 30 minutes. Ce portefeuille ne le lit pas.</string>
+    <string name="am_time_limit">Le portefeuille lit pendant 30 minutes au maximum, la lecture s\'est donc arrêtée.</string>
+    <string name="am_broken">Ce fichier n\'a pas pu être lu. Il est peut-être endommagé.</string>
+    <string name="am_phone_failed">Ce téléphone n\'a pas pu lire ce fichier.</string>
+    <string name="am_low_memory">Pas assez de mémoire pour lire ce fichier maintenant.</string>
+    <string name="am_no_space">Pas assez d\'espace de stockage libre pour lire ce fichier maintenant.</string>
+    <string name="am_closed">Le portefeuille ne peut pas conserver ce fichier pour le moment. Fermez l\'application, rouvrez-la, puis réessayez.</string>
+    <string name="am_starting">Le portefeuille est encore en cours de démarrage. Réessayez dans un instant.</string>
+    <string name="am_not_ipfs">Ce fichier n\'est pas sur IPFS. Ce portefeuille ne le récupère pas.</string>
+    <string name="am_in_folder">Ce fichier se trouve dans un dossier sur IPFS. Ce portefeuille ne le récupère pas.</string>
+    <string name="am_not_opened">Ce portefeuille n\'ouvre pas ce type de fichier.</string>
+    <string name="am_old_android">Ce portefeuille ne lit ni vidéo ni audio sur cette version d\'Android.</string>
+    <string name="am_copy_file_id">Copier l\'identifiant de fichier</string>
+    <string name="am_file">Fichier</string>
+    <string name="am_more">Cet actif contient d\'autres fichiers qui ne sont pas affichés ici.</string>
+    <string name="am_artwork_full_screen">Image de l\'actif, plein écran</string>
+    <string name="al_has_media">Contient une vidéo ou de l\'audio</string>
 </resources>

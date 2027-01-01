@@ -369,11 +369,11 @@
     <string name="ad_balance">Guthaben</string>
     <string name="ad_info">Asset-Info</string>
     <string name="ad_description">Beschreibung</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Medien</string>
     <string name="ad_media_audio">Audio</string>
     <string name="ad_media_video">Video</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Gesamtangebot</string>
     <string name="ad_unknown">Unbekannt</string>
@@ -1216,4 +1216,83 @@
     <string name="contact_switch_dgb">Dieser Kontakt hat eine DigiByte-Adresse. DGB statt DigiDollar dorthin senden? Der eingegebene Betrag wird gelöscht.</string>
     <string name="contact_switch_use">Diese Adresse verwenden</string>
     <string name="contact_not_for_asset">Dieser Kontakt hat eine DigiDollar-Adresse. Ein Asset kann nicht dorthin gesendet werden.</string>
+    <string name="export_title">Verlauf exportieren</string>
+    <string name="export_sub">Deine Zahlungen als CSV-Datei speichern</string>
+    <string name="export_warning">Die Datei ist nicht verschlüsselt. Wer sie öffnen kann, kann deine Zahlungen, Adressen, Kontaktnamen und Notizen lesen. Das gilt auch für einen Cloud-Dienst, wenn du sie dort speicherst. Das Löschen der Wallet löscht die Datei nicht.</string>
+    <string name="export_about">Die Datei enthält alle Zahlungen, die diese Wallet in diesem Netzwerk gefunden hat, die ältesten zuerst, zur Verwendung in einer Tabelle. Spaltennamen, Zahlungsarten und das Wort „unknown“ (unbekannt) sind in jeder Sprache auf Englisch. Datumsangaben sind in UTC. Preise sind nicht enthalten.</string>
+    <string name="export_incomplete_now">Der Verlauf dieser Wallet ist gerade nicht vollständig. In der Datei können Zahlungen oder Angaben fehlen.</string>
+    <string name="export_locks">Die Wallet wird gesperrt, während du einen Ort auswählst. Entsperre sie danach, dann wird die Datei geschrieben.</string>
+    <string name="export_choose">Speicherort auswählen</string>
+    <string name="export_writing">Zahlungen werden geschrieben: %1$d von %2$d</string>
+    <string name="export_stop">Stoppen</string>
+    <string name="export_saved">Die Datei wurde gespeichert. Zahlungen darin: %1$d</string>
+    <string name="export_saved_incomplete">Der Verlauf der Wallet war nicht vollständig, als die Datei geschrieben wurde. Es können Zahlungen oder Angaben fehlen.</string>
+    <string name="export_records_unread">Kontakte und Notizen konnten nicht gelesen werden, daher sind ihre Spalten leer.</string>
+    <string name="export_cancelled">Der Export wurde abgebrochen.</string>
+    <string name="export_failed">Die Datei konnte nicht geschrieben werden.</string>
+    <string name="export_nothing_saved">Es wurde nichts gespeichert.</string>
+    <string name="export_left">Die Datei „%1$s“ ist unvollständig, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
+    <string name="export_left_unnamed">Am gewählten Speicherort liegt eine unvollständige Datei, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
+    <string name="export_may_be_left">Die Datei „%1$s“ liegt möglicherweise unvollständig dort, wo du sie gespeichert hast. Bitte sieh nach und lösche sie selbst.</string>
+    <string name="export_may_be_left_unnamed">Ein Export wurde abgebrochen. Am gewählten Speicherort liegt möglicherweise eine unvollständige Datei. Bitte sieh nach und lösche sie selbst.</string>
+    <string name="export_no_picker">Auf diesem Telefon gibt es keine App, mit der ein Speicherort ausgewählt werden kann.</string>
+    <string name="export_add_up">Zum Zusammenrechnen nimm die Spalte wallet_change_dgb, nicht amount_dgb, und lass Zeilen mit 0 Bestätigungen weg. Steht dort „unknown“, ist die Summe unvollständig.</string>
+    <string name="export_restore_date">Wenn du diese Wallet mit einem Datum wiederhergestellt hast, können Zahlungen von davor fehlen.</string>
+    <string name="export_app_closed">Wird die App beendet, bevor die Datei fertig ist, kann eine unvollständige Datei zurückbleiben.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">Abspielen</string>
+    <string name="am_getting">Datei wird geladen…</string>
+    <string name="am_progress">%1$s von %2$s</string>
+    <string name="am_cancel_download">Download abbrechen</string>
+    <string name="am_opening">Wird geöffnet…</string>
+    <string name="am_q_tor_off">Tor ist in den Einstellungen aktiviert, aber nicht verbunden. Dieser Download läuft nicht über Tor, und DigiScope sieht Ihre Netzwerkadresse.</string>
+    <string name="am_q_over_tor">Über Tor kann dieser Download mehrere Minuten dauern.</string>
+    <string name="am_q_metered">Sie nutzen mobile Daten oder eine andere Verbindung mit begrenztem Datenvolumen.</string>
+    <string name="am_q_size">Die Datei ist %1$s groß.</string>
+    <string name="am_q_size_up_to">Die Datei kann bis zu %1$s groß sein.</string>
+    <string name="am_q_download">Herunterladen</string>
+    <string name="am_try_again">Erneut versuchen</string>
+    <string name="am_pause">Pause</string>
+    <string name="am_mute">Ton aus</string>
+    <string name="am_unmute">Ton an</string>
+    <string name="am_full_screen">Vollbild</string>
+    <string name="am_close">Schließen</string>
+    <string name="am_position">Position in der Datei</string>
+    <string name="am_position_of">%1$s von %2$s</string>
+    <string name="am_check_file_id">Anhand der Datei-ID des Assets geprüft.</string>
+    <string name="am_check_server">Von DigiScope bereitgestellt. Diese Wallet kann die Datei nicht anhand der Datei-ID des Assets prüfen.</string>
+    <string name="am_not_here">Diese Datei war nicht auf dem Server, als die Wallet zuletzt gefragt hat. Sie können es nach %1$s erneut versuchen.</string>
+    <string name="am_too_large">Diese Datei ist zu groß, um in der Wallet abgespielt zu werden. Die Grenze liegt bei %1$s.</string>
+    <string name="am_too_large_size">Diese Datei ist zu groß, um in der Wallet abgespielt zu werden: %2$s. Die Grenze liegt bei %1$s.</string>
+    <string name="am_larger_than_said">Die Datei war größer, als der Server angegeben hat. Es wurde nichts behalten.</string>
+    <string name="am_failed">Die Datei konnte nicht heruntergeladen werden. Es wurde nichts behalten.</string>
+    <string name="am_route_changed">Der Vorgang wurde gestoppt, weil sich die Tor-Einstellung oder die Tor-Verbindung geändert hat. Es wurde nichts behalten.</string>
+    <string name="am_no_tor">Tor ist nicht verbunden, daher wurde nichts heruntergeladen. Versuchen Sie es erneut, sobald Tor verbunden ist.</string>
+    <string name="am_busy">Der Server ist ausgelastet. Versuchen Sie es in einigen Minuten erneut.</string>
+    <string name="am_busy_until">Der Server ist ausgelastet. Sie können es nach %1$s erneut versuchen.</string>
+    <string name="am_wrong_file">Diese Datei passt nicht zu ihrer Datei-ID. Es wurde nichts behalten.</string>
+    <string name="am_cannot_check">Diese Wallet kann diese Art von Datei-ID nicht prüfen und hat die Datei deshalb nicht angefordert.</string>
+    <string name="am_not_media">Dies ist keine Video- oder Audiodatei, die diese Wallet abspielen kann.</string>
+    <string name="am_format">Diese Datei hat ein Format, das diese Wallet nicht abspielt.</string>
+    <string name="am_cannot_play_format">Diese Wallet kann das Format dieser Datei auf diesem Telefon nicht abspielen.</string>
+    <string name="am_protected">Diese Datei ist kopiergeschützt. Diese Wallet spielt sie nicht ab.</string>
+    <string name="am_picture_too_large">Das Bild dieses Videos ist größer, als diese Wallet abspielt.</string>
+    <string name="am_too_long">Diese Datei ist länger als 30 Minuten. Diese Wallet spielt sie nicht ab.</string>
+    <string name="am_time_limit">Die Wallet spielt höchstens 30 Minuten lang ab und hat deshalb gestoppt.</string>
+    <string name="am_broken">Diese Datei konnte nicht abgespielt werden. Sie ist möglicherweise beschädigt.</string>
+    <string name="am_phone_failed">Dieses Telefon konnte diese Datei nicht abspielen.</string>
+    <string name="am_low_memory">Derzeit ist nicht genug Arbeitsspeicher zum Abspielen frei.</string>
+    <string name="am_no_space">Derzeit ist nicht genug Speicherplatz zum Abspielen frei.</string>
+    <string name="am_closed">Die Wallet kann diese Datei gerade nicht behalten. Schließen Sie die App, öffnen Sie sie wieder und versuchen Sie es dann erneut.</string>
+    <string name="am_starting">Die Wallet startet noch. Versuchen Sie es gleich noch einmal.</string>
+    <string name="am_not_ipfs">Diese Datei liegt nicht auf IPFS. Diese Wallet ruft sie nicht ab.</string>
+    <string name="am_in_folder">Diese Datei liegt in einem Ordner auf IPFS. Diese Wallet ruft sie nicht ab.</string>
+    <string name="am_not_opened">Diese Wallet öffnet diese Art von Datei nicht.</string>
+    <string name="am_old_android">Diese Wallet spielt auf dieser Android-Version weder Video noch Audio ab.</string>
+    <string name="am_copy_file_id">Datei-ID kopieren</string>
+    <string name="am_file">Datei</string>
+    <string name="am_more">Dieses Asset enthält weitere Dateien, die hier nicht angezeigt werden.</string>
+    <string name="am_artwork_full_screen">Bild des Assets, Vollbild</string>
+    <string name="al_has_media">Enthält Video oder Audio</string>
 </resources>

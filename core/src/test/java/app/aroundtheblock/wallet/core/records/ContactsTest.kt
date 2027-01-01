@@ -302,6 +302,8 @@ class ContactsTest {
             "core/records/ContactAddress.kt", "core/records/UserRecords.kt", "core/records/UserRecordsStore.kt",
             "ui/contacts/ContactEditor.kt", "ui/contacts/Contacts.kt", "ui/contacts/ContactsScreen.kt",
             "ui/wallet/PaymentNote.kt", "ui/wallet/WalletViewModel.kt",
+            // Writes names and notes into the user's CSV file; it makes no payment.
+            "ui/export/HistoryExportWiring.kt",
             // They show a name beside an address; the send itself is their view models', which are not here.
             "ui/wallet/WalletScreen.kt", "ui/wallet/TransactionDetailScreen.kt", "ui/wallet/SendScreen.kt",
             "ui/asset/AssetSendScreen.kt", "ui/components/WaitingSend.kt", "ui/navigation/AppNavigation.kt",

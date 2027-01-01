@@ -17,15 +17,12 @@ import app.aroundtheblock.wallet.core.db.dao.WalletConfigDao
 import app.aroundtheblock.wallet.core.db.entity.TransactionEntity
 import app.aroundtheblock.wallet.ui.components.TxKind
 import app.aroundtheblock.wallet.ui.components.TypedAmount
-import app.aroundtheblock.wallet.ui.components.classifyTxKind
 import app.aroundtheblock.wallet.core.model.SyncProgressInfo
 import app.aroundtheblock.wallet.core.model.SyncStage
 import app.aroundtheblock.wallet.core.model.SyncState
 import app.aroundtheblock.wallet.core.model.deriveSyncFrontier
 import app.aroundtheblock.wallet.core.sync.AbandonedBand
 import app.aroundtheblock.wallet.core.sync.CfAbandonmentStore
-import app.aroundtheblock.wallet.core.sync.ChainTipPolicy
-import app.aroundtheblock.wallet.core.sync.ChainTipStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.aroundtheblock.wallet.core.tor.TorManager
@@ -1042,14 +1039,6 @@ class WalletViewModel @Inject constructor(
                     android.util.Log.d("WalletVM", "heights: last=$currentHeight est=$estHeight peers=$peers")
                 }
                 if (txRows.isNotEmpty()) {
-                    // Exclude unconfirmed txs: their blockHeight is TX_UNCONFIRMED
-                    // (native INT32_MAX = 2_147_483_647). A pending send would
-                    // otherwise poison this floor and the height/progress readout
-                    // would jump to ~2.1 billion. Real block heights are ~23M.
-                    val maxTxHeight = txRows.map { it.blockHeight }
-                        .filter { it > 0 && it < Int.MAX_VALUE.toLong() }
-                        .maxOrNull() ?: 0L
-
                     // Confirmations are measured against their OWN tip, deliberately kept separate
                     // from `currentHeight`. `currentHeight` is the PoW-validated native height that
                     // drives the progress bar, the ETA samples and the monotonic _externalTip that
@@ -1063,12 +1052,7 @@ class WalletViewModel @Inject constructor(
                     // maxTxHeight - maxTxHeight + 1 = 1 until the real tip loaded. Users read that
                     // as the wallet re-verifying their transaction on every launch; nothing was
                     // re-verified, the tip it was measured against was simply wrong.
-                    if (currentHeight > 0) ChainTipStore.record(application, currentHeight)
-                    val confTip = ChainTipPolicy.effectiveChainTip(
-                        nativeTip = currentHeight,
-                        persistedTip = ChainTipStore.read(application),
-                        maxTxHeight = maxTxHeight,
-                    )
+                    val confTip = ActivityRowReads.confirmationTip(application, currentHeight, txRows)
 
                     // Each row as the core gives it: a send is its payee amount, the fee its own
                     // line (unknown when the wallet lacks a parent: no fee shown). The only thing
@@ -1085,22 +1069,12 @@ class WalletViewModel @Inject constructor(
                     // the native classifier, else plain DGB. Cheap — one DB read
                     // plus a hash lookup per row (list is display-capped).
                     val assetTxids = runCatching { assetManager.assetTxids() }.getOrDefault(emptySet())
-                    val kinds = shown.associate { tx ->
-                        val ddType = runCatching { NativeBridge.digiDollarTxType(tx.txid) }.getOrDefault(0)
-                        tx.txid to classifyTxKind(tx.txid in assetTxids, ddType)
-                    }
+                    val kinds = shown.associate { tx -> tx.txid to ActivityRowReads.kind(tx.txid, assetTxids) }
                     if (kinds != _txKinds.value) _txKinds.value = kinds
 
-                    // What each DigiDollar transaction did, read from the transaction itself (its
-                    // DigiDollar type, and whose outputs it pays and spends): a mint, a transfer sent or
-                    // received, a transfer to the wallet itself, a redemption. The DGB movement is not
-                    // read for it — a mint sends DGB away while dollars arrive, a redemption brings DGB
-                    // back while dollars are burned.
+                    // What each DigiDollar transaction did, never read from the sign of its DGB movement.
                     val ddEvents = shown.mapNotNull { tx ->
-                        if (kinds[tx.txid] != TxKind.DIGIDOLLAR) return@mapNotNull null
-                        DigiDollarEvent.of(runCatching { NativeBridge.digiDollarEvent(tx.txid) }.getOrNull())
-                            ?.takeIf { it.kind != DigiDollarEvent.Kind.NONE }
-                            ?.let { tx.txid to it }
+                        ActivityRowReads.ddEvent(tx.txid, kinds[tx.txid])?.let { tx.txid to it }
                     }.toMap()
                     if (ddEvents != _txDdEvents.value) _txDdEvents.value = ddEvents
 
@@ -1113,9 +1087,7 @@ class WalletViewModel @Inject constructor(
                         val display: TypedAmount? = when (kinds[tx.txid]) {
                             TxKind.DIGIDOLLAR -> ddEvents[tx.txid]?.cents?.takeIf { it > 0L }
                                 ?.let { TypedAmount.Formatted(formatDigiDollar(it)) }
-                            TxKind.DIGIASSET -> runCatching {
-                                assetManager.assetAmountForTx(tx.txid, tx.amount < 0, ownedScripts)
-                            }.getOrNull()?.let { TypedAmount.Asset(it) }
+                            TxKind.DIGIASSET -> ActivityRowReads.assetAmount(assetManager, tx, ownedScripts)?.let { TypedAmount.Asset(it) }
                             else -> null
                         }
                         display?.let { tx.txid to it }

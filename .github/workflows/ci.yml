@@ -161,7 +161,7 @@ jobs:
       - name: The media player in a minified APK is the small one
         run: |
           ./scripts/check-media-apk.py --self-test
-          ./gradlew :app:assembleMainnetSideloadMinifiedDebug -PkeepMediaPlayer=true
+          ./gradlew :app:assembleMainnetSideloadMinifiedDebug
           ./scripts/check-media-apk.py --expect-player \
             app/build/outputs/apk/mainnetSideload/minifiedDebug/app-mainnet-sideload-minifiedDebug.apk \
             app/build/outputs/mapping/mainnetSideloadMinifiedDebug/mapping.txt
