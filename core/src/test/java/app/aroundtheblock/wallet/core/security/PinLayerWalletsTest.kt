@@ -55,13 +55,15 @@ class PinLayerWalletsTest {
 
     @After fun tearDown() {
         PinLayerKey.drop(); LostPinMark.clear(); WipeGuard.resetForTest()
+        mocks.forEach { it.clear() }
         unmockkStatic(Log::class)
     }
 
     private val phraseA = PHRASE_A
     private val phraseB = PHRASE_B
     private val phraseT = PHRASE_T
-    private fun phone() = PinLayerPhone(tmp.newFolder())
+    private val mocks = mutableListOf<PhoneMocks>()
+    private fun phone() = PinLayerPhone(tmp.newFolder(), mocks = PhoneMocks().also { mocks += it })
     private fun three() = ThreeWallets(phone())
     private val strange = "zulu zulu zulu"
     private val pin = PIN

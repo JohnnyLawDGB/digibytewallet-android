@@ -137,15 +137,22 @@ internal class InMemoryPrefs : SharedPreferences {
  * [root] — real file I/O against a scratch directory, no device.
  */
 internal fun wipeTestContext(prefs: InMemoryPrefsFactory, root: File): Context {
-    val filesDir = File(root, "files").apply { mkdirs() }
-    val dbDir = File(root, "databases").apply { mkdirs() }
+    makeDeviceDirs(root)
+    return wipeTestContext({ prefs }, { root })
+}
+
+/** The directories a device always has, under [root]. */
+internal fun makeDeviceDirs(root: File) = listOf("files", "databases").forEach { File(root, it).mkdirs() }
+
+/** One context that shows whatever device [prefs] and [root] name at the time of the call ([makeDeviceDirs] first). */
+internal fun wipeTestContext(prefs: () -> InMemoryPrefsFactory, root: () -> File): Context {
     val ctx = mockk<Context>(relaxed = true)
-    every { ctx.getSharedPreferences(any(), any()) } answers { prefs.prefsFor(firstArg()) }
-    every { ctx.filesDir } returns filesDir
+    every { ctx.getSharedPreferences(any(), any()) } answers { prefs().prefsFor(firstArg()) }
+    every { ctx.filesDir } answers { File(root(), "files") }
     // A device always has a data directory. These preferences are in memory, so none has a file in it.
-    every { ctx.dataDir } returns root
-    every { ctx.cacheDir } returns File(root, "cache")
-    every { ctx.getDatabasePath(any()) } answers { File(dbDir, firstArg<String>()) }
+    every { ctx.dataDir } answers { root() }
+    every { ctx.cacheDir } answers { File(root(), "cache") }
+    every { ctx.getDatabasePath(any()) } answers { File(File(root(), "databases"), firstArg<String>()) }
     every { ctx.applicationContext } returns ctx
     return ctx
 }

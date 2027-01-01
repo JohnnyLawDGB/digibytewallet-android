@@ -29,6 +29,9 @@ class PinLayerFaultSweepTest {
 
     @get:Rule val tmp = TemporaryFolder()
 
+    /** One set for every phone of a sweep, one phone at a time. */
+    private val mocks = PhoneMocks()
+
     @Before fun setUp() {
         clean()
         mockkStatic(Log::class)
@@ -40,7 +43,7 @@ class PinLayerFaultSweepTest {
         every { Log.e(any(), any<String>(), any()) } returns 0
     }
 
-    @After fun tearDown() { clean(); unmockkStatic(Log::class) }
+    @After fun tearDown() { clean(); mocks.clear(); unmockkStatic(Log::class) }
 
     private fun clean() { Fault.reset(); PinLayerKey.drop(); LostPinMark.clear(); WipeGuard.resetForTest() }
 
@@ -49,7 +52,7 @@ class PinLayerFaultSweepTest {
 
     private fun sweep(setup: (PinLayerPhone) -> Unit, act: (PinLayerPhone) -> Unit, check: (PinLayerPhone) -> String?) {
         for (realFile in listOf(false, true)) {
-            val phone = { clean(); PinLayerPhone(tmp.newFolder(), realFile).also(setup) }
+            val phone = { clean(); PinLayerPhone(tmp.newFolder(), realFile, mocks).also(setup) }
             val whole = phone()
             Fault.arm(); act(whole); val steps = Fault.trace; Fault.reset()
             whole.restart()

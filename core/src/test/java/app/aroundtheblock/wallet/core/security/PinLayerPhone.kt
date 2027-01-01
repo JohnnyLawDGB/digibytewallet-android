@@ -4,16 +4,21 @@ import android.content.Context
 import app.aroundtheblock.wallet.core.FakeVault
 import app.aroundtheblock.wallet.core.Fault
 import app.aroundtheblock.wallet.core.InMemoryPrefsFactory
+import app.aroundtheblock.wallet.core.KeysInVault
 import app.aroundtheblock.wallet.core.RecordingPinStore
+import app.aroundtheblock.wallet.core.UtxoManager
+import app.aroundtheblock.wallet.core.WalletDataEraser
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.keyStoreManagerOver
-import app.aroundtheblock.wallet.core.keyTestContext
+import app.aroundtheblock.wallet.core.makeDeviceDirs
 import app.aroundtheblock.wallet.core.wallets.WalletManagerFactory
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
+import app.aroundtheblock.wallet.core.wipeTestContext
+import io.mockk.clearMocks
 import io.mockk.mockk
 import java.io.File
 import java.security.MessageDigest
@@ -47,14 +52,50 @@ internal class PhoneClock : PinClock {
 }
 
 /**
+ * The mocks a [PinLayerPhone] stands on, and the one phone they show at a time. MockK never lets go of a mock
+ * that has a recorded call or an answer naming itself, and keeps what its answers captured: a phone with its
+ * own mocks stays in memory, records and all, until [clear]. A sweep starts thousands of phones, so it hands
+ * one set from each phone to the next.
+ */
+internal class PhoneMocks {
+    private lateinit var prefs: InMemoryPrefsFactory
+    private lateinit var root: File
+    val ctx: Context = wipeTestContext({ prefs }, { root })
+    val utxos = mockk<UtxoManager>(relaxed = true)
+    val eraser = mockk<WalletDataEraser>(relaxed = true)
+    private val keyStores = mutableListOf<Pair<KeysInVault, KeyStoreManager>>()
+    private var used = 0
+
+    private fun all(): Array<Any> = (listOf(utxos, eraser) + keyStores.map { it.second }).toTypedArray()
+
+    /** From here on they show a new phone; the one before must not be used again. */
+    fun show(prefs: InMemoryPrefsFactory, root: File) {
+        makeDeviceDirs(root)
+        this.prefs = prefs; this.root = root; used = 0
+        clearMocks(ctx, *all(), answers = false)
+    }
+
+    /** A [KeyStoreManager] this phone has not handed out yet. */
+    fun keyStore(vault: FakeVault, authBound: Boolean, alias: String): KeyStoreManager {
+        if (used == keyStores.size) KeysInVault(vault, authBound, alias).let { keyStores += it to keyStoreManagerOver(it) }
+        val (keys, ksm) = keyStores[used++]
+        keys.vault = vault; keys.authBound = authBound; keys.alias = alias
+        return ksm
+    }
+
+    /** After the last phone. */
+    fun clear() = clearMocks(ctx, *all())
+}
+
+/**
  * One phone. [restart] is a new process: memory is gone, the disk stays. [realFile] puts the PIN store in
  * the real [FilePinStore], with its real cipher over a software key whose lookup [Fault] can answer with
  * "not there", as Android 11 and below do when the Keystore service fails.
  */
-internal class PinLayerPhone(root: File, private val realFile: Boolean = false) {
+internal class PinLayerPhone(root: File, private val realFile: Boolean = false, private val mocks: PhoneMocks = PhoneMocks()) {
     val vault = FakeVault()
     val prefs = InMemoryPrefsFactory()
-    val ctx: Context = keyTestContext(prefs, root)
+    val ctx: Context = mocks.also { it.show(prefs, root) }.ctx
     /** False: new records are sealed under the key not bound to the device lock, as on a phone that had none. */
     var bound = true
     val pinKeys = SoftwareKeys()
@@ -76,16 +117,14 @@ internal class PinLayerPhone(root: File, private val realFile: Boolean = false) 
         recordExists = ::holds,
         recordsOnDisk = { scopes.filter { !it.isLegacy }.map { it.walletId to it.testnet } },
     )
-    // One manager per wallet and process: a sweep asks for them many thousand times, and mocks are not cheap.
-    private val utxos = mockk<app.aroundtheblock.wallet.core.UtxoManager>(relaxed = true)
-    private val eraser = mockk<app.aroundtheblock.wallet.core.WalletDataEraser>(relaxed = true)
+    // One manager per wallet and process: a sweep asks for them many thousand times.
     private val managers = HashMap<Pair<WalletScope, Boolean>, WalletManager>()
     val factory = WalletManagerFactory { scope ->
         managers.getOrPut(scope to bound) {
             WalletManager(
                 context = ctx,
-                keyStoreManager = keyStoreManagerOver(vault, authBound = bound, alias = WalletStores.keyAlias(scope)),
-                utxoManager = utxos, dataEraser = eraser, quiesceNative = { },
+                keyStoreManager = mocks.keyStore(vault, authBound = bound, alias = WalletStores.keyAlias(scope)),
+                utxoManager = mocks.utxos, dataEraser = mocks.eraser, quiesceNative = { },
                 createNative = { _, _ -> true }, recoverNative = { _, _, _, _ -> true }, seedNative = derive,
                 rescanNative = { }, birthHeightNative = { 21_500_000L }, releaseDatabaseKey = { true },
                 scope = scope, storesLeft = { false },

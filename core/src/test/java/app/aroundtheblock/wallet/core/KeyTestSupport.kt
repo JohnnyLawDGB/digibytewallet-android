@@ -85,21 +85,28 @@ internal const val DB_ALIAS = "dgb_db_passphrase"
  * [LEGACY_ALIAS]), the auth-bound one under [alias] + `_v2` (by default [BOUND_ALIAS]), as the real
  * [KeyStoreManager] names them. [authBound] false is a device where binding is unavailable.
  */
-internal fun keyStoreManagerOver(vault: FakeVault, authBound: Boolean = true, alias: String = LEGACY_ALIAS): KeyStoreManager {
-    val bound = alias + KeyStoreManager.AUTH_ALIAS_SUFFIX
+internal fun keyStoreManagerOver(vault: FakeVault, authBound: Boolean = true, alias: String = LEGACY_ALIAS): KeyStoreManager =
+    keyStoreManagerOver(KeysInVault(vault, authBound, alias))
+
+/** What one [keyStoreManagerOver] answers from. A test that needs very many points one mock at the next set. */
+internal class KeysInVault(var vault: FakeVault, var authBound: Boolean, var alias: String) {
+    val bound: String get() = alias + KeyStoreManager.AUTH_ALIAS_SUFFIX
+}
+
+internal fun keyStoreManagerOver(k: KeysInVault): KeyStoreManager {
     val ksm = mockk<KeyStoreManager>()
-    every { ksm.createKey() } answers { vault.createUnboundKey(alias) }
-    every { ksm.encrypt(any()) } answers { vault.encrypt(alias, firstArg()) }
-    every { ksm.decrypt(any()) } answers { vault.decrypt(alias, firstArg()) }
-    every { ksm.createAuthBoundKey() } answers { if (authBound) { vault.createUnboundKey(bound); true } else false }
-    every { ksm.hasAuthBoundKey() } answers { bound in vault.keys }
-    every { ksm.authBoundKeyExists() } answers { bound in vault.keys }
-    every { ksm.encryptAuthBound(any()) } answers { vault.encrypt(bound, firstArg()) }
-    every { ksm.decryptAuthBound(any()) } answers { vault.decrypt(bound, firstArg()) }
-    every { ksm.deleteLegacyKey() } answers { vault.delete(alias) }
-    every { ksm.deleteKey() } answers { vault.delete(alias); vault.delete(bound) }
-    every { ksm.isDeviceSecure() } returns authBound
-    every { ksm.isKeyValid() } answers { alias in vault.keys }
+    every { ksm.createKey() } answers { k.vault.createUnboundKey(k.alias) }
+    every { ksm.encrypt(any()) } answers { k.vault.encrypt(k.alias, firstArg()) }
+    every { ksm.decrypt(any()) } answers { k.vault.decrypt(k.alias, firstArg()) }
+    every { ksm.createAuthBoundKey() } answers { if (k.authBound) { k.vault.createUnboundKey(k.bound); true } else false }
+    every { ksm.hasAuthBoundKey() } answers { k.bound in k.vault.keys }
+    every { ksm.authBoundKeyExists() } answers { k.bound in k.vault.keys }
+    every { ksm.encryptAuthBound(any()) } answers { k.vault.encrypt(k.bound, firstArg()) }
+    every { ksm.decryptAuthBound(any()) } answers { k.vault.decrypt(k.bound, firstArg()) }
+    every { ksm.deleteLegacyKey() } answers { k.vault.delete(k.alias) }
+    every { ksm.deleteKey() } answers { k.vault.delete(k.alias); k.vault.delete(k.bound) }
+    every { ksm.isDeviceSecure() } answers { k.authBound }
+    every { ksm.isKeyValid() } answers { k.alias in k.vault.keys }
     return ksm
 }
 
