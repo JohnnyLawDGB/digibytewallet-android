@@ -254,6 +254,7 @@ class SeedRecordPinLayerTest {
         val h = Harness()
         val wm = h.walletManager()
         assertTrue(wm.createWallet(phrase, null))
+        h.vault.createUnboundKey(LEGACY_ALIAS) // still there on a phone whose database key depends on it
         h.vault.failure = { op, alias, _ -> if (op == "encrypt" && alias == BOUND_ALIAS) KeystoreHiccup() else null }
         stillPlain(h, wm, h.record, "the record left the key bound to the device lock")
     }
