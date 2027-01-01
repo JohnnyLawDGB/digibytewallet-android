@@ -12,6 +12,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorOutput
@@ -139,8 +140,12 @@ internal class StandInDecoders {
     var without = emptySet<String>()
     /** Samples they were given. */
     val decoded = AtomicInteger()
-    /** None of them starts. */
-    var fails = false
+    /** In blocks of 16 by 16, when it says how fast it is. */
+    var blocksASecond: Int? = null
+    /** How often the phone can say what it has. */
+    var answers = Int.MAX_VALUE
+    /** None of them starts, for this reason. */
+    var fails: RuntimeException? = null
     /** The highest H.264 level it says it has: what size, at what rate. */
     var highest = CodecProfileLevel.AVCLevel62
     /** The smallest side it says it takes, and the largest picture, either way up. */
@@ -151,6 +156,7 @@ internal class StandInDecoders {
 
     val selector = MediaCodecSelector { mime, _, _ ->
         asked += mime
+        if (asked.size > answers) throw MediaCodecUtil.DecoderQueryException::class.java.getDeclaredConstructor(Throwable::class.java).apply { isAccessible = true }.newInstance(null)
         if (mime in without) return@MediaCodecSelector emptyList()
         val name = "test.$mime"
         ShadowMediaCodec.addDecoder(name, ShadowMediaCodec.CodecConfig(1 shl 20, 1 shl 20, object : ShadowMediaCodec.CodecConfig.Codec {
@@ -161,10 +167,13 @@ internal class StandInDecoders {
             }
             override fun onConfigured(format: MediaFormat?, surface: android.view.Surface?, crypto: android.media.MediaCrypto?, flags: Int) {
                 made += mime
-                if (fails) throw IllegalStateException("the codec service said no")
+                fails?.let { throw it }
             }
         }))
-        val format = if (MimeTypes.isVideo(mime)) MediaFormat.createVideoFormat(mime, largest.first, largest.second).apply { setString("size-range", "${smallest}x$smallest-${largest.first}x${largest.second}") } else MediaFormat.createAudioFormat(mime, 48_000, 2)
+        val format = if (MimeTypes.isVideo(mime)) MediaFormat.createVideoFormat(mime, largest.first, largest.second).apply {
+            setString("size-range", "${smallest}x$smallest-${largest.first}x${largest.second}")
+            blocksASecond?.let { setString("block-size", "16x16"); setString("blocks-per-second-range", "1-$it") }
+        } else MediaFormat.createAudioFormat(mime, 48_000, 2)
         val levels = if (mime == MimeTypes.VIDEO_H264) profiles.map { it to highest } else listOf(CodecProfileLevel.AACObjectLC to 0)
         val capabilities: CodecCapabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
             .setProfileLevels(levels.map { (profile, level) -> CodecProfileLevel().also { it.profile = profile; it.level = level } }.toTypedArray())

@@ -77,12 +77,71 @@ class TrackRulesTest {
         fun named(profile: Int) = refusal(video { setInitializationData(CodecSpecificDataUtil.buildVp9CodecPrivateInitializationData(profile.toByte(), 31, 8, 1)) })
         assertEquals("nothing said", null, refusal(video { setInitializationData(listOf(ByteArray(2))) }))
         assertEquals(listOf(null, PlaybackEnd.CANNOT_PLAY_FORMAT, PlaybackEnd.CANNOT_PLAY_FORMAT, PlaybackEnd.CANNOT_PLAY_FORMAT), (0..3).map(::named))
-        // The first byte of a picture: two bits that are always 10, then the profile, its low bit first.
-        fun first(vararg pictures: Int) = Vp9Profiles().run { pictures.forEach { feed(byteArrayOf(9, it.toByte(), 0x20), 1, 1); feed(ByteArray(3) { 0x7F }, 0, 3); end() } }
-        first(0b1000_0000, 0b1000_1111) // the same profile, other flags behind it
-        for (profile in listOf(0b1010_0000, 0b1001_0000, 0b1011_0000)) {
-            assertEquals(PlaybackEnd.CANNOT_PLAY_FORMAT, assertThrows(MediaRefused::class.java) { first(0b1000_0000, profile) }.why)
+        for (profile in 1..3) assertEquals("picture of $profile", PlaybackEnd.CANNOT_PLAY_FORMAT, pictures(MimeTypes.VIDEO_VP9, vp9(64, 48, profile = profile)))
+        assertEquals("in the second sample", PlaybackEnd.CANNOT_PLAY_FORMAT, pictures(MimeTypes.VIDEO_VP9, vp9(64, 48), vp9(64, 48, profile = 1)))
+    }
+
+    /** What [samples] of [mime] come to, each fed in pieces of every length. */
+    private fun pictures(mime: String, vararg samples: ByteArray): PlaybackEnd? = listOf(1, 3, 7, 4_096).map { piece ->
+        val track = HeldOutput(Received(), MediaContainer.MP4, { 0 }, canSeek = true).track(0, C.TRACK_TYPE_VIDEO)
+        track.format(video(mime, 640, 360))
+        why {
+            samples.forEach { sample ->
+                sample.toList().chunked(piece).forEach { track.sampleData(ParsableByteArray(it.toByteArray()), it.size) }
+                track.sampleMetadata(0, 0, sample.size, 0, null)
+            }
         }
+    }.distinct().single()
+
+    private fun bits(vararg parts: Pair<Int, Int>): ByteArray = parts.joinToString("") { (value, length) -> value.toString(2).padStart(length, '0') }
+        .let { it.padEnd((it.length + 7) / 8 * 8, '0') }.chunked(8).map { it.toInt(2).toByte() }.toByteArray() + ByteArray(20) { 0x55 }
+
+    /** RFC 6386, 9.1: three bytes, the lowest bit 0 for a key picture; 9D 01 2A; then each side in 14 bits, and how it is scaled. */
+    private fun vp8(width: Int, height: Int, key: Boolean = true, mark: Int = 0x9D, scale: Int = 0) =
+        byteArrayOf(if (key) 0x10 else 0x11, 2, 0, mark.toByte(), 1, 0x2A, width.toByte(), (width shr 8 or (scale shl 6)).toByte(), height.toByte(), (height shr 8 or (scale shl 6)).toByte()) + ByteArray(20)
+
+    private val profileBits = listOf(0, 2, 1, 3)
+    /** The VP9 bitstream specification, 6.2, of a key picture. */
+    private fun vp9(width: Int, height: Int, profile: Int = 0, sync: Int = 0x498342, colour: Int = 2) =
+        bits(2 to 2, profileBits[profile] to 2, 0 to 1, 0 to 1, 1 to 1, 0 to 1, sync to 24, colour to 3, 0 to 1, width - 1 to 16, height - 1 to 16)
+    /** Of one that is a whole picture and not a key one, hidden. */
+    private fun vp9Intra(width: Int, height: Int, resilient: Int) =
+        if (resilient == 1) bits(2 to 2, 0 to 2, 0 to 1, 1 to 1, 0 to 1, 1 to 1, 1 to 1, 0x498342 to 24, 255 to 8, width - 1 to 16, height - 1 to 16)
+        else bits(2 to 2, 0 to 2, 0 to 1, 1 to 1, 0 to 1, 0 to 1, 1 to 1, 0 to 2, 0x498342 to 24, 255 to 8, width - 1 to 16, height - 1 to 16)
+    /** Of one that is built from others: its size is that of the [same]th of three, or its own. */
+    private fun vp9Inter(width: Int, height: Int, same: Int? = null, shown: Int = 1): ByteArray {
+        val front = listOfNotNull(2 to 2, 0 to 2, 0 to 1, 1 to 1, shown to 1, 0 to 1, (0 to 1).takeIf { shown == 0 }, 0 to 2, 1 to 8, 0 to 4, 2 to 4, 4 to 4)
+        val size = if (same != null) List(same) { 0 to 1 } + (1 to 1) else List(3) { 0 to 1 } + (width - 1 to 16) + (height - 1 to 16)
+        return bits(*(front + size).toTypedArray())
+    }
+
+    @Test fun `the size in the pictures themselves is held to the limit before the decoder has them`() {
+        val kinds = mapOf<String, Pair<String, (Int, Int) -> ByteArray>>(
+            "VP8" to (MimeTypes.VIDEO_VP8 to { w, h -> vp8(w, h) }), "VP8, scaled" to (MimeTypes.VIDEO_VP8 to { w, h -> vp8(w, h, scale = 3) }),
+            "VP9" to (MimeTypes.VIDEO_VP9 to { w, h -> vp9(w, h) }),
+            "VP9, whole" to (MimeTypes.VIDEO_VP9 to { w, h -> vp9Intra(w, h, 0) }), "VP9, whole, resilient" to (MimeTypes.VIDEO_VP9 to { w, h -> vp9Intra(w, h, 1) }),
+            "VP9, built" to (MimeTypes.VIDEO_VP9 to { w, h -> vp9Inter(w, h) }), "VP9, built and hidden" to (MimeTypes.VIDEO_VP9 to { w, h -> vp9Inter(w, h, shown = 0) }),
+        )
+        for ((kind, made) in kinds) {
+            val (mime, picture) = made
+            for ((w, h) in listOf(640 to 360, 1_088 to 2_400, 2_400 to 1_088)) assertEquals("$kind ${w}x$h", null, pictures(mime, picture(w, h)))
+            for ((w, h) in listOf(3_840 to 2_160, 1_089 to 2_400, 2_401 to 64)) assertEquals("$kind ${w}x$h", PlaybackEnd.PICTURE_TOO_LARGE, pictures(mime, picture(w, h)))
+            assertEquals("$kind, later", PlaybackEnd.PICTURE_TOO_LARGE, pictures(mime, picture(640, 360), picture(3_840, 2_160)))
+        }
+        assertEquals("a picture built from others has no size of its own", null, pictures(MimeTypes.VIDEO_VP8, vp8(640, 360), vp8(3_840, 2_160, key = false)))
+        for (same in 0..2) assertEquals("the size of another", null, pictures(MimeTypes.VIDEO_VP9, vp9(640, 360), vp9Inter(3_840, 2_160, same)))
+        assertEquals("one shown again", null, pictures(MimeTypes.VIDEO_VP9, vp9(640, 360), byteArrayOf(0x88.toByte())))
+        assertEquals("an empty sample", null, pictures(MimeTypes.VIDEO_VP8, vp8(640, 360), ByteArray(0)))
+    }
+
+    @Test fun `a picture whose size cannot be read is refused`() {
+        for (length in 1..9) assertEquals("VP8, $length bytes", PlaybackEnd.BROKEN, pictures(MimeTypes.VIDEO_VP8, vp8(640, 360).copyOf(length)))
+        for (length in 1..8) assertEquals("VP9, $length bytes", PlaybackEnd.BROKEN, pictures(MimeTypes.VIDEO_VP9, vp9(640, 360).copyOf(length)))
+        assertEquals("VP8, another mark", PlaybackEnd.BROKEN, pictures(MimeTypes.VIDEO_VP8, vp8(640, 360, mark = 0x9E)))
+        assertEquals("VP8, no width", PlaybackEnd.BROKEN, pictures(MimeTypes.VIDEO_VP8, vp8(0, 360)))
+        assertEquals("VP9, another mark", PlaybackEnd.BROKEN, pictures(MimeTypes.VIDEO_VP9, vp9(640, 360, sync = 0x498343)))
+        assertEquals("VP9, colours that profile 0 does not have", PlaybackEnd.CANNOT_PLAY_FORMAT, pictures(MimeTypes.VIDEO_VP9, vp9(640, 360, colour = 7)))
+        assertEquals("no VP9", PlaybackEnd.BROKEN, pictures(MimeTypes.VIDEO_VP9, byteArrayOf(0x40, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)))
     }
 
     /** The masks are Android's, as Media3 makes them of a file's. */
@@ -301,6 +360,17 @@ class TrackRulesTest {
             output.restarted()
             add(picture)
             assertEquals("cut after $cut", null, why { track.sampleMetadata(0, 0, picture.size, 0, null) })
+        }
+    }
+
+    @Test fun `pictures are read on after a move`() {
+        val large = description(256, 144).unit()
+        for ((mime, sample, why) in listOf(Triple(MimeTypes.VIDEO_H264, large, PlaybackEnd.PICTURE_TOO_LARGE), Triple(MimeTypes.VIDEO_VP9, vp9(64, 48, profile = 1), PlaybackEnd.CANNOT_PLAY_FORMAT), Triple(MimeTypes.VIDEO_VP8, vp8(3_840, 2_160), PlaybackEnd.PICTURE_TOO_LARGE))) {
+            val output = HeldOutput(Received(), MediaContainer.MP4, { 0 }, canSeek = true)
+            val track = output.track(0, C.TRACK_TYPE_VIDEO)
+            track.format(video(mime))
+            output.restarted()
+            assertEquals(mime, why, why { track.sampleData(ParsableByteArray(sample), sample.size); track.sampleMetadata(0, 0, sample.size, 0, null) })
         }
     }
 

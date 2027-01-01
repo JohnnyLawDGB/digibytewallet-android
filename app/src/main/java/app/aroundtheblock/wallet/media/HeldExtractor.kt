@@ -175,7 +175,8 @@ internal class HeldOutput(
 
         private fun reader(mime: String?): PictureReader? = when (mime) {
             MimeTypes.VIDEO_H264 -> H264Sizes()
-            MimeTypes.VIDEO_VP9 -> Vp9Profiles()
+            MimeTypes.VIDEO_VP8 -> Vp8Sizes()
+            MimeTypes.VIDEO_VP9 -> Vp9Sizes()
             else -> null
         }
 

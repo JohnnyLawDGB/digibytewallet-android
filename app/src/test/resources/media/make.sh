@@ -27,4 +27,11 @@ ff -f lavfi -i sine=frequency=440:sample_rate=8000:duration=0.3 $BE -ac 1 -c:a p
 ff $(v 128x96) $BE -c:v libvpx-vp9 -b:v 20k -pix_fmt yuv444p vp9-444.mp4
 ff $(v 128x96) $BE -c:v libvpx-vp9 -b:v 20k -pix_fmt yuv420p10le vp9-ten.mp4
 ff $(v 128x96) $BE -c:v libvpx-vp9 -b:v 20k -pix_fmt yuv420p vp9.mp4
+# The file says the size of its first pictures, and then they are 4K.
+for codec in libvpx libvpx-vp9; do
+  for size in 128x96 3840x2160; do ff -f lavfi -i color=size=$size:rate=10:duration=0.3 $BE -c:v $codec -b:v 20k -pix_fmt yuv420p "$codec-$size.ivf"; done
+done
+./vp8-mp4.py vp8-grows.mp4 128 96 libvpx-128x96.ivf libvpx-3840x2160.ivf
+ff -safe 0 -f concat -i <(printf "file '%s'\n" "$PWD/libvpx-vp9-128x96.ivf" "$PWD/libvpx-vp9-3840x2160.ivf") $BE -c copy vp9-grows.mp4
+rm libvpx*.ivf
 }

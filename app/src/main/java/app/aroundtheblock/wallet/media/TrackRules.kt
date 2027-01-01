@@ -29,10 +29,10 @@ enum class PlaybackEnd {
     PROTECTED,
     PICTURE_TOO_LARGE,
 
-    /** Within the wallet's limits, and over those of this phone's decoder. */
+    /** Within the wallet's limits, and over what each of this phone's decoders says it takes. */
     PICTURE_TOO_LARGE_FOR_PHONE,
 
-    /** Smaller than any standard size, and this phone's decoder did not take it. */
+    /** Under what each of this phone's decoders says it takes. */
     PICTURE_TOO_SMALL,
     TOO_LONG,
 
@@ -83,9 +83,6 @@ object MediaLimits {
 
     const val OPEN_MS = 10_000L
     const val NO_PROGRESS_MS = 5_000
-
-    /** Under the smallest standard picture, 128x96 either way up. Some phones' decoders do not start for one, and others do. */
-    fun small(width: Int, height: Int) = width > 0 && height > 0 && (max(width, height) < 128 || min(width, height) < 96)
 
     /** Asked of the size a file says, of the one H.264 codes, and of the one a decoder reports. */
     fun fits(width: Int, height: Int) = width > 0 && height > 0 && max(width, height) <= LONG_SIDE && min(width, height) <= SHORT_SIDE
@@ -144,11 +141,11 @@ internal object TrackRules {
         else -> setup(format)
     }
 
-    /** As the file has it, and 0 when it says nothing. Media3 hands it on as the decoder's setup: 1, 1, the profile. The pictures say it too: [Vp9Profiles]. */
+    /** As the file has it, and 0 when it says nothing. Media3 hands it on as the decoder's setup: 1, 1, the profile. The pictures say it too: [Vp9Sizes]. */
     private fun vp9Profile(format: Format): Int =
         format.initializationData.firstOrNull()?.takeIf { it.size >= 3 && it[0] == 1.toByte() && it[1] == 1.toByte() }?.get(2)?.toInt() ?: 0
 
-    /** H.264 names the size again in the setup the decoder goes by ([H264Sizes]). VP8 and VP9 name it only in the pictures. */
+    /** H.264 names the size again in the setup the decoder goes by ([H264Sizes]). VP8 and VP9 name it only in the pictures ([VpSizes]). */
     private fun setup(format: Format): PlaybackEnd? = if (format.sampleMimeType != MimeTypes.VIDEO_H264) null else try {
         format.initializationData.forEach { bytes -> H264Sizes().run { feed(bytes, 0, bytes.size); end() } }
         null

@@ -1,5 +1,7 @@
 package app.aroundtheblock.wallet.media
 
+import kotlin.math.abs
+
 /**
  * What is asked four times a second from the tap until the player is gone. The time limits are the clock's and
  * the player's position, never the length a file says it has.
@@ -27,7 +29,7 @@ internal class PlaybackWatch(
     private var lastAt = openedAt
     private var playedMs = 0L
     private var short = false
-    private var place = -1L
+    private var place: Long? = null
     private var stillMs = 0L
 
     /** Why playback must end now, or null. [playing] is whether it has been since the last call. */
@@ -37,8 +39,9 @@ internal class PlaybackWatch(
         if (playing) playedMs += passed
         lastAt = now
         // Of a long time between two looks nothing is known: the main thread was away.
-        stillMs = if (playing && positionMs == place) stillMs + minOf(passed, LOOK_MS) else 0
-        place = positionMs
+        // The sound's place is worked out between two reports of the output, so one that stands still trembles a little.
+        val still = playing && place?.let { abs(positionMs - it) < MOVED_MS } == true
+        if (still) stillMs += minOf(passed, LOOK_MS) else { stillMs = 0; place = positionMs.takeIf { playing } }
         return when {
             !ready && now - openedAt > MediaLimits.OPEN_MS -> PlaybackEnd.BROKEN
             positionMs >= MediaLimits.MAX_PLAY_MS || playedMs >= MediaLimits.MAX_PLAY_MS -> PlaybackEnd.TIME_LIMIT
@@ -58,6 +61,9 @@ internal class PlaybackWatch(
 
     companion object {
         private const val LOOK_MS = 1_000L
+
+        /** Less than this from where it was first seen is the same place. A file that plays is past it in a tenth of a second. */
+        private const val MOVED_MS = 100L
 
         fun roomToStart(heap: Heap = Heap.OfThisProcess): Boolean {
             val needed = MediaLimits.HEAP_FLOOR + MediaLimits.MAX_BUFFERED_BYTES
