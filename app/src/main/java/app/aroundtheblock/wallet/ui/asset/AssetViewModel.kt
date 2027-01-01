@@ -483,6 +483,7 @@ class AssetViewModel @Inject constructor(
     /** Reset the send flow state — call on confirm dialog dismiss, screen
      *  re-entry, or after the user has seen a terminal result. */
     fun resetSendState() {
+        if (_sendState.value is SendState.Sending) return   // not seen a result yet: see [cancelConfirm]
         _sendState.value = SendState.Idle
     }
 
@@ -590,8 +591,10 @@ class AssetViewModel @Inject constructor(
      *  the issuance fixes ([scaleHold] asks that). */
     private fun divisibilityOf(asset: OwnedAsset): Int = asset.metadata?.decimals ?: 0
 
-    /** The confirmation was dismissed, or the credential prompt was: nothing is on screen to send. */
+    /** The confirmation was dismissed, or the credential prompt was: nothing is on screen to send. Not once the send is
+     *  out: it may be published already, and only its own result ([finish]) ends it. */
     fun cancelConfirm() {
+        if (_sendState.value is SendState.Sending) return
         planJob?.cancel()
         confirmation.close()
         _plannedCost.value = null

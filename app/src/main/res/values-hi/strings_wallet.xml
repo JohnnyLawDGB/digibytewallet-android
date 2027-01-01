@@ -329,6 +329,8 @@
 
     <string name="as_send_title">एसेट भेजें</string>
     <string name="as_broadcast">लेनदेन प्रसारित</string>
+    <string name="as_sending">भेजा जा रहा है…</string>
+    <string name="as_sending_wait">वॉलेट इसे भेजता है और किसी पीयर के इसे लेने का इंतज़ार करता है। इसमें आधा मिनट लग सकता है।</string>
     <string name="as_send_failed">भेजना विफल</string>
     <string name="as_balance">बैलेंस: %1$s</string>
     <string name="as_quantity">मात्रा</string>
@@ -733,6 +735,7 @@
     <string name="reconcile_no_missing_funds">कोई छूटा हुआ फंड नहीं मिला।</string>
     <string name="reconcile_history_not_read">पतों का इतिहास पढ़ा नहीं जा सका, इसलिए इस स्कैन ने केवल बिना खर्च किए सिक्के जाँचे। कोई छूटा हुआ DigiDollar या DigiAsset लेनदेन यहाँ नहीं दिखेगा। बाद में फिर कोशिश करें।</string>
     <string name="reconcile_history_partial">पतों का पूरा इतिहास जाँचा नहीं जा सका। हो सकता है कि कोई छूटा हुआ DigiDollar या DigiAsset लेनदेन यहाँ न दिखे। बाद में फिर कोशिश करें।</string>
+    <string name="reconcile_history_partial_rescan">पतों का पूरा इतिहास जाँचा नहीं जा सका। हो सकता है कि कोई छूटा हुआ DigiDollar या DigiAsset लेनदेन यहाँ न दिखे।</string>
     <string name="reconcile_history_too_large">इस वॉलेट के पतों का इतिहास लुकअप सर्वर के लिए बहुत बड़ा है, इसलिए इस स्कैन ने केवल बिना खर्च किए सिक्के जाँचे। कोई छूटा हुआ DigiDollar या DigiAsset लेनदेन यहाँ नहीं दिखेगा।</string>
     <string name="reconcile_intro_body">वॉलेट आम तौर पर आपके लेन-देन खुद ढूँढता है, DigiByte पीयर से मिले कॉम्पैक्ट ब्लॉक फ़िल्टर (BIP157/158) की मदद से। अगर कोई सिंक बीच में रुक गया हो, तो कुछ लेन-देन चेन पर होते हुए भी वॉलेट में नहीं दिख सकते।\n\nयह स्कैन आपके वॉलेट के पते एक DigiByte नोड को भेजता है, पूछता है कि कौन से बिना खर्च हुए आउटपुट और लेन-देन उनके हैं, और जो वॉलेट में नहीं हैं उन्हें जोड़ देता है।</string>
     <string name="reconcile_txs_already_in_wallet">लेनदेन जो पहले से वॉलेट में हैं</string>
@@ -760,7 +763,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor और कुछ पुराने वॉलेट सिक्के ऐसे पता फ़ॉर्मैट पर रखते हैं जिनका यह वॉलेट उपयोग नहीं करता, इसलिए सिंक उन्हें नहीं देख सकता। एक जाँच उन्हें ढूँढ सकती है, लेकिन यह आपके वाक्यांश से बने पते DigiScope (api.digiscope.me) को भेजती है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। HoldFast Wallet या पुराने DigiByte ऐप के वाक्यांश के लिए ज़रूरी नहीं। आप इसे बाद में सेटिंग्स → दूसरे वॉलेट से फंड पुनर्प्राप्त करें से भी चला सकते हैं।</string>
     <string name="restore_other_check">अन्य फ़ॉर्मैट जाँचें</string>
     <string name="restore_nudge_title">पुनर्स्थापित हो गया, लेकिन कोई फंड नहीं मिला?</string>
-    <string name="restore_nudge_body">अगर यह वाक्यांश किसी दूसरे वॉलेट ऐप (Securus, Coinomi, Ledger, Trezor) से आया है, तो उसके सिक्के ऐसे पता फ़ॉर्मैट पर हो सकते हैं जिन्हें सामान्य पुनर्स्थापना नहीं देखती। “%1$s” उन ऐप्स के सबसे ज़्यादा इस्तेमाल होने वाले दो फ़ॉर्मैट इसी फ़ोन पर खोजता है। इसे मिला कोई भी DigiAsset, इस वॉलेट के बाकी DigiAsset की तरह, DigiScope पर देखा जाता है। “%2$s” और फ़ॉर्मैट जाँचता है, पुराने DigiByte वॉलेट के फ़ॉर्मैट भी: यह आपके वाक्यांश से बने पते %3$s को भेजता है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। अगर आपने दूसरे ऐप में पासफ़्रेज़ सेट किया था, तो फिर से पुनर्स्थापित करें और उसे दर्ज करें।</string>
+    <string name="restore_nudge_body">अगर यह वाक्यांश किसी दूसरे वॉलेट ऐप (Securus, Coinomi, Ledger, Trezor) से आया है, तो उसके सिक्के ऐसे पता फ़ॉर्मैट पर हो सकते हैं जिन्हें सामान्य पुनर्स्थापना नहीं देखती। “%1$s” उन ऐप्स के सबसे ज़्यादा इस्तेमाल होने वाले दो फ़ॉर्मैट इसी फ़ोन पर खोजता है। इसे मिला कोई भी DigiAsset, इस वॉलेट के बाकी DigiAsset की तरह, DigiStamp और DigiScope पर देखा जाता है। “%2$s” और फ़ॉर्मैट जाँचता है, पुराने DigiByte वॉलेट के फ़ॉर्मैट भी: यह आपके वाक्यांश से बने पते %3$s को भेजता है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। अगर आपने दूसरे ऐप में पासफ़्रेज़ सेट किया था, तो फिर से पुनर्स्थापित करें और उसे दर्ज करें।</string>
     <string name="restore_nudge_body_on">अगर यह वाक्यांश किसी दूसरे वॉलेट ऐप (Securus, Coinomi, Ledger, Trezor) से आया है, तो उसके सिक्के ऐसे पता फ़ॉर्मैट पर हो सकते हैं जिन्हें सामान्य पुनर्स्थापना नहीं देखती। “%1$s” और फ़ॉर्मैट जाँचता है, पुराने DigiByte वॉलेट के फ़ॉर्मैट भी: यह आपके वाक्यांश से बने पते %2$s को भेजता है, जो उन पर मौजूद किसी भी फंड की जानकारी देता है। अगर आपने दूसरे ऐप में पासफ़्रेज़ सेट किया था, तो फिर से पुनर्स्थापित करें और उसे दर्ज करें।</string>
     <string name="restore_nudge_look_here">इस वॉलेट में देखें</string>
     <string name="restore_scan_deriving">पते बनाए जा रहे हैं…</string>
@@ -967,7 +970,7 @@
     <string name="reconcile_failed_title">स्कैन विफल रहा</string>
     <string name="reconcile_fail_no_addresses">कोई पता उपलब्ध नहीं है (वॉलेट लोड नहीं हुआ?)</string>
     <string name="reconcile_fail_node">नोड अनुरोध विफल रहा — नेटवर्क या एंडपॉइंट जाँचें</string>
-    <string name="reconcile_fail_too_large">यह वॉलेट लुकअप सर्वर के लिए बहुत बड़ा है, इसलिए स्कैन नहीं हो सका। यह नेटवर्क की समस्या नहीं है, और आपके सिक्कों पर कोई असर नहीं है। नीचे दिया “%1$s” उस सर्वर के बिना छूटे हुए लेनदेन खोजता है।</string>
+    <string name="reconcile_fail_too_large">यह वॉलेट लुकअप सर्वर के लिए बहुत बड़ा है, इसलिए स्कैन पूरा नहीं हो सका। यह नेटवर्क की समस्या नहीं है, और आपके सिक्कों पर कोई असर नहीं है। नीचे दिया “%1$s” उस सर्वर के बिना छूटे हुए लेनदेन खोजता है।</string>
     <string name="reconcile_fail_error">स्कैन एक त्रुटि के कारण रुक गया: %1$s</string>
     <string name="reconcile_stage_pending">लंबित लेनदेन जाँचे जा रहे हैं…</string>
     <string name="reconcile_stage_history">पतों का इतिहास स्कैन हो रहा है…</string>
@@ -1006,7 +1009,7 @@
     <string name="restore_source_unsure">पक्का नहीं</string>
     <string name="restore_source_unsure_sub">वैसे ही साइन इन करता है जैसे यह ऐप हमेशा करता आया है। आप बाद में सेटिंग्स में Coinomi-संगत साइन-इन चालू कर सकते हैं। अगर सिक्के कम दिखें, तो सेटिंग्स में “%1$s” खोलें।</string>
     <string name="restore_source_continue">जारी रखें</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus और अन्य ऐप सिक्के पुराने प्रकार के पतों पर रखते हैं। यह वॉलेट उन सिक्कों को भी खोजेगा, और उन्हें गिनेगा और खर्च करेगा। यह खोज बाद में बंद नहीं की जा सकती। यह इसी फ़ोन पर चलती है। इसे मिला कोई भी DigiAsset, इस वॉलेट के बाकी DigiAsset की तरह, DigiScope पर देखा जाता है। दूसरे ऐप में इस वाक्यांश का उपयोग बंद करें।</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus और अन्य ऐप सिक्के पुराने प्रकार के पतों पर रखते हैं। यह वॉलेट उन सिक्कों को भी खोजेगा, और उन्हें गिनेगा और खर्च करेगा। यह खोज बाद में बंद नहीं की जा सकती। यह इसी फ़ोन पर चलती है। इसे मिला कोई भी DigiAsset, इस वॉलेट के बाकी DigiAsset की तरह, DigiStamp और DigiScope पर देखा जाता है। दूसरे ऐप में इस वाक्यांश का उपयोग बंद करें।</string>
     <string name="restore_source_unanswered">वॉलेट पुनर्स्थापित नहीं हुआ। वापस जाएँ, बताएँ कि यह वाक्यांश कहाँ का है, फिर दोबारा कोशिश करें।</string>
     <string name="restore_other_app_failed">वॉलेट पुनर्स्थापित नहीं हुआ। वापस जाएँ, अपना वाक्यांश फिर से दर्ज करें और एक बार फिर कोशिश करें। आपके सिक्के सुरक्षित हैं।</string>
     <string name="set_watch_accounts">दूसरे वॉलेट ऐप के सिक्के भी खोजें</string>
@@ -1020,7 +1023,7 @@
     <string name="set_watch_accounts_running_sub">खोज चल रही है। पूरी होने पर आप भेज सकेंगे।</string>
     <string name="watch_accounts_title">पुराने सिक्के खोजें</string>
     <string name="watch_accounts_when">यह वाक्यांश पहली बार कब इस्तेमाल हुआ था?</string>
-    <string name="watch_accounts_cost">वॉलेट तब से अब तक का हर ब्लॉक इसी फ़ोन पर जाँचता है। इसमें घंटों लग सकते हैं। पूरा होने तक आप भेज नहीं सकते। खोज में मिला कोई भी DigiAsset, इस वॉलेट के बाकी DigiAsset की तरह, DigiScope पर देखा जाता है।</string>
+    <string name="watch_accounts_cost">वॉलेट तब से अब तक का हर ब्लॉक इसी फ़ोन पर जाँचता है। इसमें घंटों लग सकते हैं। पूरा होने तक आप भेज नहीं सकते। खोज में मिला कोई भी DigiAsset, इस वॉलेट के बाकी DigiAsset की तरह, DigiStamp और DigiScope पर देखा जाता है।</string>
     <string name="watch_accounts_cannot_undo">इसे बाद में बंद नहीं किया जा सकता।</string>
     <string name="watch_accounts_start">शुरू करें</string>
     <string name="watch_accounts_not_started">खोज शुरू नहीं हुई। कुछ भी नहीं बदला। फिर से कोशिश करें।</string>

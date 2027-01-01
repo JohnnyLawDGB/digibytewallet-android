@@ -519,7 +519,7 @@ It is an address, not a signature.
 | `restore_source_unsure` | `Not sure` |
 | `restore_source_unsure_sub` | `Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.` (the argument is `set_watch_accounts`) |
 | `restore_source_continue` | `Continue` |
-| `restore_source_watch_note` | `Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone. A DigiAsset it finds is looked up at DigiScope, like any other this wallet holds. Stop using the phrase in the other app.` (reworded in 4.1.7, OLD-ACCOUNT-SCAN-WORDS) |
+| `restore_source_watch_note` | `Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds. Stop using the phrase in the other app.` (reworded in 4.1.7, OLD-ACCOUNT-SCAN-WORDS) |
 | `restore_source_unanswered` | `The wallet was not restored. Go back and say where this phrase is from, then try again.` |
 
 The existing "Phrase from a different wallet app?" card on `recovery_scan` stays as the way a

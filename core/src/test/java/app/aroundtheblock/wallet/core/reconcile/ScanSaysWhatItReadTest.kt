@@ -55,11 +55,11 @@ class ScanSaysWhatItReadTest {
         assertNull(node(413, tooMany).addressHistoryBatch(addresses))
     }
 
-    private suspend fun done(history: HistoryHalf, notInWallet: Boolean = false, compared: Boolean = true): State.Done {
+    private suspend fun done(history: HistoryHalf, notInWallet: Boolean = false, compared: Boolean = true, unprovableFrom: Long = 0L): State.Done {
         val coin = UtxoEntry("a".repeat(64), 0, 5L, "addr", 100L)
         val code = if (notInWallet) WalletOutpointCode.NOT_HELD else WalletOutpointCode.IN_BALANCE
         val partition = partitionScan(listOf(coin), intArrayOf(code), { HeldKind.ASSET }, ClassTotal(), 5L)
-        return State.Done(1, 1, 0, 0, 5L, partition = partition.takeIf { compared }, history = history)
+        return State.Done(1, 1, 0, 0, 5L, partition = partition.takeIf { compared }, unprovableFromHeight = unprovableFrom, history = history)
     }
 
     @Test fun `no missing funds is said only when the history was read too`() = runTest {
@@ -67,6 +67,12 @@ class ScanSaysWhatItReadTest {
         assertEquals(Closing.HISTORY_NOT_READ, done(HistoryHalf.NOT_READ).closing)
         assertEquals(Closing.HISTORY_PARTIAL, done(HistoryHalf.PARTIAL).closing)
         assertEquals(Closing.HISTORY_TOO_LARGE, done(HistoryHalf.TOO_LARGE).closing)
+    }
+
+    /** The same scan would find them again: only the rescan the result offers helps. */
+    @Test fun `with transactions the wallet cannot check, a partial history does not say try again`() = runTest {
+        assertEquals(Closing.HISTORY_PARTIAL_RESCAN, done(HistoryHalf.PARTIAL, unprovableFrom = 9L).closing)
+        assertEquals(Closing.HISTORY_NOT_READ, done(HistoryHalf.NOT_READ, unprovableFrom = 9L).closing)
     }
 
     @Test fun `an unread history is said whatever the other half found`() = runTest {

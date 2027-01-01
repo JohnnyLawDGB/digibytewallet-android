@@ -307,7 +307,7 @@ class SendNotificationsTest {
 
     // ── Tor failed and the app connects directly ──
 
-    private fun tor(direct: Boolean, locked: Boolean = true) = SendNotifications.torDirect(shade, direct, locked)
+    private fun tor(direct: Boolean, locked: Boolean = true) = SendNotifications.torDirect(shade, direct) { locked }
 
     @Test fun `a Tor fallback is said once for each, while the app is locked or not on screen`() = runBlocking {
         tor(direct = false)   // the flag as it starts
@@ -332,6 +332,27 @@ class SendNotificationsTest {
         tor(direct = false)
     }
 
+    @Test fun `unlocked, or opened, as it is shown or after, it goes again`() = runBlocking {
+        tor(direct = false)
+        SendNotifications.whileOnScreen(shade) {
+            var locked = true
+            shade.onShow = { locked = false }
+            SendNotifications.torDirect(shade, true) { locked }
+            assertEquals(1, shade.shows.size)
+            assertTrue("unlocked in between", shade.up.isEmpty())
+            shade.onShow = {}
+            tor(direct = false); tor(direct = true)
+            assertEquals("the PIN screen", setOf(Kind.TOR_DIRECT), shade.up)
+            SendNotifications.unlocked(shade)
+            assertTrue("the banner is seen now", shade.up.isEmpty())
+        }
+        tor(direct = false); tor(direct = true)
+        SendNotifications.unlocked(shade)
+        assertEquals("nobody looks at the app", setOf(Kind.TOR_DIRECT), shade.up)
+        tor(direct = false)
+        assertTrue(flat("service/SyncService.kt").contains("walletManager.walletState.collect { if (it is WalletState.Unlocked) runCatching { SendNotifications.unlocked(this@SyncService) } }"))
+    }
+
     @Test fun `nothing is said of Tor with its channel switched off, or during a wipe`() {
         tor(direct = false)
         shade.allowed = false
@@ -344,7 +365,7 @@ class SendNotificationsTest {
 
     @Test fun `the Tor word follows the banner's flag, in one place, on its own channel`() {
         val sync = flat("service/SyncService.kt")
-        assertTrue(sync.contains("_torFailureActive.collect { direct -> runCatching { SendNotifications.torDirect(this@SyncService, direct, locked = walletManager.walletState.value is WalletState.Locked) }"))
+        assertTrue(sync.contains("_torFailureActive.collect { direct -> runCatching { SendNotifications.torDirect(this@SyncService, direct) { walletManager.walletState.value is WalletState.Locked }"))
         assertEquals(1, Regex("SendNotifications\\.torDirect\\(").findAll(sync).count())
         assertEquals(SendNotifications.TOR_CHANNEL_ID, Kind.TOR_DIRECT.channel)
         assertTrue((Kind.entries - Kind.TOR_DIRECT).all { it.channel == SendNotifications.CHANNEL_ID })

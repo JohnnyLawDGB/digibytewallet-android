@@ -29,8 +29,9 @@ class ScreensSayWhatIsTrueTest {
         for ((key, text) in english) for (g in gone) assertFalse("$key: $text", text.contains(g, ignoreCase = true))
     }
 
-    /** OLD-ACCOUNT-SCAN-WORDS: each text about the older-account search names where a DigiAsset it finds is looked up. */
-    @Test fun `every language says that a DigiAsset the older-account search finds is looked up at DigiScope`() {
+    /** OLD-ACCOUNT-SCAN-WORDS: each text about the older-account search names where a DigiAsset it finds is looked up:
+     *  every host of `AppModule.provideAssetNetworkClient`, DigiStamp first. */
+    @Test fun `every language says that a DigiAsset the older-account search finds is looked up at DigiStamp and DigiScope`() {
         val old = listOf("nichts an einen Server", "nada a un servidor", "nada a ningún servidor", "rien à un serveur", "rien à aucun serveur",
             "nada a um servidor", "nada a nenhum servidor", "ничего не отправляет", "hiçbir şey göndermez", "bir şey göndermez",
             "tidak mengirim apa pun", "không gửi gì", "walang ipinapadala", "wala itong ipinapadala", "कुछ नहीं भेजत", "何も送信しません",
@@ -39,10 +40,17 @@ class ScreensSayWhatIsTrueTest {
             val all = texts(f)
             for (key in listOf("restore_nudge_body", "restore_source_watch_note", "watch_accounts_cost")) {
                 val text = all.getValue(key)
-                assertTrue("${f.parentFile.name} $key: $text", text.contains("DigiAsset") && text.contains("DigiScope"))
+                assertTrue("${f.parentFile.name} $key: $text", text.contains("DigiAsset") && text.contains("DigiStamp") && text.contains("DigiScope"))
                 for (o in old) assertFalse("${f.parentFile.name} $key: $text", text.contains(o, ignoreCase = true))
             }
         }
+    }
+
+    /** The two names above are the client's whole list: a third indexer must be named in the texts too. */
+    @Test fun `the asset lookup asks the two indexers the texts name and no other`() {
+        val body = screen("di/AppModule.kt").substringAfter("fun provideAssetNetworkClient(").substringBefore("@Provides")
+        val asked = Regex("network\\.(\\w+)\\(baseClient").findAll(body).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("DigistampAssetClient", "DigiScopeAssetClient"), asked)
     }
 
     /** TOR-FALLBACK-DISCLOSE: before Tor is on, when it is offered, and when it has failed. */

@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Gửi tài sản</string>
     <string name="as_broadcast">Đã phát giao dịch</string>
+    <string name="as_sending">Đang gửi…</string>
+    <string name="as_sending_wait">Ví gửi khoản này và chờ một peer nhận. Việc này có thể mất nửa phút.</string>
     <string name="as_send_failed">Gửi thất bại</string>
     <string name="as_balance">Số dư: %1$s</string>
     <string name="as_quantity">Số lượng</string>
@@ -730,6 +732,7 @@
     <string name="reconcile_no_missing_funds">Không tìm thấy tiền bị thiếu.</string>
     <string name="reconcile_history_not_read">Không đọc được lịch sử địa chỉ, nên lần quét này chỉ kiểm tra các coin chưa chi tiêu. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu sẽ không hiện ở đây. Hãy thử lại sau.</string>
     <string name="reconcile_history_partial">Không kiểm tra được toàn bộ lịch sử địa chỉ. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu có thể không hiện ở đây. Hãy thử lại sau.</string>
+    <string name="reconcile_history_partial_rescan">Không kiểm tra được toàn bộ lịch sử địa chỉ. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu có thể không hiện ở đây.</string>
     <string name="reconcile_history_too_large">Lịch sử địa chỉ của ví này quá lớn đối với máy chủ tra cứu, nên lần quét này chỉ kiểm tra các coin chưa chi tiêu. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu sẽ không hiện ở đây.</string>
     <string name="reconcile_intro_body">Thông thường ví tự tìm các giao dịch của bạn bằng bộ lọc khối rút gọn (BIP157/158) từ các nút ngang hàng DigiByte. Nếu một lần đồng bộ bị gián đoạn, một số giao dịch có thể thiếu trong ví dù chúng có trên chuỗi.\n\nLần quét này gửi các địa chỉ của ví đến một nút DigiByte, hỏi những đầu ra chưa tiêu và giao dịch nào thuộc về chúng, rồi thêm những gì ví còn thiếu.</string>
     <string name="reconcile_txs_already_in_wallet">Giao dịch đã có trong ví</string>
@@ -757,7 +760,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor và một số ví cũ giữ coin trên các định dạng địa chỉ mà ví này không dùng, nên đồng bộ không thấy được. Một lần kiểm tra có thể tìm ra chúng, nhưng nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến DigiScope (api.digiscope.me), nơi sẽ báo cáo số tiền trên các địa chỉ đó. Không cần thiết cho cụm từ từ HoldFast Wallet hoặc ứng dụng DigiByte cũ. Bạn cũng có thể chạy sau trong Cài đặt → Khôi phục tiền từ ví khác.</string>
     <string name="restore_other_check">Kiểm tra các định dạng khác</string>
     <string name="restore_nudge_title">Đã khôi phục nhưng không thấy tiền?</string>
-    <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” tìm hai định dạng mà các ứng dụng đó dùng nhiều nhất, ngay trên điện thoại này. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiScope, như mọi DigiAsset khác trong ví này. “%2$s” kiểm tra thêm nhiều định dạng, kể cả định dạng của các ví DigiByte cũ: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %3$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
+    <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” tìm hai định dạng mà các ứng dụng đó dùng nhiều nhất, ngay trên điện thoại này. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiStamp và DigiScope, như mọi DigiAsset khác trong ví này. “%2$s” kiểm tra thêm nhiều định dạng, kể cả định dạng của các ví DigiByte cũ: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %3$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
     <string name="restore_nudge_body_on">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” kiểm tra thêm nhiều định dạng, kể cả định dạng của các ví DigiByte cũ: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %2$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
     <string name="restore_nudge_look_here">Tìm trong ví này</string>
     <string name="restore_scan_deriving">Đang dẫn xuất địa chỉ…</string>
@@ -960,7 +963,7 @@
     <string name="reconcile_failed_title">Quét thất bại</string>
     <string name="reconcile_fail_no_addresses">Không có địa chỉ nào (ví chưa được tải?)</string>
     <string name="reconcile_fail_node">Yêu cầu tới nút thất bại — hãy kiểm tra mạng hoặc điểm cuối</string>
-    <string name="reconcile_fail_too_large">Ví này quá lớn đối với máy chủ tra cứu, nên không thể quét. Đây không phải lỗi mạng và coin của bạn không bị ảnh hưởng. “%1$s” bên dưới tìm các giao dịch bị thiếu mà không cần máy chủ đó.</string>
+    <string name="reconcile_fail_too_large">Ví này quá lớn đối với máy chủ tra cứu, nên lần quét không thể hoàn tất. Đây không phải lỗi mạng và coin của bạn không bị ảnh hưởng. “%1$s” bên dưới tìm các giao dịch bị thiếu mà không cần máy chủ đó.</string>
     <string name="reconcile_fail_error">Quá trình quét dừng do lỗi: %1$s</string>
     <string name="reconcile_stage_pending">Đang kiểm tra giao dịch đang chờ…</string>
     <string name="reconcile_stage_history">Đang quét lịch sử địa chỉ…</string>
@@ -995,7 +998,7 @@
     <string name="restore_source_unsure">Không chắc</string>
     <string name="restore_source_unsure_sub">Đăng nhập như ứng dụng này vẫn luôn làm. Bạn có thể bật đăng nhập tương thích Coinomi sau trong Cài đặt. Nếu thiếu coin, hãy mở “%1$s” trong Cài đặt.</string>
     <string name="restore_source_continue">Tiếp tục</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Ví này cũng sẽ tìm các coin đó, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiScope, như mọi DigiAsset khác trong ví này. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Ví này cũng sẽ tìm các coin đó, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiStamp và DigiScope, như mọi DigiAsset khác trong ví này. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
     <string name="restore_source_unanswered">Ví chưa được khôi phục. Hãy quay lại, cho biết cụm từ này đến từ đâu rồi thử lại.</string>
     <string name="restore_other_app_failed">Ví chưa được khôi phục. Hãy quay lại, nhập lại cụm từ và thử một lần nữa. Coin của bạn vẫn an toàn.</string>
     <string name="set_watch_accounts">Tìm cả coin từ một ứng dụng ví khác</string>
@@ -1009,7 +1012,7 @@
     <string name="set_watch_accounts_running_sub">Đang tìm kiếm. Bạn có thể gửi khi tìm xong.</string>
     <string name="watch_accounts_title">Tìm coin cũ</string>
     <string name="watch_accounts_when">Cụm từ này được dùng lần đầu khi nào?</string>
-    <string name="watch_accounts_cost">Ví kiểm tra trên điện thoại này mọi khối kể từ lúc đó. Việc này có thể mất nhiều giờ. Bạn không thể gửi cho đến khi xong. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiScope, như mọi DigiAsset khác trong ví này.</string>
+    <string name="watch_accounts_cost">Ví kiểm tra trên điện thoại này mọi khối kể từ lúc đó. Việc này có thể mất nhiều giờ. Bạn không thể gửi cho đến khi xong. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiStamp và DigiScope, như mọi DigiAsset khác trong ví này.</string>
     <string name="watch_accounts_cannot_undo">Sau này không thể tắt mục này.</string>
     <string name="watch_accounts_start">Bắt đầu</string>
     <string name="watch_accounts_not_started">Việc tìm kiếm chưa bắt đầu. Không có gì thay đổi. Hãy thử lại.</string>

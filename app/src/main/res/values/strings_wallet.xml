@@ -403,6 +403,8 @@
     <!-- ── DigiAsset send ───────────────────────────────────────────────────────── -->
     <string name="as_send_title">Send Asset</string>
     <string name="as_broadcast">Transaction broadcast</string>
+    <string name="as_sending">Sending…</string>
+    <string name="as_sending_wait">The wallet sends this and waits for a peer to take it. This can take half a minute.</string>
     <string name="as_send_failed">Send failed</string>
     <string name="as_balance">Balance: %1$s</string>
     <string name="as_quantity">Quantity</string>
@@ -875,6 +877,7 @@
     <string name="reconcile_no_missing_funds">No missing funds found.</string>
     <string name="reconcile_history_not_read">The address history could not be read, so this scan checked unspent coins only. A missing DigiDollar or DigiAsset transaction would not show here. Try again later.</string>
     <string name="reconcile_history_partial">The address history could not be checked in full. A missing DigiDollar or DigiAsset transaction may not show here. Try again later.</string>
+    <string name="reconcile_history_partial_rescan">The address history could not be checked in full. A missing DigiDollar or DigiAsset transaction may not show here.</string>
     <string name="reconcile_history_too_large">This wallet\'s address history is too large for the lookup server, so this scan checked unspent coins only. A missing DigiDollar or DigiAsset transaction would not show here.</string>
     <string name="reconcile_intro_body">The wallet normally finds your transactions itself, using compact block filters (BIP157/158) from DigiByte peers. If a sync was interrupted, some transactions may be missing from the wallet even though they are on the chain.\n\nThis scan sends your wallet\'s addresses to a DigiByte node, asks which unspent outputs and transactions belong to them, and adds any the wallet is missing.</string>
     <string name="reconcile_txs_already_in_wallet">Transactions already in wallet</string>
@@ -906,10 +909,10 @@
          button opens the check, so it must keep saying that the check SENDS the addresses the
          phrase derives to the server named (%3$s: the server that check really asks, e.g.
          "DigiScope (api.digiscope.me)"). %1$s and %2$s are the two buttons; the first searches on
-         the phone, and a DigiAsset it finds is looked up at DigiScope, like any the wallet holds.
+         the phone, and a DigiAsset it finds is looked up at DigiStamp and DigiScope, like any the wallet holds.
          Translate faithfully; never soften it. -->
     <string name="restore_nudge_title">Restored, but no funds found?</string>
-    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone. A DigiAsset it finds is looked up at DigiScope, like any other this wallet holds. “%2$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds. “%2$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_nudge_look_here">Look in this wallet</string>
     <string name="restore_scan_deriving">Deriving addresses…</string>
@@ -1116,7 +1119,7 @@
     <string name="reconcile_failed_title">Scan failed</string>
     <string name="reconcile_fail_no_addresses">No addresses available (wallet not loaded?)</string>
     <string name="reconcile_fail_node">Node request failed — check network or endpoint</string>
-    <string name="reconcile_fail_too_large">This wallet is too large for the lookup server, so the scan could not run. This is not a network problem, and your coins are not affected. “%1$s” below looks for missing transactions without that server.</string>
+    <string name="reconcile_fail_too_large">This wallet is too large for the lookup server, so the scan could not finish. This is not a network problem, and your coins are not affected. “%1$s” below looks for missing transactions without that server.</string>
     <string name="reconcile_fail_error">The scan stopped on an error: %1$s</string>
     <string name="reconcile_stage_pending">Checking pending transactions…</string>
     <string name="reconcile_stage_history">Scanning address history…</string>
@@ -1155,7 +1158,7 @@
     <string name="restore_source_unsure">Not sure</string>
     <string name="restore_source_unsure_sub">Signs in as this app always has. You can turn on Coinomi-compatible sign-in later in Settings. If coins are missing, open “%1$s” in Settings.</string>
     <string name="restore_source_continue">Continue</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone. A DigiAsset it finds is looked up at DigiScope, like any other this wallet holds. Stop using the phrase in the other app.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus and others keep coins on older address types. This wallet will also look for those coins, and will count and spend them. That search cannot be turned off later. It runs on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds. Stop using the phrase in the other app.</string>
     <string name="restore_source_unanswered">The wallet was not restored. Go back and say where this phrase is from, then try again.</string>
     <string name="restore_other_app_failed">The wallet was not restored. Go back, enter your phrase again and try once more. Your coins are safe.</string>
     <string name="set_watch_accounts">Also look for coins from another wallet app</string>
@@ -1169,7 +1172,7 @@
     <string name="set_watch_accounts_running_sub">The search is running. You can send when it finishes.</string>
     <string name="watch_accounts_title">Look for older coins</string>
     <string name="watch_accounts_when">When was this phrase first used?</string>
-    <string name="watch_accounts_cost">The wallet checks every block since then on this phone. This can take hours. You cannot send until it finishes. A DigiAsset it finds is looked up at DigiScope, like any other this wallet holds.</string>
+    <string name="watch_accounts_cost">The wallet checks every block since then on this phone. This can take hours. You cannot send until it finishes. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds.</string>
     <string name="watch_accounts_cannot_undo">This cannot be turned off later.</string>
     <string name="watch_accounts_start">Start</string>
     <string name="watch_accounts_not_started">The search did not start. Nothing was changed. Try again.</string>

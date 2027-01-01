@@ -329,6 +329,8 @@
 
     <string name="as_send_title">发送资产</string>
     <string name="as_broadcast">交易已广播</string>
+    <string name="as_sending">正在发送…</string>
+    <string name="as_sending_wait">钱包会发送此笔转账，并等待节点接收。这可能需要半分钟。</string>
     <string name="as_send_failed">发送失败</string>
     <string name="as_balance">余额：%1$s</string>
     <string name="as_quantity">数量</string>
@@ -730,6 +732,7 @@
     <string name="reconcile_no_missing_funds">未发现缺失的资金。</string>
     <string name="reconcile_history_not_read">无法读取地址历史，因此本次扫描只检查了未花费的币。如果缺少 DigiDollar 或 DigiAsset 交易，这里不会显示。请稍后重试。</string>
     <string name="reconcile_history_partial">未能完整检查地址历史。缺少的 DigiDollar 或 DigiAsset 交易可能不会在这里显示。请稍后重试。</string>
+    <string name="reconcile_history_partial_rescan">未能完整检查地址历史。缺少的 DigiDollar 或 DigiAsset 交易可能不会在这里显示。</string>
     <string name="reconcile_history_too_large">此钱包的地址历史对查询服务器来说太大，因此本次扫描只检查了未花费的币。如果缺少 DigiDollar 或 DigiAsset 交易，这里不会显示。</string>
     <string name="reconcile_intro_body">钱包通常使用来自 DigiByte 节点的紧凑区块过滤器（BIP157/158）自行查找您的交易。如果同步曾被中断，某些交易即使已在链上，也可能不在钱包中。\n\n此扫描会把您钱包的地址发送给一个 DigiByte 节点，询问哪些未花费输出和交易属于这些地址，并添加钱包中缺少的部分。</string>
     <string name="reconcile_txs_already_in_wallet">已在钱包中的交易</string>
@@ -757,7 +760,7 @@
     <string name="restore_other_body">Securus、Coinomi、Ledger、Trezor 及一些较旧的钱包会把币存放在本钱包不使用的地址格式上，因此同步无法看到它们。检查可以找到这些币，但它会把由您的助记词派生的地址发送给 DigiScope (api.digiscope.me)，由其报告这些地址上的资金。若助记词来自 HoldFast Wallet 或旧版 DigiByte 应用，则无需检查。您也可以稍后在“设置 → 从其他钱包恢复资金”中运行。</string>
     <string name="restore_other_check">检查其他格式</string>
     <string name="restore_nudge_title">已恢复，但没有找到资金？</string>
-    <string name="restore_nudge_body">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会在本手机上查找这些应用最常用的两种格式。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiScope 上查询。“%2$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %3$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
+    <string name="restore_nudge_body">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会在本手机上查找这些应用最常用的两种格式。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。“%2$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %3$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
     <string name="restore_nudge_body_on">如果此助记词来自其他钱包应用（Securus、Coinomi、Ledger、Trezor），其中的币可能存放在普通恢复不会查看的地址格式上。“%1$s”会检查更多格式，包括旧版 DigiByte 钱包的格式：它把由您的助记词派生的地址发送给 %2$s，由其报告这些地址上的资金。如果您在另一个应用中设置过密码短语，请重新恢复并输入它。</string>
     <string name="restore_nudge_look_here">在此钱包中查找</string>
     <string name="restore_scan_deriving">正在派生地址…</string>
@@ -960,7 +963,7 @@
     <string name="reconcile_failed_title">扫描失败</string>
     <string name="reconcile_fail_no_addresses">没有可用的地址（钱包未加载？）</string>
     <string name="reconcile_fail_node">节点请求失败——请检查网络或端点</string>
-    <string name="reconcile_fail_too_large">此钱包对查询服务器来说太大，因此无法扫描。这不是网络问题，您的币不受影响。下方的“%1$s”会在不使用该服务器的情况下查找缺失的交易。</string>
+    <string name="reconcile_fail_too_large">此钱包对查询服务器来说太大，因此扫描无法完成。这不是网络问题，您的币不受影响。下方的“%1$s”会在不使用该服务器的情况下查找缺失的交易。</string>
     <string name="reconcile_fail_error">扫描因错误而停止：%1$s</string>
     <string name="reconcile_stage_pending">正在检查待确认的交易…</string>
     <string name="reconcile_stage_history">正在扫描地址历史…</string>
@@ -995,7 +998,7 @@
     <string name="restore_source_unsure">不确定</string>
     <string name="restore_source_unsure_sub">以此应用一直以来的方式登录。您以后可以在设置中开启与 Coinomi 兼容的登录。如果缺少币，请在设置中打开“%1$s”。</string>
     <string name="restore_source_continue">继续</string>
-    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus 等会把币存放在较旧类型的地址上。此钱包也会查找这些币，并统计和花费它们。这项搜索之后无法关闭。搜索在本手机上进行。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiScope 上查询。请不要再在其他应用中使用此助记词。</string>
+    <string name="restore_source_watch_note">Coinomi、Ledger、Trezor、Securus 等会把币存放在较旧类型的地址上。此钱包也会查找这些币，并统计和花费它们。这项搜索之后无法关闭。搜索在本手机上进行。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。请不要再在其他应用中使用此助记词。</string>
     <string name="restore_source_unanswered">钱包未恢复。请返回，说明此助记词来自哪里，然后重试。</string>
     <string name="restore_other_app_failed">钱包未恢复。请返回，重新输入助记词，再试一次。您的币是安全的。</string>
     <string name="set_watch_accounts">同时查找来自其他钱包应用的币</string>
@@ -1009,7 +1012,7 @@
     <string name="set_watch_accounts_running_sub">搜索正在进行。完成后即可发送。</string>
     <string name="watch_accounts_title">查找旧币</string>
     <string name="watch_accounts_when">此助记词最初是什么时候使用的？</string>
-    <string name="watch_accounts_cost">钱包会在本手机上检查从那时起的每个区块。这可能需要数小时。完成之前您无法发送。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiScope 上查询。</string>
+    <string name="watch_accounts_cost">钱包会在本手机上检查从那时起的每个区块。这可能需要数小时。完成之前您无法发送。找到的 DigiAsset 会像此钱包中的其他 DigiAsset 一样，在 DigiStamp 和 DigiScope 上查询。</string>
     <string name="watch_accounts_cannot_undo">之后无法关闭此项。</string>
     <string name="watch_accounts_start">开始</string>
     <string name="watch_accounts_not_started">搜索未开始。没有任何更改。请重试。</string>

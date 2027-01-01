@@ -41,9 +41,11 @@ class ScanAndMarketStringsTest {
             "A missing DigiDollar or DigiAsset transaction would not show here. Try again later.",
         "reconcile_history_partial" to "The address history could not be checked in full. A missing DigiDollar or " +
             "DigiAsset transaction may not show here. Try again later.",
+        "reconcile_history_partial_rescan" to "The address history could not be checked in full. A missing DigiDollar or " +
+            "DigiAsset transaction may not show here.",
         "reconcile_history_too_large" to "This wallet\\'s address history is too large for the lookup server, so this scan " +
             "checked unspent coins only. A missing DigiDollar or DigiAsset transaction would not show here.",
-        "reconcile_fail_too_large" to "This wallet is too large for the lookup server, so the scan could not run. This is " +
+        "reconcile_fail_too_large" to "This wallet is too large for the lookup server, so the scan could not finish. This is " +
             "not a network problem, and your coins are not affected. “%1\$s” below looks for missing transactions without that server.",
         "reconcile_txs_already_in_wallet" to "Transactions already in wallet",
         "reconcile_txs_not_added" to "Transactions not added (not this wallet\\'s)",

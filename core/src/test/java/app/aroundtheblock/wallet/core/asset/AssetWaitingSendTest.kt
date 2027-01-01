@@ -13,6 +13,8 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,10 +43,10 @@ class AssetWaitingSendTest {
         override fun notSent(txid: String) { steps += "plain" }
     }
 
-    private suspend fun send(slot: Slot?, outcome: SendOrder.Outcome, id: String? = txid, delivery: Delivery = Delivery.RELAYED): TxResult = AssetManager(
+    private suspend fun send(slot: Slot?, outcome: SendOrder.Outcome, id: String? = txid, delivery: Delivery = Delivery.RELAYED, wait: suspend () -> Unit = {}): TxResult = AssetManager(
         utxoDao = mockk(relaxed = true), transactionDao = mockk(relaxed = true), metadataDao = mockk(relaxed = true),
         metadataService = mockk(relaxed = true), provenanceStore = InMemoryProvenanceStore(), outgoingTxStore = records,
-        awaitDelivery = { asked -> steps += "wait $asked"; delivery },
+        awaitDelivery = { asked -> steps += "wait $asked"; wait(); delivery },
     ).sendSignedAsset(150L, "dgb1qpayee", 70_000L, slot, { id }, { steps += "order"; outcome })
 
     @Test fun `the units and the fee are written before the order, and the request goes after the record`() = runTest {
@@ -83,6 +85,13 @@ class AssetWaitingSendTest {
             assertEquals(TxResult.Success(txid, d), send(null, SendOrder.Outcome.Sent(txid, published = true), delivery = d))
             assertEquals(listOf("order", "record", "wait $txid"), steps)
         }
+    }
+
+    @Test fun `leaving during the wait loses nothing - the send is recorded and its request settled`() = runTest {
+        val job = launch { send(Slot(), SendOrder.Outcome.Sent(txid, published = true), wait = { kotlinx.coroutines.awaitCancellation() }) }
+        testScheduler.runCurrent()
+        job.cancelAndJoin()
+        assertEquals(listOf("signed dgb1qpayee 150 70000", "order", "record", "sent", "wait $txid"), steps)
     }
 
     @Test fun `a send that was not published, or was stopped, waits for nobody`() = runTest {

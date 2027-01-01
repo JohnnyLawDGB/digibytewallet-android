@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Kirim Aset</string>
     <string name="as_broadcast">Transaksi disiarkan</string>
+    <string name="as_sending">Mengirim…</string>
+    <string name="as_sending_wait">Dompet mengirim ini dan menunggu sebuah peer menerimanya. Ini bisa memakan waktu setengah menit.</string>
     <string name="as_send_failed">Pengiriman gagal</string>
     <string name="as_balance">Saldo: %1$s</string>
     <string name="as_quantity">Jumlah</string>
@@ -730,6 +732,7 @@
     <string name="reconcile_no_missing_funds">Tidak ditemukan dana yang hilang.</string>
     <string name="reconcile_history_not_read">Riwayat alamat tidak dapat dibaca, jadi pemindaian ini hanya memeriksa koin yang belum dibelanjakan. Transaksi DigiDollar atau DigiAsset yang hilang tidak akan terlihat di sini. Coba lagi nanti.</string>
     <string name="reconcile_history_partial">Riwayat alamat tidak dapat diperiksa seluruhnya. Transaksi DigiDollar atau DigiAsset yang hilang mungkin tidak terlihat di sini. Coba lagi nanti.</string>
+    <string name="reconcile_history_partial_rescan">Riwayat alamat tidak dapat diperiksa seluruhnya. Transaksi DigiDollar atau DigiAsset yang hilang mungkin tidak terlihat di sini.</string>
     <string name="reconcile_history_too_large">Riwayat alamat dompet ini terlalu besar untuk server pencarian, jadi pemindaian ini hanya memeriksa koin yang belum dibelanjakan. Transaksi DigiDollar atau DigiAsset yang hilang tidak akan terlihat di sini.</string>
     <string name="reconcile_intro_body">Dompet biasanya menemukan transaksi Anda sendiri, dengan compact block filter (BIP157/158) dari peer DigiByte. Jika sinkronisasi terputus, beberapa transaksi bisa hilang dari dompet meskipun ada di chain.\n\nPemindaian ini mengirim alamat dompet Anda ke sebuah node DigiByte, menanyakan output yang belum dibelanjakan dan transaksi mana yang menjadi milik alamat itu, lalu menambahkan yang belum ada di dompet.</string>
     <string name="reconcile_txs_already_in_wallet">Transaksi yang sudah ada di dompet</string>
@@ -757,7 +760,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor, dan beberapa dompet lama menyimpan koin di format alamat yang tidak dipakai dompet ini, sehingga sinkronisasi tidak bisa melihatnya. Pemeriksaan dapat menemukannya, tetapi pemeriksaan itu mengirim alamat yang diturunkan dari frasa Anda ke DigiScope (api.digiscope.me), yang melaporkan dana apa pun di alamat tersebut. Tidak diperlukan untuk frasa dari HoldFast Wallet atau aplikasi lama DigiByte. Anda juga bisa menjalankannya nanti dari Pengaturan → Pulihkan dana dari dompet lain.</string>
     <string name="restore_other_check">Periksa format lain</string>
     <string name="restore_nudge_title">Sudah dipulihkan, tetapi tidak ada dana?</string>
-    <string name="restore_nudge_body">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” mencari dua format yang paling sering dipakai aplikasi tersebut, di ponsel ini. DigiAsset yang ditemukannya dicari di DigiScope, seperti DigiAsset lain di dompet ini. “%2$s” memeriksa lebih banyak format, termasuk format dompet DigiByte lama: ia mengirim alamat yang diturunkan dari frasa Anda ke %3$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
+    <string name="restore_nudge_body">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” mencari dua format yang paling sering dipakai aplikasi tersebut, di ponsel ini. DigiAsset yang ditemukannya dicari di DigiStamp dan DigiScope, seperti DigiAsset lain di dompet ini. “%2$s” memeriksa lebih banyak format, termasuk format dompet DigiByte lama: ia mengirim alamat yang diturunkan dari frasa Anda ke %3$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
     <string name="restore_nudge_body_on">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” memeriksa lebih banyak format, termasuk format dompet DigiByte lama: ia mengirim alamat yang diturunkan dari frasa Anda ke %2$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
     <string name="restore_nudge_look_here">Cari di dompet ini</string>
     <string name="restore_scan_deriving">Menurunkan alamat…</string>
@@ -960,7 +963,7 @@
     <string name="reconcile_failed_title">Pemindaian gagal</string>
     <string name="reconcile_fail_no_addresses">Tidak ada alamat yang tersedia (dompet belum dimuat?)</string>
     <string name="reconcile_fail_node">Permintaan ke node gagal — periksa jaringan atau endpoint</string>
-    <string name="reconcile_fail_too_large">Dompet ini terlalu besar untuk server pencarian, jadi pemindaian tidak dapat dijalankan. Ini bukan masalah jaringan, dan koin Anda tidak terpengaruh. “%1$s” di bawah mencari transaksi yang hilang tanpa server itu.</string>
+    <string name="reconcile_fail_too_large">Dompet ini terlalu besar untuk server pencarian, jadi pemindaian tidak dapat diselesaikan. Ini bukan masalah jaringan, dan koin Anda tidak terpengaruh. “%1$s” di bawah mencari transaksi yang hilang tanpa server itu.</string>
     <string name="reconcile_fail_error">Pemindaian berhenti karena kesalahan: %1$s</string>
     <string name="reconcile_stage_pending">Memeriksa transaksi yang tertunda…</string>
     <string name="reconcile_stage_history">Memindai riwayat alamat…</string>
@@ -995,7 +998,7 @@
     <string name="restore_source_unsure">Tidak yakin</string>
     <string name="restore_source_unsure_sub">Masuk seperti yang selalu dilakukan aplikasi ini. Anda dapat mengaktifkan masuk yang kompatibel dengan Coinomi nanti di Pengaturan. Jika ada koin yang hilang, buka “%1$s” di Pengaturan.</string>
     <string name="restore_source_continue">Lanjutkan</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus, dan lainnya menyimpan koin di jenis alamat lama. Dompet ini juga akan mencari koin itu, lalu menghitung serta membelanjakannya. Pencarian itu tidak dapat dimatikan nanti. Pencarian berjalan di ponsel ini. DigiAsset yang ditemukannya dicari di DigiScope, seperti DigiAsset lain di dompet ini. Berhentilah memakai frasa ini di aplikasi lain itu.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus, dan lainnya menyimpan koin di jenis alamat lama. Dompet ini juga akan mencari koin itu, lalu menghitung serta membelanjakannya. Pencarian itu tidak dapat dimatikan nanti. Pencarian berjalan di ponsel ini. DigiAsset yang ditemukannya dicari di DigiStamp dan DigiScope, seperti DigiAsset lain di dompet ini. Berhentilah memakai frasa ini di aplikasi lain itu.</string>
     <string name="restore_source_unanswered">Dompet tidak dipulihkan. Kembali, sebutkan dari mana frasa ini berasal, lalu coba lagi.</string>
     <string name="restore_other_app_failed">Dompet tidak dipulihkan. Kembali, masukkan lagi frasa Anda, dan coba sekali lagi. Koin Anda aman.</string>
     <string name="set_watch_accounts">Cari juga koin dari aplikasi dompet lain</string>
@@ -1009,7 +1012,7 @@
     <string name="set_watch_accounts_running_sub">Pencarian sedang berjalan. Anda dapat mengirim setelah selesai.</string>
     <string name="watch_accounts_title">Cari koin lama</string>
     <string name="watch_accounts_when">Kapan frasa ini pertama kali dipakai?</string>
-    <string name="watch_accounts_cost">Dompet memeriksa setiap blok sejak saat itu di ponsel ini. Ini bisa memakan waktu berjam-jam. Anda tidak dapat mengirim sampai selesai. DigiAsset yang ditemukannya dicari di DigiScope, seperti DigiAsset lain di dompet ini.</string>
+    <string name="watch_accounts_cost">Dompet memeriksa setiap blok sejak saat itu di ponsel ini. Ini bisa memakan waktu berjam-jam. Anda tidak dapat mengirim sampai selesai. DigiAsset yang ditemukannya dicari di DigiStamp dan DigiScope, seperti DigiAsset lain di dompet ini.</string>
     <string name="watch_accounts_cannot_undo">Ini tidak dapat dimatikan nanti.</string>
     <string name="watch_accounts_start">Mulai</string>
     <string name="watch_accounts_not_started">Pencarian tidak dimulai. Tidak ada yang diubah. Coba lagi.</string>

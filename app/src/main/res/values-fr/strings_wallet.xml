@@ -319,6 +319,8 @@
     <string name="lang_selected">Sélectionnée</string>
     <string name="as_send_title">Envoyer un actif</string>
     <string name="as_broadcast">Transaction diffusée</string>
+    <string name="as_sending">Envoi en cours…</string>
+    <string name="as_sending_wait">Le portefeuille envoie ceci et attend qu\'un pair le prenne. Cela peut prendre une demi-minute.</string>
     <string name="as_send_failed">Échec de l\'envoi</string>
     <string name="as_balance">Solde : %1$s</string>
     <string name="as_quantity">Quantité</string>
@@ -716,6 +718,7 @@
     <string name="reconcile_no_missing_funds">Aucun fonds manquant trouvé.</string>
     <string name="reconcile_history_not_read">L\'historique des adresses n\'a pas pu être lu : cette recherche n\'a vérifié que les pièces non dépensées. Une transaction DigiDollar ou DigiAsset manquante n\'apparaîtrait pas ici. Réessayez plus tard.</string>
     <string name="reconcile_history_partial">L\'historique des adresses n\'a pas pu être vérifié en entier. Une transaction DigiDollar ou DigiAsset manquante peut ne pas apparaître ici. Réessayez plus tard.</string>
+    <string name="reconcile_history_partial_rescan">L\'historique des adresses n\'a pas pu être vérifié en entier. Une transaction DigiDollar ou DigiAsset manquante peut ne pas apparaître ici.</string>
     <string name="reconcile_history_too_large">L\'historique des adresses de ce portefeuille est trop volumineux pour le serveur de recherche : seules les pièces non dépensées ont été vérifiées. Une transaction DigiDollar ou DigiAsset manquante n\'apparaîtrait pas ici.</string>
     <string name="reconcile_intro_body">Le portefeuille trouve normalement vos transactions lui-même, à l’aide de filtres de blocs compacts (BIP157/158) fournis par des pairs DigiByte. Si une synchronisation a été interrompue, des transactions peuvent manquer dans le portefeuille alors qu’elles sont sur la chaîne.\n\nCe scan envoie les adresses de votre portefeuille à un nœud DigiByte, demande quelles sorties non dépensées et quelles transactions leur appartiennent, et ajoute celles qui manquent au portefeuille.</string>
     <string name="reconcile_txs_already_in_wallet">Transactions déjà dans le portefeuille</string>
@@ -743,7 +746,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor et certains anciens portefeuilles conservent les pièces sur des formats d’adresse que ce portefeuille n’utilise pas, la synchronisation ne peut donc pas les voir. Une vérification peut les trouver, mais elle envoie les adresses dérivées de votre phrase à DigiScope (api.digiscope.me), qui signale les fonds qu’elles détiennent. Inutile pour une phrase issue de HoldFast Wallet ou de l’ancienne appli DigiByte. Vous pouvez aussi la lancer plus tard depuis Paramètres → Récupérer les fonds d’un autre portefeuille.</string>
     <string name="restore_other_check">Vérifier d’autres formats</string>
     <string name="restore_nudge_title">Restauré, mais aucun fonds trouvé ?</string>
-    <string name="restore_nudge_body">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. « %1$s » cherche les deux formats que ces applis utilisent le plus, ici sur ce téléphone. Un DigiAsset trouvé ainsi est recherché auprès de DigiScope, comme tout autre dans ce portefeuille. « %2$s » vérifie d’autres formats, dont ceux d’anciens portefeuilles DigiByte : il envoie les adresses dérivées de votre phrase à %3$s, qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
+    <string name="restore_nudge_body">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. « %1$s » cherche les deux formats que ces applis utilisent le plus, ici sur ce téléphone. Un DigiAsset trouvé ainsi est recherché auprès de DigiStamp et DigiScope, comme tout autre dans ce portefeuille. « %2$s » vérifie d’autres formats, dont ceux d’anciens portefeuilles DigiByte : il envoie les adresses dérivées de votre phrase à %3$s, qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
     <string name="restore_nudge_body_on">Si cette phrase vient d’une autre appli de portefeuille (Securus, Coinomi, Ledger, Trezor), ses pièces sont peut-être sur des formats d’adresse qu’une restauration normale ne regarde pas. « %1$s » vérifie d’autres formats, dont ceux d’anciens portefeuilles DigiByte : il envoie les adresses dérivées de votre phrase à %2$s, qui signale les fonds qu’elles détiennent. Si vous aviez défini une phrase secrète dans l’autre appli, restaurez à nouveau et saisissez-la.</string>
     <string name="restore_nudge_look_here">Chercher dans ce portefeuille</string>
     <string name="restore_scan_deriving">Dérivation des adresses…</string>
@@ -954,7 +957,7 @@
     <string name="reconcile_failed_title">Échec de l’analyse</string>
     <string name="reconcile_fail_no_addresses">Aucune adresse disponible (portefeuille non chargé ?)</string>
     <string name="reconcile_fail_node">La requête au nœud a échoué — vérifiez le réseau ou le point d’accès</string>
-    <string name="reconcile_fail_too_large">Ce portefeuille est trop volumineux pour le serveur de recherche : la recherche n\'a pas pu se faire. Ce n\'est pas un problème de réseau et vos pièces ne sont pas touchées. « %1$s », plus bas, cherche les transactions manquantes sans ce serveur.</string>
+    <string name="reconcile_fail_too_large">Ce portefeuille est trop volumineux pour le serveur de recherche : la recherche n\'a pas pu se terminer. Ce n\'est pas un problème de réseau et vos pièces ne sont pas touchées. « %1$s », plus bas, cherche les transactions manquantes sans ce serveur.</string>
     <string name="reconcile_fail_error">L’analyse s’est arrêtée sur une erreur : %1$s</string>
     <string name="reconcile_stage_pending">Vérification des transactions en attente…</string>
     <string name="reconcile_stage_history">Analyse de l’historique des adresses…</string>
@@ -997,7 +1000,7 @@
     <string name="restore_source_unsure">Je ne sais pas</string>
     <string name="restore_source_unsure_sub">Se connecte comme cette application l’a toujours fait. Vous pourrez activer la connexion compatible Coinomi plus tard dans les Paramètres. S’il manque des pièces, ouvrez « %1$s » dans les Paramètres.</string>
     <string name="restore_source_continue">Continuer</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Ce portefeuille cherchera aussi ces pièces, les comptera et les dépensera. Cette recherche ne peut pas être désactivée ensuite. Elle se fait sur ce téléphone. Un DigiAsset qu\'elle trouve est recherché auprès de DigiScope, comme tout autre dans ce portefeuille. N’utilisez plus la phrase dans l’autre application.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus et d’autres gardent des pièces sur d’anciens types d’adresse. Ce portefeuille cherchera aussi ces pièces, les comptera et les dépensera. Cette recherche ne peut pas être désactivée ensuite. Elle se fait sur ce téléphone. Un DigiAsset qu\'elle trouve est recherché auprès de DigiStamp et DigiScope, comme tout autre dans ce portefeuille. N’utilisez plus la phrase dans l’autre application.</string>
     <string name="restore_source_unanswered">Le portefeuille n’a pas été restauré. Revenez en arrière, indiquez d’où vient cette phrase, puis réessayez.</string>
     <string name="restore_other_app_failed">Le portefeuille n’a pas été restauré. Revenez en arrière, saisissez à nouveau votre phrase et réessayez. Vos pièces sont en sécurité.</string>
     <string name="set_watch_accounts">Chercher aussi les pièces d’une autre application de portefeuille</string>
@@ -1011,7 +1014,7 @@
     <string name="set_watch_accounts_running_sub">La recherche est en cours. Vous pourrez envoyer quand elle sera terminée.</string>
     <string name="watch_accounts_title">Chercher les anciennes pièces</string>
     <string name="watch_accounts_when">Quand cette phrase a-t-elle été utilisée pour la première fois ?</string>
-    <string name="watch_accounts_cost">Le portefeuille vérifie sur ce téléphone chaque bloc depuis cette date. Cela peut prendre des heures. Vous ne pouvez pas envoyer avant la fin. Un DigiAsset que la recherche trouve est recherché auprès de DigiScope, comme tout autre dans ce portefeuille.</string>
+    <string name="watch_accounts_cost">Le portefeuille vérifie sur ce téléphone chaque bloc depuis cette date. Cela peut prendre des heures. Vous ne pouvez pas envoyer avant la fin. Un DigiAsset que la recherche trouve est recherché auprès de DigiStamp et DigiScope, comme tout autre dans ce portefeuille.</string>
     <string name="watch_accounts_cannot_undo">Ce choix ne peut pas être désactivé ensuite.</string>
     <string name="watch_accounts_start">Démarrer</string>
     <string name="watch_accounts_not_started">La recherche n’a pas démarré. Rien n’a été modifié. Réessayez.</string>

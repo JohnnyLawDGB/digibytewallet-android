@@ -232,20 +232,28 @@ object SendNotifications {
     /**
      * TOR-FALLBACK-DISCLOSE: Tor is on, it failed, and the app connects directly ([direct], the wallet screen's banner
      * flag). In the open, unlocked app the banner says it; with the app [locked] or not on screen this does, once for
-     * each fallback. It goes when the fallback is over, and like the others when the app is opened.
+     * each fallback. It goes when the fallback is over, when the app is opened like the others, and on unlock ([unlocked]).
      */
-    fun torDirect(context: Context, direct: Boolean, locked: Boolean) = torDirect(AndroidShade(context.applicationContext), direct, locked)
+    fun torDirect(context: Context, direct: Boolean, locked: () -> Boolean) = torDirect(AndroidShade(context.applicationContext), direct, locked)
 
-    internal fun torDirect(shade: Shade, direct: Boolean, locked: Boolean) {
+    internal fun torDirect(shade: Shade, direct: Boolean, locked: () -> Boolean) {
         if (!direct) {
             torDealtWith.set(false)
             shade.withdraw(Kind.TOR_DIRECT)
             return
         }
         if (!torDealtWith.compareAndSet(false, true)) return
-        val bannerSaysIt = onScreen.get() > 0 && !locked
-        if (bannerSaysIt || WipeGuard.wiping || !shade.allowed(Kind.TOR_DIRECT.channel)) return
+        fun notNow() = (onScreen.get() > 0 && !locked()) || WipeGuard.wiping   // the banner says it, or a wipe is on
+        if (notNow() || !shade.allowed(Kind.TOR_DIRECT.channel)) return
         shade.show(Kind.TOR_DIRECT, R.string.notif_tor_direct)
+        if (notNow()) shade.withdraw(Kind.TOR_DIRECT)   // opened or unlocked in between, as in [settle]
+    }
+
+    /** The wallet was unlocked: with the app on screen the banner is now seen, so [torDirect]'s word goes. */
+    fun unlocked(context: Context) = unlocked(AndroidShade(context.applicationContext))
+
+    internal fun unlocked(shade: Shade) {
+        if (onScreen.get() > 0) shade.withdraw(Kind.TOR_DIRECT)
     }
 
     /** Their own channels, so Android's settings switch these off without the sync notification, and the word about Tor

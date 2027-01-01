@@ -405,6 +405,7 @@ fun ReconcileScreen(navController: NavController, autoStart: Boolean = false) {
                                 Closing.NO_MISSING_FUNDS -> stringResource(R.string.reconcile_no_missing_funds)
                                 Closing.HISTORY_NOT_READ -> stringResource(R.string.reconcile_history_not_read)
                                 Closing.HISTORY_PARTIAL -> stringResource(R.string.reconcile_history_partial)
+                                Closing.HISTORY_PARTIAL_RESCAN -> stringResource(R.string.reconcile_history_partial_rescan)
                                 Closing.HISTORY_TOO_LARGE -> stringResource(R.string.reconcile_history_too_large)
                                 Closing.NOTHING -> null
                             }?.let {

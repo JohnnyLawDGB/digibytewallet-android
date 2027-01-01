@@ -56,6 +56,13 @@ class AssetSendScreenStateTest {
         )
     }
 
+    /** The rows are marked spent before a peer has answered: neither the form nor the unlabelled spinner. */
+    @Test fun a_send_that_is_out_says_so_whether_or_not_the_asset_is_still_held() {
+        for (loaded in listOf(true, false)) {
+            assertEquals(AssetSendScreenState.SENDING, AssetSendScreenState.of(sendSucceeded = false, assetLoaded = loaded, sending = true))
+        }
+    }
+
     /** Genuinely still loading — the only case a spinner is honest. */
     @Test fun no_asset_and_no_send_is_the_only_spinner_case() {
         assertEquals(

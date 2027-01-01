@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Magpadala ng Asset</string>
     <string name="as_broadcast">Na-broadcast ang transaksyon</string>
+    <string name="as_sending">Ipinapadala…</string>
+    <string name="as_sending_wait">Ipinapadala ito ng wallet at naghihintay na tanggapin ito ng isang peer. Maaari itong tumagal nang kalahating minuto.</string>
     <string name="as_send_failed">Nabigo ang pagpapadala</string>
     <string name="as_balance">Balanse: %1$s</string>
     <string name="as_quantity">Dami</string>
@@ -733,6 +735,7 @@
     <string name="reconcile_no_missing_funds">Walang nakitang nawawalang pondo.</string>
     <string name="reconcile_history_not_read">Hindi nabasa ang history ng mga address, kaya mga hindi pa nagagastos na coin lang ang sinuri ng scan na ito. Hindi lalabas dito ang nawawalang transaksyong DigiDollar o DigiAsset. Subukan ulit mamaya.</string>
     <string name="reconcile_history_partial">Hindi nasuri nang buo ang history ng mga address. Maaaring hindi lumabas dito ang nawawalang transaksyong DigiDollar o DigiAsset. Subukan ulit mamaya.</string>
+    <string name="reconcile_history_partial_rescan">Hindi nasuri nang buo ang history ng mga address. Maaaring hindi lumabas dito ang nawawalang transaksyong DigiDollar o DigiAsset.</string>
     <string name="reconcile_history_too_large">Masyadong malaki ang history ng mga address ng wallet na ito para sa lookup server, kaya mga hindi pa nagagastos na coin lang ang sinuri ng scan na ito. Hindi lalabas dito ang nawawalang transaksyong DigiDollar o DigiAsset.</string>
     <string name="reconcile_intro_body">Karaniwang ang wallet mismo ang nakakahanap ng iyong mga transaksyon, gamit ang compact block filters (BIP157/158) mula sa mga DigiByte peer. Kung naputol ang isang sync, maaaring may mga transaksyong wala sa wallet kahit nasa chain ang mga ito.\n\nIpinapadala ng scan na ito ang mga address ng iyong wallet sa isang DigiByte node, itinatanong kung aling mga hindi pa nagagastos na output at transaksyon ang sa mga iyon, at idinadagdag ang mga wala pa sa wallet.</string>
     <string name="reconcile_txs_already_in_wallet">Mga transaksyong nasa wallet na</string>
@@ -760,7 +763,7 @@
     <string name="restore_other_body">Ang Securus, Coinomi, Ledger, Trezor at ilang lumang wallet ay naglalagay ng coin sa mga address format na hindi ginagamit ng wallet na ito, kaya hindi ito nakikita ng sync. Mahahanap ito ng isang pagsusuri, pero ipinapadala nito ang mga address na nagmumula sa iyong phrase sa DigiScope (api.digiscope.me), na mag-uulat ng anumang pondo sa mga ito. Hindi kailangan para sa phrase mula sa HoldFast Wallet o sa lumang DigiByte app. Maaari mo rin itong patakbuhin mamaya mula sa Mga Setting → Bawiin ang pondo mula sa ibang wallet.</string>
     <string name="restore_other_check">Suriin ang ibang format</string>
     <string name="restore_nudge_title">Na-restore, pero walang nakitang pondo?</string>
-    <string name="restore_nudge_body">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Hinahanap ng “%1$s” ang dalawang format na pinakaginagamit ng mga app na iyon, dito sa phone na ito. Ang DigiAsset na makita nito ay hinahanap sa DigiScope, tulad ng iba pang hawak ng wallet na ito. Sinusuri ng “%2$s” ang mas maraming format, kasama ang sa mga lumang DigiByte wallet: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %3$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
+    <string name="restore_nudge_body">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Hinahanap ng “%1$s” ang dalawang format na pinakaginagamit ng mga app na iyon, dito sa phone na ito. Ang DigiAsset na makita nito ay hinahanap sa DigiStamp at DigiScope, tulad ng iba pang hawak ng wallet na ito. Sinusuri ng “%2$s” ang mas maraming format, kasama ang sa mga lumang DigiByte wallet: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %3$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
     <string name="restore_nudge_body_on">Kung galing ang phrase na ito sa ibang wallet app (Securus, Coinomi, Ledger, Trezor), maaaring nasa mga address format ang mga coin nito na hindi tinitingnan ng karaniwang restore. Sinusuri ng “%1$s” ang mas maraming format, kasama ang sa mga lumang DigiByte wallet: ipinapadala nito ang mga address na nagmumula sa iyong phrase sa %2$s, na mag-uulat ng anumang pondo sa mga ito. Kung nagtakda ka ng passphrase sa kabilang app, mag-restore ulit at ilagay ito.</string>
     <string name="restore_nudge_look_here">Hanapin sa wallet na ito</string>
     <string name="restore_scan_deriving">Dine-derive ang mga address…</string>
@@ -967,7 +970,7 @@
     <string name="reconcile_failed_title">Nabigo ang pag-scan</string>
     <string name="reconcile_fail_no_addresses">Walang available na address (hindi na-load ang wallet?)</string>
     <string name="reconcile_fail_node">Nabigo ang request sa node — tingnan ang network o endpoint</string>
-    <string name="reconcile_fail_too_large">Masyadong malaki ang wallet na ito para sa lookup server, kaya hindi natuloy ang scan. Hindi ito problema sa network, at hindi apektado ang mga coin mo. Hinahanap ng “%1$s” sa ibaba ang mga nawawalang transaksyon nang wala ang server na iyon.</string>
+    <string name="reconcile_fail_too_large">Masyadong malaki ang wallet na ito para sa lookup server, kaya hindi natapos ang scan. Hindi ito problema sa network, at hindi apektado ang mga coin mo. Hinahanap ng “%1$s” sa ibaba ang mga nawawalang transaksyon nang wala ang server na iyon.</string>
     <string name="reconcile_fail_error">Huminto ang pag-scan dahil sa error: %1$s</string>
     <string name="reconcile_stage_pending">Sinusuri ang mga nakabinbing transaksyon…</string>
     <string name="reconcile_stage_history">Ini-scan ang history ng mga address…</string>
@@ -1006,7 +1009,7 @@
     <string name="restore_source_unsure">Hindi sigurado</string>
     <string name="restore_source_unsure_sub">Nagsa-sign in gaya ng dati nang ginagawa ng app na ito. Maaari mong i-on ang sign-in na tugma sa Coinomi sa Mga Setting sa ibang pagkakataon. Kung may kulang na coin, buksan ang “%1$s” sa Mga Setting.</string>
     <string name="restore_source_continue">Magpatuloy</string>
-    <string name="restore_source_watch_note">Ang Coinomi, Ledger, Trezor, Securus at iba pa ay nagtatago ng mga coin sa mas lumang uri ng address. Hahanapin din ng wallet na ito ang mga coin na iyon, at bibilangin at gagastusin ang mga iyon. Hindi na mapapatay ang paghahanap na iyon pagkatapos. Sa teleponong ito ito tumatakbo. Ang DigiAsset na makita nito ay hinahanap sa DigiScope, tulad ng iba pang hawak ng wallet na ito. Itigil ang paggamit ng phrase sa ibang app.</string>
+    <string name="restore_source_watch_note">Ang Coinomi, Ledger, Trezor, Securus at iba pa ay nagtatago ng mga coin sa mas lumang uri ng address. Hahanapin din ng wallet na ito ang mga coin na iyon, at bibilangin at gagastusin ang mga iyon. Hindi na mapapatay ang paghahanap na iyon pagkatapos. Sa teleponong ito ito tumatakbo. Ang DigiAsset na makita nito ay hinahanap sa DigiStamp at DigiScope, tulad ng iba pang hawak ng wallet na ito. Itigil ang paggamit ng phrase sa ibang app.</string>
     <string name="restore_source_unanswered">Hindi na-restore ang wallet. Bumalik at sabihin kung saan galing ang phrase na ito, pagkatapos ay subukan ulit.</string>
     <string name="restore_other_app_failed">Hindi na-restore ang wallet. Bumalik, ilagay muli ang iyong phrase at subukan ulit. Ligtas ang iyong mga coin.</string>
     <string name="set_watch_accounts">Hanapin din ang mga coin mula sa ibang wallet app</string>
@@ -1020,7 +1023,7 @@
     <string name="set_watch_accounts_running_sub">Tumatakbo ang paghahanap. Makakapagpadala ka kapag tapos na ito.</string>
     <string name="watch_accounts_title">Hanapin ang mga lumang coin</string>
     <string name="watch_accounts_when">Kailan unang ginamit ang phrase na ito?</string>
-    <string name="watch_accounts_cost">Sinusuri ng wallet sa teleponong ito ang bawat block mula noon. Maaari itong tumagal nang ilang oras. Hindi ka makakapagpadala hangga\'t hindi ito tapos. Ang DigiAsset na makita nito ay hinahanap sa DigiScope, tulad ng iba pang hawak ng wallet na ito.</string>
+    <string name="watch_accounts_cost">Sinusuri ng wallet sa teleponong ito ang bawat block mula noon. Maaari itong tumagal nang ilang oras. Hindi ka makakapagpadala hangga\'t hindi ito tapos. Ang DigiAsset na makita nito ay hinahanap sa DigiStamp at DigiScope, tulad ng iba pang hawak ng wallet na ito.</string>
     <string name="watch_accounts_cannot_undo">Hindi na ito mapapatay pagkatapos.</string>
     <string name="watch_accounts_start">Simulan</string>
     <string name="watch_accounts_not_started">Hindi nagsimula ang paghahanap. Walang nabago. Subukang muli.</string>

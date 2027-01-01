@@ -145,7 +145,8 @@ fun AssetSendScreen(
     val approved = approval
     // The markers and total of the plan this approval was opened with; never another's.
     val planned by viewModel.plannedCost.collectAsStateWithLifecycle()
-    if (approved != null && shownAsset != null) {
+    // Gone once the send is out: from then on there is nothing to cancel, and the screen itself says that it is sending.
+    if (approved != null && shownAsset != null && sendState !is AssetViewModel.SendState.Sending) {
         AssetSendConfirmDialog(
             asset = shownAsset,
             recipientAddress = approved.address,
@@ -156,7 +157,6 @@ fun AssetSendScreen(
             feeSats = approved.feeEstimateSats,
             plannedCost = planned?.takeIf { it.approval === approved }?.cost,
             raisedFromSats = planned?.takeIf { it.approval === approved }?.raisedFromSats,
-            sending = sendState is AssetViewModel.SendState.Sending,
             askedLine = fromRequest?.let { stringResource(R.string.waiting_asked_on, app.aroundtheblock.wallet.ui.components.waitingTime(context, it.askedAtMs)) },
             onConfirm = {
                 coroutineScope.launch {
@@ -216,11 +216,7 @@ fun AssetSendScreen(
         // What the screen should actually be showing. Extracted to core/asset so the rule
         // is unit-tested rather than only observable by sending a real asset on a device —
         // which is how the "still spinning after a successful send" report was found.
-        val screenState = app.aroundtheblock.wallet.core.asset.AssetSendScreenState.of(
-            sendSucceeded = sendState is AssetViewModel.SendState.Success || sendState is AssetViewModel.SendState.NotYetRelayed,
-            assetLoaded = asset != null,
-            sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure,
-        )
+        val screenState = assetSendScreenStateOf(sendState, assetLoaded = asset != null)
 
         // ── Terminal result banner (success / failure) ───────────────────
         when (val s = sendState) {
@@ -296,6 +292,11 @@ fun AssetSendScreen(
             ) {
                 Text(stringResource(R.string.common_done), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
+            return@Column
+        }
+
+        if (screenState == app.aroundtheblock.wallet.core.asset.AssetSendScreenState.SENDING) {
+            AssetSendingCard(approved, contactName = approved?.let { app.aroundtheblock.wallet.ui.contacts.contactName(contacts, it.address) })
             return@Column
         }
 
@@ -649,7 +650,6 @@ private fun AssetSendConfirmDialog(
     plannedCost: AssetSendCost?,
     /** The custom total typed, when the planned transfer pays more than it; null otherwise. */
     raisedFromSats: Long?,
-    sending: Boolean,
     /** A waiting send's "You asked for this send on …" (TX-QUEUE PR 9); null otherwise. */
     askedLine: String?,
     onConfirm: () -> Unit,
@@ -746,25 +746,16 @@ private fun AssetSendConfirmDialog(
                     OutlinedButton(
                         onClick = onCancel,
                         modifier = Modifier.weight(1f),
-                        enabled = !sending,
                     ) {
                         Text(stringResource(R.string.common_cancel))
                     }
                     Button(
                         onClick = onConfirm,
                         modifier = Modifier.weight(1f),
-                        enabled = !sending && retiredSendAllowed(recipientAddress, retiredConfirmed),
+                        enabled = retiredSendAllowed(recipientAddress, retiredConfirmed),
                         colors = ButtonDefaults.buttonColors(containerColor = DigiByteBlue)
                     ) {
-                        if (sending) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White,
-                            )
-                        } else {
-                            Text(stringResource(R.string.as_confirm), fontWeight = FontWeight.Bold)
-                        }
+                        Text(stringResource(R.string.as_confirm), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -815,6 +806,43 @@ private fun SendResultBanner(
             IconButton(onClick = onDismiss) {
                 Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_dismiss), tint = accent)
             }
+        }
+    }
+}
+
+/** What the screen shows for [sendState]: the core's rule, asked in one place. */
+internal fun assetSendScreenStateOf(
+    sendState: AssetViewModel.SendState,
+    assetLoaded: Boolean,
+): app.aroundtheblock.wallet.core.asset.AssetSendScreenState = app.aroundtheblock.wallet.core.asset.AssetSendScreenState.of(
+    sendSucceeded = sendState is AssetViewModel.SendState.Success || sendState is AssetViewModel.SendState.NotYetRelayed,
+    assetLoaded = assetLoaded,
+    sendMayHaveGone = sendState is AssetViewModel.SendState.Unsure,
+    sending = sendState is AssetViewModel.SendState.Sending,
+)
+
+// ── An approved send that is out ─────────────────────────────────────────────
+
+/** Drawn from the approval alone: the wallet may already have marked the asset's coins spent, and hold none of it. */
+@Composable
+private fun AssetSendingCard(approved: app.aroundtheblock.wallet.core.model.ApprovedSend.Asset?, contactName: String?) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(color = DigiByteAccent)
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(stringResource(R.string.as_sending), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.as_sending_wait),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        approved?.let {
+            Spacer(modifier = Modifier.height(16.dp))
+            AssetConfirmRow(label = stringResource(R.string.ad_asset_id), value = it.assetId)
+            AssetConfirmRow(label = stringResource(R.string.as_quantity), value = it.amountText + " " + tokensNoun(it.units, it.divisibility))
+            contactName?.let { name -> app.aroundtheblock.wallet.ui.contacts.ContactNameRow(name) }
+            AssetConfirmRow(label = stringResource(R.string.send_to), value = it.address)
         }
     }
 }

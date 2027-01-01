@@ -114,7 +114,8 @@ class ChainReconciliationService(
             val closing: Closing get() = when (history) {
                 HistoryHalf.NOT_READ -> Closing.HISTORY_NOT_READ
                 HistoryHalf.TOO_LARGE -> Closing.HISTORY_TOO_LARGE
-                HistoryHalf.PARTIAL -> Closing.HISTORY_PARTIAL
+                // Transactions the wallet cannot check: the same scan finds them again, only the rescan offered below helps.
+                HistoryHalf.PARTIAL -> if (unprovableFromHeight > 0L) Closing.HISTORY_PARTIAL_RESCAN else Closing.HISTORY_PARTIAL
                 HistoryHalf.READ ->
                     if (partition != null && partition.total(ScanClass.NOT_IN_WALLET).count == 0) Closing.NO_MISSING_FUNDS
                     else Closing.NOTHING
@@ -123,7 +124,7 @@ class ChainReconciliationService(
         data class Failed(val failure: Failure, val detail: String = "") : State()
     }
 
-    enum class Closing { NO_MISSING_FUNDS, HISTORY_NOT_READ, HISTORY_PARTIAL, HISTORY_TOO_LARGE, NOTHING }
+    enum class Closing { NO_MISSING_FUNDS, HISTORY_NOT_READ, HISTORY_PARTIAL, HISTORY_PARTIAL_RESCAN, HISTORY_TOO_LARGE, NOTHING }
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()

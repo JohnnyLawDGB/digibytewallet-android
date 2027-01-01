@@ -174,7 +174,7 @@ class WatchAccountsFlowTest {
         assertFalse(text("watch_accounts_on_scan_pending").contains("Nothing was changed"))
         // The search runs on the phone, but a DigiAsset it finds is looked up (OLD-ACCOUNT-SCAN-WORDS; ScreensSayWhatIsTrueTest).
         for (key in listOf("restore_source_watch_note", "watch_accounts_cost")) {
-            assertTrue(text(key), text(key).contains("on this phone") && text(key).contains("looked up at DigiScope"))
+            assertTrue(text(key), text(key).contains("on this phone") && text(key).contains("looked up at DigiStamp and DigiScope"))
         }
     }
 }

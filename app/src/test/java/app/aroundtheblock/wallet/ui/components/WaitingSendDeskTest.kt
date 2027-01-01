@@ -49,6 +49,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -278,6 +279,47 @@ class WaitingSendDeskTest {
         vm.sendAssetTransfer(approved)
         until("sent") { vm.sendState.value is AssetViewModel.SendState.Success }
         coVerify(exactly = 1) { manager.sendAsset("La5x", 150L, 2, "dgb1qpayee", any(), 70_000L, match { it != null }) }
+    }
+
+    /**
+     * The wait for a peer (up to 25 s) starts after the wallet has marked the asset's coins spent. The screen must say that
+     * it is sending, from the approval, and nothing the user dismisses may look like a cancel of a published send.
+     */
+    @Test fun `while an asset send waits for a peer the screen says sending, and it cannot be cancelled`() {
+        held = asset; holds(200L)
+        val peer = kotlinx.coroutines.CompletableDeferred<TxResult>()
+        coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any(), any()) } coAnswers { owned.value = emptyList(); peer.await() }
+        val vm = screen()
+        vm.viewModelScope.launch { vm.selectedAsset.collect {} }   // the screen is on: it reads the held asset
+        vm.open("La5x", review = true)
+        until("confirmed") { vm.approval.value != null }
+        val approved = vm.approval.value!!
+        tap { vm.sendAssetTransfer(approved) }
+        until("the asset is no longer held") { vm.selectedAsset.value == null }
+        fun shown() = app.aroundtheblock.wallet.ui.asset.assetSendScreenStateOf(vm.sendState.value, assetLoaded = vm.selectedAsset.value != null)
+        assertEquals(app.aroundtheblock.wallet.core.asset.AssetSendScreenState.SENDING, shown())
+        for (dismiss in listOf({ vm.cancelConfirm() }, { vm.resetSendState() })) {
+            tap(dismiss)
+            assertEquals(AssetViewModel.SendState.Sending, vm.sendState.value)
+            assertSame("what the screen is drawn from", approved, vm.approval.value)
+        }
+        peer.complete(TxResult.Success("t", app.aroundtheblock.wallet.core.Delivery.NOT_YET_RELAYED))
+        until("the result") { vm.sendState.value == AssetViewModel.SendState.NotYetRelayed("t") }
+        assertEquals(app.aroundtheblock.wallet.core.asset.AssetSendScreenState.DONE, shown())
+        assertNull(vm.approval.value)
+    }
+
+    /** No Compose test runs here, so what is drawn during the wait is read from the source. */
+    @Test fun `during the wait the dialog is gone and the card is drawn from the approval, ahead of the form and the spinner`() {
+        val code = app.aroundtheblock.wallet.ui.KotlinSourceGate.of(
+            java.io.File("src/main/java/app/aroundtheblock/wallet/ui/asset/AssetSendScreen.kt").readText()).code.replace(Regex("\\s+"), " ")
+        assertTrue(code.contains("if (approved != null && shownAsset != null && sendState !is AssetViewModel.SendState.Sending) { AssetSendConfirmDialog("))
+        assertTrue(code.contains("val screenState = assetSendScreenStateOf(sendState, assetLoaded = asset != null)"))
+        val card = code.indexOf("AssetSendScreenState.SENDING) { AssetSendingCard(approved,")
+        assertTrue(card in 1 until code.indexOf("asset?.let { ownedAsset ->"))
+        assertTrue(code.substring(card, code.indexOf("asset?.let { ownedAsset ->")).contains("return@Column"))
+        val body = code.substringAfter("private fun AssetSendingCard(").substringBefore("@Composable")
+        assertTrue(body.contains("R.string.as_sending)") && body.contains("R.string.as_sending_wait)") && !body.contains("OwnedAsset"))
     }
 
     @Test fun `only an asset with no transfer rules is confirmed - the request stays`() {
