@@ -1177,7 +1177,7 @@
     <string name="unlock_wallet_testnet">%1$s（テストネット）</string>
     <string name="wallet_needs_phrase">このウォレット自身のリカバリーフレーズが必要です</string>
     <string name="unlock_forgot_pin">PINを忘れた場合</string>
-    <string name="forgot_pin_body">この端末にあるウォレットのリカバリーフレーズを入力し、新しいPINを設定してください。そのウォレットにパスフレーズがある場合は、それも入力してください。フレーズが確認されるまで何も変更されません。間違ったフレーズは、間違ったPINとして数えられます。その後、この端末にある他のウォレットは、それぞれ開く前に自身のリカバリーフレーズを求めます。フレーズが手元にないウォレットは、二度と開けなくなります。</string>
+    <string name="forgot_pin_body">この端末にあるウォレットのリカバリーフレーズを入力し、新しいPINを設定してください。そのウォレットにパスフレーズがある場合は、それも入力してください。フレーズが確認されるまで何も変更されません。間違ったフレーズでも、間違ったPINと同じ待ち時間が始まりますが、ウォレットが消去されることはありません。その後、この端末にある他のウォレットは、それぞれ開く前に自身のリカバリーフレーズを求めます。フレーズが手元にないウォレットは、新しいPINでは開けません。</string>
     <string name="wallet_phrase_body">PINは正しいですが、このウォレットの鍵は開きません。再びPINで開けるようにするには、このウォレット自身のリカバリーフレーズを入力してください。パスフレーズがある場合は、それも入力してください。</string>
     <string name="pin_layer_notice_title">リカバリーフレーズを安全に保管してください</string>
     <string name="pin_layer_notice_body">PINはウォレットの鍵もロックするようになりました。PINを忘れた場合、ウォレットを戻せるのはリカバリーフレーズだけです。</string>
@@ -1218,4 +1218,7 @@
     <string name="contact_not_for_asset">この連絡先は DigiDollar アドレスです。アセットは送れません。</string>
     <string name="phrase_passphrase_differs">単語は正しいですが、パスフレーズが正しくありません。このウォレットのパスフレーズを正確に入力するか、ない場合は欄を空のままにしてください。何も変更されていません。</string>
     <string name="phrase_is_testnet">これはテストネットのウォレットのフレーズです。この端末にはメインネットのウォレットもあります。メインネットのウォレットのリカバリーフレーズを入力してください。何も変更されておらず、回数にも数えられていません。</string>
+    <string name="first_pin_title">PINを一度入力してください</string>
+    <string name="first_pin_body">PINでウォレットの鍵もロックできるようになりました。一度入力すると有効になり、以後は再起動のたびにPINを求めます。PINが分からなくなった場合は、リカバリーフレーズを持っているウォレットに資金を送ってください。</string>
+    <string name="sec_biometric_off_pin_sub">指紋 / 顔認証がないと、アプリを開けるのはPINだけです。オフにするにはPINを入力してください。</string>
 </resources>

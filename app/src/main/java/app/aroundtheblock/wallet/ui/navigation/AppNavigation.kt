@@ -264,16 +264,31 @@ fun AppNavigation(
     val layerNotice: app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel = hiltViewModel()
     val layerNoticeShown by layerNotice.shown.collectAsStateWithLifecycle()
     LaunchedEffect(walletState, currentRoute) { layerNotice.arrivedAt(currentRoute, walletState) }
-    if (layerNoticeShown) {
-        app.aroundtheblock.wallet.ui.components.PinLayerNotice(
-            onViewPhrase = {
-                layerNotice.answered()
-                app.aroundtheblock.wallet.ui.settings.PhraseViewRequest.ask()
-                navController.navigate("settings_security") { launchSingleTop = true }
-            },
-            onHaveIt = layerNotice::answered,
-        )
+    val firstPinAuth = app.aroundtheblock.wallet.ui.components.rememberSpendAuth()
+    val firstPinScope = rememberCoroutineScope()
+    val firstPinSubtitle = stringResource(R.string.first_pin_title)
+    when (layerNoticeShown) {
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.NOTICE ->
+            app.aroundtheblock.wallet.ui.components.PinLayerNotice(
+                onViewPhrase = {
+                    layerNotice.answered()
+                    app.aroundtheblock.wallet.ui.settings.PhraseViewRequest.ask()
+                    navController.navigate("settings_security") { launchSingleTop = true }
+                },
+                onHaveIt = layerNotice::answered,
+            )
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN ->
+            app.aroundtheblock.wallet.ui.components.FirstPinPrompt(
+                onEnterPin = {
+                    layerNotice.notNow()
+                    firstPinScope.launch { if (firstPinAuth.authorizeWithPin(firstPinSubtitle)) layerNotice.pinEntered() }
+                },
+                onNotNow = layerNotice::notNow,
+            )
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.NOTHING -> Unit
     }
+    // The app's one PIN keypad: a wrong PIN here counts, cools down and wipes as anywhere else.
+    firstPinAuth.Dialogs()
 
     val showBottomNav = currentRoute !in fullScreenRoutes
 

@@ -1177,7 +1177,7 @@
     <string name="unlock_wallet_testnet">%1$s（测试网）</string>
     <string name="wallet_needs_phrase">需要该钱包自己的恢复短语</string>
     <string name="unlock_forgot_pin">忘记 PIN 码？</string>
-    <string name="forgot_pin_body">请输入这部手机上某个钱包的恢复短语，然后设置新的 PIN 码。如果该钱包有密码短语，也请一并输入。恢复短语通过之前不会有任何更改。输错恢复短语会计为一次 PIN 码错误。之后，这部手机上的其他每个钱包在打开前都会要求输入各自的恢复短语。如果你没有某个钱包的恢复短语，该钱包将无法再次打开。</string>
+    <string name="forgot_pin_body">请输入这部手机上某个钱包的恢复短语，然后设置新的 PIN 码。如果该钱包有密码短语，也请一并输入。恢复短语通过之前不会有任何更改。输错恢复短语会像输错 PIN 码一样触发等待时间，但绝不会清除钱包。之后，这部手机上的其他每个钱包在打开前都会要求输入各自的恢复短语。如果你没有某个钱包的恢复短语，该钱包将无法用新 PIN 码打开。</string>
     <string name="wallet_phrase_body">PIN 码正确，但无法打开此钱包的密钥。请输入此钱包自己的恢复短语，以便重新用 PIN 码打开它。如果它有密码短语，也请一并输入。</string>
     <string name="pin_layer_notice_title">请妥善保管恢复短语</string>
     <string name="pin_layer_notice_body">你的 PIN 码现在也会锁定钱包的密钥。如果忘记 PIN 码，只有恢复短语能找回钱包。</string>
@@ -1218,4 +1218,7 @@
     <string name="contact_not_for_asset">此联系人的地址是 DigiDollar 地址，无法向它发送资产。</string>
     <string name="phrase_passphrase_differs">这些单词正确，但密码短语不正确。请准确输入该钱包的密码短语；如果没有密码短语，请将该栏留空。未做任何更改。</string>
     <string name="phrase_is_testnet">这是测试网钱包的恢复短语。这部手机上还有主网钱包：请输入某个主网钱包的恢复短语。未做任何更改，也未计入次数。</string>
+    <string name="first_pin_title">请输入一次 PIN 码</string>
+    <string name="first_pin_body">你的 PIN 码现在还可以锁定钱包的密钥。输入一次即可开启；之后应用每次重新启动都会要求输入。如果你已不记得 PIN 码，请把资金转到你持有恢复短语的钱包。</string>
+    <string name="sec_biometric_off_pin_sub">关闭指纹 / 面容后，只有 PIN 码能打开应用。请输入 PIN 码以关闭。</string>
 </resources>

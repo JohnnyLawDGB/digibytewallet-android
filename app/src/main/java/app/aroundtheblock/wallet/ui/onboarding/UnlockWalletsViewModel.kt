@@ -14,6 +14,7 @@ import app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException
 import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
 import app.aroundtheblock.wallet.core.security.LostPinRecovery
 import app.aroundtheblock.wallet.core.security.PinLayerLockedException
+import app.aroundtheblock.wallet.core.security.PinLayerState
 import app.aroundtheblock.wallet.core.security.PinLayerWallets
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.PinVerifyResult
@@ -120,11 +121,15 @@ class UnlockWalletsViewModel internal constructor(
         if (mayAct(deviceHasFingerprint)) openWallet(byFingerprint = true, wipeUnfinished, deviceLock) else null
 
     /**
-     * PIN-LAYER (owner, 2026-12-28 and 12-31): a fingerprint only lifts the lock over a wallet this process
-     * already opened with the PIN, when the user turned it on, and not during a wrong-PIN cooldown.
+     * PIN-LAYER: a fingerprint lifts the lock over a wallet this process already opened, when the user has
+     * it on and no wrong-PIN cooldown runs. Until the PIN is first entered after the update from 4.1.6 it
+     * also opens a wallet whose record is still plain, as it did there ([fingerprintMayUnlock]).
      */
     fun mayAct(deviceHasFingerprint: Boolean): Boolean =
-        deviceHasFingerprint && fingerprintMayUnlock(seedOpenInProcess = walletManager.isWalletReady(), allowedNow = pinManager.fingerprintAllowed())
+        deviceHasFingerprint && fingerprintMayUnlock(
+            seedOpenInProcess = walletManager.isWalletReady(), allowedNow = pinManager.fingerprintAllowed(),
+            awaitingFirstPin = pinManager.awaitingFirstPin(), recordPlain = walletManager.pinLayerState() == PinLayerState.NOT_LAYERED,
+        )
 
     /**
      * Opens the wallet in use, off the main thread: the restore can block on the native peer-manager lock.
@@ -141,8 +146,8 @@ class UnlockWalletsViewModel internal constructor(
                     // process still holds the one a wipe that could not be verified took off it.
                     !walletManager.hasSavedWallet() -> false
                     walletManager.isWalletReady() -> { walletManager.unlockFromUi(); true }
-                    // Nothing on disk is opened by a fingerprint, whatever the screen offered.
-                    byFingerprint -> { pinFirst = true; false }
+                    // From disk only under the rule, asked here again: the open wallet may have gone since.
+                    byFingerprint && !mayAct(deviceHasFingerprint = true) -> { pinFirst = true; false }
                     else -> restore()
                 }
             }

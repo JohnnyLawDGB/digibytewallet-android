@@ -188,11 +188,13 @@ internal object PinSeedLayer {
 
 /**
  * PIN-LAYER: may a fingerprint unlock now? Owner, 2026-12-28 ("PIN once after a restart, then
- * fingerprint") and 2026-12-31 (not during a wrong-PIN cooldown).
+ * fingerprint"), 2026-12-31 (not during a wrong-PIN cooldown) and 2027-01-01 (as in 4.1.6 until the PIN is
+ * first entered).
  *
- * [seedOpenInProcess] (`WalletManager.isWalletReady()`): a fingerprint only lifts the screen lock over a
- * seed this process already opened with the PIN. It never opens anything stored on disk, whether that
- * record is layered or still plain, so the first unlock of every process takes the PIN.
- * [allowedNow] is [PinManager.fingerprintAllowed]: the user chose it and no cooldown is running.
+ * [seedOpenInProcess] (`WalletManager.isWalletReady()`): a fingerprint lifts the screen lock over a seed
+ * this process already opened. It opens one from disk only while [awaitingFirstPin]
+ * ([PinManager.awaitingFirstPin]) AND the wallet's own record is still plain ([recordPlain]); never a
+ * layered one. [allowedNow] is [PinManager.fingerprintAllowed]: turned on and no cooldown running.
  */
-fun fingerprintMayUnlock(seedOpenInProcess: Boolean, allowedNow: Boolean): Boolean = seedOpenInProcess && allowedNow
+fun fingerprintMayUnlock(seedOpenInProcess: Boolean, allowedNow: Boolean, awaitingFirstPin: Boolean, recordPlain: Boolean): Boolean =
+    allowedNow && (seedOpenInProcess || (awaitingFirstPin && recordPlain))

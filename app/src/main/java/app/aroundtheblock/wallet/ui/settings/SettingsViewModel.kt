@@ -410,6 +410,10 @@ class SettingsViewModel @Inject constructor(
     private val _fingerprintOn = MutableStateFlow(pinManager.fingerprintOn())
     val fingerprintOn: StateFlow<Boolean> = _fingerprintOn.asStateFlow()
 
+    /** No PIN was entered since the update from 4.1.6: turning the fingerprint off would leave only a PIN
+     *  the user may not know, so it is asked for first. */
+    fun pinNeededToTurnFingerprintOff(): Boolean = pinManager.awaitingFirstPin()
+
     /** Stores the choice and shows what is stored. False when the write did not land. Turned on only by a
      *  caller that took the PIN and then a successful prompt; off works at once. */
     fun setFingerprint(on: Boolean): Boolean {

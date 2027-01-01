@@ -60,20 +60,21 @@ object ActiveWallet {
     }
 
     /**
-     * PIN-LAYER: whether any wallet's stored seed on this phone, of either network and in any registry
-     * state, says it is sealed under the PIN layer. Plain fields: no key is asked. THROWS when the records
-     * cannot be listed: a caller about to make a new data key must not take that for "no other wallets".
+     * PIN-LAYER: the IDs of the data keys the wallets' stored seeds on this phone are sealed under, of
+     * either network and in any registry state; empty when none is layered. Plain fields: no key is asked.
+     * THROWS when the records cannot be listed: a caller about to make or drop a data key must not take
+     * that for "no other wallets".
      */
-    fun anyLayeredRecord(context: Context): Boolean {
+    fun layerKeyIds(context: Context): Set<String> {
         val app = context.applicationContext ?: context
         val dir = File(app.dataDir, "shared_prefs")
         val files = dir.list() ?: if (dir.exists()) throw java.io.IOException("the seed records could not be listed") else emptyArray()
         val ids = files.mapNotNull(WalletStores::walletIdOfSeedPrefsFile) + registry(app).allEntryIds()
         val names = ids.map { id -> WalletStores.seedRecordPrefs(WalletScope(id, false)) } +
             WalletStores.seedRecordPrefs(WalletScope.legacy(false))
-        return names.distinct().any { name ->
+        return names.distinct().mapNotNullTo(HashSet()) { name ->
             val p = app.getSharedPreferences(name, Context.MODE_PRIVATE)
-            (p.contains("encrypted_seed") || p.contains("encrypted_seed_v2")) && p.contains(KEY_LAYER_KEY_ID)
+            p.getString(KEY_LAYER_KEY_ID, null)?.takeIf { p.contains("encrypted_seed") || p.contains("encrypted_seed_v2") }
         }
     }
 

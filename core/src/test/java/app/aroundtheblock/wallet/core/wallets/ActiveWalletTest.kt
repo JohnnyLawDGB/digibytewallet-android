@@ -68,14 +68,14 @@ class ActiveWalletTest {
 
     @Test
     fun `a layered wallet other than the first is seen`() {
-        assertEquals(true, ActiveWallet.anyLayeredRecord(withLayeredSecond()))
-        assertEquals(false, ActiveWallet.anyLayeredRecord(context(false)))
+        assertEquals(setOf("k"), ActiveWallet.layerKeyIds(withLayeredSecond()))
+        assertEquals(emptySet<String>(), ActiveWallet.layerKeyIds(context(false)))
     }
 
     @Test
     fun `records that cannot be listed are an error, never no other wallets`() {
         val ctx = context(false)
         java.io.File(ctx.dataDir, "shared_prefs").writeText("not a directory") // listFiles answers null
-        org.junit.Assert.assertThrows(java.io.IOException::class.java) { ActiveWallet.anyLayeredRecord(ctx) }
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { ActiveWallet.layerKeyIds(ctx) }
     }
 }

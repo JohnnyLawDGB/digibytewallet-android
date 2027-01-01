@@ -6,6 +6,7 @@ import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException
 import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
 import app.aroundtheblock.wallet.core.security.PinLayerLockedException
+import app.aroundtheblock.wallet.core.security.PinLayerState
 import app.aroundtheblock.wallet.core.security.PinLayerWallets
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.security.PinVerifyResult
@@ -43,12 +44,16 @@ class UnlockWalletsViewModelTest {
     private val wallets = mockk<PinLayerWallets>()
     private val switcher = mockk<WalletSwitcher>()
     private val done = mutableListOf<String>()
+    private var awaiting = false
+    private var state = PinLayerState.NOT_LAYERED
     private var restore: () -> Boolean = { done += "restore"; true }
     private val working = WalletEntry("a1", "Savings", 2, false, 0L, WalletOrigin.CREATED, 1, EntryState.READY)
 
     private fun vm(answer: PinVerifyResult = PinVerifyResult.Success, ready: Boolean = false, stored: Boolean = true): UnlockWalletsViewModel {
         every { pins.verifyPin(any()) } returns answer
         every { pins.fingerprintAllowed() } returns true
+        every { pins.awaitingFirstPin() } returns awaiting
+        every { wm.pinLayerState() } returns state
         every { wm.hasSavedWallet() } returns stored
         every { wm.isWalletReady() } returns ready
         every { wm.unlockFromUi() } answers { done += "lift" }
@@ -122,7 +127,7 @@ class UnlockWalletsViewModelTest {
         assertEquals(emptyList<String>(), done)
         // Gone from memory between the question and the open.
         val gone = vm()
-        every { wm.isWalletReady() } returnsMany listOf(true, false)
+        every { wm.isWalletReady() } returnsMany listOf(true, false, false)
         assertEquals(UnlockStep.Say(R.string.unlock_subtitle), by(gone))
         assertEquals(emptyList<String>(), done)
     }
@@ -152,5 +157,18 @@ class UnlockWalletsViewModelTest {
         every { switcher.open("a2", false) } returns WalletSwitcher.Result.NOT_SAVED
         assertTrue(vm().open(OtherWalletRow("a1", true, "", false)))
         assertFalse(vm().open(OtherWalletRow("a2", false, "", false)))
+    }
+
+    @Test fun `before the first PIN a fingerprint opens a plain wallet from disk, and layers nothing`() {
+        awaiting = true
+        val by = { vm: UnlockWalletsViewModel -> runBlocking { vm.fingerprintAccepted(true) { error("no prompt is due") } } }
+        assertEquals(UnlockStep.ToWallet, by(vm()))
+        assertEquals(listOf("restore"), done)
+        done.clear()
+        for (closed in PinLayerState.entries - PinLayerState.NOT_LAYERED) {
+            state = closed
+            assertNull("$closed", by(vm()))
+        }
+        assertEquals(emptyList<String>(), done)
     }
 }

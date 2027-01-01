@@ -12,8 +12,8 @@ sealed interface PhraseStep {
     /** On to [route], with the phrase screen gone behind it. */
     data class Go(val route: String) : PhraseStep
 
-    /** Back to the unlock screen; [accepted]: it says the phrase was accepted. */
-    data class BackToUnlock(val accepted: Boolean) : PhraseStep
+    /** Back to the unlock screen, which says the phrase was accepted. */
+    data object BackToUnlock : PhraseStep
 
     /** Show [text] and keep the words; [lockedUntil] adds the countdown of the cooldown that runs. */
     data class Say(@StringRes val text: Int?, val lockedUntil: Long? = null) : PhraseStep
@@ -29,9 +29,7 @@ fun phraseStep(outcome: LostPinOutcome): PhraseStep = when (outcome) {
     is LostPinOutcome.Opened -> PhraseStep.Go(pinSetupRoute(outcome.pinOnly))
     // The proven wallet is not the one in use, which stays closed: the PIN, then that wallet.
     is LostPinOutcome.OpenAfterPin -> PhraseStep.Go(pinThenOpenRoute(WalletToOpen(outcome.id, outcome.testnet)))
-    is LostPinOutcome.Repaired -> PhraseStep.BackToUnlock(accepted = true)
-    // The unlock screen runs the wipe that is owed now, as after the last wrong PIN.
-    LostPinOutcome.WipeOwed -> PhraseStep.BackToUnlock(accepted = false)
+    is LostPinOutcome.Repaired -> PhraseStep.BackToUnlock
     is LostPinOutcome.WrongPhrase -> PhraseStep.Say(R.string.lost_pin_mismatch, outcome.lockedUntil)
     is LostPinOutcome.PassphraseDiffers -> PhraseStep.Say(R.string.phrase_passphrase_differs, outcome.lockedUntil)
     is LostPinOutcome.LockedOut -> PhraseStep.Say(null, outcome.until)

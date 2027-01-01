@@ -80,6 +80,8 @@ fun SecuritySettingsScreen(
     // "View phrase" on the PIN-LAYER notice: this screen's own way to the phrase, gate and all.
     LaunchedEffect(Unit) { if (PhraseViewRequest.take()) activeDialog = SecurityDialog.ViewSeedWarning }
     val fingerprintOn by viewModel.fingerprintOn.collectAsStateWithLifecycle()
+    // What the PIN dialog was opened for.
+    var fingerprintGoesOn by remember { mutableStateOf(true) }
     val keyNotReadyMsg = stringResource(R.string.pin_key_not_ready)
     val keyLostMsg = stringResource(R.string.sec_pin_change_key_lost)
     val fingerprintTitle = stringResource(R.string.pin_biometric_prompt_title)
@@ -130,7 +132,8 @@ fun SecuritySettingsScreen(
 
     /** Off at once; on through the PIN and then a prompt (#217). */
     fun setFingerprint(on: Boolean) {
-        if (on) activeDialog = SecurityDialog.FingerprintPinVerify
+        fingerprintGoesOn = on
+        if (on || viewModel.pinNeededToTurnFingerprintOff()) activeDialog = SecurityDialog.FingerprintPinVerify
         else if (!viewModel.setFingerprint(false)) snackMessage = notSavedMsg
     }
 
@@ -518,7 +521,7 @@ fun SecuritySettingsScreen(
             SecurityDialog.FingerprintPinVerify -> {
                 PinVerifyDialog(
                     title = stringResource(R.string.sec_verify_pin_title),
-                    subtitle = stringResource(R.string.sec_biometric_pin_sub),
+                    subtitle = stringResource(if (fingerprintGoesOn) R.string.sec_biometric_pin_sub else R.string.sec_biometric_off_pin_sub),
                     pinInput = pinInput,
                     pinError = pinError,
                     onDigit = { d ->
@@ -532,7 +535,9 @@ fun SecuritySettingsScreen(
                                             pinInput = ""
                                             activeDialog = SecurityDialog.None
                                             // In the screen's scope: a prompt belongs to the screen that is up.
-                                            scope.launch {
+                                            if (!fingerprintGoesOn) {
+                                                if (!viewModel.setFingerprint(false)) snackMessage = notSavedMsg
+                                            } else scope.launch {
                                                 val prompt = activity?.let { biometricAuth.authenticate(it, title = fingerprintTitle, subtitle = fingerprintSubtitle) }
                                                 if (prompt is BiometricResult.Success) {
                                                     if (!viewModel.setFingerprint(true)) snackMessage = notSavedMsg

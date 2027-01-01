@@ -143,11 +143,13 @@ class PinSeedLayerTest {
         }
     }
 
-    @Test fun `a fingerprint only lifts the lock over a seed already open, and never while it is not allowed`() {
-        assertTrue(fingerprintMayUnlock(seedOpenInProcess = true, allowedNow = true))
-        assertFalse("a fresh process opened a wallet from disk by fingerprint", fingerprintMayUnlock(seedOpenInProcess = false, allowedNow = true))
-        assertFalse("a cooldown, or the switch, did not hold", fingerprintMayUnlock(seedOpenInProcess = true, allowedNow = false))
-        assertFalse(fingerprintMayUnlock(seedOpenInProcess = false, allowedNow = false))
+    @Test fun `a fingerprint opens a wallet from disk only before the first PIN, never a layered one, never when not allowed`() {
+        val yes = mutableListOf<String>()
+        for (open in listOf(true, false)) for (allowed in listOf(true, false)) for (waiting in listOf(true, false)) for (plain in listOf(true, false)) {
+            if (fingerprintMayUnlock(open, allowed, waiting, plain)) yes += "open=$open waiting=$waiting plain=$plain allowed=$allowed"
+        }
+        val lifted = listOf(true, false).flatMap { w -> listOf(true, false).map { p -> "open=true waiting=$w plain=$p allowed=true" } }
+        assertEquals((lifted + "open=false waiting=true plain=true allowed=true").toSet(), yes.toSet())
     }
 
     @Test fun `no memory for the KDF is named where it happens, on both sides`() {

@@ -116,7 +116,7 @@ sealed class LostPinOutcome {
     /** Could not be checked (derivation failed, or a device prompt was declined): nothing changed. */
     object Unchecked : LostPinOutcome()
     /**
-     * "Forgot PIN?": not a wallet on this phone. Counted as a wrong PIN; [lockedUntil] is when the
+     * "Forgot PIN?": not a wallet on this phone. Counted toward the PIN's cooldown; [lockedUntil] is when the
      * cooldown it started ends (wall-clock epoch-ms, for the countdown), or null.
      */
     data class WrongPhrase(val lockedUntil: Long?) : LostPinOutcome()
@@ -129,9 +129,6 @@ sealed class LostPinOutcome {
 
     /** "Forgot PIN?": a wrong-PIN cooldown is running until [until]; the phrase was not compared. */
     data class LockedOut(val until: Long) : LostPinOutcome()
-
-    /** "Forgot PIN?": this wrong entry was the last one before the wipe the user turned on. It is owed now. */
-    object WipeOwed : LostPinOutcome()
 
     /**
      * PIN-LAYER: the phrase of [id] is proven and that wallet opens with the new PIN, but the wallet the
@@ -167,7 +164,7 @@ sealed class LostPinOutcome {
  *
  * Two later doors use the same comparison (PIN-LAYER, docs/specs/pin-layer-seed-encryption.md):
  * "Forgot PIN?" ([prove] with `forgotten`, owner 2026-12-31, which replaces Q4's "not in this change"),
- * where a PIN IS set, so every entry goes through its cooldown and wipe-after-N; and [repair], after the
+ * where a PIN IS set, so every entry goes through its cooldown (never toward wipe-after-N); and [repair], after the
  * right PIN, for a wallet sealed under a data key that PIN does not open.
  *
  * Nothing typed is kept: the caller owns and zeroes the phrase and passphrase bytes; every seed
@@ -253,10 +250,9 @@ class LostPinRecovery(
                 else LostPinOutcome.WrongPhrase(counted.lockedUntil)
             )
             is PinVerifyResult.LockedOut -> Forgotten.Refused(LostPinOutcome.LockedOut(counted.until))
-            PinVerifyResult.ShouldWipe -> Forgotten.Refused(LostPinOutcome.WipeOwed)
             PinVerifyResult.Success, PinVerifyResult.Unavailable -> Forgotten.Checked(found)
-            // The key step belongs to the PIN; a phrase never reaches it.
-            PinVerifyResult.KeyNotReady, PinVerifyResult.KeyLost -> Forgotten.Checked(LostPinCheck.Unknown)
+            // The key step and the wipe belong to the PIN; a phrase never reaches them.
+            PinVerifyResult.KeyNotReady, PinVerifyResult.KeyLost, PinVerifyResult.ShouldWipe -> Forgotten.Checked(LostPinCheck.Unknown)
         }
     }
 
@@ -482,6 +478,7 @@ class LostPinRecovery(
                 // Not landing leaves this wallet plain and opening; the next phrase sets it again.
                 runCatching { pinManager.allowNewDataKey() }.onFailure { runCatching { Log.w(TAG, "a new key is not allowed yet: the write did not land") } }
             }
+            pinManager.dropUnneededKeys()
             return LostPinOutcome.Repaired(entry.id, scope.testnet)
         }
         val closed = PinLayerWallets(registry, managerFactory).everyRecord().map { (_, scope) -> managerFactory.forScope(scope) }

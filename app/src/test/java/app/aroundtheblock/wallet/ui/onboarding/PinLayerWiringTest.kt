@@ -62,7 +62,7 @@ class PinLayerWiringTest {
 
     @Test fun `the Settings switch is off at once, on through the PIN and then a prompt`() {
         val s = gate("ui/settings/SecuritySettingsScreen.kt").flat()
-        assertTrue("if (on) activeDialog = SecurityDialog.FingerprintPinVerify else if (!viewModel.setFingerprint(false))" in s)
+        assertTrue("if (on || viewModel.pinNeededToTurnFingerprintOff()) activeDialog = SecurityDialog.FingerprintPinVerify else if (!viewModel.setFingerprint(false))" in s)
         assertTrue("checked = biometricAvailable && fingerprintOn" in s)
         val on = s.substringAfter("SecurityDialog.FingerprintPinVerify -> {").substringBefore("SecurityDialog.WipePinVerify -> {")
         assertTrue("on without a successful prompt", "if (prompt is BiometricResult.Success) { if (!viewModel.setFingerprint(true))" in on)

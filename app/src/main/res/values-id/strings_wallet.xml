@@ -1177,7 +1177,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Memerlukan frasa pemulihannya sendiri</string>
     <string name="unlock_forgot_pin">Lupa PIN?</string>
-    <string name="forgot_pin_body">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah dihitung sebagai PIN yang salah. Setelah itu, setiap dompet lain di ponsel ini akan meminta frasa pemulihannya sendiri sebelum terbuka. Dompet yang frasanya tidak Anda miliki tidak dapat dibuka lagi.</string>
+    <string name="forgot_pin_body">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah memulai waktu tunggu yang sama seperti PIN yang salah, tetapi tidak pernah menghapus dompet. Setelah itu, setiap dompet lain di ponsel ini akan meminta frasa pemulihannya sendiri sebelum terbuka. Dompet yang frasanya tidak Anda miliki tidak dapat dibuka dengan PIN baru.</string>
     <string name="wallet_phrase_body">PIN Anda benar, tetapi tidak membuka kunci dompet ini. Masukkan frasa pemulihan milik dompet ini agar dapat dibuka lagi dengan PIN Anda. Jika punya passphrase, masukkan juga.</string>
     <string name="pin_layer_notice_title">Simpan frasa pemulihan Anda dengan aman</string>
     <string name="pin_layer_notice_body">PIN Anda kini juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet.</string>
@@ -1218,4 +1218,7 @@
     <string name="contact_not_for_asset">Kontak ini memiliki alamat DigiDollar. Aset tidak dapat dikirim ke alamat ini.</string>
     <string name="phrase_passphrase_differs">Kata-kata ini benar, tetapi passphrase-nya tidak. Masukkan passphrase dompet ini dengan tepat, atau kosongkan kolomnya jika tidak ada. Tidak ada yang diubah.</string>
     <string name="phrase_is_testnet">Ini frasa dompet testnet. Ponsel ini juga menyimpan dompet mainnet: masukkan frasa pemulihan dompet mainnet. Tidak ada yang diubah dan tidak ada yang dihitung.</string>
+    <string name="first_pin_title">Masukkan PIN Anda sekali</string>
+    <string name="first_pin_body">PIN Anda kini juga dapat mengunci kunci dompet Anda. Masukkan sekali untuk mengaktifkannya; setelah itu aplikasi akan memintanya setiap kali dimulai ulang. Jika Anda tidak lagi ingat PIN Anda, kirim dana Anda ke dompet yang frasa pemulihannya Anda miliki.</string>
+    <string name="sec_biometric_off_pin_sub">Tanpa sidik jari / wajah, hanya PIN Anda yang membuka aplikasi. Masukkan untuk menonaktifkannya.</string>
 </resources>

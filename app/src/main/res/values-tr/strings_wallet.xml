@@ -1189,7 +1189,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Kendi kurtarma ifadesi gerekiyor</string>
     <string name="unlock_forgot_pin">PIN’i mi unuttunuz?</string>
-    <string name="forgot_pin_body">Bu telefondaki bir cüzdanın kurtarma ifadesini girin, ardından yeni bir PIN seçin. O cüzdanın parolası (passphrase) varsa onu da girin. İfade kabul edilene kadar hiçbir şey değişmez. Yanlış bir ifade, yanlış PIN olarak sayılır. Sonrasında bu telefondaki diğer her cüzdan, açılmadan önce kendi kurtarma ifadesini ister. İfadesi sizde olmayan bir cüzdan bir daha açılamaz.</string>
+    <string name="forgot_pin_body">Bu telefondaki bir cüzdanın kurtarma ifadesini girin, ardından yeni bir PIN seçin. O cüzdanın parolası (passphrase) varsa onu da girin. İfade kabul edilene kadar hiçbir şey değişmez. Yanlış bir ifade, yanlış PIN ile aynı bekleme süresini başlatır, ancak asla bir cüzdanı silmez. Sonrasında bu telefondaki diğer her cüzdan, açılmadan önce kendi kurtarma ifadesini ister. İfadesi sizde olmayan bir cüzdan yeni PIN ile açılamaz.</string>
     <string name="wallet_phrase_body">PIN’iniz doğru, ancak bu cüzdanın anahtarlarını açmıyor. Cüzdanı yeniden PIN’inizle açmak için bu cüzdanın kendi kurtarma ifadesini girin. Parolası (passphrase) varsa onu da girin.</string>
     <string name="pin_layer_notice_title">Kurtarma ifadenizi güvende tutun</string>
     <string name="pin_layer_notice_body">PIN’iniz artık cüzdanınızın anahtarlarını da kilitler. Unutursanız cüzdanı yalnızca kurtarma ifadeniz geri getirir.</string>
@@ -1230,4 +1230,7 @@
     <string name="contact_not_for_asset">Bu kişinin adresi bir DigiDollar adresi. Bu adrese varlık gönderilemez.</string>
     <string name="phrase_passphrase_differs">Bu kelimeler doğru, ancak parola (passphrase) doğru değil. Bu cüzdanın parolasını tam olarak girin veya parolası yoksa alanı boş bırakın. Hiçbir şey değiştirilmedi.</string>
     <string name="phrase_is_testnet">Bu, bir testnet cüzdanının ifadesi. Bu telefonda bir mainnet cüzdanı da var: bir mainnet cüzdanının kurtarma ifadesini girin. Hiçbir şey değiştirilmedi ve sayılmadı.</string>
+    <string name="first_pin_title">PIN’inizi bir kez girin</string>
+    <string name="first_pin_body">PIN’iniz artık cüzdanınızın anahtarlarını da kilitleyebilir. Açmak için bir kez girin; bundan sonra uygulama her yeniden başlatmada PIN ister. PIN’inizi artık bilmiyorsanız, fonlarınızı kurtarma ifadesi sizde olan bir cüzdana gönderin.</string>
+    <string name="sec_biometric_off_pin_sub">Parmak izi / yüz olmadan uygulamayı yalnızca PIN’iniz açar. Kapatmak için PIN’inizi girin.</string>
 </resources>

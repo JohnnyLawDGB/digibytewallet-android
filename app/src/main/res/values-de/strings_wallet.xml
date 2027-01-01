@@ -1197,7 +1197,7 @@
     <string name="unlock_wallet_testnet">%1$s (Testnet)</string>
     <string name="wallet_needs_phrase">Braucht ihre eigene Wiederherstellungsphrase</string>
     <string name="unlock_forgot_pin">PIN vergessen?</string>
-    <string name="forgot_pin_body">Geben Sie die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein und wählen Sie dann eine neue PIN. Hat diese Wallet eine Passphrase, geben Sie sie ebenfalls ein. Es ändert sich nichts, bis die Phrase angenommen ist. Eine falsche Phrase zählt wie eine falsche PIN. Danach fragt jede andere Wallet auf diesem Telefon nach ihrer eigenen Wiederherstellungsphrase, bevor sie sich öffnet. Eine Wallet, deren Phrase Sie nicht haben, lässt sich nicht wieder öffnen.</string>
+    <string name="forgot_pin_body">Geben Sie die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein und wählen Sie dann eine neue PIN. Hat diese Wallet eine Passphrase, geben Sie sie ebenfalls ein. Es ändert sich nichts, bis die Phrase angenommen ist. Eine falsche Phrase löst dieselbe Wartezeit aus wie eine falsche PIN, löscht aber nie eine Wallet. Danach fragt jede andere Wallet auf diesem Telefon nach ihrer eigenen Wiederherstellungsphrase, bevor sie sich öffnet. Eine Wallet, deren Phrase Sie nicht haben, lässt sich mit der neuen PIN nicht öffnen.</string>
     <string name="wallet_phrase_body">Ihre PIN ist richtig, öffnet aber die Schlüssel dieser Wallet nicht. Geben Sie die eigene Wiederherstellungsphrase dieser Wallet ein, um sie wieder mit Ihrer PIN zu öffnen. Hat sie eine Passphrase, geben Sie sie ebenfalls ein.</string>
     <string name="pin_layer_notice_title">Bewahren Sie Ihre Wiederherstellungsphrase sicher auf</string>
     <string name="pin_layer_notice_body">Ihre PIN sperrt jetzt auch die Schlüssel Ihrer Wallet. Wenn Sie sie vergessen, bringt nur Ihre Wiederherstellungsphrase die Wallet zurück.</string>
@@ -1238,4 +1238,7 @@
     <string name="contact_not_for_asset">Dieser Kontakt hat eine DigiDollar-Adresse. Ein Asset kann nicht dorthin gesendet werden.</string>
     <string name="phrase_passphrase_differs">Diese Wörter sind richtig, aber die Passphrase nicht. Geben Sie die genaue Passphrase dieser Wallet ein oder lassen Sie das Feld leer, wenn sie keine hat. Es wurde nichts geändert.</string>
     <string name="phrase_is_testnet">Das ist die Phrase einer Testnet-Wallet. Auf diesem Telefon ist auch eine Mainnet-Wallet: Geben Sie die Wiederherstellungsphrase einer Mainnet-Wallet ein. Es wurde nichts geändert und nichts gezählt.</string>
+    <string name="first_pin_title">Geben Sie Ihre PIN einmal ein</string>
+    <string name="first_pin_body">Ihre PIN kann jetzt auch die Schlüssel Ihrer Wallet sperren. Geben Sie sie einmal ein, um das einzuschalten; danach fragt die App nach jedem Neustart danach. Wenn Sie Ihre PIN nicht mehr kennen, senden Sie Ihre Guthaben an eine Wallet, deren Wiederherstellungsphrase Sie haben.</string>
+    <string name="sec_biometric_off_pin_sub">Ohne Fingerabdruck / Gesicht öffnet nur Ihre PIN die App. Geben Sie sie ein, um dies auszuschalten.</string>
 </resources>

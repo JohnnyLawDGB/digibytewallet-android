@@ -21,3 +21,15 @@ fun PinLayerNotice(onViewPhrase: () -> Unit, onHaveIt: () -> Unit) {
         dismissButton = { TextButton(onClick = onViewPhrase) { Text(stringResource(R.string.pin_layer_notice_view)) } },
     )
 }
+
+/** PIN-LAYER: asks for the PIN once after a fingerprint opened the wallet. Never in the way: every way out goes on. */
+@Composable
+fun FirstPinPrompt(onEnterPin: () -> Unit, onNotNow: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onNotNow,
+        title = { Text(stringResource(R.string.first_pin_title)) },
+        text = { Text(stringResource(R.string.first_pin_body)) },
+        confirmButton = { TextButton(onClick = onEnterPin) { Text(stringResource(R.string.unlock_title)) } },
+        dismissButton = { TextButton(onClick = onNotNow) { Text(stringResource(R.string.common_not_now)) } },
+    )
+}

@@ -110,8 +110,8 @@ fun LostPinPhraseScreen(
                 popUpTo(if (asks == PhraseAsk.LOST_PIN) LOST_PIN_PHRASE_ROUTE else "unlock") { inclusive = true }
                 launchSingleTop = true
             }
-            is PhraseStep.BackToUnlock -> {
-                if (step.accepted) navController.previousBackStackEntry?.savedStateHandle?.set(WALLET_PHRASE_DONE_KEY, true)
+            PhraseStep.BackToUnlock -> {
+                navController.previousBackStackEntry?.savedStateHandle?.set(WALLET_PHRASE_DONE_KEY, true)
                 navController.popBackStack()
             }
             is PhraseStep.Say -> message = listOfNotNull(

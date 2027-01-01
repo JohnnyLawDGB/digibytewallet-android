@@ -61,6 +61,7 @@ class PinLayerFaultSweepTest {
                 Fault.arm(mode, at)
                 try { act(p) } catch (t: Throwable) { /* the flow was stopped or refused */ }
                 Fault.reset()
+                io.mockk.clearStaticMockk(Log::class, answers = false) // its recorded calls: one sweep makes very many
                 val wrong = try { p.restart(); check(p) } catch (t: Throwable) { "threw $t" }
                 if (wrong != null) bad += "realFile=$realFile $mode at $at (${steps[at]}): $wrong"
             }
@@ -89,8 +90,7 @@ class PinLayerFaultSweepTest {
     private fun from416(p: PinLayerPhone, bound: Boolean) {
         p.bound = bound
         p.pinManager.setPin(PIN)
-        p.pinStore.remove("pin_layer_dk"); p.pinStore.remove("pin_fingerprint")
-        PinLayerKey.drop()
+        p.asLeftBy416()
         p.addThree()
         p.bound = true
         p.restart()
@@ -115,8 +115,15 @@ class PinLayerFaultSweepTest {
         when (rightPin(p)) {
             null -> "no PIN is right"
             PIN -> { p.restart(); everyWalletOpens(p) }
-            else -> if (!p.opens(p.scopes[1], PHRASE_B, passB)) "the proven wallet is closed" else {
-                p.repair(PHRASE_A); p.repair(PHRASE_T); everyWalletOpens(p)
+            else -> when {
+                !p.opens(p.scopes[1], PHRASE_B, passB) -> "the proven wallet is closed"
+                // The old key is aside from the very write that replaced it, for each wallet that needs it.
+                !p.keptKeyOpens(p.scopes[0], PIN, PHRASE_A) || !p.keptKeyOpens(p.scopes[2], PIN, PHRASE_T) -> "the old key is gone: ${p.kept().keys}"
+                p.keptKeyOpens(p.scopes[0], NEW_PIN, PHRASE_A) -> "the new PIN opens the old key"
+                else -> {
+                    p.repair(PHRASE_A); p.repair(PHRASE_T)
+                    everyWalletOpens(p) ?: if (p.kept().isEmpty()) null else "a key no record names is kept"
+                }
             }
         }
     })
@@ -143,4 +150,42 @@ class PinLayerFaultSweepTest {
             else -> null
         }
     })
+
+    /** 4.1.6 changed the PIN and left the wrapped key under the old one. */
+    @Test fun `a PIN 4_1_6 changed, and the repairs`() = sweep({ p ->
+        layered(p)
+        p.pinManager.verifyPin(PIN)
+        val old = listOf("pin_layer_dk", "pin_layer_dk_id").associateWith { p.pinStore.getString(it)!! }
+        p.pinManager.changePin(NEW_PIN)
+        old.forEach { (k, v) -> p.pinStore.putString(k, v) }
+        p.restart()
+    }, { p ->
+        p.pinManager.verifyPin(NEW_PIN); p.repair(PHRASE_B, passB); p.pinManager.verifyPin(NEW_PIN); p.wallets().layerEvery()
+    }, { p ->
+        when (val r = p.pinManager.verifyPin(NEW_PIN)) {
+            PinVerifyResult.KeyLost -> if (p.pinStore.getString("pin_layer_dk") == null) "the old key is gone" else null
+            PinVerifyResult.Success -> {
+                val first = if (p.keptKeyOpens(p.scopes[0], PIN, PHRASE_A)) null else "the old key was not kept"
+                first ?: run { p.repair(PHRASE_A); p.repair(PHRASE_T); p.repair(PHRASE_B, passB); everyWalletOpens(p) }
+                    ?: if (p.kept().isEmpty()) null else "a key no record names is kept"
+            }
+            else -> "the PIN answered $r"
+        }
+    })
+
+    /** The update, for someone who uses the fingerprint: opened by it first, then the PIN once. */
+    private fun fingerprintThenPin(bound: Boolean) = sweep({ from416(it, bound) }, { p ->
+        check(p.fingerprintOpens(p.scopes[1], PHRASE_B, passB))
+        firstUnlock(p)
+    }, { p ->
+        val opensByFinger = p.scopes.indices.map { p.fingerprintOpens(p.scopes[it], words(it).first, words(it).second) }
+        when {
+            p.pinManager.awaitingFirstPin() && opensByFinger.any { !it } -> "locked out before the PIN was ever entered: $opensByFinger"
+            !p.pinManager.awaitingFirstPin() && opensByFinger.any { it } -> "a fingerprint opens a wallet after the PIN: $opensByFinger"
+            else -> { p.restart(); everyWalletOpens(p) ?: if (p.pinManager.awaitingFirstPin()) "the PIN did not end it" else null }
+        }
+    })
+
+    @Test fun `a fingerprint before the first PIN`() = fingerprintThenPin(bound = true)
+    @Test fun `a fingerprint before the first PIN, records not bound to the device lock`() = fingerprintThenPin(bound = false)
 }

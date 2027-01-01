@@ -76,19 +76,54 @@ internal class PinLayerPhone(root: File, private val realFile: Boolean = false) 
         recordExists = ::holds,
         recordsOnDisk = { scopes.filter { !it.isLegacy }.map { it.walletId to it.testnet } },
     )
+    // One manager per wallet and process: a sweep asks for them many thousand times, and mocks are not cheap.
+    private val utxos = mockk<app.aroundtheblock.wallet.core.UtxoManager>(relaxed = true)
+    private val eraser = mockk<app.aroundtheblock.wallet.core.WalletDataEraser>(relaxed = true)
+    private val managers = HashMap<Pair<WalletScope, Boolean>, WalletManager>()
     val factory = WalletManagerFactory { scope ->
-        WalletManager(
-            context = ctx,
-            keyStoreManager = keyStoreManagerOver(vault, authBound = bound, alias = WalletStores.keyAlias(scope)),
-            utxoManager = mockk(relaxed = true), dataEraser = mockk(relaxed = true), quiesceNative = { },
-            createNative = { _, _ -> true }, recoverNative = { _, _, _, _ -> true }, seedNative = derive,
-            rescanNative = { }, birthHeightNative = { 21_500_000L }, releaseDatabaseKey = { true },
-            scope = scope, storesLeft = { false },
-        )
+        managers.getOrPut(scope to bound) {
+            WalletManager(
+                context = ctx,
+                keyStoreManager = keyStoreManagerOver(vault, authBound = bound, alias = WalletStores.keyAlias(scope)),
+                utxoManager = utxos, dataEraser = eraser, quiesceNative = { },
+                createNative = { _, _ -> true }, recoverNative = { _, _, _, _ -> true }, seedNative = derive,
+                rescanNative = { }, birthHeightNative = { 21_500_000L }, releaseDatabaseKey = { true },
+                scope = scope, storesLeft = { false },
+            )
+        }
     }
-    private fun layered() = scopes.any { holds(it) && record(it).contains("pin_layer_key_id") }
+    /** As `ActiveWallet.layerKeyIds` reads them. */
+    private fun keyIds(): Set<String> = scopes.filter(::holds).mapNotNullTo(HashSet()) { keyIdOf(it) }
+    fun keyIdOf(scope: WalletScope): String? = record(scope).getString("pin_layer_key_id", null)
+
+    /** The wrapped keys kept aside, by ID. */
+    fun kept(): Map<String, String> = pinStore.getString("pin_layer_dk_kept").orEmpty().split(';').filter { it.isNotEmpty() }
+        .associate { it.substringBefore(':') to it.substringAfter(':') }
+
+    /** What a later "enter your earlier PIN" could do: [pin] opens the kept key [scope]'s record names, and that opens the record. */
+    fun keptKeyOpens(scope: WalletScope, pin: String, phrase: String, pass: String? = null): Boolean {
+        val blob = kept()[keyIdOf(scope) ?: return false] ?: return false
+        val kdf = Argon2idHash { p, s -> MessageDigest.getInstance("SHA-256").run { update(s); digest(p) } }
+        val bytes = blob.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val opened = PinSeedLayer.unwrapDataKey(bytes, pin.toByteArray(), kdf) as? PinSeedLayer.Unwrap.Opened ?: return false
+        val now = PinLayerKey.copy()
+        return try { PinLayerKey.hold(opened.dataKey); opens(scope, phrase, pass) } finally { now?.let(PinLayerKey::hold) ?: PinLayerKey.drop() }
+    }
+
+    /** The update from 4.1.6 with wallets on the phone: a PIN, plain records, no wrapped key, and no choice made in 4.1.7. */
+    fun asLeftBy416() {
+        listOf("pin_layer_dk", "pin_layer_dk_id", "pin_layer_pin_typed", "pin_fingerprint").forEach { pinStore.remove(it) }
+        PinLayerKey.drop()
+    }
+
+    /** A fingerprint on the unlock screen of a fresh process: what the app's rule lets it open. */
+    fun fingerprintOpens(scope: WalletScope, phrase: String, pass: String? = null): Boolean =
+        fingerprintMayUnlock(
+            seedOpenInProcess = false, allowedNow = pinManager.fingerprintAllowed(),
+            awaitingFirstPin = pinManager.awaitingFirstPin(), recordPlain = wm(scope).pinLayerState() == PinLayerState.NOT_LAYERED,
+        ) && opens(scope, phrase, pass)
     fun pins() = PinManager(
-        pinStore, { p, s -> if (!Fault.op("kdf")) throw OutOfMemoryError("64 MiB"); MessageDigest.getInstance("SHA-256").run { update(s); digest(p) } }, clock, PinLayerKey, ::layered,
+        pinStore, { p, s -> if (!Fault.op("kdf")) throw OutOfMemoryError("64 MiB"); MessageDigest.getInstance("SHA-256").run { update(s); digest(p) } }, clock, PinLayerKey, ::keyIds,
     )
     var pinManager = pins()
     fun recovery() = LostPinRecovery(pinManager, registry, factory, derive)
@@ -98,6 +133,7 @@ internal class PinLayerPhone(root: File, private val realFile: Boolean = false) 
 
     fun restart() {
         prefs.reloadAll()
+        managers.clear()
         PinLayerKey.drop()
         LostPinMark.clear()
         pinStore = openPinStore()
@@ -133,8 +169,8 @@ internal class PinLayerPhone(root: File, private val realFile: Boolean = false) 
 }
 
 /** Two mainnet wallets, one testnet wallet, all layered under [pin]. */
-internal class ThreeWallets(val p: PinLayerPhone) {
-    init { p.pinManager.setPin(PIN) }
+internal class ThreeWallets(val p: PinLayerPhone, layered: Boolean = true) {
+    init { if (layered) p.pinManager.setPin(PIN) }
     val a = p.add(PHRASE_A); val b = p.add(PHRASE_B); val t = p.add(PHRASE_T, testnet = true)
-    init { for (s in listOf(a, b, t)) assertEquals(PinLayerState.OPENS, p.wm(s).pinLayerState()) }
+    init { if (layered) for (s in listOf(a, b, t)) assertEquals(PinLayerState.OPENS, p.wm(s).pinLayerState()) }
 }
