@@ -69,6 +69,7 @@ class LostPinPhraseCheckTest {
                 every { wm.hasSavedWallet() } answers { scope.walletId in recs }
                 every { wm.recordIdentity() } answers { recs[scope.walletId]?.v2 }
                 every { wm.layerIdentity() } returns null
+                every { wm.wordsAre(any()) } returns false
                 every { wm.pinLayerState() } returns PinLayerState.NOT_LAYERED
                 every { wm.recordFingerprintV1() } answers { recs[scope.walletId]?.v1 }
                 every { wm.sealedIdentityIs(any()) } answers { recs.getValue(scope.walletId).sealed.of(firstArg()) }
@@ -196,7 +197,7 @@ class LostPinPhraseCheckTest {
     @Test fun `a testnet wallet's phrase is refused while a mainnet wallet is stored`() {
         walletOf(right, testnet = false)
         walletOf(other, testnet = true)
-        assertEquals(LostPinCheck.Mismatch, recovery.check(other, null))
+        assertEquals(LostPinCheck.TestnetPhrase, recovery.check(other, null))
     }
 
     @Test fun `a testnet wallet's phrase is accepted when no mainnet wallet is stored`() {

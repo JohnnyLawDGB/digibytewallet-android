@@ -48,16 +48,12 @@ import app.aroundtheblock.wallet.core.Bip39Passphrase
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
-import app.aroundtheblock.wallet.core.security.LostPinOutcome
 import app.aroundtheblock.wallet.core.security.LostPinRecovery
 import app.aroundtheblock.wallet.ui.components.SecureWindow
 import app.aroundtheblock.wallet.ui.components.keyboardPadding
 import app.aroundtheblock.wallet.ui.components.pinLockedCountdownMessage
 import app.aroundtheblock.wallet.ui.navigation.LOST_PIN_PHRASE_ROUTE
 import app.aroundtheblock.wallet.ui.navigation.WALLET_PHRASE_DONE_KEY
-import app.aroundtheblock.wallet.ui.navigation.WalletToOpen
-import app.aroundtheblock.wallet.ui.navigation.pinThenOpenRoute
-import app.aroundtheblock.wallet.ui.navigation.pinSetupRoute
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteBlue
 import app.aroundtheblock.wallet.ui.theme.DigiByteRed
@@ -105,47 +101,25 @@ fun LostPinPhraseScreen(
 
     val promptTitle = stringResource(R.string.app_name_display)
     val promptSubtitle = stringResource(R.string.lost_pin_prompt_subtitle)
-    val mismatchMsg = stringResource(R.string.lost_pin_mismatch)
-    val uncheckedMsg = stringResource(R.string.lost_pin_unchecked)
-    val unreadableMsg = stringResource(R.string.lost_pin_unreadable)
     val resources = context.resources
-    val activeUnreadableMsg = stringResource(R.string.lost_pin_active_unreadable)
 
     LaunchedEffect(state) {
         val done = state as? LostPinPhraseViewModel.State.Done ?: return@LaunchedEffect
-        when (val outcome = done.outcome) {
-            is LostPinOutcome.Opened -> {
-                // The phrase screen is replaced by PIN setup; Back there leaves the app.
-                navController.navigate(pinSetupRoute(outcome.pinOnly)) {
-                    popUpTo(if (asks == PhraseAsk.LOST_PIN) LOST_PIN_PHRASE_ROUTE else "unlock") { inclusive = true }
-                    launchSingleTop = true
-                }
+        when (val step = phraseStep(done.outcome)) {
+            is PhraseStep.Go -> navController.navigate(step.route) {
+                popUpTo(if (asks == PhraseAsk.LOST_PIN) LOST_PIN_PHRASE_ROUTE else "unlock") { inclusive = true }
+                launchSingleTop = true
             }
-            is LostPinOutcome.OpenAfterPin -> {
-                // The proven wallet is not the one in use, which stays closed: the PIN, then that wallet.
-                navController.navigate(pinThenOpenRoute(WalletToOpen(outcome.id, outcome.testnet))) {
-                    popUpTo(if (asks == PhraseAsk.LOST_PIN) LOST_PIN_PHRASE_ROUTE else "unlock") { inclusive = true }
-                    launchSingleTop = true
-                }
-            }
-            is LostPinOutcome.Repaired -> {
-                navController.previousBackStackEntry?.savedStateHandle?.set(WALLET_PHRASE_DONE_KEY, true)
+            is PhraseStep.BackToUnlock -> {
+                if (step.accepted) navController.previousBackStackEntry?.savedStateHandle?.set(WALLET_PHRASE_DONE_KEY, true)
                 navController.popBackStack()
             }
-            is LostPinOutcome.WrongPhrase ->
-                message = listOfNotNull(mismatchMsg, outcome.lockedUntil?.let { pinLockedCountdownMessage(resources, it) }).joinToString(" ")
-            is LostPinOutcome.LockedOut -> message = pinLockedCountdownMessage(resources, outcome.until)
-            // The unlock screen runs the wipe that is owed now, as after the last wrong PIN.
-            LostPinOutcome.WipeOwed -> navController.popBackStack()
-            LostPinOutcome.Mismatch -> message = mismatchMsg
-            LostPinOutcome.Unchecked -> message = uncheckedMsg
-            LostPinOutcome.Unreadable -> message = unreadableMsg
-            LostPinOutcome.ActiveUnreadable -> message = activeUnreadableMsg
-            LostPinOutcome.KeyLost -> keyLost = true
-            // The app restarts into the matched wallet; nothing to show meanwhile.
-            is LostPinOutcome.SwitchTo -> Unit
-            // A PIN was set meanwhile, or no record is left: the start decides again.
-            LostPinOutcome.NotNeeded -> message = uncheckedMsg
+            is PhraseStep.Say -> message = listOfNotNull(
+                step.text?.let { resources.getString(it) },
+                step.lockedUntil?.let { pinLockedCountdownMessage(resources, it) },
+            ).joinToString(" ")
+            PhraseStep.KeyLost -> keyLost = true
+            PhraseStep.Wait -> Unit
         }
         viewModel.consumed()
     }
@@ -181,13 +155,7 @@ fun LostPinPhraseScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(
-                    when (asks) {
-                        PhraseAsk.LOST_PIN -> R.string.lost_pin_body
-                        PhraseAsk.FORGOT_PIN -> R.string.forgot_pin_body
-                        PhraseAsk.REPAIR -> R.string.wallet_phrase_body
-                    }
-                ),
+                text = stringResource(phraseBody(asks)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFB0BEC5)
             )

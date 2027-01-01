@@ -52,4 +52,30 @@ class ActiveWalletTest {
         assertEquals(WalletScope.legacy(true), ActiveWallet.scope(context(testnet = true)))
         assertEquals(WalletScope.legacy(true), ActiveWallet.scope(context(testnet = true)))
     }
+
+    // ── PIN-LAYER: is any wallet's record layered ──────────────────────────────────────────────────
+
+    /** A phone whose legacy wallet is plain and whose added wallet [id] is layered, its record on disk. */
+    private fun withLayeredSecond(id: String = "a1b2c3d4a1b2c3d4"): android.content.Context {
+        val prefs = InMemoryPrefsFactory()
+        prefs.prefsFor("dgb_wallet_seed").seed("encrypted_seed_v2", "x")
+        prefs.prefsFor("dgb_wallet_seed_$id").apply { seed("encrypted_seed_v2", "x"); seed("pin_layer_key_id", "k") }
+        val ctx = context(false, prefs)
+        java.io.File(ctx.dataDir, "shared_prefs").mkdirs()
+        java.io.File(ctx.dataDir, "shared_prefs/dgb_wallet_seed_$id.xml").writeText("<map/>")
+        return ctx
+    }
+
+    @Test
+    fun `a layered wallet other than the first is seen`() {
+        assertEquals(true, ActiveWallet.anyLayeredRecord(withLayeredSecond()))
+        assertEquals(false, ActiveWallet.anyLayeredRecord(context(false)))
+    }
+
+    @Test
+    fun `records that cannot be listed are an error, never no other wallets`() {
+        val ctx = context(false)
+        java.io.File(ctx.dataDir, "shared_prefs").writeText("not a directory") // listFiles answers null
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { ActiveWallet.anyLayeredRecord(ctx) }
+    }
 }

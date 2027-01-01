@@ -1201,7 +1201,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Precisa da própria frase de recuperação</string>
     <string name="unlock_forgot_pin">Esqueceu o PIN?</string>
-    <string name="forgot_pin_body">Digite a frase de recuperação de uma carteira deste celular e depois escolha um novo PIN. Se essa carteira tiver uma senha adicional (passphrase), digite-a também. Nada muda até a frase ser aceita. Uma frase errada conta como um PIN errado. Depois disso, cada uma das outras carteiras deste celular pedirá a própria frase de recuperação antes de abrir.</string>
+    <string name="forgot_pin_body">Digite a frase de recuperação de uma carteira deste celular e depois escolha um novo PIN. Se essa carteira tiver uma senha adicional (passphrase), digite-a também. Nada muda até a frase ser aceita. Uma frase errada conta como um PIN errado. Depois disso, cada uma das outras carteiras deste celular pedirá a própria frase de recuperação antes de abrir. Uma carteira cuja frase você não tem não poderá ser aberta de novo.</string>
     <string name="wallet_phrase_body">Seu PIN está certo, mas não abre as chaves desta carteira. Digite a frase de recuperação desta carteira para abri-la de novo com seu PIN. Se ela tiver uma senha adicional (passphrase), digite-a também.</string>
     <string name="pin_layer_notice_title">Guarde bem sua frase de recuperação</string>
     <string name="pin_layer_notice_body">Seu PIN agora também bloqueia as chaves da sua carteira. Se você esquecê-lo, só a sua frase de recuperação traz a carteira de volta.</string>
@@ -1240,4 +1240,6 @@
     <string name="contact_switch_dgb">Este contato tem um endereço DigiByte. Enviar DGB para ele em vez de DigiDollar? O valor digitado é apagado.</string>
     <string name="contact_switch_use">Usar este endereço</string>
     <string name="contact_not_for_asset">Este contato tem um endereço DigiDollar. Não é possível enviar um ativo para ele.</string>
+    <string name="phrase_passphrase_differs">Estas palavras estão certas, mas a senha adicional (passphrase) não. Digite exatamente a desta carteira ou deixe o campo vazio se ela não tiver. Nada foi alterado.</string>
+    <string name="phrase_is_testnet">Esta é a frase de uma carteira da testnet. Este celular também tem uma carteira da mainnet: digite a frase de recuperação de uma carteira da mainnet. Nada foi alterado nem contabilizado.</string>
 </resources>

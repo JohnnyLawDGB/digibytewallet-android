@@ -321,4 +321,34 @@ class SeedRecordPinLayerTest {
         assertEquals(PinLayerState.NOT_LAYERED, wm.pinLayerState())
         assertEquals(null, wm.layerIdentity())
     }
+
+    @Test fun `the open writes the layer's own identity back when it is gone`() {
+        PinLayerKey.hold(dataKey)
+        val h = Harness()
+        val wm = h.walletManager()
+        assertTrue(wm.createWallet(phrase, passphrase))
+        val identity = wm.recordIdentity()
+        h.seedStore.edit().remove("pin_layer_identity").remove("pin_layer_key_id").commit()
+        WipeGuard.resetForTest()
+        assertTrue(wm.restoreFromDisk())
+        assertEquals("a later downgrade would lock the wallet out of its own phrase", identity, wm.layerIdentity())
+        assertEquals(PinLayerState.OPENS, wm.pinLayerState())
+    }
+
+    @Test fun `rewriting a record never makes a key it may already have`() {
+        for (bound in listOf(true, false)) {
+            val h = Harness(authBound = bound)
+            val wm = h.walletManager()
+            assertTrue(wm.createWallet(phrase, null))
+            val own = if (bound) BOUND_ALIAS else LEGACY_ALIAS
+            h.vault.events.clear()
+            PinLayerKey.hold(dataKey); wm.layerIfPlain()
+            assertTrue(wm.recordIsPinLayered())
+            PinLayerKey.drop()
+            assertTrue(wm.rebuildLayeredRecordFromPhrase(phrase.toByteArray(), null))
+            // On Android 11 and below "no such key" is also what a failed lookup answers: making one then
+            // would replace the key the stored record is sealed under.
+            assertEquals("bound=$bound", emptyList<String>(), h.vault.events.filter { it == "create:$own" })
+        }
+    }
 }

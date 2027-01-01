@@ -1177,7 +1177,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Cần cụm từ khôi phục của chính ví này</string>
     <string name="unlock_forgot_pin">Quên mã PIN?</string>
-    <string name="forgot_pin_body">Nhập cụm từ khôi phục của một ví trên điện thoại này, rồi chọn mã PIN mới. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó. Không có gì thay đổi cho đến khi cụm từ được chấp nhận. Cụm từ sai được tính như mã PIN sai. Sau đó, mỗi ví khác trên điện thoại này sẽ yêu cầu cụm từ khôi phục của chính nó trước khi mở.</string>
+    <string name="forgot_pin_body">Nhập cụm từ khôi phục của một ví trên điện thoại này, rồi chọn mã PIN mới. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó. Không có gì thay đổi cho đến khi cụm từ được chấp nhận. Cụm từ sai được tính như mã PIN sai. Sau đó, mỗi ví khác trên điện thoại này sẽ yêu cầu cụm từ khôi phục của chính nó trước khi mở. Ví mà bạn không có cụm từ khôi phục sẽ không thể mở lại được.</string>
     <string name="wallet_phrase_body">Mã PIN của bạn đúng, nhưng không mở được các khóa của ví này. Nhập cụm từ khôi phục của chính ví này để mở lại ví bằng mã PIN. Nếu ví có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó.</string>
     <string name="pin_layer_notice_title">Giữ cụm từ khôi phục của bạn an toàn</string>
     <string name="pin_layer_notice_body">Mã PIN của bạn giờ cũng khóa các khóa của ví. Nếu bạn quên mã PIN, chỉ cụm từ khôi phục mới có thể đưa ví trở lại.</string>
@@ -1216,4 +1216,6 @@
     <string name="contact_switch_dgb">Liên hệ này có địa chỉ DigiByte. Gửi DGB đến đó thay vì DigiDollar? Số tiền bạn đã nhập sẽ bị xóa.</string>
     <string name="contact_switch_use">Dùng địa chỉ này</string>
     <string name="contact_not_for_asset">Liên hệ này có địa chỉ DigiDollar. Không thể gửi tài sản đến đó.</string>
+    <string name="phrase_passphrase_differs">Các từ này đúng, nhưng mật khẩu bổ sung (passphrase) thì không. Hãy nhập chính xác mật khẩu bổ sung của ví này, hoặc để trống nếu ví không có. Không có gì thay đổi.</string>
+    <string name="phrase_is_testnet">Đây là cụm từ của một ví testnet. Điện thoại này cũng có ví mainnet: hãy nhập cụm từ khôi phục của một ví mainnet. Không có gì thay đổi và không có gì bị tính.</string>
 </resources>

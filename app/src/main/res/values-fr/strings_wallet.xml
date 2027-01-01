@@ -1181,7 +1181,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">A besoin de sa propre phrase de récupération</string>
     <string name="unlock_forgot_pin">Code PIN oublié ?</string>
-    <string name="forgot_pin_body">Saisissez la phrase de récupération d’un portefeuille de ce téléphone, puis choisissez un nouveau code PIN. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi. Rien ne change tant que la phrase n’est pas acceptée. Une phrase erronée compte comme un code PIN erroné. Ensuite, chaque autre portefeuille de ce téléphone demandera sa propre phrase de récupération avant de s’ouvrir.</string>
+    <string name="forgot_pin_body">Saisissez la phrase de récupération d’un portefeuille de ce téléphone, puis choisissez un nouveau code PIN. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi. Rien ne change tant que la phrase n’est pas acceptée. Une phrase erronée compte comme un code PIN erroné. Ensuite, chaque autre portefeuille de ce téléphone demandera sa propre phrase de récupération avant de s’ouvrir. Un portefeuille dont vous n’avez pas la phrase ne pourra plus être ouvert.</string>
     <string name="wallet_phrase_body">Votre code PIN est correct, mais il n’ouvre pas les clés de ce portefeuille. Saisissez la phrase de récupération propre à ce portefeuille pour l’ouvrir à nouveau avec votre code PIN. S’il a une phrase secrète (passphrase), saisissez-la aussi.</string>
     <string name="pin_layer_notice_title">Gardez votre phrase de récupération en lieu sûr</string>
     <string name="pin_layer_notice_body">Votre code PIN verrouille désormais aussi les clés de votre portefeuille. Si vous l’oubliez, seule votre phrase de récupération peut restaurer le portefeuille.</string>
@@ -1220,4 +1220,6 @@
     <string name="contact_switch_dgb">Ce contact a une adresse DigiByte. Lui envoyer des DGB au lieu de DigiDollar ? Le montant saisi est effacé.</string>
     <string name="contact_switch_use">Utiliser cette adresse</string>
     <string name="contact_not_for_asset">Ce contact a une adresse DigiDollar. Un actif ne peut pas y être envoyé.</string>
+    <string name="phrase_passphrase_differs">Ces mots sont corrects, mais pas la phrase secrète (passphrase). Saisissez exactement celle de ce portefeuille, ou laissez le champ vide s’il n’en a pas. Rien n’a été modifié.</string>
+    <string name="phrase_is_testnet">C’est la phrase d’un portefeuille testnet. Ce téléphone contient aussi un portefeuille mainnet : saisissez la phrase de récupération d’un portefeuille mainnet. Rien n’a été modifié ni compté.</string>
 </resources>

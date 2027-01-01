@@ -217,4 +217,15 @@ class PinLayerFailurePathTest {
         assertFalse(store.contains("pin_fingerprint"))
         assertFalse(PinManager(UnavailablePinStore, Kdf(), StillClock, DataKeyHolder()).fingerprintAllowed())
     }
+
+    @Test fun `a phone where the KDF never ran does not answer success over layered records`() {
+        val store = RecordingPinStore()
+        val none = Argon2idHash { _, _ -> throw UnsatisfiedLinkError("no argon2") }
+        PinManager(store, none, StillClock, DataKeyHolder()).setPin(pin)
+        store.putBoolean("pin_layer_new_key_allowed", true) // a phrase was proven after the key was lost
+        val mgr = PinManager(store, none, StillClock, DataKeyHolder()) { true }
+        assertEquals(PinVerifyResult.KeyLost, mgr.verifyPin(pin))
+        assertTrue("the other wallets' phrases are refused until the KDF runs", mgr.layerKeyLost)
+        assertEquals("with no layered record it opens as before", PinVerifyResult.Success, PinManager(store, none, StillClock, DataKeyHolder()) { false }.verifyPin(pin))
+    }
 }

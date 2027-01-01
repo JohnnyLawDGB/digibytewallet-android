@@ -29,6 +29,7 @@ internal class FakeVault(val events: MutableList<String> = mutableListOf()) : Ke
     private fun call(op: String, alias: String, data: ByteArray? = null) {
         events += "$op:$alias"
         failure(op, alias, data)?.let { throw it }
+        if (op != "contains" && !Fault.op("keystore:$op")) throw KeystoreHiccup()
     }
 
     override fun contains(alias: String): Boolean {

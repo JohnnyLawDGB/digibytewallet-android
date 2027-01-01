@@ -1203,7 +1203,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Necesita su propia frase de recuperación</string>
     <string name="unlock_forgot_pin">¿Olvidaste el PIN?</string>
-    <string name="forgot_pin_body">Introduce la frase de recuperación de una billetera de este teléfono y luego elige un PIN nuevo. Si esa billetera tiene frase de contraseña (passphrase), introdúcela también. Nada cambia hasta que la frase sea aceptada. Una frase incorrecta cuenta como un PIN incorrecto. Después, cada una de las demás billeteras de este teléfono pedirá su propia frase de recuperación antes de abrirse.</string>
+    <string name="forgot_pin_body">Introduce la frase de recuperación de una billetera de este teléfono y luego elige un PIN nuevo. Si esa billetera tiene frase de contraseña (passphrase), introdúcela también. Nada cambia hasta que la frase sea aceptada. Una frase incorrecta cuenta como un PIN incorrecto. Después, cada una de las demás billeteras de este teléfono pedirá su propia frase de recuperación antes de abrirse. Una billetera cuya frase no tengas no se podrá volver a abrir.</string>
     <string name="wallet_phrase_body">Tu PIN es correcto, pero no abre las claves de esta billetera. Introduce la frase de recuperación propia de esta billetera para volver a abrirla con tu PIN. Si tiene frase de contraseña (passphrase), introdúcela también.</string>
     <string name="pin_layer_notice_title">Guarda bien tu frase de recuperación</string>
     <string name="pin_layer_notice_body">Tu PIN ahora también bloquea las claves de tu billetera. Si lo olvidas, solo tu frase de recuperación puede recuperar la billetera.</string>
@@ -1242,4 +1242,6 @@
     <string name="contact_switch_dgb">Este contacto tiene una dirección DigiByte. ¿Enviarle DGB en lugar de DigiDollar? El importe que escribiste se borra.</string>
     <string name="contact_switch_use">Usar esta dirección</string>
     <string name="contact_not_for_asset">Este contacto tiene una dirección DigiDollar. No se le puede enviar un activo.</string>
+    <string name="phrase_passphrase_differs">Estas palabras son correctas, pero la frase de contraseña (passphrase) no. Introduce exactamente la de esta billetera, o deja el campo vacío si no tiene. No se cambió nada.</string>
+    <string name="phrase_is_testnet">Esta es la frase de una billetera de testnet. Este teléfono también tiene una billetera de mainnet: introduce la frase de recuperación de una billetera de mainnet. No se cambió ni se contó nada.</string>
 </resources>

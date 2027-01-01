@@ -120,6 +120,13 @@ private const val KEY_HAS_PASSPHRASE = "seed_has_passphrase"
 private const val KEY_FINGERPRINT_V1 = "seed_fingerprint"
 private const val KEY_FINGERPRINT_V2 = "seed_fingerprint_v2"
 
+/**
+ * On a record with a BIP39 passphrase: a salted hash of its words alone ([WalletManager.wordsAre]). The
+ * fingerprints are over words AND passphrase, so without it right words typed without their passphrase
+ * could only be called another wallet's.
+ */
+private const val KEY_WORDS_ID = "seed_words_id"
+
 /** PIN-LAYER, on a layered record only: which data key it is sealed under ([DataKeyHolder.idOf]). */
 internal const val KEY_LAYER_KEY_ID = "pin_layer_key_id"
 
@@ -178,7 +185,7 @@ private sealed class PropertiesWrite {
 /** Every field of the seed record. */
 private val SEED_RECORD_FIELDS = V2_ENVELOPE_FIELDS + LEGACY_ENVELOPE_FIELDS +
     listOf(KEY_CREATION_TIME, KEY_RECORD_VERSION, KEY_HAS_PASSPHRASE, KEY_FINGERPRINT_V1, KEY_FINGERPRINT_V2, KEY_ORIGIN, KEY_NETWORK,
-        KEY_LAYER_KEY_ID, KEY_LAYER_IDENTITY)
+        KEY_LAYER_KEY_ID, KEY_LAYER_IDENTITY, KEY_WORDS_ID)
 
 /**
  * The creation time handed to native on a restore. Native picks the header anchor (and
@@ -648,6 +655,21 @@ class WalletManager @Suppress("LongParameterList") constructor(
 
     /** PIN-LAYER: the identity a layered record was sealed with, or null on a record that is not layered. */
     fun layerIdentity(): String? = prefs.getString(KEY_LAYER_IDENTITY, null)
+
+    private fun wordsId(mnemonicBytes: ByteArray, salt: ByteArray): String {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        hash.update("holdfast/words/v1".toByteArray(Charsets.US_ASCII)); hash.update(salt)
+        return bytesToHex(salt) + bytesToHex(hash.digest(mnemonicBytes))
+    }
+
+    /**
+     * Whether [mnemonicBytes] are the words of this passphrase wallet, whatever passphrase was typed with
+     * them. False on a record that does not say: a wallet without a passphrase, or one not written since 4.1.7.
+     */
+    fun wordsAre(mnemonicBytes: ByteArray): Boolean {
+        val stored = prefs.getString(KEY_WORDS_ID, null)?.takeIf { it.length == 96 } ?: return false
+        return runCatching { wordsId(mnemonicBytes, hexToBytes(stored.take(32))) == stored }.getOrDefault(false)
+    }
 
     /** The record's mnemonic-based fingerprint (v1, records from before the derived identity), or null. */
     fun recordFingerprintV1(): String? = prefs.getString(KEY_FINGERPRINT_V1, null)
@@ -2007,15 +2029,15 @@ class WalletManager @Suppress("LongParameterList") constructor(
         }
     }
 
-    private fun sealRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?): SealedRecord {
+    private fun sealRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, rewrite: Boolean): SealedRecord {
         // PIN-LAYER: with the data key held (a PIN typed in this process), the seed is sealed in the
         // inner envelope first, and the Keystore seals the envelope. With none held it is sealed as
         // today and is layered at a later read that has the key ([layerRecordIfKeyHeld]).
-        val dataKey = PinLayerKey.copy() ?: return sealOuter(mnemonicBytes, passphrase, layerKeyId = null)
+        val dataKey = PinLayerKey.copy() ?: return sealOuter(mnemonicBytes, passphrase, layerKeyId = null, rewrite)
         var inner: ByteArray? = null
         try {
             inner = PinSeedLayer.sealInner(mnemonicBytes, dataKey, pinLayerContext())
-            return sealOuter(inner, passphrase, layerKeyId = DataKeyHolder.idOf(dataKey))
+            return sealOuter(inner, passphrase, layerKeyId = DataKeyHolder.idOf(dataKey), rewrite)
         } finally {
             dataKey.fill(0)
             inner?.fill(0)
@@ -2026,9 +2048,14 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun pinLayerContext(): ByteArray = WalletStores.seedRecordPrefs(scope).toByteArray(Charsets.UTF_8)
 
     /** The Keystore half of [sealRecord]: [seedBytes] (the mnemonic, or its inner envelope) and the passphrase. */
-    private fun sealOuter(seedBytes: ByteArray, passphrase: ByteArray?, layerKeyId: String?): SealedRecord {
+    private fun sealOuter(seedBytes: ByteArray, passphrase: ByteArray?, layerKeyId: String?, rewrite: Boolean): SealedRecord {
         val mnemonicBytes = seedBytes
-        if (keyStoreManager.createAuthBoundKey()) {
+        // [rewrite]: a wallet's stored record is sealed anew, so the key it is sealed under is there. It is
+        // used, never made: a Keystore lookup that failed can read as "no such key", and a new key under
+        // that alias would leave the stored record unreadable if this write then did not land. A record
+        // bound to the device lock stays bound: when that key does not seal now, this throws.
+        val boundNow = rewrite && seedIsAuthBound()
+        if (boundNow || keyStoreManager.createAuthBoundKey()) {
             try {
                 return SealedRecord(
                     authBound = true,
@@ -2037,10 +2064,11 @@ class WalletManager @Suppress("LongParameterList") constructor(
                     layerKeyId = layerKeyId,
                 )
             } catch (e: Exception) {
+                if (boundNow) throw e
                 android.util.Log.w("WalletManager", "auth-bound blob write failed (${e::class.java.simpleName}) — using legacy key")
             }
         }
-        keyStoreManager.createKey()
+        if (!rewrite) keyStoreManager.createKey()
         return SealedRecord(
             authBound = false,
             seed = keyStoreManager.encrypt(mnemonicBytes),
@@ -2063,15 +2091,15 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * "mnemonic"), so the two must remain the same wallet.
      */
     private fun writeSeedRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, creationTimeSecs: Long, origin: String): Boolean {
-        val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
+        val sealed = sealForNewRecord(mnemonicBytes, passphrase, rewrite = true) ?: return false
         // Its one caller rewrites the record of the SAME wallet: every key the record does not own stays.
         namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
         return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin, PropertiesWrite.Keep)
     }
 
     /** The seal half of [writeSeedRecord]: null (logged) when nothing could seal the record. */
-    private fun sealForNewRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?): SealedRecord? = try {
-        sealRecord(mnemonicBytes, passphrase?.takeIf { it.isNotEmpty() })
+    private fun sealForNewRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, rewrite: Boolean = false): SealedRecord? = try {
+        sealRecord(mnemonicBytes, passphrase?.takeIf { it.isNotEmpty() }, rewrite)
     } catch (e: Exception) {
         android.util.Log.e("WalletManager", "wallet record not sealed (${e::class.java.simpleName}); no wallet was made")
         null
@@ -2104,6 +2132,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         edit.putString(seedCt, seedHex).putString(seedIv, bytesToHex(sealed.seed.iv))
         sealed.passphrase?.let { edit.putString(passCt, bytesToHex(it.ciphertext)).putString(passIv, bytesToHex(it.iv)) }
         identity?.let { edit.putString(KEY_FINGERPRINT_V2, it) }
+        if (pass != null) edit.putString(KEY_WORDS_ID, wordsId(mnemonicBytes, ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }))
         sealed.layerKeyId?.let { id ->
             edit.putString(KEY_LAYER_KEY_ID, id)
             identity?.let { edit.putString(KEY_LAYER_IDENTITY, it) }
@@ -2444,7 +2473,6 @@ class WalletManager @Suppress("LongParameterList") constructor(
                     current.fill(0)
                 }
                 if (!stillPlain) return
-                val wasBound = seedIsAuthBound()
                 val stored = storedPassphrase()
                 if (stored is StoredPassphrase.Unknown) return
                 val pass = (stored as? StoredPassphrase.Present)?.bytes
@@ -2453,11 +2481,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                     // compare nothing else once the seed is behind the layer.
                     val identity = identityOf(mnemonicBytes, pass) ?: return
                     if (recordIdentity()?.let { it != identity } == true) return
-                    val sealed = sealForNewRecord(mnemonicBytes, pass) ?: return
-                    if (wasBound && !sealed.authBound) {
-                        runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: not layered now, the bound key could not seal") }
-                        return
-                    }
+                    val sealed = sealForNewRecord(mnemonicBytes, pass, rewrite = true) ?: return
                     if (!sealOpensTo(sealed, mnemonicBytes)) {
                         runCatching { android.util.Log.e("WalletManager", "PIN-LAYER: the layered seal did not verify; record kept as it was") }
                         return
@@ -2524,7 +2548,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         if (identityOf(mnemonic, pass) !in stored) return false
         val origin = prefs.getString(KEY_ORIGIN, null) ?: ORIGIN_RESTORED
         val creation = prefs.getLong(KEY_CREATION_TIME, 0L)
-        val sealed = sealForNewRecord(mnemonic, pass) ?: return false
+        val sealed = sealForNewRecord(mnemonic, pass, rewrite = true) ?: return false
         namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
         return storeSeedRecord(sealed, mnemonic, pass, creation, origin, PropertiesWrite.Keep).also {
             runCatching { android.util.Log.i("WalletManager", "PIN-LAYER: wallet record rebuilt=$it") }

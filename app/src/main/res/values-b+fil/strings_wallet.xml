@@ -1189,7 +1189,7 @@
     <string name="unlock_wallet_testnet">%1$s (testnet)</string>
     <string name="wallet_needs_phrase">Kailangan ang sarili nitong recovery phrase</string>
     <string name="unlock_forgot_pin">Nakalimutan ang PIN?</string>
-    <string name="forgot_pin_body">Ilagay ang recovery phrase ng isang wallet sa teleponong ito, saka pumili ng bagong PIN. Kung may passphrase ang wallet na iyon, ilagay din ito. Walang magbabago hangga’t hindi tinatanggap ang phrase. Ang maling phrase ay binibilang na maling PIN. Pagkatapos nito, hihingin ng bawat ibang wallet sa teleponong ito ang sarili nitong recovery phrase bago ito mabuksan.</string>
+    <string name="forgot_pin_body">Ilagay ang recovery phrase ng isang wallet sa teleponong ito, saka pumili ng bagong PIN. Kung may passphrase ang wallet na iyon, ilagay din ito. Walang magbabago hangga’t hindi tinatanggap ang phrase. Ang maling phrase ay binibilang na maling PIN. Pagkatapos nito, hihingin ng bawat ibang wallet sa teleponong ito ang sarili nitong recovery phrase bago ito mabuksan. Ang wallet na wala sa iyo ang phrase ay hindi na mabubuksan muli.</string>
     <string name="wallet_phrase_body">Tama ang PIN mo, pero hindi nito nabubuksan ang mga susi ng wallet na ito. Ilagay ang sariling recovery phrase ng wallet na ito para mabuksan ulit ito gamit ang PIN mo. Kung may passphrase ito, ilagay din.</string>
     <string name="pin_layer_notice_title">Ingatan ang iyong recovery phrase</string>
     <string name="pin_layer_notice_body">Nila-lock na rin ng PIN mo ang mga susi ng iyong wallet. Kung makalimutan mo ito, ang iyong recovery phrase lang ang makakapagbalik sa wallet.</string>
@@ -1228,4 +1228,6 @@
     <string name="contact_switch_dgb">DigiByte address ang nasa contact na ito. Magpadala ng DGB dito sa halip na DigiDollar? Buburahin ang inilagay mong halaga.</string>
     <string name="contact_switch_use">Gamitin ang address na ito</string>
     <string name="contact_not_for_asset">DigiDollar address ang nasa contact na ito. Hindi ito mapapadalhan ng asset.</string>
+    <string name="phrase_passphrase_differs">Tama ang mga salitang ito, pero hindi ang passphrase. Ilagay ang eksaktong passphrase ng wallet na ito, o iwanang blangko kung wala ito. Walang binago.</string>
+    <string name="phrase_is_testnet">Phrase ito ng isang testnet wallet. May mainnet wallet din sa teleponong ito: ilagay ang recovery phrase ng isang mainnet wallet. Walang binago at walang nabilang.</string>
 </resources>

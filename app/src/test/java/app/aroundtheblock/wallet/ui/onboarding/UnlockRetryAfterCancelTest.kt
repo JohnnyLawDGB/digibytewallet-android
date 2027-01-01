@@ -88,14 +88,4 @@ class UnlockRetryAfterCancelTest {
         )
     }
 
-    /** A correct PIN followed by a cancelled prompt is not a wrong PIN: the device-lock path never
-     *  touches the PIN rate limit (its counter moves only inside `verifyPin`). */
-    @Test fun `the device-lock path does not touch the PIN rate limit`() {
-        val body = function("performUnlockAndNavigate")
-        val catch = Regex("""catch\s*\(\s*e\s*:\s*[\w.]*KeystoreUserAuthRequiredException\s*\)\s*\{""").find(screen.code, body.first)
-            ?: error("scanner is blind: no KeystoreUserAuthRequiredException catch")
-        val block = screen.blockAt(catch.range.last) ?: error("unbalanced catch")
-        assertTrue("scanner is blind: the catch no longer prompts", screen.calls("biometricAuth.authenticateDeviceCredential", block).size == 1)
-        assertTrue("the device-lock path touches PinManager", !screen.code.substring(block).contains("pinManager"))
-    }
 }

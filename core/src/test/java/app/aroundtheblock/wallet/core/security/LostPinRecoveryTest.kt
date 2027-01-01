@@ -219,13 +219,13 @@ class LostPinRecoveryTest {
         assertEquals(LostPinOutcome.Opened(false), d.prove(phraseA))
     }
 
-    @Test fun `the right mnemonic with a wrong or missing passphrase is a mismatch`() {
+    @Test fun `the right mnemonic with a wrong or missing passphrase is refused, and said so`() {
         val d = Device()
         d.installLegacy()
         d.addWallet(phraseB, "secret".toByteArray())
 
-        assertTrue(d.check(phraseB) is LostPinCheck.Mismatch)
-        assertTrue(d.check(phraseB, "Secret") is LostPinCheck.Mismatch)
+        assertFalse((d.check(phraseB) as LostPinCheck.PassphraseDiffers).guessed)
+        assertTrue((d.check(phraseB, "Secret") as LostPinCheck.PassphraseDiffers).guessed)
         assertEquals(0, d.decrypts())
         val m = d.check(phraseB, "secret")
         assertTrue("$m", m is LostPinCheck.Matched)
@@ -296,7 +296,7 @@ class LostPinRecoveryTest {
         d.installLegacy(phraseA)
         d.addWallet(phraseC, testnet = true)
 
-        assertEquals(LostPinOutcome.Mismatch, d.prove(phraseC))
+        assertEquals(LostPinOutcome.TestnetPhrase, d.prove(phraseC))
         assertTrue(d.trySetPin() is PhraseOwedException)
         assertFalse(d.pinSet())
     }

@@ -161,7 +161,7 @@ class RestoreRefusalBracketTest {
     // GUARD: the call sites arm the bracket only through restoreFromDisk's hook.
     @Test fun `the unlock and lost-PIN paths arm the bracket only through restoreFromDisk`() {
         for (path in listOf(
-            "src/main/java/app/aroundtheblock/wallet/ui/onboarding/UnlockScreen.kt",
+            "src/main/java/app/aroundtheblock/wallet/ui/onboarding/UnlockWalletsViewModel.kt",
             "src/main/java/app/aroundtheblock/wallet/ui/navigation/AppNavigation.kt",
         )) {
             val gate = KotlinSourceGate.of(File(path).readText())

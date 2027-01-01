@@ -106,13 +106,16 @@ Answered 2026-12-31 (Mark):
    step's warning, the PIN and the fingerprint) and **I have it**. Owed from the commit that stores the
    proven key (`pin_layer_notice`), answered only by one of the two buttons, so a kill before the answer
    shows it again. A PIN chosen in PIN setup never owes it: that screen says the same.
-5. **"Forgot PIN?" on the unlock screen.** The phrase of a wallet on this phone, then a new PIN; the same
-   check as the lost-PIN screen (mainnet first). It answers Q4 of the lost-PIN design, which had left it
-   out. A phrase there is one entry like a PIN: refused during a cooldown, counted on disk before it is
-   compared, and a wrong one starts the cooldown or the wipe a wrong PIN would. A right one does not
-   clear the count; the new PIN does. The screen says that every other wallet will ask for its own
-   phrase, and it does: the new PIN always gets a new data key, also when the old one is still in memory,
-   so one wallet's phrase never opens another wallet.
+5. **"Forgot PIN?" on the unlock screen.** The phrase of a wallet on this phone, then a new PIN; the
+   same check as the lost-PIN screen (mainnet first). It answers Q4 of the lost-PIN design, which had
+   left it out. A phrase there is one entry like a PIN: refused during a cooldown, counted on disk
+   before it is compared, and a wrong one starts the cooldown or the wipe a wrong PIN would. A right one
+   does not clear the count; the new PIN does. Two right answers have their own words: right words whose
+   passphrase is missing or wrong (only a typed passphrase counts as an entry), and a testnet wallet's
+   phrase while a mainnet wallet is on the phone, which Q1 of the lost-PIN design still refuses (never
+   counted). The screen says that every other wallet will ask for its own phrase, and that a wallet
+   whose phrase the user does not have cannot be opened again: the new PIN always gets a new data key,
+   also when the old one is still in memory, so one wallet's phrase never opens another wallet.
 6. **A fingerprint during a wrong-PIN cooldown: no.** It neither unlocks nor approves a send, and it
    never resets the wrong-PIN count. Only the right PIN does (`PinManager.fingerprintAllowed`, asked
    before the prompt and again after it).
@@ -132,9 +135,10 @@ of either network, by the plain `pin_layer_key_id` its record carries.
 | none | - | - | yes | `KeyLost`, nothing written |
 | none, or one that does not open | runs | - | no, or a phrase was proven since | a new key is made: proven, stored, held, `Success` |
 
-(*) Two cases open as before the layer instead, because no record is sealed under a key and none can be:
-a PIN under 6 digits, and a phone where Argon2id did not run for the PIN's own record either (a PBKDF2
-record). A right PIN never reads as `Success` in any other case with no key held.
+(*) Two cases answer `Success` with no key held, and the wallets open as before the layer: a PIN under 6
+digits, and a phone where Argon2id did not run for the PIN's own record either (a PBKDF2 record). Both
+only while no record is sealed under a key; with one, they answer `KeyLost`. A directory of records that
+cannot be listed is a failed step (`KeyNotReady`), never "no other wallets".
 
 What each result does with the wallet in use:
 
@@ -152,6 +156,10 @@ What each result does with the wallet in use:
   that commit landed is it held, so no seed is ever sealed under a key the store cannot give back. Until
   the commit the old PIN and the old wrapped key are what the store holds. A leftover second name is
   never read.
+- **A Keystore key is never made over what an older one sealed.** On Android 11 and below a Keystore that
+  fails can answer "no such key". The PIN store makes its key only while it has no file
+  (`PinStoreCipher.seal`), and a stored seed record is sealed anew only under keys it already has; otherwise
+  the write fails and is tried again.
 - **Try again is not restore.** Text that speaks of the recovery phrase is shown only for a record that is
   still closed after a finished key step. `KeyNotReady` says the PIN is right, nothing was changed, and
   to close other apps and try again.
@@ -189,7 +197,8 @@ One data key serves every wallet on the phone; each envelope is bound to its own
   where it reads "on", as those versions behaved; "off" from every PIN setup until a prompt succeeded).
   All of it goes with the PIN store at a wipe.
 - Seed record, on a layered record only: `pin_layer_key_id` (a hash naming the data key; it gives nothing of
-  it away) and `pin_layer_identity`.
+  it away) and `pin_layer_identity`. On any record with a passphrase: `seed_words_id`, a salted hash of the
+  words alone. It lets someone who already holds the words and the file learn that a passphrase is missing.
 - Memory only: the data key (`PinLayerKey`), from the PIN that opened it until the process ends.
 
 ## Limits
@@ -221,13 +230,16 @@ One data key serves every wallet on the phone; each envelope is bound to its own
 - `PinSeedLayerTest`: the format (round trip, tampering, context, IVs, no mnemonic taken for an envelope),
   the 6-digit rule, a KDF failure never read as a wrong PIN, the fingerprint rule, and a gate that only the
   PIN store and the seed record reach the layer.
+- `PinLayerFaultSweepTest`: each flow that moves a key or a seed, stopped or failed at each of its steps, over
+  the PIN store in memory and over the real sealed file, with a passphrase wallet among them.
 - `PinManagerDataKeyTest`, `PinLayerFailurePathTest`: the tables above, the proof before the swap, the
   notice, the fingerprint choice.
 - `PinLayerWalletsTest`: several wallets on both networks over real records: a lost PIN, a forgotten one, a
   lost key, the repair, the way back, coverage.
 - `SeedRecordPinLayerTest`: the record: layering, what stops it, the rebuild, the repair after 4.1.6.
 - `LostPinPhraseCheckTest`, `LostPinRecoveryTest`: the phrase check itself.
-- App: `PinLayerWiringTest` (what each screen does with each answer), `WalletSwitcherTest`,
+- App: `UnlockWalletsViewModelTest` and `PhraseFlowTest` (what each answer leads to, driven),
+  `PinLayerWiringTest` (what is left in the screens, read from the source), `WalletSwitcherTest`,
   `LockGatePolicyTest`.
 
 Owed before a release, on phones: Android 9 and 13 or later, release-signed; a funded 4.1.6 wallet updated;

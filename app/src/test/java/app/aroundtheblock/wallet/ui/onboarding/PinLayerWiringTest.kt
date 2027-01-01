@@ -37,42 +37,13 @@ class PinLayerWiringTest {
 
     private val unlock by lazy { gate("ui/onboarding/UnlockScreen.kt").flat() }
 
-    @Test fun `a key step that failed says try again, opens nothing and never speaks of the phrase`() {
-        val b = branch(unlock, "KeyNotReady")
-        assertTrue(b, "errorMessage = keyNotReadyMsg" in b)
-        assertFalse("a failed key step opens the wallet", "performUnlock" in b)
-        assertFalse("a failed key step is answered with the restore text", "pinLayerLockedMsg" in b || "closedWallet" in b)
-        assertTrue("val keyNotReadyMsg = stringResource(R.string.pin_key_not_ready)" in unlock)
-    }
 
-    @Test fun `the restore text, and only it, answers a record the finished key step does not open`() {
-        val caught = unlock.substringAfter("catch (e: PinLayerLockedException) {").substringBefore("} catch (")
-        assertTrue(caught, "errorMessage = pinLayerLockedMsg" in caught)
-        assertTrue("no way to its phrase", "closedWallet = ClosedWallet.NEEDS_PHRASE" in caught)
-        assertTrue("no way to the other wallets", "unlockWallets.readOthers()" in caught)
-        assertEquals("the restore text is shown somewhere else too", 1, Regex("errorMessage = pinLayerLockedMsg").findAll(unlock).count())
-        assertTrue("val pinLayerLockedMsg = stringResource(R.string.unlock_pin_layer_locked)" in unlock)
-    }
 
     @Test fun `a closed wallet offers its phrase and every other wallet`() {
         val shown = unlock.substringAfter("if (closedWallet != ClosedWallet.NONE").substringBefore("if (isUnlocking)")
         assertTrue(shown, "others = otherWallets" in shown && "walletPhraseRoute(forgotten = false)" in shown && "unlockWallets.open(row)" in shown)
     }
 
-    @Test fun `a fingerprint needs the switch, an open seed and no cooldown, before and after its prompt`() {
-        assertTrue(
-            "the rule is not asked as one conjunction",
-            "deviceHasFingerprint && fingerprintMayUnlock(seedOpenInProcess = walletManager.isWalletReady(), allowedNow = pinManager.fingerprintAllowed())" in unlock,
-        )
-        assertTrue("val biometricAvailable = remember(isLocked) { fingerprintMayAct() }" in unlock)
-        val prompts = Regex("""biometricAuth\.authenticate\(activity\)""").findAll(unlock).count()
-        assertEquals(2, prompts)
-        assertEquals(
-            "a prompt's success is not checked against the rule again", prompts,
-            Regex("""if \(result is BiometricResult\.Success && fingerprintMayAct\(\)\) \{ performUnlockAndNavigate\(byFingerprint = true\)""").findAll(unlock).count(),
-        )
-        assertTrue("a fingerprint may open a record from disk", unlock.indexOf("} else if (byFingerprint) {") in 0 until unlock.indexOf("walletManager.restoreFromDisk("))
-    }
 
     @Test fun `a fingerprint approves a send under the same rule`() {
         val spend = gate("ui/components/SpendAuth.kt").flat()
@@ -111,15 +82,6 @@ class PinLayerWiringTest {
         assertTrue("the unlock screen keeps an old proof", "unlockWallets.askingForThePin()" in unlock)
     }
 
-    @Test fun `the notice is answered by its two buttons and nothing else`() {
-        val notice = gate("ui/components/PinLayerNotice.kt").flat()
-        assertTrue("onDismissRequest = { }" in notice)
-        val nav = gate("ui/navigation/AppNavigation.kt").flat()
-        assertEquals(1, Regex("layerNoticeAnswered\\(").findAll(nav).count())
-        assertTrue("View phrase goes around the phrase screen's own gate", "answered() app.aroundtheblock.wallet.ui.settings.PhraseViewRequest.ask() navController.navigate(" in nav)
-        assertFalse("SeedViewGate.grant" in nav)
-        assertTrue("if (PhraseViewRequest.take()) activeDialog = SecurityDialog.ViewSeedWarning" in gate("ui/settings/SecuritySettingsScreen.kt").flat())
-    }
 
     // ── One check at a time, off the main thread ──────────────────────────────────────────────────
 
@@ -150,9 +112,23 @@ class PinLayerWiringTest {
         assertFalse(single.running)
         assertEquals(1, runs)
         assertTrue(single.launch { runs++ })
-        assertTrue("the unlock keypad starts a second check", "if (isUnlocking) return isUnlocking = true" in unlock)
         val guarded = Regex("""pinCheck\.launch \{ (input = "" )?when \(val r = (viewModel|vm)\.verifyPin\(""")
         assertEquals(4, guarded.findAll(gate("ui/settings/SecuritySettingsScreen.kt").flat()).count())
         assertEquals(1, Regex("""vm\.pinCheck\.launch \{""").findAll(gate("ui/components/SpendAuth.kt").flat()).count())
+    }
+
+    @Test fun `the unlock screen asks the view model and shows its answer`() {
+        assertEquals(1, Regex("""unlockWallets\.enterPin\(""").findAll(unlock).count())
+        assertEquals(1, Regex("""unlockWallets\.fingerprintAccepted\(""").findAll(unlock).count())
+        assertTrue("the unlock keypad starts a second check", "if (isUnlocking) return isUnlocking = true" in unlock)
+        for (decided in listOf("unlockFromUi", "restoreFromDisk", "PinVerifyResult", "fingerprintAllowed")) {
+            assertFalse("the screen decides $decided itself", decided in unlock)
+        }
+    }
+
+    @Test fun `the notice is closed only by its two buttons, and View phrase passes the phrase screen's own gate`() {
+        assertTrue("onDismissRequest = { }" in gate("ui/components/PinLayerNotice.kt").flat())
+        assertFalse("SeedViewGate.grant" in gate("ui/navigation/AppNavigation.kt").flat())
+        assertTrue("if (PhraseViewRequest.take()) activeDialog = SecurityDialog.ViewSeedWarning" in gate("ui/settings/SecuritySettingsScreen.kt").flat())
     }
 }

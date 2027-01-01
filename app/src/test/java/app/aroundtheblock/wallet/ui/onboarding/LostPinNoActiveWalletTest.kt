@@ -53,8 +53,8 @@ class LostPinNoActiveWalletTest {
         assertEquals("PIN setup no longer branches on pinOnly", 1, branches.size)
         val branch = branches.single()
         val body = screen.code.substring(branch)
-        assertTrue("PIN-only mode does not go to the first-run onboarding: $body",
-            Regex("""onboardingRoute\(\s*OnboardingMode\.FIRST_RUN\s*\)""").containsMatchIn(body))
+        assertTrue("PIN-only mode does not go where afterPinOnly says: $body", "afterPinOnly(openAfter, viewModel::openWallet)" in body)
+        assertEquals(onboardingRoute(OnboardingMode.FIRST_RUN), afterPinOnly(null) { error("nothing to open") })
         assertTrue("PIN-only mode falls through to the wallet creation", Regex("""return@createThenGoOn\s*\}\s*$""").containsMatchIn(body))
         val creates = screen.calls("viewModel.createWallet")
         assertEquals(1, creates.size)

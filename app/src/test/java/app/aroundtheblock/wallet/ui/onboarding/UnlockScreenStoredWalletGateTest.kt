@@ -21,44 +21,17 @@ import java.io.File
  * store holds, and a store whose write did not land keeps reading what its file holds
  * (`WalletSessionAfterWipeTest` in `core`), so a refused wipe still counts as a stored wallet.
  */
+/* The first rule is UnlockWalletsViewModel's and is driven in UnlockWalletsViewModelTest. */
 class UnlockScreenStoredWalletGateTest {
 
     private val screen = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/ui/onboarding/UnlockScreen.kt").readText())
 
-    private fun function(name: String): IntRange {
-        val declared = Regex("""suspend\s+fun\s+$name\s*\(""").find(screen.code) ?: error("scanner is blind: no $name")
-        return screen.blockAt(screen.code.indexOf('{', declared.range.last)) ?: error("unbalanced $name")
-    }
-
     private fun squeezed(range: IntRange) = KotlinSourceGate.squeeze(screen.code.substring(range))
 
-    @Test fun `the unlock screen opens only a wallet that is stored`() {
-        val body = function("performUnlockAndNavigate")
-        val opener = Regex("""val\s+opened\s*=\s*withContext\s*\(\s*Dispatchers\.IO\s*\)\s*\{""").find(screen.code, body.first)
-            ?: error("scanner is blind: the unlock no longer loads the wallet off the main thread")
-        val load = screen.blockAt(opener.range.last) ?: error("unbalanced load")
-        val nothingStored = screen.branchesOn("!walletManager.hasSavedWallet()", load)
-        assertEquals("the unlock does not first ask whether a wallet is stored", 1, nothingStored.size)
-        val branch = nothingStored.single()
-        assertEquals("with no wallet stored the unlock opens something", "{ false }", squeezed(branch))
-        assertTrue(
-            "the stored-wallet question is not the head of the unlock's choice",
-            Regex("""^\s*else\b""").containsMatchIn(screen.code.substring(branch.last + 1, load.last)),
-        )
-        val opening = screen.calls("walletManager.unlockFromUi", load) +
-            screen.calls("walletManager.restoreFromDisk", load) +
-            screen.calls("BootGuard.beginRestore", load)
-        assertEquals("scanner is blind: the unlock no longer opens the wallet in the two known ways", 3, opening.size)
-        assertTrue("the wallet is opened before the screen knows one is stored", opening.all { it.range.first > branch.last })
-        assertTrue(
-            "the wallet is opened outside the choice the stored-wallet question heads",
-            screen.calls("walletManager.unlockFromUi", body).size == 1 && screen.calls("walletManager.restoreFromDisk", body).size == 1,
-        )
-    }
 
     @Test fun `with nothing stored the unlock screen goes to onboarding before it asks for anything`() {
         val entry = screen.calls("LaunchedEffect").mapNotNull { screen.trailingBlock(it) }
-            .singleOrNull { block -> screen.calls("biometricAuth.authenticate", block).isNotEmpty() }
+            .singleOrNull { block -> screen.calls("promptFingerprint", block).isNotEmpty() }
             ?: error("scanner is blind: no entry effect that prompts for biometric")
         val owedWipe = screen.branchesOn("owedWipeHoldsTheScreen()", entry)
         assertEquals("scanner is blind: an owed wipe no longer comes first on entry", 1, owedWipe.size)
@@ -70,7 +43,7 @@ class UnlockScreenStoredWalletGateTest {
         val clears = screen.trailingBlock(onboarding.single())?.let { KotlinSourceGate.squeeze(screen.written.substring(it)) }
         assertEquals("onboarding is not reached with the screen cleared behind it", "{ popUpTo(0) { inclusive = true } }", clears)
         assertTrue("the screen goes on after sending its owner to onboarding", squeezed(branch).endsWith("return@LaunchedEffect }"))
-        val prompt = screen.calls("biometricAuth.authenticate", entry).single()
+        val prompt = screen.calls("promptFingerprint", entry).single()
         assertTrue("an owed wipe is no longer retried first on entry", owedWipe.single().last < branch.first)
         assertTrue("the screen asks for a credential before it knows one could open anything", branch.last < prompt.range.first)
     }

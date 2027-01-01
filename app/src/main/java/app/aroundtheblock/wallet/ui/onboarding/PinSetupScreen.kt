@@ -141,15 +141,8 @@ fun PinSetupScreen(
             // 4c: the PIN is stored and there is no wallet on this network to open: its onboarding,
             // which sets no PIN now that one is stored. Everything below pin_setup goes with it.
             isPinSaving = false
-            if (openAfter != null) {
-                // Not made the active one: the unlock screen offers it beside the closed wallet.
-                if (!viewModel.openWallet(openAfter)) {
-                    navController.navigate("unlock") { popUpTo(0) { inclusive = true } }
-                }
-                return@createThenGoOn
-            }
-            navController.navigate(onboardingRoute(OnboardingMode.FIRST_RUN)) {
-                popUpTo(0) { inclusive = true }
+            afterPinOnly(openAfter, viewModel::openWallet)?.let { route ->
+                navController.navigate(route) { popUpTo(0) { inclusive = true } }
             }
             return@createThenGoOn
         }

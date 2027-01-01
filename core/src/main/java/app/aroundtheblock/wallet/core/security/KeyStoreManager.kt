@@ -160,7 +160,12 @@ class KeyStoreManager(
      */
     @Synchronized
     fun createAuthBoundKey(): Boolean {
-        if (hasAuthBoundKey()) return true
+        // "Could not be asked" is not "absent": generating then would replace a key a record is sealed under.
+        when (authBoundKeyExists()) {
+            true -> return true
+            null -> return false
+            false -> Unit
+        }
         val binding = seedKeyBindingFor(Build.VERSION.SDK_INT, isDeviceSecure())
         if (binding == SeedKeyBinding.NONE) {
             // Silent zeros hide broken detectors: say WHY binding is off, once per attempt.

@@ -51,7 +51,7 @@ class PinStoreMigrationTest {
         /** Seals that still land before every later one fails (storage filling up); -1 = no limit. */
         var sealsLeft = -1
         var openTampers = false
-        override fun seal(plain: ByteArray): ByteArray {
+        override fun seal(plain: ByteArray, mayCreateKey: () -> Boolean): ByteArray {
             if (sealFails) throw GeneralSecurityException("stand-in: the key could not be used")
             if (sealsLeft == 0) throw GeneralSecurityException("stand-in: ENOSPC")
             if (sealsLeft > 0) sealsLeft--
@@ -488,7 +488,7 @@ class PinStoreMigrationTest {
         val cipher = SoftwareCipher()
         manager(open(cipher, FakeLegacy().apply { present = false })).setPin(pin)
         // As a build before the digest wrote it: the same entries, no digest.
-        writeWhole(target, FilePinStore.seal(cipher, FilePinStore.read(target, cipher) - PinStoreMigration.KEY_MIGRATED_FROM))
+        writeWhole(target, FilePinStore.seal(cipher, FilePinStore.read(target, cipher) - PinStoreMigration.KEY_MIGRATED_FROM) { true })
         val legacy = FakeLegacy()
         manager(legacy.open()).setPin("999999")
         val mgr = manager(open(cipher, legacy))
@@ -629,5 +629,45 @@ class PinStoreMigrationTest {
             throw AssertionError("trailing bytes were accepted")
         } catch (_: java.io.IOException) {
         }
+    }
+
+    @Test fun `a read-back answers what the file holds, not what this process remembers`() {
+        val cipher = SoftwareCipher()
+        val store = FilePinStore.open(target, cipher)
+        store.putString("k", "remembered")
+        target.writeBytes(KeystorePinStoreCipher.sealWith(cipher.key, PinStoreCodec.encode(mapOf("k" to "on disk"))))
+        assertEquals("on disk", store.readBack("k"))
+        assertEquals("remembered", store.getString("k"))
+    }
+
+    // ── The store's own key is never replaced over its file ───────────────────────────────────────
+
+    private class Keys : PinStoreKeys {
+        var key: SecretKey? = null
+        var blind = 0
+        var made = 0
+        override fun existing(): SecretKey? = if (blind > 0) { blind--; null } else key
+        override fun create(): SecretKey = SoftwareCipher.newKey().also { key = it; made++ }
+    }
+
+    @Test fun `a lookup that answers not there over a sealed file is tried again, never answered with a new key`() {
+        val keys = Keys()
+        val store = FilePinStore.open(target, KeystorePinStoreCipher(keys))
+        store.putString("pin_layer_dk", "aa")
+        val first = keys.key
+        keys.blind = 1
+        store.putInt("pin_fail_count", 1) // the one retry finds it
+        keys.blind = 9
+        assertTrue(runCatching { store.putInt("pin_fail_count", 2) }.exceptionOrNull() is PinStoreWriteException)
+        keys.blind = 0
+        assertSame("the key the file is sealed under was replaced", first, keys.key)
+        assertEquals(1, keys.made)
+        val again = FilePinStore.open(target, KeystorePinStoreCipher(keys))
+        assertEquals("aa", again.getString("pin_layer_dk"))
+        assertEquals(1, again.getInt("pin_fail_count", 0))
+        again.clear()
+        keys.key = null
+        again.putInt("pin_fail_count", 0) // no file: a store may have its first key
+        assertEquals(2, keys.made)
     }
 }

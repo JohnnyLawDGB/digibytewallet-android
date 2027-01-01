@@ -58,98 +58,19 @@ class PinLayerWalletsTest {
         unmockkStatic(Log::class)
     }
 
-    private val phraseA = "alpha alpha alpha"
-    private val phraseB = "bravo bravo bravo"
-    private val phraseT = "tango tango tango"
+    private val phraseA = PHRASE_A
+    private val phraseB = PHRASE_B
+    private val phraseT = PHRASE_T
+    private fun phone() = PinLayerPhone(tmp.newFolder())
+    private fun three() = ThreeWallets(phone())
     private val strange = "zulu zulu zulu"
-    private val pin = "482913"
-    private val newPin = "715226"
-
-    private class Clock : PinClock {
-        var now = 7L * 86_400_000L
-        override fun sinceBootMs() = now
-        override fun bootCount() = 41
-        override fun wallMs() = 1_000_000_000_000L + now
-    }
-
-    /** One phone. [restart] is a new process: memory is gone, the disk stays. */
-    private inner class Phone {
-        val vault = FakeVault()
-        val prefs = InMemoryPrefsFactory()
-        val ctx: Context = keyTestContext(prefs, tmp.newFolder())
-        val pinStore = RecordingPinStore()
-        val clock = Clock()
-        val scopes = mutableListOf<WalletScope>()
-        val derive: (ByteArray, ByteArray?) -> ByteArray? = { m, p ->
-            MessageDigest.getInstance("SHA-512").run { update(m); p?.let { update(it) }; digest() }
-        }
-        private fun record(scope: WalletScope) = ctx.getSharedPreferences(WalletStores.seedRecordPrefs(scope), 0)
-        private fun holds(scope: WalletScope) = record(scope).let { it.contains("encrypted_seed") || it.contains("encrypted_seed_v2") }
-        val registry = WalletRegistry(
-            prefs = prefs.prefsFor(WalletRegistry.PREFS),
-            recordExists = ::holds,
-            recordsOnDisk = { scopes.filter { !it.isLegacy }.map { it.walletId to it.testnet } },
-        )
-        val factory = WalletManagerFactory { scope ->
-            WalletManager(
-                context = ctx,
-                keyStoreManager = keyStoreManagerOver(vault, alias = WalletStores.keyAlias(scope)),
-                utxoManager = mockk(relaxed = true), dataEraser = mockk(relaxed = true), quiesceNative = { },
-                createNative = { _, _ -> true }, recoverNative = { _, _, _, _ -> true }, seedNative = derive,
-                rescanNative = { }, birthHeightNative = { 21_500_000L }, releaseDatabaseKey = { true },
-                scope = scope, storesLeft = { false },
-            )
-        }
-        private fun layered() = scopes.any { holds(it) && record(it).contains("pin_layer_key_id") }
-        fun pins() = PinManager(
-            pinStore, { p, s -> MessageDigest.getInstance("SHA-256").run { update(s); digest(p) } }, clock, PinLayerKey, ::layered,
-        )
-        var pinManager = pins()
-        fun recovery() = LostPinRecovery(pinManager, registry, factory, derive)
-        fun onboarding() = OnboardingPin(pinManager, registry, factory)
-        fun wallets() = PinLayerWallets(registry, factory)
-        fun wm(scope: WalletScope) = factory.forScope(scope)
-
-        fun restart() { PinLayerKey.drop(); LostPinMark.clear(); pinManager = pins() }
-
-        fun add(phrase: String, testnet: Boolean = false): WalletScope {
-            val entry = registry.reserve(testnet, WalletOrigin.CREATED, 1_000L)!!
-            val scope = WalletScope(entry.id, testnet)
-            assertTrue(wm(scope).storeRecordOnly(phrase, null, 1_700_000_000L, WalletOrigin.CREATED, WalletIdentityProperties.forCreated()))
-            scopes += scope
-            assertTrue(registry.complete(entry.id, makeActive = false))
-            return scope
-        }
-
-        fun opens(scope: WalletScope, phrase: String): Boolean = try {
-            wm(scope).decryptStoredMnemonic()?.let { String(it) } == phrase
-        } catch (e: PinLayerLockedException) {
-            false
-        }
-
-        fun losePin() { listOf("pin_hash", "pin_salt", "pin_method").forEach { pinStore.remove(it) } }
-
-        fun prove(phrase: String, active: WalletScope, forgotten: Boolean = false, activeHasWallet: Boolean = true) = runBlocking {
-            recovery().prove(
-                phrase.toByteArray(), null, activeHasWallet, active.walletId, active.testnet,
-                openActive = { wm(active).decryptStoredMnemonic() != null }, forgotten = forgotten,
-            ) { true }
-        }
-
-        fun repair(phrase: String) = runBlocking { recovery().repair(phrase.toByteArray(), null) { true } }
-    }
-
-    /** Two mainnet wallets, one testnet wallet, all layered under [pin]. */
-    private inner class Three(val p: Phone = Phone()) {
-        init { p.pinManager.setPin(pin) }
-        val a = p.add(phraseA); val b = p.add(phraseB); val t = p.add(phraseT, testnet = true)
-        init { for (s in listOf(a, b, t)) assertEquals(PinLayerState.OPENS, p.wm(s).pinLayerState()) }
-    }
+    private val pin = PIN
+    private val newPin = NEW_PIN
 
     // ── A lost PIN ────────────────────────────────────────────────────────────────────────────────
 
     @Test fun `a lost PIN with another wallet's phrase rebuilds that wallet and opens it, never the closed one`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         p.losePin(); p.restart()
         assertEquals(LostPinOutcome.OpenAfterPin(w.b.walletId, false), p.prove(phraseB, active = w.a))
         assertTrue("the proven wallet would be orphaned by the new PIN", p.opens(w.b, phraseB))
@@ -175,14 +96,14 @@ class PinLayerWalletsTest {
     }
 
     @Test fun `a lost PIN beside a closed testnet wallet leads to the proven mainnet wallet`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         p.losePin(); p.restart()
         assertEquals(LostPinOutcome.OpenAfterPin(w.a.walletId, false), p.prove(phraseA, active = w.t))
         assertTrue(p.opens(w.a, phraseA))
     }
 
     @Test fun `a lost PIN with no wallet on the selected network still rebuilds the proven one`() {
-        val p = Phone(); p.pinManager.setPin(pin)
+        val p = phone(); p.pinManager.setPin(pin)
         val a = p.add(phraseA)
         p.losePin(); p.restart()
         assertEquals(LostPinOutcome.Opened(pinOnly = true), p.prove(phraseA, active = WalletScope.legacy(true), activeHasWallet = false))
@@ -193,7 +114,7 @@ class PinLayerWalletsTest {
     // ── "Forgot PIN?" (owner, 2026-12-31) ─────────────────────────────────────────────────────────
 
     @Test fun `a forgotten PIN changes nothing until a phrase is proven, and the old PIN works until the new one lands`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         for (warm in listOf(true, false)) {
             if (!warm) p.restart()
             val before = listOf(w.a, w.b, w.t).map { HashMap(p.ctx.getSharedPreferences(WalletStores.seedRecordPrefs(it), 0).all) }
@@ -212,7 +133,7 @@ class PinLayerWalletsTest {
 
     @Test fun `after a forgotten PIN the proven wallet opens with the new one and every other asks for its own phrase`() {
         for (warm in listOf(true, false)) {
-            val w = Three(); val p = w.p
+            val w = three(); val p = w.p
             if (!warm) p.restart()
             assertEquals(LostPinOutcome.Opened(pinOnly = false), p.prove(phraseA, active = w.a, forgotten = true))
             assertFalse("setup would keep the forgotten PIN", p.onboarding().mustKeepPin())
@@ -229,7 +150,7 @@ class PinLayerWalletsTest {
     }
 
     @Test fun `a phrase in place of the PIN is counted, cools down and wipes like a wrong PIN`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         p.pinManager.setWipeAfterN(true)
         repeat(3) { assertEquals(LostPinOutcome.WrongPhrase(null), p.prove(strange, active = w.a, forgotten = true)) }
         assertTrue((p.prove(strange, active = w.a, forgotten = true) as LostPinOutcome.WrongPhrase).lockedUntil != null)
@@ -248,7 +169,7 @@ class PinLayerWalletsTest {
     }
 
     @Test fun `the proof of a forgotten PIN ends with the right PIN, or when the app is left`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         p.prove(phraseA, active = w.a, forgotten = true)
         assertTrue(p.recovery().forgottenPinProved())
         assertEquals(PinVerifyResult.Success, p.pinManager.verifyPin(pin))
@@ -259,7 +180,7 @@ class PinLayerWalletsTest {
     }
 
     @Test fun `the lost-PIN check itself still answers nothing beside a stored PIN`() {
-        val w = Three()
+        val w = three()
         assertEquals(LostPinOutcome.NotNeeded, w.p.prove(phraseA, active = w.a))
         assertNull(LostPinMark.current())
     }
@@ -267,7 +188,7 @@ class PinLayerWalletsTest {
     // ── A lost key under a PIN that is right ──────────────────────────────────────────────────────
 
     @Test fun `a wrapped key that is gone is never replaced silently, and the wallets' phrases bring them back`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         p.pinStore.remove("pin_layer_dk"); p.restart()
         repeat(2) {
             assertEquals(PinVerifyResult.KeyLost, p.pinManager.verifyPin(pin))
@@ -291,7 +212,7 @@ class PinLayerWalletsTest {
     }
 
     @Test fun `a stored key another PIN wrapped is lost, kept, and no PIN change goes over it`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         // 4.1.6 changes the PIN and does not know the wrapped key.
         val other = RecordingPinStore().also { PinManager(it, { q, s -> MessageDigest.getInstance("SHA-256").run { update(s); digest(q) } }, p.clock).setPin(newPin) }
         listOf("pin_hash", "pin_salt", "pin_method").forEach { p.pinStore.putString(it, other.getString(it)!!) }
@@ -303,7 +224,7 @@ class PinLayerWalletsTest {
     }
 
     @Test fun `repair asks for the right PIN first, and never touches a wallet that opens`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         p.restart()
         assertEquals("a phrase was checked before any PIN", LostPinOutcome.NotNeeded, p.repair(phraseA))
         assertEquals(PinVerifyResult.Success, p.pinManager.verifyPin(pin))
@@ -315,7 +236,7 @@ class PinLayerWalletsTest {
     // ── Coverage ──────────────────────────────────────────────────────────────────────────────────
 
     @Test fun `one unlock layers every wallet on the phone, on both networks`() {
-        val p = Phone()
+        val p = phone()
         val a = p.add(phraseA); val t = p.add(phraseT, testnet = true)
         assertEquals(PinLayerState.NOT_LAYERED, p.wm(a).pinLayerState())
         p.pinManager.setPin(pin)
@@ -328,7 +249,7 @@ class PinLayerWalletsTest {
     }
 
     @Test fun `an envelope in another wallet's record does not open there`() {
-        val w = Three(); val p = w.p
+        val w = three(); val p = w.p
         val inner = { s: WalletScope -> p.ctx.getSharedPreferences(WalletStores.seedRecordPrefs(s), 0) }
         // Both under one Keystore key here, so only the layer's own binding tells the records apart.
         val shared = keyStoreManagerOver(p.vault, alias = WalletStores.keyAlias(w.a))
@@ -345,5 +266,46 @@ class PinLayerWalletsTest {
         } catch (e: PinLayerLockedException) {
             // expected
         }
+    }
+
+    // ── Right words that are not a wrong PIN ──────────────────────────────────────────────────────
+
+    @Test fun `a testnet wallet's own phrase beside a mainnet wallet is never counted`() {
+        val w = three(); val p = w.p
+        p.pinManager.setWipeAfterN(true)
+        repeat(12) { assertEquals(LostPinOutcome.TestnetPhrase, p.prove(phraseT, active = w.t, forgotten = true)) }
+        assertEquals(0, p.pinStore.getInt("pin_fail_count", 0))
+        assertFalse(p.pinManager.isWipePending())
+        assertTrue("a testnet phrase set a PIN over a mainnet wallet", runCatching { p.onboarding().setFirstPin(newPin) }.isFailure)
+    }
+
+    @Test fun `right words without their passphrase say so and are not counted, a wrong passphrase is`() {
+        for (testnet in listOf(false, true)) {
+            val p = phone(); p.pinManager.setPin(pin)
+            val s = p.add(phraseB, testnet = testnet, pass = "correct horse")
+            p.restart()
+            assertEquals(LostPinOutcome.PassphraseDiffers(), p.prove(phraseB, active = s, forgotten = true))
+            assertEquals(0, p.pinStore.getInt("pin_fail_count", 0))
+            assertEquals(LostPinOutcome.PassphraseDiffers(), p.prove(phraseB, active = s, forgotten = true, pass = "wrong"))
+            assertEquals("a guessed passphrase was free", 1, p.pinStore.getInt("pin_fail_count", 0))
+            assertEquals(LostPinOutcome.WrongPhrase(null), p.prove(strange, active = s, forgotten = true))
+            assertEquals(LostPinOutcome.Opened(false), p.prove(phraseB, active = s, forgotten = true, pass = "correct horse"))
+        }
+    }
+
+    @Test fun `a passphrase typed for a wallet that has none says so, and so does a repair`() {
+        val w = three(); val p = w.p
+        assertEquals(LostPinOutcome.PassphraseDiffers(), p.prove(phraseA, active = w.a, forgotten = true, pass = "none such"))
+        p.pinStore.remove("pin_layer_dk"); p.restart()
+        assertEquals(PinVerifyResult.KeyLost, p.pinManager.verifyPin(pin))
+        assertEquals(LostPinOutcome.PassphraseDiffers(), p.repair(phraseA, pass = "none such"))
+        assertEquals(LostPinOutcome.Mismatch, p.repair(strange))
+    }
+
+    @Test fun `with no PIN stored the words are told from a wrong phrase too`() {
+        val w = three(); val p = w.p
+        p.losePin(); p.restart()
+        assertEquals(LostPinOutcome.TestnetPhrase, p.prove(phraseT, active = w.a))
+        assertEquals(LostPinOutcome.Mismatch, p.prove(strange, active = w.a))
     }
 }

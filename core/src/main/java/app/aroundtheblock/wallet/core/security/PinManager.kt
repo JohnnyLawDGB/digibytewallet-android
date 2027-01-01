@@ -490,7 +490,7 @@ class PinManager internal constructor(
                 store.commit(edit.remove(KEY_DATA_KEY))
                 return
             }
-            store.commit(edit.putString(KEY_DATA_KEY, blob))
+            commitWithKey(edit, blob)
             layerKey.hold(key)
             layerKeyLost = false
         } finally {
@@ -597,24 +597,31 @@ class PinManager internal constructor(
      * where the KDF did not run for the PIN's own record either: those wallets open as before the layer.
      */
     private fun makeDataKey(pin: ByteArray): KeyStep {
-        if (!PinSeedLayer.pinMeetsRule(pin)) return KeyStep.NO_LAYER
+        if (!PinSeedLayer.pinMeetsRule(pin)) return withoutLayer()
         val dataKey = PinSeedLayer.newDataKey()
         try {
             val blob = try {
                 stagedAndProven(dataKey, pin)
             } catch (e: KdfUnavailableException) {
-                return if (store.getString(KEY_METHOD) == METHOD_ARGON2ID) KeyStep.NOT_READY else KeyStep.NO_LAYER
+                return if (store.getString(KEY_METHOD) == METHOD_ARGON2ID) KeyStep.NOT_READY else withoutLayer()
             }
-            val edit = PinStoreEdit().putString(KEY_DATA_KEY, blob).remove(KEY_DATA_KEY_STAGED).remove(KEY_NEW_KEY_ALLOWED)
+            val edit = PinStoreEdit()
             // Owner, 2026-12-31: an existing user is told once. In the key's own commit, so neither is there alone.
             if (!store.contains(KEY_LAYER_NOTICE)) edit.putBoolean(KEY_LAYER_NOTICE, true)
-            store.commit(edit)
+            commitWithKey(edit, blob)
             layerKey.hold(dataKey)
             return KeyStep.READY
         } finally {
             dataKey.fill(0)
         }
     }
+
+    /** No key can be made for this PIN. That is a success only while no wallet is sealed under one that is gone. */
+    private fun withoutLayer(): KeyStep = if (layeredRecordExists()) KeyStep.LOST else KeyStep.NO_LAYER
+
+    /** The ONE place a wrapped key takes the stored one's place: with [edit], in one commit, after its proof. */
+    private fun commitWithKey(edit: PinStoreEdit, blob: String) =
+        store.commit(edit.putString(KEY_DATA_KEY, blob).remove(KEY_DATA_KEY_STAGED).remove(KEY_NEW_KEY_ALLOWED))
 
     /** The one-time "your PIN now locks your keys" notice is owed: a key was made at an unlock, and it was not answered. */
     fun layerNoticeOwed(): Boolean = storeAvailable && readOr(false, "layer notice") { store.getBoolean(KEY_LAYER_NOTICE, false) }

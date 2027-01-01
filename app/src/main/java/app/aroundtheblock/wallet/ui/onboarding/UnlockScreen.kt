@@ -29,23 +29,16 @@ import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import app.aroundtheblock.wallet.BootGuard
-import app.aroundtheblock.wallet.core.LogSafe
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
-import app.aroundtheblock.wallet.core.security.PinLayerLockedException
 import app.aroundtheblock.wallet.core.security.PinManager
-import app.aroundtheblock.wallet.core.security.fingerprintMayUnlock
-import app.aroundtheblock.wallet.core.security.PinVerifyResult
-import app.aroundtheblock.wallet.ui.components.PinCheck
 import app.aroundtheblock.wallet.ui.components.SecureWindow
 import app.aroundtheblock.wallet.ui.navigation.WALLET_PHRASE_DONE_KEY
 import app.aroundtheblock.wallet.ui.navigation.walletPhraseRoute
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteBlue
 import app.aroundtheblock.wallet.ui.theme.DigiByteRed
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -101,12 +94,7 @@ fun UnlockScreen(
     val scope = rememberCoroutineScope()
 
     // Hoisted: these are assigned inside event lambdas, which are not composable.
-    val unlockFailedMsg = stringResource(R.string.unlock_err_failed)
-    val deviceLockRemovedMsg = stringResource(R.string.unlock_device_lock_removed)
-    val pinLayerLockedMsg = stringResource(R.string.unlock_pin_layer_locked)
-    val keyNotReadyMsg = stringResource(R.string.pin_key_not_ready)
     val repairedMsg = stringResource(R.string.wallet_phrase_done)
-    val pinFirstMsg = stringResource(R.string.unlock_subtitle)
     val wipingMsg = stringResource(R.string.unlock_wiping)
     val wipeIncompleteMsg = stringResource(R.string.wipe_incomplete)
     val attemptsLeftFmt = stringResource(R.string.unlock_attempts_left)
@@ -140,13 +128,9 @@ fun UnlockScreen(
     // → stopSync path). The keypad/biometric button are disabled and a brief
     // "Unlocking…" indicator is shown while this is in flight.
     var isUnlocking by remember { mutableStateOf(false) }
-    // PIN-LAYER (owner decisions 2026-12-28 and 2026-12-31): a fingerprint only lifts the lock over a
-    // wallet this process already opened with the PIN, when the user turned it on, and not during a
-    // wrong-PIN cooldown. Asked again after the prompt: a cooldown may have started under it.
+    // Whether a fingerprint may act is the ViewModel's rule (UnlockWalletsViewModel.mayAct).
     val deviceHasFingerprint = remember { activity?.let { biometricAuth.canAuthenticate(it) } ?: false }
-    fun fingerprintMayAct(): Boolean =
-        deviceHasFingerprint && fingerprintMayUnlock(seedOpenInProcess = walletManager.isWalletReady(), allowedNow = pinManager.fingerprintAllowed())
-    val biometricAvailable = remember(isLocked) { fingerprintMayAct() }
+    val biometricAvailable = remember(isLocked) { unlockWallets.mayAct(deviceHasFingerprint) }
     // True while an owed wipe is running, so a second entry cannot start another beside it.
     var isWiping by remember { mutableStateOf(false) }
     // Attempts this screen has made at an owed wipe, and whether it has stood down (below).
@@ -213,108 +197,31 @@ fun UnlockScreen(
         }
     }
 
-    // Shared unlock body for all three entry points below (auto-biometric,
-    // PIN entry, manual biometric button). Runs the wallet-ready check off
-    // the main thread — see the class comment for why (native PEER_GUARD
-    // lock inside restoreFromDisk()) — and fails safe:
-    //  - CancellationException is expected when the hosting scope is torn
-    //    down mid-unlock (e.g. rotation recreates the activity/composition)
-    //    and MUST propagate for structured concurrency to work; it is not an
-    //    error. The flow self-heals on the next PIN/biometric attempt, since
-    //    isWalletReady() will already be true by then and unlockFromUi() is
-    //    just a state flip.
-    //  - Any other exception is caught so a genuine unlock failure surfaces
-    //    the existing error UX instead of crashing the process.
-    //  - isUnlocking is always reset in `finally` so the keypad/biometric
-    //    button never get stuck disabled if navigation is skipped.
-    suspend fun performUnlockAndNavigate(isAuthRetry: Boolean = false, byFingerprint: Boolean = false) {
-        // No credential — biometric included — opens a wallet whose wipe is owed and still held.
-        if (owedWipeHoldsTheScreen()) { runOwedWipe(); return }
+    // Shared unlock body of the three entry points below (automatic fingerprint, its button, the PIN).
+    // What a credential opens, and what each answer means, is UnlockWalletsViewModel's; this shows it.
+    // isUnlocking stays up until the attempt has ended, device-lock prompt included, so neither a second
+    // PIN check nor a second unlock can start beside it, and it always comes down in `finally`.
+    suspend fun performUnlockAndNavigate(ask: suspend () -> UnlockStep?) {
         isUnlocking = true
-        // The wrong-PIN count is not touched here: the right PIN cleared it inside verifyPin, and a
-        // fingerprint never does (owner, 2026-12-31).
-        var pinFirst = false
+        infoMessage = null
         try {
-            val opened = withContext(Dispatchers.IO) {
-                if (!walletManager.hasSavedWallet()) {
-                    // No wallet is stored on this device, so a credential opens nothing — even
-                    // when this process still holds the one a wipe that could not be verified
-                    // took off the device. (A wallet whose seed is still here reads as stored.)
-                    false
-                } else if (walletManager.isWalletReady()) {
-                    walletManager.unlockFromUi()
-                    true
-                } else if (byFingerprint) {
-                    // Nothing on disk is opened by a fingerprint, whatever the screen offered.
-                    pinFirst = true
-                    false
-                } else {
-                    // Restore-crash bracket: BootGuard lives in the app module and
-                    // WalletManager.restoreFromDisk() is core (core cannot depend on
-                    // app), so the arming is handed to restoreFromDisk, which runs it at
-                    // the start of the post-unlock restore's risky native window —
-                    // restoreWalletFromBytes runs synchronously inside the call below.
-                    // commit()'d before the risky call so a crash mid-restore leaves
-                    // restore_pending=true for BootGuard.recoverFromCrashedRestoreIfNeeded
-                    // to see next launch.
-                    walletManager.restoreFromDisk(beforeNative = { BootGuard.beginRestore(context) })
+            when (val step = ask()) {
+                null -> Unit
+                UnlockStep.ToWallet -> navController.navigate("wallet") {
+                    popUpTo("unlock") { inclusive = true }
                 }
-            }
-            if (!opened) {
-                // The credential was right and the wallet still did not load, so there is
-                // nothing behind this screen to show. (After a wipe that could not remove the
-                // seed, the stood-down PIN does open it: a store whose write did not land still
-                // reads as what its file holds.) Say so and keep the screen, rather than
-                // navigating to a wallet with nothing in it — from which the only way back is
-                // to kill the app.
-                errorMessage = when {
-                    pinFirst -> pinFirstMsg
-                    owedWipeStoodDown -> wipeIncompleteMsg
-                    else -> unlockFailedMsg
+                is UnlockStep.Say -> {
+                    errorMessage = context.getString(step.text)
+                    closedWallet = step.closed
                 }
-                if (!pinFirst && !owedWipeStoodDown) {
-                    closedWallet = ClosedWallet.UNREADABLE
-                    unlockWallets.readOthers()
+                is UnlockStep.AttemptsLeft -> errorMessage = attemptsLeftFmt.format(step.left)
+                is UnlockStep.CountDown -> {
+                    countDownTo(step.until)
+                    errorMessage = null // the countdown text takes over
                 }
-                return
+                // The PIN store is released by wipeThenReleasePin, only after a verified wipe.
+                UnlockStep.RunOwedWipe -> runOwedWipe()
             }
-            // One data key serves every wallet: the ones still sealed without it are layered now.
-            if (!byFingerprint) unlockWallets.layerEvery()
-            navController.navigate("wallet") {
-                popUpTo("unlock") { inclusive = true }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException) {
-            // Auth-bound seed key outside its device-unlock window
-            // (docs/specs/keystore-auth-binding.md): refresh with a
-            // DEVICE_CREDENTIAL|BIOMETRIC_STRONG prompt and retry ONCE.
-            // This path replaces the crash that reverted the first binding attempt.
-            // isUnlocking stays up under the prompt: no second check can start beside it.
-            if (!isAuthRetry && activity != null) {
-                val r = biometricAuth.authenticateDeviceCredential(activity)
-                if (r is app.aroundtheblock.wallet.core.security.BiometricResult.Success) {
-                    performUnlockAndNavigate(isAuthRetry = true, byFingerprint = byFingerprint)
-                    return
-                }
-            }
-            errorMessage = unlockFailedMsg
-        } catch (e: app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException) {
-            // Device lock screen was removed - the bound key is permanently gone.
-            // Only the written recovery phrase recovers this wallet; say exactly that.
-            android.util.Log.e("UnlockScreen", "wallet key permanently invalidated", e)
-            errorMessage = deviceLockRemovedMsg
-        } catch (e: PinLayerLockedException) {
-            // PIN-LAYER: the PIN was right and its key step finished, and this wallet's record is still
-            // closed: it is sealed under another key (a forgotten PIN, another wallet's phrase) or the key
-            // is proven lost. Only its phrase brings it back. A step that failed never gets here.
-            android.util.Log.w("UnlockScreen", "PIN-LAYER: this wallet record does not open with the PIN key held")
-            errorMessage = pinLayerLockedMsg
-            closedWallet = ClosedWallet.NEEDS_PHRASE
-            unlockWallets.readOthers()
-        } catch (t: Throwable) {
-            android.util.Log.e("UnlockScreen", "unlock failed: ${LogSafe.text(t.message)}", t)
-            errorMessage = unlockFailedMsg
         } finally {
             isUnlocking = false
             // However the attempt ended, the entry it was made with is spent. Left full, the
@@ -322,6 +229,18 @@ fun UnlockScreen(
             // could never be entered again in this process (UnlockPinEntry).
             currentInput = UnlockPinEntry.afterUnlockEnded(currentInput)
         }
+    }
+
+    /** The system's device-lock prompt, for a seed key outside its window. */
+    suspend fun confirmDeviceLock(): Boolean =
+        activity != null && biometricAuth.authenticateDeviceCredential(activity) is BiometricResult.Success
+
+    /** The fingerprint prompt, and what it opens. */
+    suspend fun promptFingerprint(on: FragmentActivity) {
+        if (biometricAuth.authenticate(on) !is BiometricResult.Success) return
+        // No credential opens a wallet whose wipe is owed and still held.
+        if (owedWipeHoldsTheScreen()) { runOwedWipe(); return }
+        performUnlockAndNavigate { unlockWallets.fingerprintAccepted(deviceHasFingerprint, owedWipeStoodDown, ::confirmDeviceLock) }
     }
 
     // Attempt biometric automatically on first composition if it may act now (fingerprintMayAct).
@@ -340,12 +259,7 @@ fun UnlockScreen(
             }
             return@LaunchedEffect
         }
-        if (biometricAvailable && activity != null) {
-            val result = biometricAuth.authenticate(activity)
-            if (result is BiometricResult.Success && fingerprintMayAct()) {
-                performUnlockAndNavigate(byFingerprint = true)
-            }
-        }
+        if (biometricAvailable && activity != null) promptFingerprint(activity)
     }
 
     // Rehydrate a persisted lockout on enter (survives force-stop / process restart).
@@ -380,57 +294,7 @@ fun UnlockScreen(
         // start another nor be counted.
         if (isUnlocking) return
         isUnlocking = true
-        infoMessage = null
-        scope.launch {
-            try {
-                when (val result = PinCheck.verifyPin(pinManager, pin)) {
-                    // For UI-only relock (wallet already loaded in memory), just flip state.
-                    // For fresh process (wallet not loaded), restore from disk.
-                    is PinVerifyResult.Success -> performUnlockAndNavigate()
-                    // The PIN is right and the wallets' key is proven lost: a wallet that is not sealed
-                    // under it still opens, one that is says it needs its phrase.
-                    is PinVerifyResult.KeyLost -> performUnlockAndNavigate()
-                    is PinVerifyResult.KeyNotReady -> {
-                        // Right PIN, and the phone could not open the key now. Nothing was unlocked or
-                        // lost: try again, never "restore from your phrase".
-                        currentInput = ""
-                        errorMessage = keyNotReadyMsg
-                    }
-                    is PinVerifyResult.Wrong -> {
-                        currentInput = ""
-                        val startedLockout = result.lockedUntil
-                        if (startedLockout != null) {
-                            countDownTo(startedLockout)
-                            errorMessage = null // the countdown text takes over
-                        } else {
-                            val before = (PinManager.FREE_ATTEMPTS + 1) - result.failCount
-                            errorMessage = attemptsLeftFmt.format(before)
-                        }
-                    }
-                    is PinVerifyResult.Unavailable -> {
-                        // The PIN could not be checked, so no attempt was used and no countdown started:
-                        // say exactly that and take the PIN again.
-                        currentInput = ""
-                        errorMessage = context.getString(R.string.pin_check_unavailable)
-                    }
-                    is PinVerifyResult.LockedOut -> {
-                        currentInput = ""
-                        countDownTo(result.until)
-                        errorMessage = null
-                    }
-                    is PinVerifyResult.ShouldWipe -> {
-                        // Wipe-after-N tripped: PinManager already persisted pin_wipe_pending
-                        // (a kill here completes the wipe next launch). The caller owns the
-                        // destructive wallet wipe — PinManager can only clear dgb_pin_store.
-                        // The PIN store is released by wipeThenReleasePin, only after a verified wipe.
-                        currentInput = ""
-                        runOwedWipe()
-                    }
-                }
-            } finally {
-                isUnlocking = false
-            }
-        }
+        scope.launch { performUnlockAndNavigate { unlockWallets.enterPin(pin, owedWipeStoodDown, ::confirmDeviceLock) } }
     }
 
     Box(
@@ -550,12 +414,7 @@ fun UnlockScreen(
                         enabled = !isUnlocking,
                         onClick = {
                             scope.launch {
-                                if (activity != null) {
-                                    val result = biometricAuth.authenticate(activity)
-                                    if (result is BiometricResult.Success && fingerprintMayAct()) {
-                                        performUnlockAndNavigate(byFingerprint = true)
-                                    }
-                                }
+                                if (activity != null) promptFingerprint(activity)
                             }
                         },
                         modifier = Modifier.size(56.dp)
@@ -658,9 +517,6 @@ fun UnlockScreen(
         }
     }
 }
-
-/** What the right PIN found: nothing wrong, a wallet that needs its own phrase, or one that could not be read. */
-internal enum class ClosedWallet { NONE, NEEDS_PHRASE, UNREADABLE }
 
 /**
  * PIN-LAYER: the ways on from a wallet the PIN does not open: its own phrase, and every other wallet on

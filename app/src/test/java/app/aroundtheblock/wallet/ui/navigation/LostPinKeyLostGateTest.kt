@@ -32,7 +32,7 @@ class LostPinKeyLostGateTest {
     /** LOST-PIN-PHRASE-FIRST: after a phrase matched, a key gone with the device lock still shows the restore message. */
     @Test fun `the phrase screen shows the key-lost message, and no PIN setup, when the key is gone`() {
         val screen = File("src/main/java/app/aroundtheblock/wallet/ui/onboarding/LostPinPhraseScreen.kt").readText()
-        assertTrue("KeyLost does not set the key-lost state", Regex("""LostPinOutcome\.KeyLost\s*->\s*keyLost = true""").containsMatchIn(screen))
+        assertTrue("KeyLost does not set the key-lost state", Regex("""PhraseStep\.KeyLost\s*->\s*keyLost = true""").containsMatchIn(screen))
         val branch = screen.substringAfter("if (keyLost) {").substringBefore("return@Box")
         assertTrue("the key-lost branch must show unlock_device_lock_removed", branch.contains("R.string.unlock_device_lock_removed"))
         assertTrue("the key-lost branch must not navigate", !branch.contains("navigate("))

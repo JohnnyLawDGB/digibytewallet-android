@@ -261,25 +261,17 @@ fun AppNavigation(
         }
     }
 
-    // PIN-LAYER (owner, 2026-12-31): told once per install, after the unlock that made the key, on the
-    // wallet screen. Until it is answered it is owed, so a stop before that shows it again.
-    var layerNotice by remember { mutableStateOf(false) }
-    LaunchedEffect(walletState, currentRoute) {
-        layerNotice = walletState is WalletState.Unlocked && currentRoute == WALLET_ROUTE &&
-            withContext(Dispatchers.IO) { pinManager.layerNoticeOwed() }
-    }
-    if (layerNotice) {
-        val answered = {
-            layerNotice = false
-            pinManager.layerNoticeAnswered()
-        }
+    val layerNotice: app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel = hiltViewModel()
+    val layerNoticeShown by layerNotice.shown.collectAsStateWithLifecycle()
+    LaunchedEffect(walletState, currentRoute) { layerNotice.arrivedAt(currentRoute, walletState) }
+    if (layerNoticeShown) {
         app.aroundtheblock.wallet.ui.components.PinLayerNotice(
             onViewPhrase = {
-                answered()
+                layerNotice.answered()
                 app.aroundtheblock.wallet.ui.settings.PhraseViewRequest.ask()
                 navController.navigate("settings_security") { launchSingleTop = true }
             },
-            onHaveIt = answered,
+            onHaveIt = layerNotice::answered,
         )
     }
 

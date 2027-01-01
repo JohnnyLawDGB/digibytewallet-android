@@ -1,17 +1,32 @@
 package app.aroundtheblock.wallet.ui.onboarding
 
 import android.content.Context
+import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.aroundtheblock.wallet.BootGuard
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.WalletSwitcher
+import app.aroundtheblock.wallet.core.LogSafe
+import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException
+import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
 import app.aroundtheblock.wallet.core.security.LostPinRecovery
+import app.aroundtheblock.wallet.core.security.PinLayerLockedException
 import app.aroundtheblock.wallet.core.security.PinLayerWallets
+import app.aroundtheblock.wallet.core.security.PinManager
+import app.aroundtheblock.wallet.core.security.PinVerifyResult
+import app.aroundtheblock.wallet.core.security.fingerprintMayUnlock
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
+import app.aroundtheblock.wallet.core.wallets.WalletScope
+import app.aroundtheblock.wallet.ui.components.PinCheck
 import app.aroundtheblock.wallet.ui.locale.LocaleController
 import app.aroundtheblock.wallet.ui.wallets.shownName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,30 +39,162 @@ import javax.inject.Inject
 /** Another wallet the unlock screen can open instead of the one that does not. */
 data class OtherWalletRow(val id: String, val testnet: Boolean, val name: String, val needsPhrase: Boolean)
 
+/** What the right PIN found: nothing wrong, a wallet that needs its own phrase, or one that could not be read. */
+enum class ClosedWallet { NONE, NEEDS_PHRASE, UNREADABLE }
+
+/** What the unlock screen does with the answer to one credential. */
+sealed interface UnlockStep {
+    /** The wallet is open. */
+    data object ToWallet : UnlockStep
+
+    /** Show [text]; [closed] says which ways out to offer with it. */
+    data class Say(@StringRes val text: Int, val closed: ClosedWallet = ClosedWallet.NONE) : UnlockStep
+
+    data class AttemptsLeft(val left: Int) : UnlockStep
+
+    /** A cooldown runs until [until] (wall-clock epoch-ms). */
+    data class CountDown(val until: Long) : UnlockStep
+
+    /** Wipe-after-N tripped: the wipe PinManager wrote down as owed is run now. */
+    data object RunOwedWipe : UnlockStep
+}
+
 /**
- * PIN-LAYER: the unlock screen's way out of a wallet that does not open, and the layering of every wallet
- * after a PIN opened one.
+ * The unlock screen's decisions: what each credential opens, what each answer of the PIN and its key step
+ * means, and the ways out of a wallet that does not open (PIN-LAYER). The screen only shows them.
  */
 @HiltViewModel
-class UnlockWalletsViewModel @Inject constructor(
+class UnlockWalletsViewModel internal constructor(
+    private val pinManager: PinManager,
+    private val walletManager: WalletManager,
     private val wallets: PinLayerWallets,
     private val switcher: WalletSwitcher,
     private val lostPin: LostPinRecovery,
-    @ApplicationContext private val appContext: Context,
+    /** The wallet in use, from its record. */
+    private val restore: () -> Boolean,
+    private val current: () -> WalletScope,
+    private val defaultName: (Int) -> String,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
+
+    @Inject constructor(
+        pinManager: PinManager,
+        walletManager: WalletManager,
+        wallets: PinLayerWallets,
+        switcher: WalletSwitcher,
+        lostPin: LostPinRecovery,
+        @ApplicationContext appContext: Context,
+    ) : this(
+        pinManager, walletManager, wallets, switcher, lostPin,
+        // Restore-crash bracket: BootGuard lives in the app module and restoreFromDisk in core, so the arming
+        // is handed over and runs at the start of the restore's risky native window. It is committed before
+        // the risky call, so a crash there is seen by BootGuard at the next launch.
+        restore = { walletManager.restoreFromDisk(beforeNative = { BootGuard.beginRestore(appContext) }) },
+        current = { ActiveWallet.scope(appContext) },
+        defaultName = { n -> LocaleController.wrap(appContext).getString(R.string.wallet_default_name, n) },
+    )
+
+    /**
+     * A PIN typed on the keypad, checked off the main thread. [deviceLock] raises the device-lock prompt
+     * and answers whether it was confirmed; [wipeUnfinished]: this screen stood down from a wipe that
+     * could not be finished.
+     */
+    suspend fun enterPin(pin: String, wipeUnfinished: Boolean = false, deviceLock: suspend () -> Boolean): UnlockStep =
+        when (val answer = PinCheck.verifyPin(pinManager, pin)) {
+            // KeyLost: the PIN is right and the wallets' key is proven gone. A wallet that is not sealed
+            // under it still opens; one that is says it needs its phrase.
+            PinVerifyResult.Success, PinVerifyResult.KeyLost -> openWallet(byFingerprint = false, wipeUnfinished, deviceLock)
+            // Right PIN, and the phone could not open the key now. Nothing was unlocked or lost: try
+            // again, never "restore from your phrase".
+            PinVerifyResult.KeyNotReady -> UnlockStep.Say(R.string.pin_key_not_ready)
+            // Not checked: no attempt was used and no countdown started.
+            PinVerifyResult.Unavailable -> UnlockStep.Say(R.string.pin_check_unavailable)
+            is PinVerifyResult.Wrong -> answer.lockedUntil?.let { UnlockStep.CountDown(it) }
+                ?: UnlockStep.AttemptsLeft((PinManager.FREE_ATTEMPTS + 1) - answer.failCount)
+            is PinVerifyResult.LockedOut -> UnlockStep.CountDown(answer.until)
+            PinVerifyResult.ShouldWipe -> UnlockStep.RunOwedWipe
+        }
+
+    /** A fingerprint whose prompt succeeded. [mayAct] is asked again: a cooldown may have started under it. */
+    suspend fun fingerprintAccepted(deviceHasFingerprint: Boolean, wipeUnfinished: Boolean = false, deviceLock: suspend () -> Boolean): UnlockStep? =
+        if (mayAct(deviceHasFingerprint)) openWallet(byFingerprint = true, wipeUnfinished, deviceLock) else null
+
+    /**
+     * PIN-LAYER (owner, 2026-12-28 and 12-31): a fingerprint only lifts the lock over a wallet this process
+     * already opened with the PIN, when the user turned it on, and not during a wrong-PIN cooldown.
+     */
+    fun mayAct(deviceHasFingerprint: Boolean): Boolean =
+        deviceHasFingerprint && fingerprintMayUnlock(seedOpenInProcess = walletManager.isWalletReady(), allowedNow = pinManager.fingerprintAllowed())
+
+    /**
+     * Opens the wallet in use, off the main thread: the restore can block on the native peer-manager lock.
+     * A seed key outside its device-lock window asks [deviceLock] once and tries once more
+     * (docs/specs/keystore-auth-binding.md). Cancellation passes through; the next credential finds the
+     * wallet loaded. The wrong-PIN count is not touched here: only the right PIN clears it.
+     */
+    private suspend fun openWallet(byFingerprint: Boolean, wipeUnfinished: Boolean, deviceLock: suspend () -> Boolean, again: Boolean = false): UnlockStep {
+        try {
+            var pinFirst = false
+            val opened = withContext(io) {
+                when {
+                    // No wallet is stored on this device, so a credential opens nothing, even when this
+                    // process still holds the one a wipe that could not be verified took off it.
+                    !walletManager.hasSavedWallet() -> false
+                    walletManager.isWalletReady() -> { walletManager.unlockFromUi(); true }
+                    // Nothing on disk is opened by a fingerprint, whatever the screen offered.
+                    byFingerprint -> { pinFirst = true; false }
+                    else -> restore()
+                }
+            }
+            return when {
+                opened -> {
+                    // One data key serves every wallet: the ones still sealed without it are layered now.
+                    if (!byFingerprint) layerEvery()
+                    UnlockStep.ToWallet
+                }
+                pinFirst -> UnlockStep.Say(R.string.unlock_subtitle)
+                wipeUnfinished -> UnlockStep.Say(R.string.wipe_incomplete)
+                // The credential was right and the wallet still did not load: say so and keep the screen,
+                // with the other wallets as a way out.
+                else -> closed(R.string.unlock_err_failed, ClosedWallet.UNREADABLE)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: KeystoreUserAuthRequiredException) {
+            if (!again && deviceLock()) return openWallet(byFingerprint, wipeUnfinished, deviceLock, again = true)
+            return UnlockStep.Say(R.string.unlock_err_failed)
+        } catch (e: KeystoreKeyInvalidatedException) {
+            // The device lock was removed and the bound key with it: only the written phrase is left.
+            runCatching { Log.e(TAG, "wallet key permanently invalidated", e) }
+            return UnlockStep.Say(R.string.unlock_device_lock_removed)
+        } catch (e: PinLayerLockedException) {
+            // The PIN was right and its key step finished, and this record is still closed: it is sealed
+            // under another key, or the key is proven lost. Only its phrase brings it back. A step that
+            // failed never gets here.
+            runCatching { Log.w(TAG, "PIN-LAYER: this wallet record does not open with the PIN key held") }
+            return closed(R.string.unlock_pin_layer_locked, ClosedWallet.NEEDS_PHRASE)
+        } catch (t: Throwable) {
+            runCatching { Log.e(TAG, "unlock failed: ${LogSafe.text(t.message)}", t) }
+            return UnlockStep.Say(R.string.unlock_err_failed)
+        }
+    }
+
+    private fun closed(@StringRes text: Int, closed: ClosedWallet): UnlockStep {
+        readOthers()
+        return UnlockStep.Say(text, closed)
+    }
 
     private val _others = MutableStateFlow<List<OtherWalletRow>>(emptyList())
     val others: StateFlow<List<OtherWalletRow>> = _others.asStateFlow()
 
     /** Read only after a right PIN: the names of the wallets are not shown to someone without it. */
-    fun readOthers() {
+    private fun readOthers() {
         viewModelScope.launch {
-            _others.value = withContext(Dispatchers.IO) {
-                val current = ActiveWallet.scope(appContext)
-                val names = LocaleController.wrap(appContext)
-                wallets.othersThan(current).map { o ->
-                    // The legacy wallet serves both networks: it opens on the one selected now.
-                    OtherWalletRow(o.entry.id, o.entry.testnet ?: current.testnet, shownName(o.entry) { n -> names.getString(R.string.wallet_default_name, n) }, o.needsPhrase)
+            _others.value = withContext(io) {
+                val here = current()
+                // The legacy wallet serves both networks: it opens on the one selected now.
+                wallets.othersThan(here).map { o ->
+                    OtherWalletRow(o.entry.id, o.entry.testnet ?: here.testnet, shownName(o.entry, defaultName), o.needsPhrase)
                 }
             }
         }
@@ -56,11 +203,15 @@ class UnlockWalletsViewModel @Inject constructor(
     /** Restarts into [row]'s wallet; false when it could not be made the active one (nothing changed). */
     fun open(row: OtherWalletRow): Boolean = runCatching { switcher.open(row.id, row.testnet) }.getOrNull() == WalletSwitcher.Result.RESTARTING
 
-    /** After a PIN opened the wallet: the others are layered now. Outlives the screen; never prompts. */
-    fun layerEvery() {
-        viewModelScope.launch { withContext(NonCancellable + Dispatchers.IO) { wallets.layerEvery() } }
+    /** Outlives the screen, which the open wallet replaces; never prompts. */
+    private fun layerEvery() {
+        viewModelScope.launch { withContext(NonCancellable + io) { wallets.layerEvery() } }
     }
 
     /** The unlock screen is up: the PIN is asked for, so a phrase proven earlier no longer replaces it. */
     fun askingForThePin() = lostPin.forgetForgottenPinProof()
+
+    private companion object {
+        const val TAG = "UnlockWallets"
+    }
 }

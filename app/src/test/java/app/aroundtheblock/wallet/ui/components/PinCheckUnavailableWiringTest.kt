@@ -39,8 +39,6 @@ class PinCheckUnavailableWiringTest {
     private val consumers = mapOf(
         // every spend / identity action's PIN keypad
         "components/SpendAuth.kt" to Keypad(reads = 1, message = "error", digits = "input", digitsClearedFirst = true),
-        // the unlock screen
-        "onboarding/UnlockScreen.kt" to Keypad(reads = 1, message = "errorMessage", digits = "currentInput"),
         // change PIN, view phrase, turn the fingerprint on, wipe
         "settings/SecuritySettingsScreen.kt" to Keypad(reads = 4, message = "pinError", digits = "pinInput"),
     )
@@ -126,6 +124,8 @@ class PinCheckUnavailableWiringTest {
             .filter { it.relativeTo(uiRoot).path !in consumers.keys }
             // The one call to the PIN manager, off the main thread: it makes an Unavailable, and reads no result.
             .filter { it.relativeTo(uiRoot).path != "components/PinCheck.kt" }
+            // The unlock screen's answers are driven, not read: UnlockWalletsViewModelTest.
+            .filter { it.relativeTo(uiRoot).path != "onboarding/UnlockWalletsViewModel.kt" }
             .filter { Regex("""PinVerifyResult\s*\.""").containsMatchIn(KotlinSourceGate.of(it.readText()).code) }
             .map { it.relativeTo(uiRoot).path }
             .toList()

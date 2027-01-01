@@ -61,11 +61,15 @@ object ActiveWallet {
 
     /**
      * PIN-LAYER: whether any wallet's stored seed on this phone, of either network and in any registry
-     * state, says it is sealed under the PIN layer. Plain fields: no key is asked.
+     * state, says it is sealed under the PIN layer. Plain fields: no key is asked. THROWS when the records
+     * cannot be listed: a caller about to make a new data key must not take that for "no other wallets".
      */
     fun anyLayeredRecord(context: Context): Boolean {
         val app = context.applicationContext ?: context
-        val names = recordsOnDisk(app).map { (id, _) -> WalletStores.seedRecordPrefs(WalletScope(id, false)) } +
+        val dir = File(app.dataDir, "shared_prefs")
+        val files = dir.list() ?: if (dir.exists()) throw java.io.IOException("the seed records could not be listed") else emptyArray()
+        val ids = files.mapNotNull(WalletStores::walletIdOfSeedPrefsFile) + registry(app).allEntryIds()
+        val names = ids.map { id -> WalletStores.seedRecordPrefs(WalletScope(id, false)) } +
             WalletStores.seedRecordPrefs(WalletScope.legacy(false))
         return names.distinct().any { name ->
             val p = app.getSharedPreferences(name, Context.MODE_PRIVATE)

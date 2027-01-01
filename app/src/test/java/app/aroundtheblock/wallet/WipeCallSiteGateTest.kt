@@ -188,21 +188,11 @@ class WipeCallSiteGateTest {
      */
     @Test
     fun `the unlock screen opens the wallet only when it loaded`() {
+        // What the load answered is UnlockWalletsViewModel's to judge (UnlockWalletsViewModelTest): a load
+        // that did not open is never UnlockStep.ToWallet. The screen goes to the wallet on that step only.
         val src = code(File(appRoot, "ui/onboarding/UnlockScreen.kt"))
-        val body = src.substringAfter("suspend fun performUnlockAndNavigate")
-            .substringBefore("\n    // Attempt biometric automatically")
-        assertTrue(
-            "performUnlockAndNavigate must keep the load's answer, not discard it",
-            Regex("""val\s+opened\s*=\s*withContext""").containsMatchIn(body),
-        )
-        val guard = body.indexOf("if (!opened)")
-        val nav = body.indexOf("navController.navigate(\"wallet\")")
-        assertTrue("the answer must be acted on", guard >= 0)
-        assertTrue("the wallet route must be reached only past that check", nav > guard)
-        assertTrue(
-            "the check must leave rather than fall through to the wallet route",
-            body.substring(guard, nav).contains("return"),
-        )
+        assertEquals("ways to the wallet route", 1, Regex("""navigate\("wallet"\)""").findAll(src).count())
+        assertTrue(Regex("""UnlockStep\.ToWallet\s*->\s*navController\.navigate\("wallet"\)""").containsMatchIn(src))
     }
 
 }
