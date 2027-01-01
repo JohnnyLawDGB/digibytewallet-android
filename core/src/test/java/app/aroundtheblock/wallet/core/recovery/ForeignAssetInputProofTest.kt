@@ -19,6 +19,7 @@ import org.junit.Test
  * replaced: parents come from a [TxBook], and the signer only records what it was given.
  */
 class ForeignAssetInputProofTest {
+    private val unsure = UnsureSends()
 
     private val dest = "dgb1qgapugthjpsqnh80jn7un0f34u2qusl8y7gg76f"
     private val assetAddr = "DAsset1111111111111111111111111111"
@@ -85,6 +86,7 @@ class ForeignAssetInputProofTest {
         broadcast = { broadcasts++; relay("moved-txid") },
         log = { _, _ -> },
         recordOutgoing = { _, _, _, _, _ -> },
+        unsure = unsure,
     )
 
     private fun move(utxos: List<UtxoEntry>, parents: Map<String, RawTxEntry>) = runBlocking {

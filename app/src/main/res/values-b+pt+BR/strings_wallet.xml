@@ -463,6 +463,8 @@
     <string name="rf_outside_again">Enviado para um endereço fora desta carteira, por isso esta carteira não acompanha estas moedas. Espere as transações serem confirmadas antes de executar Recuperar fundos de novo. Até lá, uma nova verificação pode mostrar as mesmas moedas.</string>
     <string name="rf_fail_not_built">Não foi possível criar esta transação. Nada dela foi enviado. Tente de novo.</string>
     <string name="rf_fail_sync_first">Esta carteira precisa terminar a sincronização primeiro. Nada foi enviado. Execute Recuperar fundos de novo quando a sincronização terminar.</string>
+    <string name="rf_left_alone">Moedas não mostradas aqui: %1$d. Uma transação deste aplicativo as gasta ou ainda pode sair. Se ela nunca chegar, feche o aplicativo por completo, abra-o de novo e verifique mais uma vez.</string>
+    <string name="rf_fail_held_for_dd">Não foi varrido. O DigiDollar desta frase não pôde ser movido e precisa de parte deste DGB para a taxa. Execute Recuperar fundos de novo.</string>
     <string name="restore_source_komodo_note">A frase é da Komodo Wallet (AtomicDEX)? Uma restauração não consegue ver as moedas que ela guarda. Depois de restaurar, abra “%1$s” em Configurações para encontrá-las e movê-las.</string>
     <string name="recover_count_here">Contar nesta carteira</string>
     <string name="recover_count_here_sub">Sem varredura e sem taxa. Esta carteira conta as moedas daqui que estão ao alcance da busca dela e as gasta onde estão. Esta tela continua oferecendo a varredura das que ela não contar.</string>

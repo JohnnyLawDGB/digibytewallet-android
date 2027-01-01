@@ -103,6 +103,8 @@ class RecoverFundsViewModel @Inject constructor(
             val tooLargePaths: List<String> = emptyList(),
             /** The Komodo Wallet format was not looked at, because the phrase has a passphrase. */
             val phraseKeySkipped: Boolean = false,
+            /** Coins not shown, because a transaction of this session may be spending them ([UnsureSends]). */
+            val leftAlone: Int = 0,
             /** What the sweep would do: transactions, fee, what arrives, what stays. Null when it cannot be told. */
             val preview: app.aroundtheblock.wallet.core.recovery.SweepPreview? = null,
         ) : UiState()
@@ -380,6 +382,7 @@ class RecoverFundsViewModel @Inject constructor(
                                 assetOutpointCount = work.assetOutpoints,
                                 tooLargePaths = o.tooLargeProfileLabels,
                                 phraseKeySkipped = o.phraseKeySkipped,
+                                leftAlone = o.leftAlone,
                                 preview = work.preview,
                                 beyondWindowPaths = offer.beyondWindow,
                                 offerCountHere = o.nonNativeWithFunds.any {
@@ -453,9 +456,12 @@ class RecoverFundsViewModel @Inject constructor(
     private fun review(found: List<RecoveryScanService.ProfileResult>) =
         Review(countAssetOutpoints(found), found.takeIf { it.isNotEmpty() }?.let(sweepPreviewOf))
 
-    /** A scan's answer without the coins this wallet's own transactions already spend. */
+    /** A scan's answer without the coins this wallet's own transactions already spend, and without those a
+     *  transaction of this session may be spending. */
     private fun unspentHere(s: RecoveryScanService.State.Done) =
-        app.aroundtheblock.wallet.core.recovery.SpentByThisWallet.dropFrom(s, spentOutpoints)
+        unsure.dropFrom(app.aroundtheblock.wallet.core.recovery.SpentByThisWallet.dropFrom(s, spentOutpoints))
+
+    private val unsure = app.aroundtheblock.wallet.core.recovery.UnsureSends.session
 
     /** Per "txid|vout", whether one of this wallet's transactions spends it ([NativeBridge.spentOutpoints]). Replaced in
      *  unit tests, as the natives above. */
@@ -574,6 +580,8 @@ class RecoverFundsViewModel @Inject constructor(
         // second split can never be required. Bounding it means a bug cannot loop on the user's
         // money.
         var fanOutTxid: String? = null
+        // What a round before the split already did: said at the end, whatever the next round does.
+        val before = mutableListOf<app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.Move>()
         repeat(2) {
             // Classified ONCE per round for both phases. Each pass fetches every parent
             // transaction, so classifying twice for one round doubles the work for one answer.
@@ -603,13 +611,14 @@ class RecoverFundsViewModel @Inject constructor(
                 // rejected outright. So wait for it, then re-scan rather than trying to predict
                 // the new UTXO set: the chain is the authority on what the split produced.
                 fanOutTxid = fan.txid
+                before += moveResult.moves.filter { it.moved || it.spentInputs.isNotEmpty() }
                 _state.value = UiState.SplittingForAssets(fan.feeOutputCount)
                 val rescanned = awaitFanOutThenRescan(seed, fan.txid)
                 if (rescanned == null) {
                     // The split is on the wire and will confirm; we simply could not see it in
                     // time. Nothing is lost — re-running recovery finds the new outputs, because
                     // the split paid the source wallet's own addresses.
-                    return RecoveryOutcome(emptyList(), LegacySweepService.Result(emptyList()), null)
+                    return RecoveryOutcome(before, LegacySweepService.Result(emptyList()), null)
                 }
                 current = if (isForeign) unspentHere(rescanned).allWithFunds else ownOffer(rescanned).done.nonNativeWithFunds
                 _state.value = UiState.Sweeping
@@ -623,7 +632,7 @@ class RecoverFundsViewModel @Inject constructor(
             }
 
             val exclusions = app.aroundtheblock.wallet.core.recovery.RecoverySequence.sweepExclusions(
-                moveResult.moves.map {
+                (before + moveResult.moves).map {
                     app.aroundtheblock.wallet.core.recovery.RecoverySequence.MoveRecord(
                         outpoint = it.outpoint,
                         spentInputs = it.spentInputs,
@@ -638,25 +647,29 @@ class RecoverFundsViewModel @Inject constructor(
             // Foreign only. On the own-wallet path the source and destination m/86' keys are the
             // same key, so a "move" would spend the 0.1 DGB consensus fee to send the dollars to
             // where they already are.
+            // Once it has chosen its coins, an error is its own outcome and names them. One before that leaves the
+            // sweep out: the dollars are still there, and the sweep could take the DGB their fee needs.
+            var dollarsNotSettled = false
             val dd = if (isForeign) {
                 try {
                     moveDigiDollar(seed, current, destIsSelf, verdicts, exclusions)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    // Its own outcome: the DigiAssets already moved stay reported, and the sweep still runs.
+                    dollarsNotSettled = true
                     val found = (scanService.state.value as? RecoveryScanService.State.Done)?.digiDollar
                     app.aroundtheblock.wallet.core.recovery.DigiDollarTransferService.Result(
                         cents = found?.cents ?: 0L, txid = null,
-                        failureReason = app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON,
+                        failureReason = LegacySweepService.NOT_BUILT_REASON,
                         unlocatableCents = found?.unlocatableCents ?: 0L, reachable = found?.reachable ?: false,
                     )
                 }
             } else null
 
-            val swept = LegacySweepService(
+            val sweeper = LegacySweepService(
                 outgoingTxStore, walletTxPersister, classifier, failBroadcast = SweepTrial.failBroadcast(),
-            ).sweepFromSeed(
+            )
+            val swept = if (dollarsNotSettled) sweeper.heldForDigiDollar(current) else sweeper.sweepFromSeed(
                 seedBytes = seed,
                 nonNativeResults = current,
                 destAddress = destAddress,
@@ -664,12 +677,12 @@ class RecoverFundsViewModel @Inject constructor(
                 precomputedVerdicts = verdicts,
                 destIsSelf = destIsSelf,
             )
-            return RecoveryOutcome(moveResult.moves, swept, dd, fanStopped)
+            return RecoveryOutcome(before + moveResult.moves, swept, dd, fanStopped)
         }
 
         // Both rounds asked to split, which should be impossible: after one split there is an
         // output per asset. Reported rather than looped on.
-        return RecoveryOutcome(emptyList(), LegacySweepService.Result(emptyList()), null)
+        return RecoveryOutcome(before, LegacySweepService.Result(emptyList()), null)
     }
 
     /**
@@ -692,7 +705,7 @@ class RecoverFundsViewModel @Inject constructor(
         claimedOutpoints: Set<String>,
     ): app.aroundtheblock.wallet.core.recovery.DigiDollarTransferService.Result? {
         if (!destIsSelf) return null   // DigiDollar always comes home; there is no external form
-        val scan = (scanService.state.value as? RecoveryScanService.State.Done)?.digiDollar
+        val scan = unsure.dollars((scanService.state.value as? RecoveryScanService.State.Done)?.digiDollar)
             ?: return null
         if (!scan.hasDollars && scan.reachable) return null
 
@@ -711,7 +724,7 @@ class RecoverFundsViewModel @Inject constructor(
         val fee = app.aroundtheblock.wallet.core.recovery.DigiDollarFeeSelection.from(
             findings = findings,
             verdicts = verdicts,
-            excludeOutpoints = claimedOutpoints,
+            excludeOutpoints = claimedOutpoints + unsure.outpoints(),
             // Enough is decided by DigiDollarTransferPlan for THIS transfer — asked with the scan
             // and the addresses the move below is given — so selection stops where the fee is
             // covered at the transfer's real size.
@@ -840,6 +853,7 @@ class RecoverFundsViewModel @Inject constructor(
                                 assetOutpointCount = work.assetOutpoints,
                                 tooLargePaths = s.tooLargeProfileLabels,
                                 phraseKeySkipped = s.phraseKeySkipped,
+                                leftAlone = s.leftAlone,
                                 preview = work.preview,
                                 // Null is a lookup that was not made: shown as "could not be checked".
                                 digiDollar = foreignDigiDollarShown(s.digiDollar),

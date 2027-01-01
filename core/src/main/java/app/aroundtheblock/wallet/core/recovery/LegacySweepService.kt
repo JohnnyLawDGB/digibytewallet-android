@@ -51,6 +51,7 @@ class LegacySweepService internal constructor(
     private val held: (String) -> Long = HeldTx::read,
     /** Trial builds only: whether transaction `part` of `parts` is to fail as if no peer took it. Null otherwise. */
     private val failBroadcast: ((part: Int, parts: Int) -> Boolean)? = null,
+    private val unsure: UnsureSends = UnsureSends.session,
 ) {
 
     constructor(
@@ -218,6 +219,14 @@ class LegacySweepService internal constructor(
             listOf(SweepOutcome(profile, null, null, 0L, 0, NOT_BUILT_REASON, BroadcastState.FAILED))
         }
 
+    /**
+     * The outcome of a sweep that is left out on purpose: the DigiDollar step ended in an error before it had chosen
+     * its coins. Sweeping the DGB then could take the coins its fee needs, so nothing of it is touched.
+     */
+    fun heldForDigiDollar(results: List<RecoveryScanService.ProfileResult>): Result = Result(results.map {
+        SweepOutcome(it.profile, null, null, 0L, 0, HELD_FOR_DIGIDOLLAR_REASON, BroadcastState.FAILED)
+    })
+
     internal sealed class Admission {
         data class Refused(val reason: String) : Admission()
         /** [parents] says which inputs are proven, with the values their parents state. */
@@ -292,14 +301,18 @@ class LegacySweepService internal constructor(
                     "${heldUnknown.size} unclassified outpoint(s); sweeping ${partition.sweepable.size}",
             )
         }
+        // What an earlier step or an earlier run of this session may be spending is left alone as well ([UnsureSends]).
+        val leaveAlone = unsure.outpoints()
+        fun claimed(u: app.aroundtheblock.wallet.core.reconcile.UtxoEntry) =
+            "${u.txid}:${u.vout}" in excludeOutpoints || UnsureSends.outpointOf(u.txid, u.vout) in leaveAlone
         // The DigiAsset moves have already run. What they spent — and, for a move that failed,
         // what its plan named — is excluded here. This used to be AssetFeeReserve holding back a
         // per-asset CONSTANT chosen before anything knew what a transfer costs; it shipped at
         // 40,000 sats against a real 54,900-70,100. Reordered, there is nothing to estimate:
         // these are the outpoints concrete plans actually claimed. See RecoverySequence.
-        val stillSweepable = partition.sweepable.filterNot { "${it.txid}:${it.vout}" in excludeOutpoints }
+        val stillSweepable = partition.sweepable.filterNot(::claimed)
         val heldForAssets = partition.sweepable
-            .filter { "${it.txid}:${it.vout}" in excludeOutpoints }
+            .filter(::claimed)
             .map { "${it.txid}:${it.vout}" }
         if (heldForAssets.isNotEmpty()) {
             log(
@@ -469,7 +482,7 @@ class LegacySweepService internal constructor(
 
         // Null: the order threw, and how far it got is not known.
         val sent: SendOrder.Outcome? = if (fail) SendOrder.Outcome.NotSent else try {
-            broadcast(txBytes)
+            unsure.sending(spent.keys, walletHolds = destIsSelf) { broadcast(txBytes) }
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (t: Throwable) {
@@ -540,6 +553,7 @@ class LegacySweepService internal constructor(
         /** [SweepOutcome.failureReason]s the screen has its own words for. */
         const val TOO_SMALL_REASON = "every coin is too small to move at a reasonable fee"
         const val NOT_BUILT_REASON = "the transaction could not be made; nothing of it was sent"
+        const val HELD_FOR_DIGIDOLLAR_REASON = "not swept: the DigiDollar of this phrase was not moved and needs DGB for its fee"
         const val NOT_TRIED_REASON = "not sent: an earlier transaction of this sweep did not go out"
 
         internal fun nativeSignSweep(

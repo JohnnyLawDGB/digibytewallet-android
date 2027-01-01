@@ -45,6 +45,18 @@ class KomodoPhraseScreenTest {
             EmptyFindings.of(listOf("x"), listOf("y"), PassphraseScanVerdict.Outcome.NONE_ANYWHERE, null, listOf("z")))
     }
 
+    /** Coins that are there and not shown are never "no recoverable funds". */
+    @Test fun `coins left alone are said, and every later step leaves them alone`() {
+        val v = EmptyFindings.of(emptyList(), emptyList(), null, null, leftAlone = 3)
+        assertEquals(EmptyFindings.COINS_LEFT_ALONE, v)
+        assertTrue(v.incomplete)
+        val vm = gate("ui/recovery/RecoverFundsViewModel.kt").code
+        assertTrue(vm.contains("unsure.dropFrom("))
+        assertTrue(vm.contains("unsure.dollars((scanService.state.value as? RecoveryScanService.State.Done)?.digiDollar)"))
+        assertTrue(vm.contains("excludeOutpoints = claimedOutpoints + unsure.outpoints(),"))
+        assertEquals("both tabs", 2, Regex("""leftAlone = [os]\.leftAlone""").findAll(vm).count())
+    }
+
     @Test fun `a format not looked at is drawn as not checked, one that answered empty is not`() {
         fun result(p: DerivationProfile, addresses: List<String>, reached: Boolean = true) =
             RecoveryScanService.ProfileResult(p, addresses, emptyList(), emptyList(), emptyMap(), reachableBackend = reached)
@@ -70,8 +82,9 @@ class KomodoPhraseScreenTest {
             fun holders(key: String) = Regex("""%\d\${'$'}[ds]""").findAll(text(f, key)).map { it.value }.toSortedSet().toList()
             assertEquals(lang, listOf("%1\$s", "%2\$s"), holders("rf_phrase_key_skipped"))
             assertEquals(lang, listOf("%1\$s"), holders("restore_source_komodo_note"))
-            for (key in listOf("rf_outside_again", "rf_fail_not_built", "rf_fail_sync_first")) assertEquals(lang, emptyList<String>(), holders(key))
+            for (key in listOf("rf_outside_again", "rf_fail_not_built", "rf_fail_sync_first", "rf_fail_held_for_dd")) assertEquals(lang, emptyList<String>(), holders(key))
             assertEquals(lang, listOf("%1\$s"), holders("rf_path_too_large"))
+            assertEquals(lang, listOf("%1\$d"), holders("rf_left_alone"))
             assertEquals(lang, listOf("%1\$d", "%2\$s", "%3\$s"), holders("rf_preview"))
             assertEquals(lang, listOf("%1\$d", "%2\$s"), holders("rf_small_left"))
             assertEquals(lang, listOf("%1\$d", "%2\$d"), holders("rf_part"))

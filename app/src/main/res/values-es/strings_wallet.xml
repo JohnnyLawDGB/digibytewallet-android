@@ -465,6 +465,8 @@
     <string name="rf_outside_again">Enviado a una dirección fuera de esta billetera, así que esta billetera no lleva el control de estas monedas. Espera a que las transacciones se confirmen antes de ejecutar de nuevo Recuperar fondos. Hasta entonces, un nuevo análisis puede mostrar las mismas monedas.</string>
     <string name="rf_fail_not_built">No se pudo crear esta transacción. No se envió nada de ella. Inténtalo de nuevo.</string>
     <string name="rf_fail_sync_first">Esta billetera debe terminar de sincronizarse primero. No se envió nada. Ejecuta de nuevo Recuperar fondos cuando termine la sincronización.</string>
+    <string name="rf_left_alone">Monedas que no se muestran aquí: %1$d. Una transacción de esta aplicación las gasta o todavía puede salir. Si nunca llega, cierra la aplicación por completo, ábrela de nuevo y vuelve a analizar.</string>
+    <string name="rf_fail_held_for_dd">No se barrió. El DigiDollar de esta frase no se pudo mover y necesita parte de este DGB para su comisión. Ejecuta de nuevo Recuperar fondos.</string>
     <string name="restore_source_komodo_note">¿La frase es de Komodo Wallet (AtomicDEX)? Una restauración no puede ver las monedas que guarda. Después de restaurar, abre “%1$s” en Ajustes para encontrarlas y moverlas.</string>
     <string name="recover_count_here">Contarlas en esta billetera</string>
     <string name="recover_count_here_sub">Sin barrido y sin comisión. Esta billetera cuenta las monedas de aquí que están al alcance de su búsqueda y las gasta donde están. Esta pantalla sigue ofreciendo barrer las que no cuente.</string>

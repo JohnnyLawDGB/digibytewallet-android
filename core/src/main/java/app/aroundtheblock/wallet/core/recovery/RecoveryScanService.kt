@@ -43,6 +43,8 @@ class RecoveryScanService(
              * m/86'/20'/0' regardless of which derivation the plain DGB sits on.
              */
             val digiDollar: DigiDollarScan.Result? = null,
+            /** Coins not in [results] because a transaction of this session may be spending them ([UnsureSends]). */
+            val leftAlone: Int = 0,
         ) : State() {
             val totalBalanceSat: Long = results.sumOf { it.totalSat }
             val nonNativeWithFunds: List<ProfileResult> =

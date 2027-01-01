@@ -263,6 +263,28 @@ class RecoverFundsForeignPhraseTest {
         assertNothingLeft(vm, "a completed sweep")
     }
 
+    /**
+     * The DigiDollar step fails before it has chosen its coins (here: the native library is not there). The dollars
+     * are still on the phrase and their fee needs DGB, so the sweep takes none of it and says why.
+     */
+    @Test
+    fun `an error before the dollars have a plan leaves the DGB where it is`() {
+        val found = RecoveryScanService.State.Done(listOf(funded), digiDollar = dollarsOnly)
+        scanFinds(found)
+        val vm = viewModel()
+        every { scan.state } returns MutableStateFlow<RecoveryScanService.State>(found)
+
+        scanPhrase(vm)
+        awaitFindings(vm)
+        onMain { vm.sweepForeign() }
+        val done = awaitState(vm, "the recovery done") { it is RecoverFundsViewModel.UiState.Done } as RecoverFundsViewModel.UiState.Done
+
+        val not = app.aroundtheblock.wallet.core.recovery.LegacySweepService
+        assertEquals(listOf(not.HELD_FOR_DIGIDOLLAR_REASON), done.outcomes.map { it.failureReason })
+        assertEquals(not.NOT_BUILT_REASON, done.digiDollar?.failureReason)
+        assertEquals(100L, done.digiDollar?.cents)
+    }
+
     @Test
     fun `a sweep that fails leaves nothing of the phrase`() {
         scanFinds(RecoveryScanService.State.Done(emptyList(), digiDollar = dollarsOnly))

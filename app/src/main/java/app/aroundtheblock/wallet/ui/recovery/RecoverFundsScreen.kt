@@ -202,6 +202,7 @@ fun RecoverFundsScreen(
                         beyondWindowPaths = s.beyondWindowPaths,
                         tooLargePaths = s.tooLargePaths,
                         phraseKeySkipped = s.phraseKeySkipped,
+                        leftAlone = s.leftAlone,
                         preview = s.preview,
                         // Opens the Settings flow; it asks for the date and the PIN and sends nothing.
                         onCountHere = if (s.offerCountHere) ({ navController.navigate("watch_accounts") { launchSingleTop = true } }) else null,
@@ -321,6 +322,8 @@ private fun FindingsBody(
     tooLargePaths: List<String> = emptyList(),
     /** The Komodo Wallet format was not looked at: the phrase has a passphrase. */
     phraseKeySkipped: Boolean = false,
+    /** Coins found and not shown: a transaction of this session may be spending them. */
+    leftAlone: Int = 0,
     /** What the sweep would do, said above its button. */
     preview: app.aroundtheblock.wallet.core.recovery.SweepPreview? = null,
 ) {
@@ -393,6 +396,10 @@ private fun FindingsBody(
             item { FindingsNote(stringResource(R.string.rf_path_too_large, tooLargePaths.joinToString(", "))) }
         }
 
+        if (hasValue && leftAlone > 0) {
+            item { FindingsNote(stringResource(R.string.rf_left_alone, leftAlone)) }
+        }
+
         // KOMODO-PHRASE: not looked at is not "nothing there". Said with or without findings.
         if (phraseKeySkipped) {
             item { FindingsNote(komodoSkippedText()) }
@@ -415,7 +422,7 @@ private fun FindingsBody(
                     // unchecked too (DS-FAIL-NOT-EMPTY). A passphrase was supplied and a complete scan
                     // found nothing: a passphrase has no checksum, so a typo opens a different, empty
                     // wallet without any error; say so rather than a bare "no funds".
-                    val empty = EmptyFindings.of(partialFailurePaths, cappedPaths, verdict, digiDollar, tooLargePaths)
+                    val empty = EmptyFindings.of(partialFailurePaths, cappedPaths, verdict, digiDollar, tooLargePaths, leftAlone)
                     val incomplete = empty.incomplete
                     val typo = empty == EmptyFindings.PASSPHRASE_TYPO
                     Icon(
@@ -444,6 +451,7 @@ private fun FindingsBody(
                                 R.string.rf_partial_body,
                                 partialFailurePaths.joinToString(", "),
                             )
+                            EmptyFindings.COINS_LEFT_ALONE -> stringResource(R.string.rf_left_alone, leftAlone)
                             EmptyFindings.PATHS_TOO_LARGE ->
                                 stringResource(R.string.rf_path_too_large, tooLargePaths.joinToString(", "))
                             EmptyFindings.PATHS_CAPPED -> stringResource(R.string.rf_capped_body, cappedPaths.joinToString(", "))
@@ -1584,6 +1592,7 @@ private fun friendlyFailureReason(
     reason == null -> res.getString(R.string.rf_fail_unknown)
     reason == LegacySweepService.TOO_SMALL_REASON -> res.getString(R.string.rf_fail_too_small)
     reason == LegacySweepService.NOT_BUILT_REASON -> res.getString(R.string.rf_fail_not_built)
+    reason == LegacySweepService.HELD_FOR_DIGIDOLLAR_REASON -> res.getString(R.string.rf_fail_held_for_dd)
     reason == LegacySweepService.NOT_TRIED_REASON -> res.getString(R.string.rf_fail_not_tried)
     reason.contains("no mappable UTXOs", ignoreCase = true) ->
         res.getString(R.string.rf_fail_no_utxos)

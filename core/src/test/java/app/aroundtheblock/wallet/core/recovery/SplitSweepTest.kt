@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.core.recovery
 import app.aroundtheblock.wallet.core.reconcile.UtxoEntry
 import app.aroundtheblock.wallet.core.send.SendFailure
 import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.send.SendOrder
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -54,6 +55,7 @@ class SplitSweepTest {
     private val signed = mutableListOf<SweepInputs>()
     private val sent = mutableListOf<List<String>>()
     private var fetched = 0
+    private val unsure = UnsureSends()
     private var failAt = -1
     private var gate: SendGate.State = SendGate.State.Open
     private var throwInSign = -1
@@ -79,7 +81,7 @@ class SplitSweepTest {
             if (sent.size == failAt) relay(null)
             else relay("tx-${sent.size + 1}").also { sent += signed.last().let { i -> i.txids.zip(i.vouts) { t, v -> "$t:$v" } } }
         },
-        log = {}, plan = ::plan, gate = { gate }, failBroadcast = hook,
+        log = {}, plan = ::plan, gate = { gate }, failBroadcast = hook, unsure = unsure,
     )
 
     private fun sweep(result: RecoveryScanService.ProfileResult) =
@@ -140,12 +142,25 @@ class SplitSweepTest {
         assertEquals(LegacySweepService.NOT_BUILT_REASON, out[1].failureReason)
         assertEquals(LegacySweepService.NOT_TRIED_REASON, out[2].failureReason)
 
+        assertTrue("nothing of the second was handed over", unsure.outpoints().isEmpty())
+
         throwInSign = -1; throwInSend = 1; signed.clear(); sent.clear()
-        out = sweep(found(coins(1612))).outcomes
+        val all = coins(1612)
+        out = sweep(found(all)).outcomes
         assertEquals(listOf("tx-1", null, null), out.map { it.txid })
         assertEquals("how far it got is not known, and it must not read as not sent", SendFailure.UNSURE_REASON, out[1].failureReason)
         assertEquals(LegacySweepService.NOT_TRIED_REASON, out[2].failureReason)
         assertEquals(listOf(2 to 3, 3 to 3), out.drop(1).map { it.part to it.parts })
+
+        // The second may be out: its coins are in no later scan or sweep of this session. The third's are.
+        val second = signed[1].let { i -> i.txids.zip(i.vouts) { t, v -> "$t:$v" } }.toSet()
+        assertEquals(second, unsure.outpoints())
+        val next = unsure.dropFrom(RecoveryScanService.State.Done(listOf(found(all))))
+        assertEquals(624, next.leftAlone)
+        assertEquals(988, next.results.single().utxos.size)
+        throwInSend = -1; signed.clear()
+        sweep(found(all.filterNot { "${it.txid}:${it.vout}" in sent.flatten() }))
+        assertTrue("a sweep took a coin that may be spent", signed.none { i -> i.txids.zip(i.vouts) { t, v -> "$t:$v" }.any { it in second } })
     }
 
     @Test fun `a sent transaction stays sent when its record cannot be written`() {
@@ -171,6 +186,33 @@ class SplitSweepTest {
         assertEquals(SendFailure.SYNC_FIRST_REASON, sweep(found(coins(3))).outcomes.single().failureReason)
         gate = SendGate.State.Unknown
         assertTrue(sweep(found(coins(3))).outcomes.single().failureReason!!.startsWith("buildAndSignLegacySweep failed"))
+    }
+
+    /** This wallet does not hold a sweep to an outside address, so the session remembers what it spent. */
+    @Test fun `what an outside sweep spent is left alone, what an own sweep spent is the wallet's to say`() {
+        val all = coins(40)
+        sweep(found(all))
+        assertTrue(unsure.outpoints().isEmpty())
+        runBlocking { service().sweepFromSeed(ByteArray(96), listOf(found(all)), "dgb1qoutside", destIsSelf = false) }
+        assertEquals(40, unsure.outpoints().size)
+    }
+
+    /** Certain outcomes free the coins, the others keep them, and a coin noted earlier is not freed by a later send. */
+    @Test fun `only a certain outcome frees the coins`() {
+        fun left(o: SendOrder.Outcome, holds: Boolean = true) =
+            UnsureSends().run { sending(listOf("AA:1"), holds) { o }; outpoints().isNotEmpty() }
+        assertEquals(false, left(SendOrder.Outcome.NotSent))
+        assertEquals(false, left(SendOrder.Outcome.GateRefused))
+        assertEquals(false, left(SendOrder.Outcome.TakenBack("t", durable = true)))
+        assertEquals(false, left(SendOrder.Outcome.Sent("t", true)))
+        assertEquals(true, left(SendOrder.Outcome.Sent("t", true), holds = false))
+        assertEquals(true, left(SendOrder.Outcome.TakenBack("t", durable = false, marked = false)))
+        assertEquals(true, left(SendOrder.Outcome.KeptHeld("t")))
+
+        val u = UnsureSends()
+        u.sending(listOf("aa:1"), true) { SendOrder.Outcome.KeptHeld("t") }
+        u.sending(listOf("aa:1", "bb:0"), true) { SendOrder.Outcome.NotSent }
+        assertEquals(setOf("aa:1"), u.outpoints())
     }
 
     /** The trial hook: the named transaction is signed and not handed over; a sweep of one is never touched. */

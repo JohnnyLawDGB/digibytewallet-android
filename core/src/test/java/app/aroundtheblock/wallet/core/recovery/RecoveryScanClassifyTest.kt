@@ -260,7 +260,7 @@ class RecoveryScanClassifyTest {
             },
             broadcast = { relay(null) },
             log = {},
-            plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open },
+            plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open }, unsure = UnsureSends(),
         )
         sweeper.sweepFromSeed(
             seedBytes = ByteArray(64),

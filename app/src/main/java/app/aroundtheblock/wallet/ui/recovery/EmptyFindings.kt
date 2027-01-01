@@ -21,6 +21,8 @@ internal enum class EmptyFindings {
     PATHS_UNCHECKED,
     /** The lookup server refused a path for its size: not checked, and not a network problem. */
     PATHS_TOO_LARGE,
+    /** Coins were found and are not shown: a transaction of this session may be spending them. */
+    COINS_LEFT_ALONE,
     /** A path stopped at the scan's cap while still in use. */
     PATHS_CAPPED,
     /** Every path answered, and DigiDollar could not be checked. */
@@ -29,7 +31,7 @@ internal enum class EmptyFindings {
     NONE_FOUND;
 
     /** Not an answer: the screen says "Couldn't finish checking", never "none found". */
-    val incomplete: Boolean get() = this == PATHS_UNCHECKED || this == PATHS_TOO_LARGE ||
+    val incomplete: Boolean get() = this == PATHS_UNCHECKED || this == PATHS_TOO_LARGE || this == COINS_LEFT_ALONE ||
         this == PATHS_CAPPED || this == DIGIDOLLAR_UNCHECKED
 
     companion object {
@@ -39,7 +41,9 @@ internal enum class EmptyFindings {
             verdict: PassphraseScanVerdict.Outcome?,
             digiDollar: DigiDollarScan.Result?,
             tooLargePaths: List<String> = emptyList(),
+            leftAlone: Int = 0,
         ): EmptyFindings = when {
+            leftAlone > 0 -> COINS_LEFT_ALONE
             tooLargePaths.isNotEmpty() -> PATHS_TOO_LARGE
             partialFailurePaths.isNotEmpty() -> PATHS_UNCHECKED
             cappedPaths.isNotEmpty() -> PATHS_CAPPED

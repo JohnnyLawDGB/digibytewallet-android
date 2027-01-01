@@ -460,6 +460,8 @@
     <string name="rf_outside_again">Ipinadala sa address na nasa labas ng wallet na ito, kaya hindi sinusubaybayan ng wallet na ito ang mga coin na iyon. Hintaying makumpirma ang mga transaksyon bago patakbuhin muli ang pagbawi ng pondo. Hanggang doon, maaaring ipakita muli ng bagong scan ang parehong mga coin.</string>
     <string name="rf_fail_not_built">Hindi nagawa ang transaksyong ito. Walang naipadala mula rito. Subukan muli.</string>
     <string name="rf_fail_sync_first">Kailangan munang matapos ang pag-sync ng wallet na ito. Walang naipadala. Patakbuhin muli ang pagbawi ng pondo kapag tapos na ang sync.</string>
+    <string name="rf_left_alone">Mga coin na hindi ipinapakita rito: %1$d. Ginagastos ang mga ito ng isang transaksyon mula sa app na ito, o maaari pa itong maipadala. Kung hindi ito dumating kailanman, isara nang tuluyan ang app, buksan muli at mag-scan ulit.</string>
+    <string name="rf_fail_held_for_dd">Hindi na-sweep. Hindi nailipat ang DigiDollar ng phrase na ito at kailangan nito ang bahagi ng DGB na ito para sa bayad. Patakbuhin muli ang pagbawi ng pondo.</string>
     <string name="restore_source_komodo_note">Mula ba sa Komodo Wallet (AtomicDEX) ang phrase? Hindi nakikita ng restore ang mga coin na itinatago nito. Pagkatapos ng restore, buksan ang “%1$s” sa Settings para mahanap at mailipat ang mga ito.</string>
     <string name="recover_count_here">Bilangin ang mga ito sa wallet na ito</string>
     <string name="recover_count_here_sub">Walang sweep at walang fee. Binibilang ng wallet na ito ang mga coin dito na abot ng paghahanap nito at ginagastos ang mga ito kung nasaan sila. Inaalok pa rin ng screen na ito na i-sweep ang mga hindi nito binibilang.</string>

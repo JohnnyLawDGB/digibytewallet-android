@@ -549,6 +549,8 @@
     <string name="rf_outside_again">Sent to an address outside this wallet, so this wallet does not keep track of these coins. Wait until the transactions have confirmed before you run Recover funds again. Until then, a new scan may show the same coins.</string>
     <string name="rf_fail_not_built">This transaction could not be made. Nothing of it was sent. Try again.</string>
     <string name="rf_fail_sync_first">This wallet must finish syncing first. Nothing was sent. Run Recover funds again when the sync has finished.</string>
+    <string name="rf_left_alone">Coins not shown here: %1$d. A transaction from this app spends them, or may still go out. If it never arrives, close the app completely, open it again and scan once more.</string>
+    <string name="rf_fail_held_for_dd">Not swept. The DigiDollar of this phrase could not be moved, and it needs some of this DGB for its fee. Run Recover funds again.</string>
     <string name="restore_source_komodo_note">Phrase from Komodo Wallet (AtomicDEX)? A restore cannot see the coins it keeps. After the restore, open “%1$s” in Settings to find and move them.</string>
     <string name="recover_count_here">Count these in this wallet</string>
     <string name="recover_count_here_sub">No sweep and no fee. This wallet counts the coins here that are within its search and spends them where they are. This screen still offers to sweep any it does not count.</string>

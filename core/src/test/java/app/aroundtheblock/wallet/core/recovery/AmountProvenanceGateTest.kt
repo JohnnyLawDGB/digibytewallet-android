@@ -128,7 +128,7 @@ class AmountProvenanceGateTest {
         },
         broadcast = { relay("sweep-txid") },
         log = {},
-        plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open },
+        plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open }, unsure = UnsureSends(),
         held = held,
     )
 
@@ -328,7 +328,7 @@ class AmountProvenanceGateTest {
             },
             broadcast = { sent++; relay("x") },
             log = {},
-            plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open },
+            plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open }, unsure = UnsureSends(),
         )
         val outcome = runBlocking {
             sweeper.sweepFromSeed(ByteArray(64), listOf(profile(listOf(a), book.rawTxs(listOf(a)))), "dgb1qdest")

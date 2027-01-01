@@ -38,17 +38,19 @@ class DigiDollarTransferServiceTest {
     )
 
     private val recorded = mutableListOf<Boolean>()
+    private val unsure = UnsureSends()
 
     private fun service(
         sign: (DigiDollarTransferPlan.Plan, ByteArray, Map<String, DerivationProfile>) -> String? =
             { _, _, _ -> "00ff" },
         broadcast: (ByteArray) -> String? = { "dd-txid" },
-        relays: Boolean = true,
+        relays: suspend () -> Boolean = { true },
         outcome: ((ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome)? = null,
     ) = DigiDollarTransferService(
         sign = sign, broadcast = outcome ?: { relay(broadcast(it)) }, log = { _, _ -> },
         recordOutgoing = { _, _, _, _, self -> recorded += self },
-        awaitRelay = { relays },
+        awaitRelay = { relays() },
+        unsure = unsure,
     )
 
     private fun run(
@@ -98,6 +100,40 @@ class DigiDollarTransferServiceTest {
     private fun scanOf(cents: Long, holdings: List<DigiDollarScan.Holding> = listOf(holding()),
                        reachable: Boolean = true, unlocatable: Long = 0L) =
         DigiDollarScan.Result(cents, holdings, reachable, unlocatable)
+
+    // ---- an error on the way: the coins of the plan stay out of every later step ------------------
+
+    private val plan = setOf("40a78f13:0", "fee:0")
+
+    @Test fun `a throw in the signer names the plan's coins and sends nothing`() {
+        var handed = 0
+        val r = run(service(sign = { _, _, _ -> error("signing") }, broadcast = { handed++; "x" }), scanOf(100))
+        assertEquals(plan, r.spentInputs.toSet())
+        assertEquals(LegacySweepService.NOT_BUILT_REASON, r.failureReason)
+        assertEquals(0, handed)
+        assertTrue("nothing was handed over, so the next scan shows them", unsure.outpoints().isEmpty())
+    }
+
+    @Test fun `a throw in the send leaves the coins out of this run and of the next scan`() {
+        val r = run(service(broadcast = { error("sending") }), scanOf(100))
+        assertNull(r.txid)
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON, r.failureReason)
+        assertEquals(plan, r.spentInputs.toSet())
+        assertEquals(plan, unsure.outpoints())
+        // And the dollars it may be carrying are not offered again, nor called zero.
+        val next = unsure.dollars(scanOf(100))!!
+        assertFalse(next.hasDollars)
+        assertFalse(next.reachable)
+    }
+
+    @Test fun `a throw while waiting for the relay is a sent transfer that is on record`() {
+        recorded.clear()
+        val r = run(service(relays = { error("waiting") }), scanOf(100))
+        assertEquals("dd-txid", r.txid)
+        assertTrue(r.sentUnrelayed)
+        assertEquals(plan, r.spentInputs.toSet())
+        assertEquals(listOf(true), recorded)
+    }
 
     // ---- the happy path -------------------------------------------------------------------------
 
@@ -342,10 +378,10 @@ class DigiDollarTransferServiceTest {
 
     /** A broadcast no peer has taken is not reported MOVED: the user may discard the old seed on it. */
     @Test fun `a transfer no peer took is sent, not moved`() {
-        val result = run(service(relays = false), scanOf(100L))
+        val result = run(service(relays = { false }), scanOf(100L))
         org.junit.Assert.assertFalse(result.moved)
         org.junit.Assert.assertTrue(result.sentUnrelayed)
-        val relayed = run(service(relays = true), scanOf(100L))
+        val relayed = run(service(relays = { true }), scanOf(100L))
         org.junit.Assert.assertTrue(relayed.moved)
     }
 }

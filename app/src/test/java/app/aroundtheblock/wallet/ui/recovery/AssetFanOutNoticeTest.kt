@@ -86,7 +86,7 @@ class AssetFanOutNoticeTest {
     fun `the view model hands a stopped split to the result screen`() {
         val vm = source("app/src/main/java/app/aroundtheblock/wallet/ui/recovery/RecoverFundsViewModel.kt")
         assertTrue("the outcome does not carry the stopped split",
-            vm.contains("RecoveryOutcome(moveResult.moves, swept, dd, fanStopped)"))
+            vm.contains("RecoveryOutcome(before + moveResult.moves, swept, dd, fanStopped)"))
         assertEquals("both Done states must pass assetFanOut", 2,
             Regex("""outcome\.digiDollar, outcome\.assetFanOut""").findAll(vm).count())
         val screen = source("app/src/main/java/app/aroundtheblock/wallet/ui/recovery/RecoverFundsScreen.kt")

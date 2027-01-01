@@ -81,6 +81,7 @@ class ForeignAssetTransferService(
      */
     private val stackOf: (suspend (txid: String, vout: Int) -> app.aroundtheblock.wallet.core.asset.send.StackLookup)? = null,
     /** The wallet's send gate, read only to say why a signature was refused. */
+    private val unsure: UnsureSends = UnsureSends.session,
     private val gate: () -> app.aroundtheblock.wallet.core.send.SendGate.State = { app.aroundtheblock.wallet.core.send.SendGate.read() },
     /** The rule gate's verdict for an asset id: applied to the asset the indexer says is there. */
     private val ruleStateOf: (suspend (assetId: String) -> app.aroundtheblock.wallet.core.asset.rules.TransferRuleState)? = null,
@@ -180,8 +181,12 @@ class ForeignAssetTransferService(
         val verdicts = precomputedVerdicts
             ?: assetClassifier.classify(results.flatMap { it.utxos }, suppliedParents(results))
         val moves = mutableListOf<Move>()
+        // What an earlier run of this session may be spending is no part of any plan ([UnsureSends]).
+        val leaveAlone = unsure.outpoints()
 
-        for (result in results) {
+        for (scanned in results) {
+            val result = if (leaveAlone.isEmpty()) scanned
+                else scanned.copy(utxos = scanned.utxos.filterNot { UnsureSends.outpointOf(it.txid, it.vout) in leaveAlone })
             // Same partition the sweep used, so the two agree on what was held back and why.
             val partition = SweepPartition.split(
                 utxos = result.utxos,
@@ -401,7 +406,7 @@ class ForeignAssetTransferService(
                             continue
                         }
                         handedOver = true
-                        val sent = broadcast(bytes)
+                        val sent = unsure.sending(r.plan.outpoints(), walletHolds = true) { broadcast(bytes) }
                         val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
                         sentAs = txid
                         if (txid == null) {
@@ -498,11 +503,24 @@ class ForeignAssetTransferService(
             feeSat = plan.feeSat,
             assetUnits = 0L,
         )
-        val signed = sign(asTransfer, seedBytes, profile, feePerKb)
-            ?: return FanOut.Failed("native refused to sign the split")
+        val signed = try {
+            sign(asTransfer, seedBytes, profile, feePerKb)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON)
+        } ?: return FanOut.Failed("native refused to sign the split")
         val bytes = runCatching { hexToBytes(signed) }.getOrNull()
             ?: return FanOut.Failed("signed split hex malformed")
-        val sent = broadcast(bytes)
+        // It pays the recovered wallet's own addresses, so this wallet does not hold it, sent or not.
+        val sent = try {
+            unsure.sending(plan.inputs.map { "${it.txid}:${it.vout}" }, walletHolds = false) { broadcast(bytes) }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            log('w', "fan-out: the send ended in ${t.javaClass.simpleName}; whether it went out is not known")
+            return FanOut.Failed(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON)
+        }
         val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
             ?: return FanOut.Failed(
                 app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(

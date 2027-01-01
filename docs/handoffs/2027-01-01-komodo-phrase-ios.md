@@ -34,6 +34,11 @@ counts them twice and the signer refuses. Ask `BRWalletSpentOutpoints` (`BROutpo
 classifier's SPENT code: this wallet does not hold the transactions another wallet's coins came from, so
 `BRWalletClassifyOutpoints` answers NOT_HELD for them, spent or not. (An earlier version of this note said otherwise.)
 
+When a recovery send ends in an error, or is stopped but may still go out, its coins must be in no later transaction
+of the run and in no later scan of the session: two transactions in conflict could cost the DigiDollar or the asset.
+The same holds for sends this wallet does not hold: the split for the assets' fees, and a sweep to an outside address.
+Android: `UnsureSends.kt`.
+
 If the app remembers a scan's answer, drop it before a sweep starts and when it ends, however it ends. Report each
 transaction on its own, also when a later one throws. A sweep to an outside address is not in the wallet's history.
 

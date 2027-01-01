@@ -96,8 +96,15 @@ any other path. No DigiDollar can sit there: it needs a taproot key.
     server that still lists them cannot make them count twice. That is asked with `BRWalletSpentOutpoints`
     (`NativeBridge.spentOutpoints`). `classifyOutpoints` cannot answer it: the wallet does not hold the transactions
     another wallet's coins came from, so it says NOT_HELD before it looks at what is spent.
-  A sweep to an address outside this wallet is not in its history, so nothing here knows what it spent; the result
-  screen says to wait for the confirmation.
+- **Not known whether it went out.** A recovery transaction can end in an error, or be stopped and still go out, or pay
+  an address this wallet does not hold (an outside sweep, and the split that gives each DigiAsset its fee). This wallet
+  then cannot say what it spent, and a second transaction on the same coins could kill the first. `UnsureSends` notes
+  the coins before each of the four kinds of send is handed over (DigiAsset move, fee split, DigiDollar, sweep) and
+  frees them only when it is certain that nothing went out. Every later step of the run leaves them alone, and every
+  scan of the session: the screen says how many, and DigiDollar reads as not checked. In memory only; after a restart
+  the lookup server's answer decides, which is why the result of an outside sweep says to wait for the confirmation.
+- **DigiDollar.** Once its transfer has chosen its coins, they stay out of the sweep whatever happens to it. An error
+  before that leaves the sweep out altogether, because the sweep could take the DGB its fee needs; the screen says so.
 - **Review.** Before the sweep: the number of transactions, the total fee, the total arriving, and the coins left
   for being too small.
 
