@@ -67,7 +67,7 @@ class IpfsFetcherRootBlockTest {
     private val client = IpfsClient(http, gateways = listOf("https://$TRUSTED/api/ipfs/{cid}", "https://$PUBLIC/ipfs/{cid}?format=raw"))
 
     private fun fetch() = runBlocking {
-        val uri = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.host } returns cid }
+        val uri = mockk<Uri>().also { every { it.scheme } returns "ipfs"; every { it.path } returns ""; every { it.host } returns cid }
         IpfsFetcher(uri, mockk(relaxed = true), client, decodes).fetch()
     }
 

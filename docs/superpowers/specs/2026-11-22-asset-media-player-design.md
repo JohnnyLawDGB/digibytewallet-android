@@ -2,7 +2,7 @@
 
 > **2026-12-31: an item of 4.1.7 (owner).** Where this text says "4.1.6" for what is built or left out, read 4.1.7. The line cites are of 2026-11-22.
 
-**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** design only, nothing built
+**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; MEDIA-ENGINE (PR 3), section 14; MEDIA-UI (PR 4), section 15; the rest is design
 **Decision behind it:** the owner, 2026-11-22: "I think we should build a player." That is settled. The questions in section 10 A were answered on 2026-12-31.
 **Code read at:** `origin/develop` 99e74e803 (version 4.1.5). Every `file:line` below is at that commit. The prerequisite PR #308 was read at 97f5d92a8.
 **Evidence:** the ASSET-MEDIA-RENDER investigation of 2026-11-22 (private records; measured on an API 34 emulator against real mainnet assets), the measurements of revision 1 (marked "measured in revision 1"), and what this revision read from the published Media3 1.11.1 artifacts (marked "read from the published artifact").
@@ -18,7 +18,7 @@ Revision 2 answers the 26 points of the review posted on PR #307. Section 11 lis
 - **Media is asked of one server only: the pinned DigiScope gateway, with redirects off.** This is the recommended rule (question 3). Revision 1 said "pinned, no redirect" and then asked public gateways for some files. That was a contradiction and is gone.
 - One tap is one download of at most the size the user was shown. A download stops when the route changes, when the wallet locks, when the app leaves the screen, and before a wipe.
 - The engine is Jetpack Media3 ExoPlayer 1.11.1, one declared artifact, no native code.
-- A file is limited to 32 MiB. Only MP4, WebM, MP3, WAV, Ogg and FLAC containers are opened, decided from the file's first bytes, not from what the metadata says.
+- A file is limited to 32 MiB. Only MP4, MP3 and WAV containers are opened *(as built, 4.1.7: not WebM, Ogg or FLAC)*, decided from the file's first bytes, not from what the metadata says.
 - A track is refused before any decoder is created. The mechanism is named in 4.4.
 - For today's assets the wallet cannot check the file against the asset's file ID (CID). It says so on screen. It never calls such a file verified.
 - With the default settings a song or a video longer than one minute would be cut off by the auto-lock or by the display going to sleep. Question 6 puts that choice to the owner.
@@ -30,10 +30,10 @@ Revision 2 answers the 26 points of the review posted on PR #307. Section 11 lis
 
 | Kind | Containers | Tracks accepted | Where |
 |---|---|---|---|
-| Video | MP4 (`.mp4`, `.m4v`), plain or fragmented; WebM | H.264, VP8, VP9 video; AAC, Vorbis, Opus audio | Asset detail screen, and full screen from there |
-| Audio | MP3, WAV, Ogg (Vorbis, Opus), FLAC, M4A (AAC in MP4) | MP3, PCM, Vorbis, Opus, FLAC, AAC | Asset detail screen |
+| Video | MP4 (`.mp4`, `.m4v`, `.mov`), plain or fragmented; ~~WebM~~ *(as built, 4.1.7: MP4 only)* | H.264, VP8, VP9 video; AAC, MP3, Vorbis, Opus audio | Asset detail screen, and full screen from there |
+| Audio | MP3, WAV, M4A and M4B (AAC in MP4), ~~Ogg (Vorbis, Opus), FLAC~~ *(as built, 4.1.7: not Ogg or FLAC)* | MP3, PCM, AAC; Vorbis and Opus in MP4 | Asset detail screen |
 
-FLAC needs a platform decoder, which Android has from 8.1 (API 27). On API 26, the project's `minSdk` (`app/build.gradle.kts:83`), a FLAC file gets the "this phone cannot play this format" message. HEVC and AV1 are left out of 4.1.6: support differs by device and neither appears in any asset found so far. "Left out" is enforced, not hoped for: see 4.4.
+*(As built, 4.1.7: FLAC is not opened.)* FLAC needs a platform decoder, which Android has from 8.1 (API 27). On API 26, the project's `minSdk` (`app/build.gradle.kts:83`), a FLAC file gets the "this phone cannot play this format" message. HEVC and AV1 are left out of 4.1.6: support differs by device and neither appears in any asset found so far. "Left out" is enforced, not hoped for: see 4.4.
 
 HEIC and AVIF pictures also start with `ftyp`. They are pictures, not media, and the first-bytes check refuses them by brand (4.2).
 
@@ -52,6 +52,7 @@ Nothing below is dropped silently. Each kind gets a row on the detail screen tha
 | Kind | 4.1.6 behaviour | Why |
 |---|---|---|
 | Animated GIF, animated WebP | First frame, as today, plus the label "Animated image". Animation is its own later PR (question 12). | It is now the most common moving media on the index (23 of the newest 106 assets). It is an image-loader change (`coil-gif`), not a player change, and it has its own memory risks. |
+| WebM, Ogg, FLAC *(as built, 4.1.7; the lead, 2026-12-31)* | Not opened. Row: names the type, and "This wallet does not open it." | WebM's index (SeekHead and Cues) can send the parser to any byte, so no check that walks from the front covers what the parser reads. Ogg and FLAC make the parser search the file for the next page or frame, and lists and pictures in their headers name their own sizes. Each needs a parser of its own in the wallet to be safe, and none of the media found so far is one of them. |
 | SVG | Not drawn. Row: "SVG image. This wallet does not show it." | SVG can carry script and outside references. |
 | PDF, HTML | Not opened. Row names the type. | Documents from strangers. HTML is a phishing page waiting to be opened. No WebView for asset media, ever (the Market rule, CLAUDE.md). |
 | 3D (glTF, GLB) | Not opened. Row names the type. | No renderer, and none is planned. |
@@ -152,7 +153,7 @@ The player is constructed with direct calls, not by reflection.
 
 Revision 1 proved "the parsers are not present" with a test that searched the app's own source for class names. That proves the wallet does not name them. It does not prove R8 removed them. The check moves to the artifact:
 
-`scripts/check-media-apk.sh <apk>` runs `apkanalyzer dex packages` on the minified APK and fails if any class is present under:
+(As built it is `scripts/check-media-apk.py`: section 14.) `scripts/check-media-apk.sh <apk>` runs `apkanalyzer dex packages` on the minified APK and fails if any class is present under:
 
 - `androidx.media3.extractor.ts`, `.flv`, `.avi`, `.amr`, `.jpeg`, `.png`, `.bmp`, `.webp`, `.heif`, `.avif`, `.text`
 - `androidx.media3.extractor.DefaultExtractorsFactory`
@@ -340,11 +341,9 @@ Read from the finished file by the wallet's own code, before a player exists. Th
 | Container | Accepted when | Refused although it looks close |
 |---|---|---|
 | MP4 / M4A | `ftyp` at offset 4, the box between 16 and 4,096 bytes, and the major brand is not a picture brand | Major brand `heic`, `heix`, `hevc`, `hevx`, `heim`, `heis`, `mif1`, `msf1`, `avif`, `avis`: these are HEIC and AVIF pictures. "Not a video or audio file." |
-| WebM | `1A 45 DF A3` at offset 0 | |
+| ~~WebM, Ogg, FLAC~~ | *(as built, 4.1.7)* never | `1A 45 DF A3`, `OggS` or `fLaC` at offset 0. An entry declared as one of these gets no Play button: "This wallet does not open it." One declared as something else is found out after the download (`NotMedia`): "This is not a video or audio file this wallet can play." |
 | MP3 | `ID3` at offset 0 with a sane header (below), or **two complete MPEG audio frame headers in a row**: sync bits, a valid version, layer, bitrate and sample-rate field, and a second matching header exactly one frame length later | Two bytes of sync alone. They match other data, as the review said. |
 | WAV | `RIFF` at 0 and `WAVE` at 8 | |
-| Ogg | `OggS` at offset 0 | |
-| FLAC | `fLaC` at offset 0 | |
 
 Text that starts with `#EXTM3U` or `<` fails this gate, so a playlist or an HTML page named `.mp4` never reaches the player.
 
@@ -353,14 +352,14 @@ Text that starts with `#EXTM3U` or `<` fails this gate, so a playlist or an HTML
 - **MP4:** walk the top-level boxes. Every box must fit inside the file. `moov` must be at most 4 MiB, each `moof` at most 1 MiB. At most 4,096 top-level boxes. Inside `moov`, walk the container boxes only, to a depth of 8, at most 4,096 boxes, every child inside its parent, at most 8 tracks.
 - **MP3:** an ID3v2 tag's declared length must fit inside the file and be at most 4 MiB. In Media3 1.11.1 the ID3 reader allocates a buffer of the tag's declared length before it reads the tag (read from the published `Id3Peeker` class: the length field is read, then a byte array of that size is made). The length field can say up to 256 MiB.
 
-These numbers are proposals. PR 2 checks them against every real asset file before fixing them. For WebM, Ogg, FLAC and WAV the wallet makes no such check: their size fields are not as simple to walk. They rest on the corpus (9.4) and on 4.7. If the corpus shows one of them allocating more than 16 MiB from a declared size, that container leaves the allow-list for 4.1.6.
+These numbers are proposals. PR 2 checks them against every real asset file before fixing them. *(As built, 4.1.7: WAV has a check of its own, and the other three are not opened, section 12.)* For WebM, Ogg, FLAC and WAV the wallet makes no such check: their size fields are not as simple to walk. They rest on the corpus (9.4) and on 4.7. If the corpus shows one of them allocating more than 16 MiB from a declared size, that container leaves the allow-list for 4.1.6.
 
 ### 4.3 How the player is built, and why each setting
 
 | Setting | Effect |
 |---|---|
 | `ExoPlayer.Builder(Context, RenderersFactory, MediaSource.Factory)` | No default media source factory, so no default extractor list and no HTTP data source is referred to (2.4). |
-| `ProgressiveMediaSource` with **seven** extractors, named one by one: MP4, fragmented MP4, Matroska (WebM), MP3, WAV, Ogg, FLAC | No HLS, DASH, SmoothStreaming or RTSP code. No MPEG-TS, FLV, AMR, AVI or picture parser. |
+| *(As built, 4.1.7: four, MP4, fragmented MP4, MP3 and WAV.)* `ProgressiveMediaSource` with **seven** extractors, named one by one: MP4, fragmented MP4, Matroska (WebM), MP3, WAV, Ogg, FLAC | No HLS, DASH, SmoothStreaming or RTSP code. No MPEG-TS, FLV, AMR, AVI or picture parser. |
 | Fragmented MP4 is the seventh | Revision 1 named six. In 1.11.1 `Mp4Extractor` accepts unfragmented files only (read from the published class: its sniff step calls `Sniffer.sniffUnfragmented`); `FragmentedMp4Extractor` is a separate class. Browser recorders write fragmented MP4, so with six extractors real files would fail with "could not be played". Recommended: include it (question 18). The other choice is a named refusal: "This video is in a streaming layout this wallet does not play." |
 | Extractor flags | `Mp4Extractor.FLAG_DISABLE_ARTWORK_METADATA`, `FragmentedMp4Extractor.FLAG_DISABLE_ARTWORK_METADATA`, `Mp3Extractor.FLAG_DISABLE_ID3_METADATA` and `FLAG_DISABLE_ARTWORK_METADATA` (all present in 1.11.1). Cover pictures and tags are not even built into objects. `FLAG_ENABLE_EMSG_TRACK` is not set. |
 | Data source opens one file path only | Nothing in a file can make the player open a URL, another file or a content provider. |
@@ -392,7 +391,7 @@ So HEVC, AV1, Dolby and vendor audio codecs are refused on every phone, includin
 | sample MIME type | on the allow-list |
 | protection (`drmInitData`) | must be absent |
 | video width and height | declared, and at most 1920×1080 either way up |
-| video frame rate | at most 60 when declared. **When it is not declared** (common in WebM) the track passes: a frame rate cannot be judged without decoding. The size limit and the decoder's own level limits are what bound the work. |
+| video frame rate | at most 60 when declared. **When it is not declared** (common in fragments) the track passes: a frame rate cannot be judged without decoding. The size limit and the decoder's own level limits are what bound the work. |
 | audio channel count | declared, 1 to 8 |
 | audio sample rate | declared, 8,000 to 192,000 Hz |
 | largest sample (`maxInputSize`), when declared | at most 4 MiB |
@@ -430,7 +429,7 @@ Corpus files for each: a stream that changes size after the first frames; an aud
 1. Record the decoder chosen for each track (`AnalyticsListener.onVideoDecoderInitialized` and `onAudioDecoderInitialized` give its name; both exist in 1.11.1).
 2. While it plays, read the wallet process's memory map (`/proc/<pid>/maps`) and show that no codec library is mapped into it.
 3. Record which process hosts the codec (`ps` and `dumpsys media.codec` during playback).
-4. Play one file per listed codec in an unusual profile: 10-bit H.264, High 4:4:4, VP9 profile 2, 5.1 AAC, HE-AAC v2, 24-bit FLAC. Each must either play or give "This phone cannot play this format". Seen on API 28, not assumed.
+4. Play one file per listed codec in an unusual profile: 10-bit H.264, High 4:4:4, VP9 profile 2, 5.1 AAC, HE-AAC v2 *(as built, 4.1.7: no FLAC)*. Each must either play or give "This phone cannot play this format". Seen on API 28, not assumed.
 
 The result is a table in the PR. If step 2 or 3 shows a decoder inside the wallet's process for any file, playback on that Android version is off until the owner says otherwise. This design run could not touch a phone; nothing above has been done.
 
@@ -652,6 +651,7 @@ Each is one sentence. "Try again" is shown only where it makes a real request (3
 | Hash mismatch (raw CID) | This file does not match its file ID. Nothing was kept. |
 | File ID of a kind the wallet cannot check | This wallet cannot check this kind of file ID. |
 | Not media | This is not a video or audio file this wallet can play. |
+| A format that is not played, known from the file (`FormatNotPlayed`) *(as built, 4.1.7)* | This video is in a format this wallet does not play. |
 | Codec not allowed, or not on this phone | This phone cannot play this format. |
 | Protected file | This file is copy-protected. This wallet does not play it. |
 | Too big a picture, or too long | This video is larger than the wallet plays. / This file is longer than the wallet plays. |
@@ -796,19 +796,19 @@ Revision 1 handed three jobs to "the prerequisite PR" in passing, in other secti
 | A "Media" row on the detail screen (kind and known size, no Play) | in #308 | | | replaced by the media card | | |
 | The over-size log line no longer says "possible gateway tampering" (`ui/asset/IpfsFetcher.kt:42-45`) | in #308 | | | | | |
 | Model: nullable `cid`, `kind` kept, not-fetchable entries for `http(s)` URLs and for a CID with a path (8.1) | asked of #308 | | | | | PR 2 |
-| A CID with a path is refused, not fetched as the bare CID. | asked of #308 | | | | | PR 2 |
-| The "already authenticated" comment corrected for dag-pb (`ui/asset/IpfsFetcher.kt:22-23`) | asked of #308 | | | | | PR 2 |
+| A CID with a path is refused, not fetched as the bare CID. | media entries: in #308 | PR 2, built (pictures) | | | | |
+| The "already authenticated" comment corrected for dag-pb (`ui/asset/IpfsFetcher.kt:22-23`) | not in it | PR 2, built | | | | |
 | A badge in the asset list for an asset that carries media (1.2). In no PR today. | | | | PR 4, with its content description in 13 languages | | |
-| `CidVerifier.kindOf`, and verifying a streamed digest (3.3) | | PR 2 | | | | |
-| `IpfsClient.kt:286` uses `kindOf` instead of the text prefix (3.3). Changes the image path. | | PR 2 | | | | |
-| `AssetMediaFetcher`; `BoundedBody.copyTo`; the agreed-size rule; its own miss memory and the "ask again after" time | | PR 2 | | | | |
-| The download holder: route binding and every stop in 3.6 (the core part) | | PR 2 | | wired to the screen and the lifecycle | | |
-| First-bytes and structure checks (4.2) | | PR 2 | | | | |
-| Cache directories, both limits, the free-space floor, start-up cleanup (5.4) | | PR 2 | | | | |
-| `WalletStores` entry, eraser handling of `cacheDir`, the full-wipe step, the session stop (5.5) | | PR 2 | | | | |
-| The Media3 dependency; `WAKE_LOCK` removal; the dependency diff; the three size figures | | | PR 3 | | | |
-| The player wrapper: constructor, seven extractors, codec selector, first pass, no DRM, checks while playing, heap watch | | | PR 3 | | | |
-| `scripts/check-media-apk.sh` in CI | | | PR 3 | | | |
+| Verifying a streamed digest (3.3; no `kindOf`, section 12) | | PR 2, built | | | | |
+| The image path decides by the codec, not the text prefix (3.3) | already on `develop` | | | | | |
+| `AssetMediaFetcher`; `BoundedBody.copyTo`; the agreed-size rule; its own miss memory and the "ask again after" time | | PR 2, built | | | | |
+| The download holder: route binding and every stop in 3.6 (the core part) | | PR 2, built | | wired to the screen and the lifecycle | | |
+| First-bytes and structure checks (4.2) | | PR 2, built | | | | |
+| Cache directories, both limits, the free-space floor, start-up cleanup (5.4) | | PR 2, built | | | | |
+| `WalletStores` entry, eraser handling of `cacheDir`, the full-wipe step, the session stop (5.5) | | PR 2, built | | | | |
+| The Media3 dependency; the dependency diff; the size figures (`WAKE_LOCK`: section 14) | | | PR 3, built | | | |
+| The player wrapper: constructor, seven extractors, codec selector, first pass, no DRM, checks while playing, heap watch (section 14) | | | PR 3, built | | | |
+| `scripts/check-media-apk.py` in CI and in `build-release.sh` | | | PR 3, built | | | |
 | The start-up gate (`BootGuard` read-only function and the refusal, 4.8) | | | | PR 4 | | |
 | The media card, the confirmations, the screen and lock behaviour of question 6, errors, accessibility | | | | PR 4 | | |
 | Strings in 13 languages; the player file and `AssetMediaViewer.kt` added to the hardcoded-string gate (its "Close" and "Asset artwork, full screen" are still hardcoded English, `AssetMediaViewer.kt:70`, `:83`) | | | | PR 4 | | |
@@ -883,7 +883,7 @@ Generated by a script (ffmpeg plus a few byte edits), kept under test resources,
 | **An audio file with no stated duration that runs for 45 minutes; a file that declares 10 seconds and runs for an hour** | Stopped at 30 minutes |
 | MP3 with a 30 MB ID3 tag; MP3 whose ID3 header claims 200 MB in a 1 KB file | Refused by the structure check |
 | WAV claiming 4 GB of samples in a 1 KB file | Stops cleanly |
-| WebM with absurd element lengths; Ogg with chained streams | Error or plays; process alive |
+| ~~WebM with absurd element lengths; Ogg with chained streams~~ *(as built, 4.1.7: not opened)* WebM, Ogg and FLAC, each declared `video/mp4` | "Not a video or audio file this wallet can play" |
 | MP4 with a subtitle track; MP3 with a cover picture | Plays; no text or picture from the file is shown |
 | A valid 32 MiB file; a valid file one byte over | Plays; refused |
 
@@ -986,3 +986,203 @@ Each has a recommended answer. The number revision 1 gave a question is in brack
 | 24 | The Android 9 claim was stated, not measured | Turned into a four-step measurement on the Note 8 that closes the owner's question. | 4.6, question 7 |
 | 25 | CONFIRMED-WRONG: the media model contradicted itself | Corrected. `cid` is nullable, `kind` is kept, not-fetchable entries are named; aligned with #308. | 8.1 |
 | 26 | Jobs assigned to the fixes PR in passing | A table of every item and the PR that delivers it, marking what #308 holds today and what is asked of it. Directory CIDs and CIDs with a path stated. | 8.3, 3.3 |
+
+## 12. MEDIA-FETCH (as built, 4.1.7)
+
+The PR 2 column of 8.3, in `core/.../media/`. Where this section and an earlier one differ, this one is what the code does.
+
+**What moved since 2026-11-22.** #308 merged (`mediaJson`, schema 13; the model in 8.1 is done there; two rows of 8.3 were not and are done here: a picture at a CID with a path is no longer fetched as the bare CID, and the dag-pb comment in `IpfsFetcher.kt` is corrected). `CidVerifier.codec` decides a CID's kind for metadata and pictures, and `MediaCheck.of` asks it: there is no `kindOf`, and `IpfsClient` is not changed. 4.1.6 added `WipeGuard` (every writer asks it) and the "wipe writes nothing" rule. TOR-POOL-REUSE (4.1.7, its own PR) keeps every request on the route in force.
+
+| Section | As built |
+|---|---|
+| 3.2, 3.6 | `AssetMediaDownloads.fetch` is the whole tap: one suspending call from the tap to a checked file or a `MediaOutcome`, one value for each row of 6.5 that belongs to a download. `AssetMediaDownloads.create` builds it and registers it with the wipe. It has no provider yet. |
+| 3.2 | The 10 minute limit is set on the `GET` alone. The `HEAD` has 45 seconds. |
+| 3.4 | A `GET` that declares a size when the `HEAD` declared none is held to that size; it is not a difference. With no size from either, the file is taken only when its end is marked (`IpfsClient.endIsMarked`). A declared size of 0 is "not media". A size that is not one plain number is a failed fetch. |
+| 3.4, 3.5 | A refused answer's call is cancelled before it is closed: OkHttp otherwise reads on for up to 100 ms to keep the connection. The wallet takes at most the agreed size plus one byte. What a misbehaving server has already put on the wire by then (the socket's buffer, or OkHttp's 16 MiB HTTP/2 window) has still been sent. |
+| 3.5 | OkHttp repeats a request by itself after a broken connection, a 408, or a 503 with `Retry-After: 0`. The network interceptor lets one request be written for each call and refuses the second. |
+| 3.6, 5.2 | **The route binding fits TOR-POOL-REUSE; it does not repeat it.** The shared client keeps a request on the route in force, whatever that has become, and sends an unwritten one again on the new route. The user agreed to one route, so `MediaSession.Gate` refuses any other. It runs before a connection is looked for and again with the connection chosen. Its refusal is a `ProtocolException`, which neither OkHttp nor the shared client retries. It works with and without that PR. |
+| 3.6 | A stop from the screen or the lifecycle (`stop(why)`) does not wait, so it is safe on the main thread; the writer deletes its own `.part`. The wipe and the erasers wait, 5 seconds at most. A writer that takes longer can keep nothing: its store is closed and its open file is deleted under it. |
+| 3.6 | A second tap replaces the first download. |
+| 5.2 | **Tor on and not connected: answered at once**, "Waiting for Tor. Nothing was sent.", without the 30 second wait. There is no route the user could have agreed to, and one that appears during the wait would need the Tor confirmation anyway. |
+| 5.2, 5.3 | `MediaConsent` has the two questions and no defaults: `directWithTorOn` (question 4, before the `HEAD`, every tap) and `download` (before the `GET`, with the agreed size and the route). Whether the second shows anything is the screen's to decide. A stop withdraws a question that is still on the screen. |
+| 4.1 | Gate 3 (the wallet has finished starting) and the heap floor of gate 4 are not here: PR 4 and PR 3. |
+| 4.2 | The numbers hold against the real files of assets 5376, 5252 and 5364 and against small files from ffmpeg (`core/src/test/resources/media/make.sh`), which are in the tests. Changed: a file holds exactly one `moov`; every other top-level box a parser reads whole is held to 4 MiB as well. |
+| 4.2 | **Only the formats of 1.1 reach the parser.** Every sample entry of an MP4 is H.264, VP8, VP9, AAC, MP3, Opus or Vorbis, or belongs to a track beside the sound and picture that is not played (chapters, subtitles, timecode, a camera's notes). A setup of another format is refused in any entry, since the parser reads it wherever it stands: an HEVC setup of under 100 bytes made it allocate 2.7 GB. Such a file is not "not media": `MediaOutcome.FormatNotPlayed`, "This video is in a format this wallet does not play." Phones record HEVC. |
+| 4.2 | **Box sizes alone do not bound memory.** Media3 1.11.1's parsers (read from the published sources) also allocate from counts and sizes written inside boxes that fit. So each table's count is held to the bytes behind it, one sample to 4 MiB (the player's limit too, for every container), the samples of a track to the size of the file, a decoder's setup to 32 KiB, and each inner size to its box. The parser's tables for all tracks take at most 24 MiB: 24 bytes for a sample and 32 for each time an edit shows it, counted for each track by itself. 30 minutes of 60 fps video with 48 kHz AAC and three edits in each fit; measured, the parser allocates 24 MiB for that file in all. |
+| 4.2 | **Chapters.** The parser reads the title of every chapter in a chapter track before anything else, each from where the file says. Such a track has at most 4,096, no more bytes than the file, and one edit, and is not itself sound or video that is played (`FormatNotPlayed`). The other form, a list in `udta`, has at most 255 and stays in its box. |
+| 4.2 | **A movie that says it is longer than 30 minutes** is `MediaOutcome.TooLong`, "This file is longer than the wallet plays." The player decides it for the other containers, and for a file that does not say. |
+| 4.2 | **Where the parser could read the same bytes in another way than the walk, the file is refused.** The boxes in a container fill it to the last byte; no 64-bit size but the top-level `mdat`'s; no second `ftyp`; QuickTime only as the first brand, and never with fragments. |
+| 4.2 | **WAV:** whole numbers or floating point only, a format chunk of at most 4 KiB, 8 channels, 192 kHz, 32 bits. |
+| 4.2 | **MP3: no parser sees an ID3 tag,** so a tag may be of any size. `MediaFile.start` is the first of two whole frames, at most 128 KiB behind all tags, and the player opens the file from there. A table in a tag (MLLT) can name an entry for every two bits. In a file with no tag the frame is looked for in the first 4 KiB: one cut from a stream begins inside a frame. |
+| 4.2, 9.3 | `MediaParserOracleTest` runs Media3's own extractors (a test dependency) over crafted files and 30,000 random ones, seeks in each, and fails when a file the check accepts makes one allocate over 16 MiB, name a larger sample, read many times the file, or not end. Since the third review a third of the files are grown instead: whole movies with random boxes, versions and counts where the parsers read, in `udta`, tags, tracks and fragments. By hand, 600,000 others: none found. Before that, 800,000 mutations had found one file that made the parser circle for ever (a Samsung `smta` note with a size of zero, now checked). |
+| 5.4 | The directory is emptied at process start (`DigiByteApp.onCreate`) and again before the first write. A file this process did not fetch is never opened, whatever its name. |
+| 5.4 | **The 256 MiB floor.** At their largest the wallet's saves are: 100,000 transactions, about 25 MB; the block window, about 3 to 8 MB; the filter-header chain, 32 bytes a block scanned, with no limit. A save writes a second copy before it replaces the first. So 256 MiB covers a chain of about 8 million blocks, four years. A wallet restored with a start date near 2014 has a chain of about 750 MB, and the floor does not cover its save. That save reports the failure and keeps the earlier file. |
+| 5.5 | The full-wipe step is `WalletDataEraser.eraseAssetMedia`. A closed store stays closed until the process ends. That includes the rare launch that finishes an owed wipe and then makes a wallet in the same process: media plays there after the next start. |
+
+**What phones and common tools make.** "Plays" means that the check passes it; whether the phone has the decoder is the player's to find out.
+
+**The phone rows are not verified.** There was no clip from a real Pixel, iPhone, Samsung or DJI camera to try. They rest on what is written about those files, on tests with boxes built to match, and on files from ffmpeg. PR 5 must try real ones: a refused ordinary recording is the likeliest fault left in this check.
+
+| File | Plays |
+|---|---|
+| Phone video, H.264 (Android's default; iPhone with "Most Compatible") as `.mp4` or `.mov` | yes |
+| Phone video, HEVC (iPhone's default, Android's "high efficiency") | no: "a format this wallet does not play" |
+| MP4 from ffmpeg, HandBrake or an editor, H.264 with AAC or MP3, subtitles beside it | yes |
+| Fragmented MP4 from a browser recorder | yes, without seeking |
+| MP4 with AV1, Dolby Vision, AC-3, ALAC or FLAC inside | no: the same message |
+| `.mov` with uncompressed sound (cameras, editors) | no: the same message |
+| Fragmented `.mov` | no: "not a video or audio file this wallet can play" |
+| An encrypted MP4 | no: "This file is copy-protected. This wallet does not play it." |
+| `.m4a` with a cover under 4 MB; `.m4b` with chapters, up to 30 minutes | yes |
+| `.m4a` with a cover over 4 MB | no: the parser reads the whole list of tags into memory |
+| MP3, with or without tags, a cover of any size, cut from a stream | yes |
+| WAV, 16, 24 or 32 bit, or floating point | yes |
+| WAV with compressed sound | no |
+| WebM, Ogg, Opus, FLAC | no: "This wallet does not open it" |
+| Anything longer than 30 minutes | no: "longer than the wallet plays" |
+
+**For MEDIA-ENGINE.** `Ready(file, media, check)`, and `media` is `MediaFile(container, start)`. Give the player only the extractor of `media.container`: each sniffs for itself, and could otherwise read a file as something the checks were not made for. Open the file from `media.start`. An encrypted MP4 never gets there (`MediaOutcome.Protected`): the parser of plain MP4 does not always report one, and the one for fragments allocates 64 MB for the keys of a small file. Do not set the extractors' flags for auxiliary tracks, SEF data, `emsg` or `mfra`: section 13 counts on it, and make fragmented MP4 not seekable (`sidx` can point into `mdat`). Release the player before the next `fetch`: making room can delete the file it reads. A file is hashed again only by the next `fetch`.
+
+## 13. Every box the parsers read (as built, 4.1.7)
+
+Three reviews each found a box that Media3 reads and the check did not (`smta`, chapter tracks, `chpl`). This list closes the class. It was made by reading `Mp4Extractor`, `FragmentedMp4Extractor`, `BoxParser`, `MetadataUtil`, `SmtaAtomUtil`, `PsshAtomUtil`, `AvcConfig` and `TrackFragment` of 1.11.1. `MediaParserBoxesTest` reads the table: it fails when the parsers have a box constant that is not here, when a row is not what the check does, or has a word of its own, and when Media3 has another version, so that the parsers are read again.
+
+What bounds every row: a box fills its parent exactly and has a 32-bit size; a top-level box other than media is at most 4 MiB, a `moof` 1 MiB; 4,096 boxes inside one, 65,536 in all, 8 deep. A parser that reads a box "whole" allocates no more than that. The words, which the test holds to what the check does: **walked**, the check goes into it; **checked**, its counts, lengths or version are held, and a senseless one is refused; **a tag** and **in a tag**, each size lies in the one around it; **fixed**, the parser reads a fixed number of bytes or the box whole, and the check does not look; **compared**, a kind and not a box; **not read**, not by these parsers without a flag the player does not set; **beside**, the track is passed over; **played** and **refused**, as they say.
+
+<!-- parser boxes: begin -->
+
+| Boxes | In the check | What the parser could allocate or loop on, and the bound |
+|---|---|---|
+| `moov` `trak` `mdia` `minf` `stbl` `edts` `tref` `mvex` `moof` `traf` `axte` `wave` `sv3d` | walked | One `moov`; at most 8 `trak`, all of them the movie's own. |
+| `udta` `meta` `ilst` | walked | `meta` in both its forms, none shorter than 8 bytes. The parser copies its list for each thing it adds: one `meta`, `smta`, `chpl` and `©xyz` in a `udta`, 512 tags in an `ilst`. |
+| `ftyp` | checked: once, first | At most 4,096 bytes. A second one, or a later brand `qt`, would change how sound entries are read: refused. |
+| `mvhd` `tkhd` `mdhd` `mehd` `tfdt` | checked: version 0 or 1 | Fixed fields, whose width goes by the version. The parser takes any version but 0 (for `tfdt`, only 1) as wide. A `tkhd` read otherwise hides a chapter track: one in a track. |
+| `elst` | checked: version 0 or 1 | Two numbers for each edit. The count lies in the box, and edits times samples count as table bytes. |
+| `stsd` | checked | An object for each entry named, and each entry's setup: at most 16, all in the box. |
+| `stsz` | checked | 24 to 56 bytes for each sample named: 24 MiB for all tracks. One sample 4 MiB, a track's no more than the file. |
+| `stss` | checked | A list of objects, one for each sample to start from: the same 24 MiB. |
+| `stts` `ctts` `stsc` `stco` `co64` | checked | Loops by the count, which lies in the box. |
+| `stz2` | refused | The short form of `stsz`. |
+| `avcC` | checked | Up to 286 pieces of up to 64 KiB, read on past the box: each lies in it. |
+| `esds` | checked | A buffer of the length named, up to 256 MB, and for Vorbis up to 255 times the setup: inside the box, 32 KiB. Only the object types of what is played. |
+| `dOps` `proj` `saut` | fixed | Copied whole or read in part: the size lies in the box around it, as every box's does. |
+| `chap` | checked | The parser reads each chapter of the track it names. Every number in the box counts as named, at most 8 in one box of a track: 4,096 chapters, one edit, and no track that is played. |
+| `chpl` | checked | A free count, read on to the end of `udta`: 255, each in the box. |
+| `smta` | checked | A size of zero loops for ever: each size fits. |
+| `keys` | checked | A table of the count named: 512, in the box. |
+| `data` `mean` `name` | in a tag | A buffer or a text of the size named: each fits its tag. |
+| `covr` `gnre` `disk` `trkn` `tmpo` `cpil` `aART` `sonm` `soal` `soar` `soaa` `soco` `rtng` `pgap` `sosn` `tvsh` `----` | a tag | Tags of an `ilst`, and those that begin with `©`: what is in them is walked. |
+| `trun` | checked | 18 bytes for each sample named, with nothing in the file behind it: 250,000 in all fragments. |
+| `sidx` | checked: version 0 or 1 | 28 bytes for each entry, at most 65,535, and the whole index copied for each further `sidx`: the entries lie in the box, boxes times entries at most 1,000,000. |
+| `avc1` `avc3` `vp08` `vp09` `mp4a` `.mp3` `Opus` | played | Fixed fields, then the setups above. QuickTime's three forms of sound entry are told apart as the parser does. |
+| `text` `tx3g` `wvtt` `stpp` `c608` `camm` | beside | `tx3g` is copied, inside its box. Of the others the parser reads no more than the name. |
+| `mett` | beside | Two texts in each entry, read past it to the end of `stsd`: 19 MB was seen. With a `mett` in it, `stsd` is at most 64 KiB. |
+| `mp4s` | beside, checked | The setup of picture subtitles is read as that of sound. |
+| `vpcC` `colr` `btrt` `pasp` `clli` `mdcv` `st3d` `hdlr` `srfr` `©xyz` `tfhd` `trex` `sbgp` `sgpd` | fixed | `sbgp` and `sgpd` with more than one entry end the parse. |
+| `uuid` `emsg` | fixed | Read whole. The parser goes on only for one `uuid` (encryption), and drops an `emsg`. |
+| `clcp` `mdta` `nclc` `nclx` `sbtl` `soun` `subt` `subp` `vide` | compared | Kinds of handler and of colour. |
+| `encv` `enca` | refused, an encrypted entry | |
+| `pssh` `sinf` `schm` `schi` `tenc` `saiz` `saio` `senc` | refused, encryption | `saiz` names 255 bytes for each sample; `pssh` a list of keys by a free count. |
+| `apv1` `hvc1` `hev1` `vvc1` `vvi1` `av01` `dvav` `dva1` `dvhe` `dvh1` `dav1` `s263` `H263` `h263` `m1v` `mp4v` `.mp2` `mha1` `mhm1` `lpcm` `sowt` `twos` `ipcm` `fpcm` `ac-3` `ec-3` `ac-4` `mlpa` `dtsc` `dtsh` `dtsl` `dtse` `dtsx` `samr` `sawb` `alac` `alaw` `ulaw` `fLaC` `iamf` `TTML` `it35` | refused, an entry | Formats that are not played. |
+| `apvC` `hvcC` `lhvC` `vvcC` `vexu` `av1C` `dvcC` `dvvC` `dvwC` `d263` `mhaC` `mhaP` `dac3` `dec3` `dac4` `dmlp` `ddts` `udts` `dfLa` `iacb` `pcmC` | refused, a setup | Read in any entry of their kind. `hvcC` made the parser allocate 2.7 GB for 677 bytes. |
+| `mdat` `free` | not read | Stepped over, or read as samples. A `free` shorter than its header is refused. |
+| `frma` `eyes` `stri` | not read | Only inside `sinf` and `vexu`, which are refused. |
+| `mfra` `tfra` `mfro` `mpvd` | not read | The first three by a flag; `mpvd` by the picture parsers. |
+
+<!-- parser boxes: end -->
+
+Entries the parsers do not know pass beside what is played when they are on a short list (timecode, a camera's notes, pictures of chapters, spatial sound beside ordinary sound); any other is `FormatNotPlayed`.
+
+**MP3** (`Mp3Extractor`, `Id3Peeker`, `Id3Decoder`, `XingFrame`, `VbriSeeker`). The parser looks for ID3 tags only at the place it starts from, which is a frame, so it reads none. The check steps over at most 16. From the first frame: at most 2,881 bytes; a `Xing` or `Info` table of 100 numbers; a `VBRI` table of at most 65,535 entries of 16 bytes. Looking for the next frame after damage ends after 128 KiB.
+
+**WAV** (`WavExtractor`, `WavHeaderReader`). The `fmt ` chunk is copied whole: 16 to 4,096 bytes, in the file. Other chunks are stepped over, at most 1,024; `ds64` is refused. A sample is a tenth of a second: 614 KB at the highest rate, channels and bits the check allows. Compressed kinds, which have tables of their own, are refused.
+
+**The check itself** is held to the same bounds as the parsers: 16 MiB and 1.5 seconds of processor time on the test machine, for files of up to 32 MiB made to keep it busy, and for every file of the fuzzer. It reads through one buffer of 4 KiB, and a stop of the download stops it at the next one. If the memory is short all the same, or a read fails, the tap ends with `Failed`, which says nothing about the file: a kept one stays. It is deleted when it is shown to be another, or when reading it fails twice running, so that a new download can take its place.
+
+## 14. MEDIA-ENGINE (as built, 4.1.7)
+
+The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/media/`. The screen that starts it is section 15. Where this section and an earlier one differ, this one is what the code does.
+
+**The version.** 1.11.1 still fits (checked 2026-12-31 in the published artifacts: compile SDK 36, no native code, no new R8 warning). 1.11.2 has one change, to offloaded audio, which this player does not use.
+
+**What it added,** measured on `minifiedDebug` built with the whole player kept and without it: APK +344,384 bytes; dex +631,608 bytes (+354,764 compressed); `resources.arsc` +320 bytes. (The smaller figures given before 2027-01-01 were wrong: R8 had cut most of the player out of the measured build. Row 2.5.) The `lib/` entries and the permissions are the ones from before Media3. New on both release class paths: the seven Media3 modules, `guava` 33.7.2-android (33.3.1 asked; the project's own floor for a CVE), `failureaccess` 1.0.3, the empty `listenablefuture`, and `jspecify` 1.0.0 to 1.0.1. OSV knows nothing against any of them. The compiled-code size on a device was not measured.
+
+| Section | As built |
+|---|---|
+| 1.1 | **MP4, MP3 and WAV** (section 12). No parser for WebM, Ogg or FLAC is in the app, and `check-media-apk.py` refuses a build that has one. What an MP4 may hold is the list of the check before opening: H.264, VP8, VP9, AAC, MP3, Opus, Vorbis. The two lists are written in two vocabularies, and `FormatListsGateTest` holds them equal. An MP3 holds MP3 and a WAV PCM, nothing else. The limits on length, tracks and sample size are the check's own constants. |
+| 4.4 | **No chapter track is played.** The check refuses a file whose chapters are in a track of a format that is played. Tracks of text do not reach the player, and Media3 drops tracks of JPEG and PNG. |
+| 2.2, question 14 | **`WAKE_LOCK` is not removed.** The premise was wrong: WorkManager declares it, and every release has had it. Removing it would take it from WorkManager. The player takes no wake lock (`MediaSourceGateTest`), and `check-media-apk.py` holds the APK to a list of permissions. |
+| 2.5 | The script is `scripts/check-media-apk.py` and reads the dex files itself, with the R8 mapping: without the mapping every name in a minified APK is a new one and the check would pass on anything. The mapping must be the build's own: R8 writes one id into both. R8 also merges classes, and a merged one has no line of its own, so the names in front of members count too. Of Media3's package of data sources only the interfaces may be there. Permissions, and services, receivers, providers and activities, are held to lists. It reads the AAB as well. Shown failing on a build made with `ExoPlayer.Builder(context)`. CI and `build-release.sh` run it with `--expect-player`, which asks for methods all the way from the tap to the parsers and the decoder: R8 cuts the code behind a parameter that can only be null, and an earlier form passed on the player's shell. |
+| 4.3 | The renderers are named too: Media3's video and audio renderer, and no `DefaultRenderersFactory`, so there is no text, metadata or picture renderer. No bandwidth meter (Media3's listens to the phone's network) and no platform diagnostics. |
+| 4.3 | **No second layer in the track selector, but for "exceed renderer capabilities", which is off.** As written the others refused good files: `setMaxVideoSize(1920, 1080)` refuses a portrait 1080x1920 video, a 60 fps file whose rate is worked out as 60.02 is over 60, and with "exceed audio constraints" off 5.1 sound is not played on a phone with two speakers. A track the selector leaves out ends playback with "cannot play this format"; the sound does not go on without the picture. |
+| 4.3 | The MP4 parsers get no closed-caption format and no flag but the one that leaves pictures in tags alone. Any other makes them read what section 13 does not bound; `TrackRulesTest` reads the setup back. |
+| 4.3 | Fragmented MP4 plays and cannot be moved in. Its index (`sidx`) can name any byte of the file as the start of a box. |
+| 4.4 | **B is replaced.** Every format passes `TrackRules` between the parser and the player's queues (`HeldOutput`), so the player never learns of a refused one, no second pass is needed, and a format that changes later in the file is held to the same rules. Only sound and pictures get past it; the text a file says about itself is taken off. A, the codec list in the `MediaCodecSelector`, stays behind it. |
+| 4.4, 4.5 | **H.264: the coded size counts** (`H264Sizes`). A picture description (SPS) names the size the decoder makes room for, and a crop. Media3 tells only what is left after the crop, so 4096x2304 cropped to 1920x1080 looked small. Every description is read on its way to the decoder, whether it stands in the setup or inside a sample, first or later, by looking for start codes as a decoder does. At most 1920x1088 either way up (1080 lines are coded as 1088), and something must be left after the crop. What is shown is held to 1920x1080 as before, so a video of 1920x1088 with no crop is refused. So the decoder does not meet a larger H.264 picture. |
+| 4.4 | **A description that two readers could take in two ways is refused,** or the decoder might find another size in it than the wallet did: a number of more than 32 bits, wherever it stands; a value outside the standard's range (ids, depths, bit counts, references, scaling steps); one that ends early; zeros an encoder does not leave. Profiles are an allow-list, Baseline, Main, Extended and High, since an unknown one has its fields in other places. High 10, 4:2:2, 4:4:4 and second views are `CANNOT_PLAY_FORMAT`: phones do not decode them. Checked on the 139 different video files on the build machine: each of the 113 in a listed profile reads to its end, setup and every sample, and four of them are too large. The 16 refused by profile are 4:4:4. |
+| 4.4, 4.5 | **VP8 and VP9: the size the file says is checked before there is a decoder, the size in the picture after.** Neither has a setup that names it, and neither has a crop that hides it. A picture larger than the file says is met by the decoder once, then playback ends (`onVideoSizeChanged`). An H.264 stream that grows within the limit plays on. |
+| 6.1 | A file names the shape of its pixels. Beyond four to one, zero or not a number, it is not believed and the picture is shown with square ones; `Ready.width` is never 0 for a picture. |
+| 4.6 | **No second decoder is tried** when the phone's first choice does not start: it would be one more piece of vendor code for a stranger's file to reach, and the file would be what picks it. Such a failure, one while decoding, one of the sound output, and five seconds in which nothing moves are `PHONE_FAILED`, apart from `BROKEN`: the file may be good. Running out of memory while loading is `LOW_MEMORY`. Its text: "This file could not be played on this phone." |
+| 4.4 | An encrypted MP4 is refused before the player, by the check (`MediaOutcome.Protected`): Media3's parser for plain MP4 says nothing of one. The engine still refuses a track or a sample the parser does call encrypted. |
+| 4.4 | **One valid kind of MP4 is refused as `BROKEN`:** a plain MP4 whose H.264 units have 2-byte lengths and whose samples hold more than one unit. Media3's `Mp4Extractor` corrects the sample's size once for each sample, not for each unit, and would hand the decoder a sample without its first bytes. Such files are rare (ffmpeg writes 4-byte lengths), and refusing is the safe choice. |
+| 4.4 | Two video tracks are refused. Of several sound tracks one is played. |
+| 4.5 | "No progress for 5 seconds" is Media3's own detection, set to 5 seconds. The end of the file releases the player; playing again is another tap. |
+| 4.7 | The numbers the design left open: 64 MiB of free heap to go on, 96 MiB to start. Heap over a limit is collected once and must still be over it 250 ms later, so garbage does not end a song. |
+| 4.7 | **The player's buffer limit does not bound memory by itself.** It is asked about now and then, and counts bytes, not samples. So the output guard ends playback over 32 MiB buffered, over 4 MiB in one sample (asked before any of it is read), when samples come without time passing, and when a parser writes bytes that no sample claims. |
+| 4.7 | **Chapter titles are read whole before anything plays, and there is no switch for it.** An MP4 can name a track of them that points at one place again and again. So a parser may read 8 MiB, twice the largest header, before the first sound or picture comes out. |
+| 5.5, 6.4 | The player registers with `AssetMediaStores` before it opens a file, and a closed store takes no new one. A fetch, an erase and a wipe end it first: the file is closed at once from whatever thread asks, then the player is released on the main thread. It also ends when the wallet is not unlocked and when its screen's `Lifecycle` stops. A wallet switch restarts the process. |
+| 4.7 | **Low memory.** It ends on `TRIM_MEMORY_RUNNING_CRITICAL` and worse, and on `onLowMemory`. From Android 14 the system no longer sends an app in front the `RUNNING` levels, so there the heap watch is what protects, and it sees the Java heap only. |
+| 4.7 | **Running out of memory on the playback thread ends the app.** On the loading thread Media3 catches the error, and it ends as `LOW_MEMORY`. On the playback thread it catches only exceptions. What keeps the heap from getting there is the limits above and the heap floor, not a handler: none is built (lead, 2027-01-01), and MEDIA-CHECK on a phone decides whether that is enough. |
+| 6.4 | "Rotation: playback continues" does not arise: the activity is portrait. A change that recreates it (dark mode, language) stops playback. |
+| 9.3 | The tests run the real player and the real parsers in the JVM (Robolectric, a test dependency; its Android comes through Gradle, not at test time). The phone's decoders are stand-ins: what a real one does with a file is MEDIA-CHECK's. |
+| 9.4 | `HostileFileMemoryTest` measures what each hostile file makes the thread allocate: with Media3 alone (about 100 to 200 MB for a small file) and as the wallet opens it. It also moves about in a file of each container whose media holds that container's own hostile header, which `MediaParserOracleTest` does not. |
+
+**For MEDIA-CHECK.** Android 9 is off by one constant, `ANDROID_9_MEASURED`; Android 8 is off for good. The tests here use stand-in decoders, so all of this is unmeasured. On the phones of 9.6, each with what the user is told and that no player, file or codec is left:
+
+- cropped files, and files whose picture changes size while they play;
+- rotated video, and files with an odd pixel shape;
+- a decoder that does not start, one that fails in the middle, and one that hangs (also on Android 14 or later, as everything from here on);
+- stop, lock, Home and a wipe, each while it opens and while it plays, with the codec's process looked at;
+- a real call, and a second app taking the sound;
+- headphones pulled out, and Bluetooth switched off;
+- video before there is a surface, and a change of surface to full screen and back;
+- hostile files while the wallet syncs;
+- the heap over ten cycles of play and stop.
+
+**For MEDIA-CHECK, on a phone** (the screen's part, which the JVM cannot show; the reviewer's list and the builder's in one):
+
+1. Crash the process while a file plays, and open the app again: no sync from the wallet's birth, and the database is as it was.
+2. Play right after a cold start, with Tor on: "still starting", and then it plays, within about 90 seconds.
+3. The picture: on the card, in full screen, back, and with the card scrolled away and back. Never black, never stretched (a wide one and a tall one), and the sound does not start again.
+4. Full screen, then the power button or Home: the sound stops at once, the PIN screen is there on return, and nothing lies over it. The same from the card, and during a download. After the unlock the card is as before the tap.
+5. Full screen with a 60 second auto-lock: while it plays the wallet does not lock. Paused, it locks at about 60 seconds, with the PIN screen on top.
+6. A song of several minutes, and a video, with a 30 second display timeout: each plays to its end, on the card and in full screen. After a pause, and after the end, the display sleeps as usual.
+7. The system's Back, and Send, during playback: how long the sound goes on.
+8. Tor on and not connected, with the app fallen back: asked on every tap. Tor turned on during a download: it stops and says so. Tor connected: the question says that it can take minutes.
+9. Mobile data, and metered Wi-Fi: the size is asked about first, and Cancel leaves the card as it was.
+10. TalkBack: each question and each message is read once; the slider can be moved and says its place in words; every button has its name; the controls in full screen can be reached, and it can be closed.
+11. The largest font and display size, on the smallest phone there is.
+12. A wallet switch while it plays; a dark mode or language change while it plays.
+
+## 15. MEDIA-UI (as built, 4.1.7)
+
+The PR 4 column of 8.3, in `app/.../wallet/ui/asset/`: `AssetMediaFiles` (which files get a card, and what is offered), `AssetMediaWords` (which text each ending gets, what is asked before a download), `AssetMediaPlayback` (one tap, from the gate to the end), `AssetMediaCard` (what is drawn). The first two are pure. Where this section and an earlier one differ, this one is what the code does.
+
+| Section | As built |
+|---|---|
+| 1.3 | A file of a type the wallet has no reader for (WebM, Ogg, FLAC, Matroska, AVI, PDF, HTML, 3D, SVG) is named, with "Copy file ID". A file with no declared type and no telling name gets no card, nor does the asset's own picture once it is drawn, whatever type it declares (`application/png`): the same file by `IpfsLocation`, however it is spelled. One that could not be drawn has a card like any other file. The label "Animated image" is not built: it belongs to the picture, not to the player. |
+| 1.2 | The mark in the asset list is there, for an asset that declares a video or a song. |
+| 4.8 | `BootGuard.settled`: the boot counter is zero and no restore is watched. **The open question, answered from the code: the flag does not need the network.** `SyncService.startSyncWithTor` clears it once the saved blocks are loaded, before it dials anyone. With Tor on, it waits for Tor first, 90 seconds at most. It stays set for the session only when that service never gets there (Android refuses the service its start, or the wallet does not load); then Play says "still starting" each time. An unlock of a wallet that is already loaded does not set it. |
+| 5.2, 5.3 | One question holds every notice that applies. With Tor fallen back it is asked before the `HEAD`, names the most that can arrive, and is not asked again with the size, unless the connection has become metered since. The text says "mobile data or another connection with limited data": Android's answer covers metered Wi-Fi too. |
+| 5.3 | **Sizes.** 32 MiB is 33.6 million bytes, and Android's sizes count in millions. So the limit reads "34 MB", and every size on the card is rounded up: what is shown is never less than what can arrive. |
+| 6.1 | No poster: the asset's picture stands right above, and the card has a film or a note glyph. |
+| 6.1 | **Full screen** is a window with the picture and, below it, the controls. They never hide, for anyone. The activity is portrait, so a wide video is no larger there than on the card; a tall one is. |
+| 6.1 | The picture's shape is held to 5 to 1 either way before it lays anything out (`pictureShape`): its numbers are the file's. |
+| 6.2 | The auto-lock asks the player at each of its 5 second looks (`PlaybackActivity`). Playing counts as a touch, for 30 minutes after the last real one at most, whatever the player says. The screen has the same limit of its own. A covered window does not hold the screen on, so the full-screen window does it itself. A touch in the full-screen window does not count as a touch for the lock: that window is not the activity's. So the 30 minutes run from the last touch outside it. It errs to the side of locking, and is left so. |
+| 6.1 | A second tap while the first is under way does nothing: it would cost another size request. |
+| 6.2, 6.4 | Send, Marketplace and Back, the system's own included, end it at the tap. So does the asset leaving the wallet, or no longer naming the file. Scrolling the card away does not: the sound goes on, and the picture comes back with the card. A switch of wallet closes every media store before the restart. |
+| 6.4 | A message stays on the card when the app was in the background: it may say until when the server is not asked. |
+| 6.5 | A protected file reads the same whether the check or the engine refuses it. Texts changed so that each is true of everything that leads to it. "This phone cannot play this format" also came for formats the wallet refuses: now "This wallet cannot play this file's format on this phone." "This video is in a format" also came for a song: now "This file". "Waiting for Tor" said that something waits: now "Tor is not connected, so nothing was downloaded." "It will ask again after" said that the wallet asks by itself: now "You can try again after". `PHONE_FAILED` is "This phone could not play this file.", with "Try again". It does not say "could not start": Media3's decoder and sound codes, which lead there, also cover a decoder that fails or is taken away in the middle, and so does a playback that stands still for 5 seconds. `BROKEN` keeps "It may be damaged": a file that could not be read or parsed, or did not open within 10 seconds, where only "may" is known. Memory that runs out while a file loads is `LOW_MEMORY`, "Not enough memory to play this right now.", as before and while it plays. New: Tor changed; the store is closed until the next start; the 30 minutes are over; this version of Android. |
+| 6.5 | "Try again" is also there when a file broke or the phone failed while playing, when 30 minutes are over, and for low memory. The file is still here then, and nothing is requested. |
+| 6.6 | The scrubber's words come from Android (`MeasureFormat`), with each language's plurals. |
+| 9.3 | The card's tests draw it in the JVM (Robolectric) and read what a screen reader is given, on a 320 dp screen with letters at twice their size, in English, German and Russian. |

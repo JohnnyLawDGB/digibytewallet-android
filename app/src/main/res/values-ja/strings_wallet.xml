@@ -358,11 +358,11 @@
     <string name="ad_balance">残高</string>
     <string name="ad_info">アセット情報</string>
     <string name="ad_description">説明</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">メディア</string>
     <string name="ad_media_audio">音声</string>
     <string name="ad_media_video">動画</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">総供給量</string>
     <string name="ad_unknown">不明</string>
@@ -1219,4 +1219,60 @@
     <string name="export_add_up">支払いを合計するときは、amount_dgbではなくwallet_change_dgbの列を使い、承認数が0の行は除いてください。「unknown」の行がある場合、合計は完全ではありません。</string>
     <string name="export_restore_date">日付を指定してこのウォレットを復元した場合、それより前の支払いが欠けている可能性があります。</string>
     <string name="export_app_closed">ファイルが完成する前にアプリが終了すると、不完全なファイルが残ることがあります。</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">再生</string>
+    <string name="am_getting">ファイルを取得しています…</string>
+    <string name="am_progress">%1$s / %2$s</string>
+    <string name="am_cancel_download">ダウンロードをキャンセル</string>
+    <string name="am_opening">開いています…</string>
+    <string name="am_q_tor_off">設定で Tor がオンですが、接続されていません。このダウンロードは Tor を使わず、DigiScope にあなたのネットワークアドレスが見えます。</string>
+    <string name="am_q_over_tor">Tor 経由では、このダウンロードに数分かかることがあります。</string>
+    <string name="am_q_metered">モバイルデータ、またはデータ量に制限のある接続を使用しています。</string>
+    <string name="am_q_size">ファイルのサイズは %1$s です。</string>
+    <string name="am_q_size_up_to">ファイルのサイズは最大 %1$s です。</string>
+    <string name="am_q_download">ダウンロード</string>
+    <string name="am_try_again">再試行</string>
+    <string name="am_pause">一時停止</string>
+    <string name="am_mute">ミュート</string>
+    <string name="am_unmute">ミュート解除</string>
+    <string name="am_full_screen">全画面</string>
+    <string name="am_close">閉じる</string>
+    <string name="am_position">ファイル内の位置</string>
+    <string name="am_position_of">%1$s / %2$s</string>
+    <string name="am_check_file_id">アセットのファイル ID と照合済みです。</string>
+    <string name="am_check_server">DigiScope から提供されました。このウォレットは、このファイルをアセットのファイル ID と照合できません。</string>
+    <string name="am_not_here">ウォレットが前回問い合わせたとき、このファイルはサーバーにありませんでした。%1$s 以降に再試行できます。</string>
+    <string name="am_too_large">このファイルは大きすぎるため、ウォレットで再生できません。上限は %1$s です。</string>
+    <string name="am_too_large_size">このファイルは大きすぎるため、ウォレットで再生できません：%2$s。上限は %1$s です。</string>
+    <string name="am_larger_than_said">ファイルはサーバーが示したサイズより大きいものでした。何も保存していません。</string>
+    <string name="am_failed">ファイルをダウンロードできませんでした。何も保存していません。</string>
+    <string name="am_route_changed">Tor の設定または接続が変わったため、停止しました。何も保存していません。</string>
+    <string name="am_no_tor">Tor が接続されていないため、何もダウンロードしていません。接続されてから再試行してください。</string>
+    <string name="am_busy">サーバーが混み合っています。数分後に再試行してください。</string>
+    <string name="am_busy_until">サーバーが混み合っています。%1$s 以降に再試行できます。</string>
+    <string name="am_wrong_file">このファイルはファイル ID と一致しません。何も保存していません。</string>
+    <string name="am_cannot_check">このウォレットはこの種類のファイル ID を照合できないため、ファイルを要求しませんでした。</string>
+    <string name="am_not_media">これは、このウォレットで再生できる動画または音声ファイルではありません。</string>
+    <string name="am_format">このファイルは、このウォレットが再生しない形式です。</string>
+    <string name="am_cannot_play_format">このウォレットは、このスマートフォンでこのファイルの形式を再生できません。</string>
+    <string name="am_protected">このファイルはコピー保護されています。このウォレットでは再生しません。</string>
+    <string name="am_picture_too_large">この動画の映像は、このウォレットが再生する大きさを超えています。</string>
+    <string name="am_too_long">このファイルは 30 分を超えています。このウォレットでは再生しません。</string>
+    <string name="am_time_limit">ウォレットの再生は最長 30 分のため、停止しました。</string>
+    <string name="am_broken">このファイルを再生できませんでした。破損している可能性があります。</string>
+    <string name="am_phone_failed">このスマートフォンではこのファイルを再生できませんでした。</string>
+    <string name="am_low_memory">現在、再生に必要なメモリが足りません。</string>
+    <string name="am_no_space">現在、再生に必要な空き容量が足りません。</string>
+    <string name="am_closed">ウォレットは現在このファイルを保存できません。アプリを閉じて開き直してから、再試行してください。</string>
+    <string name="am_starting">ウォレットはまだ起動中です。しばらくしてから再試行してください。</string>
+    <string name="am_not_ipfs">このファイルは IPFS にありません。このウォレットでは取得しません。</string>
+    <string name="am_in_folder">このファイルは IPFS のフォルダー内にあります。このウォレットでは取得しません。</string>
+    <string name="am_not_opened">このウォレットはこの種類のファイルを開きません。</string>
+    <string name="am_old_android">このウォレットは、この Android バージョンでは動画や音声を再生しません。</string>
+    <string name="am_copy_file_id">ファイル ID をコピー</string>
+    <string name="am_file">ファイル</string>
+    <string name="am_more">このアセットには、ここに表示されていないファイルがほかにもあります。</string>
+    <string name="am_artwork_full_screen">アセットの画像、全画面</string>
+    <string name="al_has_media">動画または音声あり</string>
 </resources>

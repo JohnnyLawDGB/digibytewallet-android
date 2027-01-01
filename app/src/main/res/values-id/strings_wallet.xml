@@ -358,11 +358,11 @@
     <string name="ad_balance">Saldo</string>
     <string name="ad_info">Info Aset</string>
     <string name="ad_description">Deskripsi</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Media</string>
     <string name="ad_media_audio">Audio</string>
     <string name="ad_media_video">Video</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Total Pasokan</string>
     <string name="ad_unknown">Tidak diketahui</string>
@@ -1219,4 +1219,60 @@
     <string name="export_add_up">Untuk menjumlahkan pembayaran, gunakan kolom wallet_change_dgb, bukan amount_dgb, dan abaikan baris dengan 0 konfirmasi. Jika ada yang berisi “unknown”, jumlahnya tidak lengkap.</string>
     <string name="export_restore_date">Jika Anda memulihkan dompet ini dengan tanggal, pembayaran sebelum tanggal itu mungkin tidak ada.</string>
     <string name="export_app_closed">Jika aplikasi ditutup sebelum file selesai, file yang tidak lengkap dapat tertinggal.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">Putar</string>
+    <string name="am_getting">Mengambil file…</string>
+    <string name="am_progress">%1$s dari %2$s</string>
+    <string name="am_cancel_download">Batalkan unduhan</string>
+    <string name="am_opening">Membuka…</string>
+    <string name="am_q_tor_off">Tor aktif di Pengaturan tetapi tidak terhubung. Unduhan ini tidak akan memakai Tor, dan DigiScope akan melihat alamat jaringan Anda.</string>
+    <string name="am_q_over_tor">Melalui Tor, unduhan ini bisa memakan waktu beberapa menit.</string>
+    <string name="am_q_metered">Anda memakai data seluler atau koneksi lain dengan data terbatas.</string>
+    <string name="am_q_size">Ukuran file ini %1$s.</string>
+    <string name="am_q_size_up_to">Ukuran file ini bisa mencapai %1$s.</string>
+    <string name="am_q_download">Unduh</string>
+    <string name="am_try_again">Coba lagi</string>
+    <string name="am_pause">Jeda</string>
+    <string name="am_mute">Bisukan</string>
+    <string name="am_unmute">Bunyikan</string>
+    <string name="am_full_screen">Layar penuh</string>
+    <string name="am_close">Tutup</string>
+    <string name="am_position">Posisi dalam file</string>
+    <string name="am_position_of">%1$s dari %2$s</string>
+    <string name="am_check_file_id">Telah diperiksa terhadap ID file aset.</string>
+    <string name="am_check_server">Disediakan oleh DigiScope. Dompet ini tidak dapat memeriksa file ini terhadap ID file aset.</string>
+    <string name="am_not_here">File ini tidak ada di server saat dompet terakhir kali meminta. Anda dapat mencoba lagi setelah %1$s.</string>
+    <string name="am_too_large">File ini terlalu besar untuk diputar di dompet. Batasnya %1$s.</string>
+    <string name="am_too_large_size">File ini terlalu besar untuk diputar di dompet: %2$s. Batasnya %1$s.</string>
+    <string name="am_larger_than_said">File ini lebih besar daripada yang disebutkan server. Tidak ada yang disimpan.</string>
+    <string name="am_failed">File tidak dapat diunduh. Tidak ada yang disimpan.</string>
+    <string name="am_route_changed">Ini dihentikan karena pengaturan atau koneksi Tor berubah. Tidak ada yang disimpan.</string>
+    <string name="am_no_tor">Tor tidak terhubung, jadi tidak ada yang diunduh. Coba lagi saat Tor sudah terhubung.</string>
+    <string name="am_busy">Server sedang sibuk. Coba lagi dalam beberapa menit.</string>
+    <string name="am_busy_until">Server sedang sibuk. Anda dapat mencoba lagi setelah %1$s.</string>
+    <string name="am_wrong_file">File ini tidak cocok dengan ID file-nya. Tidak ada yang disimpan.</string>
+    <string name="am_cannot_check">Dompet ini tidak dapat memeriksa jenis ID file ini, jadi file tidak diminta.</string>
+    <string name="am_not_media">Ini bukan file video atau audio yang dapat diputar dompet ini.</string>
+    <string name="am_format">File ini dalam format yang tidak diputar dompet ini.</string>
+    <string name="am_cannot_play_format">Dompet ini tidak dapat memutar format file ini di ponsel ini.</string>
+    <string name="am_protected">File ini dilindungi dari penyalinan. Dompet ini tidak memutarnya.</string>
+    <string name="am_picture_too_large">Gambar dalam video ini lebih besar daripada yang diputar dompet ini.</string>
+    <string name="am_too_long">File ini lebih lama dari 30 menit. Dompet ini tidak memutarnya.</string>
+    <string name="am_time_limit">Dompet memutar paling lama 30 menit, jadi pemutaran berhenti.</string>
+    <string name="am_broken">File ini tidak dapat diputar. Mungkin file ini rusak.</string>
+    <string name="am_phone_failed">Ponsel ini tidak dapat memutar file ini.</string>
+    <string name="am_low_memory">Memori tidak cukup untuk memutar ini sekarang.</string>
+    <string name="am_no_space">Ruang penyimpanan kosong tidak cukup untuk memutar ini sekarang.</string>
+    <string name="am_closed">Dompet tidak dapat menyimpan file ini sekarang. Tutup aplikasi, buka lagi, lalu coba lagi.</string>
+    <string name="am_starting">Dompet masih memulai. Coba lagi sebentar lagi.</string>
+    <string name="am_not_ipfs">File ini tidak ada di IPFS. Dompet ini tidak mengambilnya.</string>
+    <string name="am_in_folder">File ini ada di dalam folder di IPFS. Dompet ini tidak mengambilnya.</string>
+    <string name="am_not_opened">Dompet ini tidak membuka jenis file ini.</string>
+    <string name="am_old_android">Dompet ini tidak memutar video atau audio di versi Android ini.</string>
+    <string name="am_copy_file_id">Salin ID file</string>
+    <string name="am_file">File</string>
+    <string name="am_more">Aset ini memiliki file lain yang tidak ditampilkan di sini.</string>
+    <string name="am_artwork_full_screen">Gambar aset, layar penuh</string>
+    <string name="al_has_media">Berisi video atau audio</string>
 </resources>

@@ -16,6 +16,7 @@
 # existing install, and finding that out after uploading it to Play is the expensive way.
 # Both must also pass scripts/check-play-device-reach.sh (required features, OpenGL ES version,
 # screens, ABIs): a requirement nobody meant to add costs devices on Play just as quietly.
+# And scripts/check-media-apk.py: no part of the media library that opens addresses is in them.
 #
 # The key is read as the Gradle build reads it — ATB_SIGNING_* or keystore.properties — see
 # docs/SIGNING.md. Nothing here prints, stores or forwards the password.
@@ -81,6 +82,13 @@ echo "Signed by the release key ($EXPECTED_SHA256): AAB and APK. Package $pkg."
 # as well as the APK. A failure stops here, before anything is put in dist/.
 AAPT2="$AAPT2" ./scripts/check-play-device-reach.sh "$APK" "$AAB" \
     || die "the signed artifacts fail scripts/check-play-device-reach.sh (see FAIL lines above)"
+
+# ── The media player in them is the small one ───────────────────────────────────────────────────
+# Each file with its own R8 mapping: none of Media3's code for addresses, licences, downloads or other
+# containers, and no permission that is not on the script's list. It reads classes and needs no key.
+AAPT2="$AAPT2" ./scripts/check-media-apk.py --expect-player "$APK" app/build/outputs/mapping/mainnetSideloadRelease/mapping.txt \
+    && AAPT2="$AAPT2" ./scripts/check-media-apk.py --expect-player "$AAB" app/build/outputs/mapping/mainnetPlayRelease/mapping.txt \
+    || die "the signed artifacts fail scripts/check-media-apk.py (see FAIL lines above)"
 
 # ── Collect ─────────────────────────────────────────────────────────────────────────────────────
 OUT="dist/v$VERSION"

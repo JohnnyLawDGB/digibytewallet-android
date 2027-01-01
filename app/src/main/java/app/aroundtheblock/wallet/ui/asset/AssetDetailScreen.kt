@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -44,7 +45,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import androidx.compose.ui.res.stringResource
-import app.aroundtheblock.wallet.core.model.AssetMediaKind
+import app.aroundtheblock.wallet.core.media.MediaStop
 import app.aroundtheblock.wallet.R
 
 // MARKETPLACE_URL ("https://diginexum.trade/") was REMOVED. It was a stale hardcoded host that
@@ -59,9 +60,11 @@ fun AssetDetailScreen(
     onNavigateBack: () -> Unit,
     onNavigateSend: (String) -> Unit,
     onNavigateMarketplace: (String) -> Unit = {},
-    viewModel: AssetViewModel = hiltViewModel()
+    viewModel: AssetViewModel = hiltViewModel(),
+    mediaViewModel: AssetMediaViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val playback = mediaViewModel.playback
 
     // Ensure the correct asset is selected
     LaunchedEffect(assetId) {
@@ -78,6 +81,18 @@ fun AssetDetailScreen(
     var pictureShown by remember(assetId) { mutableStateOf(false) }
     // The viewer is for a picture that is there: when there stops being one, it is closed, not left pending.
     LaunchedEffect(pictureShown) { if (!pictureShown) showMediaViewer = false }
+
+    val declared = asset?.metadata
+    // Once drawn it stays so here: scrolling the header away and back loads it again.
+    var pictureState by remember(declared?.imageUrl) { mutableStateOf(PictureState.LOADING) }
+    val media = remember(declared?.media, declared?.imageUrl, pictureState) {
+        AssetMediaFiles.of(declared?.media.orEmpty(), declared?.imageUrl?.let { AssetPicture(it, pictureState) }, mediaViewModel.android)
+    }
+    AssetMediaOnScreen(playback, media.files)
+    // Leaving ends it at the tap, not when the next screen has slid in.
+    fun leaving(go: () -> Unit) { playback.stop(MediaStop.LEFT); go() }
+    val active by playback.active.collectAsStateWithLifecycle()
+    BackHandler(enabled = active != null) { leaving(onNavigateBack) }
 
     LazyColumn(
         modifier = Modifier
@@ -98,7 +113,7 @@ fun AssetDetailScreen(
                     .padding(top = 8.dp, bottom = 20.dp, start = 4.dp, end = 16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = { leaving(onNavigateBack) }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
@@ -168,7 +183,8 @@ fun AssetDetailScreen(
                         } else {
                             Modifier
                         },
-                        onPictureShown = { pictureShown = it },
+                        onPictureShown = { pictureShown = it; if (it) pictureState = PictureState.DRAWN },
+                        onPictureFailed = { if (pictureState != PictureState.DRAWN) pictureState = PictureState.FAILED },
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -230,6 +246,23 @@ fun AssetDetailScreen(
             }
         }
 
+        // ── Video and audio ───────────────────────────────────────────────
+        items(media.files, key = { it.url }) { file ->
+            AssetMediaCard(
+                file, knownSize = remember(file.url) { viewModel.knownMediaSize(file.url) }, playback,
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        if (media.more) {
+            item {
+                Text(
+                    stringResource(R.string.am_more),
+                    Modifier.padding(horizontal = 32.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         // ── Info section ──────────────────────────────────────────────────
         item {
             Card(
@@ -251,28 +284,6 @@ fun AssetDetailScreen(
 
                     if (!meta?.description.isNullOrBlank()) {
                         AssetInfoRow(label = stringResource(R.string.ad_description), value = meta!!.description!!)
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    }
-
-                    // The audio or video this asset declares, named and nothing more: no play
-                    // control, and no request to learn a size (it is shown when an answer the
-                    // wallet already has gave it). The files are the issuer's and are not opened.
-                    val mediaLines = remember(meta?.media) {
-                        AssetMediaSummary.lines(meta?.media.orEmpty(), viewModel::knownMediaSize)
-                    }
-                    if (mediaLines.isNotEmpty()) {
-                        val mediaText = mediaLines.map { line ->
-                            val kind = stringResource(
-                                if (line.kind == AssetMediaKind.VIDEO) R.string.ad_media_video else R.string.ad_media_audio
-                            )
-                            val size = line.sizeBytes
-                            if (size == null) kind
-                            else stringResource(
-                                R.string.ad_media_kind_size, kind,
-                                android.text.format.Formatter.formatShortFileSize(context, size),
-                            )
-                        }.joinToString(AssetMediaSummary.LINE_BREAK)
-                        AssetInfoRow(label = stringResource(R.string.ad_media), value = mediaText)
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     }
 
@@ -359,7 +370,7 @@ fun AssetDetailScreen(
             ) {
                 // Marketplace button
                 OutlinedButton(
-                    onClick = { onNavigateMarketplace(ownedAsset.assetId) },
+                    onClick = { leaving { onNavigateMarketplace(ownedAsset.assetId) } },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -378,7 +389,7 @@ fun AssetDetailScreen(
                 // Send button
                 if (ruleCheck.allowsSend) {
                     Button(
-                        onClick = { onNavigateSend(ownedAsset.assetId) },
+                        onClick = { leaving { onNavigateSend(ownedAsset.assetId) } },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(

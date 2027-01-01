@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.core.wallets
 import android.util.Log
 import app.aroundtheblock.wallet.core.WipeReport
 import app.aroundtheblock.wallet.core.digiscope.HubSessionRevoke
+import app.aroundtheblock.wallet.core.media.AssetMediaStores
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,7 +81,11 @@ class WalletRemoval(
             null
         }
         if (entry == null) return notMarked(id)
-        if (id == activeScope.walletId) return RemoveResult.RemovedRestartNeeded
+        if (id == activeScope.walletId) {
+            // Erased at the next launch. Until this process ends it keeps no more media for the wallet.
+            AssetMediaStores.close(id)
+            return RemoveResult.RemovedRestartNeeded
+        }
         val scope = WalletScope(id, entry.testnet == true)
         // While its token is still readable. Its outcome decides nothing.
         try {

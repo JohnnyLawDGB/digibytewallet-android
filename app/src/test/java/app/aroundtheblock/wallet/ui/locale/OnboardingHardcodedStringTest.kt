@@ -74,6 +74,10 @@ class OnboardingHardcodedStringTest {
         "ui/asset/AssetSendScreen.kt",
         "ui/asset/AssetDetailScreen.kt",
         "ui/asset/AssetListScreen.kt",
+        // MEDIA-UI: what leaves the phone before a download, what vouches for a file, and every refusal.
+        "ui/asset/AssetMediaCard.kt",
+        "ui/asset/AssetMediaPlayback.kt",
+        "ui/asset/AssetMediaViewer.kt",
         "ui/asset/TransferRuleCard.kt",
         "ui/recovery/RecoverFundsScreen.kt",
         "ui/settings/NetworkInfoScreen.kt",
@@ -153,6 +157,7 @@ class OnboardingHardcodedStringTest {
         "question_transition", "pin_step_label", "UnlockScreen", "MainActivity",
         // Log messages and pref keys, never rendered.
         "battery_prompt_dismissed", "notification_permission_asked", "beta_updates",
+        "AssetMediaPlayback",
         "dgb_settings", "digiid://", "connection refused", "backstop wipe failed",
         // The wallet switcher's last-known balance reader: a prefs file and its keys.
         "dgb_sync_data", "has_synced", "last_balance", "last_dd_balance", "WalletsViewModel",

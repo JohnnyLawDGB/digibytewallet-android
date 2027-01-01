@@ -156,6 +156,16 @@ jobs:
           ./scripts/check-play-device-reach.sh --self-test
           ./scripts/check-play-device-reach.sh
 
+      # What R8 leaves in a release-shaped APK of the media player's library: its code for addresses, licences,
+      # downloads and other containers must be gone. Debug-signed; the release key is never here.
+      - name: The media player in a minified APK is the small one
+        run: |
+          ./scripts/check-media-apk.py --self-test
+          ./gradlew :app:assembleMainnetSideloadMinifiedDebug
+          ./scripts/check-media-apk.py --expect-player \
+            app/build/outputs/apk/mainnetSideload/minifiedDebug/app-mainnet-sideload-minifiedDebug.apk \
+            app/build/outputs/mapping/mainnetSideloadMinifiedDebug/mapping.txt
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
