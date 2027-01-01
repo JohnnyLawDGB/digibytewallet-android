@@ -141,6 +141,8 @@ internal class StandInDecoders {
     val decoded = AtomicInteger()
     /** None of them starts. */
     var fails = false
+    /** The highest H.264 level it says it has: what size, at what rate. */
+    var highest = CodecProfileLevel.AVCLevel62
     /** The H.264 profiles the phone's decoder says it has. */
     var profiles = listOf(CodecProfileLevel.AVCProfileBaseline, CodecProfileLevel.AVCProfileMain, CodecProfileLevel.AVCProfileHigh)
 
@@ -160,7 +162,7 @@ internal class StandInDecoders {
             }
         }))
         val format = if (MimeTypes.isVideo(mime)) MediaFormat.createVideoFormat(mime, 4_096, 4_096) else MediaFormat.createAudioFormat(mime, 48_000, 2)
-        val levels = if (mime == MimeTypes.VIDEO_H264) profiles.map { it to CodecProfileLevel.AVCLevel62 } else listOf(CodecProfileLevel.AACObjectLC to 0)
+        val levels = if (mime == MimeTypes.VIDEO_H264) profiles.map { it to highest } else listOf(CodecProfileLevel.AACObjectLC to 0)
         val capabilities: CodecCapabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
             .setProfileLevels(levels.map { (profile, level) -> CodecProfileLevel().also { it.profile = profile; it.level = level } }.toTypedArray())
             .apply { if (MimeTypes.isVideo(mime)) setColorFormats(intArrayOf(CodecCapabilities.COLOR_FormatYUV420Flexible)) }.build()

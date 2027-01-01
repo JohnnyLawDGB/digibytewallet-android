@@ -1210,6 +1210,29 @@
     <string name="contact_switch_dgb">Liên hệ này có địa chỉ DigiByte. Gửi DGB đến đó thay vì DigiDollar? Số tiền bạn đã nhập sẽ bị xóa.</string>
     <string name="contact_switch_use">Dùng địa chỉ này</string>
     <string name="contact_not_for_asset">Liên hệ này có địa chỉ DigiDollar. Không thể gửi tài sản đến đó.</string>
+    <string name="export_title">Xuất lịch sử</string>
+    <string name="export_sub">Lưu các khoản thanh toán thành tệp CSV</string>
+    <string name="export_warning">Tệp không được mã hóa. Bất kỳ ai mở được tệp đều có thể đọc các khoản thanh toán, địa chỉ, tên liên hệ và ghi chú của bạn; dịch vụ đám mây cũng vậy nếu bạn lưu tệp ở đó. Xóa ví không xóa tệp này.</string>
+    <string name="export_about">Tệp chứa mọi khoản thanh toán mà ví này tìm thấy trên mạng này, cũ nhất trước, để dùng trong bảng tính. Tên cột, loại thanh toán và từ “unknown” (không rõ) luôn bằng tiếng Anh ở mọi ngôn ngữ. Ngày giờ theo UTC. Tệp không có giá.</string>
+    <string name="export_incomplete_now">Lịch sử của ví này hiện chưa đầy đủ. Tệp có thể thiếu khoản thanh toán hoặc chi tiết.</string>
+    <string name="export_locks">Ví sẽ khóa trong lúc bạn chọn nơi lưu. Sau đó hãy mở khóa ví và tệp sẽ được ghi.</string>
+    <string name="export_choose">Chọn nơi lưu</string>
+    <string name="export_writing">Đang ghi khoản thanh toán: %1$d trên %2$d</string>
+    <string name="export_stop">Dừng</string>
+    <string name="export_saved">Đã lưu tệp. Số khoản thanh toán trong tệp: %1$d</string>
+    <string name="export_saved_incomplete">Lịch sử của ví chưa đầy đủ khi tệp được ghi. Tệp có thể thiếu khoản thanh toán hoặc chi tiết.</string>
+    <string name="export_records_unread">Không đọc được danh bạ và ghi chú, nên các cột đó để trống.</string>
+    <string name="export_cancelled">Đã hủy xuất.</string>
+    <string name="export_failed">Không thể ghi tệp.</string>
+    <string name="export_nothing_saved">Không có gì được lưu.</string>
+    <string name="export_left">Tệp “%1$s” chưa đầy đủ và ví không xóa được. Vui lòng tự xóa tệp.</string>
+    <string name="export_left_unnamed">Một tệp chưa đầy đủ còn lại ở nơi bạn đã chọn và ví không xóa được. Vui lòng tự xóa tệp.</string>
+    <string name="export_may_be_left">Tệp “%1$s” có thể còn lại ở nơi bạn đã lưu và chưa đầy đủ. Vui lòng kiểm tra và tự xóa tệp.</string>
+    <string name="export_may_be_left_unnamed">Một lần xuất đã bị dừng và một tệp chưa đầy đủ có thể còn lại ở nơi bạn đã chọn. Vui lòng kiểm tra và tự xóa tệp.</string>
+    <string name="export_no_picker">Điện thoại này không có ứng dụng để chọn nơi lưu tệp.</string>
+    <string name="export_add_up">Để cộng các khoản thanh toán, hãy dùng cột wallet_change_dgb, không dùng amount_dgb, và bỏ qua các dòng có 0 xác nhận. Nếu có dòng ghi “unknown”, tổng là chưa đầy đủ.</string>
+    <string name="export_restore_date">Nếu bạn đã khôi phục ví này với một ngày cụ thể, các khoản thanh toán trước ngày đó có thể bị thiếu.</string>
+    <string name="export_app_closed">Nếu ứng dụng bị đóng trước khi ghi xong, một tệp chưa đầy đủ có thể còn lại.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">Phát</string>

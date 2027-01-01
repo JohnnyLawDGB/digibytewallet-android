@@ -1236,6 +1236,29 @@
     <string name="contact_switch_dgb">Este contacto tiene una dirección DigiByte. ¿Enviarle DGB en lugar de DigiDollar? El importe que escribiste se borra.</string>
     <string name="contact_switch_use">Usar esta dirección</string>
     <string name="contact_not_for_asset">Este contacto tiene una dirección DigiDollar. No se le puede enviar un activo.</string>
+    <string name="export_title">Exportar historial</string>
+    <string name="export_sub">Guarda tus pagos en un archivo CSV</string>
+    <string name="export_warning">El archivo no está cifrado. Quien pueda abrirlo podrá leer tus pagos, direcciones, nombres de contactos y notas, y también un servicio en la nube si lo guardas allí. Borrar la billetera no elimina el archivo.</string>
+    <string name="export_about">El archivo contiene todos los pagos que esta billetera ha encontrado en esta red, los más antiguos primero, para usarlos en una hoja de cálculo. Los nombres de las columnas, los tipos de pago y la palabra «unknown» (desconocido) están en inglés en todos los idiomas. Las fechas están en UTC. No incluye precios.</string>
+    <string name="export_incomplete_now">El historial de esta billetera no está completo en este momento. Al archivo le pueden faltar pagos o datos.</string>
+    <string name="export_locks">La billetera se bloquea mientras eliges un lugar. Desbloquéala después y se escribirá el archivo.</string>
+    <string name="export_choose">Elegir dónde guardar</string>
+    <string name="export_writing">Escribiendo pagos: %1$d de %2$d</string>
+    <string name="export_stop">Detener</string>
+    <string name="export_saved">El archivo se guardó. Pagos incluidos: %1$d</string>
+    <string name="export_saved_incomplete">El historial de la billetera no estaba completo cuando se escribió el archivo. Pueden faltar pagos o datos.</string>
+    <string name="export_records_unread">No se pudieron leer los contactos ni las notas, por eso sus columnas están vacías.</string>
+    <string name="export_cancelled">La exportación se canceló.</string>
+    <string name="export_failed">No se pudo escribir el archivo.</string>
+    <string name="export_nothing_saved">No se guardó nada.</string>
+    <string name="export_left">El archivo «%1$s» está incompleto y la billetera no pudo eliminarlo. Elimínalo tú.</string>
+    <string name="export_left_unnamed">Quedó un archivo incompleto en el lugar que elegiste y la billetera no pudo eliminarlo. Elimínalo tú.</string>
+    <string name="export_may_be_left">Es posible que el archivo «%1$s» haya quedado incompleto donde lo guardaste. Compruébalo y elimínalo tú.</string>
+    <string name="export_may_be_left_unnamed">Se detuvo una exportación y es posible que haya quedado un archivo incompleto en el lugar que elegiste. Compruébalo y elimínalo tú.</string>
+    <string name="export_no_picker">Este teléfono no tiene ninguna aplicación para elegir dónde guardar un archivo.</string>
+    <string name="export_add_up">Para sumar tus pagos, usa la columna wallet_change_dgb, no amount_dgb, y omite las filas con 0 confirmaciones. Si alguna dice «unknown», la suma no es completa.</string>
+    <string name="export_restore_date">Si restauraste esta billetera con una fecha, pueden faltar pagos anteriores a ella.</string>
+    <string name="export_app_closed">Si la aplicación se cierra antes de terminar el archivo, puede quedar un archivo incompleto.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">Reproducir</string>

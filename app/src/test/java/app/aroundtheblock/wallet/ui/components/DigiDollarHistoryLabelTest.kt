@@ -75,8 +75,10 @@ class DigiDollarHistoryLabelTest {
 
     @Test fun `the activity list reads each DigiDollar row's event and passes it to the row`() {
         val vm = source("ui/wallet/WalletViewModel.kt")
-        assertTrue("the view model does not read the DigiDollar event", vm.contains("NativeBridge.digiDollarEvent(tx.txid)"))
-        assertFalse("the view model still takes a DigiDollar row's direction from the DGB sign", vm.contains("digiDollarTxAmount"))
+        assertTrue("the view model does not read the DigiDollar event", vm.contains("ActivityRowReads.ddEvent(tx.txid, kinds[tx.txid])"))
+        assertTrue("the event is not the transaction's own", source("ui/wallet/ActivityRowReads.kt").contains("NativeBridge.digiDollarEvent(txid)"))
+        for ((name, text) in listOf("the view model" to vm, "the reads it shares with the export" to source("ui/wallet/ActivityRowReads.kt")))
+            assertFalse("$name: a DigiDollar row's direction from the DGB sign", text.contains("digiDollarTxAmount"))
         val screen = source("ui/wallet/WalletScreen.kt")
         assertTrue("the list does not hand each row its DigiDollar event", screen.contains("ddEvent = txDdEvents[tx.txid]"))
     }

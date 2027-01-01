@@ -37,6 +37,7 @@ import app.aroundtheblock.wallet.media.AssetMediaPlayer
 import app.aroundtheblock.wallet.media.MediaLimits
 import app.aroundtheblock.wallet.media.PacedSound
 import app.aroundtheblock.wallet.media.PlaybackWatchTest
+import app.aroundtheblock.wallet.media.PlayingTestLimit
 import app.aroundtheblock.wallet.media.LONG_SONG
 import app.aroundtheblock.wallet.media.StandInDecoders
 import app.aroundtheblock.wallet.media.settleMain
@@ -78,6 +79,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], qualifiers = "w320dp-h480dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssetMediaCardTest {
+    @get:Rule(order = -1) val limit = PlayingTestLimit()
     @get:Rule val tmp = TemporaryFolder()
 
     private val wallet = MutableStateFlow<WalletState>(WalletState.Unlocked)
@@ -115,7 +117,7 @@ class AssetMediaCardTest {
         idle(100)
     }
 
-    @After fun tearDown() { playback.stop(MediaStop.LEFT); scope.cancel(); decoders.clear(); settleMain() }
+    @After fun tearDown() { playback.stop(MediaStop.LEFT); player.stop(); scope.cancel(); decoders.clear(); settleMain() }
 
     /** A frame is drawn once for each call, so the last of it goes in steps. */
     private fun idle(ms: Long) {

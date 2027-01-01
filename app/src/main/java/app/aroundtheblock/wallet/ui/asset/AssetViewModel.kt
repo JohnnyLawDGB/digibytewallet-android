@@ -163,6 +163,9 @@ class AssetViewModel @Inject constructor(
      *  null. Asks nothing of the network ([app.aroundtheblock.wallet.core.ipfs.IpfsClient.knownSize]). */
     fun knownMediaSize(url: String): Long? = ipfsClient.knownSize(url)
 
+    /** Whether the picture at [url], which did not load, is none ([AssetPicture.neverDrawn]). Asks nothing of the network. */
+    fun pictureNeverDrawn(url: String?): Boolean = AssetPicture.neverDrawn(url, ipfsClient::isKnownNotAPicture)
+
     val ownedAssets: StateFlow<List<OwnedAsset>> = assetManager.getOwnedAssets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

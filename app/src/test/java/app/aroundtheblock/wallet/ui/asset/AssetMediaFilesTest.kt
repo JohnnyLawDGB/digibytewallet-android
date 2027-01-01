@@ -37,6 +37,37 @@ class AssetMediaFilesTest {
         assertEquals("one that is on no IPFS", emptyList<AssetMediaFile>(), listed(listOf(web), web.url).files)
     }
 
+    @Test fun `a picture that did not load is none only when that is proven, or when it can never be fetched`() {
+        val cid = VIDEO_CID
+        assertFalse("it may load the next time", AssetPicture.neverDrawn("ipfs://$cid") { false })
+        val asked = ArrayList<String>()
+        assertTrue(AssetPicture.neverDrawn("https://ipfs.io/ipfs/$cid") { asked += it; true })
+        assertEquals("by its file ID, however it is spelled", listOf(cid), asked)
+        for (url in listOf(null, "https://example.com/a.png", "ipfs://$cid/a.png")) assertTrue("$url", AssetPicture.neverDrawn(url) { false })
+    }
+
+    @Test fun `a file that is not fetched says so, and not that its kind is not opened`() {
+        for (type in listOf("application/png", "application/pdf", "video/webm")) {
+            assertEquals(type, MediaOffer.NOT_ON_IPFS, only(MP4.copy(url = "https://example.com/a", mimeType = type)).offer)
+            assertEquals(type, MediaOffer.IN_A_FOLDER, only(MP4.copy(url = "ipfs://$VIDEO_CID/a", mimeType = type)).offer)
+            assertEquals(type, MediaOffer.NOT_OPENED, only(MP4.copy(mimeType = type)).offer)
+        }
+    }
+
+    /** The card of a file that plays must not go: its playback ends with it. */
+    @Test fun `a card that comes late takes no song's place`() {
+        val icon = PNG.copy(mimeType = "application/png")
+        fun songs(n: Int) = (1..n).map { MP3.copy(url = "ipfs://song$it") }
+        for (n in 1..6) {
+            val media = listOf(icon) + songs(n)
+            val before = listed(media, icon.url, PictureState.LOADING).files
+            val after = listed(media, icon.url, PictureState.FAILED)
+            assertEquals("$n songs", before, after.files.filter { it.kind == AUDIO })
+            assertEquals("$n songs: in the metadata's order, if there is room", n < 4, after.files.first().url == icon.url)
+            assertEquals("$n songs: and what is not shown is said", n >= 4, after.more)
+        }
+    }
+
     /** Until 4.1.5 a song named "icon" was stored as the picture, and some rows still say so. */
     @Test fun `a video or a song keeps its card when a row calls it the picture`() {
         for (entry in listOf(MP3, MP4)) assertEquals(MediaOffer.PLAY, listed(listOf(entry), entry.url).files.single().offer)

@@ -1234,6 +1234,29 @@
     <string name="contact_switch_dgb">Este contato tem um endereço DigiByte. Enviar DGB para ele em vez de DigiDollar? O valor digitado é apagado.</string>
     <string name="contact_switch_use">Usar este endereço</string>
     <string name="contact_not_for_asset">Este contato tem um endereço DigiDollar. Não é possível enviar um ativo para ele.</string>
+    <string name="export_title">Exportar histórico</string>
+    <string name="export_sub">Salve seus pagamentos em um arquivo CSV</string>
+    <string name="export_warning">O arquivo não é criptografado. Quem puder abri-lo poderá ler seus pagamentos, endereços, nomes de contatos e notas, e também um serviço de nuvem, se você o salvar lá. Apagar a carteira não exclui o arquivo.</string>
+    <string name="export_about">O arquivo contém todos os pagamentos que esta carteira encontrou nesta rede, dos mais antigos aos mais recentes, para uso em uma planilha. Os nomes das colunas, os tipos de pagamento e a palavra “unknown” (desconhecido) ficam em inglês em todos os idiomas. As datas estão em UTC. Não há preços nele.</string>
+    <string name="export_incomplete_now">O histórico desta carteira não está completo no momento. Podem faltar pagamentos ou detalhes no arquivo.</string>
+    <string name="export_locks">A carteira é bloqueada enquanto você escolhe um local. Desbloqueie-a depois e o arquivo será gravado.</string>
+    <string name="export_choose">Escolher onde salvar</string>
+    <string name="export_writing">Gravando pagamentos: %1$d de %2$d</string>
+    <string name="export_stop">Parar</string>
+    <string name="export_saved">O arquivo foi salvo. Pagamentos nele: %1$d</string>
+    <string name="export_saved_incomplete">O histórico da carteira não estava completo quando o arquivo foi gravado. Podem faltar pagamentos ou detalhes.</string>
+    <string name="export_records_unread">Não foi possível ler os contatos e as notas, por isso as colunas deles estão vazias.</string>
+    <string name="export_cancelled">A exportação foi cancelada.</string>
+    <string name="export_failed">Não foi possível gravar o arquivo.</string>
+    <string name="export_nothing_saved">Nada foi salvo.</string>
+    <string name="export_left">O arquivo “%1$s” está incompleto e a carteira não conseguiu excluí-lo. Exclua-o você mesmo.</string>
+    <string name="export_left_unnamed">Um arquivo incompleto ficou no local escolhido e a carteira não conseguiu excluí-lo. Exclua-o você mesmo.</string>
+    <string name="export_may_be_left">O arquivo “%1$s” pode ter ficado incompleto onde você o salvou. Verifique e exclua-o você mesmo.</string>
+    <string name="export_may_be_left_unnamed">Uma exportação foi interrompida e um arquivo incompleto pode ter ficado no local escolhido. Verifique e exclua-o você mesmo.</string>
+    <string name="export_no_picker">Este telefone não tem nenhum aplicativo para escolher onde salvar um arquivo.</string>
+    <string name="export_add_up">Para somar seus pagamentos, use a coluna wallet_change_dgb, não amount_dgb, e ignore as linhas com 0 confirmações. Se alguma mostrar “unknown”, a soma não é completa.</string>
+    <string name="export_restore_date">Se você restaurou esta carteira com uma data, podem faltar pagamentos anteriores a ela.</string>
+    <string name="export_app_closed">Se o aplicativo for fechado antes de o arquivo ficar pronto, pode restar um arquivo incompleto.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">Reproduzir</string>

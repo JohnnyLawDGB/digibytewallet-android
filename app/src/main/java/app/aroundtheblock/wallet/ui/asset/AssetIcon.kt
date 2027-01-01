@@ -34,7 +34,8 @@ import coil.compose.AsyncImage
  * full-screen viewer, offers it on that and not on the string being a CID: an asset's "image" can
  * be a file that is no image.
  *
- * [onPictureFailed] is told when there will be none: nothing to load, or what was loaded is no picture.
+ * [onPictureFailed] is told when a load ended without a picture, or there is nothing to load. It says nothing about
+ * the file: a gateway out of reach ends there too ([AssetPicture.neverDrawn] tells them apart).
  */
 @Composable
 fun AssetIcon(

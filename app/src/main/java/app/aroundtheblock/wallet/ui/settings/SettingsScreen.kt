@@ -112,6 +112,14 @@ fun SettingsScreen(navController: NavController, viewModel: SettingsViewModel = 
                     subtitle = stringResource(R.string.contacts_sub),
                     onClick = { navController.navigate("settings_contacts") { launchSingleTop = true } }
                 )
+                SettingsRowDivider()
+                SettingsRow(
+                    icon = Icons.Default.SaveAlt,
+                    iconTint = DigiByteAccent,
+                    title = stringResource(R.string.export_title),
+                    subtitle = stringResource(R.string.export_sub),
+                    onClick = { navController.navigate("settings_export") { launchSingleTop = true } }
+                )
             }
         }
 
