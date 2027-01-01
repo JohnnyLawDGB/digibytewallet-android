@@ -158,6 +158,7 @@ class AssetMediaDownloads internal constructor(
                 is MediaFile -> read
                 FileRefusal.NOT_MEDIA -> return MediaOutcome.NotMedia
                 FileRefusal.FORMAT_NOT_PLAYED -> return MediaOutcome.FormatNotPlayed
+                FileRefusal.PROTECTED -> return MediaOutcome.Protected
                 FileRefusal.TOO_LONG -> return MediaOutcome.TooLong
             }
             val file = cache.accept(cid, received.size, received.sha256) { session.whyStopped() != null || !session.onAgreedRoute() }

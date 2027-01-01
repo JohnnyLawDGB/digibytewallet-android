@@ -29,6 +29,7 @@ class AssetMediaWordsTest {
             MediaOutcome.WrongFile to (R.string.am_wrong_file to false),
             MediaOutcome.NotMedia to (R.string.am_not_media to false),
             MediaOutcome.FormatNotPlayed to (R.string.am_format to false),
+            MediaOutcome.Protected to (R.string.am_protected to false),
             MediaOutcome.TooLong to (R.string.am_too_long to false),
             MediaOutcome.Failed to (R.string.am_failed to true),
         )
@@ -59,7 +60,9 @@ class AssetMediaWordsTest {
         val said = (PlaybackEnd.entries - PlaybackEnd.FINISHED - PlaybackEnd.STOPPED).associateWith { AssetMediaWords.of(it)!! }
         assertEquals(said.size, said.values.map { it.text }.toSet().size)
         assertEquals(setOf(PlaybackEnd.TIME_LIMIT, PlaybackEnd.LOW_MEMORY, PlaybackEnd.BROKEN), said.filterValues { it.again }.keys)
-        assertEquals("the same fact before and after opening", AssetMediaWords.of(MediaOutcome.TooLong, now), said[PlaybackEnd.TOO_LONG])
+        // The same fact before and after opening.
+        assertEquals(AssetMediaWords.of(MediaOutcome.TooLong, now), said[PlaybackEnd.TOO_LONG])
+        assertEquals(AssetMediaWords.of(MediaOutcome.Protected, now), said[PlaybackEnd.PROTECTED])
     }
 
     private val socks = TorRoute.Socks(9050)

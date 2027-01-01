@@ -165,7 +165,7 @@ class MediaParserOracleTest {
     // ── files ──────────────────────────────────────────────────────────────────
 
     private fun resource(name: String) = javaClass.getResourceAsStream("/media/$name")!!.readBytes()
-    private val good = listOf("plain.mp4", "tagged.mp4", "fragmented.mp4", "quicktime.mov", "protected.mp4", "sound.m4a",
+    private val good = listOf("plain.mp4", "tagged.mp4", "fragmented.mp4", "quicktime.mov", "sound.m4a",
         "chapters.m4b", "tagged.mp3", "bare.mp3", "sound.wav")
 
     /** A movie of two samples of sound in [entry]. */
@@ -197,9 +197,35 @@ class MediaParserOracleTest {
         return build(build(0).size - size - 8L)
     }
 
+    /** Chapters again, in a track whose version hides its number, and shown by [edits] edits. */
+    private fun hiddenChapters(version: Long, edits: Int): ByteArray {
+        val track = MediaTestFiles.track(2, "text", table("stsd", 1, box("text", ByteArray(60))), 8, stsz(1 shl 20, 8), { 40 }, edits = List(edits) { 0L })
+        // The parser reads the number where a wide header has it, the check of a narrow one reads another.
+        val wide = box("tkhd", u32(version shl 24), ByteArray(16), u32(2), ByteArray(72))
+        val narrow = 8 + 84
+        val renumbered = box("trak", wide, track.copyOfRange(8 + narrow, track.size))
+        return MediaTestFiles.movie(MediaTestFiles.track(1, "soun", MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), 2, stsz(4, 2), extra = arrayOf(box("tref", box("chap", u32(2))))),
+            renumbered, media = 8 shl 20)
+    }
+
+    /** A protected song in a fragment whose [samples] each have 255 bytes of keys, says one number. */
+    private fun fragmentKeys(samples: Long): ByteArray {
+        val keys = box("sinf", box("frma", "mp4a".toByteArray()), box("schm", u32(0), "cenc".toByteArray(), u32(0x10000)),
+            box("schi", box("tenc", u32(0), byteArrayOf(0, 0, 1, 8), ByteArray(16))))
+        return cat(ftyp(), box("moov", MediaTestFiles.mvhd(1_000, 0),
+            MediaTestFiles.track(1, "soun", MediaTestFiles.audioEntry(keys, MediaTestFiles.esds(5), type = "enca"), 0, stsz(0, 0)),
+            box("mvex", box("trex", u32(0), u32(1), u32(1), u32(20), u32(4), u32(0)))),
+            box("moof", box("traf", box("tfhd", u32(0x20000), u32(1)), table("trun", samples), box("saiz", u32(0), byteArrayOf(-1), u32(samples)))), mdat)
+    }
+
     /** Each makes the parser given here run wild. */
     private fun hostile(): Map<String, Pair<Extractor, ByteArray>> {
         fun mp4() = parsersOf(MediaContainer.MP4)[0]
+        fun fragmented() = parsersOf(MediaContainer.MP4)[1]
+        fun song(vararg more: ByteArray) = MediaTestFiles.movie(MediaTestFiles.track(1, "soun", MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), 2, stsz(4, 2)), *more)
+        // 255 pieces in 40 bytes, sixteen times. The lengths are read from what stands behind: 8,738 bytes each.
+        val setups = table("stsd", 17, MediaTestFiles.repeated(16, box("avc1", ByteArray(78) { 0x22 }, box("avcC", byteArrayOf(1, 66, 0, 10, -1, 0xE0.toByte(), -1)))),
+            box("tmcd", ByteArray(2_400_000) { 0x22 }))
         val big = MediaTestFiles.esds(200 shl 20)
         // The parser takes the first four bytes, a size of 1, for the length of the box, and so reads the next one from its second byte.
         val behind = 1 + 0x166
@@ -221,6 +247,15 @@ class MediaParserOracleTest {
                 chunk("fmt ", 20, byteArrayOf(0x11, 0, 1, 0), le32(0x7FFFFFFF), le32(0), byteArrayOf(4, 0, 4, 0, 2, 0, 1, 0)), chunk("data", 64, ByteArray(64)))),
             "HEVC" to (mp4() to MediaTestFiles.movie(MediaTestFiles.track(1, "vide", MediaTestFiles.videoEntry(hevcSetup(1_000_000), type = "hvc1"), 2, stsz(4, 2)))),
             "HEVC's setup in an H.264 entry" to (mp4() to MediaTestFiles.movie(MediaTestFiles.track(1, "vide", MediaTestFiles.videoEntry(hevcSetup(1_000_000)), 2, stsz(4, 2)))),
+            "lists of chapters read past their boxes" to (mp4() to song(box("udta",
+                MediaTestFiles.repeated(50, box("chpl", ByteArray(5), u32(10_000))), box("free", ByteArray(100_000))))),
+            "chapters of a track with a version nobody writes" to (mp4() to hiddenChapters(2, 30)),
+            "H.264 pieces read past their box" to (mp4() to MediaTestFiles.movie(MediaTestFiles.track(1, "vide", setups, 2, stsz(4, 2)))),
+            "keys in a fragment" to (fragmented() to fragmentKeys(249_000)),
+            "an index for each fragment" to (fragmented() to cat(ftyp(), box("moov", MediaTestFiles.mvhd(1_000, 0), box("mvex")),
+                *Array(1_500) { box("sidx", u32(0), u32(1), u32(1_000), u32(it.toLong()), u32(it * 100L), byteArrayOf(0, 0, 0, 1), u32(100), u32(1), u32(0)) })),
+            "samples to start from" to (mp4() to MediaTestFiles.movie(MediaTestFiles.track(1, "soun", MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), 300_000,
+                stsz(1, 300_000), { 40L }, extraTable = table("stss", 300_000, MediaTestFiles.numbers(300_000) { it + 1L })), media = 300_000)),
             "chapters that are all one place" to (mp4() to chapters(1_000, 65_537)),
         )
     }
@@ -272,16 +307,21 @@ class MediaParserOracleTest {
                 box("udta", box("smta", u32(0), box("mdln", ByteArray(8)), box("saut", ByteArray(8))), box("chpl", ByteArray(5), u32(1), ByteArray(8), byteArrayOf(1, 65))))
         val found = LinkedHashMap<String, Int>()
         val accepted = HashMap<MediaContainer, Int>()
+        var grownAccepted = 0
         repeat(inputs) {
-            var bytes = seeds[random.nextInt(seeds.size)]
-            repeat(1 + random.nextInt(4)) { bytes = mutated(bytes, seeds, random) }
+            val whole = random.nextInt(3) == 0
+            var bytes = if (whole) grown(random) else seeds[random.nextInt(seeds.size)]
+            // A grown file is tried as it is, or with one change.
+            repeat(if (whole) random.nextInt(2) else 1 + random.nextInt(4)) { bytes = mutated(bytes, seeds, random) }
             val media = check(bytes) ?: return@repeat
             accepted.merge(media.container, 1, Int::plus)
+            if (whole) grownAccepted++
             for (fault in faults(bytes)) if (found.merge(fault.replace(Regex("[0-9]{2,}"), "N"), 1, Int::plus) == 1) {
                 System.getenv("MEDIA_FUZZ_FINDS")?.let { File(it, "find${found.size}.bin").writeBytes(bytes) }
             }
         }
-        println("media fuzz: $inputs inputs, accepted $accepted")
+        println("media fuzz: $inputs inputs, accepted $accepted, $grownAccepted of them grown")
+        assertTrue("hardly any grown file reached a parser: $grownAccepted", grownAccepted > inputs / 100)
         assertEquals(emptyMap<String, Int>(), found)
         for (container in MediaContainer.entries) assertTrue("$container: hardly any reached a parser: $accepted", (accepted[container] ?: 0) > inputs / 200)
     }
@@ -292,6 +332,63 @@ class MediaParserOracleTest {
         "smta chpl fmt  LIST OggS").chunked(5).map { it.take(4) }
     private val numbers = longArrayOf(0, 1, 2, 7, 8, 9, 16, 0xFF, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0x20000000, 0x10000000, 999_999, 65_535)
 
+    /**
+     * A movie that is well formed as boxes go, with something random in the places a parser reads: any box in any of
+     * them, with any version, counts and lengths. A mutated file mostly breaks the sizes around the change, and never gets there.
+     */
+    private fun grown(random: Random): ByteArray {
+        fun number() = if (random.nextBoolean()) random.nextInt(6).toLong() else numbers[random.nextInt(numbers.size)]
+        val tags = listOf("covr", "----", "trkn", "gnre", "tmpo", "disk", "\u00a9nam", "\u0000\u0000\u0000\u0001")
+        /** What stands in each box that holds others. */
+        val within = tags.associateWith { listOf("data", "mean", "name") } + mapOf(
+            "ilst" to tags, "tref" to listOf("chap"), "edts" to listOf("elst"), "wave" to listOf("esds", "frma"), "sv3d" to listOf("proj", "svhd"),
+            "udta" to listOf("chpl", "smta", "meta", "\u00a9xyz", "free", "ilst"), "meta" to listOf("hdlr", "keys", "ilst", "ilst"))
+        fun leaf(): ByteArray = cat(byteArrayOf(random.nextInt(4).toByte()), ByteArray(3 + random.nextInt(3)),
+            *Array(random.nextInt(8)) { if (random.nextBoolean()) u32(number()) else ByteArray(random.nextInt(12)) { random.nextInt().toByte() } })
+        /** What a box of this name holds when it is right, or nearly: else most files end at the first count. */
+        fun right(name: String): ByteArray? = when (name) {
+            "chpl" -> cat(ByteArray(5), u32(2), *Array(2) { cat(u64(number()), byteArrayOf(2, 65, 66)) })
+            "smta" -> cat(u32(0), box("mdln", ByteArray(4)), box("saut", ByteArray(random.nextInt(12))), box("srfr", ByteArray(4)))
+            "hdlr" -> cat(ByteArray(8), "mdta".toByteArray(), ByteArray(13))
+            "keys" -> cat(u32(0), u32(2), *Array(2) { cat(u32(8L + random.nextInt(3)), "mdta".toByteArray(), ByteArray(2)) })
+            "esds" -> MediaTestFiles.esds(random.nextInt(6), format = listOf(0x40, 0x69, 0xAD, 0xDD)[random.nextInt(4)]).let { it.copyOfRange(8, it.size) }
+            "avcC" -> cat(byteArrayOf(1, 66, 0, 10, -1, 0xE1.toByte(), 0, 4, 0x67, 66, random.nextInt().toByte(), 10, 1, 0, 1, 0x68))
+            "tkhd" -> cat(u32(0), ByteArray(8), u32(1L + random.nextInt(3)), ByteArray(68))
+            "stss", "ctts", "co64", "stsc" -> cat(u32(0), u32(1), u32(1), u32(number()), u32(1))
+            "elst" -> cat(u32(0), u32(1), u32(40), u32(number()), u32(0x10000))
+            "sidx" -> cat(ByteArray(8), u32(1_000), ByteArray(10), byteArrayOf(0, 1), u32(number()), u32(number()), u32(0))
+            "trun" -> cat(u32(0), u32(random.nextInt(9).toLong()))
+            "tfdt", "mehd" -> cat(u32(0), u32(number()))
+            else -> null
+        }
+        fun some(names: List<String>, most: Int, depth: Int = 0): ByteArray = cat(*Array(random.nextInt(most + 1)) {
+            val name = names[random.nextInt(names.size)]
+            val inner = within[name]?.takeIf { depth < 4 && random.nextInt(8) != 0 }
+            val inside = when {
+                inner != null -> cat(if (name == "meta") u32(0) else ByteArray(0), some(inner, 3, depth + 1))
+                random.nextInt(5) == 0 -> leaf()
+                else -> right(name) ?: leaf()
+            }
+            box(name, inside)
+        })
+        val entry = listOf("esds", "avcC", "vpcC", "dOps", "wave", "sv3d", "proj", "st3d", "colr", "btrt", "pasp", "clli", "mdcv", "frma") +
+            if (random.nextInt(8) == 0) listOf("hvcC", "sinf") else emptyList()
+        fun track(id: Long): ByteArray {
+            val sound = random.nextBoolean()
+            val kinds = if (sound) listOf("mp4a", "Opus", ".mp3") else listOf("avc1", "vp09", "vp08")
+            val kind = if (random.nextInt(4) == 0) listOf("text", "tx3g", "mp4s", "mett", "c608", "camm", "wvtt")[random.nextInt(7)] else kinds[random.nextInt(3)]
+            val fixed = ByteArray(if (kind == "mp4s") 8 else if (kind in kinds) (if (sound) 28 else 78) else 20)
+            return MediaTestFiles.track(id, if (kind in kinds) (if (sound) "soun" else "vide") else "text", table("stsd", 1, box(kind, fixed, if (kind in kinds || kind == "mp4s") some(entry, 3) else leaf())),
+                2, stsz(4, 2), edits = if (random.nextBoolean()) emptyList() else List(random.nextInt(4)) { it - 1L },
+                extra = arrayOf(some(listOf("udta", "tref", "chap", "edts", "elst", "tkhd", "meta"), 2), if (random.nextBoolean()) box("tref", box("chap", u32(1L + random.nextInt(3)))) else ByteArray(0)),
+                extraTable = some(listOf("stss", "ctts", "co64", "stsc", "stz2", "sbgp", "sgpd"), 1))
+        }
+        val fragments = if (random.nextInt(3) != 0) ByteArray(0) else cat(some(listOf("sidx", "emsg", "pssh", "mfra", "uuid"), 2),
+            box("moof", some(listOf("mfhd", "pssh"), 1), box("traf", box("tfhd", u32(0x20000), u32(1)), some(listOf("trun", "tfdt", "saiz", "saio", "senc", "uuid", "sbgp", "sgpd"), 4))))
+        val more = if (fragments.isEmpty()) ByteArray(0) else box("mvex", box("trex", u32(0), u32(1), u32(1), u32(20), u32(4), u32(0)), some(listOf("trex", "mehd"), 1))
+        return cat(MediaTestFiles.movie(track(1), if (random.nextBoolean()) track(2) else ByteArray(0), some(listOf("udta", "meta", "udta"), 2), more), fragments, if (fragments.isEmpty()) fragments else mdat)
+    }
+
     /** One change to a copy, more often than not at something that looks like the head of a box. */
     private fun mutated(from: ByteArray, seeds: List<ByteArray>, random: Random): ByteArray {
         val bytes = from.copyOf(maxOf(from.size, 32))
@@ -299,8 +396,10 @@ class MediaParserOracleTest {
         val at = if (heads.isNotEmpty() && random.nextInt(4) != 0) heads[random.nextInt(heads.size)] - 4 else random.nextInt(bytes.size - 8)
         fun write(what: ByteArray, to: Int) = bytes.also { what.copyInto(it, to, 0, minOf(what.size, it.size - to)) }
         fun number() = if (random.nextInt(4) == 0) random.nextInt(70_000).toLong() else numbers[random.nextInt(numbers.size)]
-        return when (random.nextInt(10)) {
+        return when (random.nextInt(11)) {
             0 -> write(byteArrayOf(random.nextInt().toByte()), random.nextInt(bytes.size))
+            // the version of a box, or its flags
+            10 -> write(byteArrayOf(random.nextInt(4).toByte()), minOf(bytes.size - 1, at + 8 + random.nextInt(4)))
             1 -> write(names[random.nextInt(names.size)].toByteArray(), at + 4)
             2 -> write(u32(number()), at)
             3 -> write(u32(number()), minOf(bytes.size - 4, at + 8 + 4 * random.nextInt(8)))

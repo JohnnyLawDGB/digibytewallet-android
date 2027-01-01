@@ -16,6 +16,9 @@ enum class FileRefusal : FileCheck {
     /** An MP4 with sound or pictures in a format this wallet does not play, as HEVC, which phones record. */
     FORMAT_NOT_PLAYED,
 
+    /** An encrypted MP4. The parser does not always say so. */
+    PROTECTED,
+
     /** Says that it is longer than [MediaFileCheck.MAX_PLAY_SECONDS]. */
     TOO_LONG,
 }
@@ -25,8 +28,6 @@ data class MediaFile(
     val container: MediaContainer,
     /** Where the player starts to read. Over 0 only for an MP3 with tags in front, which no parser may see. */
     val start: Long = 0,
-    /** An MP4 with an encrypted track. The parser does not always say so. */
-    val isProtected: Boolean = false,
 ) : FileCheck
 
 /**
@@ -36,7 +37,8 @@ data class MediaFile(
  * It also checks the sizes and counts the file declares. A container parser makes its buffers and tables from
  * those, so a small file can ask for gigabytes. The checks follow what Media3 1.11.1's extractors allocate from
  * (read from the published sources), and `MediaParserOracleTest` runs those extractors over what passes here.
- * They read headers, not media. Where the parser and this walk could read one box in two ways, the file is refused.
+ * Section 13 of the design lists every box those parsers know, and what bounds each here; `MediaParserBoxesTest`
+ * holds that list to the parsers' own. They read headers, not media. Where the parser and this walk could read one box in two ways, the file is refused.
  */
 object MediaFileCheck {
 
@@ -52,21 +54,30 @@ object MediaFileCheck {
     /** Boxes inside one top-level box, and inside all of them. */
     const val MAX_INNER_BOXES = 4_096
     const val MAX_ALL_INNER_BOXES = 65_536
-    const val MAX_DEPTH = 9
+    const val MAX_DEPTH = 8
     const val MAX_TRACKS = 8
     /** One sample of any container: the player's own limit too. A decoder's input buffer is as large as the largest named. */
     const val MAX_SAMPLE_BYTES = 4 * MIB
     /**
-     * A parser's tables: 24 bytes for each sample of a track, and 32 more for each time an edit shows it. 30 minutes
+     * A parser's tables: 24 bytes for each sample of a track, 32 more for each time an edit shows it, and as many
+     * for each sample named as one to start from. 30 minutes
      * of 60 fps video with 48 kHz AAC and three edits in each take 22 MiB.
      */
     const val MAX_TABLE_BYTES = 24 * MIB
+    /** Sample entries of one track. The parser reads the setup in each. */
+    const val MAX_ENTRIES = 16L
+    /** Tags, and keys of tags. The parser copies its list for each one it adds. */
+    const val MAX_TAGS = 512
+    /** The parser copies its whole index of a fragmented file for each `sidx`: their number, times the entries of all. */
+    const val MAX_INDEX_WORK = 1_000_000L
     /** Samples in fragments, whose table is thrown away with each. The same 30 minutes have 192,000. */
     const val MAX_FRAGMENT_SAMPLES = 250_000L
     /** The parser reads a chapter's title from the file before anything else, one by one. */
     const val MAX_CHAPTERS = 4_096L
+    /** Chapters in the other form, a list. It has one byte for their number in the tools that write it. */
+    const val MAX_LISTED_CHAPTERS = 255L
     /** A decoder's setup in an MP4. A parser adds up lengths written in it, so its buffer can be 255 times as large. */
-    const val MAX_SETUP_BYTES = 64 * 1024L
+    const val MAX_SETUP_BYTES = 32 * 1024L
     /** RIFF chunks before the sound. */
     const val MAX_CHUNKS = 1_024
     const val MAX_WAV_FORMAT_BYTES = 4_096L
@@ -82,7 +93,7 @@ object MediaFileCheck {
     }
 
     private fun read(b: Bytes): MediaFile = when {
-        b.text(4) == "ftyp" -> Mp4(b).let { it.check(); MediaFile(MediaContainer.MP4, isProtected = it.isProtected) }
+        b.text(4) == "ftyp" -> { Mp4(b).check(); MediaFile(MediaContainer.MP4) }
         b.text(0) == "RIFF" && b.text(8) == "WAVE" -> { checkWav(b); MediaFile(MediaContainer.WAV) }
         b.text(0).startsWith("ID3") -> MediaFile(MediaContainer.MP3, firstFrame(b, behindTags(b), MAX_SEARCH_BEHIND_TAGS))
         else -> MediaFile(MediaContainer.MP3, firstFrame(b, 0, MAX_SEARCH))
@@ -239,22 +250,33 @@ object MediaFileCheck {
 
     /** Boxes a parser goes into, wherever they stand: also ones at the top level that belong inside another. */
     private val CONTAINERS = setOf(
-        "moov", "mdia", "minf", "stbl", "edts", "tref", "axte", "mvex", "moof", "traf",
-        "sinf", "schi", "sv3d", "wave",
+        "moov", "mdia", "minf", "stbl", "edts", "tref", "axte", "mvex", "moof", "traf", "sv3d", "wave",
     )
 
     /** Top-level boxes a parser steps over, or reads as media: the only ones that may be large. */
     private val SKIPPED = setOf("mdat", "free", "skip", "wide", "idat")
 
+    /** Boxes whose version says how wide their fields are. The parser takes any but 0, or any but 1, for one of the two: no other is written. */
+    private val VERSIONED = setOf("mvhd", "tkhd", "mdhd", "elst", "mehd", "tfdt", "sidx")
+
+    /** What only an encrypted file has. */
+    private val PROTECTION = setOf("sinf", "schm", "schi", "tenc", "pssh", "saiz", "saio", "senc")
+
+    /** What the parser reads in `udta`, beside chapters. It adds each to its list by copying it: one of a kind. */
+    private val ONCE_IN_UDTA = setOf("meta", "smta", "chpl", "\u00a9xyz")
+
     /** Boxes with an entry count at offset 4 of their body, and the bytes each entry takes at least. */
-    private val TABLES = mapOf("stts" to 8, "ctts" to 8, "stsc" to 12, "stco" to 4, "co64" to 8, "stss" to 4, "keys" to 8)
+    private val TABLES = mapOf("stts" to 8, "ctts" to 8, "stsc" to 12, "stco" to 4, "co64" to 8)
 
-    /** The sample entries that are played: H.264, VP8 and VP9; AAC, MP3, Opus and Vorbis. And what stands for one in a protected file. */
-    private val VIDEO_ENTRIES = setOf("avc1", "avc3", "vp08", "vp09", "encv")
-    private val AUDIO_ENTRIES = setOf("mp4a", ".mp3", "Opus", "enca")
+    /** The sample entries that are played: H.264, VP8 and VP9; AAC, MP3, Opus and Vorbis. */
+    private val VIDEO_ENTRIES = setOf("avc1", "avc3", "vp08", "vp09")
+    private val AUDIO_ENTRIES = setOf("mp4a", ".mp3", "Opus")
+    private val PROTECTED_ENTRIES = setOf("encv", "enca")
 
-    /** Entries of tracks beside the sound and the picture, which are not played and stop nothing: chapters with their pictures, subtitles, timecode, what cameras note. */
-    private val SIDE_ENTRIES = setOf("text", "tx3g", "jpeg", "png ", "tmcd", "mebx", "gpmd", "fdsc", "rtp ")
+    /** Entries of tracks beside the sound and the picture, which are not played and stop nothing: chapters with their pictures, subtitles, timecode, what cameras note, and spatial sound (`apac`) beside the ordinary. */
+    private val SIDE_ENTRIES = setOf(
+        "text", "tx3g", "wvtt", "stpp", "c608", "mp4s", "jpeg", "png ", "tmcd", "mebx", "mett", "camm", "gpmd", "fdsc", "djmd", "dbgi", "rtp ", "apac",
+    )
 
     /**
      * Setups of formats that are not played. The parser reads one in any entry of its kind, and some make it work for
@@ -279,7 +301,13 @@ object MediaFileCheck {
         var bytes = 0L
         /** Edits that show something. An empty one only delays. */
         var edits = 0L
+        /** Samples named as ones to start from. */
+        var starts = 0L
+        val entries = HashSet<String>()
         val shown get() = samples * maxOf(1, edits)
+        val tableBytes get() = 24 * samples + 32 * shown + if (starts == 0L) 0 else 32 * starts * (1 + maxOf(1, edits))
+        val isSound get() = entries.any(AUDIO_ENTRIES::contains)
+        val isPlayed get() = isSound || entries.any(VIDEO_ENTRIES::contains)
     }
 
     private class Mp4(private val b: Bytes) {
@@ -289,8 +317,8 @@ object MediaFileCheck {
         private val tracks = ArrayList<Track>()
         private var track: Track? = null
         private var fragmentSamples = 0L
-        var isProtected = false
-            private set
+        private var indexes = 0L
+        private var indexEntries = 0L
 
         fun check() {
             need(b.u32(0) in 16..4_096 && b.text(8) !in PICTURE_BRANDS)
@@ -312,10 +340,13 @@ object MediaFileCheck {
                 at = box.end
             }
             need(movies == 1)
-            need(tracks.sumOf { 24 * it.samples + 32 * it.shown } <= MAX_TABLE_BYTES)
+            need(tracks.sumOf { it.tableBytes } <= MAX_TABLE_BYTES)
             val named = tracks.flatMap { it.chapterTracks }
             val chapters = tracks.filter { it.ids.any(named::contains) }
+            need(chapters.none { it.isPlayed }, FileRefusal.FORMAT_NOT_PLAYED)
             need(chapters.sumOf { it.shown } <= MAX_CHAPTERS && chapters.all { it.edits <= 1 })
+            // Alone it would be a file of silence.
+            need(tracks.none { "apac" in it.entries } || tracks.any { it.isSound }, FileRefusal.FORMAT_NOT_PLAYED)
         }
 
         /**
@@ -355,6 +386,7 @@ object MediaFileCheck {
         }
 
         private fun inside(box: Box, depth: Int) {
+            if (box.type in VERSIONED) need(b.u8(box.body) <= 1)
             when (box.type) {
                 // A full box, or QuickTime's plain one, told apart as the parser does.
                 "meta" -> if (box.end != box.body) {
@@ -362,11 +394,28 @@ object MediaFileCheck {
                     children(if (b.text(box.body + 4) == "hdlr") box.body else box.body + 4, box.end, depth)
                 }
                 // The parser stops at a rest too short for a box.
-                "udta" -> children(box.body, box.end, depth, tail = { true })
+                "udta" -> {
+                    val seen = HashSet<String>()
+                    children(box.body, box.end, depth, tail = { true }) {
+                        need(it.type !in ONCE_IN_UDTA || seen.add(it.type))
+                        if (it.type == "chpl") listedChapters(it) else inside(it, depth + 1)
+                    }
+                }
                 "smta" -> slowMotion(box)
                 // Its items are named by number or tag; the values in them are boxes too.
-                "ilst" -> children(box.body, box.end, depth) { item: Box -> children(item.body, item.end, depth + 1) }
+                "ilst" -> {
+                    var tags = 0
+                    children(box.body, box.end, depth) { item: Box ->
+                        need(++tags <= MAX_TAGS)
+                        children(item.body, item.end, depth + 1)
+                    }
+                }
+                "keys" -> {
+                    need(b.u32(box.body + 4) <= MAX_TAGS)
+                    table(box, 8)
+                }
                 "stsd" -> {
+                    need(b.u32(box.body + 4) <= MAX_ENTRIES)
                     table(box, 8)
                     children(box.body + 8, box.end, depth) { entry: Box -> sampleEntry(entry, depth + 1) }
                 }
@@ -380,7 +429,19 @@ object MediaFileCheck {
                 }
                 "mvhd" -> checkLength(box)
                 "tkhd" -> track?.ids?.add(b.u32(box.body + if (b.u8(box.body) == 1) 20 else 12))
-                "chap" -> if (box.end - box.body >= 4) track?.chapterTracks?.add(b.u32(box.body))
+                "chap" -> for (at in box.body..box.end - 4 step 4) track?.chapterTracks?.add(b.u32(at))
+                "stss" -> {
+                    table(box, 4)
+                    track?.let { it.starts += b.u32(box.body + 4) }
+                }
+                "sidx" -> {
+                    val at = box.body + if (b.u8(box.body) == 1) 30 else 22
+                    fits(b.u16(at).toLong(), 12, at + 2, box)
+                    indexes++
+                    indexEntries += b.u16(at)
+                    need(indexes * indexEntries <= MAX_INDEX_WORK)
+                }
+                "avcC" -> parameterSets(box)
                 "stsz" -> {
                     val count = b.u32(box.body + 8)
                     val each = b.u32(box.body + 4)
@@ -398,9 +459,8 @@ object MediaFileCheck {
                     fragmentSamples += b.u32(box.body + 4)
                     need(fragmentSamples <= MAX_FRAGMENT_SAMPLES)
                 }
-                "pssh" -> if (b.u8(box.body) == 1) fits(b.u32(box.body + 20), 16, box.body + 24, box)
                 "esds" -> decoderSetup(box)
-                "frma" -> b.text(box.body).let { need(it in VIDEO_ENTRIES || it in AUDIO_ENTRIES, FileRefusal.FORMAT_NOT_PLAYED) }
+                in PROTECTION -> need(false, FileRefusal.PROTECTED)
                 in OTHER_SETUPS -> need(false, FileRefusal.FORMAT_NOT_PLAYED)
                 in TABLES -> table(box, TABLES.getValue(box.type))
                 "trak" -> {
@@ -410,9 +470,30 @@ object MediaFileCheck {
                     children(box.body, box.end, depth)
                     track = null
                 }
-                in CONTAINERS -> {
-                    if (box.type == "sinf") isProtected = true
-                    children(box.body, box.end, depth)
+                in CONTAINERS -> children(box.body, box.end, depth)
+            }
+        }
+
+        /** A list of chapters, as the parser steps through it. It would read on behind the box, up to the end of `udta`. */
+        private fun listedChapters(box: Box) {
+            val count = b.u32(box.body + 5)
+            need(box.end - box.body >= 9 && count <= MAX_LISTED_CHAPTERS)
+            var at = box.body + 9
+            for (i in 0 until count) {
+                need(at + 9 <= box.end)
+                at += 9 + b.u8(at + 8)
+            }
+            need(at <= box.end)
+        }
+
+        /** H.264's: two lists of pieces, each with its length in front. The parser copies them, and does not look where the box ends. */
+        private fun parameterSets(box: Box) {
+            var at = box.body + 5
+            for (mask in intArrayOf(0x1F, 0xFF)) {
+                val count = b.u8(at++) and mask
+                repeat(count) {
+                    at += 2 + b.u16(at)
+                    need(at <= box.end)
                 }
             }
         }
@@ -452,8 +533,13 @@ object MediaFileCheck {
 
         /** The boxes after a sample entry's fixed fields, whose length QuickTime sound has three of. */
         private fun sampleEntry(entry: Box, depth: Int) {
-            if (entry.type in SIDE_ENTRIES) return
-            if (entry.type == "encv" || entry.type == "enca") isProtected = true
+            need(entry.type !in PROTECTED_ENTRIES, FileRefusal.PROTECTED)
+            track?.entries?.add(entry.type)
+            if (entry.type in SIDE_ENTRIES) {
+                // Subtitles as pictures. The parser reads their setup as it does that of sound.
+                if (entry.type == "mp4s") children(entry.body + 8, entry.end, depth) { if (it.type == "esds") decoderSetup(it, ofSubtitles = true) }
+                return
+            }
             val fixed = when (entry.type) {
                 in VIDEO_ENTRIES -> 78
                 in AUDIO_ENTRIES -> if (!quickTime) 28 else when (b.u16(entry.body + 8)) { 0 -> 28; 1 -> 44; else -> 64 }
@@ -465,7 +551,7 @@ object MediaFileCheck {
         }
 
         /** An `esds` body as the parser steps through it: the decoder's setup bytes it copies must lie inside the box. */
-        private fun decoderSetup(box: Box) {
+        private fun decoderSetup(box: Box, ofSubtitles: Boolean = false) {
             var at = box.body + 5 // version, flags, descriptor tag
             fun length(): Long {
                 var value = 0L
@@ -486,7 +572,7 @@ object MediaFileCheck {
             length()
             val format = b.u8(at)
             if (format in MPEG_AUDIO) return
-            need(format in AAC_OPUS_VORBIS, FileRefusal.FORMAT_NOT_PLAYED)
+            need(ofSubtitles || format in AAC_OPUS_VORBIS, FileRefusal.FORMAT_NOT_PLAYED)
             at += 14 // object type, stream type, buffer size, two bit rates, descriptor tag
             val setup = length()
             need(setup <= MAX_SETUP_BYTES && at + setup <= box.end)

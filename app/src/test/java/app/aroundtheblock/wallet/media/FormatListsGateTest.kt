@@ -21,15 +21,14 @@ class FormatListsGateTest {
         return list!!.split(',').map { it.trim().trim('"') }.filter { it.isNotEmpty() }
     }
 
-    /** What a sound or picture entry is. `mp4a` is what its `esds` says; `encv` and `enca` stand for a protected one. */
+    /** What a sound or picture entry is. `mp4a` is what its `esds` says. */
     private val named = mapOf(
         "avc1" to MimeTypes.VIDEO_H264, "avc3" to MimeTypes.VIDEO_H264, "vp08" to MimeTypes.VIDEO_VP8, "vp09" to MimeTypes.VIDEO_VP9,
         ".mp3" to MimeTypes.AUDIO_MPEG, "Opus" to MimeTypes.AUDIO_OPUS,
     )
-    private val standIns = setOf("mp4a", "encv", "enca")
 
     @Test fun `the check and the player list the same formats for MP4`() {
-        val entries = listed("VIDEO_ENTRIES") + listed("AUDIO_ENTRIES") - standIns
+        val entries = listed("VIDEO_ENTRIES") + listed("AUDIO_ENTRIES") - "mp4a"
         assertEquals("an entry this test does not know", emptyList<String>(), entries.filter { it !in named })
         val types = (listed("AAC_OPUS_VORBIS") + listed("MPEG_AUDIO")).map { MimeTypes.getMimeTypeFromMp4ObjectType(Integer.decode(it)) }
         assertEquals(TrackRules.FORMATS.getValue(MediaContainer.MP4), (entries.map(named::getValue) + types).toSet())

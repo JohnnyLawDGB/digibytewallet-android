@@ -55,6 +55,7 @@ object AssetMediaWords {
         MediaOutcome.WrongFile -> MediaMessage(R.string.am_wrong_file, again = false)
         MediaOutcome.NotMedia -> MediaMessage(R.string.am_not_media, again = false)
         MediaOutcome.FormatNotPlayed -> MediaMessage(R.string.am_format, again = false)
+        MediaOutcome.Protected -> MediaMessage(R.string.am_protected, again = false)
         MediaOutcome.TooLong -> MediaMessage(R.string.am_too_long, again = false)
         MediaOutcome.Failed -> MediaMessage(R.string.am_failed, again = true)
     }

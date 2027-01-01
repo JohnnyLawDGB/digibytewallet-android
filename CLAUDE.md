@@ -190,7 +190,7 @@ downloads the file once (`core/media/`, `AssetMediaDownloads`) and plays it (`ap
 one local file; only that package may name Media3). Nothing is asked for before the tap, and a tap is refused until
 `BootGuard.settled`. While a file plays, and only then, the screen is held on and the auto-lock waits, 30 minutes after the last
 touch at most (`PlaybackActivity`). Android 10 and later; 9 is off by one constant (`ANDROID_9_MEASURED`). `scripts/check-media-apk.py` reads what of Media3 is left in a minified APK (CI, `build-release.sh`). The files live in `cacheDir/asset_media<suffix>`, per wallet and network (`WalletStores.WALLET_AND_NETWORK_CACHE_DIRS`), only
-as long as the process, and go with a removed wallet and with the wipe. Design, whose sections 12 to 14 are as built:
+as long as the process, and go with a removed wallet and with the wipe. Design, whose sections 12 to 15 are as built:
 `docs/superpowers/specs/2026-11-22-asset-media-player-design.md`.
 
 ### The handoff specs (`docs/specs/`)
