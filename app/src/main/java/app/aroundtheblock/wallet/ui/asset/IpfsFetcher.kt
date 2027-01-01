@@ -15,13 +15,13 @@ import okio.Buffer
 
 /**
  * Coil Fetcher that intercepts `ipfs://<cid>` URIs and routes the fetch
- * through [IpfsClient.fetch]. The IpfsClient validates the returned
- * bytes against the CID's declared multihash before handing them back — any
- * gateway tampering surfaces as a null return here.
+ * through [IpfsClient.fetch], which checks what a gateway sent before it
+ * hands it back: against the CID's hash, or, for a dag-pb CID answered by the
+ * pinned DigiScope gateway, on that server's identity alone. Those bytes are
+ * believed, not checked against the CID.
  *
- * We don't double-verify inside Coil's pipeline; the bytes are already
- * authenticated. Logging a CID verification failure at ERROR is the
- * exception because it's a potential security signal, not cosmetic.
+ * We don't check again inside Coil's pipeline. Logging a CID verification
+ * failure at ERROR is a potential security signal, not cosmetic.
  * That line is for a gateway that was asked and gave nothing usable. A
  * draw for which no gateway was asked (the value is not a CID, or each
  * gateway said recently that it does not have it) is routine, happens on
@@ -124,6 +124,8 @@ class IpfsFetcher(
         /** Extract the bare CID from an `ipfs://<cid>[/path]` URI. */
         fun extractCid(uri: Uri): String? {
             if (uri.scheme != "ipfs") return null
+            // `<cid>/logo.png` is another object than `<cid>`, which is then a directory: not fetched in its place.
+            if (uri.path.orEmpty().any { it != '/' }) return null
             return uri.host?.takeIf { it.isNotBlank() }
         }
     }

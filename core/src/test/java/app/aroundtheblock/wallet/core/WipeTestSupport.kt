@@ -141,6 +141,7 @@ internal fun wipeTestContext(prefs: InMemoryPrefsFactory, root: File): Context {
     every { ctx.filesDir } returns filesDir
     // A device always has a data directory. These preferences are in memory, so none has a file in it.
     every { ctx.dataDir } returns root
+    every { ctx.cacheDir } returns File(root, "cache")
     every { ctx.getDatabasePath(any()) } answers { File(dbDir, firstArg<String>()) }
     every { ctx.applicationContext } returns ctx
     return ctx

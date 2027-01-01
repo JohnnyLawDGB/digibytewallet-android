@@ -186,7 +186,11 @@ read 0). `sendAsset` takes `approvedDecimals` with no default and refuses anythi
 
 **Media is classified by MIME type, not by file name (#308).** The files an asset's metadata
 declares are stored in `asset_metadata.mediaJson` (`MIGRATION_12_13` in `Migration_12_13.kt`, Room schema 13). The media
-player is not built: it is a 4.1.7 item (owner, 2026-12-31; design `docs/superpowers/specs/2026-11-22-asset-media-player-design.md`).
+player is a 4.1.7 item (owner, 2026-12-31). Its download half is built (`core/media/`, `AssetMediaDownloads`), and its
+engine (`app/.../media/`, `AssetMediaPlayer`: Media3 ExoPlayer over one local file; only that package may name Media3); no screen
+starts either yet. `scripts/check-media-apk.py` reads what of Media3 is left in a minified APK (CI, `build-release.sh`). The files live in `cacheDir/asset_media<suffix>`, per wallet and network (`WalletStores.WALLET_AND_NETWORK_CACHE_DIRS`), only
+as long as the process, and go with a removed wallet and with the wipe. Design, whose sections 12 to 14 are as built:
+`docs/superpowers/specs/2026-11-22-asset-media-player-design.md`.
 
 ### The handoff specs (`docs/specs/`)
 The 2026-08-16 handoff and its three specs live here, each with a **disposition banner**
