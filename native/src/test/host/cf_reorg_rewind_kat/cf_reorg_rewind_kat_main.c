@@ -38,6 +38,7 @@
 #include "BRPeer.c"
 #undef _dummyThreadCleanup
 #include "BRPeerManager.c"
+#include "../cf_asked.h"   // its cfheaders batches are answers to requests
 #include "BRBIP32Sequence.h"
 #include "BRBIP39Mnemonic.h"
 #include "BRAddress.h"
