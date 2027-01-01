@@ -64,6 +64,7 @@ import kotlin.concurrent.thread
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], manifest = Config.NONE)
 class AssetMediaPlayerTest {
+    @get:Rule(order = -1) val limit = PlayingTestLimit()
     @get:Rule val tmp = TemporaryFolder()
 
     private class Screen : LifecycleOwner {

@@ -20,6 +20,7 @@ import app.aroundtheblock.wallet.core.WalletSessionStop
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.media.AssetMediaDownloads
 import app.aroundtheblock.wallet.core.asset.rules.RuleCheckState
+import app.aroundtheblock.wallet.core.ipfs.IpfsClient
 import app.aroundtheblock.wallet.core.media.AssetMediaStores
 import app.aroundtheblock.wallet.core.media.MediaStop
 import app.aroundtheblock.wallet.core.model.AssetMediaEntry
@@ -31,6 +32,7 @@ import app.aroundtheblock.wallet.media.PlaybackEnd
 import app.aroundtheblock.wallet.media.PlaybackState
 import app.aroundtheblock.wallet.media.PacedSound
 import app.aroundtheblock.wallet.media.PlaybackWatchTest
+import app.aroundtheblock.wallet.media.PlayingTestLimit
 import app.aroundtheblock.wallet.media.LONG_SONG
 import app.aroundtheblock.wallet.media.StandInDecoders
 import app.aroundtheblock.wallet.media.settleMain
@@ -44,8 +46,10 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -66,6 +70,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], qualifiers = "w400dp-h1600dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssetMediaWholeTapTest {
+    @get:Rule(order = -1) val limit = PlayingTestLimit()
     private val context = RuntimeEnvironment.getApplication()
     private val wallet = MutableStateFlow<WalletState>(WalletState.Unlocked)
     private val wipe = ArrayList<WalletSessionStop>()
@@ -202,6 +207,7 @@ class AssetMediaWholeTapTest {
             every { assetHistory } returns MutableStateFlow(emptyList())
             every { ruleCheck } returns MutableStateFlow(RuleCheckState.NONE)
             every { knownMediaSize(any()) } returns null
+            every { pictureNeverDrawn(any()) } answers { pictureAsked++; pictureIsNone }
         }
         fun to(where: String) { atLeaving += where to playback.active.value }
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -210,11 +216,29 @@ class AssetMediaWholeTapTest {
         return activity
     }
 
-    /** The app's picture loader is not here, so the picture fails, as one that is none does. */
-    @Test fun `a file stored as the picture that cannot be drawn is named on the screen`() {
+    private var pictureAsked = 0
+    private var pictureIsNone = false
+
+    /** The app's picture loader is not here, so every picture fails to load. */
+    @Test fun `a file stored as the picture is named on the screen only when it is known to be none`() {
         val icon = AssetMediaEntry("ipfs://bafybeiedl6y2tkbftdlxbmetyr3dn64arfyq3inlbieima2ungs2mxgga4", "application/png", "icon")
         val activity = detail(listOf(icon), icon.url)
-        until("its card") { nodes(activity.window.decorView).any { activity.getString(R.string.am_not_opened) in it.words() } }
+        fun named() = nodes(activity.window.decorView).any { activity.getString(R.string.am_not_opened) in it.words() }
+        until("it did not load") { pictureAsked > 0 }
+        settleMain()
+        assertFalse("it may only be out of reach", named())
+        pictureIsNone = true
+        val known = detail(listOf(icon), icon.url)
+        until("its card") { nodes(known.window.decorView).any { known.getString(R.string.am_not_opened) in it.words() } }
+    }
+
+    @Test fun `the picture's verdict is the one the picture loader left`() {
+        val ipfs = IpfsClient(server)
+        val asset = AssetViewModel(mockk(relaxed = true), mockk(relaxed = true), ipfs, context)
+        assertFalse(asset.pictureNeverDrawn(declared.url))
+        ipfs.rememberNotAPicture(declared.url)
+        assertTrue(asset.pictureNeverDrawn(declared.url))
+        assertEquals("nothing was asked for it", emptyList<String>(), asked.toList())
     }
 
     @Test fun `Send, Marketplace, Back and the system's back each end it at the tap`() {
