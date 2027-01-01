@@ -290,6 +290,13 @@ class AssetMediaDownloadsTest {
         nothingKept()
     }
 
+    @Test fun `a download the memory is short for is given up, and not the app`() = runBlocking {
+        val downloads = downloads(serving())
+        assertEquals(MediaOutcome.Failed, withTimeout(20_000) { downloads.fetch(dagPb, Asked()) { throw OutOfMemoryError() } })
+        nothingKept()
+        assertTrue("the next tap is served", downloads.fetch(dagPb, Asked()) is MediaOutcome.Ready)
+    }
+
     @Test fun `media this wallet does not play says why, and is deleted`() {
         val hevc = javaClass.getResourceAsStream("/media/hevc.mp4")!!.readBytes()
         val locked = javaClass.getResourceAsStream("/media/protected.mp4")!!.readBytes()

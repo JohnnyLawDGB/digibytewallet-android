@@ -63,6 +63,18 @@ class AssetMediaCacheTest {
         }
     }
 
+    @Test fun `a stop while a kept file is looked at decides nothing about it`() {
+        val cache = AssetMediaCache(tmp.root, legacy)
+        val file = cache.keep(raw)!!
+        // In the hash, and then in the check behind it.
+        for (at in 1..3) {
+            var asked = 0
+            assertNull(cache.open(raw) { ++asked >= at })
+            assertTrue("deleted", file.exists())
+        }
+        assertNotNull(cache.open(raw))
+    }
+
     @Test fun `a raw file is held to its CID, not to what this process noted of it`() {
         val cache = AssetMediaCache(tmp.root, legacy)
         val changed = media.copyOf().also { it[it.size - 1] = 1 }

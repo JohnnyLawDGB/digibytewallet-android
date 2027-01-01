@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.media
 
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 
 /** The containers the wallet opens. The design's section 12 says why WebM, Ogg and FLAC are not among them. */
@@ -66,6 +67,8 @@ object MediaFileCheck {
     const val MAX_TABLE_BYTES = 24 * MIB
     /** Sample entries of one track. The parser reads the setup in each. */
     const val MAX_ENTRIES = 16L
+    /** The entries of a track that has a `mett`: the parser reads two texts in each, to the end of them all. */
+    const val MAX_METT_BYTES = 64 * 1024L
     /** Tags, and keys of tags. The parser copies its list for each one it adds. */
     const val MAX_TAGS = 512
     /** The parser copies its whole index of a fragmented file for each `sidx`: their number, times the entries of all. */
@@ -81,15 +84,20 @@ object MediaFileCheck {
     /** RIFF chunks before the sound. */
     const val MAX_CHUNKS = 1_024
     const val MAX_WAV_FORMAT_BYTES = 4_096L
+    /** Tags in front of an MP3. Most have one. */
+    const val MAX_TAGS_IN_FRONT = 16
     /** How far behind an MP3's tags its first frame is looked for, and how far in a file with none: one cut from a stream begins inside a frame. */
     const val MAX_SEARCH_BEHIND_TAGS = 128 * 1024L
     const val MAX_SEARCH = 4 * 1024L
 
-    /** What [file] is, and why not when it is refused. */
-    fun read(file: File): FileCheck = try {
-        RandomAccessFile(file, "r").use { read(Bytes(it)) }
+    /** What [file] is, and why not when it is refused. Throws an [IOException] soon after [stopped] says so. */
+    fun read(file: File, stopped: () -> Boolean = { false }): FileCheck = try {
+        RandomAccessFile(file, "r").use { read(Bytes(it, stopped)) }
     } catch (e: Refused) {
         e.why
+    } catch (_: OutOfMemoryError) {
+        // The limits below keep the check far from this. The memory may be short for another reason, and the file goes, not the app.
+        FileRefusal.NOT_MEDIA
     }
 
     private fun read(b: Bytes): MediaFile = when {
@@ -107,7 +115,7 @@ object MediaFileCheck {
     private fun need(ok: Boolean, why: FileRefusal = FileRefusal.NOT_MEDIA) { if (!ok) throw Refused(why) }
 
     /** Big-endian reads at a place in the file. One outside it refuses the file. */
-    private class Bytes(private val file: RandomAccessFile) {
+    private class Bytes(private val file: RandomAccessFile, private val stopped: () -> Boolean) {
         val size: Long = file.length()
         private val buffer = ByteArray(4_096)
         private var from = 0L
@@ -117,6 +125,7 @@ object MediaFileCheck {
         private fun load(at: Long, count: Int): Int {
             need(at >= 0 && at <= size - count)
             if (at < from || at + count > from + held) {
+                if (stopped()) throw IOException("stopped")
                 held = 0
                 file.seek(at)
                 val wanted = minOf(buffer.size.toLong(), size - at).toInt()
@@ -153,7 +162,9 @@ object MediaFileCheck {
      */
     private fun behindTags(b: Bytes): Long {
         var at = 0L
+        var tags = 0
         while (b.size - at >= 10 && b.text(at).startsWith("ID3")) {
+            need(++tags <= MAX_TAGS_IN_FRONT)
             need(b.u8(at + 3) != 0xFF && b.u8(at + 4) != 0xFF)
             var length = 0L
             for (place in at + 6..at + 9) {
@@ -293,10 +304,10 @@ object MediaFileCheck {
 
     private class Box(val type: String, val body: Long, val end: Long)
 
-    /** What one `trak` declares. Boxes that should be there once are added up: the parser takes one of them. */
+    /** What one `trak` declares. Tables that should be there once are added up: the parser takes one of them. */
     private class Track {
-        val ids = ArrayList<Long>()
-        val chapterTracks = ArrayList<Long>()
+        var id: Long? = null
+        var chapterTracks: List<Long>? = null
         var samples = 0L
         var bytes = 0L
         /** Edits that show something. An empty one only delays. */
@@ -316,6 +327,7 @@ object MediaFileCheck {
         private var allInner = 0
         private val tracks = ArrayList<Track>()
         private var track: Track? = null
+        private var inMovie = false
         private var fragmentSamples = 0L
         private var indexes = 0L
         private var indexEntries = 0L
@@ -336,13 +348,14 @@ object MediaFileCheck {
                 if (box.type == "moof") need(!quickTime && box.end - at <= MAX_MOOF_BYTES)
                 if (box.type !in SKIPPED) need(box.end - at <= MAX_HEADER_BYTES)
                 inner = 0
+                inMovie = box.type == "moov"
                 inside(box, depth = 1)
                 at = box.end
             }
             need(movies == 1)
             need(tracks.sumOf { it.tableBytes } <= MAX_TABLE_BYTES)
-            val named = tracks.flatMap { it.chapterTracks }
-            val chapters = tracks.filter { it.ids.any(named::contains) }
+            val named = tracks.flatMapTo(HashSet()) { it.chapterTracks.orEmpty() }
+            val chapters = tracks.filter { it.id in named }
             need(chapters.none { it.isPlayed }, FileRefusal.FORMAT_NOT_PLAYED)
             need(chapters.sumOf { it.shown } <= MAX_CHAPTERS && chapters.all { it.edits <= 1 })
             // Alone it would be a file of silence.
@@ -417,7 +430,10 @@ object MediaFileCheck {
                 "stsd" -> {
                     need(b.u32(box.body + 4) <= MAX_ENTRIES)
                     table(box, 8)
-                    children(box.body + 8, box.end, depth) { entry: Box -> sampleEntry(entry, depth + 1) }
+                    children(box.body + 8, box.end, depth) { entry: Box ->
+                        need(entry.type != "mett" || box.end - box.body <= MAX_METT_BYTES)
+                        sampleEntry(entry, depth + 1)
+                    }
                 }
                 "elst" -> {
                     val wide = b.u8(box.body) == 1
@@ -428,8 +444,14 @@ object MediaFileCheck {
                     }
                 }
                 "mvhd" -> checkLength(box)
-                "tkhd" -> track?.ids?.add(b.u32(box.body + if (b.u8(box.body) == 1) 20 else 12))
-                "chap" -> for (at in box.body..box.end - 4 step 4) track?.chapterTracks?.add(b.u32(at))
+                "tkhd" -> track?.let {
+                    need(it.id == null)
+                    it.id = b.u32(box.body + if (b.u8(box.body) == 1) 20 else 12)
+                }
+                "chap" -> track?.let {
+                    need(it.chapterTracks == null && box.end - box.body <= 4 * MAX_TRACKS)
+                    it.chapterTracks = (box.body..box.end - 4 step 4).map(b::u32)
+                }
                 "stss" -> {
                     table(box, 4)
                     track?.let { it.starts += b.u32(box.body + 4) }
@@ -464,8 +486,8 @@ object MediaFileCheck {
                 in OTHER_SETUPS -> need(false, FileRefusal.FORMAT_NOT_PLAYED)
                 in TABLES -> table(box, TABLES.getValue(box.type))
                 "trak" -> {
-                    // One inside another would be counted as both.
-                    need(track == null && tracks.size < MAX_TRACKS)
+                    // One inside another would be counted as both, and the parser reads none that is not the movie's own.
+                    need(inMovie && depth == 2 && tracks.size < MAX_TRACKS)
                     track = Track().also(tracks::add)
                     children(box.body, box.end, depth)
                     track = null

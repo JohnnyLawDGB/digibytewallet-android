@@ -156,6 +156,22 @@ class MediaParserOracleTest {
 
     private fun check(bytes: ByteArray): MediaFile? = MediaFileCheck.read(file.apply { writeBytes(bytes) }) as? MediaFile
 
+    /** What the check itself may not do with a stranger's file, or null. It is held to what it holds the parsers to. */
+    private fun faultOfCheck(bytes: ByteArray): String? {
+        file.writeBytes(bytes)
+        val allocated = allocated()
+        val cpu = cpuNanos()
+        val error = runCatching { MediaFileCheck.read(file) }.exceptionOrNull()
+        val ms = (cpuNanos() - cpu) / 1_000_000
+        val took = allocated() - allocated
+        return when {
+            error != null -> "the check threw $error"
+            took > MOST -> "the check allocated ${took shr 20} MB"
+            ms > LONGEST_MS -> "the check took $ms ms"
+            else -> null
+        }
+    }
+
     /** What the parsers do that they may not, with a file the check lets through. */
     private fun faults(bytes: ByteArray): List<String> {
         val media = check(bytes) ?: return emptyList()
@@ -294,6 +310,28 @@ class MediaParserOracleTest {
         assertEquals("accepted", emptySet<String>(), files.filterValues { (_, bytes) -> check(bytes) != null }.keys)
     }
 
+    /** Files as large as they may be, each with as much of one thing as the check might look at. */
+    @Test fun `the check itself stays within the bounds`() {
+        fun heads(count: Int) = MediaTestFiles.repeated(count, box("tkhd", ByteArray(12), u32(7), ByteArray(4)))
+        val named = box("trak", box("tref", box("chap", MediaTestFiles.numbers(1_040_000) { it + 1_000_000L })))
+        val moov = box("moov", MediaTestFiles.trak())
+        val nearly = ByteArray(200_000) { byteArrayOf(-1, -5, 0x94.toByte(), 0)[it % 4] }
+        val files = mapOf(
+            "chapter numbers, and many numbers of the track" to cat(ftyp(), box("moov", box("trak", heads(1_000))), *Array(7) { named }, mdat),
+            "the same inside the movie" to cat(ftyp(), box("moov", box("trak", heads(100), box("tref", box("chap", MediaTestFiles.numbers(900_000) { it + 1_000_000L })))), mdat),
+            "boxes" to cat(ftyp(), moov, MediaTestFiles.repeated(16, box("moof", MediaTestFiles.repeated(4_000, box("free"))))),
+            "boxes far apart" to cat(ftyp(), moov, MediaTestFiles.repeated(4_000, box("free", ByteArray(8_000)))),
+            "sizes of samples" to cat(ftyp(), moov, MediaTestFiles.repeated(7, stsz(0, 1_040_000, ByteArray(4_160_000)))),
+            "edits" to cat(ftyp(), moov, MediaTestFiles.repeated(7, table("elst", 340_000, ByteArray(340_000 * 12)))),
+            "tags in front of an MP3" to cat(MediaTestFiles.repeated(3_200_000, MediaTestFiles.id3(0, 0)), MediaTestFiles.frames),
+            "an MP3 that nearly begins, behind a tag" to cat(MediaTestFiles.id3(0, 0), nearly), "an MP3 that nearly begins" to nearly,
+            "chunks of a WAV" to MediaTestFiles.wav(MediaTestFiles.repeated(1_023, chunk("LIST", 30_000, ByteArray(30_000))),
+                chunk("fmt ", 16, MediaTestFiles.waveFormat(1)), chunk("data", 4, ByteArray(4))),
+        )
+        faultOfCheck(MediaTestFiles.good)
+        assertEquals(emptyMap<String, String>(), (files + hostile().mapValues { it.value.second }).mapNotNull { (name, bytes) -> faultOfCheck(bytes)?.let { name to it } }.toMap())
+    }
+
     /**
      * A parser that circles for ever ends this test by its time limit, with the parser's place in the trace.
      * Mutations of the good and the hostile files, always the same ones. `MEDIA_FUZZ_INPUTS` and `MEDIA_FUZZ_SEED`
@@ -313,6 +351,7 @@ class MediaParserOracleTest {
             var bytes = if (whole) grown(random) else seeds[random.nextInt(seeds.size)]
             // A grown file is tried as it is, or with one change.
             repeat(if (whole) random.nextInt(2) else 1 + random.nextInt(4)) { bytes = mutated(bytes, seeds, random) }
+            faultOfCheck(bytes)?.let { found.merge(it.replace(Regex("[0-9]{2,}"), "N"), 1, Int::plus) }
             val media = check(bytes) ?: return@repeat
             accepted.merge(media.container, 1, Int::plus)
             if (whole) grownAccepted++
@@ -422,7 +461,7 @@ class MediaParserOracleTest {
     private companion object {
         /** What a parser may allocate in all for one of these small files: 4.2 of the design. */
         const val MOST = 16L * 1024 * 1024
-        const val LONGEST_MS = 2_000L
+        const val LONGEST_MS = 1_500L
         /** What a [DefaultExtractorInput] allocates for itself. */
         const val OPENING = 68L * 1024
         const val MOST_READS = 5_000

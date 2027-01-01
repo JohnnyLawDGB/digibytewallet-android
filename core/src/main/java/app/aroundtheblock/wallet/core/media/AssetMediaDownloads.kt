@@ -108,6 +108,10 @@ class AssetMediaDownloads internal constructor(
         } catch (e: IOException) {
             Log.i(TAG, "download failed (${e.javaClass.simpleName})")
             MediaOutcome.Failed
+        } catch (_: OutOfMemoryError) {
+            // A stranger's file is given up, not the app. What it held is free once this is caught.
+            Log.w(TAG, "download given up: out of memory")
+            MediaOutcome.Failed
         }
         val why = session.whyStopped()
         session.finish()
@@ -120,7 +124,8 @@ class AssetMediaDownloads internal constructor(
     ): MediaOutcome {
         session.whyStopped()?.let { return MediaOutcome.Stopped(it) }
         if (walletState.value !is WalletState.Unlocked) return MediaOutcome.Stopped(MediaStop.LOCKED)
-        withContext(Dispatchers.IO) { cache.open(cid) }?.let { (file, media) -> return MediaOutcome.Ready(file, media, check) }
+        withContext(Dispatchers.IO) { cache.open(cid) { session.whyStopped() != null } }?.let { (file, media) -> return MediaOutcome.Ready(file, media, check) }
+        session.whyStopped()?.let { return MediaOutcome.Stopped(it) }
         if (!cache.isOpen()) return MediaOutcome.Stopped(MediaStop.CLOSED)
         fetcher.askAgainAt(cid)?.let { return MediaOutcome.NotHere(it) }
         // A route the user has agreed to is one there is. When Tor connects, it is another tap's.
@@ -150,7 +155,7 @@ class AssetMediaDownloads internal constructor(
         try {
             val received = part.outputStream().use { fetcher.download(cid, size, session, it, onBytes) }
             if (!received.matchesCid) return MediaOutcome.WrongFile
-            val media = when (val read = MediaFileCheck.read(part)) {
+            val media = when (val read = MediaFileCheck.read(part) { session.whyStopped() != null }) {
                 is MediaFile -> read
                 FileRefusal.NOT_MEDIA -> return MediaOutcome.NotMedia
                 FileRefusal.FORMAT_NOT_PLAYED -> return MediaOutcome.FormatNotPlayed
