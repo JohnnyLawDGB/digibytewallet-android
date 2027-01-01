@@ -42,6 +42,33 @@ class StoreDurabilityCallerGateTest {
         assertEquals("{ persistWalletTransactionsCheckpoint() }", KotlinSourceGate.squeeze(sync.code.substring(gate)))
     }
 
+    /** CF-WINDOW-RESCAN: every snapshot reaches the one pending state, with its own store's epoch (CfPendingState). */
+    @Test fun `each core callback hands its snapshot to the pending state`() {
+        for ((callback, call, store) in listOf(
+            Triple("override fun onSaveCfLedger(", "cfPending.note", "CfScanLedgerStore"),
+            Triple("override fun onSaveFilterHeaders(", "cfPending.noteHeaders", "FilterHeaderStore"),
+        )) {
+            val note = sync.calls(call).singleOrNull() ?: throw AssertionError("$call is not called exactly once")
+            assertTrue("$call is called outside $callback", note.range.first in body(callback))
+            assertEquals(listOf("data.copyOf()", "$store.currentEpoch()"), note.arguments.map(KotlinSourceGate::squeeze))
+        }
+    }
+
+    /** The adb hooks are for debug builds: the gate's is behind BuildConfig.DEBUG, the native one's define is the
+     *  debug build type's alone (and BRPeerManager.h refuses it under NDEBUG). */
+    @Test fun `no release build can reach a debug hook`() {
+        val hooks = KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/service/DebugSyncHooks.kt").readText())
+        assertTrue(KotlinSourceGate.squeeze(hooks.code).contains("fun checkpointGateShut(): Boolean = BuildConfig.DEBUG && "))
+        val gradle = File("../native/build.gradle.kts").readText()
+        val defined = Regex("-DWALLET_DEBUG_HOOKS").findAll(gradle).map { it.range.first }.toList()
+        assertEquals("the native hook is defined once", 1, defined.size)
+        val debug = gradle.indexOf("        debug {")
+        val release = gradle.indexOf("        release {", debug)
+        assertTrue("the native hook is not the debug build type's", debug in 0 until defined.single() && defined.single() < release)
+        assertTrue(DebugSyncHooks.isOn("1\n"))
+        for (off in listOf(null, "", "0", "true")) assertTrue("$off arms it", !DebugSyncHooks.isOn(off))
+    }
+
     @Test fun `both flush sites re-mark dirty when something did not land`() {
         for (site in listOf("private fun startFilterHeaderWriter()", "private fun flushFilterHeaders(")) {
             val range = body(site)
@@ -74,10 +101,12 @@ class StoreDurabilityCallerGateTest {
 
     @Test fun `a ledger a delete made stale is not written and its gate is not run`() {
         val flush = sync.calls("CfStateFlush.flush").single()
-        val ledger = flush.valueRange("ledger") ?: throw AssertionError("the flush is given no ledger")
-        val text = KotlinSourceGate.squeeze(sync.code.substring(ledger))
-        assertTrue("the pending ledger does not say whether a delete made it stale: $text",
-            text.contains("obsolete = { CfScanLedgerStore.currentEpoch() != ep }"))
+        for ((store, name) in listOf("ledger" to "CfScanLedgerStore", "headers" to "FilterHeaderStore")) {
+            val given = flush.valueRange(store) ?: throw AssertionError("the flush is given no $store")
+            val text = KotlinSourceGate.squeeze(sync.code.substring(given))
+            assertTrue("the $store do not say whether a delete made them stale: $text",
+                text.contains("obsolete = { ep -> $name.currentEpoch() != ep }"))
+        }
     }
 
     @Test fun `the teardown flush runs off the main thread, bounded, in order`() {

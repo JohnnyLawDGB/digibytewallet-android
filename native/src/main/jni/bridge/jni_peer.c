@@ -1397,6 +1397,25 @@ NativeBridge_loadPeerPenalties(JNIEnv *env, jobject thiz,
 
 /* ---------- keepAlivePeers ---------- */
 
+#ifdef WALLET_DEBUG_HOOKS
+#include <sys/system_properties.h>
+/* Debug builds only. `adb shell setprop debug.digibyte.cf_rebuild <hosts>.<n>` replaces the filter-header
+ * chain as if <hosts> hosts disagreed with it, once per change of the value; <n> only makes the value new.
+ * The value found at the first look is the baseline, so a restart repeats nothing. Under PEER_GUARD. */
+static void _debugRebuildOnProperty(void) {
+    static char seen[PROP_VALUE_MAX];
+    static int looked = 0;
+    char now[PROP_VALUE_MAX] = "";
+    __system_property_get("debug.digibyte.cf_rebuild", now);
+    if (looked && strcmp(now, seen) != 0 && now[0] >= '1' && now[0] <= '9' && g_peerManager) {
+        LOGI("cf-debug: rebuild asked for (%s)", now);
+        BRPeerManagerDebugReplaceFilterChain(g_peerManager, (uint8_t)(now[0] - '0'));
+    }
+    strcpy(seen, now);
+    looked = 1;
+}
+#endif
+
 void JNICALL
 NativeBridge_keepAlivePeers(JNIEnv *env, jobject thiz) {
     (void)env;
@@ -1404,6 +1423,9 @@ NativeBridge_keepAlivePeers(JNIEnv *env, jobject thiz) {
     PEER_GUARD();
 
     if (g_peerManager) BRPeerManagerKeepAlive(g_peerManager);
+#ifdef WALLET_DEBUG_HOOKS
+    _debugRebuildOnProperty();
+#endif
     /* Idle heartbeat: SyncService calls this every ~10s, so the mirror (and its
      * freshness stamp) stays warm even when no blocks arrive to fire callbacks. */
     _refreshBridgeStatusMirror();

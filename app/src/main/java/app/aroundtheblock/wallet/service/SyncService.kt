@@ -24,7 +24,7 @@ import app.aroundtheblock.wallet.core.bridge.NativeCallback
 import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import app.aroundtheblock.wallet.core.dandelion.shouldSweepRepublish
 import app.aroundtheblock.wallet.core.sync.CfAbandonmentStore
-import app.aroundtheblock.wallet.core.sync.CfLedgerTrail
+import app.aroundtheblock.wallet.core.sync.CfPendingState
 import app.aroundtheblock.wallet.core.sync.CfScanLedgerStore
 import app.aroundtheblock.wallet.core.sync.CfStateFlush
 import app.aroundtheblock.wallet.core.sync.StoreWrite
@@ -298,12 +298,9 @@ class SyncService : Service() {
     // interval via the writer coroutine. See FilterHeaderStore.
     // (chain bytes, epoch-at-capture) — the epoch lets a re-anchor/reset delete()
     // invalidate a stale in-flight write (see FilterHeaderStore).
-    @Volatile private var pendingFilterHeaders: Pair<ByteArray, Long>? = null
-    // CF scan ledger (Phase-1 observe-only): mirrors pendingFilterHeaders — latest
-    // serialized ledger + epoch-at-capture, flushed by the same coalesced writer.
-    @Volatile private var pendingCfLedger: Pair<ByteArray, Long>? = null
-    // Whether a ledger that moved back is not on disk yet: no filter headers are stored until it is.
-    private val cfLedgerTrail = CfLedgerTrail { CfScanLedgerStore.load(this) }
+    // ...and the CF scan ledger beside them: the latest of each, with its store's epoch at capture. One object, so
+    // that a save takes both at one moment (CF-WINDOW-RESCAN), flushed by the one coalesced writer.
+    private val cfPending = CfPendingState { CfScanLedgerStore.load(this) }
     @Volatile private var filterHeadersDirty = false
     private var filterHeaderWriterJob: Job? = null
     private val filterHeaderSaveIntervalMs = 20_000L
@@ -1990,12 +1987,12 @@ class SyncService : Service() {
                         app.aroundtheblock.wallet.core.sync.CfRecoveryPolicy.Reason.FILTER_CHAIN_WEDGED)
                     if (policy.dropFilterChain) {
                         FilterHeaderStore.delete(this@SyncService)
-                        pendingFilterHeaders = null
+                        cfPending.dropHeaders()
                         filterHeadersDirty = false
                     }
                     if (policy.dropScanLedger) {
                         CfScanLedgerStore.delete(this@SyncService)
-                        pendingCfLedger = null
+                        cfPending.dropLedger()
                     }
                     recreatePeerManagerResumingNearTip("cf-chain wedged")
                     // Only meaningful when the ledger WAS dropped and the frontier re-inits
@@ -2074,10 +2071,10 @@ class SyncService : Service() {
                     // Clear EVERY persisted filter-chain source (the one-time re-anchor
                     // only deletes the file store): file, in-memory pending copy, dirty flag.
                     FilterHeaderStore.delete(this@SyncService)
-                    pendingFilterHeaders = null
+                    cfPending.dropHeaders()
                     filterHeadersDirty = false
                     CfScanLedgerStore.delete(this@SyncService)
-                    pendingCfLedger = null
+                    cfPending.dropLedger()
                     // Reset the native CF chain to the floor, then force a clean manager
                     // recreate that re-fetches cfheaders from a fresh peer cohort.
                     runCatching { NativeBridge.reanchorCompactFilterChainAtFloor() }
@@ -2132,7 +2129,7 @@ class SyncService : Service() {
                                     app.aroundtheblock.wallet.core.sync.CfRecoveryPolicy.Reason.REANCHORED)
                                 if (reanchorPolicy.dropFilterChain) {
                                     FilterHeaderStore.delete(this@SyncService)
-                                    pendingFilterHeaders = null
+                                    cfPending.dropHeaders()
                                     filterHeadersDirty = false
                                 }
                                 // Re-anchoring rebuilds the CHAIN from a floor. It says
@@ -2140,7 +2137,7 @@ class SyncService : Service() {
                                 // and that record is what keeps the resume point near tip.
                                 if (reanchorPolicy.dropScanLedger) {
                                     CfScanLedgerStore.delete(this@SyncService)
-                                    pendingCfLedger = null
+                                    cfPending.dropLedger()
                                     scanNetMax = 0
                                 }
                                 scanProgressMs = nowMs
@@ -2385,9 +2382,9 @@ class SyncService : Service() {
             FilterHeaderStore.delete(this@SyncService)
             CfScanLedgerStore.delete(this@SyncService)
             CfAbandonmentStore.clear(this@SyncService)
-            pendingFilterHeaders = null
+            cfPending.dropHeaders()
             filterHeadersDirty = false
-            pendingCfLedger = null
+            cfPending.dropLedger()
             val birth = NativeBridge.getWalletBirthCheckpointHeight()
             val birthKey = WalletStores.cfBirthHeightKey(walletScope)
             getSharedPreferences("dgb_settings", MODE_PRIVATE).edit().apply {
@@ -2756,7 +2753,7 @@ class SyncService : Service() {
      * [reloadSavedBlocksNearTip] and [restoreCfLedgerAndSnap] both read the last PERSISTED
      * snapshot, but the freshest state this process holds is in memory: the saved-blocks
      * window sits in [lastSavedBlocksData] until its next save boundary, and the CF scan
-     * ledger sits in [pendingCfLedger] until the coalesced writer's [filterHeaderSaveIntervalMs]
+     * ledger sits in [cfPending] until the coalesced writer's [filterHeaderSaveIntervalMs]
      * tick. `forceReconnect()` frees the manager, so whatever is only in memory at that
      * moment is gone — and the recreate would then restore a frontier up to a full save
      * interval behind where the scan actually was, with the resume cursor snapped down to
@@ -2915,7 +2912,7 @@ class SyncService : Service() {
      *
      * NOTE — the default reads the LAST PERSISTED SNAPSHOT, not the freshest state
      * this process knows. `onSaveCfLedger` only records the newest ledger into the
-     * in-memory [pendingCfLedger]; the coalesced writer ([startFilterHeaderWriter])
+     * in-memory [cfPending]; the coalesced writer ([startFilterHeaderWriter])
      * flushes it to [CfScanLedgerStore] at most once per [filterHeaderSaveIntervalMs]
      * (20s), and defers even that when `persistWalletTransactionsCheckpoint()` fails
      * (re-marking dirty for the next tick). A mid-session caller taking the default
@@ -2923,7 +2920,7 @@ class SyncService : Service() {
      * and because the cursor snap below then snaps to that LOWER frontier, the next
      * `onSaveCfLedger` persists the regressed value: silent scan-progress loss,
      * which is the exact failure class this work exists to eliminate. Whether to
-     * flush [pendingCfLedger] before a recreate is a deliberate decision for the
+     * flush [cfPending] before a recreate is a deliberate decision for the
      * recreate call sites — it is NOT made here.
      */
     private fun restoreCfLedgerAndSnap(
@@ -2964,8 +2961,8 @@ class SyncService : Service() {
         if (stoodDownForWipe) return
         stoodDownForWipe = true
         foregroundSyncLive.set(false)
-        pendingFilterHeaders = null
-        pendingCfLedger = null
+        cfPending.dropHeaders()
+        cfPending.dropLedger()
         lastSavedBlocksData = null
         filterHeadersDirty = false
         runBlocking {
@@ -3357,7 +3354,7 @@ class SyncService : Service() {
             // most once per interval. Do NOT hex-encode + putString here — that pinned
             // an ever-growing String in the prefs in-memory map (a 512MB heap leak that
             // OOM-looped long-history wallets so they never finished syncing).
-            pendingFilterHeaders = data.copyOf() to FilterHeaderStore.currentEpoch()
+            cfPending.noteHeaders(data.copyOf(), FilterHeaderStore.currentEpoch())
             filterHeadersDirty = true
         }
 
@@ -3366,9 +3363,7 @@ class SyncService : Service() {
             // CF scan ledger advanced (Phase-1 observe-only). Record the latest ledger
             // only; the coalesced writer flushes it to a plain file at most once per
             // interval — mirrors onSaveFilterHeaders. Does NOT change sync behavior.
-            val pending = data.copyOf() to CfScanLedgerStore.currentEpoch()
-            cfLedgerTrail.note(pending.first, pending.second)   // before a flush can take it
-            pendingCfLedger = pending
+            cfPending.note(data.copyOf(), CfScanLedgerStore.currentEpoch())
             filterHeadersDirty = true
         }
     }
@@ -4164,7 +4159,7 @@ class SyncService : Service() {
 
     /** Most recent serialized block window from [NativeCallback.onSaveBlocks],
      *  paired with the [SavedBlockStore] epoch captured AT RECEIPT — mirrors
-     *  [pendingFilterHeaders]'s `Pair<ByteArray, Long>` shape exactly, and for the
+     *  [cfPending]'s snapshots, and for the
      *  same reason: [onDestroy] MUST reuse this snapshotted epoch, not re-read
      *  [SavedBlockStore.currentEpoch] fresh at flush time. A fresh read at flush
      *  time is always equal to itself, so it silently defeats the epoch guard —
@@ -4237,15 +4232,16 @@ class SyncService : Service() {
     private fun flushCfState(beforeHeaders: () -> Unit): CfStateFlush.Outcome {
         if (stoodDownForWipe) return CfStateFlush.Outcome.NOTHING
         return CfStateFlush.flush(
-            ledger = pendingCfLedger?.let { (bytes, ep) ->
-                CfStateFlush.PendingLedger(
-                    bytes, cfLedgerTrail,
-                    obsolete = { CfScanLedgerStore.currentEpoch() != ep },
-                    write = { CfScanLedgerStore.write(this, it, ep) },
-                )
-            },
+            cfPending,
+            ledger = CfStateFlush.Store(
+                obsolete = { ep -> CfScanLedgerStore.currentEpoch() != ep },
+                write = { bytes, ep -> CfScanLedgerStore.write(this, bytes, ep) },
+            ),
             checkpointGate = { persistWalletTransactionsCheckpoint() },
-            headers = pendingFilterHeaders?.let { (bytes, ep) -> { FilterHeaderStore.write(this, bytes, ep) } },
+            headers = CfStateFlush.Store(
+                obsolete = { ep -> FilterHeaderStore.currentEpoch() != ep },
+                write = { bytes, ep -> FilterHeaderStore.write(this, bytes, ep) },
+            ),
             beforeHeaders = beforeHeaders,
         )
     }
@@ -4257,6 +4253,7 @@ class SyncService : Service() {
      * false, so the frontier never moves past history that was not saved.
      */
     private fun persistWalletTransactionsCheckpoint(): Boolean = runCatching {
+        if (DebugSyncHooks.checkpointGateShut()) return@runCatching false
         // A wipe that stands the service down between the native read and the write leaves the wiped
         // stores as it erased them (asked again inside, after the read).
         val persister = WalletTxPersister(this)
@@ -4387,7 +4384,7 @@ class SyncService : Service() {
         // STORE-DURABILITY: a ledger write that did not land keeps the previous file, so a file
         // being there no longer proves the latest ledger reached disk; this flush's answer does.
         if (!shouldMarkSynced(
-                hasPendingLedger = pendingCfLedger != null,
+                hasPendingLedger = cfPending.hasLedger,
                 ledgerDurable = flushed.ledgerLanded && CfScanLedgerStore.load(this) != null,
             )
         ) {

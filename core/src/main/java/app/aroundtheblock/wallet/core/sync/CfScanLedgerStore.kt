@@ -5,6 +5,8 @@ import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * File-backed persistence for the CF scan ledger (native-serialized, opaque bytes).
@@ -111,15 +113,47 @@ object CfScanLedgerStore {
         return parkedAt + 4L + b.u32(parkedAt) * parkedEntry == len
     }
 
+    // The fields of a ledger [isComplete] accepts.
+    internal fun start(b: ByteArray): Long = b.u32(8)
+
+    /** The highest height ledger [b] has asked for. It claims every one up to here but its holes. */
+    internal fun requested(b: ByteArray): Long = b.u32(16)
+
+    internal fun abandonedBelow(b: ByteArray): Long = if (b.u32(4) >= 2L) b.u32(20) else 0L
+
     /** The height the scan of ledger [b] resumes at (BRCFScanLedgerLowestNeededHeight): one above its frontier, or its
-     *  surfaced watermark if that is higher. Null when [b] is no ledger this build reads. */
-    internal fun lowestNeeded(b: ByteArray): Long? {
-        if (b.size < 24 || b.u32(0) != LEDGER_MAGIC) return null
-        val version = b.u32(4)
-        if (version !in 1L..LEDGER_VERSION_MAX) return null
-        val abandonedBelow = if (version >= 2L) b.u32(20) else 0L
-        return maxOf(b.u32(12) + 1L, abandonedBelow)
+     *  surfaced watermark if that is higher. */
+    internal fun lowestNeeded(b: ByteArray): Long = maxOf(b.u32(12) + 1L, abandonedBelow(b))
+
+    /** Its holes, outstanding and parked: the heights up to [requested] it does not claim. */
+    internal fun holes(b: ByteArray): Set<Long> {
+        val v3 = b.u32(4) >= 3L
+        val header = if (b.u32(4) >= 2L) 28L else 24L
+        val out = b.u32(header - 4L)
+        val parkedAt = header + out * (if (v3) 6L else 5L)
+        val parked = b.u32(parkedAt)
+        val heights = HashSet<Long>(((out + parked) * 2L).toInt())
+        for (i in 0L until out) heights += b.u32(header + i * (if (v3) 6L else 5L))
+        for (i in 0L until parked) heights += b.u32(parkedAt + 4L + i * (if (v3) 6L else 4L))
+        return heights
     }
+
+    /** The lowest height that [before] claims and [after] has open again (a hole, or not asked for). Null: none. */
+    internal fun lowestOpened(before: ByteArray, after: ByteArray): Long? {
+        if (!isComplete(before) || !isComplete(after)) return null
+        val was = holes(before)
+        val through = requested(before)
+        val hole = holes(after).filter { it <= through && it !in was }.minOrNull()
+        val above = ((requested(after) + 1L)..through).firstOrNull { it !in was }
+        return listOfNotNull(hole, above).minOrNull()
+    }
+
+    /** A ledger that claims what is below [bottom] and nothing else (BRCFScanLedgerSerialize's layout). */
+    internal fun bare(start: Long, bottom: Long, abandonedBelow: Long): ByteArray =
+        ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(LEDGER_MAGIC.toInt()).putInt(LEDGER_VERSION_MAX.toInt())
+            .putInt(start.toInt()).putInt((bottom - 1L).toInt()).putInt((bottom - 1L).toInt()).putInt(abandonedBelow.toInt())
+            .putInt(0).putInt(0).array()
 
     internal const val LEDGER_MAGIC = 0x43464C31L // "CFL1", BRCFScanLedger.c
 

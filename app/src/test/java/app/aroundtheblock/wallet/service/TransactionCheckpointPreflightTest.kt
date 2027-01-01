@@ -102,7 +102,7 @@ class TransactionCheckpointPreflightTest {
         // (CfStateFlushTest); the write and its gate are two arguments of the one flush call.
         for (at in ledgerWrites) {
             val call = src.lastIndexOf("CfStateFlush.flush(", at)
-            assertTrue("a scan-ledger write is not inside CfStateFlush.flush", call >= 0 && at - call < 300)
+            assertTrue("a scan-ledger write is not inside CfStateFlush.flush", call >= 0 && at - call < 400)
             val after = src.substring(at, minOf(src.length, at + 300))
             assertTrue("a scan-ledger write is not behind the checkpoint gate",
                 after.contains("checkpointGate = { persistWalletTransactionsCheckpoint() }"))

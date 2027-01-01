@@ -46,6 +46,7 @@ static const BRCFCheckpoint *katPinAtOrBelow(uint32_t h)
 #define BRCFHighestCheckpointAtOrBelow katPinAtOrBelow
 #include "BRPeerManager.c"
 #include "BRAddress.h"
+#include "BRCFRestorePreflight.h"
 #include "BRBIP32Sequence.h"
 #include "BRBIP39Mnemonic.h"
 
@@ -120,7 +121,7 @@ static size_t oneElementFilter(UInt256 blockHash, const uint8_t *el, size_t elLe
 
 // ---- fixture ----------------------------------------------------------------------------------------
 #define NPEER 8
-#define MAXB  8000
+#define MAXB  36000
 typedef struct {
     const BRChainParams *params;
     BRWallet *w; BRPeerManager *m;
@@ -132,6 +133,7 @@ typedef struct {
     UInt256 *hash;                // [h - low]
     UInt256 *good, *bad;          // honest and forged filter header at h, [h - low]
     uint32_t savedScanned; int saves;
+    uint8_t *led; size_t ledLen;  // the ledger last handed over to be stored
     int found;                    // the wallet has asked for the block at `pay`
 } Fx;
 
@@ -191,6 +193,7 @@ static void onSaveLedger(void *info, const uint8_t *bytes, size_t len)
     Fx *f = info; BRCFScanLedger *l = calloc(1, sizeof(*l));
     if (BRCFScanLedgerParse(l, bytes, len)) { f->savedScanned = BRCFScanLedgerScannedThrough(l); f->saves++; }
     BRCFScanLedgerFree(l); free(l);
+    free(f->led); f->led = malloc(len); memcpy(f->led, bytes, len); f->ledLen = len;
 }
 
 static BRPeer *mkPeer(Fx *f, int i, uint8_t group, uint8_t host, uint16_t port)
@@ -243,7 +246,7 @@ static void fxFree(Fx *f)
 {
     BRPeerManagerFree(f->m); BRWalletFree(f->w);
     for (int i = 0; i < NPEER; i++) if (f->p[i]) close(f->fd[i]);
-    free(f->hash); free(f->good); free(f->bad);
+    free(f->hash); free(f->good); free(f->bad); free(f->led);
 }
 
 // ---- the wire ---------------------------------------------------------------------------------------
@@ -958,6 +961,62 @@ static void case_below_floor_stays_scanned(void)
     }
 }
 
+// What a cold start would decide from the ledger last handed over and the block window the core would store now.
+static BRCFRestoreReset coldStart(Fx *f)
+{
+    BRMerkleBlock **w = calloc(SAVE_BLOCK_COUNT, sizeof(*w)), *b = f->m->lastBlock;
+    size_t n = 0, len = 0;
+    for (; b && n < SAVE_BLOCK_COUNT; n++) { w[n] = b; b = BRSetGet(f->m->blocks, &b->prevBlock); }
+    uint8_t *blob = _serializeSavedBlocks(w, n, &len);
+    BRCFRestoreReset r = BRCFRestorePreflight(f->led, f->ledLen, 1, blob, len, 1, 1, 1);
+    free(blob); free(w);
+    return r;
+}
+
+// More blocks are resident than are ever stored. All were scanned on one host's word, and the chain is replaced: the
+// scan goes back no further than the stored window reaches, now and after the blocks that come before its next save,
+// so a cold start resumes.
+static void case_rescan_stays_inside_the_stored_window(void)
+{
+    uint32_t s = aboveTable();
+    Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 34000, UINT32_MAX, 0, 1);
+    for (int i = 1; i <= 3; i++) mkPeer(&f, i, 9, 9, (uint16_t)(12024 + i));
+    for (int k = 0; k < 6; k++) syncFrom(&f, 0, 0);
+    check(scanned(&f) == f.tip, "setup: scanned to the tip");
+    f.lie = s + 33990; for (uint32_t h = f.lie; h <= f.tip; h++) setHeaders(&f, h);
+    disagree(&f, 1, 2, 3, 1);
+    check(f.m->cfReanchorCount == 1 && f.m->compactFilterChain == NULL, "setup: the chain is replaced");
+    check(BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == f.tip - (SAVE_BLOCK_COUNT - SAVE_BLOCK_INTERVAL),
+          "the scan goes back as deep as the stored block window is sure to reach");
+    check(coldStart(&f) == BR_CF_RESTORE_RESUME, "a cold start resumes");
+    for (int i = 0; i < 1500; i++) addBlock(&f);
+    check(coldStart(&f) == BR_CF_RESTORE_RESUME, "also once the window has moved on");
+    fxFree(&f);
+}
+
+// A restored ledger claims no height above the restored filter-header chain: nobody stored what it was judged on.
+static void case_restored_ledger_ends_at_the_chain(void)
+{
+    uint32_t s = aboveTable();
+    Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 60, s + 41, s + 50, 2);
+    syncFrom(&f, 0, 1);
+    check(scanned(&f) == f.tip && ! payFound(&f), "setup: scanned on forged headers, the payment missed");
+    size_t n = BRPeerManagerCFLedgerSerialize(f.m, NULL, 0);
+    uint8_t *led = malloc(n); BRPeerManagerCFLedgerSerialize(f.m, led, n);
+    BRCompactFilterChainTruncate(f.m->compactFilterChain, s + 41);        // the headers as stored one save earlier
+    check(BRPeerManagerCFLedgerRestore(f.m, led, n) == 1, "setup: the ledger is restored");
+    BRPeerManagerSnapAutoFetchThroughToScanFrontier(f.m);
+    check(BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == s + 41, "the scan resumes where the stored headers end");
+    heal(&f, 1);
+    check(payFound(&f), "the payment above them is found");
+    free(led);
+    n = BRPeerManagerCFLedgerSerialize(f.m, NULL, 0); led = malloc(n); BRPeerManagerCFLedgerSerialize(f.m, led, n);
+    uint32_t before = scanned(&f);
+    check(BRPeerManagerCFLedgerRestore(f.m, led, n) == 1 && scanned(&f) == before, "a ledger the headers cover is restored as it is");
+    free(led);
+    fxFree(&f);
+}
+
 // The record of what the bound sent back ends where the disputed stretch starts: that stretch is outside the bound.
 static void case_bound_counts_below_the_window(void)
 {
@@ -1052,7 +1111,7 @@ static void case_rescans_are_bounded(void)
         uint32_t s = aboveTable();
         Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, several ? s + 2300 : s + 60, s + 20, 0, 1);
         for (int i = 1; i <= 3; i++) mkPeer(&f, i, (uint8_t)(several ? i + 1 : 9), 9, (uint16_t)(12024 + i));
-        static unsigned again[8192]; memset(again, 0, sizeof(again));
+        static unsigned again[MAXB]; memset(again, 0, sizeof(again));
         uint32_t end = several ? s + 1000 : f.tip;
         int rebuilds = 0, forged = 0; unsigned most = 0;
         syncFrom(&f, 0, forged);
@@ -1092,6 +1151,8 @@ static const Case CASES[] = {
     { "lone_hatch_rescans",               case_lone_hatch_rescans },
     { "backed_heights_not_rescanned",     case_backed_heights_not_rescanned },
     { "below_floor_stays_scanned",        case_below_floor_stays_scanned },
+    { "rescan_stays_inside_the_stored_window", case_rescan_stays_inside_the_stored_window },
+    { "restored_ledger_ends_at_the_chain", case_restored_ledger_ends_at_the_chain },
     { "bound_counts_below_the_window",    case_bound_counts_below_the_window },
     { "lone_rounds_go_by_the_corroborated_claim", case_lone_rounds_go_by_the_corroborated_claim },
     { "rescans_are_bounded",              case_rescans_are_bounded },

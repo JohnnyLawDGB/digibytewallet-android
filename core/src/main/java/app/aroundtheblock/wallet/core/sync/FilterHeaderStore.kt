@@ -162,6 +162,21 @@ object FilterHeaderStore {
         return b.size.toLong() == CHAIN_HEADER_LEN + 32L * b.u32(42)
     }
 
+    /**
+     * Whether chain [b] is chain [a] carried on: it still holds [a]'s last header at that height (or starts right above
+     * it, on it). Each header commits to all below it, so that is the whole of [a]. False for anything unreadable.
+     */
+    internal fun continues(a: ByteArray, b: ByteArray): Boolean {
+        if (!isComplete(a) || !isComplete(b)) return false
+        val last = a.u32(6) + a.u32(42) - 1L                       // [a]'s tip; its anchor's height when it is empty
+        val at = last - (b.u32(6) - 1L)                            // 0: b's anchor, 1: its first header, ...
+        if (at < 0L || at > b.u32(42)) return false
+        fun offset(i: Long) = (if (i == 0L) 10L else CHAIN_HEADER_LEN + 32L * (i - 1L)).toInt()
+        val from = offset(a.u32(42))
+        val to = offset(at)
+        return (0 until 32).all { a[from + it] == b[to + it] }
+    }
+
     internal const val CHAIN_MAGIC = 0x46434243L // "BCFC", BRCompactFilterChain.c
     internal const val CHAIN_VERSION = 1
     internal const val CHAIN_HEADER_LEN = 46L

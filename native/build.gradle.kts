@@ -97,6 +97,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // The adb hooks of docs/testing/cf-rebuild-device-run.md. BRPeerManager.h refuses them under NDEBUG.
+            externalNativeBuild { cmake { cFlags("-DWALLET_DEBUG_HOOKS=1") } }
+        }
         release {
             isMinifyEnabled = false
         }

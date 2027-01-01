@@ -53,9 +53,10 @@ class SyncServiceWipeStopTest {
                 Regex("""$scope\s*\.\s*coroutineContext\s*\[\s*Job\s*]\s*\?\s*\.\s*cancelAndJoin\s*\(\s*\)""").containsMatchIn(joined),
             )
         }
-        for (capture in listOf("pendingFilterHeaders", "pendingCfLedger", "lastSavedBlocksData")) {
-            assertTrue("$capture outlives the stand-down", Regex("""$capture\s*=\s*null""").containsMatchIn(code))
+        for (drop in listOf("cfPending.dropHeaders", "cfPending.dropLedger")) {
+            assertTrue("what $drop drops outlives the stand-down", service.calls(drop, standDown).isNotEmpty())
         }
+        assertTrue("lastSavedBlocksData outlives the stand-down", Regex("""lastSavedBlocksData\s*=\s*null""").containsMatchIn(code))
         assertTrue("the stand-down does not stop the service", service.calls("stopSelf", standDown).isNotEmpty())
         assertTrue("the stand-down leaves the service in the foreground", service.calls("stopForeground", standDown).isNotEmpty())
     }

@@ -111,7 +111,7 @@ class RecreateSequenceTest {
      * The reload and the ledger restore both read the LAST PERSISTED snapshot. The freshest
      * state this process knows lives in memory — the saved-blocks window is held in
      * `lastSavedBlocksData` until a save boundary, and the CF scan ledger sits in
-     * `pendingCfLedger` until the coalesced writer's 20s tick. A recreate destroys the native
+     * `CfPendingState` until the coalesced writer's 20s tick. A recreate destroys the native
      * manager, so anything not on disk when it does is simply gone.
      *
      * Without this step the fix is only partial: it turns a 1.4M-block floor into a

@@ -8,6 +8,7 @@
 #   -DCF_UNSOLICITED_UNFIXED     any peer's batch that continues the chain is appended
 #   -DCF_WINDOW_RESCAN_UNFIXED   a rebuild resumes at the scan frontier
 #   -DCF_RESCAN_BOUND_UNFIXED    a rebuild always goes back, however often
+#   -DCF_RESTORE_ABOVE_CHAIN_UNFIXED  a restored ledger keeps its claims above the restored filter headers
 # never_less prints one line per random script; every payment the CF_WINDOW_RESCAN_UNFIXED build finds, green must
 # find. It runs in those two builds only (it is slow).
 # Green has no -D. No arm may give a sanitizer report. A build error is never evidence.
@@ -24,10 +25,11 @@ SAN_RE='ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:'
 
 declare -A RED=(
     [CF_UNSOLICITED_UNFIXED]="unrequested_batch_dropped other_peer_dropped first_anchor_dropped short_answer_dropped_and_rotated answer_counts_once source_is_who_answered old_requests_forgotten"
-    [CF_WINDOW_RESCAN_UNFIXED]="quorum_rebuild_rescans corroborated_rebuild_rescans lone_hatch_rescans backed_heights_not_rescanned below_floor_stays_scanned bound_counts_below_the_window lone_rounds_go_by_the_corroborated_claim spent_bound_keeps_disputed_window backing_ends_at_a_fork backing_ends_with_the_chain pin_backs_what_is_below_it rescans_are_bounded bound_forgets_what_was_replaced"
+    [CF_WINDOW_RESCAN_UNFIXED]="quorum_rebuild_rescans corroborated_rebuild_rescans lone_hatch_rescans backed_heights_not_rescanned below_floor_stays_scanned bound_counts_below_the_window rescan_stays_inside_the_stored_window lone_rounds_go_by_the_corroborated_claim spent_bound_keeps_disputed_window backing_ends_at_a_fork backing_ends_with_the_chain pin_backs_what_is_below_it rescans_are_bounded bound_forgets_what_was_replaced"
     [CF_RESCAN_BOUND_UNFIXED]="rescans_are_bounded"
+    [CF_RESTORE_ABOVE_CHAIN_UNFIXED]="restored_ledger_ends_at_the_chain"
 )
-ARMS=(CF_UNSOLICITED_UNFIXED CF_WINDOW_RESCAN_UNFIXED CF_RESCAN_BOUND_UNFIXED)
+ARMS=(CF_UNSOLICITED_UNFIXED CF_WINDOW_RESCAN_UNFIXED CF_RESCAN_BOUND_UNFIXED CF_RESTORE_ABOVE_CHAIN_UNFIXED)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
