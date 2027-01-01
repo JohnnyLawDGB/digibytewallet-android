@@ -1261,7 +1261,7 @@
     <string name="am_picture_too_large">A imagem deste vídeo é maior do que esta carteira reproduz.</string>
     <string name="am_too_long">Este arquivo tem mais de 30 minutos. Esta carteira não o reproduz.</string>
     <string name="am_time_limit">A carteira reproduz por no máximo 30 minutos, por isso parou.</string>
-    <string name="am_broken">Não foi possível reproduzir este arquivo. Ele pode estar danificado.</string>
+    <string name="am_broken">Não foi possível reproduzir este arquivo. Ele pode estar danificado, ou este telefone não conseguiu iniciar a reprodução.</string>
     <string name="am_low_memory">Não há memória suficiente para reproduzir isto agora.</string>
     <string name="am_no_space">Não há armazenamento livre suficiente para reproduzir isto agora.</string>
     <string name="am_closed">A carteira não pode guardar este arquivo agora. Feche o aplicativo, abra-o de novo e tente novamente.</string>

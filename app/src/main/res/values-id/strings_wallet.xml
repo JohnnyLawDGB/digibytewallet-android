@@ -1237,7 +1237,7 @@
     <string name="am_picture_too_large">Gambar dalam video ini lebih besar daripada yang diputar dompet ini.</string>
     <string name="am_too_long">File ini lebih lama dari 30 menit. Dompet ini tidak memutarnya.</string>
     <string name="am_time_limit">Dompet memutar paling lama 30 menit, jadi pemutaran berhenti.</string>
-    <string name="am_broken">File ini tidak dapat diputar. Mungkin file ini rusak.</string>
+    <string name="am_broken">File ini tidak dapat diputar. Mungkin file ini rusak, atau ponsel ini tidak dapat memulai pemutaran.</string>
     <string name="am_low_memory">Memori tidak cukup untuk memutar ini sekarang.</string>
     <string name="am_no_space">Ruang penyimpanan kosong tidak cukup untuk memutar ini sekarang.</string>
     <string name="am_closed">Dompet tidak dapat menyimpan file ini sekarang. Tutup aplikasi, buka lagi, lalu coba lagi.</string>

@@ -1241,7 +1241,7 @@
     <string name="am_picture_too_large">L\'image de cette vidéo est plus grande que ce que ce portefeuille peut lire.</string>
     <string name="am_too_long">Ce fichier dure plus de 30 minutes. Ce portefeuille ne le lit pas.</string>
     <string name="am_time_limit">Le portefeuille lit pendant 30 minutes au maximum, la lecture s\'est donc arrêtée.</string>
-    <string name="am_broken">Ce fichier n\'a pas pu être lu. Il est peut-être endommagé.</string>
+    <string name="am_broken">Ce fichier n\'a pas pu être lu. Il est peut-être endommagé, ou ce téléphone n\'a pas pu lancer la lecture.</string>
     <string name="am_low_memory">Pas assez de mémoire pour lire ce fichier maintenant.</string>
     <string name="am_no_space">Pas assez d\'espace de stockage libre pour lire ce fichier maintenant.</string>
     <string name="am_closed">Le portefeuille ne peut pas conserver ce fichier pour le moment. Fermez l\'application, rouvrez-la, puis réessayez.</string>

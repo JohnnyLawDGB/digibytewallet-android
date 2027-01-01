@@ -1257,7 +1257,7 @@
     <string name="am_picture_too_large">Das Bild dieses Videos ist größer, als diese Wallet abspielt.</string>
     <string name="am_too_long">Diese Datei ist länger als 30 Minuten. Diese Wallet spielt sie nicht ab.</string>
     <string name="am_time_limit">Die Wallet spielt höchstens 30 Minuten lang ab und hat deshalb gestoppt.</string>
-    <string name="am_broken">Diese Datei konnte nicht abgespielt werden. Sie ist möglicherweise beschädigt.</string>
+    <string name="am_broken">Diese Datei konnte nicht abgespielt werden. Möglicherweise ist sie beschädigt, oder dieses Telefon konnte die Wiedergabe nicht starten.</string>
     <string name="am_low_memory">Derzeit ist nicht genug Arbeitsspeicher zum Abspielen frei.</string>
     <string name="am_no_space">Derzeit ist nicht genug Speicherplatz zum Abspielen frei.</string>
     <string name="am_closed">Die Wallet kann diese Datei gerade nicht behalten. Schließen Sie die App, öffnen Sie sie wieder und versuchen Sie es dann erneut.</string>

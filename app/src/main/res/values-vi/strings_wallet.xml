@@ -1237,7 +1237,7 @@
     <string name="am_picture_too_large">Hình ảnh trong video này lớn hơn mức ví này phát.</string>
     <string name="am_too_long">Tệp này dài hơn 30 phút. Ví này không phát tệp này.</string>
     <string name="am_time_limit">Ví chỉ phát tối đa 30 phút nên đã dừng.</string>
-    <string name="am_broken">Không thể phát tệp này. Tệp có thể bị hỏng.</string>
+    <string name="am_broken">Không thể phát tệp này. Có thể tệp bị hỏng hoặc điện thoại này không thể bắt đầu phát.</string>
     <string name="am_low_memory">Hiện không đủ bộ nhớ để phát tệp này.</string>
     <string name="am_no_space">Hiện không đủ dung lượng trống để phát tệp này.</string>
     <string name="am_closed">Hiện ví không thể giữ tệp này. Hãy đóng ứng dụng, mở lại rồi thử lại.</string>

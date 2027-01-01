@@ -361,6 +361,13 @@ class AssetMediaCardTest {
         playback.stop(MediaStop.LEFT)
     }
 
+    @Test fun `no size a file names makes a layout no screen can have`() {
+        assertEquals(16f / 9, pictureShape(1_920, 1_080), 0.001f)
+        assertEquals(9f / 16, pictureShape(1_080, 1_920), 0.001f)
+        val odd = listOf(0, 1, -1, 1_080, Int.MAX_VALUE, Int.MIN_VALUE)
+        for (w in odd) for (h in odd) assertTrue("$w x $h: ${pictureShape(w, h)}", pictureShape(w, h) in 0.2f..5f)
+    }
+
     @Test fun `time is in words in every language the app has`() {
         for (tag in app.aroundtheblock.wallet.core.locale.AppLocale.SUPPORTED.map { it.tag }) {
             val spoken = spokenTime(65_000, Locale.forLanguageTag(tag))

@@ -1403,7 +1403,7 @@
     <string name="am_picture_too_large">The picture in this video is larger than this wallet plays.</string>
     <string name="am_too_long">This file is longer than 30 minutes. This wallet does not play it.</string>
     <string name="am_time_limit">The wallet plays for at most 30 minutes, so it stopped.</string>
-    <string name="am_broken">This file could not be played. It may be damaged.</string>
+    <string name="am_broken">This file could not be played. It may be damaged, or this phone could not start playing it.</string>
     <string name="am_low_memory">Not enough memory to play this right now.</string>
     <string name="am_no_space">Not enough free storage to play this right now.</string>
     <string name="am_closed">The wallet cannot keep this file right now. Close the app, open it again, then try again.</string>

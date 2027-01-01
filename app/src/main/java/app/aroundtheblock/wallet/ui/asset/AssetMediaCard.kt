@@ -253,11 +253,14 @@ private fun Said(message: MediaMessage, onAgain: () -> Unit) {
 private fun VouchedBy(check: MediaCheck) =
     Small(stringResource(if (check == MediaCheck.BY_FILE_ID) R.string.am_check_file_id else R.string.am_check_server))
 
+/** Width over height to lay the picture out with, 5 to 1 at most either way: the numbers are the file's, and can be anything. */
+internal fun pictureShape(width: Int, height: Int): Float =
+    if (width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.2f, 5f) else 16f / 9f
+
 /** The picture, whole and never stretched, as large as the space it is given. */
 @Composable
 private fun Picture(playback: AssetMediaPlayback, at: PlaybackState.Ready) {
-    val shape = if (at.width > 0 && at.height > 0) at.width.toFloat() / at.height else 16f / 9f
-    BoxWithShape(shape) {
+    BoxWithShape(pictureShape(at.width, at.height)) {
         AndroidView(factory = { SurfaceView(it).also(playback::showOn) }, modifier = Modifier.fillMaxSize(), onRelease = playback::hideFrom)
     }
 }

@@ -1249,7 +1249,7 @@
     <string name="am_picture_too_large">Mas malaki ang larawan ng video na ito kaysa sa pine-play ng wallet na ito.</string>
     <string name="am_too_long">Mas mahaba sa 30 minuto ang file na ito. Hindi ito pine-play ng wallet na ito.</string>
     <string name="am_time_limit">Hanggang 30 minuto lang nagpe-play ang wallet, kaya huminto ito.</string>
-    <string name="am_broken">Hindi ma-play ang file na ito. Maaaring sira ito.</string>
+    <string name="am_broken">Hindi ma-play ang file na ito. Maaaring sira ito, o hindi nasimulan ng teleponong ito ang pag-play.</string>
     <string name="am_low_memory">Kulang ang memory para i-play ito ngayon.</string>
     <string name="am_no_space">Kulang ang libreng storage para i-play ito ngayon.</string>
     <string name="am_closed">Hindi maitabi ng wallet ang file na ito ngayon. Isara ang app, buksan ulit, saka subukan ulit.</string>
