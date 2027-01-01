@@ -68,13 +68,14 @@ object SendNotifications {
     /** Counted, not a flag: a rotation starts the new activity's stay before the old one's has ended. */
     private val onScreen = AtomicInteger(0)
 
-    /** Runs [stay] while the app is on screen: what was shown goes, whatever it said, and nothing is shown. The app says it. */
+    /** Runs [stay] while the app is on screen: what was shown of a send goes, whatever it said, and nothing is shown. The app
+     *  says it. Not the word about Tor: only the wallet screen's banner says that ([torBannerShown]). */
     suspend fun whileOnScreen(context: Context, stay: suspend () -> Unit) = whileOnScreen(AndroidShade(context.applicationContext), stay)
 
     internal suspend fun whileOnScreen(shade: Shade, stay: suspend () -> Unit) {
         onScreen.incrementAndGet()
         try {
-            runCatching { Kind.entries.forEach(shade::withdraw) }
+            runCatching { (Kind.entries - Kind.TOR_DIRECT).forEach(shade::withdraw) }
             stay()
         } finally {
             onScreen.decrementAndGet()
@@ -226,34 +227,63 @@ object SendNotifications {
         )
     }
 
-    /** This fallback was dealt with: said here, or shown by the banner. In memory, like the banner's own flag. */
-    private val torDealtWith = java.util.concurrent.atomic.AtomicBoolean()
+    // TOR-FALLBACK-DISCLOSE. In memory, like the flag the banner is drawn from. Under [torLock]: the sync service and the
+    // screen both come here.
+    private val torLock = Any()
+    private var torIsDirect = false
+    /** This fallback was shown to the user, by the banner or by a notification. */
+    private var torTold = false
+    /** Counted, as [onScreen] is. */
+    private var torBanners = 0
 
     /**
-     * TOR-FALLBACK-DISCLOSE: Tor is on, it failed, and the app connects directly ([direct], the wallet screen's banner
-     * flag). In the open, unlocked app the banner says it; with the app [locked] or not on screen this does, once for
-     * each fallback. It goes when the fallback is over, when the app is opened like the others, and on unlock ([unlocked]).
+     * Tor is on, it failed, and the app connects directly ([direct], the flag the wallet screen's banner is drawn from).
+     * While that banner is really on screen it says it; anywhere else, another screen of the app and the PIN screen
+     * included, this does, once for each fallback. What could be shown by neither stays untold: the banner says it when the
+     * wallet screen is next opened. It goes when the fallback is over, and when the banner is seen ([torBannerShown]).
      */
-    fun torDirect(context: Context, direct: Boolean, locked: () -> Boolean) = torDirect(AndroidShade(context.applicationContext), direct, locked)
+    fun torDirect(context: Context, direct: Boolean) = torDirect(AndroidShade(context.applicationContext), direct)
 
-    internal fun torDirect(shade: Shade, direct: Boolean, locked: () -> Boolean) {
+    internal fun torDirect(shade: Shade, direct: Boolean) = synchronized(torLock) {
+        torIsDirect = direct
         if (!direct) {
-            torDealtWith.set(false)
+            torTold = false
             shade.withdraw(Kind.TOR_DIRECT)
-            return
+            return@synchronized
         }
-        if (!torDealtWith.compareAndSet(false, true)) return
-        fun notNow() = (onScreen.get() > 0 && !locked()) || WipeGuard.wiping   // the banner says it, or a wipe is on
-        if (notNow() || !shade.allowed(Kind.TOR_DIRECT.channel)) return
+        if (torBanners > 0) torTold = true
+        if (torTold || WipeGuard.wiping || !shade.allowed(Kind.TOR_DIRECT.channel)) return@synchronized
         shade.show(Kind.TOR_DIRECT, R.string.notif_tor_direct)
-        if (notNow()) shade.withdraw(Kind.TOR_DIRECT)   // opened or unlocked in between, as in [settle]
+        torTold = true
+        if (WipeGuard.wiping) shade.withdraw(Kind.TOR_DIRECT)   // a wipe began in between, as in [settle]
     }
 
-    /** The wallet was unlocked: with the app on screen the banner is now seen, so [torDirect]'s word goes. */
-    fun unlocked(context: Context) = unlocked(AndroidShade(context.applicationContext))
+    /** The banner came into view; [torBannerGone] for each. A banner still drawn for a fallback that is over tells of none. */
+    fun torBannerShown(context: Context) = torBannerShown(AndroidShade(context.applicationContext))
 
-    internal fun unlocked(shade: Shade) {
-        if (onScreen.get() > 0) shade.withdraw(Kind.TOR_DIRECT)
+    internal fun torBannerShown(shade: Shade) = synchronized(torLock) {
+        torBanners++
+        if (torIsDirect) torTold = true
+        shade.withdraw(Kind.TOR_DIRECT)
+    }
+
+    fun torBannerGone() = synchronized(torLock) { if (torBanners > 0) torBanners-- }
+
+    /** Whether one banner is in view: its screen is started and some of it is inside the window. Main thread only. Told by
+     *  the lifecycle itself, not by a recomposition, which an app in the background does not get. */
+    internal class BannerSight(private val shown: () -> Unit, private val gone: () -> Unit) {
+        private var inView = false
+        var started = false
+            set(value) { field = value; settle() }
+        var placed = false
+            set(value) { field = value; settle() }
+
+        private fun settle() {
+            val now = started && placed
+            if (now == inView) return
+            inView = now
+            if (now) shown() else gone()
+        }
     }
 
     /** Their own channels, so Android's settings switch these off without the sync notification, and the word about Tor

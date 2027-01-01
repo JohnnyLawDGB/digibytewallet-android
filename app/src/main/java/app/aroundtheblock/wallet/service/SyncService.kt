@@ -598,16 +598,13 @@ class SyncService : Service() {
             }
         }
 
-        // TOR-FALLBACK-DISCLOSE: only the open, unlocked app shows the banner this flag raises.
+        // TOR-FALLBACK-DISCLOSE: only the wallet screen shows the banner this flag raises.
         serviceScope.launch {
             _torFailureActive.collect { direct ->
                 runCatching {
-                    SendNotifications.torDirect(this@SyncService, direct) { walletManager.walletState.value is WalletState.Locked }
+                    SendNotifications.torDirect(this@SyncService, direct)
                 }.onFailure { android.util.Log.w("SyncService", "Tor notification failed", it) }
             }
-        }
-        serviceScope.launch {
-            walletManager.walletState.collect { if (it is WalletState.Unlocked) runCatching { SendNotifications.unlocked(this@SyncService) } }
         }
 
         // The user turned Tor off: nothing is degraded any more, so a "Tor unavailable"

@@ -283,7 +283,7 @@ class SendNotificationsTest {
     private val due get() = Word(say = { 1 }, stands = false, tell = { wrote++; true })
 
     @Test fun `with the app on screen nothing is shown and nothing is used up, and what was up goes`() = runBlocking {
-        shade.up += Kind.entries
+        shade.up += Kind.entries - Kind.TOR_DIRECT
         SendNotifications.whileOnScreen(shade) {
             assertTrue("withdrawn on opening", shade.up.isEmpty())
             settle(Kind.LATE, due)
@@ -307,66 +307,93 @@ class SendNotificationsTest {
 
     // ── Tor failed and the app connects directly ──
 
-    private fun tor(direct: Boolean, locked: Boolean = true) = SendNotifications.torDirect(shade, direct) { locked }
+    private fun tor(direct: Boolean) = SendNotifications.torDirect(shade, direct)
+    private fun banner() = SendNotifications.BannerSight({ SendNotifications.torBannerShown(shade) }, SendNotifications::torBannerGone)
+    private val saidOnce = listOf(Kind.TOR_DIRECT)
 
-    @Test fun `a Tor fallback is said once for each, while the app is locked or not on screen`() = runBlocking {
+    @After fun torIsBack() = tor(direct = false)
+
+    @Test fun `a Tor fallback is said once for each, with the app not on screen`() {
         tor(direct = false)   // the flag as it starts
         assertTrue(shade.shows.isEmpty())
         repeat(3) { tor(direct = true) }
-        assertEquals(listOf(Kind.TOR_DIRECT), shade.shows)
+        assertEquals(saidOnce, shade.shows)
         assertEquals(listOf(R.string.notif_tor_direct), shade.texts)
         tor(direct = false)
         assertTrue("Tor is back, or was turned off", shade.up.isEmpty())
-        SendNotifications.whileOnScreen(shade) { tor(direct = true, locked = true) }   // the PIN screen hides the banner
-        assertEquals(2, shade.shows.size)
-        tor(direct = false)
+        tor(direct = true)
+        assertEquals("another fallback", 2, shade.shows.size)
     }
 
-    @Test fun `with the wallet open the banner says it, and leaving the app does not say it again`() = runBlocking {
-        tor(direct = false)
-        SendNotifications.whileOnScreen(shade) { tor(direct = true, locked = false) }
+    /** Settings, Send, an asset, the PIN screen: the app is open and the banner is on none of them. */
+    @Test fun `on another screen, or with the app locked, the notification says it and stays until the banner is seen`() = runBlocking {
+        SendNotifications.whileOnScreen(shade) {
+            tor(direct = true)
+            assertEquals(saidOnce, shade.shows)
+        }
+        SendNotifications.whileOnScreen(shade) { assertEquals("opening the app is not seeing it", setOf(Kind.TOR_DIRECT), shade.up) }
+        val b = banner().apply { started = true }
+        assertEquals("not scrolled into view yet", setOf(Kind.TOR_DIRECT), shade.up)
+        b.placed = true
+        assertTrue("the banner says it now", shade.up.isEmpty())
+        b.started = false
+        tor(direct = true)
+        assertEquals(saidOnce, shade.shows)
+    }
+
+    @Test fun `with the banner in view nothing is shown, and leaving the wallet screen does not say it again`() {
+        val b = banner().apply { started = true; placed = true }   // drawn from the same flag, maybe before the service's look
+        tor(direct = true)
+        b.started = false
         tor(direct = true)
         assertTrue(shade.shows.isEmpty())
-        tor(direct = false); tor(direct = true, locked = false)
-        assertEquals("not on screen, and the lock has not landed yet", 1, shade.shows.size)
-        tor(direct = false)
-    }
-
-    @Test fun `unlocked, or opened, as it is shown or after, it goes again`() = runBlocking {
-        tor(direct = false)
-        SendNotifications.whileOnScreen(shade) {
-            var locked = true
-            shade.onShow = { locked = false }
-            SendNotifications.torDirect(shade, true) { locked }
-            assertEquals(1, shade.shows.size)
-            assertTrue("unlocked in between", shade.up.isEmpty())
-            shade.onShow = {}
-            tor(direct = false); tor(direct = true)
-            assertEquals("the PIN screen", setOf(Kind.TOR_DIRECT), shade.up)
-            SendNotifications.unlocked(shade)
-            assertTrue("the banner is seen now", shade.up.isEmpty())
-        }
+        // In the background the old banner is still composed, but not seen: a new fallback is said.
         tor(direct = false); tor(direct = true)
-        SendNotifications.unlocked(shade)
-        assertEquals("nobody looks at the app", setOf(Kind.TOR_DIRECT), shade.up)
-        tor(direct = false)
-        assertTrue(flat("service/SyncService.kt").contains("walletManager.walletState.collect { if (it is WalletState.Unlocked) runCatching { SendNotifications.unlocked(this@SyncService) } }"))
+        assertEquals(saidOnce, shade.shows)
+        b.started = true
+        assertTrue(shade.up.isEmpty())
+        b.started = false
     }
 
-    @Test fun `nothing is said of Tor with its channel switched off, or during a wipe`() {
-        tor(direct = false)
+    @Test fun `a banner seen for a moment after its fallback is over tells of no later one`() {
+        tor(direct = true); tor(direct = false)
+        banner().apply { started = true; placed = true; started = false }
+        tor(direct = true)
+        assertEquals(2, shade.shows.size)
+    }
+
+    @Test fun `the banner is in view only while its screen is started and it is in the window, each once`() {
+        val seen = mutableListOf<String>()
+        val b = SendNotifications.BannerSight({ seen += "shown" }, { seen += "gone" })
+        b.placed = true; assertTrue(seen.isEmpty())
+        repeat(2) { b.started = true }
+        b.placed = false; b.placed = true
+        repeat(2) { b.started = false }
+        assertEquals(listOf("shown", "gone", "shown", "gone"), seen)
+    }
+
+    @Test fun `with its channel switched off the fallback is not counted as told, and nothing is shown during a wipe`() {
         shade.allowed = false
-        tor(direct = true); tor(direct = false)
+        tor(direct = true)
         shade.allowed = true
-        WipeGuard.begin()
-        tor(direct = true); tor(direct = false)
-        assertTrue(shade.shows.isEmpty())
+        tor(direct = true)
+        assertEquals(saidOnce, shade.shows)
+        tor(direct = false)
+        shade.onShow = { WipeGuard.begin() }
+        tor(direct = true)
+        assertTrue("a wipe began as it was shown", shade.up.isEmpty())
+        tor(direct = false); tor(direct = true)
+        assertEquals(2, shade.shows.size)
     }
 
     @Test fun `the Tor word follows the banner's flag, in one place, on its own channel`() {
         val sync = flat("service/SyncService.kt")
-        assertTrue(sync.contains("_torFailureActive.collect { direct -> runCatching { SendNotifications.torDirect(this@SyncService, direct) { walletManager.walletState.value is WalletState.Locked }"))
+        assertTrue(sync.contains("_torFailureActive.collect { direct -> runCatching { SendNotifications.torDirect(this@SyncService, direct) }"))
         assertEquals(1, Regex("SendNotifications\\.torDirect\\(").findAll(sync).count())
+        val screen = flat("ui/wallet/WalletScreen.kt").substringAfter("private fun TorFailureBanner(")
+        assertTrue(screen.contains("sight.started = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)"))
+        assertTrue(screen.contains("onDispose { lifecycle.removeObserver(observer); sight.started = false }"))
+        assertTrue(screen.contains(".onGloballyPositioned { sight.placed = !it.boundsInWindow().isEmpty }"))
         assertEquals(SendNotifications.TOR_CHANNEL_ID, Kind.TOR_DIRECT.channel)
         assertTrue((Kind.entries - Kind.TOR_DIRECT).all { it.channel == SendNotifications.CHANNEL_ID })
         assertTrue(flat("service/SendNotifications.kt").contains("NotificationCompat.Builder(app, kind.channel)"))

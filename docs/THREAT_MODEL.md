@@ -164,7 +164,7 @@ exposure. Bold entries are known residual risks.
   while Tor is on). **If Tor fails, the wallet falls back to direct
   connections**, for peers and for its own HTTP requests, after raising
   the "Tor unavailable" banner (risk 5), and, since 4.1.7, a notification
-  when the app is locked or not on screen. The Tor setting says so
+  wherever that banner is not in view. The Tor setting says so
   before Tor is turned on.
   **Not covered:** the in-app Market is a WebView whose network stack
   ignores the app's proxy; while Tor is on the wallet says so and
