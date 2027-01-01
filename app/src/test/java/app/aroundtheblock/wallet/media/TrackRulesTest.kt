@@ -39,7 +39,8 @@ class TrackRulesTest {
 
     @Test fun `the listed codecs pass, up to the limits`() {
         val good = listOf(
-            video(), video(MimeTypes.VIDEO_VP8), video(MimeTypes.VIDEO_H264), video(width = 1_080, height = 1_920), video { setFrameRate(60.02f) },
+            video(), video(MimeTypes.VIDEO_VP8), video(MimeTypes.VIDEO_H264), video(width = 1_080, height = 1_920), video(width = 1_920, height = 1_088),
+            video(width = 1_080, height = 2_220), video(MimeTypes.VIDEO_H264, 1_080, 2_400), video(MimeTypes.VIDEO_VP8, 1_088, 2_400), video(width = 2_400, height = 1_080), video { setFrameRate(60.02f) },
             audio(), audio(MimeTypes.AUDIO_MPEG), audio(MimeTypes.AUDIO_VORBIS), audio(MimeTypes.AUDIO_OPUS),
             audio(channels = 8, rate = 192_000), audio(channels = 1, rate = 8_000),
             audio { setMaxInputSize(MediaLimits.MAX_SAMPLE_BYTES) },
@@ -58,7 +59,8 @@ class TrackRulesTest {
             audio(MimeTypes.AUDIO_ALAW) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(MimeTypes.AUDIO_FLAC) to PlaybackEnd.CANNOT_PLAY_FORMAT,
             audio(MimeTypes.AUDIO_RAW) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(MimeTypes.AUDIO_MPEG_L2) to PlaybackEnd.CANNOT_PLAY_FORMAT,
             video(width = 3_840, height = 2_160) to PlaybackEnd.PICTURE_TOO_LARGE, video(width = 1_920, height = 1_088 + 1) to PlaybackEnd.PICTURE_TOO_LARGE,
-            video(width = 1_922, height = 100) to PlaybackEnd.PICTURE_TOO_LARGE, video(width = Format.NO_VALUE) to PlaybackEnd.BROKEN,
+            video(width = 2_402, height = 100) to PlaybackEnd.PICTURE_TOO_LARGE, video(width = 1_440, height = 2_400) to PlaybackEnd.PICTURE_TOO_LARGE,
+            video(width = 1_089, height = 2_400) to PlaybackEnd.PICTURE_TOO_LARGE, video(width = 1_440, height = 1_440) to PlaybackEnd.PICTURE_TOO_LARGE, video(width = Format.NO_VALUE) to PlaybackEnd.BROKEN,
             video { setFrameRate(61f) } to PlaybackEnd.CANNOT_PLAY_FORMAT,
             audio(channels = 9) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(channels = Format.NO_VALUE) to PlaybackEnd.CANNOT_PLAY_FORMAT,
             audio(rate = 192_001) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(rate = Format.NO_VALUE) to PlaybackEnd.CANNOT_PLAY_FORMAT,
@@ -66,6 +68,18 @@ class TrackRulesTest {
             audio { setMaxInputSize(MediaLimits.MAX_SAMPLE_BYTES + 1) } to PlaybackEnd.BROKEN,
         )
         assertEquals(expected, expected.mapValues { refusal(it.key) })
+    }
+
+    /** What was worked out from the largest picture, worked out again. */
+    @Test fun `the limits that hang on the size of a picture hold for the largest one`() {
+        val pixels = MediaLimits.LONG_SIDE * MediaLimits.SHORT_SIDE
+        val blocks = pixels / 256
+        assertEquals("1088x2400", 2_611_200, pixels)
+        // 400 bytes a block is what H.264 allows at most by its A.3.1; 384 bytes are a block not compressed at all. Not a ceiling: near-lossless noise can be larger, and is refused by the sample cap.
+        assertTrue("one H.264 picture at 400 bytes a block: ${blocks * 400}", blocks * 400 <= MediaLimits.MAX_SAMPLE_BYTES)
+        assertTrue("one VP8 or VP9 picture, not compressed", pixels * 3 / 2 <= MediaLimits.MAX_SAMPLE_BYTES)
+        assertTrue("some pictures at their largest are read ahead", MediaLimits.BUFFER_BYTES >= 4 * MediaLimits.MAX_SAMPLE_BYTES)
+        assertTrue("and one more on top", MediaLimits.MAX_BUFFERED_BYTES >= MediaLimits.BUFFER_BYTES + 2 * MediaLimits.MAX_SAMPLE_BYTES)
     }
 
     @Test fun `H264 is held to the size its own setup says, not only the box around it`() {
@@ -126,8 +140,14 @@ class TrackRulesTest {
         assertEquals("upright", null, judged(description(68, 120).unit()))
         assertEquals("in fields", null, judged(description(120, 34, whole = false).unit()))
         assertEquals("4096x2304 cropped to 1920x1080", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(256, 144, listOf(0, 1_088, 0, 612)).unit()))
-        assertEquals("one block more across", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(121, 68).unit()))
-        assertEquals("one block more down", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(120, 69).unit()))
+        assertEquals("1080x2400, as a phone records its screen", null, judged(description(68, 150, listOf(0, 4, 0, 0)).unit()))
+        assertEquals("1080x2220", null, judged(description(68, 139, listOf(0, 4, 0, 2)).unit()))
+        assertEquals("on its side", null, judged(description(150, 68).unit()))
+        assertEquals("one block more across", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(151, 68).unit()))
+        assertEquals("one block more down", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(150, 69).unit()))
+        assertEquals("taller", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(68, 151).unit()))
+        assertEquals("1440x2400", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(90, 150).unit()))
+        assertEquals("cropped to 1080x2400", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(90, 150, listOf(0, 180, 0, 0)).unit()))
         assertEquals("fields count double", PlaybackEnd.PICTURE_TOO_LARGE, judged(description(120, 68, whole = false).unit()))
         assertEquals("nothing left behind the crop", PlaybackEnd.BROKEN, judged(description(crop = listOf(0, 960, 0, 0)).unit()))
         assertEquals("a crop larger than the picture", PlaybackEnd.BROKEN, judged(description(crop = listOf(0, 0, 2_000, 0)).unit()))
@@ -149,9 +169,9 @@ class TrackRulesTest {
         )
         assertEquals(emptyMap<String, Any>(), good.mapValues { judged(it.value.unit()) }.filterValues { it != null })
         // What is read in front of the size is stepped over exactly: a size one block too large is still found behind it.
-        for (high in listOf(colour(lists = flat), colour(lists = sent))) assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, judged(description(121, profile = 100, high = high).unit()))
+        for (high in listOf(colour(lists = flat), colour(lists = sent))) assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, judged(description(151, profile = 100, high = high).unit()))
         for (cycle in listOf(0L, 1L, 7L, 255L)) assertEquals("a cycle of $cycle", PlaybackEnd.PICTURE_TOO_LARGE,
-            judged(description(121, order = { number(1).raw("0").signed(5).signed(-5).number(cycle); repeat(cycle.toInt()) { signed(it.toLong()) } }).unit()))
+            judged(description(151, order = { number(1).raw("0").signed(5).signed(-5).number(cycle); repeat(cycle.toInt()) { signed(it.toLong()) } }).unit()))
         assertEquals("zeros behind it", null, judged(description().unit() + ByteArray(5), byteArrayOf(0, 0, 0, 1, 0x68, 1)))
     }
 
@@ -195,7 +215,7 @@ class TrackRulesTest {
         assertEquals("10 bits under the name of High", PlaybackEnd.CANNOT_PLAY_FORMAT, judged(description(profile = 100, high = colour(luma = 2, chromaDepth = 2)).unit()))
         fun second(of: Fields) = of.unit().also { it[4] = 0x6F }
         assertEquals("a second view's", PlaybackEnd.CANNOT_PLAY_FORMAT, judged(second(description(profile = 118, high = colour()))))
-        assertEquals("a second view's is held to the size too", PlaybackEnd.PICTURE_TOO_LARGE, judged(second(description(121))))
+        assertEquals("a second view's is held to the size too", PlaybackEnd.PICTURE_TOO_LARGE, judged(second(description(151))))
     }
 
     @Test fun `the reviewer's cropped file is refused`() {

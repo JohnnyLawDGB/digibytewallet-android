@@ -184,7 +184,9 @@ fun AssetDetailScreen(
                             Modifier
                         },
                         onPictureShown = { pictureShown = it; if (it) pictureState = PictureState.DRAWN },
-                        onPictureFailed = { if (pictureState != PictureState.DRAWN) pictureState = PictureState.FAILED },
+                        onPictureFailed = {
+                            if (pictureState != PictureState.DRAWN && viewModel.pictureNeverDrawn(declared?.imageUrl)) pictureState = PictureState.FAILED
+                        },
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
