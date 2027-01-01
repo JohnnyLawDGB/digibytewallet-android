@@ -12,7 +12,9 @@ the phrase of a real wallet: it makes its own, for coins that are to be swept an
                         (createrawtransaction takes an address once, so it cannot make many coins on one address.)
   --self-test           checks the key and the addresses against vectors/phrase-key, and the transaction's own bytes
 
-How many coins: a sweep takes up to 624 in one transaction. 640 give two transactions, 1,300 give three. They need not
+How many coins: a sweep takes up to 624 in one transaction. 640 give two transactions, 1,300 give three. More than
+about 1,880 are refused: the commands below hand the transaction over as one shell argument, which Linux limits to
+131,072 bytes. For a larger trial make two of them. They need not
 be worth much: 0.005 to 0.02 DGB each, and two larger ones that must go out first.
 
   python3 -I scripts/komodo-trial.py new --coins 1300 --out /somewhere/private/trial
@@ -33,7 +35,8 @@ import sys
 sys.dont_write_bytecode = True
 CORE = os.environ.get("CORE_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "native", "src", "main", "jni", "digibytewallet-core")
 SATS = 100_000_000
-MAX_COINS = 2500   # 34 bytes each: the funding transaction stays under 100,000
+MAX_ARG = 131_072      # Linux, MAX_ARG_STRLEN: one argument, with its closing zero byte
+FUNDING_ROOM = 3_000   # hex characters the node's wallet adds before the last command: about 9 signed inputs and the change
 
 
 def load(*path):
@@ -85,9 +88,26 @@ def outputs_hex(pkh, coin_list):
     return (b"\2\0\0\0" + varint(0) + varint(len(coin_list)) + outs + b"\0\0\0\0").hex()
 
 
+def too_long(n, segwit):
+    """Whether n coins, funded and signed, no longer fit in the one argument the last commands pass: '["<hex>"]'."""
+    size = len(outputs_hex(bytes(20), [(i < segwit, 1) for i in range(n)]))
+    return size + FUNDING_ROOM + len('[""]') + 1 > MAX_ARG
+
+
+def most_coins(segwit):
+    n = 3
+    while not too_long(n + 1, segwit):
+        n += 1
+    return n
+
+
 def new(args):
-    if not 2 < args.coins <= MAX_COINS or not 0 <= args.segwit < args.coins - 2:
-        sys.exit("--coins is 3 to %d, and --segwit fewer than that" % MAX_COINS)
+    if args.coins < 3 or not 0 <= args.segwit < args.coins - 2:
+        sys.exit("--coins is 3 or more, and --segwit at least 3 fewer than that")
+    if too_long(args.coins, args.segwit):
+        sys.exit("%d coins make a transaction too long for one shell argument (%d bytes), so digibyte-cli could not be "
+                 "given it. Nothing was written. Use --coins %d or fewer, or make two trials."
+                 % (args.coins, MAX_ARG, most_coins(args.segwit)))
     phrase = mnemonic(secrets.token_bytes(32))
     legacy, segwit, pkh = addresses(phrase)
     todo = coins(args.coins, args.segwit)
@@ -121,7 +141,10 @@ def self_test():
     assert len(todo) == 1300 and sum(s for s, _ in todo) == 3 and sorted(v for _, v in todo)[-2:] == [30_000_000, 50_000_000]
     raw = bytes.fromhex(outputs_hex(b"\x11" * 20, todo))
     assert raw[:8] == b"\2\0\0\0\0\xfd" + (1300).to_bytes(2, "little") and len(raw) == 12 + 1297 * 34 + 3 * 31
-    assert len(outputs_hex(b"\x11" * 20, coins(MAX_COINS, 3))) // 2 < 99_000
+    most = most_coins(3)
+    assert 1_850 < most < 1_900 and too_long(most + 1, 3) and not too_long(1300, 3)
+    assert len('["%s"]' % outputs_hex(b"\x11" * 20, coins(most, 3))) + FUNDING_ROOM < MAX_ARG
+    assert len('["%s"]' % outputs_hex(b"\x11" * 20, coins(1_930, 3))) >= MAX_ARG     # what no shell would take
     print("PASS: komodo-trial self-test")
 
 
