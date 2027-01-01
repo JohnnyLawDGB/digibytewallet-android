@@ -2523,6 +2523,7 @@ class SyncService : Service() {
             val savedFilters = FilterHeaderStore.load(this@SyncService)
             if (savedFilters != null) {
                 val ok = NativeBridge.setCompactFilterChain(savedFilters)
+                if (ok) cfPending.headersRestored(savedFilters)
                 android.util.Log.i("SyncService",
                     "BIP158: restored filter chain (${savedFilters.size} bytes, ok=$ok)")
             }

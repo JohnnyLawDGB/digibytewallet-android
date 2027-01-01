@@ -28,7 +28,7 @@ class CfLedgerModelTest {
 
     private class Killed : RuntimeException()
 
-    private class World(private val r: Random) {
+    private class World(private val r: Random, private val ledgerOnly: Boolean = false) {
         val n = 40
         val payments = (1..n).filter { r.nextInt(4) == 0 }.toSet()
 
@@ -50,9 +50,23 @@ class CfLedgerModelTest {
         val log = StringBuilder()
         var killsOn = true
 
+        private val handed = ArrayList<ByteArray>()                      // the core's own ledgers, to know a bare one by
+
         init { newProcess() }
 
-        private fun newProcess() { pending = CfPendingState { dLedger } }
+        private fun newProcess() {
+            pending = CfPendingState { dLedger }
+            handed.clear()
+            if (ledgerOnly || r.nextInt(5) > 0) pending.headersRestored(dHeaders)       // else nobody says which chain this is
+        }
+
+        /** A bare ledger may not turn a surfaced height into a scanned one: the mark goes with it. */
+        private fun checkMark(was: ByteArray?, now: ByteArray) {
+            if (was == null || handed.any { it === now }) return
+            val mark = CfScanLedgerStore.abandonedBelow(was)
+            if (mark <= CfScanLedgerStore.lowestNeeded(now) && CfScanLedgerStore.abandonedBelow(now) < mark)
+                fail("the bare ledger drops the surfaced mark $mark:$log")
+        }
 
         /** BRCompactFilterChainSerialize's layout. A header says whether it is honest, whose lie it is, and its height. */
         private fun chainBytes(): ByteArray = ByteBuffer.allocate(46 + 32*tip).order(ByteOrder.LITTLE_ENDIAN)
@@ -66,7 +80,7 @@ class CfLedgerModelTest {
             .putInt(0x43464C31).putInt(3).putInt(start).putInt(scanned).putInt(requested).putInt(abandoned).putInt(holes.size)
             .also { b -> holes.forEach { b.putInt(it).put(0).put(0) } }.putInt(0).array()
 
-        private fun ledgerCallback() { pending.note(snapshot(), 0L) }
+        private fun ledgerCallback() { val b = snapshot(); handed += b; pending.note(b, 0L) }
 
         private fun advance() { scanned = maxOf(scanned, minOf(requested, (holes.firstOrNull() ?: Int.MAX_VALUE) - 1)) }
 
@@ -109,6 +123,7 @@ class CfLedgerModelTest {
         /** The chain is replaced from [from], and the scan goes back to it (BRCFScanLedgerRewindTo and the re-Init). */
         fun rebuild(from: Int) {
             log.append(" rebuild@$from")
+            everRebuilt = true
             tip = from - 1
             val band = abandoned
             if (from <= scanned) { scanned = from - 1; requested = minOf(requested, from - 1) }
@@ -151,14 +166,19 @@ class CfLedgerModelTest {
 
         private fun meanwhile() { if (killsOn) repeat(r.nextInt(3)) { step() } }
 
+        private var everRebuilt = false
+
         fun save(gateOpen: Boolean, failing: Int) {
             log.append(" save(${if (gateOpen) "open" else "shut"},$failing)")
             val o = CfStateFlush.flush(
                 pending,
                 ledger = CfStateFlush.Store({ false }) { bytes, _ -> rethrowing {
                     meanwhile(); mayDie("before ledger")
-                    if (r.nextInt(100) < failing) StoreWrite.FAILED
-                    else {
+                    if (r.nextInt(100) < failing) {
+                        if (r.nextInt(4) == 0) dLedger = bytes        // replaced, and only then the failure (DurableFile)
+                        StoreWrite.FAILED
+                    } else {
+                        checkMark(dLedger, bytes)
                         dLedger = bytes
                         log.append(" [ledger need=${CfScanLedgerStore.lowestNeeded(bytes)} claims<=${CfScanLedgerStore.requested(bytes)}]")
                         mayDie("after ledger"); meanwhile(); StoreWrite.LANDED
@@ -172,7 +192,8 @@ class CfLedgerModelTest {
                 },
                 headers = CfStateFlush.Store({ false }) { bytes, _ -> rethrowing {
                     meanwhile()
-                    if (r.nextInt(100) < failing) StoreWrite.FAILED
+                    if (ledgerOnly && killsOn) StoreWrite.FAILED
+                    else if (r.nextInt(100) < failing) { if (r.nextInt(4) == 0) dHeaders = bytes; StoreWrite.FAILED }
                     else { dHeaders = bytes; log.append(" [headers<=${storedTip()}]"); mayDie("after headers"); StoreWrite.LANDED }
                 } },
                 beforeHeaders = { rethrowing { meanwhile() } },
@@ -180,7 +201,9 @@ class CfLedgerModelTest {
             died?.let { died = null; throw it }
             check("after save")
             // Only a write that fails keeps headers back: never a refused checkpoint, and never a rebuild.
-            if (failing == 0) assertTrue("headers are kept back:$log", o.headers != StoreWrite.FAILED)
+            if (failing == 0 && !ledgerOnly) assertTrue("headers are kept back:$log", o.headers != StoreWrite.FAILED)
+            // Nor do headers that do not land keep a ledger back, unless the chain was rebuilt.
+            if (ledgerOnly && !everRebuilt) assertTrue("the ledger is kept back:$log", o.ledger != StoreWrite.FAILED)
         }
 
         /** The flush turns what a write throws into a failure. A kill is not one: nothing more of the save runs. */
@@ -204,6 +227,7 @@ class CfLedgerModelTest {
             // BRPeerManagerCFLedgerRestore: nothing above the restored chain is claimed
             if (requested > tip) {
                 holes.removeIf { it > tip }; requested = tip; scanned = minOf(scanned, tip); start = minOf(start, tip + 1)
+                abandoned = minOf(abandoned, tip + 1)
                 advance()
             }
         }
@@ -262,6 +286,18 @@ class CfLedgerModelTest {
 
     @Test fun `nor for a wallet whose checkpoint is refused from some point on`() {
         everySeed { seed -> var left = 1 + (seed % 7).toInt(); run(seed) { left-- > 0 } }
+    }
+
+    /** No space for the headers, a file of megabytes, while the small ledger still fits. */
+    @Test fun `nor does a wallet whose headers never land lose its ledger`() {
+        everySeed { seed ->
+            val r = Random(seed)
+            val w = World(r, ledgerOnly = true)
+            repeat(40) {
+                try { if (r.nextInt(3) == 0) w.save(gateOpen = true, failing = 0) else w.step() } catch (_: Killed) { w.restart() }
+            }
+            w.finish()
+        }
     }
 
     private companion object { const val SEEDS = 20_000L }

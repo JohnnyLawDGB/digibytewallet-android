@@ -994,27 +994,72 @@ static void case_rescan_stays_inside_the_stored_window(void)
     fxFree(&f);
 }
 
-// A restored ledger claims no height above the restored filter-header chain: nobody stored what it was judged on.
+// Both files as a cold start reads them: the filter headers stored through `through`, and the ledger beside them.
+static uint8_t *saveLedger(Fx *f, size_t *n)
+{
+    *n = BRPeerManagerCFLedgerSerialize(f->m, NULL, 0);
+    uint8_t *led = malloc(*n); BRPeerManagerCFLedgerSerialize(f->m, led, *n);
+    return led;
+}
+static void restoreChain(Fx *f, uint32_t through)
+{
+    BRCompactFilterChainTruncate(f->m->compactFilterChain, through + 1);
+    size_t n = BRCompactFilterChainSerialize(f->m->compactFilterChain, NULL, 0);
+    uint8_t *b = malloc(n); BRCompactFilterChainSerialize(f->m->compactFilterChain, b, n);
+    BRPeerManagerSetCompactFilterChain(f->m, BRCompactFilterChainDeserialize(b, n));
+    free(b);
+}
+
+// A restored ledger claims no height above the filter headers stored beside it: nobody stored what it was judged on.
+// Also when an answer has already extended the restored chain by the time the ledger is restored.
 static void case_restored_ledger_ends_at_the_chain(void)
 {
-    uint32_t s = aboveTable();
-    Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 60, s + 41, s + 50, 2);
-    syncFrom(&f, 0, 1);
-    check(scanned(&f) == f.tip && ! payFound(&f), "setup: scanned on forged headers, the payment missed");
-    size_t n = BRPeerManagerCFLedgerSerialize(f.m, NULL, 0);
-    uint8_t *led = malloc(n); BRPeerManagerCFLedgerSerialize(f.m, led, n);
-    BRCompactFilterChainTruncate(f.m->compactFilterChain, s + 41);        // the headers as stored one save earlier
-    check(BRPeerManagerCFLedgerRestore(f.m, led, n) == 1, "setup: the ledger is restored");
-    BRPeerManagerSnapAutoFetchThroughToScanFrontier(f.m);
-    check(BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == s + 41, "the scan resumes where the stored headers end");
-    heal(&f, 1);
-    check(payFound(&f), "the payment above them is found");
-    free(led);
-    n = BRPeerManagerCFLedgerSerialize(f.m, NULL, 0); led = malloc(n); BRPeerManagerCFLedgerSerialize(f.m, led, n);
-    uint32_t before = scanned(&f);
-    check(BRPeerManagerCFLedgerRestore(f.m, led, n) == 1 && scanned(&f) == before, "a ledger the headers cover is restored as it is");
-    free(led);
-    fxFree(&f);
+    for (int answered = 0; answered < 2; answered++) {
+        uint32_t s = aboveTable();
+        Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 60, s + 41, s + 50, 2);
+        syncFrom(&f, 0, 1);
+        check(scanned(&f) == f.tip && ! payFound(&f), "setup: scanned on forged headers, the payment missed");
+        size_t n; uint8_t *led = saveLedger(&f, &n);
+        restoreChain(&f, s + 40);
+        if (answered) { f.m->cfHeadersRequestedThrough = 0; drive(&f, 1); check(answerLast(&f, 1, 0) && cfNext(&f) == f.tip + 1, "setup: an answer first"); }
+        UInt32SetLE(&led[20], s + 55);                            // surfaced up to there: a mark, not a scan
+        check(BRPeerManagerCFLedgerRestore(f.m, led, n) == 1, "setup: the ledger is restored");
+        BRPeerManagerSnapAutoFetchThroughToScanFrontier(f.m);
+        check(BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == s + 41, "the scan resumes where the stored headers end");
+        heal(&f, 1);
+        check(payFound(&f), "the payment above them is found");
+        free(led);
+        led = saveLedger(&f, &n);
+        uint32_t before = scanned(&f);
+        restoreChain(&f, f.tip);
+        check(BRPeerManagerCFLedgerRestore(f.m, led, n) == 1 && scanned(&f) == before, "a ledger the headers cover is restored as it is");
+        free(led);
+        fxFree(&f);
+    }
+}
+
+// An in-process recreate restores the ledger but no chain, and arms at a height remembered from long ago. Whether the
+// first headers come before or after the ledger is restored, a finished scan stays finished.
+static void case_recreate_keeps_a_finished_scan(void)
+{
+    for (int answered = 0; answered < 2; answered++) {
+        uint32_t s = aboveTable();
+        Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 3000, UINT32_MAX, 0, 1);
+        syncFrom(&f, 0, 0);
+        check(scanned(&f) == f.tip, "setup: scanned to the tip");
+        size_t n; uint8_t *led = saveLedger(&f, &n);
+        BRPeerManagerSetCompactFilterChain(f.m, NULL);
+        BRPeerManagerEnableAutoCompactFilterFetch(f.m, s);
+        f.m->cfHeadersRequestedThrough = 0;
+        Ask q; while (lastAsk(&f, 0, &q));
+        drive(&f, 0);
+        if (answered) check(answerLast(&f, 0, 0) && cfNext(&f) < f.tip, "setup: the first answer is in");
+        check(BRPeerManagerCFLedgerRestore(f.m, led, n) == 1, "setup: the ledger is restored");
+        BRPeerManagerSnapAutoFetchThroughToScanFrontier(f.m);
+        check(BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == f.tip + 1, answered ? "after the first answer the scan is still finished"
+                                                                                       : "before any answer the scan is still finished");
+        free(led); fxFree(&f);
+    }
 }
 
 // The record of what the bound sent back ends where the disputed stretch starts: that stretch is outside the bound.
@@ -1153,6 +1198,7 @@ static const Case CASES[] = {
     { "below_floor_stays_scanned",        case_below_floor_stays_scanned },
     { "rescan_stays_inside_the_stored_window", case_rescan_stays_inside_the_stored_window },
     { "restored_ledger_ends_at_the_chain", case_restored_ledger_ends_at_the_chain },
+    { "recreate_keeps_a_finished_scan",   case_recreate_keeps_a_finished_scan },
     { "bound_counts_below_the_window",    case_bound_counts_below_the_window },
     { "lone_rounds_go_by_the_corroborated_claim", case_lone_rounds_go_by_the_corroborated_claim },
     { "rescans_are_bounded",              case_rescans_are_bounded },

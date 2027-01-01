@@ -8,8 +8,9 @@ package app.aroundtheblock.wallet.core.sync
  * smallest first: if a bounded teardown flush runs out of time, it is the multi-MB header chain (a restore
  * optimization) that is left one interval stale.
  *
- * CF-WINDOW-RESCAN: after a rebuild of the filter-header chain the order is another: a bare ledger, the
- * headers, then the ledger, each only once the one before landed. [CfPendingState] says why.
+ * CF-WINDOW-RESCAN: when the filter-header chain is another than the one on disk, the headers go before the
+ * ledger, which waits for them; and no headers land while the stored ledger claims what a rebuild voided.
+ * [CfPendingState] says why.
  *
  * STORE-DURABILITY: a store write answers [StoreWrite]. Only [StoreWrite.FAILED] means the latest
  * state is not on disk; the service's coalesced writer and its synchronous flush both run this one
@@ -49,30 +50,33 @@ object CfStateFlush {
     ): Outcome = synchronized(pending.saving) {
         val now = pending.capture()
 
+        fun write(b: ByteArray, of: CfPendingState.Snapshot): StoreWrite =
+            ledger.put(of, b).also { pending.ledgerWritten(b, of.epoch, it == StoreWrite.LANDED) }
         fun saveLedger(): StoreWrite {
             val l = now.ledger ?: return StoreWrite.NONE
             if (ledger.isObsolete(l.epoch)) return StoreWrite.OBSOLETE
             if (!runCatching(checkpointGate).getOrDefault(false)) return StoreWrite.FAILED
-            return ledger.put(l).also { pending.ledgerWritten(l.bytes, l.epoch, it == StoreWrite.LANDED) }
+            return write(l.bytes, l)
         }
         fun saveHeaders(): StoreWrite = (now.headers?.let { headers.put(it) } ?: StoreWrite.NONE)
-            .also { pending.headersSaved(now, landed = !it.failed) }
+            .also { if (it != StoreWrite.OBSOLETE) pending.headersWritten(now, landed = it == StoreWrite.LANDED) }
+        /** False while the stored ledger still claims what the rebuild voided: nothing may be written beside it. */
+        fun settle(): Boolean = pending.bareFor(now).let { it == null || !write(it, now.ledger!!).failed }
+            .also { if (!it) pending.unsettled(now) }
 
-        if (!now.rebuilt) {
+        if (!now.otherChain) {
             val l = saveLedger()
+            val settled = !l.failed || settle()
             runCatching(beforeHeaders)
-            return Outcome(l, saveHeaders())
+            return Outcome(l, if (settled) saveHeaders() else heldBack(now))
         }
-        // The chain was rebuilt: nothing may be written beside a claim that the one before it has not made true.
-        val bare = pending.bareFor(now)?.let { b ->
-            ledger.put(now.ledger!!, b).also { pending.ledgerWritten(b, now.ledger.epoch, it == StoreWrite.LANDED) }
-        } ?: StoreWrite.NONE
+        val settled = settle()
         runCatching(beforeHeaders)
-        if (bare.failed) {
-            pending.headersSaved(now, landed = false)
-            return Outcome(StoreWrite.FAILED, if (now.headers == null) StoreWrite.NONE else StoreWrite.FAILED)
-        }
+        if (!settled) return Outcome(StoreWrite.FAILED, heldBack(now))
         val h = saveHeaders()
-        return Outcome(if (h.failed) StoreWrite.FAILED else saveLedger(), h)
+        return Outcome(if (h.failed) heldBack(now.ledger) else saveLedger(), h)
     }
+
+    private fun heldBack(now: CfPendingState.Capture) = heldBack(now.headers)
+    private fun heldBack(s: CfPendingState.Snapshot?) = if (s == null) StoreWrite.NONE else StoreWrite.FAILED
 }

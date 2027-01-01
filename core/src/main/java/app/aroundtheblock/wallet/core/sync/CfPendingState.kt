@@ -9,16 +9,17 @@ package app.aroundtheblock.wallet.core.sync
  * A ledger claims every height up to its requested one, except its holes: the next start does not look at those
  * again. What can make a claim untrue is a rebuild of the filter-header chain: what was judged from some height up
  * was judged on headers that are gone. The core says so by opening those heights again, in the next ledger it hands
- * over. That is a MOVE, and its [Capture.bottom] is the lowest height opened. A rebuild above everything judged opens
- * nothing; the new headers show it, because they do not carry on the ones before ([FilterHeaderStore.continues]).
+ * over. The lowest height opened since the file was written is the [Capture.bottom]: from there up the file's claims
+ * are void.
  *
  * So a save takes both states in one step ([capture]: they then belong to one chain) and [CfStateFlush] writes them
- * in an order that is true after every single write:
- *  - one chain since the stored headers: the ledger, then the headers. What the ledger claims above the stored
- *    headers, if the save ends between the two, the core drops when it restores it.
- *  - a rebuild: first, if the file claims anything from the bottom up, a BARE ledger, which claims what is below the
- *    lowest height the move or the file still needs, and nothing else. It claims nothing the file did not, so it
- *    needs no transaction checkpoint. Then the headers, then the new ledger. Each waits for the one before.
+ * in an order that is true after every single write. Two questions decide it.
+ *  - Does the file claim anything from the bottom up? Then the new ledger must replace it before any headers land, or,
+ *    when that cannot be stored, a BARE ledger: it claims what is below the lowest height the bottom or the file still
+ *    needs, and nothing else. It claims nothing the file did not, so it needs no transaction checkpoint.
+ *  - Do the new headers carry on the stored ones ([FilterHeaderStore.carriesOn])? Then the ledger goes first: what it
+ *    claims above the stored headers, if the save ends there, the core drops when it restores it. If not, the chain on
+ *    disk is another one, and the headers go first: the new ledger only once they landed.
  *
  * A stored ledger that is merely behind (a wallet whose checkpoint is refused keeps a frozen one) holds no headers
  * back.
@@ -30,20 +31,18 @@ class CfPendingState(private val storedLedger: () -> ByteArray?) {
     /** Bytes the core handed over, and the epoch of their store then: a delete since makes them stale. */
     class Snapshot(val bytes: ByteArray, val epoch: Long)
 
-    /** Both states at one moment; whether the chain was rebuilt since the headers on disk were taken, and the lowest
-     *  height that opened again. [settles]: with [headers] on disk, neither is so any more. */
-    internal class Capture(
-        val ledger: Snapshot?, val headers: Snapshot?, val rebuilt: Boolean, val bottom: Long?, val settles: Boolean,
-    )
+    /** Both states at one moment, the lowest height opened since the file was written, and whether the headers are of
+     *  another chain than the stored ones. */
+    internal class Capture(val ledger: Snapshot?, val headers: Snapshot?, val bottom: Long?, val otherChain: Boolean)
 
     /** Held for one whole save, its checkpoint included. */
     internal val saving = Any()
 
     private var ledger: Snapshot? = null
     private var headers: Snapshot? = null
+    private var storedTips: List<FilterHeaderStore.Tip> = emptyList()  // of what may be on disk; empty: nobody said
     private var file: ByteArray? = null      // the ledger on disk, as of [fileEpoch]
     private var fileEpoch: Long? = null
-    private var rebuilt = false
     private var bottom: Long? = null
 
     @get:Synchronized val hasLedger: Boolean get() = ledger != null
@@ -62,33 +61,39 @@ class CfPendingState(private val storedLedger: () -> ByteArray?) {
     }
 
     /** New filter headers from the core. */
-    @Synchronized fun noteHeaders(bytes: ByteArray, epoch: Long) {
-        // The first of a session may belong to another chain than the file: nothing here knows.
-        if (headers.let { it == null || !FilterHeaderStore.continues(it.bytes, bytes) }) rebuilt = true
-        headers = Snapshot(bytes, epoch)
-    }
+    @Synchronized fun noteHeaders(bytes: ByteArray, epoch: Long) { headers = Snapshot(bytes, epoch) }
+
+    /** The core starts from [bytes], the headers on disk. Until this is said, any new ones count as another chain's. */
+    @Synchronized fun headersRestored(bytes: ByteArray) { storedTips = listOfNotNull(FilterHeaderStore.tip(bytes)) }
 
     /** The stored ledger was deleted, or its wallet is gone: what was handed over is not to be written. */
     @Synchronized fun dropLedger() { ledger = null }
 
-    @Synchronized fun dropHeaders() { headers = null }
+    @Synchronized fun dropHeaders() { headers = null; storedTips = emptyList() }
 
     @Synchronized internal fun capture(): Capture {
-        // The headers may still be the old chain's: then this save takes the claims back, and the new chain's headers
-        // will show the rebuild themselves.
-        val c = Capture(ledger, headers, rebuilt || bottom != null, bottom, settles = headers != null)
-        if (c.settles) { rebuilt = false; bottom = null }
+        val c = Capture(ledger, headers, bottom, otherChain = headers != null &&
+            (storedTips.isEmpty() || storedTips.any { !FilterHeaderStore.carriesOn(headers!!.bytes, it) }))
+        bottom = null   // a move from here on is for the next save; this one's is put back if the file stays as it is
         return c
     }
 
-    /** How the headers of [c] fared: until they are on disk, its move stays. */
-    @Synchronized internal fun headersSaved(c: Capture, landed: Boolean) {
-        if (!c.settles || landed) return
-        rebuilt = rebuilt || c.rebuilt
-        bottom = listOfNotNull(bottom, c.bottom).minOrNull()
+    /** The save of [c] is over, and the file still claims what [c]'s bottom voids. */
+    @Synchronized internal fun unsettled(c: Capture) { bottom = listOfNotNull(bottom, c.bottom).minOrNull() }
+
+    /** The headers of [c] were given to their store. A failed save can have replaced the file, so both may be there;
+     *  a chain that carries on the new one carries on whatever that one does, which need not be kept. */
+    @Synchronized internal fun headersWritten(c: Capture, landed: Boolean) {
+        val bytes = c.headers?.bytes ?: return
+        val now = FilterHeaderStore.tip(bytes) ?: return
+        storedTips = when {
+            landed -> listOf(now)
+            storedTips.isEmpty() -> storedTips
+            else -> storedTips.filterNot { FilterHeaderStore.carriesOn(bytes, it) } + now
+        }
     }
 
-    /** The bare ledger [c] needs on disk before anything else, or null when the file claims nothing from its bottom up. */
+    /** The bare ledger that settles [c], or null when the file claims nothing from its bottom up. */
     @Synchronized internal fun bareFor(c: Capture): ByteArray? {
         val had = file ?: return null
         val moved = c.bottom ?: return null

@@ -164,6 +164,37 @@ class CfStateFlushTest {
         assertEquals(listOf("blocks", "headers", "gate", "ledger 13/12"), d.last)
     }
 
+    @Test fun `headers that never land keep no ledger back while the chain is the stored one`() {
+        val d = Disk(bytes(5))
+        d.pending.headersRestored(chain(5))
+        d.headersFail = true
+        for (at in 6..9) {
+            d.headers(chain(at)); d.note(bytes(at))
+            assertEquals(CfStateFlush.Outcome(StoreWrite.LANDED, StoreWrite.FAILED), d.flush())
+        }
+        assertEquals(10L, CfScanLedgerStore.lowestNeeded(d.ledger!!))
+    }
+
+    @Test fun `the first headers of a session that are another chain are a rebuild`() {
+        for (known in listOf(true, false)) {             // false: nobody said what the session started from
+            val d = Disk(bytes(5))
+            if (known) d.pending.headersRestored(chain(8))
+            d.headers(chain(9, branch = if (known) 1 else 0, fork = 7)); d.note(bytes(9))
+            assertTrue(d.flush().allLanded)
+            assertEquals(listOf("blocks", "headers", "gate", "ledger 10/9"), d.last)
+        }
+    }
+
+    @Test fun `a rebuild the newest headers do not show yet - the ledger alone settles it, or the bare one`() {
+        for (gate in listOf(true, false)) {
+            val d = Disk(bytes(10)).settled()
+            d.note(bytes(3))                             // moved back; the new chain's headers are still to come
+            d.flush(gate)
+            assertEquals(listOf("gate", "ledger 4/3", "blocks", "headers"), d.last)
+            assertEquals(3L, CfScanLedgerStore.requested(d.ledger!!))
+        }
+    }
+
     @Test fun `a delete ends what the file claimed`() {
         val d = Disk(bytes(10)).settled()
         d.note(bytes(10)); d.epoch++; d.ledger = null
@@ -192,18 +223,21 @@ class CfStateFlushTest {
     }
 
     @Test fun `which headers carry on`() {
-        assertTrue(FilterHeaderStore.continues(chain(5), chain(5)))
-        assertTrue(FilterHeaderStore.continues(chain(5), chain(9, branch = 1, fork = 6)))
-        assertFalse(FilterHeaderStore.continues(chain(5), chain(9, branch = 1, fork = 5)))
-        assertFalse(FilterHeaderStore.continues(chain(5), chain(4)))
-        assertFalse(FilterHeaderStore.continues(chain(5), ByteArray(10)))
+        fun carriesOn(a: ByteArray, b: ByteArray) = FilterHeaderStore.carriesOn(b, FilterHeaderStore.tip(a)!!)
+        assertTrue(carriesOn(chain(5), chain(5)))
+        assertTrue(carriesOn(chain(5), chain(9, branch = 1, fork = 6)))
+        assertFalse(carriesOn(chain(5), chain(9, branch = 1, fork = 5)))
+        assertFalse(carriesOn(chain(5), chain(4)))
+        assertFalse(carriesOn(chain(5), ByteArray(10)))
         val fromSix = chain(9).let { c ->                // a chain anchored on height 5
             ByteBuffer.allocate(46 + 32*4).order(ByteOrder.LITTLE_ENDIAN).putInt(0x46434243).put(1).put(0).putInt(6)
                 .put(c, 46 + 32*4, 32).putInt(4).put(c, 46 + 32*5, 32*4).array()
         }
-        assertTrue(FilterHeaderStore.continues(chain(5), fromSix))
-        assertTrue(FilterHeaderStore.continues(chain(7), fromSix))
-        assertFalse(FilterHeaderStore.continues(chain(4), fromSix))
+        assertTrue(carriesOn(chain(5), fromSix))
+        assertTrue(carriesOn(chain(7), fromSix))
+        assertFalse(carriesOn(chain(4), fromSix))
+        assertTrue("an empty chain is its anchor", carriesOn(chain(0), chain(3)))
+        assertEquals(null, FilterHeaderStore.tip(ByteArray(10)))
     }
 
     @Test fun `the resume height is the core's`() {

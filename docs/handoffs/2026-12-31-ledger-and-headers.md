@@ -16,26 +16,31 @@ up was judged on headers that are gone.
 
 1. **Take both states at one moment**, under the lock the two core callbacks use to hand them over. The
    core calls the ledger callback before the header callback, so the pair then belongs to one chain.
-2. **Notice a rebuild at the callbacks**, not at the save. Either the new ledger has a height open that the
-   ledger before it claimed (remember the lowest: the *bottom*), or the new headers do not carry on the ones
-   before. The first headers of a session count as a rebuild: nothing says which chain the file holds.
-   It stays noticed until a save has stored headers.
-3. **No rebuild:** transaction checkpoint, ledger, then headers, as before. One that fails stops no other.
-4. **A rebuild:** each step only if the one before landed:
-   1. if the stored ledger claims anything from the bottom up, a **bare ledger**: `scannedThrough` =
-      `requestedThrough` = B - 1, no holes, B = the lower of the bottom and the stored ledger's lowest needed
-      height. It claims nothing the file did not, so it needs no checkpoint and passes a refused one;
-   2. the headers;
-   3. the transaction checkpoint and the new ledger.
-5. The checkpoint is written **after** the pair is taken, so that it covers what the ledger claims.
-6. Saves take turns. After a failed ledger write, read the file again: it can have been replaced.
+2. **Remember the bottom**: at each ledger callback, the lowest height that is open in the new ledger and
+   that the one before it claimed (the first of a session: the file). It is kept until the file is replaced.
+   From the bottom up, the stored ledger's claims are void.
+3. **Compare the new headers with the stored ones**: do they still hold the stored chain's last header at its
+   height? Keep that header and height from the restore at start and from each header write that lands; after
+   one that failed the file can be either, so the new headers must carry on both. Do not assume: with nothing to compare, treat them as another chain, but then a device with no room for the
+   header file never stores a ledger.
+4. **The same chain:** transaction checkpoint, ledger, headers.
+   **Another chain:** headers, then checkpoint and ledger, and the ledger only if the headers landed.
+5. **No headers land while the stored ledger claims anything from the bottom up.** The new ledger settles
+   that in the first order of rule 4. Where it cannot be stored, and always before the headers of another
+   chain, a **bare ledger** does: `scannedThrough` = `requestedThrough` = B - 1, no holes, B = the lower of
+   the bottom and the stored ledger's lowest needed height, and the stored surfaced mark (`abandonedBelow`)
+   if it is not above B. It claims nothing the file did not, so it needs no checkpoint and passes a refused
+   one.
+6. The checkpoint is written **after** the pair is taken, so that it covers what the ledger claims.
+7. Saves take turns. After a failed ledger write, read the file again: it can have been replaced.
 
 A refused checkpoint (a wallet above the 100,000-transaction limit) never holds headers back. Its frozen
-ledger is safe beside newer headers **because** of step 4.1, not by itself: a frozen ledger with a hole can
+ledger is safe beside newer headers **because** of rule 5, not by itself: a frozen ledger with a hole can
 claim too much after a rebuild. (An earlier version of this note said it never could. That was wrong.)
 
-The core adds the last piece: `BRPeerManagerCFLedgerRestore` drops what a ledger claims above the restored
-chain, for a stop between the two writes. So restore the chain before the ledger.
+The core adds the last piece: `BRPeerManagerCFLedgerRestore` drops what a ledger claims above the filter
+headers restored from disk, for a stop between the two writes. So set the stored chain before the ledger is
+restored. A manager that was given no stored chain keeps the ledger as it is.
 
 ## Android
 
