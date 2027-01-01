@@ -27,15 +27,22 @@ internal class PlaybackWatch(
     private var lastAt = openedAt
     private var playedMs = 0L
     private var short = false
+    private var place = -1L
+    private var stillMs = 0L
 
     /** Why playback must end now, or null. [playing] is whether it has been since the last call. */
     fun check(ready: Boolean, playing: Boolean, positionMs: Long): PlaybackEnd? {
         val now = clockMs()
-        if (playing) playedMs += now - lastAt
+        val passed = now - lastAt
+        if (playing) playedMs += passed
         lastAt = now
+        // Of a long time between two looks nothing is known: the main thread was away.
+        stillMs = if (playing && positionMs == place) stillMs + minOf(passed, LOOK_MS) else 0
+        place = positionMs
         return when {
             !ready && now - openedAt > MediaLimits.OPEN_MS -> PlaybackEnd.BROKEN
             positionMs >= MediaLimits.MAX_PLAY_MS || playedMs >= MediaLimits.MAX_PLAY_MS -> PlaybackEnd.TIME_LIMIT
+            stillMs >= MediaLimits.NO_PROGRESS_MS -> PlaybackEnd.PHONE_FAILED
             stillShort() -> PlaybackEnd.LOW_MEMORY
             else -> null
         }
@@ -50,6 +57,8 @@ internal class PlaybackWatch(
     }
 
     companion object {
+        private const val LOOK_MS = 1_000L
+
         fun roomToStart(heap: Heap = Heap.OfThisProcess): Boolean {
             val needed = MediaLimits.HEAP_FLOOR + MediaLimits.MAX_BUFFERED_BYTES
             if (heap.free < needed) heap.collect()

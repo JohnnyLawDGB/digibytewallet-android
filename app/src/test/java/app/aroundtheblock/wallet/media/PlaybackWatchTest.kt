@@ -21,7 +21,32 @@ class PlaybackWatchTest {
         }
     }
 
-    private fun play(ms: Long, positionMs: Long = 0, playing: Boolean = true): PlaybackEnd? { now += ms; return watch.check(true, playing, positionMs) }
+    private var at = 0L
+    /** It moves on by a little each time, unless told otherwise. */
+    private fun play(ms: Long, positionMs: Long = ++at, playing: Boolean = true): PlaybackEnd? { now += ms; return watch.check(true, playing, positionMs) }
+
+    @Test fun `five seconds in one place while it plays are the end, whenever they began`() {
+        for (before in listOf(1, 7, 13)) {
+            val watch = PlaybackWatch({ now }, heap)
+            fun look(position: Long, playing: Boolean = true): PlaybackEnd? { now += 250; return watch.check(true, playing, position) }
+            repeat(before) { assertEquals(null, look(it * 250L)) }
+            val stuck = before * 250L
+            assertEquals(null, look(stuck))
+            repeat(19) { assertEquals("$before, $it", null, look(stuck)) }
+            assertEquals("$before", PlaybackEnd.PHONE_FAILED, look(stuck))
+        }
+    }
+
+    @Test fun `a pause, a move and a main thread that was away are not standing still`() {
+        fun look(position: Long, playing: Boolean = true, ms: Long = 250): PlaybackEnd? { now += ms; return watch.check(true, playing, position) }
+        look(1_000)
+        repeat(40) { assertEquals("paused", null, look(1_000, playing = false)) }
+        repeat(19) { assertEquals(null, look(1_000)) }
+        assertEquals("moved back by the user", null, look(200))
+        repeat(19) { assertEquals(null, look(200)) }
+        assertEquals("moved on", null, look(201))
+        repeat(3) { assertEquals("one look in a minute", null, look(201, ms = 60_000)) }
+    }
 
     @Test fun `it opens within ten seconds or not at all`() {
         now += 10_000

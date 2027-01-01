@@ -21,4 +21,10 @@ ff -f lavfi -i color=size=1080x2220:rate=10:duration=0.1 $BE -c:v libx264 -prese
 L="-f lavfi -i color=size=64x48:rate=1:duration=900 -f lavfi -i anullsrc=sample_rate=8000:channel_layout=mono:duration=900"
 ff $L $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p -c:a aac -b:a 8k long.mp4
 ff $L $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p -c:a aac -b:a 8k -movflags frag_keyframe+empty_moov+default_base_moof long-fragmented.mp4
+# 24 bits need the longer header of a WAV, which also names the speakers: for one channel, the one in front.
+ff -f lavfi -i sine=frequency=440:sample_rate=8000:duration=0.3 $BE -ac 1 -c:a pcm_s24le mono24.wav
+# VP9 in a profile that is not played: 4:4:4, and ten bits.
+ff $(v 128x96) $BE -c:v libvpx-vp9 -b:v 20k -pix_fmt yuv444p vp9-444.mp4
+ff $(v 128x96) $BE -c:v libvpx-vp9 -b:v 20k -pix_fmt yuv420p10le vp9-ten.mp4
+ff $(v 128x96) $BE -c:v libvpx-vp9 -b:v 20k -pix_fmt yuv420p vp9.mp4
 }

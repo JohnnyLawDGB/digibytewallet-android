@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -23,12 +24,14 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.drm.DrmSessionManager
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.BundledExtractorsAdapter
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -226,9 +229,11 @@ class AssetMediaPlayer internal constructor(
 
         /** Every track here is one [TrackRules] let through. One that is left out has no decoder on this phone. */
         override fun onTracksChanged(tracks: Tracks) {
-            if (listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO).any { tracks.containsType(it) && !tracks.isTypeSelected(it) }) {
-                end(PlaybackEnd.CANNOT_PLAY_FORMAT)
-            }
+            val out = tracks.groups.firstOrNull { !it.isSelected && !tracks.isTypeSelected(it.type) } ?: return
+            val format = out.getTrackFormat(0)
+            end(if (out.type == C.TRACK_TYPE_VIDEO && !takesSize(format)) {
+                if (MediaLimits.small(format.width, format.height)) PlaybackEnd.PICTURE_TOO_SMALL else PlaybackEnd.PICTURE_TOO_LARGE_FOR_PHONE
+            } else PlaybackEnd.CANNOT_PLAY_FORMAT)
         }
 
         /** A VP8 or VP9 picture can be larger than the file says. The decoder has met it by now; it gets no more. */
@@ -247,12 +252,25 @@ class AssetMediaPlayer internal constructor(
 
         @Suppress("DEPRECATION")
         override fun onTrimMemory(level: Int) {
-            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) end(PlaybackEnd.LOW_MEMORY)
+            when {
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> end(PlaybackEnd.LOW_MEMORY)
+                // These say where the app is, and not that it is short of memory: hidden, which comes just before its
+                // screen stops, and then how far down the list of apps to end.
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> end(PlaybackEnd.STOPPED)
+            }
         }
 
         @Deprecated("the older form of onTrimMemory")
         override fun onLowMemory() = end(PlaybackEnd.LOW_MEMORY)
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
+
+    /** False only when this phone has decoders for [format] and none of them takes its size. */
+    private fun takesSize(format: Format): Boolean = try {
+        val phones = TrackRules.decoders(decoders).getDecoderInfos(format.sampleMimeType.orEmpty(), false, false)
+        phones.isEmpty() || phones.any { it.isVideoSizeAndRateSupported(format.width, format.height, Format.NO_VALUE.toDouble()) }
+    } catch (_: MediaCodecUtil.DecoderQueryException) {
+        true
     }
 
     private fun Player.isReady() = playbackState == Player.STATE_READY || (playbackState == Player.STATE_BUFFERING && !currentTracks.isEmpty)
@@ -340,11 +358,17 @@ class AssetMediaPlayer internal constructor(
             val causes = causes(error)
             return causes.firstNotNullOfOrNull { (it as? MediaRefused)?.why } ?: when {
                 causes.any { it is OutOfMemoryError } -> PlaybackEnd.LOW_MEMORY
-                // The timeout is Media3's, when nothing has moved for a while. Who is to blame is not known.
-                error.errorCode in PHONE_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT -> PlaybackEnd.PHONE_FAILED
+                error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED && isSmall(error) -> PlaybackEnd.PICTURE_TOO_SMALL
+                // The timeout is Media3's, when nothing has moved for a while, and the runtime check is whatever the
+                // playback thread ran into, a decoder that is gone among them. Who is to blame is not known.
+                error.errorCode in PHONE_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+                    error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> PlaybackEnd.PHONE_FAILED
                 else -> PlaybackEnd.BROKEN
             }
         }
+
+        private fun isSmall(error: PlaybackException) =
+            (error as? ExoPlaybackException)?.rendererFormat?.let { MediaLimits.small(it.width, it.height) } == true
 
         fun playsOn(android: Int): Boolean = android >= Build.VERSION_CODES.Q || (ANDROID_9_MEASURED && android == Build.VERSION_CODES.P)
 

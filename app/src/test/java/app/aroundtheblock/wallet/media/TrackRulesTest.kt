@@ -1,10 +1,12 @@
 package app.aroundtheblock.wallet.media
 
 import android.app.Application
+import android.media.AudioFormat
 import androidx.media3.common.C
 import androidx.media3.common.DrmInitData
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.CodecSpecificDataUtil
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.Extractor
@@ -18,6 +20,7 @@ import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.wav.WavExtractor
 import app.aroundtheblock.wallet.core.media.MediaContainer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +71,32 @@ class TrackRulesTest {
             audio { setMaxInputSize(MediaLimits.MAX_SAMPLE_BYTES + 1) } to PlaybackEnd.BROKEN,
         )
         assertEquals(expected, expected.mapValues { refusal(it.key) })
+    }
+
+    @Test fun `VP9 is held to the plain profile, by what the file says and by the pictures themselves`() {
+        fun named(profile: Int) = refusal(video { setInitializationData(CodecSpecificDataUtil.buildVp9CodecPrivateInitializationData(profile.toByte(), 31, 8, 1)) })
+        assertEquals("nothing said", null, refusal(video { setInitializationData(listOf(ByteArray(2))) }))
+        assertEquals(listOf(null, PlaybackEnd.CANNOT_PLAY_FORMAT, PlaybackEnd.CANNOT_PLAY_FORMAT, PlaybackEnd.CANNOT_PLAY_FORMAT), (0..3).map(::named))
+        // The first byte of a picture: two bits that are always 10, then the profile, its low bit first.
+        fun first(vararg pictures: Int) = Vp9Profiles().run { pictures.forEach { feed(byteArrayOf(9, it.toByte(), 0x20), 1, 1); feed(ByteArray(3) { 0x7F }, 0, 3); end() } }
+        first(0b1000_0000, 0b1000_1111) // the same profile, other flags behind it
+        for (profile in listOf(0b1010_0000, 0b1001_0000, 0b1011_0000)) {
+            assertEquals(PlaybackEnd.CANNOT_PLAY_FORMAT, assertThrows(MediaRefused::class.java) { first(0b1000_0000, profile) }.why)
+        }
+    }
+
+    /** The masks are Android's, as Media3 makes them of a file's. */
+    @Test fun `a list of speakers is kept when Android takes it, and else left to Android`() {
+        fun speakers(channels: Int, mask: Int) = TrackRules.speakers(audio(MimeTypes.AUDIO_RAW, channels) { setChannelMask(mask) })
+        val front = AudioFormat.CHANNEL_OUT_STEREO; val middle = AudioFormat.CHANNEL_OUT_FRONT_CENTER
+        val kept = listOf(
+            1 to AudioFormat.CHANNEL_OUT_MONO, 2 to front, 3 to (front or AudioFormat.CHANNEL_OUT_LOW_FREQUENCY),
+            6 to AudioFormat.CHANNEL_OUT_5POINT1, 6 to (front or middle or AudioFormat.CHANNEL_OUT_LOW_FREQUENCY or AudioFormat.CHANNEL_OUT_SIDE_LEFT or AudioFormat.CHANNEL_OUT_SIDE_RIGHT),
+            8 to AudioFormat.CHANNEL_OUT_7POINT1_SURROUND,
+        )
+        for ((channels, mask) in kept) assertEquals("$channels: $mask", mask, speakers(channels, mask))
+        val left = listOf(1 to middle, 2 to (AudioFormat.CHANNEL_OUT_BACK_LEFT or AudioFormat.CHANNEL_OUT_BACK_RIGHT), 3 to (middle or AudioFormat.CHANNEL_OUT_BACK_LEFT or AudioFormat.CHANNEL_OUT_BACK_RIGHT), 2 to Format.NO_VALUE)
+        for ((channels, mask) in left) assertEquals("$channels: $mask", Format.NO_VALUE, speakers(channels, mask))
     }
 
     /** What was worked out from the largest picture, worked out again. */
