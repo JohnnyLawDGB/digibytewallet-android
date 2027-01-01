@@ -245,7 +245,9 @@ class RestoreNudgeTest {
                 }
                 assertTrue("$lang: $withDigiScope", withDigiScope.contains("DigiScope (api.digiscope.me)"))
                 assertTrue("$lang: $withOwn", withOwn.contains("node.example:8443"))
-                assertFalse("$lang names DigiScope for an own server: $withOwn", withOwn.contains("digiscope", ignoreCase = true))
+                assertFalse("$lang names DigiScope for an own server: $withOwn", withOwn.contains("api.digiscope.me", ignoreCase = true))
+                // Once, for the search on the phone (OLD-ACCOUNT-SCAN-WORDS): a DigiAsset it finds is looked up there.
+                assertEquals("$lang lookHere=$lookHere: $withOwn", if (lookHere) 1 else 0, Regex("DigiScope").findAll(withOwn).count())
             }
             if (lang != "values") assertFalse("$lang: the button is English", look == "Look in this wallet")
             else for (lookHere in listOf(true, false)) {

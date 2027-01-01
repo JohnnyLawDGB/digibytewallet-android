@@ -176,8 +176,9 @@ is refused (`restore_source_unanswered`). The English text (`strings_wallet.xml`
   Settings. If coins are missing, open “%1$s” in Settings (the watch-accounts setting's name).
 - Under Coinomi and Another wallet, a note: Coinomi, Ledger, Trezor, Securus and others keep coins on
   older address types. This wallet will also look for those coins, and will count and spend them. That
-  search cannot be turned off later. It runs on this phone and sends nothing to a server. Stop using the
-  phrase in the other app.
+  search cannot be turned off later. It runs on this phone. A DigiAsset it finds is looked up at DigiStamp
+  and DigiScope, like any other this wallet holds. Stop using the phrase in the other app. *(Reworded in 4.1.7: until then
+  it said that the search "sends nothing to a server", which the asset lookup makes untrue.)*
 - Button: **Continue**.
 
 "Coinomi", "DigiScope" and "Digi-ID" are names and stay untranslated. The restore options and the two

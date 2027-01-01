@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\nNo Samsung, abra também Assistência do dispositivo → Bateria → \"Apps que nunca entram em suspensão\" e adicione o HoldFast Wallet.</string>
     <string name="battery_open_settings">Abrir configurações</string>
     <string name="tor_title">Novo recurso de privacidade</string>
-    <string name="tor_body">O roteamento Tor já está disponível. Quando ativado, sua carteira se conecta à rede DigiByte por meio do Tor, ocultando seu endereço IP dos pares.\n\nAtivar o roteamento Tor?</string>
+    <string name="tor_body">O roteamento Tor já está disponível. Quando ativado, sua carteira se conecta à rede DigiByte por meio do Tor, ocultando seu endereço IP dos pares.\n\nSe o Tor falhar, a carteira se conecta diretamente, e os pares e os servidores podem ver seu endereço IP. O app avisa quando isso acontece.\n\nAtivar o roteamento Tor?</string>
     <string name="tor_enable">Ativar</string>
     <string name="common_not_now">Agora não</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">Falha ao atualizar o saldo</string>
     <string name="wallet_reconcile_unreachable">Não conseguimos alcançar o nó de reconciliação após esta atualização. O saldo exibido pode estar desatualizado.</string>
     <string name="wallet_tor_unavailable">Tor indisponível: usando conexões diretas</string>
-    <string name="wallet_tor_timeout">O Tor não alcançou a rede a tempo, então a carteira está se conectando diretamente aos pares nesta sessão. Seu IP fica visível aos pares até você reiniciar o app.</string>
+    <string name="wallet_tor_timeout">O Tor não se conectou ou parou. A carteira agora se conecta diretamente, então os pares e os servidores podem ver seu endereço IP. Para tentar o Tor de novo, toque em “%1$s” ou reinicie o app.</string>
     <string name="wallet_node_offline">Seu nó está offline</string>
     <string name="wallet_node_offline_body">O nó pareado não está acessível ou não está servindo compact filters no momento. Verifique se ele está em execução e acessível e se tem peerblockfilters=1 configurado.</string>
     <string name="wallet_node_not_dialled">Seu nó não está conectado</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Enviar ativo</string>
     <string name="as_broadcast">Transação transmitida</string>
+    <string name="as_sending">Enviando…</string>
+    <string name="as_sending_wait">A carteira envia isto e espera que um par aceite. Pode levar meio minuto.</string>
     <string name="as_send_failed">Falha no envio</string>
     <string name="as_balance">Saldo: %1$s</string>
     <string name="as_quantity">Quantidade</string>
@@ -463,11 +465,12 @@
     <string name="ni_more_holes">+%1$d mais…</string>
     <string name="ni_privacy">Privacidade</string>
     <string name="ni_tor">Roteamento Tor</string>
+    <string name="ni_tor_fallback">Se o Tor falhar, a carteira se conecta diretamente, e os pares e os servidores podem ver seu endereço IP. O app avisa quando isso acontece.</string>
     <string name="ni_dandelion">Transmissão Dandelion</string>
     <string name="ni_dandelion_sub">Oculta qual par viu sua transação primeiro. Volta para uma transmissão normal se nenhum nó Dandelion estiver acessível.</string>
     <string name="ni_own_node">Nó próprio</string>
     <string name="ni_use_own_node">Usar meu próprio nó</string>
-    <string name="ni_use_own_node_sub">Sincronizar apenas pelo seu nó DigiByte (compact filters). Seu nó precisa rodar peerblockfilters=1.</string>
+    <string name="ni_use_own_node_sub">A carteira dá preferência ao seu nó DigiByte (compact filters). Ela também usa outros pares, a menos que “%1$s” esteja ativado. Seu nó precisa rodar peerblockfilters=1.</string>
     <string name="ni_setup_guide">Como configurar seu próprio nó</string>
     <string name="ni_setup_guide_sub">Duas linhas no digibyte.conf permitem que um nó que você já executa atenda esta carteira. Ainda não tem um nó? Comece aqui.</string>
     <string name="ni_scan_node_qr">Escanear QR do nó</string>
@@ -508,8 +511,8 @@
     <string name="sec_wipe_after_enabled">Apagar após %1$d ativado</string>
     <string name="sec_recovery_phrase">Frase de recuperação</string>
     <string name="sec_view_phrase">Ver frase de recuperação</string>
-    <string name="sec_view_phrase_sub">Requer PIN + verificação biométrica</string>
-    <string name="sec_view_phrase_body">Sua frase de recuperação dá acesso total à sua carteira.\n\n• Nunca a compartilhe com ninguém\n• Nunca a digite em nenhum site\n• Guarde-a offline em um lugar seguro\n\nContinuar requer PIN + autenticação biométrica.</string>
+    <string name="sec_view_phrase_sub">Pede seu PIN, e sua digital ou seu rosto se o app puder usá-los neste telefone</string>
+    <string name="sec_view_phrase_body">Sua frase de recuperação dá acesso total à sua carteira.\n\n• Nunca a compartilhe com ninguém\n• Nunca a digite em nenhum site\n• Guarde-a offline em um lugar seguro\n\nPara continuar, o app pede seu PIN, e sua digital ou seu rosto se puder usá-los neste telefone.</string>
     <string name="sec_understand">Eu entendi: continuar</string>
     <string name="sec_danger_zone">Zona de perigo</string>
     <string name="sec_wipe_wallet">Apagar carteira</string>
@@ -627,7 +630,7 @@
     <string name="ab_security_value">Autocustódia</string>
     <string name="ab_security_desc">Suas chaves nunca saem deste dispositivo. Nenhuma empresa ou servidor guarda seus fundos: só você controla sua carteira. Se você perder sua frase semente, ninguém pode recuperá-la para você.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Verificação Simplificada de Pagamento: sincroniza diretamente com a rede P2P do DigiByte sem baixar a blockchain inteira. Usa compact block filters BIP157/158: sua carteira baixa os filtros e os verifica no próprio aparelho, então os endereços que você possui nunca saem do seu telefone.</string>
+    <string name="ab_sync_desc">Verificação Simplificada de Pagamento: sincroniza diretamente com a rede P2P do DigiByte sem baixar a blockchain inteira. Usa compact block filters BIP157/158: sua carteira baixa os filtros e os verifica neste telefone, então a sincronização não envia seus endereços a ninguém. Uma verificação que você mesmo inicia, como “%1$s”, envia-os a um servidor.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">Este software é fornecido sob a Licença MIT.</string>
@@ -733,6 +736,10 @@
     <string name="reconcile_not_in_wallet">Não está nesta carteira</string>
     <string name="reconcile_wallet_only">Na carteira, não informado pelo nó</string>
     <string name="reconcile_no_missing_funds">Nenhum fundo ausente encontrado.</string>
+    <string name="reconcile_history_not_read">Não foi possível ler o histórico de endereços, então esta busca verificou apenas as moedas não gastas. Uma transação de DigiDollar ou DigiAsset ausente não apareceria aqui. Tente mais tarde.</string>
+    <string name="reconcile_history_partial">Não foi possível verificar todo o histórico de endereços. Uma transação de DigiDollar ou DigiAsset ausente pode não aparecer aqui. Tente mais tarde.</string>
+    <string name="reconcile_history_partial_rescan">Não foi possível verificar todo o histórico de endereços. Uma transação de DigiDollar ou DigiAsset ausente pode não aparecer aqui.</string>
+    <string name="reconcile_history_too_large">O histórico de endereços desta carteira é grande demais para o servidor de consulta, então esta busca verificou apenas as moedas não gastas. Uma transação de DigiDollar ou DigiAsset ausente não apareceria aqui.</string>
     <string name="reconcile_intro_body">Normalmente a carteira encontra suas transações sozinha, usando filtros de bloco compactos (BIP157/158) de pares DigiByte. Se uma sincronização foi interrompida, algumas transações podem faltar na carteira mesmo estando na cadeia.\n\nEsta varredura envia os endereços da sua carteira a um nó DigiByte, pergunta quais saídas não gastas e transações pertencem a eles e adiciona as que faltam na carteira.</string>
     <string name="reconcile_txs_already_in_wallet">Transações já na carteira</string>
     <string name="reconcile_txs_not_added">Transações não adicionadas (não são desta carteira)</string>
@@ -759,7 +766,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor e algumas carteiras antigas guardam moedas em formatos de endereço que esta carteira não usa, então a sincronização não consegue vê-las. Uma verificação pode encontrá-las, mas ela envia os endereços derivados da sua frase para a DigiScope (api.digiscope.me), que informa os fundos que houver neles. Não é necessária para uma frase do HoldFast Wallet ou do antigo app DigiByte. Você também pode executá-la depois em Configurações → Recuperar fundos de outra carteira.</string>
     <string name="restore_other_check">Verificar outros formatos</string>
     <string name="restore_nudge_title">Restaurada, mas nenhum fundo encontrado?</string>
-    <string name="restore_nudge_body">Se esta frase veio de outro app de carteira (Securus, Coinomi, Ledger, Trezor), as moedas podem estar em formatos de endereço que uma restauração normal não verifica. “%1$s” procura os dois formatos mais usados por esses apps, aqui no celular, e não envia nada a nenhum servidor. “%2$s” verifica mais formatos, incluindo os de carteiras DigiByte antigas: envia os endereços derivados da sua frase para %3$s, que informa os fundos que houver neles. Se você definiu uma frase-senha no outro app, restaure novamente e digite-a.</string>
+    <string name="restore_nudge_body">Se esta frase veio de outro app de carteira (Securus, Coinomi, Ledger, Trezor), as moedas podem estar em formatos de endereço que uma restauração normal não verifica. “%1$s” procura os dois formatos mais usados por esses apps, aqui no celular. Um DigiAsset encontrado assim é consultado no DigiStamp e no DigiScope, como qualquer outro desta carteira. “%2$s” verifica mais formatos, incluindo os de carteiras DigiByte antigas: envia os endereços derivados da sua frase para %3$s, que informa os fundos que houver neles. Se você definiu uma frase-senha no outro app, restaure novamente e digite-a.</string>
     <string name="restore_nudge_body_on">Se esta frase veio de outro app de carteira (Securus, Coinomi, Ledger, Trezor), as moedas podem estar em formatos de endereço que uma restauração normal não verifica. “%1$s” verifica mais formatos, incluindo os de carteiras DigiByte antigas: envia os endereços derivados da sua frase para %2$s, que informa os fundos que houver neles. Se você definiu uma frase-senha no outro app, restaure novamente e digite-a.</string>
     <string name="restore_nudge_look_here">Procurar nesta carteira</string>
     <string name="restore_scan_deriving">Derivando endereços…</string>
@@ -906,6 +913,8 @@
         <item quantity="other">Sincronizando %1$d%% — %2$d pares</item>
     </plurals>
     <string name="sync_notif_connecting">Conectando a pares…</string>
+    <string name="sync_notif_only_no_address">Offline: só o seu nó é permitido, e ele não tem um endereço utilizável</string>
+    <string name="sync_notif_only_no_answer">Offline: só o seu nó é permitido, e ele não responde</string>
     <string name="sync_notif_via_tor">" · via Tor"</string>
     <string name="notif_sends_channel">Seus envios</string>
     <string name="notif_sends_channel_desc">Um envio em espera está pronto, um envio ainda não foi confirmado ou um envio que você cancelou foi pago afinal.</string>
@@ -913,6 +922,9 @@
     <string name="notif_send_review">Um envio em espera precisa da sua revisão.</string>
     <string name="notif_send_late">Um envio ainda não foi confirmado.</string>
     <string name="notif_send_lost">Um envio que você cancelou foi pago afinal.</string>
+    <string name="notif_tor_channel">Conexão Tor</string>
+    <string name="notif_tor_channel_desc">O Tor falhou e a carteira se conecta diretamente.</string>
+    <string name="notif_tor_direct">O Tor não está funcionando. A carteira agora se conecta diretamente, e os pares e os servidores podem ver seu endereço IP.</string>
     <string name="hub_handle_title">Escolha seu apelido</string>
     <string name="hub_handle_intro">Sua identidade pseudônima na comunidade. De 3 a 20 caracteres, apenas letras, números e sublinhado.</string>
     <string name="hub_handle_available_desc">Disponível</string>
@@ -957,6 +969,7 @@
     <string name="reconcile_stuck_button">Limpar envios travados</string>
     <string name="reconcile_rebuild_title">Reconstrução completa a partir da cadeia</string>
     <string name="reconcile_done_title">Busca concluída</string>
+    <string name="reconcile_incomplete_title">Busca incompleta</string>
     <string name="reconcile_addresses_scanned">Endereços verificados</string>
     <string name="reconcile_txs_imported">Transações importadas</string>
     <string name="reconcile_history_recovered">Recuperadas do histórico</string>
@@ -964,6 +977,7 @@
     <string name="reconcile_failed_title">A busca falhou</string>
     <string name="reconcile_fail_no_addresses">Nenhum endereço disponível (carteira não carregada?)</string>
     <string name="reconcile_fail_node">A solicitação ao nó falhou — verifique a rede ou o endpoint</string>
+    <string name="reconcile_fail_too_large">Esta carteira é grande demais para o servidor de consulta, então a busca não pôde ser concluída. Não é um problema de rede, e suas moedas não são afetadas. “%1$s”, abaixo, procura transações ausentes sem esse servidor.</string>
     <string name="reconcile_fail_error">A busca parou por um erro: %1$s</string>
     <string name="reconcile_stage_pending">Verificando transações pendentes…</string>
     <string name="reconcile_stage_history">Analisando o histórico de endereços…</string>
@@ -1006,7 +1020,7 @@
     <string name="restore_source_unsure">Não tenho certeza</string>
     <string name="restore_source_unsure_sub">Entra como este aplicativo sempre entrou. Você pode ativar a entrada compatível com a Coinomi depois, em Configurações. Se faltarem moedas, abra “%1$s” em Configurações.</string>
     <string name="restore_source_continue">Continuar</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus e outros guardam moedas em tipos de endereço mais antigos. Esta carteira também vai procurar essas moedas, e vai contá-las e gastá-las. Essa busca não pode ser desativada depois. Ela roda neste telefone e não envia nada a um servidor. Pare de usar a frase no outro aplicativo.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus e outros guardam moedas em tipos de endereço mais antigos. Esta carteira também vai procurar essas moedas, e vai contá-las e gastá-las. Essa busca não pode ser desativada depois. Ela roda neste telefone. Um DigiAsset que ela encontrar é consultado no DigiStamp e no DigiScope, como qualquer outro desta carteira. Pare de usar a frase no outro aplicativo.</string>
     <string name="restore_source_unanswered">A carteira não foi restaurada. Volte e diga de onde vem esta frase, depois tente de novo.</string>
     <string name="restore_other_app_failed">A carteira não foi restaurada. Volte, digite sua frase de novo e tente mais uma vez. Suas moedas estão seguras.</string>
     <string name="set_watch_accounts">Procurar também moedas de outro aplicativo de carteira</string>
@@ -1020,7 +1034,7 @@
     <string name="set_watch_accounts_running_sub">A busca está em andamento. Você poderá enviar quando ela terminar.</string>
     <string name="watch_accounts_title">Procurar moedas antigas</string>
     <string name="watch_accounts_when">Quando esta frase foi usada pela primeira vez?</string>
-    <string name="watch_accounts_cost">A carteira verifica neste telefone cada bloco desde então. Isso pode levar horas. Você não pode enviar até terminar. A busca não envia nada a um servidor.</string>
+    <string name="watch_accounts_cost">A carteira verifica neste telefone cada bloco desde então. Isso pode levar horas. Você não pode enviar até terminar. Um DigiAsset que ela encontrar é consultado no DigiStamp e no DigiScope, como qualquer outro desta carteira.</string>
     <string name="watch_accounts_cannot_undo">Não é possível desativar isto depois.</string>
     <string name="watch_accounts_start">Iniciar</string>
     <string name="watch_accounts_not_started">A busca não começou. Nada foi alterado. Tente de novo.</string>

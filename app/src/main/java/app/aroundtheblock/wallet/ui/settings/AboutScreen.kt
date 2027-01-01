@@ -152,7 +152,7 @@ fun AboutScreen(navController: NavController) {
                     WalletInfoRow(
                         label = stringResource(R.string.ab_sync_method),
                         value = stringResource(R.string.ab_sync_value),
-                        description = stringResource(R.string.ab_sync_desc)
+                        description = stringResource(R.string.ab_sync_desc, stringResource(R.string.set_scan_funds))
                     )
                 }
             }

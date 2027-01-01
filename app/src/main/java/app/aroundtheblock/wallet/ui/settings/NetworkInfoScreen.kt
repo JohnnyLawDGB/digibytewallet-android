@@ -160,6 +160,13 @@ fun NetworkInfoScreen(
                             )
                         }
                     )
+                    // Said before Tor is turned on, not only once it has failed (TOR-FALLBACK-DISCLOSE).
+                    Text(
+                        text = stringResource(R.string.ni_tor_fallback),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF8899AA),
+                        modifier = Modifier.padding(start = 70.dp, end = 16.dp, bottom = 12.dp),
+                    )
 
                     SettingsRow(
                         icon = Icons.Default.AltRoute,
@@ -395,7 +402,7 @@ fun NetworkInfoScreen(
                         icon = Icons.Filled.Dns,
                         iconTint = DigiByteAccent,
                         title = stringResource(R.string.ni_use_own_node),
-                        subtitle = stringResource(R.string.ni_use_own_node_sub),
+                        subtitle = stringResource(R.string.ni_use_own_node_sub, stringResource(R.string.ni_exclusive)),
                         onClick = {
                             viewModel.setCustomNodeEnabled(!customNodeEnabled)
                         },

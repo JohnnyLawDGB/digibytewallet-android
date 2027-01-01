@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\nTrên Samsung, hãy mở thêm Chăm sóc thiết bị → Pin → \"Ứng dụng không bao giờ ngủ\" và thêm HoldFast Wallet.</string>
     <string name="battery_open_settings">Mở cài đặt</string>
     <string name="tor_title">Tính năng riêng tư mới</string>
-    <string name="tor_body">Đã có định tuyến Tor. Khi bật, ví của bạn kết nối tới mạng DigiByte qua Tor, ẩn địa chỉ IP của bạn khỏi các peer.\n\nBật định tuyến Tor?</string>
+    <string name="tor_body">Đã có định tuyến Tor. Khi bật, ví của bạn kết nối tới mạng DigiByte qua Tor, ẩn địa chỉ IP của bạn khỏi các peer.\n\nNếu Tor gặp lỗi, ví kết nối trực tiếp, và các peer cùng máy chủ có thể thấy địa chỉ IP của bạn. Ứng dụng sẽ báo cho bạn khi điều đó xảy ra.\n\nBật định tuyến Tor?</string>
     <string name="tor_enable">Bật</string>
     <string name="common_not_now">Để sau</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">Không làm mới được số dư</string>
     <string name="wallet_reconcile_unreachable">Không thể liên hệ nút đối soát sau bản cập nhật này. Số dư hiển thị có thể đã cũ.</string>
     <string name="wallet_tor_unavailable">Tor không khả dụng: đang dùng kết nối trực tiếp</string>
-    <string name="wallet_tor_timeout">Tor không kết nối được tới mạng kịp thời, nên ví sẽ kết nối trực tiếp tới các peer trong phiên này. IP của bạn hiển thị với các peer cho đến khi bạn khởi động lại ứng dụng.</string>
+    <string name="wallet_tor_timeout">Tor không kết nối được hoặc đã dừng. Ví hiện kết nối trực tiếp, nên các peer và máy chủ có thể thấy địa chỉ IP của bạn. Để thử lại Tor, hãy chạm vào “%1$s” hoặc khởi động lại ứng dụng.</string>
     <string name="wallet_node_offline">Nút của bạn đang ngoại tuyến</string>
     <string name="wallet_node_offline_body">Không tiếp cận được nút đã ghép nối hoặc nút hiện không phục vụ compact filters. Hãy kiểm tra nút đang chạy, có thể tiếp cận và đã đặt peerblockfilters=1.</string>
     <string name="wallet_node_not_dialled">Nút của bạn chưa được kết nối</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Gửi tài sản</string>
     <string name="as_broadcast">Đã phát giao dịch</string>
+    <string name="as_sending">Đang gửi…</string>
+    <string name="as_sending_wait">Ví gửi khoản này và chờ một peer nhận. Việc này có thể mất nửa phút.</string>
     <string name="as_send_failed">Gửi thất bại</string>
     <string name="as_balance">Số dư: %1$s</string>
     <string name="as_quantity">Số lượng</string>
@@ -457,11 +459,12 @@
     <string name="ni_more_holes">+%1$d nữa…</string>
     <string name="ni_privacy">Quyền riêng tư</string>
     <string name="ni_tor">Định tuyến Tor</string>
+    <string name="ni_tor_fallback">Nếu Tor gặp lỗi, ví kết nối trực tiếp, và các peer cùng máy chủ có thể thấy địa chỉ IP của bạn. Ứng dụng sẽ báo cho bạn khi điều đó xảy ra.</string>
     <string name="ni_dandelion">Phát Dandelion</string>
     <string name="ni_dandelion_sub">Ẩn peer nào nhìn thấy giao dịch của bạn đầu tiên. Quay lại phát thường nếu không có nút Dandelion nào khả dụng.</string>
     <string name="ni_own_node">Nút riêng</string>
     <string name="ni_use_own_node">Dùng nút của tôi</string>
-    <string name="ni_use_own_node_sub">Chỉ đồng bộ qua nút DigiByte của bạn (compact filters). Nút của bạn phải bật peerblockfilters=1.</string>
+    <string name="ni_use_own_node_sub">Ví ưu tiên nút DigiByte của bạn (compact filters). Ví cũng dùng các peer khác, trừ khi “%1$s” đang bật. Nút của bạn phải bật peerblockfilters=1.</string>
     <string name="ni_setup_guide">Cách thiết lập nút của riêng bạn</string>
     <string name="ni_setup_guide_sub">Hai dòng trong digibyte.conf giúp nút bạn đang chạy phục vụ ví này. Chưa có nút? Bắt đầu ở đây.</string>
     <string name="ni_scan_node_qr">Quét QR của nút</string>
@@ -502,8 +505,8 @@
     <string name="sec_wipe_after_enabled">Đã bật xóa sau %1$d lần</string>
     <string name="sec_recovery_phrase">Cụm từ khôi phục</string>
     <string name="sec_view_phrase">Xem cụm từ khôi phục</string>
-    <string name="sec_view_phrase_sub">Cần mã PIN + xác thực sinh trắc học</string>
-    <string name="sec_view_phrase_body">Cụm từ khôi phục cho phép truy cập toàn bộ ví của bạn.\n\n• Đừng bao giờ chia sẻ với ai\n• Đừng bao giờ nhập vào bất kỳ trang web nào\n• Lưu ngoại tuyến ở nơi an toàn\n\nĐể tiếp tục cần mã PIN + xác thực sinh trắc học.</string>
+    <string name="sec_view_phrase_sub">Hỏi mã PIN của bạn, và cả vân tay hoặc khuôn mặt nếu ứng dụng dùng được trên điện thoại này</string>
+    <string name="sec_view_phrase_body">Cụm từ khôi phục cho phép truy cập toàn bộ ví của bạn.\n\n• Đừng bao giờ chia sẻ với ai\n• Đừng bao giờ nhập vào bất kỳ trang web nào\n• Lưu ngoại tuyến ở nơi an toàn\n\nĐể tiếp tục, ứng dụng hỏi mã PIN của bạn, và cả vân tay hoặc khuôn mặt nếu dùng được trên điện thoại này.</string>
     <string name="sec_understand">Tôi đã hiểu: Tiếp tục</string>
     <string name="sec_danger_zone">Vùng nguy hiểm</string>
     <string name="sec_wipe_wallet">Xóa ví</string>
@@ -621,7 +624,7 @@
     <string name="ab_security_value">Tự quản lý</string>
     <string name="ab_security_desc">Khóa của bạn không bao giờ rời khỏi thiết bị này. Không công ty hay máy chủ nào giữ tiền của bạn: chỉ bạn kiểm soát ví của mình. Nếu mất cụm từ gốc, không ai có thể khôi phục hộ bạn.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Simplified Payment Verification: đồng bộ trực tiếp với mạng P2P DigiByte mà không cần tải toàn bộ blockchain. Dùng compact block filters BIP157/158: ví tải bộ lọc về và kiểm tra ngay trên máy, nên các địa chỉ bạn sở hữu không bao giờ rời khỏi điện thoại.</string>
+    <string name="ab_sync_desc">Simplified Payment Verification: đồng bộ trực tiếp với mạng P2P DigiByte mà không cần tải toàn bộ blockchain. Dùng compact block filters BIP157/158: ví tải bộ lọc về và kiểm tra ngay trên điện thoại này, nên việc đồng bộ không gửi địa chỉ của bạn cho ai. Một lần kiểm tra do bạn tự bắt đầu, như “%1$s”, sẽ gửi chúng đến máy chủ.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">Phần mềm này được cung cấp theo Giấy phép MIT.</string>
@@ -727,6 +730,10 @@
     <string name="reconcile_not_in_wallet">Không có trong ví này</string>
     <string name="reconcile_wallet_only">Có trong ví, nút không báo cáo</string>
     <string name="reconcile_no_missing_funds">Không tìm thấy tiền bị thiếu.</string>
+    <string name="reconcile_history_not_read">Không đọc được lịch sử địa chỉ, nên lần quét này chỉ kiểm tra các coin chưa chi tiêu. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu sẽ không hiện ở đây. Hãy thử lại sau.</string>
+    <string name="reconcile_history_partial">Không kiểm tra được toàn bộ lịch sử địa chỉ. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu có thể không hiện ở đây. Hãy thử lại sau.</string>
+    <string name="reconcile_history_partial_rescan">Không kiểm tra được toàn bộ lịch sử địa chỉ. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu có thể không hiện ở đây.</string>
+    <string name="reconcile_history_too_large">Lịch sử địa chỉ của ví này quá lớn đối với máy chủ tra cứu, nên lần quét này chỉ kiểm tra các coin chưa chi tiêu. Một giao dịch DigiDollar hoặc DigiAsset bị thiếu sẽ không hiện ở đây.</string>
     <string name="reconcile_intro_body">Thông thường ví tự tìm các giao dịch của bạn bằng bộ lọc khối rút gọn (BIP157/158) từ các nút ngang hàng DigiByte. Nếu một lần đồng bộ bị gián đoạn, một số giao dịch có thể thiếu trong ví dù chúng có trên chuỗi.\n\nLần quét này gửi các địa chỉ của ví đến một nút DigiByte, hỏi những đầu ra chưa tiêu và giao dịch nào thuộc về chúng, rồi thêm những gì ví còn thiếu.</string>
     <string name="reconcile_txs_already_in_wallet">Giao dịch đã có trong ví</string>
     <string name="reconcile_txs_not_added">Giao dịch không được thêm (không thuộc ví này)</string>
@@ -753,7 +760,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor và một số ví cũ giữ coin trên các định dạng địa chỉ mà ví này không dùng, nên đồng bộ không thấy được. Một lần kiểm tra có thể tìm ra chúng, nhưng nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến DigiScope (api.digiscope.me), nơi sẽ báo cáo số tiền trên các địa chỉ đó. Không cần thiết cho cụm từ từ HoldFast Wallet hoặc ứng dụng DigiByte cũ. Bạn cũng có thể chạy sau trong Cài đặt → Khôi phục tiền từ ví khác.</string>
     <string name="restore_other_check">Kiểm tra các định dạng khác</string>
     <string name="restore_nudge_title">Đã khôi phục nhưng không thấy tiền?</string>
-    <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” tìm hai định dạng mà các ứng dụng đó dùng nhiều nhất, ngay trên điện thoại này, và không gửi gì đến máy chủ nào. “%2$s” kiểm tra thêm nhiều định dạng, kể cả định dạng của các ví DigiByte cũ: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %3$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
+    <string name="restore_nudge_body">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” tìm hai định dạng mà các ứng dụng đó dùng nhiều nhất, ngay trên điện thoại này. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiStamp và DigiScope, như mọi DigiAsset khác trong ví này. “%2$s” kiểm tra thêm nhiều định dạng, kể cả định dạng của các ví DigiByte cũ: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %3$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
     <string name="restore_nudge_body_on">Nếu cụm từ này đến từ một ứng dụng ví khác (Securus, Coinomi, Ledger, Trezor), coin của nó có thể nằm trên các định dạng địa chỉ mà việc khôi phục thông thường không kiểm tra. “%1$s” kiểm tra thêm nhiều định dạng, kể cả định dạng của các ví DigiByte cũ: nó gửi các địa chỉ được dẫn xuất từ cụm từ của bạn đến %2$s, nơi sẽ báo cáo số tiền trên các địa chỉ đó. Nếu bạn đã đặt cụm mật khẩu trong ứng dụng kia, hãy khôi phục lại và nhập cụm mật khẩu đó.</string>
     <string name="restore_nudge_look_here">Tìm trong ví này</string>
     <string name="restore_scan_deriving">Đang dẫn xuất địa chỉ…</string>
@@ -892,6 +899,8 @@
         <item quantity="other">Đang đồng bộ %1$d%% — %2$d peer</item>
     </plurals>
     <string name="sync_notif_connecting">Đang kết nối với các peer…</string>
+    <string name="sync_notif_only_no_address">Ngoại tuyến: chỉ cho phép nút của bạn, và nút không có địa chỉ dùng được</string>
+    <string name="sync_notif_only_no_answer">Ngoại tuyến: chỉ cho phép nút của bạn, và nút không trả lời</string>
     <string name="sync_notif_via_tor">" · qua Tor"</string>
     <string name="notif_sends_channel">Các khoản gửi của bạn</string>
     <string name="notif_sends_channel_desc">Lần gửi đang chờ đã sẵn sàng, một khoản gửi chưa được xác nhận, hoặc một khoản gửi bạn đã hủy cuối cùng vẫn được thanh toán.</string>
@@ -899,6 +908,9 @@
     <string name="notif_send_review">Một lần gửi đang chờ cần bạn xem lại.</string>
     <string name="notif_send_late">Một khoản gửi chưa được xác nhận.</string>
     <string name="notif_send_lost">Một khoản gửi bạn đã hủy cuối cùng vẫn được thanh toán.</string>
+    <string name="notif_tor_channel">Kết nối Tor</string>
+    <string name="notif_tor_channel_desc">Tor gặp lỗi và ví kết nối trực tiếp.</string>
+    <string name="notif_tor_direct">Tor không hoạt động. Ví hiện kết nối trực tiếp, và các peer cùng máy chủ có thể thấy địa chỉ IP của bạn.</string>
     <string name="hub_handle_title">Chọn biệt danh của bạn</string>
     <string name="hub_handle_intro">Danh tính ẩn danh của bạn trong cộng đồng. 3-20 ký tự, chỉ gồm chữ, số và dấu gạch dưới.</string>
     <string name="hub_handle_available_desc">Có thể dùng</string>
@@ -943,6 +955,7 @@
     <string name="reconcile_stuck_button">Xóa giao dịch gửi bị kẹt</string>
     <string name="reconcile_rebuild_title">Dựng lại toàn bộ từ chuỗi</string>
     <string name="reconcile_done_title">Quét hoàn tất</string>
+    <string name="reconcile_incomplete_title">Quét chưa đầy đủ</string>
     <string name="reconcile_addresses_scanned">Địa chỉ đã quét</string>
     <string name="reconcile_txs_imported">Giao dịch đã nhập</string>
     <string name="reconcile_history_recovered">Khôi phục từ lịch sử</string>
@@ -950,6 +963,7 @@
     <string name="reconcile_failed_title">Quét thất bại</string>
     <string name="reconcile_fail_no_addresses">Không có địa chỉ nào (ví chưa được tải?)</string>
     <string name="reconcile_fail_node">Yêu cầu tới nút thất bại — hãy kiểm tra mạng hoặc điểm cuối</string>
+    <string name="reconcile_fail_too_large">Ví này quá lớn đối với máy chủ tra cứu, nên lần quét không thể hoàn tất. Đây không phải lỗi mạng và coin của bạn không bị ảnh hưởng. “%1$s” bên dưới tìm các giao dịch bị thiếu mà không cần máy chủ đó.</string>
     <string name="reconcile_fail_error">Quá trình quét dừng do lỗi: %1$s</string>
     <string name="reconcile_stage_pending">Đang kiểm tra giao dịch đang chờ…</string>
     <string name="reconcile_stage_history">Đang quét lịch sử địa chỉ…</string>
@@ -984,7 +998,7 @@
     <string name="restore_source_unsure">Không chắc</string>
     <string name="restore_source_unsure_sub">Đăng nhập như ứng dụng này vẫn luôn làm. Bạn có thể bật đăng nhập tương thích Coinomi sau trong Cài đặt. Nếu thiếu coin, hãy mở “%1$s” trong Cài đặt.</string>
     <string name="restore_source_continue">Tiếp tục</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Ví này cũng sẽ tìm các coin đó, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này và không gửi gì đến máy chủ. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus và các ví khác giữ coin ở các loại địa chỉ cũ. Ví này cũng sẽ tìm các coin đó, rồi tính và chi tiêu chúng. Việc tìm kiếm đó sau này không thể tắt. Nó chạy trên điện thoại này. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiStamp và DigiScope, như mọi DigiAsset khác trong ví này. Hãy ngừng dùng cụm từ trong ứng dụng kia.</string>
     <string name="restore_source_unanswered">Ví chưa được khôi phục. Hãy quay lại, cho biết cụm từ này đến từ đâu rồi thử lại.</string>
     <string name="restore_other_app_failed">Ví chưa được khôi phục. Hãy quay lại, nhập lại cụm từ và thử một lần nữa. Coin của bạn vẫn an toàn.</string>
     <string name="set_watch_accounts">Tìm cả coin từ một ứng dụng ví khác</string>
@@ -998,7 +1012,7 @@
     <string name="set_watch_accounts_running_sub">Đang tìm kiếm. Bạn có thể gửi khi tìm xong.</string>
     <string name="watch_accounts_title">Tìm coin cũ</string>
     <string name="watch_accounts_when">Cụm từ này được dùng lần đầu khi nào?</string>
-    <string name="watch_accounts_cost">Ví kiểm tra trên điện thoại này mọi khối kể từ lúc đó. Việc này có thể mất nhiều giờ. Bạn không thể gửi cho đến khi xong. Việc tìm kiếm không gửi gì đến máy chủ.</string>
+    <string name="watch_accounts_cost">Ví kiểm tra trên điện thoại này mọi khối kể từ lúc đó. Việc này có thể mất nhiều giờ. Bạn không thể gửi cho đến khi xong. DigiAsset mà nó tìm thấy sẽ được tra cứu tại DigiStamp và DigiScope, như mọi DigiAsset khác trong ví này.</string>
     <string name="watch_accounts_cannot_undo">Sau này không thể tắt mục này.</string>
     <string name="watch_accounts_start">Bắt đầu</string>
     <string name="watch_accounts_not_started">Việc tìm kiếm chưa bắt đầu. Không có gì thay đổi. Hãy thử lại.</string>
