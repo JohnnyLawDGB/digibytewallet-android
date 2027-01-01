@@ -80,6 +80,8 @@ class ForeignAssetTransferService(
      * fee input holds none. Null means no source, and then no asset is moved.
      */
     private val stackOf: (suspend (txid: String, vout: Int) -> app.aroundtheblock.wallet.core.asset.send.StackLookup)? = null,
+    /** The wallet's send gate, read only to say why a signature was refused. */
+    private val gate: () -> app.aroundtheblock.wallet.core.send.SendGate.State = { app.aroundtheblock.wallet.core.send.SendGate.read() },
     /** The rule gate's verdict for an asset id: applied to the asset the indexer says is there. */
     private val ruleStateOf: (suspend (assetId: String) -> app.aroundtheblock.wallet.core.asset.rules.TransferRuleState)? = null,
     private val recordOutgoing: (
@@ -379,14 +381,16 @@ class ForeignAssetTransferService(
                         moves += Move(item.outpoint, 0L, null, "${r.reason}: ${r.detail}")
                     }
 
-                    is ForeignAssetTransferPlan.Result.Ok -> {
+                    is ForeignAssetTransferPlan.Result.Ok -> { var handedOver = false; var sentAs: String? = null; try {
                         // K1-RECOVERY: no units, fee, change or destination address.
                         log('i', "${LogTag.outpoint(item.outpoint)}: planned, ${r.plan.inputs.size} input(s)")
                         val signed = sign(r.plan, seedBytes, result.profile, feePerKb)
                         if (signed == null) {
                             log('w', "${LogTag.outpoint(item.outpoint)}: native refused to sign")
                             moves += Move(item.outpoint, r.plan.assetUnits, null,
-                                "native refused to sign — see log for the reason",
+                                if (gate() == app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete)
+                                    app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON
+                                else "native refused to sign — see log for the reason",
                                 spentInputs = r.plan.outpoints())
                             continue
                         }
@@ -396,8 +400,10 @@ class ForeignAssetTransferService(
                                 "signed hex malformed", spentInputs = r.plan.outpoints())
                             continue
                         }
+                        handedOver = true
                         val sent = broadcast(bytes)
                         val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
+                        sentAs = txid
                         if (txid == null) {
                             log('w', "${LogTag.outpoint(item.outpoint)}: not sent")
                             moves += Move(item.outpoint, r.plan.assetUnits, null,
@@ -425,7 +431,17 @@ class ForeignAssetTransferService(
                         log('i', "${LogTag.outpoint(item.outpoint)}: MOVED in ${LogTag.tx(txid)}")
                         moves += Move(item.outpoint, r.plan.assetUnits, txid, null,
                             spentInputs = r.plan.outpoints())
-                    }
+                    } catch (c: kotlinx.coroutines.CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        // This asset's own outcome: what was moved before it stays reported as moved.
+                        log('w', "${LogTag.outpoint(item.outpoint)}: ended in ${t.javaClass.simpleName}")
+                        moves += Move(item.outpoint, r.plan.assetUnits, sentAs, when {
+                            sentAs != null -> null
+                            handedOver -> app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON
+                            else -> LegacySweepService.NOT_BUILT_REASON
+                        }, spentInputs = r.plan.outpoints())
+                    } }
                 }
             }
         }

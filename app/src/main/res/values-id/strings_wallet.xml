@@ -454,6 +454,9 @@
     <string name="rf_sweep_partly_body">%1$d dari %2$d transaksi terkirim. Jalankan Pulihkan dana lagi nanti untuk memindahkan sisanya.</string>
     <string name="rf_fail_too_small">Koin ini terlalu kecil untuk dipindahkan dengan biaya wajar. Koin itu tetap di tempatnya.</string>
     <string name="rf_fail_not_tried">Tidak dikirim, karena transaksi sebelumnya tidak terkirim. Koin ini belum berpindah.</string>
+    <string name="rf_outside_again">Dikirim ke alamat di luar dompet ini, jadi dompet ini tidak melacak koin tersebut. Tunggu sampai transaksi terkonfirmasi sebelum menjalankan Pulihkan dana lagi. Sampai saat itu, pemindaian baru dapat menampilkan koin yang sama.</string>
+    <string name="rf_fail_not_built">Transaksi ini tidak dapat dibuat. Tidak ada bagiannya yang terkirim. Coba lagi.</string>
+    <string name="rf_fail_sync_first">Dompet ini harus selesai sinkronisasi dulu. Tidak ada yang terkirim. Jalankan Pulihkan dana lagi setelah sinkronisasi selesai.</string>
     <string name="restore_source_komodo_note">Frasa dari Komodo Wallet (AtomicDEX)? Pemulihan tidak dapat melihat koin yang disimpannya. Setelah pemulihan, buka “%1$s” di Pengaturan untuk menemukan dan memindahkannya.</string>
     <string name="recover_count_here">Hitung di dompet ini</string>
     <string name="recover_count_here_sub">Tanpa sapu dan tanpa biaya. Dompet ini menghitung koin di sini yang terjangkau pencariannya dan membelanjakannya di tempatnya. Layar ini tetap menawarkan untuk menyapu koin yang tidak dihitungnya.</string>

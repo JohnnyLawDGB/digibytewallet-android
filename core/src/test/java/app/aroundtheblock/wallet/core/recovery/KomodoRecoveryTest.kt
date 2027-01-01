@@ -153,6 +153,7 @@ class KomodoRecoveryTest {
                 book.hex("signed")
             },
             broadcast = { relay("sent") }, log = {},
+            plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open },
         )
         val result = RecoveryScanService.ProfileResult(komodo, listOf(dAddress, segwitAddress),
             derive(listOf(komodo)).getValue(komodo), coins, book.rawTxs(coins))

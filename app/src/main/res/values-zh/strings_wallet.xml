@@ -454,6 +454,9 @@
     <string name="rf_sweep_partly_body">已发送 %2$d 笔交易中的 %1$d 笔。请稍后再次运行恢复资金以转移剩余部分。</string>
     <string name="rf_fail_too_small">这些币金额太小，无法以合理手续费转移。它们会留在原处。</string>
     <string name="rf_fail_not_tried">未发送，因为之前的一笔交易未能发出。这些币没有移动。</string>
+    <string name="rf_outside_again">已发送到此钱包之外的地址，因此此钱包不会跟踪这些币。请等交易确认后再运行恢复资金。在此之前，新的扫描可能会再次显示相同的币。</string>
+    <string name="rf_fail_not_built">无法创建此交易。其中没有任何内容被发送。请重试。</string>
+    <string name="rf_fail_sync_first">此钱包必须先完成同步。未发送任何内容。同步完成后，请再次运行恢复资金。</string>
     <string name="restore_source_komodo_note">助记词来自 Komodo Wallet (AtomicDEX)？恢复钱包时看不到它保存的币。恢复后，请在设置中打开“%1$s”来查找并转移它们。</string>
     <string name="recover_count_here">在此钱包中计入这些币</string>
     <string name="recover_count_here_sub">无需转移，也无手续费。此钱包会计入这里在其搜索范围内的币，并在原处花费它们。它不计入的币，此页面仍会提供转移。</string>

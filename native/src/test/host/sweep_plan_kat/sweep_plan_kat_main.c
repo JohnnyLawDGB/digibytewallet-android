@@ -10,6 +10,13 @@
 //   uneconomic      coins worth no more than their own input's fee are left, when a split is needed
 //   trimmed         a tail whose fee would be 5% or more, and that no exchange helps, gives up its smallest coins
 //   nothing_worth   only dust: no transaction
+//   ties            equal coins go in list order
+//   exchange_*      the coin a later transaction gets for its smallest: the smallest of transaction 0 that helps
+//                   (_smallest), never its largest (_not_largest), never at the price of transaction 0 (_keeps_first),
+//                   and none for a transaction that gives coins up all the same (_undone)
+//   last_one        the transaction that gives coins up is the last one
+//   model           thousands of random wallets planned as a second, slow implementation of the rules written here plans
+//                   them, and in every one no coin left is larger than a coin moved
 //   undecidable     a zero amount, a total above MAX_MONEY, a rate out of range: one transaction, for the signer to refuse
 //   sizes           5,000 and 20,000 coins: every coin is in one transaction or left, never both, never missing
 //   bridge          legacySweepPlan gives the core's answer
@@ -35,6 +42,7 @@ jstring JNICALL NativeBridge_buildAndSignLegacySweep(JNIEnv *, jobject, jbyteArr
 // the reservation of its coins), over the wallet being swept into: a transaction of 624 coins must pass it, and so must
 // the next one while the first is not confirmed.
 #include "signed_spend_gate.h"
+#include "BROutpointClassify.h"
 static BRWallet *g_wallet_to = NULL;
 static double g_now = 1000;
 int wallet_signed_spend_gate(BRTransaction *tx, const char *who) { (void)who; return signed_spend_gate(g_wallet_to, tx, g_now); }
@@ -108,9 +116,80 @@ static size_t check(const char *c, size_t n, size_t txs)
         if (est > TX_MAX_SIZE || fee != g_fees[t]) failf(c, "transaction %zu: estimate %zu, fee %llu, planned %llu", t, est, (unsigned long long)fee, (unsigned long long)g_fees[t]);
         if (odd[t] > (t ? 1 : txs - 1)) failf(c, "transaction %zu: %zu coins out of order", t, odd[t]);
         if (t == 0 && hi[0] != sorted[0]) failf(c, "the largest coin is not in the first transaction");
-        if (left && t && lo[t] < maxLeft) failf(c, "a larger coin than one in transaction %zu was left", t);
+        if (left && lo[t] < maxLeft) failf(c, "a larger coin than one in transaction %zu was left", t);
     }
     return left;
+}
+
+// ---- a second implementation of the rules, slow and plain, sharing only the fee rule with the header --------------
+typedef struct { uint64_t amount; size_t at; } Coin;
+static int takenFirst(const void *a, const void *b)
+{
+    const Coin *x = a, *y = b;
+    if (x->amount != y->amount) return x->amount > y->amount ? -1 : 1;
+    return x->at < y->at ? -1 : x->at > y->at;
+}
+static int signs(const Coin *c, size_t n, uint64_t *fee)
+{
+    uint64_t total = 0;
+    for (size_t i = 0; i < n; i++) total += c[i].amount;
+    return n > 0 && BRLegacySweepFeeCheck(total, n, RATE, NULL, fee) == BR_LEGACY_SWEEP_FEE_CHECK_OK;
+}
+static size_t model(size_t count, int32_t *txOf, uint64_t *fees)
+{
+    static Coin c[N_MAX];
+    size_t n = 0, txs = 0;
+
+    for (size_t i = 0; i < count; i++) { c[i].amount = g_amt[i]; c[i].at = i; txOf[i] = -1; }
+    if (count <= 624 && signs(c, count, &fees[0])) { for (size_t i = 0; i < count; i++) txOf[i] = 0; return 1; }
+    for (size_t i = 0; i < count; i++) if (g_amt[i] > 16000) { c[n].amount = g_amt[i]; c[n++].at = i; }
+    qsort(c, n, sizeof(*c), takenFirst);
+    for (size_t from = 0; from < n; from += 624) {
+        const size_t full = n - from < 624 ? n - from : 624;
+        size_t take = full;
+        if (from && ! signs(&c[from], full, NULL)) {   // every coin of transaction 0 but the largest, smallest first
+            for (size_t d = 623; d >= 1; d--) {
+                Coin mine = c[from + full - 1], its = c[d];
+                if (its.amount <= mine.amount) continue;
+                c[from + full - 1] = its; c[d] = mine;
+                if (signs(&c[from], full, NULL) && signs(c, 624, NULL)) break;
+                c[from + full - 1] = mine; c[d] = its;
+            }
+        }
+        while (take && ! signs(&c[from], take, NULL)) take--;
+        if (! take) break;
+        for (size_t i = 0; i < take; i++) txOf[c[from + i].at] = (int32_t)txs;
+        txs++;
+        if (take < full) break;
+    }
+    for (size_t t = 0; t < txs; t++) {   // the coins of transaction 0 as they ended up
+        uint64_t total = 0; size_t m = 0;
+        if (t == 0 && txs > 1) {
+            for (size_t i = 0; i < count; i++) if (txOf[i] == 0) txOf[i] = -1;
+            for (size_t i = 0; i < 624; i++) txOf[c[i].at] = 0;
+        }
+        for (size_t i = 0; i < count; i++) if (txOf[i] == (int32_t)t) { total += g_amt[i]; m++; }
+        BRLegacySweepFeeCheck(total, m, RATE, NULL, &fees[t]);
+    }
+    return txs;
+}
+// The header's plan is the model's, and what is left is never larger than what is moved.
+static int sameAsModel(const char *c, size_t count)
+{
+    static int32_t want[N_MAX];
+    static uint64_t wantFees[64];
+    size_t n = plan(count), m = model(count, want, wantFees);
+    uint64_t maxLeft = 0, minMoved = UINT64_MAX;
+
+    if (n != m) { failf(c, "%zu coins: %zu transactions, the model makes %zu", count, n, m); return 0; }
+    for (size_t t = 0; t < n; t++) if (g_fees[t] != wantFees[t]) { failf(c, "%zu coins: fee %zu differs", count, t); return 0; }
+    for (size_t i = 0; i < count; i++) {
+        if (g_txOf[i] != want[i]) { failf(c, "%zu coins: coin %zu (%llu) in %d, the model puts it in %d", count, i, (unsigned long long)g_amt[i], g_txOf[i], want[i]); return 0; }
+        if (g_txOf[i] < 0) { if (g_amt[i] > maxLeft) maxLeft = g_amt[i]; }
+        else if (g_amt[i] < minMoved) minMoved = g_amt[i];
+    }
+    if (n && maxLeft > minMoved) { failf(c, "%zu coins: one of %llu is left, one of %llu is moved", count, (unsigned long long)maxLeft, (unsigned long long)minMoved); return 0; }
+    return 1;
 }
 
 static void stress(const char *dPhrase)
@@ -202,6 +281,23 @@ static void stress(const char *dPhrase)
             id = reg ? reg->txHash : UINT256_ZERO;
             if (! reg || ! BRWalletRegisterTransaction(g_wallet_to, reg)) failf(c, "the wallet did not take transaction %zu", t);
             coin_reservation_release(id);
+            // What a second scan asks before it shows anything: exactly the coins sent so far are spent by this wallet.
+            // (BRWalletClassifyOutpoints cannot say it: the wallet holds none of these coins' parents.)
+            {
+                int wrong = 0, heldSays = 0;
+                for (size_t j = 0; j < COINS; j++) {
+                    char text[80];
+                    const char *line = text;
+                    int32_t spent = 9, code = 9;
+                    const jlong in = planned[1 + txs + j];
+
+                    sprintf(text, "%s|%zu", ids[j], j % 2);
+                    if (! BRWalletSpentOutpoints(g_wallet_to, &line, 1, &spent) || spent != (in >= 0 && in <= (jlong)t)) wrong++;
+                    if (BRWalletClassifyOutpoints(g_wallet_to, &line, 1, &code) && code == BR_OUTPOINT_SPENT) heldSays++;
+                }
+                if (wrong) failf(c, "after transaction %zu: the wallet is wrong about %d coins it spent or did not", t, wrong);
+                if (heldSays) failf(c, "the outpoint codes changed: %d of another wallet's coins read SPENT", heldSays);
+            }
             free(raw);
             g_now += 1;
         }
@@ -210,8 +306,9 @@ static void stress(const char *dPhrase)
     end(c);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    const long wallets = argc > 1 ? atol(argv[1]) : 10000;
     size_t n, left;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -262,6 +359,73 @@ int main(void)
     if (left == 0 || left >= 376) failf("trimmed", "%zu left", left);
     for (size_t i = 0; i < 1000; i++) if (g_amt[i] >= 400000 && g_txOf[i] == -1 && n < 2) { failf("trimmed", "coin %zu left", i); break; }
     end("trimmed");
+
+    begin();
+    for (size_t i = 0; i < 1300; i++) g_amt[i] = 100000000;
+    n = plan(1300);
+    if (n != 3) failf("ties", "%zu transactions", n);
+    for (size_t i = 0; i < 1300; i++) if (g_txOf[i] != (int32_t)(i / 624)) { failf("ties", "coin %zu in %d", i, g_txOf[i]); break; }
+    end("ties");
+
+    begin();   // transaction 0: 1 DGB down to 0.377; the lone last coin needs one of more than 408,000 sats
+    for (size_t i = 0; i < 624; i++) g_amt[i] = 100000000 - i * 160000;
+    g_amt[622] = 408000; g_amt[623] = 407000; g_amt[624] = 300000;
+    n = plan(625);
+    if (n != 2 || g_txOf[621] != 1 || g_txOf[624] != 0) failf("exchange_smallest", "coin 621 in %d, coin 624 in %d", g_txOf[621], g_txOf[624]);
+    sameAsModel("exchange_smallest", 625);
+    end("exchange_smallest");
+
+    begin();   // only the largest coin of all would help
+    g_amt[0] = 900000000000ull;
+    for (size_t i = 1; i < 624; i++) g_amt[i] = 330000;
+    for (size_t i = 624; i < 634; i++) g_amt[i] = 300000;
+    n = plan(634);
+    if (n != 1 || g_txOf[0] != 0 || g_txOf[630] != -1) failf("exchange_not_largest", "%zu transactions, the largest in %d", n, g_txOf[0]);
+    sameAsModel("exchange_not_largest", 634);
+    end("exchange_not_largest");
+
+    begin();   // giving coin 1 away would take transaction 0 under the signer's 5%
+    g_amt[0] = 600000; g_amt[1] = 500000;
+    for (size_t i = 2; i < 624; i++) g_amt[i] = 319563;
+    g_amt[624] = 300000;
+    n = plan(625);
+    if (n != 1 || g_txOf[1] != 0 || g_txOf[624] != -1) failf("exchange_keeps_first", "%zu transactions, coin 1 in %d, coin 624 in %d", n, g_txOf[1], g_txOf[624]);
+    sameAsModel("exchange_keeps_first", 625);
+    end("exchange_keeps_first");
+
+    begin();   // the review's case: transaction 1 cannot be made, so nothing is exchanged for transaction 2
+    for (size_t i = 0; i < 1258; i++) g_amt[i] = i < 624 ? 35000000 : 250000;
+    n = plan(1258);
+    if (check("exchange_undone", 1258, n) != 634 || n != 1) failf("exchange_undone", "%zu transactions", n);
+    for (size_t i = 0; i < 624; i++) if (g_txOf[i] != 0) { failf("exchange_undone", "coin %zu of 0.35 DGB is left", i); break; }
+    sameAsModel("exchange_undone", 1258);
+    end("exchange_undone");
+
+    begin();   // transaction 1 gives coins up, so there is no transaction 2, which one exchange would have made
+    for (size_t i = 0; i < 1249; i++) g_amt[i] = i < 624 ? 35000000 : i < 634 ? 5000000 : 100000;
+    n = plan(1249);
+    left = check("last_one", 1249, n);
+    if (n != 2 || g_txOf[633] != 1 || g_txOf[1248] != -1 || left == 0) failf("last_one", "%zu transactions, %zu left, the last coin in %d", n, left, g_txOf[1248]);
+    sameAsModel("last_one", 1249);
+    end("last_one");
+
+    begin();
+    {
+        long split = 0, leaves = 0;
+        for (long it = 0; it < wallets && g_caseFail < 3; it++) {
+            const size_t count = 600 + rnd() % 1400, big = rnd() % 900;
+            const uint64_t hi = 300000 + rnd() % 60000000, lo = 20000 + rnd() % 400000;
+            for (size_t i = 0; i < count; i++) g_amt[i] = (rnd() % count < big) ? hi + rnd() % (hi / 4 + 1) : lo + rnd() % (lo / 2);
+            if (it % 3 == 0) g_amt[rnd() % count] = 900000000;
+            if (it % 5 == 0) g_amt[rnd() % count] = rnd() % 20000 + 1;
+            sameAsModel("model", count);
+            for (size_t i = 0; i < count; i++) if (g_txOf[i] == 1) { split++; break; }
+            for (size_t i = 0; i < count; i++) if (g_txOf[i] == -1) { leaves++; break; }
+        }
+        printf("NOTE model: %ld plans of more than one transaction, %ld that leave coins\n", split, leaves);
+        if (! g_caseFail && (split < wallets / 5 || leaves < wallets / 10)) failf("model", "the wallets do not reach the rules");
+    }
+    end("model");
 
     begin();
     for (size_t i = 0; i < 700; i++) g_amt[i] = 9000;

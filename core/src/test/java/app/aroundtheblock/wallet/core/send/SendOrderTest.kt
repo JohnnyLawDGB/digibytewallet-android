@@ -771,7 +771,7 @@ class SendOrderTest {
         // The sweep reports through it too.
         val sweep = File("src/main/java/app/aroundtheblock/wallet/core/recovery/LegacySweepService.kt").readText()
             .replace(Regex("""\s+"""), " ")
-        assertTrue(sweep.contains("failureReason = app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure( sent, "))
+        assertTrue(sweep.contains("failureReason = if (sent == null) SendFailure.UNSURE_REASON else SendOrder.recoveryFailure( sent, "))
     }
 
     @Test fun `the asset send reports a taken-back send as not sent and records nothing`() {

@@ -457,6 +457,9 @@
     <string name="rf_sweep_partly_body">%1$d sa %2$d transaksyon ang naipadala. Patakbuhin muli ang pagbawi ng pondo mamaya para ilipat ang natitira.</string>
     <string name="rf_fail_too_small">Masyadong maliit ang mga coin na ito para ilipat sa makatwirang bayad. Mananatili ang mga ito sa kinalalagyan.</string>
     <string name="rf_fail_not_tried">Hindi naipadala, dahil hindi naipadala ang naunang transaksyon. Hindi gumalaw ang mga coin na ito.</string>
+    <string name="rf_outside_again">Ipinadala sa address na nasa labas ng wallet na ito, kaya hindi sinusubaybayan ng wallet na ito ang mga coin na iyon. Hintaying makumpirma ang mga transaksyon bago patakbuhin muli ang pagbawi ng pondo. Hanggang doon, maaaring ipakita muli ng bagong scan ang parehong mga coin.</string>
+    <string name="rf_fail_not_built">Hindi nagawa ang transaksyong ito. Walang naipadala mula rito. Subukan muli.</string>
+    <string name="rf_fail_sync_first">Kailangan munang matapos ang pag-sync ng wallet na ito. Walang naipadala. Patakbuhin muli ang pagbawi ng pondo kapag tapos na ang sync.</string>
     <string name="restore_source_komodo_note">Mula ba sa Komodo Wallet (AtomicDEX) ang phrase? Hindi nakikita ng restore ang mga coin na itinatago nito. Pagkatapos ng restore, buksan ang “%1$s” sa Settings para mahanap at mailipat ang mga ito.</string>
     <string name="recover_count_here">Bilangin ang mga ito sa wallet na ito</string>
     <string name="recover_count_here_sub">Walang sweep at walang fee. Binibilang ng wallet na ito ang mga coin dito na abot ng paghahanap nito at ginagastos ang mga ito kung nasaan sila. Inaalok pa rin ng screen na ito na i-sweep ang mga hindi nito binibilang.</string>

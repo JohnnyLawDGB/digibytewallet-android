@@ -3,6 +3,9 @@ package app.aroundtheblock.wallet.core.recovery
 import app.aroundtheblock.wallet.core.LogTag
 import app.aroundtheblock.wallet.core.OutgoingTxStore
 import app.aroundtheblock.wallet.core.send.HeldTx
+import app.aroundtheblock.wallet.core.send.SendFailure
+import app.aroundtheblock.wallet.core.send.SendGate
+import app.aroundtheblock.wallet.core.send.SendOrder
 import app.aroundtheblock.wallet.core.WalletTxPersister
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import kotlinx.coroutines.Dispatchers
@@ -39,17 +42,22 @@ class LegacySweepService internal constructor(
     private val broadcast: (ByteArray) -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome,
     /** Progress lines. Injected because android.util.Log is an unmocked stub on the JVM. */
     private val log: (String) -> Unit,
-    /** The wallet's answer for a txid ([HeldTx]). */
-    private val held: (String) -> Long = HeldTx::read,
     /** Which coin goes in which transaction. The core's in production. Null: none was given, and everything is
      *  handed to the signer at once, which refuses what it does not take. */
-    private val plan: (amounts: LongArray, feePerKb: Long) -> SweepPlan? = { _, _ -> null },
+    private val plan: (amounts: LongArray, feePerKb: Long) -> SweepPlan?,
+    /** The wallet's send gate, read only to say why a signature was refused. */
+    private val gate: () -> SendGate.State,
+    /** The wallet's answer for a txid ([HeldTx]). */
+    private val held: (String) -> Long = HeldTx::read,
+    /** Trial builds only: whether transaction `part` of `parts` is to fail as if no peer took it. Null otherwise. */
+    private val failBroadcast: ((part: Int, parts: Int) -> Boolean)? = null,
 ) {
 
     constructor(
         outgoingTxStore: OutgoingTxStore,
         walletTxPersister: WalletTxPersister,
         assetClassifier: ForeignUtxoAssetClassifier,
+        failBroadcast: ((part: Int, parts: Int) -> Boolean)? = null,
     ) : this(
         outgoingTxStore = outgoingTxStore,
         walletTxPersister = walletTxPersister,
@@ -57,9 +65,11 @@ class LegacySweepService internal constructor(
         parents = RawTxBinding.native(),
         signSweep = ::nativeSignSweep,
         // TX-QUEUE (design 5.6): registered and saved before it is published.
-        broadcast = { app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(it, walletTxPersister) },
+        broadcast = { SendOrder.sendSaved(it, walletTxPersister) },
         log = { android.util.Log.i("LegacySweep", it) },
         plan = SweepPlan.Core,
+        gate = { SendGate.read() },
+        failBroadcast = failBroadcast,
     )
 
     /** Acceptance state of a sweep broadcast. A returned txid means the tx
@@ -184,7 +194,7 @@ class LegacySweepService internal constructor(
         // than the legacy ones the provenance gate below defends: BIP143 commits to the input
         // amount, so a stale or under-reported value produces an invalid signature rather than
         // a valid one that silently burns the difference to fee.
-        val outcomes = nonNativeResults.flatMap { result ->
+        val outcomes = nonNativeResults.flatMap { result -> keepingWhatWasSent(result.profile) {
             when (val admission = admit(result)) {
                 is Admission.Refused ->
                     listOf(SweepOutcome(result.profile, null, null, 0L, 0, admission.reason,
@@ -193,9 +203,20 @@ class LegacySweepService internal constructor(
                     sweepProfile(seedBytes, result, admission.parents, destAddress, feePerKb,
                         destIsSelf, verdicts, excludeOutpoints)
             }
-        }
+        } }
         return Result(outcomes)
     }
+
+    /** One path's failure is that path's outcome: it never takes with it what other paths have already sent. */
+    private inline fun keepingWhatWasSent(profile: DerivationProfile, sweep: () -> List<SweepOutcome>): List<SweepOutcome> =
+        try {
+            sweep()
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            log("profile=${profile.label}: stopped before anything was sent (${t.javaClass.simpleName})")
+            listOf(SweepOutcome(profile, null, null, 0L, 0, NOT_BUILT_REASON, BroadcastState.FAILED))
+        }
 
     internal sealed class Admission {
         data class Refused(val reason: String) : Admission()
@@ -369,7 +390,18 @@ class LegacySweepService internal constructor(
             val outcome = if (outcomes.any { it.broadcastState == BroadcastState.FAILED }) {
                 SweepOutcome(profile, null, null, 0L, coins.txids.size, NOT_TRIED_REASON, BroadcastState.FAILED)
             } else {
-                sweepOne(seed, profile, coins, destAddress, feePerKb, destIsSelf, heldAssets, heldUnread, heldForAssets)
+                try {
+                    sweepOne(seed, profile, coins, destAddress, feePerKb, destIsSelf, heldAssets, heldUnread, heldForAssets,
+                        fail = failBroadcast?.let { split.transactions > 1 && it(tx + 1, split.transactions) } ?: false)
+                } catch (c: kotlinx.coroutines.CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    // Thrown before it was handed over ([sweepOne] answers for everything after that).
+                    log("profile=${profile.label}: transaction ${tx + 1} could not be made (${t.javaClass.simpleName})")
+                    SweepOutcome(profile, null, null, 0L, coins.txids.size, NOT_BUILT_REASON, BroadcastState.FAILED,
+                        skippedNoScript = coins.skippedNoScript, heldBackAssets = heldAssets, heldBackUnknown = heldUnread,
+                        heldBackFeeReserve = heldForAssets)
+                }
             }
             outcomes += if (tx == 0) {
                 outcome.copy(part = 1, parts = split.transactions, leftSmallCount = leftSmall.size, leftSmallSat = leftSmallSat)
@@ -382,7 +414,8 @@ class LegacySweepService internal constructor(
         return outcomes
     }
 
-    /** Signs and sends one transaction of a profile's sweep, and reports it. */
+    /** Signs and sends one transaction of a profile's sweep, and reports it. Throws only before the transaction is
+     *  handed over: from there on, what is not known is reported as not known. */
     private fun sweepOne(
         seed: ByteArray,
         profile: DerivationProfile,
@@ -393,10 +426,13 @@ class LegacySweepService internal constructor(
         heldAssets: List<String>,
         heldUnread: List<String>,
         heldForAssets: List<String>,
+        fail: Boolean,
     ): SweepOutcome {
         val signedHex = signSweep(seed, profile, inputs, destAddress, feePerKb) ?: return SweepOutcome(
             profile, null, null, 0L, inputs.txids.size,
-            "buildAndSignLegacySweep failed (sign mismatch or dust)",
+            // While the wallet's history is not complete the gate lets no signature out, whatever it spends.
+            if (gate() == SendGate.State.HistoryIncomplete) SendFailure.SYNC_FIRST_REASON
+            else "buildAndSignLegacySweep failed (sign mismatch or dust)",
             broadcastState = BroadcastState.FAILED,
             skippedNoScript = inputs.skippedNoScript,
             heldBackAssets = heldAssets,
@@ -431,12 +467,23 @@ class LegacySweepService internal constructor(
                 heldBackFeeReserve = heldForAssets,
             )
 
-        val sent = broadcast(txBytes)
-        val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
+        // Null: the order threw, and how far it got is not known.
+        val sent: SendOrder.Outcome? = if (fail) SendOrder.Outcome.NotSent else try {
+            broadcast(txBytes)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            log("profile=${profile.label}: the send ended in ${t.javaClass.simpleName}; whether it went out is not known")
+            null
+        }
+        val txid = (sent as? SendOrder.Outcome.Sent)?.txid
         // K1-RECOVERY: no input total, no fee, and the keyed tag in place of the txid.
-        log("profile=${profile.label}: ${inputs.txids.size} input(s) swept; " +
-            if (txid != null) "relayed as ${LogTag.tx(txid)}" else "not relayed")
-        if (txid != null) {
+        // Sent is sent, whatever becomes of this line and of the record: each fails on its own.
+        runCatching {
+            log("profile=${profile.label}: ${inputs.txids.size} input(s) swept; " +
+                if (txid != null) "relayed as ${LogTag.tx(txid)}" else "not relayed")
+        }
+        if (txid != null) runCatching {
             // Durability: route the sweep through the same OutgoingTxStore +
             // WalletTxPersister the normal send uses so
             // SyncService.rebroadcastStrandedSends() re-publishes it if a
@@ -473,7 +520,7 @@ class LegacySweepService internal constructor(
             txid = txid,
             sweptSat = inputs.totalIn,
             inputCount = inputs.txids.size,
-            failureReason = app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
+            failureReason = if (sent == null) SendFailure.UNSURE_REASON else SendOrder.recoveryFailure(
                 sent, "broadcast failed — no peer accepted the sweep",
             ),
             // A non-null txid is local relay only — PENDING, never confirmed (#6).
@@ -492,6 +539,7 @@ class LegacySweepService internal constructor(
 
         /** [SweepOutcome.failureReason]s the screen has its own words for. */
         const val TOO_SMALL_REASON = "every coin is too small to move at a reasonable fee"
+        const val NOT_BUILT_REASON = "the transaction could not be made; nothing of it was sent"
         const val NOT_TRIED_REASON = "not sent: an earlier transaction of this sweep did not go out"
 
         internal fun nativeSignSweep(

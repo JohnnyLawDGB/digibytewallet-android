@@ -80,7 +80,7 @@ class ForeignAssetTransferServiceTest {
     ) = ForeignUtxoAssetClassifier(
         fetchRawTx = { txid -> if (txid == "a55e7") byteArrayOf(1) else byteArrayOf(2) },
         isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-        rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+        rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
         resolveRuleState = { ruleState },
     )
 
@@ -120,6 +120,34 @@ class ForeignAssetTransferServiceTest {
 
     private fun run(svc: ForeignAssetTransferService, results: List<RecoveryScanService.ProfileResult>) =
         runBlocking { svc.moveAssets(ByteArray(64) { 7 }, results, dest) }
+
+    // ---- many coins, and a step that throws (KOMODO-PHRASE) -------------------------------------
+
+    /** A wallet can hold thousands of coins; each fee coin asked about is a request of its own. */
+    @Test fun `only the largest forty fee coins are asked about`() {
+        val asset = profileResult().utxos.first { it.txid == "a55e7" }
+        val fee = profileResult().utxos.first { it.txid != "a55e7" }
+        val many = (0 until 1600).map { fee.copy(txid = "%064x".format(it + 1), amountSatoshi = 200_000L + it) }
+        book.honest(*many.toTypedArray())
+        val asked = mutableListOf<String>()
+        val r = run(service(stackOf = { txid, _ ->
+            asked += txid
+            if (txid == "a55e7") app.aroundtheblock.wallet.core.asset.send.StackLookup.Found(listOf(app.aroundtheblock.wallet.core.asset.send.StackEntry("La-test", 1L)))
+            else app.aroundtheblock.wallet.core.asset.send.StackLookup.Found(emptyList())
+        }), listOf(profileResult(utxos = listOf(asset) + many)))
+        assertTrue("$r", r.moves.single().moved)
+        val feeAsked = asked.filter { it != "a55e7" }
+        assertEquals(ForeignAssetTransferService.FEE_COINS_CHECKED, feeAsked.size)
+        assertEquals(many.sortedByDescending { it.amountSatoshi }.take(40).map { it.txid }.toSet(), feeAsked.toSet())
+    }
+
+    @Test fun `a throw in the send is that asset's outcome, not the end of the recovery`() {
+        val m = run(service(broadcast = { error("sending") }), listOf(profileResult())).moves.single()
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON, m.failureReason)
+        assertTrue("its coins must stay out of the sweep", m.spentInputs.isNotEmpty())
+        val s = run(service(sign = { _, _, _, _ -> error("signing") }), listOf(profileResult())).moves.single()
+        assertEquals(LegacySweepService.NOT_BUILT_REASON, s.failureReason)
+    }
 
     // ---- the happy path -----------------------------------------------------------------------
 
@@ -440,7 +468,7 @@ class ForeignAssetTransferServiceTest {
             assetClassifier = ForeignUtxoAssetClassifier(
                 fetchRawTx = { txid -> if (txid.startsWith("asset")) byteArrayOf(1) else byteArrayOf(2) },
                 isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-                rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+                rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
                 // These assets MOVE. The classifier's default rule state is UNKNOWN, which the
                 // gate refuses — and a fan-out for assets that are all going to be refused is
                 // exactly the waste the movable-only count removes, so leaving it defaulted
@@ -487,7 +515,7 @@ class ForeignAssetTransferServiceTest {
             assetClassifier = ForeignUtxoAssetClassifier(
                 fetchRawTx = { txid -> if (txid.startsWith("asset")) byteArrayOf(1) else byteArrayOf(2) },
                 isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-                rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+                rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
                 // These assets MOVE. The classifier's default rule state is UNKNOWN, which the
                 // gate refuses — and a fan-out for assets that are all going to be refused is
                 // exactly the waste the movable-only count removes, so leaving it defaulted
@@ -525,7 +553,7 @@ class ForeignAssetTransferServiceTest {
         assetClassifier = ForeignUtxoAssetClassifier(
             fetchRawTx = { txid -> if (txid.startsWith("asset")) byteArrayOf(1) else byteArrayOf(2) },
             isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-            rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+            rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
             resolveRuleState = { app.aroundtheblock.wallet.core.asset.rules.TransferRuleState.NONE },
         ),
         stackOf = { txid, _ ->

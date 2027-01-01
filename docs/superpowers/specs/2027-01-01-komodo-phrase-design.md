@@ -83,12 +83,21 @@ any other path. No DigiDollar can sit there: it needs a taproot key.
   - otherwise coins worth no more than the fee of their own input are left; the rest go largest first, 624 at a time,
     so a stop half way has moved the value; a later transaction whose fee would be 5% or more of
     its coins (the signer's own limit) exchanges its smallest coin for one of the first transaction's; where that does
-    not help, its smallest coins are left too.
+    not help, nothing is exchanged, its smallest coins are left, and it is the last one. No coin that is left is larger
+    than a coin that is moved.
 - **Sending.** One transaction at a time through the order of every send. The first that does not go out stops the
-  rest. Each has its own result card; those not tried say so.
-- **Again.** The transactions share no input. A later run scans again; coins that a transaction of this wallet
-  already spends are taken out before anything is shown or planned, so a server that still lists them cannot make
-  them count twice.
+  rest. Each has its own result card; those not tried say so. An error while one is made or sent is that one's
+  outcome: what went out before it is still shown, and a send whose end is not known reads as not known, never as
+  "not sent". A wallet that has not finished syncing signs nothing, and says that.
+- **Again.** The transactions share no input, and a later run scans again. Two things keep that scan true:
+  - the scan service remembers its last answer for the life of the process. A recovery drops it before coins move and
+    after, however it ends (`forgetAnswers`), and before each poll for a fee split;
+  - coins that a transaction of this wallet already spends are taken out before anything is shown or planned, so a
+    server that still lists them cannot make them count twice. That is asked with `BRWalletSpentOutpoints`
+    (`NativeBridge.spentOutpoints`). `classifyOutpoints` cannot answer it: the wallet does not hold the transactions
+    another wallet's coins came from, so it says NOT_HELD before it looks at what is spent.
+  A sweep to an address outside this wallet is not in its history, so nothing here knows what it spent; the result
+  screen says to wait for the confirmation.
 - **Review.** Before the sweep: the number of transactions, the total fee, the total arriving, and the coins left
   for being too small.
 
@@ -102,3 +111,11 @@ any other path. No DigiDollar can sit there: it needs a taproot key.
 | Answer too large | "too large for the server", never "no funds" |
 | A transaction fails | earlier ones are reported as sent, the rest as not sent |
 | A coin under-reported by the server | refused: amounts come from the parent transaction |
+
+## The trial on mainnet
+
+`scripts/komodo-trial.py` makes a throwaway phrase, its two addresses and a transaction that pays many small coins to
+them, for a node's wallet to fund. In a **debug build only**, `adb shell setprop debug.holdfast.fail_sweep 2` makes the
+second transaction of a split sweep fail as if no peer were there (`SweepTrial`; `BuildConfig.DEBUG` is false in every
+release and the property is not read there). Its coins stay reserved for 60 seconds, so wait a minute before the second
+run. Set the property to 0 for that run.

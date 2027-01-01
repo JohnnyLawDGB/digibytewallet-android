@@ -454,6 +454,9 @@
     <string name="rf_sweep_partly_body">Đã gửi %1$d trên %2$d giao dịch. Hãy chạy lại Khôi phục tiền sau để chuyển phần còn lại.</string>
     <string name="rf_fail_too_small">Các coin này quá nhỏ để chuyển với mức phí hợp lý. Chúng ở nguyên chỗ cũ.</string>
     <string name="rf_fail_not_tried">Chưa gửi, vì một giao dịch trước đó không gửi được. Các coin này chưa di chuyển.</string>
+    <string name="rf_outside_again">Đã gửi đến một địa chỉ ngoài ví này, nên ví này không theo dõi các coin đó. Hãy đợi các giao dịch được xác nhận rồi mới chạy lại Khôi phục tiền. Trước lúc đó, một lần quét mới có thể hiển thị lại các coin này.</string>
+    <string name="rf_fail_not_built">Không thể tạo giao dịch này. Chưa gửi phần nào của nó. Hãy thử lại.</string>
+    <string name="rf_fail_sync_first">Ví này phải đồng bộ xong trước. Chưa gửi gì cả. Hãy chạy lại Khôi phục tiền khi đồng bộ xong.</string>
     <string name="restore_source_komodo_note">Cụm từ từ Komodo Wallet (AtomicDEX)? Việc khôi phục không thấy được coin mà ví đó giữ. Sau khi khôi phục, mở “%1$s” trong Cài đặt để tìm và chuyển chúng.</string>
     <string name="recover_count_here">Tính các coin này trong ví này</string>
     <string name="recover_count_here_sub">Không quét và không mất phí. Ví này tính các coin ở đây nằm trong phạm vi tìm kiếm của nó và chi tiêu chúng tại chỗ. Màn hình này vẫn đề nghị quét những coin mà ví không tính.</string>

@@ -123,6 +123,9 @@ class RecoverFundsViewModel @Inject constructor(
              * because the reason used to be dropped here and the user was never told why.
              */
             val assetFanOut: app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut? = null,
+            /** The coins went to an address outside this wallet: what the sweep spent is not in its history, so a scan
+             *  run before the lookup server has seen it can list those coins again. */
+            val toOutside: Boolean = false,
         ) : UiState()
         data class Error(val reason: String) : UiState()
 
@@ -452,7 +455,11 @@ class RecoverFundsViewModel @Inject constructor(
 
     /** A scan's answer without the coins this wallet's own transactions already spend. */
     private fun unspentHere(s: RecoveryScanService.State.Done) =
-        app.aroundtheblock.wallet.core.recovery.SpentByThisWallet.dropFrom(s, walletOutpointCodes)
+        app.aroundtheblock.wallet.core.recovery.SpentByThisWallet.dropFrom(s, spentOutpoints)
+
+    /** Per "txid|vout", whether one of this wallet's transactions spends it ([NativeBridge.spentOutpoints]). Replaced in
+     *  unit tests, as the natives above. */
+    internal var spentOutpoints: (Array<String>) -> IntArray? = { NativeBridge.spentOutpoints(it) }
 
     /** Restored, and the account trees are off (the setting reads, and holds none). */
     private fun accountTreesOffered(): Boolean = runCatching {
@@ -497,6 +504,7 @@ class RecoverFundsViewModel @Inject constructor(
                         }
                         _state.value = UiState.Done(
                             outcome.swept.outcomes, outcome.assetMoves, outcome.digiDollar, outcome.assetFanOut,
+                            toOutside = !destIsSelf,
                         )
                     } catch (e: CancellationException) {
                         throw e
@@ -535,6 +543,23 @@ class RecoverFundsViewModel @Inject constructor(
      * estimated. See RecoverySequence.
      */
     private suspend fun runRecovery(
+        seed: ByteArray,
+        findings: List<RecoveryScanService.ProfileResult>,
+        destAddress: String,
+        destIsSelf: Boolean,
+        isForeign: Boolean,
+    ): RecoveryOutcome {
+        // From here the scan's answer is about coins that are being moved. Dropped now, so nothing reads it while
+        // they move, and again at the end, however it ends: the next scan asks the server.
+        scanService.forgetAnswers()
+        try {
+            return moveAndSweep(seed, findings, destAddress, destIsSelf, isForeign)
+        } finally {
+            scanService.forgetAnswers()
+        }
+    }
+
+    private suspend fun moveAndSweep(
         seed: ByteArray,
         findings: List<RecoveryScanService.ProfileResult>,
         destAddress: String,
@@ -614,10 +639,24 @@ class RecoverFundsViewModel @Inject constructor(
             // same key, so a "move" would spend the 0.1 DGB consensus fee to send the dollars to
             // where they already are.
             val dd = if (isForeign) {
-                moveDigiDollar(seed, current, destIsSelf, verdicts, exclusions)
+                try {
+                    moveDigiDollar(seed, current, destIsSelf, verdicts, exclusions)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    // Its own outcome: the DigiAssets already moved stay reported, and the sweep still runs.
+                    val found = (scanService.state.value as? RecoveryScanService.State.Done)?.digiDollar
+                    app.aroundtheblock.wallet.core.recovery.DigiDollarTransferService.Result(
+                        cents = found?.cents ?: 0L, txid = null,
+                        failureReason = app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON,
+                        unlocatableCents = found?.unlocatableCents ?: 0L, reachable = found?.reachable ?: false,
+                    )
+                }
             } else null
 
-            val swept = LegacySweepService(outgoingTxStore, walletTxPersister, classifier).sweepFromSeed(
+            val swept = LegacySweepService(
+                outgoingTxStore, walletTxPersister, classifier, failBroadcast = SweepTrial.failBroadcast(),
+            ).sweepFromSeed(
                 seedBytes = seed,
                 nonNativeResults = current,
                 destAddress = destAddress,
@@ -719,6 +758,8 @@ class RecoverFundsViewModel @Inject constructor(
     ): RecoveryScanService.State.Done? {
         repeat(FANOUT_CONFIRM_POLLS) {
             delay(FANOUT_POLL_INTERVAL_MS)
+            // Each poll asks the server: a remembered answer would be the one from before the split.
+            scanService.forgetAnswers()
             val scanned = withContext(Dispatchers.IO) { scanService.scanFromSeed(seed) }
             if (scanned is RecoveryScanService.State.Done) {
                 // The split has landed once its outputs are visible as spendable UTXOs.

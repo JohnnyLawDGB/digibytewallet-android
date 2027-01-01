@@ -70,6 +70,7 @@ class KomodoPhraseScreenTest {
             fun holders(key: String) = Regex("""%\d\${'$'}[ds]""").findAll(text(f, key)).map { it.value }.toSortedSet().toList()
             assertEquals(lang, listOf("%1\$s", "%2\$s"), holders("rf_phrase_key_skipped"))
             assertEquals(lang, listOf("%1\$s"), holders("restore_source_komodo_note"))
+            for (key in listOf("rf_outside_again", "rf_fail_not_built", "rf_fail_sync_first")) assertEquals(lang, emptyList<String>(), holders(key))
             assertEquals(lang, listOf("%1\$s"), holders("rf_path_too_large"))
             assertEquals(lang, listOf("%1\$d", "%2\$s", "%3\$s"), holders("rf_preview"))
             assertEquals(lang, listOf("%1\$d", "%2\$s"), holders("rf_small_left"))
@@ -82,6 +83,56 @@ class KomodoPhraseScreenTest {
 
     @Test fun `the coin search note does not claim to find Komodo's coins`() {
         for (f in languages) assertFalse(f.parentFile.name, text(f, "restore_source_watch_note").contains("Komodo"))
+    }
+
+    private fun gate(path: String) = app.aroundtheblock.wallet.ui.KotlinSourceGate.of(File("src/main/java/app/aroundtheblock/wallet/$path").readText())
+
+    /** "Not checked" is said on both screens, on the scan's own word and nothing else. */
+    @Test fun `both screens say that Komodo was not checked`() {
+        for ((path, condition) in listOf("ui/recovery/RecoverFundsScreen.kt" to "phraseKeySkipped", "ui/onboarding/RecoveryScanScreen.kt" to "state.phraseKeySkipped")) {
+            val screen = gate(path)
+            val branch = screen.branchesOn(condition).single()
+            val said = screen.calls(if ("recovery/Recover" in path) "komodoSkippedText" else "app.aroundtheblock.wallet.ui.recovery.komodoSkippedText")
+                .filter { it.range.first in branch }
+            assertEquals(path, 1, said.size)
+        }
+        val vm = gate("ui/recovery/RecoverFundsViewModel.kt").code
+        assertEquals("both tabs", 2, Regex("""phraseKeySkipped = [os]\.phraseKeySkipped""").findAll(vm).count())
+        assertTrue(gate("ui/recovery/RecoverFundsScreen.kt").code.contains("phraseKeySkipped = s.phraseKeySkipped"))
+    }
+
+    /** The wallet's own phrase is read with Komodo's key, and plain parents are not fetched twice. */
+    @Test fun `production reads the recovery secret and binds the scan's parents`() {
+        val wallet: app.aroundtheblock.wallet.core.WalletManager = io.mockk.mockk()
+        io.mockk.every { wallet.loadRecoverySecret() } returns ByteArray(96) { 5 }
+        assertEquals(96, app.aroundtheblock.wallet.di.AppModule.provideSeedProvider(wallet).loadSeed()?.size)
+        io.mockk.verify(exactly = 0) { wallet.loadBip39Seed() }
+
+        val vm = gate("ui/recovery/RecoverFundsViewModel.kt").code
+        assertTrue(Regex("""txidOf = [\w.]*RawTxBinding\.transactionId,""").containsMatchIn(vm))
+        assertTrue(Regex("""classifier\.classify\(\s*current\.flatMap \{ it\.utxos \}, [\w.]*suppliedParents\(current\),\s*\)""").containsMatchIn(vm))
+    }
+
+    /** The remembered answer is dropped before coins move, after they have, whatever happened, and before each poll. */
+    @Test fun `a recovery never leaves the answer from before it`() {
+        val vm = gate("ui/recovery/RecoverFundsViewModel.kt").code
+        val run = vm.substring(vm.indexOf("private suspend fun runRecovery("), vm.indexOf("private suspend fun moveAndSweep("))
+        val order = listOf("scanService.forgetAnswers()", "try {", "return moveAndSweep(", "} finally {", "scanService.forgetAnswers()")
+        var at = -1
+        for (step in order) { at = run.indexOf(step, at + 1); assertTrue("runRecovery: no $step in its place", at >= 0) }
+        assertEquals("moveAndSweep is reached another way", 2, Regex("""\bmoveAndSweep\(""").findAll(vm).count())
+        val poll = vm.substring(vm.indexOf("private suspend fun awaitFanOutThenRescan("))
+        assertTrue(poll.indexOf("scanService.forgetAnswers()") in 0 until poll.indexOf("scanService.scanFromSeed(seed)"))
+    }
+
+    @Test fun `the trial hook exists only in a debug build with the property set`() {
+        assertNull(SweepTrial.failBroadcast(debugBuild = false, property = "2"))
+        for (off in listOf(null, "", "0", "-1", "x")) assertNull("$off", SweepTrial.failBroadcast(debugBuild = true, property = off))
+        val fails = SweepTrial.failBroadcast(debugBuild = true, property = "2\n")!!
+        assertEquals(listOf(false, true, false), (1..3).map { fails(it, 3) })
+        val trial = gate("ui/recovery/SweepTrial.kt").code
+        assertTrue(trial.contains("failBroadcast(BuildConfig.DEBUG, if (BuildConfig.DEBUG) readProperty() else null)"))
+        assertEquals("the property is read elsewhere", 2, Regex("""\breadProperty\(""").findAll(trial).count())
     }
 
     /** What the button does is above the button, and every native read of it is off the main thread. */

@@ -29,8 +29,13 @@ before; lengths other than 1 to 64 and 96 are refused as before. Held by `deriva
 
 `BRLegacySweepPlan` (`BRLegacySweepPlan.h`) says which coin goes in which transaction, and each one's fee. Sign and
 send them in order; stop at the first that does not go out; report each. Coins it leaves are too small for their fee:
-count them on screen. Before planning, drop the coins a transaction of this wallet already spends
-(`BROutpointClassify.h`, SPENT), or a second run counts them twice and the signer refuses.
+count them on screen. Before planning, drop the coins a transaction of this wallet already spends, or a second run
+counts them twice and the signer refuses. Ask `BRWalletSpentOutpoints` (`BROutpointClassify.h`), **not** the
+classifier's SPENT code: this wallet does not hold the transactions another wallet's coins came from, so
+`BRWalletClassifyOutpoints` answers NOT_HELD for them, spent or not. (An earlier version of this note said otherwise.)
+
+If the app remembers a scan's answer, drop it before a sweep starts and when it ends, however it ends. Report each
+transaction on its own, also when a later one throws. A sweep to an outside address is not in the wallet's history.
 
 Also worth checking on iOS: whether the asset check fetches every parent again although the lookup already sent it, and
 whether a 413 from `/wallet/reconcile` is told apart from a network fault.

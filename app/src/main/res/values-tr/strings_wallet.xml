@@ -457,6 +457,9 @@
     <string name="rf_sweep_partly_body">%2$d işlemden %1$d tanesi gönderildi. Kalanı taşımak için bakiye kurtarmayı daha sonra yeniden çalıştırın.</string>
     <string name="rf_fail_too_small">Bu coin’ler makul bir ücretle taşınamayacak kadar küçük. Oldukları yerde kalırlar.</string>
     <string name="rf_fail_not_tried">Gönderilmedi, çünkü önceki bir işlem gönderilemedi. Bu coin’ler taşınmadı.</string>
+    <string name="rf_outside_again">Bu cüzdanın dışındaki bir adrese gönderildi, bu yüzden bu cüzdan bu coin’leri izlemez. Bakiye kurtarmayı yeniden çalıştırmadan önce işlemlerin onaylanmasını bekleyin. O zamana kadar yeni bir tarama aynı coin’leri gösterebilir.</string>
+    <string name="rf_fail_not_built">Bu işlem oluşturulamadı. Hiçbir kısmı gönderilmedi. Yeniden deneyin.</string>
+    <string name="rf_fail_sync_first">Önce bu cüzdanın eşitlemeyi bitirmesi gerekir. Hiçbir şey gönderilmedi. Eşitleme bitince bakiye kurtarmayı yeniden çalıştırın.</string>
     <string name="restore_source_komodo_note">İfade Komodo Wallet (AtomicDEX) uygulamasından mı? Geri yükleme oradaki coin’leri göremez. Geri yüklemeden sonra onları bulup taşımak için Ayarlar’da “%1$s” ekranını açın.</string>
     <string name="recover_count_here">Bunları bu cüzdanda say</string>
     <string name="recover_count_here_sub">Süpürme yok, ücret yok. Bu cüzdan, aramasının erişebildiği coin\'leri sayar ve onları oldukları yerden harcar. Saymadıklarını süpürmeyi bu ekran yine sunar.</string>

@@ -1,7 +1,8 @@
 package app.aroundtheblock.wallet.core.recovery
 
 import app.aroundtheblock.wallet.core.reconcile.UtxoEntry
-import app.aroundtheblock.wallet.core.reconcile.WalletOutpointCode
+import app.aroundtheblock.wallet.core.send.SendFailure
+import app.aroundtheblock.wallet.core.send.SendGate
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -54,12 +55,19 @@ class SplitSweepTest {
     private val sent = mutableListOf<List<String>>()
     private var fetched = 0
     private var failAt = -1
+    private var gate: SendGate.State = SendGate.State.Open
+    private var throwInSign = -1
+    private var throwInSend = -1
+    private val store: app.aroundtheblock.wallet.core.OutgoingTxStore = mockk(relaxed = true)
+    private var hook: ((Int, Int) -> Boolean)? = null
 
     private fun service() = LegacySweepService(
-        outgoingTxStore = mockk(relaxed = true), walletTxPersister = mockk(relaxed = true),
+        outgoingTxStore = store, walletTxPersister = mockk(relaxed = true),
         assetClassifier = ForeignUtxoAssetClassifier({ fetched++; null }, { false }, rawOutputScripts = { null }, txidOf = { String(it) }),
         parents = book.binding,
-        signSweep = { _, _, inputs, _, _ ->
+        signSweep = sign@{ _, _, inputs, _, _ ->
+            if (gate != SendGate.State.Open) return@sign null
+            if (signed.size == throwInSign) throw OutOfMemoryError("signing")
             signed += inputs
             val id = "signed-${signed.size}"
             book.add(id, listOf(RawTxBinding.Output(0, inputs.totalIn - 4_400L - inputFee * inputs.txids.size, "00")),
@@ -67,10 +75,11 @@ class SplitSweepTest {
             book.hex(id)
         },
         broadcast = { raw ->
+            if (sent.size == throwInSend) throw IllegalStateException("sending")
             if (sent.size == failAt) relay(null)
             else relay("tx-${sent.size + 1}").also { sent += signed.last().let { i -> i.txids.zip(i.vouts) { t, v -> "$t:$v" } } }
         },
-        log = {}, plan = ::plan,
+        log = {}, plan = ::plan, gate = { gate }, failBroadcast = hook,
     )
 
     private fun sweep(result: RecoveryScanService.ProfileResult) =
@@ -111,7 +120,7 @@ class SplitSweepTest {
         val spent = sent.flatten().toSet()
         val listed = RecoveryScanService.State.Done(listOf(found(all)))
         val again = SpentByThisWallet.dropFrom(listed) { lines ->
-            lines.map { if (it.replace('|', ':') in spent) WalletOutpointCode.SPENT else WalletOutpointCode.NOT_HELD }.toIntArray()
+            lines.map { if (it.replace('|', ':') in spent) 1 else 0 }.toIntArray()
         }
         assertEquals(988, again.results.single().utxos.size)
         assertEquals(all.sumOf { it.amountSatoshi } - first, again.totalBalanceSat)
@@ -121,6 +130,110 @@ class SplitSweepTest {
         assertEquals(listOf(624, 364), out.map { it.inputCount })
         assertEquals(1612, sent.flatten().size)
         assertEquals(1612, sent.flatten().toSet().size)
+    }
+
+    /** One transaction's failure is its own outcome: what went out before it is still said. */
+    @Test fun `a throw while the second is made or sent keeps the first, and the third is not tried`() {
+        throwInSign = 1
+        var out = sweep(found(coins(1612))).outcomes
+        assertEquals(listOf("tx-1", null, null), out.map { it.txid })
+        assertEquals(LegacySweepService.NOT_BUILT_REASON, out[1].failureReason)
+        assertEquals(LegacySweepService.NOT_TRIED_REASON, out[2].failureReason)
+
+        throwInSign = -1; throwInSend = 1; signed.clear(); sent.clear()
+        out = sweep(found(coins(1612))).outcomes
+        assertEquals(listOf("tx-1", null, null), out.map { it.txid })
+        assertEquals("how far it got is not known, and it must not read as not sent", SendFailure.UNSURE_REASON, out[1].failureReason)
+        assertEquals(LegacySweepService.NOT_TRIED_REASON, out[2].failureReason)
+        assertEquals(listOf(2 to 3, 3 to 3), out.drop(1).map { it.part to it.parts })
+    }
+
+    @Test fun `a sent transaction stays sent when its record cannot be written`() {
+        io.mockk.every { store.record(any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
+        val out = sweep(found(coins(1612))).outcomes
+        assertEquals(listOf("tx-1", "tx-2", "tx-3"), out.map { it.txid })
+        assertTrue(out.all { it.failureReason == null })
+    }
+
+    @Test fun `a path that fails before it starts takes nothing from the one before it`() {
+        val first = found(coins(40))
+        val broken = first.copy(profile = DerivationProfile.BUILT_INS[1], derivedAddresses = object : AbstractList<DerivedAddress>() {
+            override val size get() = 1
+            override fun get(index: Int): DerivedAddress = throw IllegalStateException("path")
+        })
+        val out = runBlocking { service().sweepFromSeed(ByteArray(96), listOf(first, broken), "dgb1qdest") }.outcomes
+        assertEquals(listOf("tx-1", null), out.map { it.txid })
+        assertEquals(LegacySweepService.NOT_BUILT_REASON, out[1].failureReason)
+    }
+
+    @Test fun `a wallet whose history is not complete is told to finish syncing`() {
+        gate = SendGate.State.HistoryIncomplete
+        assertEquals(SendFailure.SYNC_FIRST_REASON, sweep(found(coins(3))).outcomes.single().failureReason)
+        gate = SendGate.State.Unknown
+        assertTrue(sweep(found(coins(3))).outcomes.single().failureReason!!.startsWith("buildAndSignLegacySweep failed"))
+    }
+
+    /** The trial hook: the named transaction is signed and not handed over; a sweep of one is never touched. */
+    @Test fun `the trial hook fails the transaction it names and no other`() {
+        hook = { part, _ -> part == 2 }
+        val all = coins(1612)
+        val out = sweep(found(all)).outcomes
+        assertEquals(listOf("tx-1", null, null), out.map { it.txid })
+        assertTrue(out[1].failureReason!!.contains("broadcast failed"))
+        assertEquals(1, sent.size)
+        hook = { _, _ -> true }
+        assertEquals("tx-2", sweep(found(all.take(40))).outcomes.single().txid)
+    }
+
+    /** What production is wired with: the core's plan, the real gate, and no trial hook unless one is given. */
+    @Test fun `the production constructor splits by the core's plan`() {
+        val made = LegacySweepService(mockk(relaxed = true), mockk(relaxed = true), ForeignUtxoAssetClassifier({ null }, { false }, rawOutputScripts = { null }, txidOf = { null }))
+        fun field(name: String) = LegacySweepService::class.java.getDeclaredField(name).apply { isAccessible = true }.get(made)
+        assertSame(SweepPlan.Core, field("plan"))
+        assertNull(field("failBroadcast"))
+    }
+
+    // ---- two scans around a sweep --------------------------------------------------------------
+
+    private class Counting(val answer: () -> List<UtxoEntry>, val book: TxBook) : UtxoSource {
+        var requests = 0
+        var during: () -> Unit = {}
+        override suspend fun fetchUtxos(addresses: List<String>): app.aroundtheblock.wallet.core.reconcile.ReconcileResult {
+            requests++; during()
+            return answer().let { app.aroundtheblock.wallet.core.reconcile.ReconcileResult(it, book.rawTxs(it), 1L) }
+        }
+    }
+    private object Finished : RecoveryGapRule {
+        override fun next(chain: Int, count: Int, highestUsed: Int?) = count
+        override fun outcome(externalCount: Int, internalCount: Int, nextExternal: Int, nextInternal: Int,
+            usedExternal: Int?, usedInternal: Int?, round: Int, bound: Int) = RecoveryGapRule.FINISHED
+        override fun roundBound(startExternal: Int, startInternal: Int) = 9
+    }
+
+    @Test fun `a scan after a sweep asks the server again and shows what is there now`() {
+        var live = coins(1612)
+        val source = Counting({ live }, book)
+        val scan = RecoveryScanService(source, listOf(DerivationProfile.KOMODO), Finished)
+        fun run() = runBlocking { scan.classifyWidening({ ps -> ps.associateWith { addresses.map { a -> DerivedAddress(a, 0, 0) } } }, { emptySet() }, { null }) }
+
+        assertEquals(1612, run().results.single().utxos.size)
+        run()
+        assertEquals("nothing moved in between: one answer serves both", 1, source.requests)
+        scan.forgetAnswers()
+        live = live.drop(624)
+        assertEquals(988, run().results.single().utxos.size)
+        assertEquals(2, source.requests)
+    }
+
+    @Test fun `an answer asked for before the sweep is not kept after it`() {
+        val source = Counting({ coins(3) }, book)
+        val scan = RecoveryScanService(source, listOf(DerivationProfile.KOMODO), Finished)
+        fun run() = runBlocking { scan.classifyWidening({ ps -> ps.associateWith { addresses.map { a -> DerivedAddress(a, 0, 0) } } }, { emptySet() }, { null }) }
+        source.during = { scan.forgetAnswers() }   // the sweep starts while this scan is still asking
+        run()
+        source.during = {}
+        run()
+        assertEquals(2, source.requests)
     }
 
     @Test fun `a wallet that cannot be asked changes nothing`() {
@@ -202,10 +315,10 @@ class SplitSweepTest {
         assertEquals(ForeignUtxoAssetClassifier.Verdict.PLAIN, v.getValue(all[2]))
     }
 
-    @Test fun `without an id function every parent is fetched, as before`() = runBlocking {
+    @Test fun `bytes that bind to nothing are fetched`() = runBlocking {
         var n = 0
         val all = coins(6)
-        ForeignUtxoAssetClassifier({ n++; byteArrayOf(1) }, { false }, rawOutputScripts = { null }).classify(all, book.rawTxs(all))
+        ForeignUtxoAssetClassifier({ n++; byteArrayOf(1) }, { false }, rawOutputScripts = { null }, txidOf = { null }).classify(all, book.rawTxs(all))
         assertEquals(3, n)
     }
 }

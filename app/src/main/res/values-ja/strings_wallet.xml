@@ -454,6 +454,9 @@
     <string name="rf_sweep_partly_body">%2$d 件中 %1$d 件のトランザクションを送信しました。残りを移動するには、後でもう一度資金の復元を実行してください。</string>
     <string name="rf_fail_too_small">これらのコインは、妥当な手数料で移動するには小さすぎます。今の場所に残ります。</string>
     <string name="rf_fail_not_tried">前のトランザクションを送信できなかったため、送信していません。これらのコインは動いていません。</string>
+    <string name="rf_outside_again">このウォレットの外のアドレスに送信したため、このウォレットはこれらのコインを追跡しません。トランザクションが承認されるまで待ってから、もう一度資金の復元を実行してください。それまでは、新しいスキャンに同じコインが表示されることがあります。</string>
+    <string name="rf_fail_not_built">このトランザクションを作成できませんでした。何も送信されていません。もう一度お試しください。</string>
+    <string name="rf_fail_sync_first">先にこのウォレットの同期を完了する必要があります。何も送信されていません。同期が終わったら、もう一度資金の復元を実行してください。</string>
     <string name="restore_source_komodo_note">Komodo Wallet (AtomicDEX) のフレーズですか？そこに保管されたコインは復元では見つかりません。復元後に設定の「%1$s」を開き、コインを探して移動してください。</string>
     <string name="recover_count_here">このウォレットで数える</string>
     <string name="recover_count_here_sub">スイープも手数料も不要です。このウォレットは、検索範囲内にあるここのコインを数え、その場所のまま使います。数えられないコインは、引き続きこの画面でスイープできます。</string>

@@ -465,6 +465,9 @@
     <string name="rf_sweep_partly_body">%1$d von %2$d Transaktionen wurden gesendet. Starten Sie die Wiederherstellung später erneut, um den Rest zu verschieben.</string>
     <string name="rf_fail_too_small">Diese Coins sind zu klein, um sie zu einer angemessenen Gebühr zu verschieben. Sie bleiben, wo sie sind.</string>
     <string name="rf_fail_not_tried">Nicht gesendet, weil eine frühere Transaktion nicht hinausging. Diese Coins wurden nicht bewegt.</string>
+    <string name="rf_outside_again">An eine Adresse außerhalb dieser Wallet gesendet, daher verfolgt diese Wallet die Coins nicht. Warten Sie, bis die Transaktionen bestätigt sind, bevor Sie die Wiederherstellung erneut starten. Bis dahin kann ein neuer Scan dieselben Coins anzeigen.</string>
+    <string name="rf_fail_not_built">Diese Transaktion konnte nicht erstellt werden. Nichts davon wurde gesendet. Versuchen Sie es erneut.</string>
+    <string name="rf_fail_sync_first">Diese Wallet muss zuerst fertig synchronisieren. Es wurde nichts gesendet. Starten Sie die Wiederherstellung erneut, wenn die Synchronisierung abgeschlossen ist.</string>
     <string name="restore_source_komodo_note">Phrase aus Komodo Wallet (AtomicDEX)? Eine Wiederherstellung kann die Coins dort nicht sehen. Öffnen Sie danach „%1$s“ in den Einstellungen, um sie zu finden und zu verschieben.</string>
     <string name="recover_count_here">In dieser Wallet zählen</string>
     <string name="recover_count_here_sub">Kein Übertrag und keine Gebühr. Diese Wallet zählt die Coins hier, die ihre Suche erreicht, und gibt sie dort aus, wo sie liegen. Was sie nicht zählt, bietet dieser Bildschirm weiterhin zum Übertragen an.</string>

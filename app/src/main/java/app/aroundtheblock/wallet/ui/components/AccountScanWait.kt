@@ -70,6 +70,7 @@ internal fun sendGateRefusedMessage(
  */
 internal fun recoverySendReason(context: android.content.Context, reason: String?): String? = when (reason) {
     app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON -> sendGateRefusedMessage(context)
+    app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON -> context.getString(R.string.rf_fail_sync_first)
     app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON -> context.getString(R.string.send_fail_unsure)
     app.aroundtheblock.wallet.core.send.SendFailure.HELD_ALREADY_REASON -> context.getString(R.string.send_fail_held_already)
     else -> null

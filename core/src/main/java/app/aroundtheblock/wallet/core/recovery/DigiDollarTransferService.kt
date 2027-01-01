@@ -52,6 +52,8 @@ class DigiDollarTransferService(
     private val log: (level: Char, message: String) -> Unit = { level, message ->
         if (level == 'w') android.util.Log.w(TAG, message) else android.util.Log.i(TAG, message)
     },
+    /** The wallet's send gate, read only to say why a signature was refused. */
+    private val gate: () -> app.aroundtheblock.wallet.core.send.SendGate.State = { app.aroundtheblock.wallet.core.send.SendGate.read() },
     private val recordOutgoing: (
         txid: String, sentSats: Long, feeSats: Long, toAddress: String, isSelfTransfer: Boolean,
     ) -> Unit = { txid, sent, fee, to, self ->
@@ -169,7 +171,9 @@ class DigiDollarTransferService(
         if (signed == null) {
             log('w', "native refused to sign the DigiDollar transfer")
             return@withContext Result(scan.cents, null,
-                "native refused to sign — see log for the reason", spentInputs = planInputs,
+                if (gate() == app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete)
+                    app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON
+                else "native refused to sign — see log for the reason", spentInputs = planInputs,
                 unlocatableCents = scan.unlocatableCents, reachable = scan.reachable)
         }
         val bytes = runCatching { hexToBytes(signed) }.getOrNull()

@@ -211,6 +211,7 @@ fun RecoverFundsScreen(
                         assetMoves = s.assetMoves,
                         digiDollar = s.digiDollar,
                         assetFanOut = s.assetFanOut,
+                        toOutside = s.toOutside,
                     )
                     is RecoverFundsViewModel.UiState.Error ->
                         if (mode == RecoverMode.AnotherPhrase)
@@ -920,6 +921,8 @@ private fun ResultBody(
     assetMoves: List<app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.Move>,
     digiDollar: app.aroundtheblock.wallet.core.recovery.DigiDollarTransferService.Result? = null,
     assetFanOut: app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut? = null,
+    /** Swept to an address outside this wallet. */
+    toOutside: Boolean = false,
 ) {
     LazyColumn(
         modifier = Modifier
@@ -990,7 +993,9 @@ private fun ResultBody(
 
         // Only true if something is actually on the wire. Promising arriving funds after a run
         // that broadcast nothing sends the user back to watch a balance that will never change.
-        if (broadcastSomething) {
+        if (broadcastSomething && toOutside) {
+            item { FindingsNote(stringResource(R.string.rf_outside_again)) }
+        } else if (broadcastSomething) {
             item {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -1578,6 +1583,7 @@ private fun friendlyFailureReason(
 ): String = when {
     reason == null -> res.getString(R.string.rf_fail_unknown)
     reason == LegacySweepService.TOO_SMALL_REASON -> res.getString(R.string.rf_fail_too_small)
+    reason == LegacySweepService.NOT_BUILT_REASON -> res.getString(R.string.rf_fail_not_built)
     reason == LegacySweepService.NOT_TRIED_REASON -> res.getString(R.string.rf_fail_not_tried)
     reason.contains("no mappable UTXOs", ignoreCase = true) ->
         res.getString(R.string.rf_fail_no_utxos)

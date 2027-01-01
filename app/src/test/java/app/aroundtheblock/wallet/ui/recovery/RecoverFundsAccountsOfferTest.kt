@@ -118,12 +118,11 @@ class RecoverFundsAccountsOfferTest {
         assertTrue(f.beyondWindowPaths.isEmpty())
     }
 
-    @Test fun `trees off, the findings are today's`() {
+    @Test fun `trees off, the findings are today's and the wallet is not asked`() {
         asked = 0
         val f = findingsOf(viewModel(listOf(result(bip44, heldCoin, furtherCoin), result(legacy, heldCoin)), 0))
         assertEquals(listOf(listOf(heldCoin, furtherCoin), listOf(heldCoin)), f.findings.map { it.utxos })
-        // Asked once per path, and only for coins its own transactions spend (KOMODO-PHRASE).
-        assertEquals(2, asked)
+        assertEquals(0, asked)
         assertTrue(f.beyondWindowPaths.isEmpty())
     }
 
@@ -131,9 +130,9 @@ class RecoverFundsAccountsOfferTest {
     @Test fun `a coin this wallet already spends is not offered again, on either tab`() {
         for (foreign in listOf(false, true)) {
             val vm = viewModel(listOf(result(legacy, heldCoin, furtherCoin)), 0).also { vm ->
-                vm.walletOutpointCodes = { lines ->
-                    IntArray(lines.size) { if (lines[it] == "${heldCoin.txid}|${heldCoin.vout}") WalletOutpointCode.SPENT else WalletOutpointCode.NOT_HELD }
-                }
+                // Another wallet's coins: the codes say NOT_HELD of them, spent or not.
+                vm.walletOutpointCodes = { lines -> IntArray(lines.size) { WalletOutpointCode.NOT_HELD } }
+                vm.spentOutpoints = { lines -> IntArray(lines.size) { if (lines[it] == "${heldCoin.txid}|${heldCoin.vout}") 1 else 0 } }
             }
             val f = findingsOf(vm, foreign)
             assertEquals(listOf(furtherCoin), f.findings.flatMap { it.utxos })
@@ -145,7 +144,7 @@ class RecoverFundsAccountsOfferTest {
         asked = 0
         val f = findingsOf(viewModel(listOf(result(bip44, heldCoin)), both, setting = on), foreign = true)
         assertEquals(listOf(heldCoin), f.findings.flatMap { it.utxos })
-        assertEquals(1, asked)
+        assertEquals(0, asked)
         assertFalse(f.offerCountHere)
     }
 

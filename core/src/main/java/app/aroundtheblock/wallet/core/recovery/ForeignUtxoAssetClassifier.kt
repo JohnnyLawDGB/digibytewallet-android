@@ -51,9 +51,9 @@ class ForeignUtxoAssetClassifier(
     /**
      * The id of raw transaction bytes, or null when they have none. Lets [classify] use bytes the caller
      * already holds: bytes whose own id is the txid ARE that transaction, whoever sent them. Production:
-     * [RawTxBinding.transactionId]. The default binds nothing, so every parent is fetched.
+     * [RawTxBinding.transactionId]. Required: one that binds nothing has every parent fetched again.
      */
-    private val txidOf: (ByteArray) -> String? = { null },
+    private val txidOf: (ByteArray) -> String?,
 ) {
 
     /** What was learned about one outpoint. */

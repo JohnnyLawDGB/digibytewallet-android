@@ -953,6 +953,11 @@ object NativeBridge {
      *  [app.aroundtheblock.wallet.core.reconcile.WalletOutpointCode]. */
     external fun classifyOutpoints(outpoints: Array<String>): IntArray?
 
+    /** Per "txid|vout", whether a transaction this wallet holds spends that output, whoever's coin it is: 1, 0, or -3
+     *  (the line does not read). [classifyOutpoints] cannot say it of another wallet's coin: it answers NOT_HELD, as
+     *  the wallet does not hold the transaction the coin came from. Null with no wallet. */
+    external fun spentOutpoints(outpoints: Array<String>): IntArray?
+
     /** How many of the outputs the wallet's balance sums are NOT among [outpoints] ("txidHex|vout"),
      *  and their total satoshis, as [count, sat]: the part of the balance a scan's source did not
      *  report. Lists no outpoint. Null when no wallet is loaded. (SEND-GATE-SET: named for the set

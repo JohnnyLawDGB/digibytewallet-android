@@ -314,7 +314,21 @@ class RecoveryScanService(
         val source: String,
         val done: State.Done,
     )
-    @Volatile private var lastClassify: ClassifyCache? = null
+    private val cacheLock = Any()
+    private var lastClassify: ClassifyCache? = null
+    /** How often [forgetAnswers] ran: an answer asked for before it must not be kept after it. */
+    private var forgotten = 0L
+
+    /**
+     * Drops the remembered answer, and any a scan now running would leave. To be called when coins are about to be
+     * moved and again when that has ended, however it ended: what was found before is then no longer what is there.
+     * This instance lives as long as the process, so without it every later scan of the same phrase showed the first
+     * answer again: coins already sent, which the signer refuses, with the rest out of reach behind them.
+     */
+    fun forgetAnswers() = synchronized(cacheLock) {
+        forgotten++
+        lastClassify = null
+    }
 
     /**
      * Post-derivation classification: for each profile's already-derived
@@ -327,7 +341,8 @@ class RecoveryScanService(
         derivedByProfile: Map<DerivationProfile, List<DerivedAddress>>,
     ): State.Done {
         val source = utxoSource.answerSource()
-        lastClassify?.let { cached ->
+        val (remembered, askedAfter) = synchronized(cacheLock) { lastClassify to forgotten }
+        remembered?.let { cached ->
             if (cached.key == derivedByProfile && cached.source == source) {
                 _state.value = cached.done
                 return cached.done
@@ -388,7 +403,9 @@ class RecoveryScanService(
         val allReachable = done.results.all { it.addresses.isEmpty() || it.reachableBackend }
         // A server changed while the lookups ran gives a mixed answer: not kept.
         if (allReachable && utxoSource.answerSource() == source) {
-            lastClassify = ClassifyCache(derivedByProfile, source, done)
+            synchronized(cacheLock) {
+                if (forgotten == askedAfter) lastClassify = ClassifyCache(derivedByProfile, source, done)
+            }
         }
         return done
     }

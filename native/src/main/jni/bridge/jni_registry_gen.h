@@ -194,6 +194,7 @@ jbyteArray JNICALL NativeBridge_signApprovedDigiDollar(JNIEnv *env, jobject thiz
 jbyteArray JNICALL NativeBridge_signPreparedTransaction(JNIEnv *env, jobject thiz, jbyteArray unsignedTx, jstring toAddress, jlong amountSats, jlong approvedFeeSats);  /* jni_transaction.c */
 jbyteArray JNICALL NativeBridge_signTransaction(JNIEnv *env, jobject thiz, jbyteArray unsignedTx);  /* jni_transaction.c */
 jlong JNICALL NativeBridge_snapAutoFetchThroughToScanFrontier(JNIEnv *env, jobject thiz);  /* jni_peer.c */
+jintArray JNICALL NativeBridge_spentOutpoints(JNIEnv *env, jobject thiz, jobjectArray outpoints);  /* jni_wallet.c */
 jboolean JNICALL NativeBridge_staleSendIsStale(JNIEnv *env, jobject thiz, jlong timestampS, jlong nowS, jboolean neverRelayed);  /* jni_stale_send.c */
 jint JNICALL NativeBridge_staleSendNextStep(JNIEnv *env, jobject thiz, jboolean pinnedNode, jint inputCount, jint txStatus, jint inputsAsked, jint lastInputAnswer);  /* jni_stale_send.c */
 jboolean JNICALL NativeBridge_staleSendOldEnough(JNIEnv *env, jobject thiz, jlong timestampS, jlong nowS);  /* jni_stale_send.c */
@@ -396,6 +397,7 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "signPreparedTransaction", "([BLjava/lang/String;JJ)[B", (void *) NativeBridge_signPreparedTransaction }, \
     { "signTransaction", "([B)[B", (void *) NativeBridge_signTransaction }, \
     { "snapAutoFetchThroughToScanFrontier", "()J", (void *) NativeBridge_snapAutoFetchThroughToScanFrontier }, \
+    { "spentOutpoints", "([Ljava/lang/String;)[I", (void *) NativeBridge_spentOutpoints }, \
     { "staleSendIsStale", "(JJZ)Z", (void *) NativeBridge_staleSendIsStale }, \
     { "staleSendNextStep", "(ZIIII)I", (void *) NativeBridge_staleSendNextStep }, \
     { "staleSendOldEnough", "(JJ)Z", (void *) NativeBridge_staleSendOldEnough }, \
@@ -410,6 +412,6 @@ jboolean JNICALL NativeBridge_walletContainsAddress(JNIEnv *env, jobject thiz, j
     { "walletAccounts", "()I", (void *) NativeBridge_walletAccounts }, \
     { "walletContainsAddress", "(Ljava/lang/String;)Z", (void *) NativeBridge_walletContainsAddress }, \
 
-#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 200
+#define DGB_JNI_NATIVEBRIDGE_METHOD_COUNT 201
 
 #endif

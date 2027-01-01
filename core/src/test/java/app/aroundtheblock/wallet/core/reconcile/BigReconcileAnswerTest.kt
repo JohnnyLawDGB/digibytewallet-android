@@ -75,6 +75,14 @@ class BigReconcileAnswerTest {
         assertEquals(NodeAnswer.Failed, node(ScriptedServer.Answer(200, over)).reconcileAnswer(listOf("D1")))
     }
 
+    /** What the recovery scan is told: the server's 413 is its size, every other refusal a failure. */
+    @Test fun `the recovery's own source passes the refusal for size on`() = runBlocking {
+        fun source(code: Int) = app.aroundtheblock.wallet.core.recovery.ReconcileBackendUtxoSource(
+            node(ScriptedServer.Answer(code, """{"error":"x","code":"TOO_LARGE_TO_RECOVER"}""")))
+        assertEquals(NodeAnswer.TooLarge, source(413).fetchUtxosAnswer(listOf("D1")))
+        for (code in listOf(429, 503, 504)) assertEquals(NodeAnswer.Failed, source(code).fetchUtxosAnswer(listOf("D1")))
+    }
+
     /** The caps and the client's time-outs leave room for what the server may send (28 MiB, 80 s). */
     @Test fun `the client waits longer and takes more than the server's limits`() {
         assertTrue(DgbNodeClient.RECONCILE_BODY_BYTES > 28L * 1024 * 1024)

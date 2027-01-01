@@ -31,6 +31,9 @@ if python3 -I "$VEC/independent.py" > "$BUILD_DIR/v.txt" && cmp -s "$BUILD_DIR/v
     echo "  independent.txt is current and agrees with Komodo's published values"
 else gate_fail "independent.py does not reproduce independent.txt (or Komodo's values)"; fi
 
+# The mainnet trial's phrase and address maker, against the same vectors.
+CORE_DIR="$CORE_DIR" python3 -I "$REPO_ROOT/scripts/komodo-trial.py" --self-test || gate_fail "scripts/komodo-trial.py --self-test"
+
 shopt -s nullglob
 SRCS=("$CORE_DIR"/BR{BIP32Sequence,BIP39Mnemonic,Key,Address,Base58,Bech32,Crypto,Network,Set,Transaction,DigiDollar,DigiAsset,Wallet,WalletFilterElements}.c
       "$CORE_DIR"/crypto/{groestl,skein,qubit,odocrypt}.c "$CORE_DIR"/crypto/sha3/*.c)
