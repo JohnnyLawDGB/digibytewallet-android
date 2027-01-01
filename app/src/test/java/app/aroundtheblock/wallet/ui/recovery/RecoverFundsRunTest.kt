@@ -172,12 +172,12 @@ class RecoverFundsRunTest {
         assertEquals(listOf("tx-first", "tx-second"), done.assetMoves.map { it.txid })
     }
 
-    @Test fun `a split that could not be made holds the sweep, and any other failure does not`() {
-        moveResults += ForeignAssetTransferService.Result(emptyList(), FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notMade = true))
+    @Test fun `a split that certainly did not go out holds the sweep, and any other failure does not`() {
+        moveResults += ForeignAssetTransferService.Result(emptyList(), FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notSent = true))
         val held = phraseRun()
         assertEquals(listOf(LegacySweepService.HELD_FOR_ASSETS_REASON), held.outcomes.map { it.failureReason })
         assertTrue("the sweep took the DGB the assets need", sweptWithout.isEmpty())
-        assertEquals(AssetFanOutNotice(AssetFanOutNotice.Kind.FAILED, reason = LegacySweepService.NOT_BUILT_REASON), assetFanOutNotice(held.assetFanOut))
+        assertEquals(AssetFanOutNotice(AssetFanOutNotice.Kind.FAILED, reason = LegacySweepService.NOT_BUILT_REASON), assetFanOutNotice(held.assetFanOut, held.outcomes))
 
         moveResults += ForeignAssetTransferService.Result(emptyList(), FanOut.Failed("not taken"))
         phraseRun()

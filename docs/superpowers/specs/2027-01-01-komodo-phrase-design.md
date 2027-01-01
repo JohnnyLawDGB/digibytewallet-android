@@ -109,9 +109,11 @@ any other path. No DigiDollar can sit there: it needs a taproot key.
   before that leaves the sweep out altogether, because the sweep could take the DGB its fee needs; the screen says so.
   This wallet giving no DigiDollar key or no address is such an error, not "no dollars". A lookup that failed with no
   dollars known holds nothing: the screen says "could not be checked".
-- **The split for the DigiAssets' fees.** If it could not be made (the signer threw, refused, or gave bytes that do not
-  read), nothing was sent and the sweep is left out in the same way, or the assets would stay without fee money. A
-  split that was handed over and did not go out does not hold the sweep.
+- **The split for the DigiAssets' fees.** If it certainly did not go out (it could not be signed, there was no wallet or
+  peer manager to send it, or it was taken back), the sweep is left out in the same way, or the assets would stay
+  without fee money. A split that may have gone out does not hold the sweep (its coins are noted), nor does a refusal by
+  the send gate, which the sweep meets too. The card about the split says that the DGB was moved only when a sweep
+  transaction has a txid.
 - **Review.** Before the sweep: the number of transactions, the total fee, the total arriving, and the coins left
   for being too small.
 

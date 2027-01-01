@@ -45,7 +45,8 @@ throws. A sweep to an outside address is not in the wallet's history.
 
 Leave the sweep out, and say so, when a step before it ended before anything was sent and still needs DGB for its fee:
 DigiDollar that could not be planned (also when this wallet gives no key or address for it), and a fee split for the
-DigiAssets that could not be signed.
+DigiAssets that certainly did not go out. Say "your DGB was moved" only when a sweep transaction has a txid. Write the
+record of a send to an outside address and its "settled" mark in one commit.
 
 Also worth checking on iOS: whether the asset check fetches every parent again although the lookup already sent it, and
 whether a 413 from `/wallet/reconcile` is told apart from a network fault.

@@ -990,7 +990,7 @@ private fun ResultBody(
 
         // K1-RECOVERY: the DGB split for the assets' fees was refused or failed, so no asset moved.
         // Said in the user's language, with the shortfall, instead of nothing at all.
-        assetFanOutNotice(assetFanOut)?.let { notice -> item { AssetFanOutCard(notice) } }
+        assetFanOutNotice(assetFanOut, outcomes)?.let { notice -> item { AssetFanOutCard(notice) } }
 
         // Reported whenever there is anything to say — including dollars we found and could not
         // move. A recovery that empties a wallet of DGB while staying silent about its DigiDollar
@@ -1031,7 +1031,7 @@ internal fun splitProgress(outcomes: List<LegacySweepService.SweepOutcome>): Pai
  * Why no DigiAsset moved when the DGB split for their fees did not go out (K1-RECOVERY).
  *
  * [requiredSat] is the FULL amount the old wallet must hold for a later run to move the assets, not
- * the shortfall: the same run still sweeps every plain coin to the destination (the old phrase may be
+ * the shortfall: the same run still tries to sweep every plain coin to the destination (the old phrase may be
  * compromised, so its DGB leaves at once), so afterwards the old wallet holds nothing and topping it
  * up by the shortfall alone would be refused again.
  */
@@ -1041,13 +1041,24 @@ internal data class AssetFanOutNotice(
     val unreadCount: Int = 0,
     /** [Kind.FAILED]: the split's own reason (a gate refusal or a take-back has its own words). */
     val reason: String? = null,
+    /** A sweep transaction of this run has a txid. Only then may the card say that the DGB was moved. */
+    val dgbMoved: Boolean = false,
 ) {
+    /** The card's text, unless [reason] has words of its own. Takes the amount and the count, as far as it has them. */
+    val text: Int
+        get() = when (kind) {
+            Kind.SHORT_OF_DGB -> if (dgbMoved) R.string.rf_fanout_short else R.string.rf_fanout_short_unswept
+            Kind.COINS_UNREAD -> if (dgbMoved) R.string.rf_fanout_unread else R.string.rf_fanout_unread_unswept
+            Kind.FAILED -> if (dgbMoved) R.string.rf_fanout_failed else R.string.rf_fanout_failed_unswept
+        }
+
     enum class Kind { SHORT_OF_DGB, COINS_UNREAD, FAILED }
 }
 
-/** The notice for [fan], or null when the split was not needed or went out. */
+/** The notice for [fan], or null when the split was not needed or went out. [outcomes]: what the sweep then did. */
 internal fun assetFanOutNotice(
     fan: app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut?,
+    outcomes: List<LegacySweepService.SweepOutcome>,
 ): AssetFanOutNotice? = when (fan) {
     is app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Refused ->
         if (fan.unreadInputs.isEmpty()) AssetFanOutNotice(AssetFanOutNotice.Kind.SHORT_OF_DGB, fan.requiredInOneCoinSat)
@@ -1055,7 +1066,7 @@ internal fun assetFanOutNotice(
     is app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Failed ->
         AssetFanOutNotice(AssetFanOutNotice.Kind.FAILED, reason = fan.reason)
     else -> null
-}
+}?.copy(dgbMoved = outcomes.any { it.txid != null })
 
 @Composable
 private fun AssetFanOutCard(notice: AssetFanOutNotice) {
@@ -1066,12 +1077,12 @@ private fun AssetFanOutCard(notice: AssetFanOutNotice) {
         Text(
             text = when (notice.kind) {
                 AssetFanOutNotice.Kind.SHORT_OF_DGB ->
-                    stringResource(R.string.rf_fanout_short, formatSatToDgb(notice.requiredSat))
+                    stringResource(notice.text, formatSatToDgb(notice.requiredSat))
                 AssetFanOutNotice.Kind.COINS_UNREAD ->
-                    stringResource(R.string.rf_fanout_unread, formatSatToDgb(notice.requiredSat), notice.unreadCount)
+                    stringResource(notice.text, formatSatToDgb(notice.requiredSat), notice.unreadCount)
                 AssetFanOutNotice.Kind.FAILED -> app.aroundtheblock.wallet.ui.components.recoverySendReason(
                     LocalContext.current, notice.reason,
-                ) ?: stringResource(R.string.rf_fanout_failed)
+                ) ?: stringResource(notice.text)
             },
             color = AMBER,
             style = MaterialTheme.typography.bodyMedium,

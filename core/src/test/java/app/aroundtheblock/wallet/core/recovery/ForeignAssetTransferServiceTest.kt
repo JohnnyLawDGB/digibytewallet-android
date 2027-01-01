@@ -488,8 +488,9 @@ class ForeignAssetTransferServiceTest {
                 unsure = UnsureSends(), held = { held },
             )
             assertTrue(run(svc, listOf(profileResult()), destIsSelf).moves.single().moved)
-            io.mockk.verify(exactly = 1) { store.record(txid = "txid-moved", sentSats = any(), feeSats = any(), toAddress = dest, isSelfTransfer = destIsSelf, isAsset = true) }
-            return runCatching { io.mockk.verify(exactly = 0) { store.markSettled(any()) } }.isFailure
+            io.mockk.verify(exactly = 1) { store.record(txid = "txid-moved", sentSats = any(), feeSats = any(), toAddress = dest, isSelfTransfer = destIsSelf, isAsset = true, settled = any()) }
+            io.mockk.verify(exactly = 0) { store.markSettled(any()) }   // one commit, not two
+            return runCatching { io.mockk.verify { store.record(any(), any(), any(), any(), any(), any(), any(), settled = true) } }.isSuccess
         }
         val notHeld = app.aroundtheblock.wallet.core.send.HeldTx.NOT_HELD
         assertTrue(settled(destIsSelf = false, held = notHeld))
@@ -672,8 +673,8 @@ class ForeignAssetTransferServiceTest {
         assertEquals(1, unsure.outpoints().size)
     }
 
-    /** Not made is told apart from not known and not taken: only then is nothing sent for certain before the sweep. */
-    @Test fun `a split that could not be signed says that nothing of it was made`() {
+    /** Certainly not sent is told apart from "may be out" and from a refusal by the send gate: only the first holds the sweep. */
+    @Test fun `a split says when it certainly did not go out`() {
         val assets = (1..3).map { utxo("asset$it", assetAddr, DA_MARKER_SATS, vout = it) }
         val result = profileResult(utxos = assets + utxo("plain", feeAddr, 5_000_000L))
         fun fan(
@@ -683,15 +684,35 @@ class ForeignAssetTransferServiceTest {
         ) = runBlocking {
             fanOutService(mutableListOf(), send, sign, gate).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true)
         }.fanOut
-        val notMade = ForeignAssetTransferService.FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notMade = true)
-        assertEquals(notMade, fan { null })
-        assertEquals(notMade, fan { error("signing") })
-        assertEquals(notMade, fan { "0g" })
-        assertEquals(notMade.copy(reason = app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON),
+        val unmade = ForeignAssetTransferService.FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notSent = true)
+        assertEquals(unmade, fan { null })
+        assertEquals(unmade, fan { error("signing") })
+        assertEquals(unmade, fan { "0g" })
+        assertEquals(unmade.copy(reason = app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON),
             fan(gate = app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete) { null })
         assertTrue(unsure.outpoints().isEmpty())
-        assertFalse((fan(send = { relay(null) }) { "00ff" } as ForeignAssetTransferService.FanOut.Failed).notMade)
-        assertFalse((fan(send = { error("sending") }) { "00ff" } as ForeignAssetTransferService.FanOut.Failed).notMade)
+        fun after(outcome: app.aroundtheblock.wallet.core.send.SendOrder.Outcome?) =
+            fan(send = { outcome ?: error("sending") }) { "00ff" } as ForeignAssetTransferService.FanOut.Failed
+        assertTrue(after(ReviewOrder.NotSent).notSent)
+        assertTrue(after(ReviewOrder.TakenBack("t", durable = true)).notSent)
+        assertTrue("its coins are free again", unsure.outpoints().isEmpty())
+
+        val gate = after(ReviewOrder.GateRefused)
+        assertFalse(gate.notSent)
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON, gate.reason)
+        assertFalse(after(ReviewOrder.TakenBack("t", durable = false, marked = false)).notSent)
+    }
+
+    @Test fun `a split that may have gone out is not certainly unsent`() {
+        for (outcome in listOf<app.aroundtheblock.wallet.core.send.SendOrder.Outcome?>(ReviewOrder.KeptHeld("t"), null)) {
+            val assets = (1..3).map { utxo("asset$it", assetAddr, DA_MARKER_SATS, vout = it) }
+            // A coin of its own: what an earlier round may have spent is in no later plan.
+            val result = profileResult(utxos = assets + utxo("plain-$outcome", feeAddr, 5_000_000L))
+            val fan = runBlocking {
+                fanOutService(mutableListOf(), send = { outcome ?: error("sending") }).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true)
+            }.fanOut as ForeignAssetTransferService.FanOut.Failed
+            assertFalse("$outcome", fan.notSent)
+        }
     }
 
     /** The same holds when the only rows in front of the plain coin are ones the seed did not derive. */

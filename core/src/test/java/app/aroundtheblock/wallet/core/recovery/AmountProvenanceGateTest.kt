@@ -172,7 +172,9 @@ class AmountProvenanceGateTest {
                 destIsSelf = toSelf,
             ).outcomes.single()
             assertEquals("sweep-txid", out.txid)
-            io.mockk.verify(exactly = settled) { outgoing.markSettled("sweep-txid") }
+            // With the record, in its one commit: never a second write a process death could miss.
+            io.mockk.verify(exactly = 1) { outgoing.record("sweep-txid", any(), any(), any(), toSelf, false, false, settled = settled == 1) }
+            io.mockk.verify(exactly = 0) { outgoing.markSettled(any()) }
         }
     }
 

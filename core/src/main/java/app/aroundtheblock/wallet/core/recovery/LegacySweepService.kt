@@ -513,10 +513,10 @@ class LegacySweepService internal constructor(
                 feeSats = feeSat,
                 toAddress = destAddress,
                 isSelfTransfer = destIsSelf,
+                // PR 5: a sweep to an address of another wallet that this wallet does not hold is never going to be in
+                // its history: settled with the record, or it would be marked a missing payment and warned about.
+                settled = !destIsSelf && HeldTx.provenAbsent(held(txid)),
             )
-            // PR 5: a sweep to an address of another wallet that this wallet does not hold is never going to be in
-            // its history: settled now, or the sweep would mark it a missing payment and warn about it.
-            if (!destIsSelf && HeldTx.provenAbsent(held(txid))) outgoingTxStore.markSettled(txid)
             walletTxPersister.persist()
         }
         return SweepOutcome(

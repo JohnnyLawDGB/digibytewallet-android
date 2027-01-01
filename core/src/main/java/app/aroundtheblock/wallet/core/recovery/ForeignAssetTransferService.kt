@@ -90,10 +90,10 @@ class ForeignAssetTransferService(
     ) -> Unit = { txid, sent, fee, to, self ->
         outgoingTxStore?.record(
             txid = txid, sentSats = sent, feeSats = fee, toAddress = to, isSelfTransfer = self, isAsset = true,
+            // As the sweep does: a move to an address of another wallet that this wallet does not hold is never going
+            // to be in its history. Settled with the record, or it would be marked a missing payment and warned about.
+            settled = !self && app.aroundtheblock.wallet.core.send.HeldTx.provenAbsent(held(txid)),
         )
-        // As the sweep does: a move to an address of another wallet that this wallet does not hold is never going to
-        // be in its history. Settled now, or it would be marked a missing payment and warned about.
-        if (!self && app.aroundtheblock.wallet.core.send.HeldTx.provenAbsent(held(txid))) outgoingTxStore?.markSettled(txid)
         walletTxPersister?.persist()
     },
 ) {
@@ -156,9 +156,11 @@ class ForeignAssetTransferService(
         /** The split could not be built, signed or broadcast. */
         data class Failed(
             val reason: String,
-            /** It was never handed over, so nothing of it was sent and every coin is still there. The caller then
-             *  leaves the plain DGB alone: swept, the assets would have nothing left to pay their fees with. */
-            val notMade: Boolean = false,
+            /** It certainly did not go out: it could not be made, or the order of every send did nothing with it or took
+             *  it back. Every coin is still there, and the caller leaves the plain DGB alone: swept, the assets would
+             *  have nothing left to pay their fees with. False when it may have gone out, and for a refusal by the
+             *  send gate, which meets the sweep as well and has its own words. */
+            val notSent: Boolean = false,
         ) : FanOut()
     }
 
@@ -504,7 +506,7 @@ class ForeignAssetTransferService(
     ): FanOut {
         if (plan.outputs.isEmpty() || plan.outputs.any { it.address !in ownAddresses }) {
             log('w', "fan-out not signed: an output pays an address this seed did not derive")
-            return FanOut.Failed("the split would pay an address this wallet did not derive — not signed", notMade = true)
+            return FanOut.Failed("the split would pay an address this wallet did not derive — not signed", notSent = true)
         }
         val asTransfer = ForeignAssetTransferPlan.Plan(
             inputs = plan.inputs,
@@ -520,7 +522,7 @@ class ForeignAssetTransferService(
             throw c
         } catch (t: Throwable) {
             log('w', "fan-out: the split could not be made (${t.javaClass.simpleName})")
-            return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notMade = true)
+            return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notSent = true)
         }
         if (signed == null) {
             log('w', "fan-out: native refused to sign the split")
@@ -528,11 +530,11 @@ class ForeignAssetTransferService(
                 if (gate() == app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete)
                     app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON
                 else LegacySweepService.NOT_BUILT_REASON,
-                notMade = true,
+                notSent = true,
             )
         }
         val bytes = runCatching { hexToBytes(signed) }.getOrNull()
-            ?: return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notMade = true)
+            ?: return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notSent = true)
         // It pays the recovered wallet's own addresses, so this wallet does not hold it, sent or not.
         val sent = try {
             unsure.sending(plan.inputs.map { "${it.txid}:${it.vout}" }, walletHolds = false) { broadcast(bytes) }
@@ -544,7 +546,9 @@ class ForeignAssetTransferService(
         }
         val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
             ?: return FanOut.Failed(
-                app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
+                notSent = sent is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.NotSent ||
+                    (sent is app.aroundtheblock.wallet.core.send.SendOrder.Outcome.TakenBack && !sent.unsure),
+                reason = app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
                     sent, "could not broadcast the split — check peer connection",
                 ) ?: "could not broadcast the split — check peer connection",
             )

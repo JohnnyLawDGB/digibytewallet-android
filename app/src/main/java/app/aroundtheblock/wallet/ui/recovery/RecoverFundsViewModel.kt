@@ -648,7 +648,7 @@ class RecoverFundsViewModel @Inject constructor(
                 return@repeat
             }
             // Refused (not enough proven plain DGB to split) or Failed: no asset moved this round.
-            // The sweep below still runs on the plain DGB, unless the split could not even be made (below); the
+            // The sweep below still runs on the plain DGB, unless the split certainly did not go out (below); the
             // reason goes to the screen.
             val fanStopped = fan.takeIf {
                 it is app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Refused ||
@@ -690,13 +690,13 @@ class RecoverFundsViewModel @Inject constructor(
                 }
             } else null
 
-            // The same for a split that could not be made: nothing was sent, the assets are still there, and the
+            // The same for a split that certainly did not go out: the assets are still there, and the
             // sweep would take the DGB their fees need.
-            val splitNotMade =
-                (fan as? app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Failed)?.notMade == true
+            val splitNotSent =
+                (fan as? app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Failed)?.notSent == true
             val heldFor = when {
                 dollarsNotSettled -> LegacySweepService.HELD_FOR_DIGIDOLLAR_REASON
-                splitNotMade -> LegacySweepService.HELD_FOR_ASSETS_REASON
+                splitNotSent -> LegacySweepService.HELD_FOR_ASSETS_REASON
                 else -> null
             }
             val swept = if (heldFor != null) LegacySweepService.held(current, heldFor) else sweeperOf(classifier).sweepFromSeed(

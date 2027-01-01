@@ -846,6 +846,9 @@
     <string name="rf_fanout_short">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. Your DGB was moved. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
     <string name="rf_fanout_unread">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. Your DGB was moved, except %2$d coin(s) that could not be checked, which stayed in the old wallet. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
     <string name="rf_fanout_failed">Your DigiAssets stayed in the old wallet: the step that splits DGB for their transfer fees could not be completed. Your DGB was moved. The assets are still on the old phrase; run Recover funds again and it will name the amount the old wallet needs.</string>
+    <string name="rf_fanout_short_unswept">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
+    <string name="rf_fanout_unread_unswept">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. Coins that could not be checked: %2$d. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
+    <string name="rf_fanout_failed_unswept">Your DigiAssets stayed in the old wallet: the step that splits DGB for their transfer fees could not be completed. Run Recover funds again.</string>
     <string name="rf_nothing_moved">Nothing was moved</string>
     <string name="rf_dd_fee_floor">Needs %1$s for the network fee: this wallet has %2$s.</string>
     <string name="rf_dd_found">%1$s in DigiDollar found</string>

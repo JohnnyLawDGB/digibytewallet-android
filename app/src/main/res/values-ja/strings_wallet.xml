@@ -705,6 +705,9 @@
     <string name="rf_fanout_short">DigiAssets は古いウォレットに残りました。移すには、手数料としてそこに %1$s が必要です。DGB は移されました。資産を移すには、古いウォレットに %1$s を 1 回の送金でまとめて送ってから、もう一度資金の回収を実行してください。</string>
     <string name="rf_fanout_unread">DigiAssets は古いウォレットに残りました。移すには、手数料としてそこに %1$s が必要です。DGB は移されましたが、確認できなかった %2$d 件のコインは古いウォレットに残っています。資産を移すには、古いウォレットに %1$s を 1 回の送金でまとめて送ってから、もう一度資金の回収を実行してください。</string>
     <string name="rf_fanout_failed">DigiAssets は古いウォレットに残りました。送信手数料のために DGB を分割する手順を完了できませんでした。DGB は移されました。資産は古いフレーズに残っています。もう一度資金の回収を実行すると、古いウォレットに必要な金額が表示されます。</string>
+    <string name="rf_fanout_short_unswept">DigiAssets は古いウォレットに残りました。移すには、手数料としてそこに %1$s が必要です。資産を移すには、古いウォレットに %1$s を 1 回の送金でまとめて送ってから、もう一度資金の回収を実行してください。</string>
+    <string name="rf_fanout_unread_unswept">DigiAssets は古いウォレットに残りました。移すには、手数料としてそこに %1$s が必要です。確認できなかったコイン: %2$d 件。資産を移すには、古いウォレットに %1$s を 1 回の送金でまとめて送ってから、もう一度資金の回収を実行してください。</string>
+    <string name="rf_fanout_failed_unswept">DigiAssets は古いウォレットに残りました。送信手数料のために DGB を分割する手順を完了できませんでした。もう一度資金の回収を実行してください。</string>
     <string name="rf_nothing_moved">何も移動されませんでした</string>
     <string name="rf_dd_fee_floor">ネットワーク手数料に %1$s が必要です。このウォレットには %2$s しかありません。</string>
     <string name="rf_dd_found">DigiDollar %1$s が見つかりました</string>
