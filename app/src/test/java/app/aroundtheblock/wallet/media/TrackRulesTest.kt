@@ -8,6 +8,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import app.aroundtheblock.wallet.core.media.MediaContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,17 +26,20 @@ class TrackRulesTest {
     private fun audio(mime: String = MimeTypes.AUDIO_AAC, channels: Int = 2, rate: Int = 48_000, change: Format.Builder.() -> Unit = {}) =
         Format.Builder().setSampleMimeType(mime).setChannelCount(channels).setSampleRate(rate).apply(change).build()
 
-    private fun refusal(format: Format) =
-        TrackRules.refusal(if (MimeTypes.isVideo(format.sampleMimeType)) C.TRACK_TYPE_VIDEO else C.TRACK_TYPE_AUDIO, format)
+    private fun refusal(format: Format, container: MediaContainer = MediaContainer.MP4) =
+        TrackRules.refusal(container, if (MimeTypes.isVideo(format.sampleMimeType)) C.TRACK_TYPE_VIDEO else C.TRACK_TYPE_AUDIO, format)
 
     @Test fun `the listed codecs pass, up to the limits`() {
         val good = listOf(
             video(), video(MimeTypes.VIDEO_VP8), video(MimeTypes.VIDEO_H264), video(width = 1_080, height = 1_920), video { setFrameRate(60.02f) },
-            audio(), audio(MimeTypes.AUDIO_MPEG), audio(MimeTypes.AUDIO_VORBIS), audio(MimeTypes.AUDIO_OPUS), audio(MimeTypes.AUDIO_FLAC),
-            audio(MimeTypes.AUDIO_RAW), audio(channels = 8, rate = 192_000), audio(channels = 1, rate = 8_000),
+            audio(), audio(MimeTypes.AUDIO_MPEG), audio(MimeTypes.AUDIO_VORBIS), audio(MimeTypes.AUDIO_OPUS),
+            audio(channels = 8, rate = 192_000), audio(channels = 1, rate = 8_000),
             audio { setMaxInputSize(MediaLimits.MAX_SAMPLE_BYTES) },
         )
         assertEquals(emptyList<Format>(), good.filter { refusal(it) != null })
+        assertEquals("a WAV holds PCM", null, refusal(audio(MimeTypes.AUDIO_RAW), MediaContainer.WAV))
+        assertEquals("an MP3 holds MP3", null, refusal(audio(MimeTypes.AUDIO_MPEG), MediaContainer.MP3))
+        for (container in listOf(MediaContainer.WAV, MediaContainer.MP3)) assertEquals("$container", PlaybackEnd.CANNOT_PLAY_FORMAT, refusal(audio(), container))
     }
 
     @Test fun `everything else is refused, with the reason the user is told`() {
@@ -43,7 +47,8 @@ class TrackRulesTest {
         val expected = mapOf(
             video(MimeTypes.VIDEO_H265) to PlaybackEnd.CANNOT_PLAY_FORMAT, video(MimeTypes.VIDEO_AV1) to PlaybackEnd.CANNOT_PLAY_FORMAT,
             video(MimeTypes.VIDEO_DOLBY_VISION) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(MimeTypes.AUDIO_AC3) to PlaybackEnd.CANNOT_PLAY_FORMAT,
-            audio(MimeTypes.AUDIO_ALAW) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(MimeTypes.AUDIO_MPEG_L2) to PlaybackEnd.CANNOT_PLAY_FORMAT,
+            audio(MimeTypes.AUDIO_ALAW) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(MimeTypes.AUDIO_FLAC) to PlaybackEnd.CANNOT_PLAY_FORMAT,
+            audio(MimeTypes.AUDIO_RAW) to PlaybackEnd.CANNOT_PLAY_FORMAT, audio(MimeTypes.AUDIO_MPEG_L2) to PlaybackEnd.CANNOT_PLAY_FORMAT,
             video(width = 3_840, height = 2_160) to PlaybackEnd.PICTURE_TOO_LARGE, video(width = 1_920, height = 1_088 + 1) to PlaybackEnd.PICTURE_TOO_LARGE,
             video(width = 1_922, height = 100) to PlaybackEnd.PICTURE_TOO_LARGE, video(width = Format.NO_VALUE) to PlaybackEnd.BROKEN,
             video { setFrameRate(61f) } to PlaybackEnd.CANNOT_PLAY_FORMAT,
@@ -85,7 +90,7 @@ class TrackRulesTest {
 
     private val player = Received()
     private var buffered = 0
-    private val held = HeldOutput(player, { buffered }, canSeek = true)
+    private val held = HeldOutput(player, MediaContainer.MP4, { buffered }, canSeek = true)
     private fun why(work: () -> Unit): PlaybackEnd? = try { work(); null } catch (e: MediaRefused) { e.why }
     private fun track() = held.track(0, C.TRACK_TYPE_AUDIO).apply { format(audio()) }
     private fun TrackOutput.sample(timeUs: Long, size: Int = 1, flags: Int = 0, crypto: TrackOutput.CryptoData? = null) {
@@ -117,7 +122,7 @@ class TrackRulesTest {
         assertEquals(PlaybackEnd.TOO_LONG, why { held.seekMap(SeekMap.Unseekable(over)) })
         assertEquals(PlaybackEnd.TOO_LONG, why { track().durationUs(over) })
         assertEquals(null, why { held.seekMap(SeekMap.Unseekable(over - 1)); held.seekMap(SeekMap.Unseekable(C.TIME_UNSET)) })
-        HeldOutput(player, { 0 }, canSeek = false).seekMap(object : SeekMap {
+        HeldOutput(player, MediaContainer.MP4, { 0 }, canSeek = false).seekMap(object : SeekMap {
             override fun isSeekable() = true
             override fun getDurationUs() = 5L
             override fun getSeekPoints(timeUs: Long) = error("not asked")

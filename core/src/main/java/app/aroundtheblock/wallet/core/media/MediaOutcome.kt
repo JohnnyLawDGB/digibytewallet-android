@@ -72,6 +72,12 @@ sealed interface MediaOutcome {
     data object WrongFile : MediaOutcome
     data object NotMedia : MediaOutcome
 
+    /** A video or a song in a format this wallet does not play ([FileRefusal.FORMAT_NOT_PLAYED]). */
+    data object FormatNotPlayed : MediaOutcome
+
+    /** Longer than [MediaFileCheck.MAX_PLAY_SECONDS]. */
+    data object TooLong : MediaOutcome
+
     /** Anything that may be different a moment later: a timeout, a broken connection, an error of the server's. */
     data object Failed : MediaOutcome
 }

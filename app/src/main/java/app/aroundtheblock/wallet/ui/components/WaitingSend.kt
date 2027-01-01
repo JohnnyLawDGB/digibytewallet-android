@@ -301,10 +301,13 @@ internal fun WaitingSendSheet(row: WaitingRow, onReview: () -> Unit, onChanged: 
     val r = row.status.request
     var confirmRemove by remember { mutableStateOf(false) }
     var removeFailed by remember { mutableStateOf(false) }
+    // The name saved for the payee now, above its full address. The request holds the address alone.
+    val contact by produceState<String?>(null, r.payee) { value = app.aroundtheblock.wallet.ui.contacts.savedContactName(context, r.payee) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.waiting_sheet_title), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
             Text(waitingAmount(context, r), style = MaterialTheme.typography.titleLarge)
+            contact?.let { app.aroundtheblock.wallet.ui.contacts.ContactNameRow(it) }
             Text(r.payee, style = MaterialTheme.typography.bodyMedium)   // the full address, never shortened here
             assetNameLine(context, r)?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (r.assetId.isNotEmpty()) Text(r.assetId, style = MaterialTheme.typography.bodySmall)   // the name is the issuer's; the id is not

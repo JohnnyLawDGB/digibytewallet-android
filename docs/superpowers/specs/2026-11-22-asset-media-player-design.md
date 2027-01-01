@@ -18,7 +18,7 @@ Revision 2 answers the 26 points of the review posted on PR #307. Section 11 lis
 - **Media is asked of one server only: the pinned DigiScope gateway, with redirects off.** This is the recommended rule (question 3). Revision 1 said "pinned, no redirect" and then asked public gateways for some files. That was a contradiction and is gone.
 - One tap is one download of at most the size the user was shown. A download stops when the route changes, when the wallet locks, when the app leaves the screen, and before a wipe.
 - The engine is Jetpack Media3 ExoPlayer 1.11.1, one declared artifact, no native code.
-- A file is limited to 32 MiB. Only MP4, MP3, WAV, Ogg and FLAC containers are opened *(as built, 4.1.7: not WebM)*, decided from the file's first bytes, not from what the metadata says.
+- A file is limited to 32 MiB. Only MP4, MP3 and WAV containers are opened *(as built, 4.1.7: not WebM, Ogg or FLAC)*, decided from the file's first bytes, not from what the metadata says.
 - A track is refused before any decoder is created. The mechanism is named in 4.4.
 - For today's assets the wallet cannot check the file against the asset's file ID (CID). It says so on screen. It never calls such a file verified.
 - With the default settings a song or a video longer than one minute would be cut off by the auto-lock or by the display going to sleep. Question 6 puts that choice to the owner.
@@ -30,10 +30,10 @@ Revision 2 answers the 26 points of the review posted on PR #307. Section 11 lis
 
 | Kind | Containers | Tracks accepted | Where |
 |---|---|---|---|
-| Video | MP4 (`.mp4`, `.m4v`), plain or fragmented; ~~WebM~~ *(as built, 4.1.7: no WebM, 1.3)* | H.264, VP8, VP9 video; AAC, Vorbis, Opus audio | Asset detail screen, and full screen from there |
-| Audio | MP3, WAV, Ogg (Vorbis, Opus), FLAC, M4A (AAC in MP4) | MP3, PCM, Vorbis, Opus, FLAC, AAC | Asset detail screen |
+| Video | MP4 (`.mp4`, `.m4v`, `.mov`), plain or fragmented; ~~WebM~~ *(as built, 4.1.7: MP4 only)* | H.264, VP8, VP9 video; AAC, MP3, Vorbis, Opus audio | Asset detail screen, and full screen from there |
+| Audio | MP3, WAV, M4A and M4B (AAC in MP4), ~~Ogg (Vorbis, Opus), FLAC~~ *(as built, 4.1.7: not Ogg or FLAC)* | MP3, PCM, AAC; Vorbis and Opus in MP4 | Asset detail screen |
 
-FLAC needs a platform decoder, which Android has from 8.1 (API 27). On API 26, the project's `minSdk` (`app/build.gradle.kts:83`), a FLAC file gets the "this phone cannot play this format" message. HEVC and AV1 are left out of 4.1.6: support differs by device and neither appears in any asset found so far. "Left out" is enforced, not hoped for: see 4.4.
+*(As built, 4.1.7: FLAC is not opened.)* FLAC needs a platform decoder, which Android has from 8.1 (API 27). On API 26, the project's `minSdk` (`app/build.gradle.kts:83`), a FLAC file gets the "this phone cannot play this format" message. HEVC and AV1 are left out of 4.1.6: support differs by device and neither appears in any asset found so far. "Left out" is enforced, not hoped for: see 4.4.
 
 HEIC and AVIF pictures also start with `ftyp`. They are pictures, not media, and the first-bytes check refuses them by brand (4.2).
 
@@ -52,7 +52,7 @@ Nothing below is dropped silently. Each kind gets a row on the detail screen tha
 | Kind | 4.1.6 behaviour | Why |
 |---|---|---|
 | Animated GIF, animated WebP | First frame, as today, plus the label "Animated image". Animation is its own later PR (question 12). | It is now the most common moving media on the index (23 of the newest 106 assets). It is an image-loader change (`coil-gif`), not a player change, and it has its own memory risks. |
-| WebM *(as built, 4.1.7)* | Not opened. Row: "WebM video. This wallet does not open it." | Its index (SeekHead and Cues) can send the parser to any byte of the file, so no check that walks from the front covers what the parser reads. None of the media found so far is WebM. |
+| WebM, Ogg, FLAC *(as built, 4.1.7; the lead, 2026-12-31)* | Not opened. Row: names the type, and "This wallet does not open it." | WebM's index (SeekHead and Cues) can send the parser to any byte, so no check that walks from the front covers what the parser reads. Ogg and FLAC make the parser search the file for the next page or frame, and lists and pictures in their headers name their own sizes. Each needs a parser of its own in the wallet to be safe, and none of the media found so far is one of them. |
 | SVG | Not drawn. Row: "SVG image. This wallet does not show it." | SVG can carry script and outside references. |
 | PDF, HTML | Not opened. Row names the type. | Documents from strangers. HTML is a phishing page waiting to be opened. No WebView for asset media, ever (the Market rule, CLAUDE.md). |
 | 3D (glTF, GLB) | Not opened. Row names the type. | No renderer, and none is planned. |
@@ -341,11 +341,9 @@ Read from the finished file by the wallet's own code, before a player exists. Th
 | Container | Accepted when | Refused although it looks close |
 |---|---|---|
 | MP4 / M4A | `ftyp` at offset 4, the box between 16 and 4,096 bytes, and the major brand is not a picture brand | Major brand `heic`, `heix`, `hevc`, `hevx`, `heim`, `heis`, `mif1`, `msf1`, `avif`, `avis`: these are HEIC and AVIF pictures. "Not a video or audio file." |
-| ~~WebM~~ | *(as built, 4.1.7)* never | `1A 45 DF A3` at offset 0. "This wallet does not open it." |
+| ~~WebM, Ogg, FLAC~~ | *(as built, 4.1.7)* never | `1A 45 DF A3`, `OggS` or `fLaC` at offset 0. "This wallet does not open it." |
 | MP3 | `ID3` at offset 0 with a sane header (below), or **two complete MPEG audio frame headers in a row**: sync bits, a valid version, layer, bitrate and sample-rate field, and a second matching header exactly one frame length later | Two bytes of sync alone. They match other data, as the review said. |
 | WAV | `RIFF` at 0 and `WAVE` at 8 | |
-| Ogg | `OggS` at offset 0 | |
-| FLAC | `fLaC` at offset 0 | |
 
 Text that starts with `#EXTM3U` or `<` fails this gate, so a playlist or an HTML page named `.mp4` never reaches the player.
 
@@ -354,14 +352,14 @@ Text that starts with `#EXTM3U` or `<` fails this gate, so a playlist or an HTML
 - **MP4:** walk the top-level boxes. Every box must fit inside the file. `moov` must be at most 4 MiB, each `moof` at most 1 MiB. At most 4,096 top-level boxes. Inside `moov`, walk the container boxes only, to a depth of 8, at most 4,096 boxes, every child inside its parent, at most 8 tracks.
 - **MP3:** an ID3v2 tag's declared length must fit inside the file and be at most 4 MiB. In Media3 1.11.1 the ID3 reader allocates a buffer of the tag's declared length before it reads the tag (read from the published `Id3Peeker` class: the length field is read, then a byte array of that size is made). The length field can say up to 256 MiB.
 
-These numbers are proposals. PR 2 checks them against every real asset file before fixing them. *(As built, 4.1.7: Ogg, FLAC and WAV have checks of their own, section 12.)* For WebM, Ogg, FLAC and WAV the wallet makes no such check: their size fields are not as simple to walk. They rest on the corpus (9.4) and on 4.7. If the corpus shows one of them allocating more than 16 MiB from a declared size, that container leaves the allow-list for 4.1.6.
+These numbers are proposals. PR 2 checks them against every real asset file before fixing them. *(As built, 4.1.7: WAV has a check of its own, and the other three are not opened, section 12.)* For WebM, Ogg, FLAC and WAV the wallet makes no such check: their size fields are not as simple to walk. They rest on the corpus (9.4) and on 4.7. If the corpus shows one of them allocating more than 16 MiB from a declared size, that container leaves the allow-list for 4.1.6.
 
 ### 4.3 How the player is built, and why each setting
 
 | Setting | Effect |
 |---|---|
 | `ExoPlayer.Builder(Context, RenderersFactory, MediaSource.Factory)` | No default media source factory, so no default extractor list and no HTTP data source is referred to (2.4). |
-| *(As built, 4.1.7: six; no Matroska.)* `ProgressiveMediaSource` with **seven** extractors, named one by one: MP4, fragmented MP4, Matroska (WebM), MP3, WAV, Ogg, FLAC | No HLS, DASH, SmoothStreaming or RTSP code. No MPEG-TS, FLV, AMR, AVI or picture parser. |
+| *(As built, 4.1.7: four, MP4, fragmented MP4, MP3 and WAV.)* `ProgressiveMediaSource` with **seven** extractors, named one by one: MP4, fragmented MP4, Matroska (WebM), MP3, WAV, Ogg, FLAC | No HLS, DASH, SmoothStreaming or RTSP code. No MPEG-TS, FLV, AMR, AVI or picture parser. |
 | Fragmented MP4 is the seventh | Revision 1 named six. In 1.11.1 `Mp4Extractor` accepts unfragmented files only (read from the published class: its sniff step calls `Sniffer.sniffUnfragmented`); `FragmentedMp4Extractor` is a separate class. Browser recorders write fragmented MP4, so with six extractors real files would fail with "could not be played". Recommended: include it (question 18). The other choice is a named refusal: "This video is in a streaming layout this wallet does not play." |
 | Extractor flags | `Mp4Extractor.FLAG_DISABLE_ARTWORK_METADATA`, `FragmentedMp4Extractor.FLAG_DISABLE_ARTWORK_METADATA`, `Mp3Extractor.FLAG_DISABLE_ID3_METADATA` and `FLAG_DISABLE_ARTWORK_METADATA` (all present in 1.11.1). Cover pictures and tags are not even built into objects. `FLAG_ENABLE_EMSG_TRACK` is not set. |
 | Data source opens one file path only | Nothing in a file can make the player open a URL, another file or a content provider. |
@@ -653,6 +651,7 @@ Each is one sentence. "Try again" is shown only where it makes a real request (3
 | Hash mismatch (raw CID) | This file does not match its file ID. Nothing was kept. |
 | File ID of a kind the wallet cannot check | This wallet cannot check this kind of file ID. |
 | Not media | This is not a video or audio file this wallet can play. |
+| A format that is not played, known from the file (`FormatNotPlayed`) *(as built, 4.1.7)* | This video is in a format this wallet does not play. |
 | Codec not allowed, or not on this phone | This phone cannot play this format. |
 | Protected file | This file is copy-protected. This wallet does not play it. |
 | Too big a picture, or too long | This video is larger than the wallet plays. / This file is longer than the wallet plays. |
@@ -1008,14 +1007,36 @@ The PR 2 column of 8.3, in `core/.../media/`. Where this section and an earlier 
 | 5.2, 5.3 | `MediaConsent` has the two questions and no defaults: `directWithTorOn` (question 4, before the `HEAD`, every tap) and `download` (before the `GET`, with the agreed size and the route). Whether the second shows anything is the screen's to decide. A stop withdraws a question that is still on the screen. |
 | 4.1 | Gate 3 (the wallet has finished starting) and the heap floor of gate 4 are not here: PR 4 and PR 3. |
 | 4.2 | The numbers hold against the real files of assets 5376, 5252 and 5364 and against small files from ffmpeg (`core/src/test/resources/media/make.sh`), which are in the tests. Changed: depth is **9**, not 8 (a protected track's `schi` box stands there); a file holds exactly one `moov`; every other top-level box a parser reads whole is held to 4 MiB as well. |
-| 4.2 | **Box sizes alone do not bound memory.** Media3 1.11.1's parsers (read from the published sources) also allocate from counts and sizes written inside boxes that fit. So each MP4 table's count is held to the bytes behind it, all samples (times the edits) to 250,000, one sample to 4 MiB, a decoder's setup to 64 KiB (Vorbis lengths in it can add up to 255 times its size), and each inner size to its box. Uncompressed sound and IAMF inside an MP4 are refused here: their tables are sized by fields no box bounds, and they were never on the list of 1.1. |
+| 4.2 | **Only the formats of 1.1 reach the parser.** Every sample entry of an MP4 is H.264, VP8, VP9, AAC, MP3, Opus or Vorbis, or belongs to a track beside the sound and picture that is not played (chapters, subtitles, timecode, a camera's notes). A setup of another format is refused in any entry, since the parser reads it wherever it stands: an HEVC setup of under 100 bytes made it allocate 2.7 GB. Such a file is not "not media": `MediaOutcome.FormatNotPlayed`, "This video is in a format this wallet does not play." Phones record HEVC. |
+| 4.2 | **Box sizes alone do not bound memory.** Media3 1.11.1's parsers (read from the published sources) also allocate from counts and sizes written inside boxes that fit. So each table's count is held to the bytes behind it, one sample to 4 MiB (the player's limit too, for every container), the samples of a track to the size of the file, a decoder's setup to 64 KiB, and each inner size to its box. The parser's tables for all tracks take at most 24 MiB: 24 bytes for a sample and 32 for each time an edit shows it, counted for each track by itself. 30 minutes of 60 fps video with 48 kHz AAC and three edits in each fit; measured, the parser allocates 24 MiB for that file in all. |
+| 4.2 | **Chapters.** The parser reads every title from the file before anything else, each from where the file says. A track of chapters has at most 4,096, no more bytes than the file, and one edit. |
+| 4.2 | **A movie that says it is longer than 30 minutes** is `MediaOutcome.TooLong`, "This file is longer than the wallet plays." The player decides it for the other containers, and for a file that does not say. |
 | 4.2 | **Where the parser could read the same bytes in another way than the walk, the file is refused.** The boxes in a container fill it to the last byte; no 64-bit size but the top-level `mdat`'s; no second `ftyp`; QuickTime only as the first brand, and never with fragments. |
-| 4.2 | **WAV:** whole numbers or floating point only, a format chunk of at most 4 KiB, 8 channels, 192 kHz, 32 bits. **FLAC:** every block in the file; tables, comments and pictures 4 MiB together; a frame 4 MiB. **Ogg:** Vorbis and Opus only, header packets 4 MiB together. In both, at most 4,096 comments, each inside its list, and a cover picture's sizes inside the picture: the parser makes a buffer of the size it names although nothing shows it. |
-| 4.2 | **MP3: no parser sees an ID3 tag.** `MediaFile.start` is the first of two whole frames behind all tags, and the player opens the file from there. A table in a tag (MLLT) can name an entry for every two bits. All tags together are at most 4 MiB, and the frame is looked for in the 128 KiB behind them. |
-| 4.2, 9.3 | `MediaParserOracleTest` runs Media3's own extractors (a test dependency; the app does not ship them yet) over crafted files and 30,000 mutated ones, and fails when a file the check accepts makes one allocate over 16 MiB, name a larger sample, or not end. By hand: two runs of 200,000 other mutations, none found. It reads files from the front. It does not seek. |
+| 4.2 | **WAV:** whole numbers or floating point only, a format chunk of at most 4 KiB, 8 channels, 192 kHz, 32 bits. |
+| 4.2 | **MP3: no parser sees an ID3 tag,** so a tag may be of any size. `MediaFile.start` is the first of two whole frames, at most 128 KiB behind all tags, and the player opens the file from there. A table in a tag (MLLT) can name an entry for every two bits. In a file with no tag the frame is looked for in the first 4 KiB: one cut from a stream begins inside a frame. |
+| 4.2, 9.3 | `MediaParserOracleTest` runs Media3's own extractors (a test dependency) over crafted files and 30,000 mutated ones, seeks in each, and fails when a file the check accepts makes one allocate over 16 MiB, name a larger sample, read many times the file, or not end. By hand, 800,000 other mutations: none found, after one of the first of them had made the parser circle for ever (a Samsung `smta` note with a size of zero, now checked). |
 | 5.4 | The directory is emptied at process start (`DigiByteApp.onCreate`) and again before the first write. A file this process did not fetch is never opened, whatever its name. |
 | 5.4 | **The 256 MiB floor.** At their largest the wallet's saves are: 100,000 transactions, about 25 MB; the block window, about 3 to 8 MB; the filter-header chain, 32 bytes a block scanned, with no limit. A save writes a second copy before it replaces the first. So 256 MiB covers a chain of about 8 million blocks, four years. A wallet restored with a start date near 2014 has a chain of about 750 MB, and the floor does not cover its save. That save reports the failure and keeps the earlier file. |
 | 5.5 | The full-wipe step is `WalletDataEraser.eraseAssetMedia`. A closed store stays closed until the process ends. That includes the rare launch that finishes an owed wipe and then makes a wallet in the same process: media plays there after the next start. |
+
+**What phones and common tools make.** "Plays" means that the check passes it; whether the phone has the decoder is the player's to find out.
+
+| File | Plays |
+|---|---|
+| Phone video, H.264 (Android's default; iPhone with "Most Compatible") as `.mp4` or `.mov` | yes |
+| Phone video, HEVC (iPhone's default, Android's "high efficiency") | no: "a format this wallet does not play" |
+| MP4 from ffmpeg, HandBrake or an editor, H.264 with AAC or MP3, subtitles beside it | yes |
+| Fragmented MP4 from a browser recorder | yes, without seeking |
+| MP4 with AV1, Dolby Vision, AC-3, ALAC or FLAC inside | no: the same message |
+| `.mov` with uncompressed sound (cameras, editors) | no: the same message |
+| Fragmented `.mov` | no: "not a video or audio file this wallet can play" |
+| `.m4a` with a cover under 4 MB; `.m4b` with chapters, up to 30 minutes | yes |
+| `.m4a` with a cover over 4 MB | no: the parser reads the whole list of tags into memory |
+| MP3, with or without tags, a cover of any size, cut from a stream | yes |
+| WAV, 16, 24 or 32 bit, or floating point | yes |
+| WAV with compressed sound | no |
+| WebM, Ogg, Opus, FLAC | no: "This wallet does not open it" |
+| Anything longer than 30 minutes | no: "longer than the wallet plays" |
 
 **For MEDIA-ENGINE.** `Ready(file, media, check)`, and `media` is `MediaFile(container, start, isProtected)`. Give the player only the extractor of `media.container`: each sniffs for itself, and could otherwise read a file as something the checks were not made for. Open the file from `media.start`. `isProtected` says an MP4 has an `encv`, `enca` or `sinf` box, which the parser of plain MP4 does not always report. Do not set the extractors' flags for auxiliary tracks or SEF data, which seek to an offset the file names, and make fragmented MP4 not seekable (`sidx` can point into `mdat`). Release the player before the next `fetch`: making room can delete the file it reads. A file is hashed again only by the next `fetch`.
 
@@ -1025,11 +1046,12 @@ The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/medi
 
 **The version.** 1.11.1 still fits (checked 2026-12-31 in the published artifacts: compile SDK 36, no native code, no new R8 warning). 1.11.2 has one change, to offloaded audio, which this player does not use.
 
-**What it added,** measured on `minifiedDebug` with the player kept, while Ogg and FLAC were still in it (so a little less now): APK +249,122 bytes; dex +436,768 bytes (+236,872 compressed); `resources.arsc` +3,632 bytes; the same `lib/` entries and the same permissions. New on both release class paths: the seven Media3 modules, `guava` 33.7.2-android (33.3.1 asked; the project's own floor for a CVE), `failureaccess` 1.0.3, the empty `listenablefuture`, and `jspecify` 1.0.0 to 1.0.1. OSV knows nothing against any of them. The compiled-code size on a device was not measured.
+**What it added,** measured on `minifiedDebug` built with the player kept and without it: APK +229,696 bytes; dex +426,836 bytes (+232,559 compressed); `resources.arsc` +320 bytes. The `lib/` entries and the permissions are the ones from before Media3. New on both release class paths: the seven Media3 modules, `guava` 33.7.2-android (33.3.1 asked; the project's own floor for a CVE), `failureaccess` 1.0.3, the empty `listenablefuture`, and `jspecify` 1.0.0 to 1.0.1. OSV knows nothing against any of them. The compiled-code size on a device was not measured.
 
 | Section | As built |
 |---|---|
-| 1.1 | **MP4, MP3 and WAV** (lead, 2026-12-31, after two hostile reviews). No parser for WebM, Ogg or FLAC is in the app, and `check-media-apk.py` refuses a build that has one. The codec list is unchanged: an MP4 can hold VP9, Opus or FLAC too. |
+| 1.1 | **MP4, MP3 and WAV** (section 12). No parser for WebM, Ogg or FLAC is in the app, and `check-media-apk.py` refuses a build that has one. What an MP4 may hold is the list of the check before opening: H.264, VP8, VP9, AAC, MP3, Opus, Vorbis. The two lists are written in two vocabularies, and `FormatListsGateTest` holds them equal. An MP3 holds MP3 and a WAV PCM, nothing else. The limits on length, tracks and sample size are the check's own constants. |
+| 4.4 | **Chapter tracks.** Tracks of text never reach the player, and Media3 drops tracks of JPEG and PNG. A chapter track in a format that is played looks like any other to the engine; refusing such a file is `MediaFileCheck`'s, and is still to come. |
 | 2.2, question 14 | **`WAKE_LOCK` is not removed.** The premise was wrong: WorkManager declares it, and every release has had it. Removing it would take it from WorkManager. The player takes no wake lock (`MediaSourceGateTest`), and `check-media-apk.py` holds the APK to a list of permissions. |
 | 2.5 | The script is `scripts/check-media-apk.py` and reads the dex files itself, with the R8 mapping: without the mapping every name in a minified APK is a new one and the check would pass on anything. R8 also merges classes, and a merged one has no line of its own (Media3's MP3 parser is one today), so the names in front of members count too. It reads the AAB as well. Shown failing on a build made with `ExoPlayer.Builder(context)`. Nothing starts the player yet, so R8 would leave it all out: CI builds with `-PkeepMediaPlayer=true` (`app/media-engine-check.pro`) and `--expect-player`. |
 | 4.3 | The renderers are named too: Media3's video and audio renderer, and no `DefaultRenderersFactory`, so there is no text, metadata or picture renderer. No bandwidth meter (Media3's listens to the phone's network) and no platform diagnostics. |

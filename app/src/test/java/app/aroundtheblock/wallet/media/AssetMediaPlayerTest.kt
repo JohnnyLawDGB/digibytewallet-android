@@ -105,7 +105,7 @@ class AssetMediaPlayerTest {
     private fun ready(name: String, container: MediaContainer? = null): MediaOutcome.Ready {
         // A name of its own, as the cache gives it one.
         val file = tmp.newFile("bafySECRETCID-$name").apply { writeBytes(mediaBytes(name)) }
-        return MediaOutcome.Ready(file, if (container != null) MediaFile(container) else MediaFileCheck.read(file)!!, MediaCheck.BY_SERVER)
+        return MediaOutcome.Ready(file, if (container != null) MediaFile(container) else MediaFileCheck.read(file) as MediaFile, MediaCheck.BY_SERVER)
     }
 
     /** 100 seconds of silence, 19 MB: more than the player reads ahead, so it holds the file open. */
@@ -148,7 +148,7 @@ class AssetMediaPlayerTest {
         val expected = mapOf(
             "plain.mp4" to setOf("video/avc", "audio/mp4a-latm"), "fragmented.mp4" to setOf("video/avc", "audio/mp4a-latm"),
             "portrait.mp4" to setOf("video/avc"), "sound.m4a" to setOf("audio/mp4a-latm"), "bare.mp3" to setOf("audio/mpeg"),
-            "sound.wav" to emptySet(), "chapters.m4a" to setOf("audio/mp4a-latm"),
+            "sound.wav" to emptySet(), "chapters.m4b" to setOf("audio/mp4a-latm"),
         )
         for ((name, decoders) in expected) {
             made.clear()
@@ -174,7 +174,8 @@ class AssetMediaPlayerTest {
         )
         for ((name, why) in expected) {
             val player = player()
-            player.play(ready(name), screen)
+            // Given as if the check before opening had let it through: it refuses some of these itself.
+            player.play(ready(name, MediaContainer.MP4), screen)
             assertEquals(name, why, player.over())
             assertEquals("$name: asked for", emptyList<String>(), asked.toList())
             assertEquals("$name: made", emptyList<String>(), made.toList())
@@ -317,8 +318,8 @@ class AssetMediaPlayerTest {
 
     @Test fun `nothing of the file, its name or its text reaches the log`() {
         ShadowLog.clear()
-        for (name in listOf("chapters.m4a", "tagged.mp4", "tagged.mp3", "hevc.mp4")) {
-            player().also { it.play(ready(name), screen) }.over()
+        for (name in listOf("chapters.m4b", "tagged.mp4", "tagged.mp3", "hevc.mp4")) {
+            player().also { it.play(ready(name, if (name == "hevc.mp4") MediaContainer.MP4 else null), screen) }.over()
         }
         val gone = ready("sound.wav").also { it.file.delete() }
         player().also { it.play(gone, screen) }.over()

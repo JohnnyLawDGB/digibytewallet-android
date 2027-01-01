@@ -1,12 +1,9 @@
 package app.aroundtheblock.wallet.core.media
 
-import app.aroundtheblock.wallet.core.media.MediaTestFiles.block
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.box
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.cat
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.chunk
-import app.aroundtheblock.wallet.core.media.MediaTestFiles.comments
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.ftyp
-import app.aroundtheblock.wallet.core.media.MediaTestFiles.le32
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.lying
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.mdat
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.mp4
@@ -31,18 +28,19 @@ import org.junit.rules.TemporaryFolder
 class MediaFileCheckTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun check(bytes: ByteArray): MediaContainer? = MediaFileCheck.containerOf(tmp.newFile().apply { writeBytes(bytes) })
+    private fun read(bytes: ByteArray): FileCheck = MediaFileCheck.read(tmp.newFile().apply { writeBytes(bytes) })
+    private fun check(bytes: ByteArray): MediaContainer? = (read(bytes) as? MediaFile)?.container
     private fun resource(name: String) = javaClass.getResourceAsStream("/media/$name")!!.readBytes()
 
     private fun refused(vararg files: Pair<String, ByteArray>) =
-        assertEquals("accepted", emptyList<String>(), files.filter { check(it.second) != null }.map { it.first })
+        assertEquals("not refused as not media", emptyMap<String, FileCheck>(), files.toMap().mapValues { read(it.value) }.filterValues { it != FileRefusal.NOT_MEDIA })
 
     @Test fun `real files of every allowed container pass`() {
         val expected = mapOf(
             "plain.mp4" to MediaContainer.MP4, "tagged.mp4" to MediaContainer.MP4, "fragmented.mp4" to MediaContainer.MP4,
             "quicktime.mov" to MediaContainer.MP4, "sound.m4a" to MediaContainer.MP4, "protected.mp4" to MediaContainer.MP4,
             "tagged.mp3" to MediaContainer.MP3, "bare.mp3" to MediaContainer.MP3,
-            "sound.ogg" to MediaContainer.OGG, "sound.wav" to MediaContainer.WAV, "sound.flac" to MediaContainer.FLAC,
+            "sound.wav" to MediaContainer.WAV, "chapters.m4b" to MediaContainer.MP4,
         )
         assertEquals(expected, expected.keys.associateWith { check(resource(it)) })
         assertEquals("the hostile files' base", MediaContainer.MP4, check(MediaTestFiles.good))
@@ -55,8 +53,8 @@ class MediaFileCheckTest {
         "ZIP" to cat("PK".toByteArray(), byteArrayOf(3, 4), ByteArray(64)),
         "PDF" to "%PDF-1.7 and some more text".toByteArray(),
         "AVI" to "RIFF\u0010\u0000\u0000\u0000AVI LIST".toByteArray(),
-        // A video, and not one this wallet opens: its index can send the parser to any byte.
-        "WebM" to resource("vp9.webm"),
+        // Media, and not opened by this wallet (section 12 of the design).
+        "WebM" to resource("vp9.webm"), "Ogg" to resource("sound.ogg"), "FLAC" to resource("sound.flac"),
         "empty" to ByteArray(0), "three bytes" to "ID3".toByteArray(), "zeros" to ByteArray(4_096),
     )
 
@@ -64,35 +62,41 @@ class MediaFileCheckTest {
         refused(*listOf("heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1", "avif", "avis")
             .map { it to cat(ftyp(it), box("moov", trak(stbl())), mdat) }.toTypedArray())
 
+    /** Where the player starts in [bytes], or null when they are refused. */
+    private fun start(bytes: ByteArray): Long? = (read(bytes) as? MediaFile)?.start
+
     @Test fun `MPEG sound needs two whole frame headers in a row`() {
-        val real = resource("bare.mp3")
-        val frame = 96 // 32 kbit/s at 48 kHz, layer III
-        assertEquals("precondition: the second frame is where the test cuts", 0xFF, real[frame].toInt() and 0xFF)
+        val real = resource("bare.mp3").copyOf(2 * 96) // Two frames, of 32 kbit/s at 48 kHz, layer III.
+        assertEquals("precondition: the second frame is where the test cuts", 0xFF, real[96].toInt() and 0xFF)
+        assertEquals(0L, start(real))
         refused(
             "two bytes of sync, then noise" to cat(real.copyOf(2), ByteArray(4_000) { (it * 37).toByte() }),
-            "one header, then noise" to cat(real.copyOf(frame), ByteArray(4_000)),
-            "ends inside the second header" to real.copyOf(frame + 3),
-            "second of another sample rate" to real.copyOf().also { it[frame + 2] = (it[frame + 2].toInt() and 0xF3).toByte() },
+            "one header, then noise" to cat(real.copyOf(96), ByteArray(4_000)),
+            "ends inside the second header" to real.copyOf(96 + 3),
+            "second of another sample rate" to real.copyOf().also { it[96 + 2] = (it[96 + 2].toInt() and 0xF3).toByte() },
             "free bit rate" to real.copyOf().also { it[2] = (it[2].toInt() and 0x0F).toByte() },
         )
     }
 
-    @Test fun `an ID3 tag must fit the file and the limit`() {
-        val tagged = cat(MediaTestFiles.id3(100, 100), MediaTestFiles.frames)
-        assertEquals(MediaContainer.MP3, check(tagged))
+    @Test fun `an MP3 cut from a stream starts at its first whole frame`() {
+        val cut = resource("bare.mp3").let { it.copyOfRange(30, it.size) }
+        assertEquals(66L, start(cut))
+        assertEquals("the last place looked at", 4_096L, start(ByteArray(4_096) + MediaTestFiles.frames))
+        assertEquals("one further", null, start(ByteArray(4_097) + MediaTestFiles.frames))
+    }
+
+    @Test fun `an ID3 tag must fit the file, and its size is no matter`() {
+        assertEquals(MediaContainer.MP3, check(cat(MediaTestFiles.id3(100, 100), MediaTestFiles.frames)))
+        assertEquals("a cover of 5 MB", (5L shl 20) + 10, start(cat(MediaTestFiles.id3(5 shl 20, 5 shl 20), MediaTestFiles.frames)))
         refused(
-            "200 MB claimed in 1 KB" to MediaTestFiles.id3(200 shl 20, 1_000),
-            "one byte past the end" to MediaTestFiles.id3(101, 100),
-            "over 4 MiB, all of it there" to MediaTestFiles.id3(4 shl 20, 4 shl 20),
-            "a length byte with its top bit set" to MediaTestFiles.id3(0, 1_000).also { it[9] = 0x80.toByte() },
+            "200 MB claimed in 1 KB" to cat(MediaTestFiles.id3(200 shl 20, 1_000), MediaTestFiles.frames),
+            "a length byte with its top bit set" to cat(MediaTestFiles.id3(0, 1_000).also { it[9] = 0x80.toByte() }, MediaTestFiles.frames),
             "a second tag of 200 MB" to cat(MediaTestFiles.id3(100, 100), MediaTestFiles.id3(200 shl 20, 1_000), MediaTestFiles.frames),
-            "tags over the limit together" to cat(MediaTestFiles.id3(3 shl 20, 3 shl 20), MediaTestFiles.id3(3 shl 20, 3 shl 20), MediaTestFiles.frames),
             "a tag and no sound" to MediaTestFiles.id3(100, 5_000),
         )
     }
 
     @Test fun `the player starts behind an MP3's tags`() {
-        fun start(bytes: ByteArray) = MediaFileCheck.read(tmp.newFile().apply { writeBytes(bytes) })?.start
         val two = cat(MediaTestFiles.id3(100, 100), MediaTestFiles.id3(50, 50))
         assertEquals(0L, start(resource("bare.mp3")))
         assertEquals("ffmpeg's tag", 0xFF, resource("tagged.mp3")[start(resource("tagged.mp3"))!!.toInt()].toInt() and 0xFF)
@@ -105,8 +109,43 @@ class MediaFileCheckTest {
         assertEquals("too far", null, start(cat(two, ByteArray(200_000), MediaTestFiles.frames)))
     }
 
+    @Test fun `a video or a song in another format says so`() {
+        fun video(type: String, vararg inside: ByteArray) = mp4(trak(stbl(MediaTestFiles.videoEntry(*inside, type = type))))
+        fun audio(type: String, vararg inside: ByteArray) = mp4(trak(stbl(MediaTestFiles.audioEntry(*inside, type = type))))
+        val files = mapOf("HEVC, as a phone records it" to resource("hevc.mp4")) +
+            listOf("hvc1", "hev1", "av01", "dvh1", "mp4v", "s263", "vvc1", "xyz1").associateWith { video(it) } +
+            listOf("ac-3", "ec-3", "alac", "fLaC", "mha1", "lpcm", "sowt", "twos", "ipcm", "alaw", "iamf").associateWith { audio(it) } +
+            listOf("hvcC", "lhvC", "vvcC", "dvcC", "vexu", "av1C").associate { "$it in an H.264 entry" to video("avc1", box(it, ByteArray(20))) } +
+            listOf("mhaC", "dac3", "dfLa", "alac", "iacb").associate { "$it in an AAC entry" to audio("mp4a", box(it, ByteArray(20))) } +
+            mapOf(
+                "an AAC entry whose setup is DTS" to audio("mp4a", MediaTestFiles.esds(5, format = 0xA9)),
+                "a protected entry of another format" to audio("enca", box("sinf", box("frma", "lpcm".toByteArray()))),
+            )
+        assertEquals(emptyMap<String, FileCheck>(), files.mapValues { read(it.value) }.filterValues { it != FileRefusal.FORMAT_NOT_PLAYED })
+    }
+
+    @Test fun `every format that is played passes, and tracks beside it stop nothing`() {
+        val files = listOf("avc1", "avc3", "vp08", "vp09").associateWith { MediaTestFiles.videoEntry(type = it) } +
+            listOf("mp4a", ".mp3", "Opus").associateWith { MediaTestFiles.audioEntry(type = it) } +
+            listOf(0x40, 0x66, 0x67, 0x68, 0x69, 0x6B, 0xAD, 0xDD).associate { "esds $it" to MediaTestFiles.audioEntry(MediaTestFiles.esds(5, format = it)) }
+        assertEquals(emptyMap<String, FileCheck>(), files.mapValues { read(mp4(trak(stbl(it.value)))) }.filterValues { it !is MediaFile })
+        assertEquals("a Samsung recording", MediaContainer.MP4,
+            check(mp4(trak(), box("udta", box("smta", u32(0), box("mdln", ByteArray(4)), box("saut", ByteArray(8)), ByteArray(3))))))
+        val beside = listOf("text", "tx3g", "jpeg", "tmcd", "mebx", "gpmd").map { trak(stbl(table("stsd", 1, box(it, ByteArray(40))))) }
+        assertEquals("a phone's or a camera's file", MediaContainer.MP4, check(mp4(trak(stbl(MediaTestFiles.videoEntry())), *beside.toTypedArray())))
+    }
+
+    @Test fun `a movie longer than 30 minutes says so`() {
+        fun lasting(scale: Long, length: Long) = read(mp4(MediaTestFiles.mvhd(scale, length), trak()))
+        fun lasting64(length: Long) = read(mp4(box("mvhd", u32(0x01000000), ByteArray(16), u32(1_000), u64(length), ByteArray(80)), trak()))
+        val fine = MediaFile(MediaContainer.MP4)
+        assertEquals(listOf(fine, FileRefusal.TOO_LONG), listOf(1_800_000L, 1_800_001).map { lasting(1_000, it) })
+        assertEquals(listOf(fine, FileRefusal.TOO_LONG, FileRefusal.TOO_LONG, fine), listOf(1_800_000L, 1_800_001, Long.MAX_VALUE, -1).map(::lasting64))
+        assertEquals("a length not known, or of no scale", listOf(fine, fine), listOf(lasting(1_000, 0xFFFFFFFF), lasting(0, 5)))
+    }
+
     @Test fun `an MP4 with an encrypted track says so`() {
-        fun isProtected(bytes: ByteArray) = MediaFileCheck.read(tmp.newFile().apply { writeBytes(bytes) })!!.isProtected
+        fun isProtected(bytes: ByteArray) = (read(bytes) as MediaFile).isProtected
         assertEquals(true, isProtected(resource("protected.mp4")))
         assertEquals(false, isProtected(resource("plain.mp4")))
         assertEquals(true, isProtected(mp4(trak(stbl(MediaTestFiles.videoEntry(type = "encv"))))))
@@ -132,44 +171,6 @@ class MediaFileCheckTest {
             "sizes for 4 GB" to wav(chunk("ds64", 28, ByteArray(28)), chunk("fmt ", 16, waveFormat(1)), sound),
             "no sound" to wav(chunk("fmt ", 16, waveFormat(1))),
             "2,000 chunks" to wav(repeated(2_000, chunk("junk", 0)), chunk("fmt ", 16, waveFormat(1)), sound),
-        )
-    }
-
-    @Test fun `a comment list in Ogg and FLAC is held to the bytes behind it`() {
-        val good = comments(2, "TITLE=x".toByteArray(), MediaTestFiles.pictureComment(0))
-        fun flac(list: ByteArray) = MediaTestFiles.flac(block(4, list.size, list, last = true), ByteArray(64))
-        val kinds = mapOf<String, (ByteArray) -> ByteArray>("Opus" to MediaTestFiles::opus, "Vorbis" to MediaTestFiles::vorbis, "FLAC" to ::flac)
-        assertEquals(kinds.mapValues { MediaContainer.valueOf(if (it.key == "FLAC") "FLAC" else "OGG") }, kinds.mapValues { check(it.value(good)) })
-        refused(*kinds.flatMap { (name, file) ->
-            listOf(
-                "$name: 2 billion comments" to file(comments(0x7FFFFFFF)),
-                "$name: a count with its top bit set" to file(comments(0xFFFFFFFFL)),
-                "$name: 5,000 comments, all there" to file(comments(5_000, *Array(5_000) { ByteArray(0) })),
-                "$name: a comment past the end" to file(cat(comments(1), le32(0x7FFFFFFF))),
-                "$name: a vendor past the end" to file(cat(le32(0x7FFFFFFF), ByteArray(64))),
-                "$name: a 2 GB picture" to file(comments(1, MediaTestFiles.pictureComment(0x7FFFFFFF))),
-                "$name: a picture of another alphabet" to file(comments(1, "METADATA_BLOCK_PICTURE=AAAA*AAA".toByteArray())),
-            )
-        }.toTypedArray())
-    }
-
-    @Test fun `FLAC blocks and Ogg header packets are bounded`() {
-        val end = block(1, 0, ByteArray(0), last = true)
-        assertEquals("a picture", MediaContainer.FLAC, check(MediaTestFiles.flac(block(6, 900, cat(ByteArray(28), u32(868), ByteArray(868))), end)))
-        assertEquals("a comment over several pages", MediaContainer.OGG, check(MediaTestFiles.opus(comments(1, ByteArray(100_000)))))
-        refused(
-            "a 16 MB seek table in 1 KB" to MediaTestFiles.flac(block(3, 0xFFFFFF, ByteArray(1_000), last = true)),
-            "seek tables over 4 MiB, all there" to MediaTestFiles.flac(block(3, 5 shl 20, ByteArray(5 shl 20)), end),
-            "a 2 GB picture" to MediaTestFiles.flac(block(6, 40, cat(ByteArray(28), u32(0x7FFFFFFF), ByteArray(8))), end),
-            "a picture's type of 2 GB" to MediaTestFiles.flac(block(6, 40, cat(u32(3), u32(0x7FFFFFFF), ByteArray(32))), end),
-            "a frame of 16 MB" to MediaTestFiles.flac(end).also { for (i in 15..17) it[i] = -1 },
-            "no first block" to cat("fLaC".toByteArray(), end),
-            "a first block of another length" to cat("fLaC".toByteArray(), block(0, 40, ByteArray(40)), end),
-            "a second first block" to MediaTestFiles.flac(block(0, 34, ByteArray(34)), end),
-            "blocks without end" to MediaTestFiles.flac(repeated(2_000, block(1, 0, ByteArray(0))), end),
-            "an Ogg header over 4 MiB" to MediaTestFiles.opus(comments(1, ByteArray(5 shl 20))),
-            "FLAC inside Ogg" to MediaTestFiles.ogg(cat(byteArrayOf(0x7F), "FLAC".toByteArray(), ByteArray(47)), ByteArray(40)),
-            "something between two pages" to MediaTestFiles.opus(comments(0)).let { cat(it.copyOf(47), ByteArray(5), it.copyOfRange(47, it.size)) },
         )
     }
 
@@ -250,37 +251,53 @@ class MediaFileCheckTest {
             check(mp4(trak(stbl(MediaTestFiles.audioEntry(MediaTestFiles.esds(5), u32(0)))), box("udta", u32(0)))))
     }
 
-    @Test fun `samples are bounded when nothing stands behind them`() {
-        assertEquals("a long real track", MediaContainer.MP4, check(mp4(trak(stbl(stsz(4, 250_000))))))
+    @Test fun `samples are held to the file, and to what a parser's tables may take`() {
+        fun file(media: Int, vararg tracks: ByteArray) = cat(ftyp(), box("moov", *tracks), box("mdat", ByteArray(media)))
+        fun edited(edits: Int, samples: Long, empty: Int = 0) = box("trak",
+            box("edts", table("elst", edits + empty.toLong(), *Array(empty) { cat(u32(9), u32(-1), u32(0x10000)) }, ByteArray(12 * edits))),
+            box("mdia", box("minf", stbl(stsz(1, samples)))))
+        val mb = 1 shl 20
+        assertEquals("30 minutes of 60 fps, three edits", MediaContainer.MP4, check(file(mb, edited(3, 108_000), edited(3, 84_375))))
+        assertEquals("the edits of one track are not the other's", MediaContainer.MP4, check(file(mb, edited(1, 200_000), edited(20, 2_000))))
+        assertEquals("an empty edit shows nothing", MediaContainer.MP4, check(file(mb, edited(1, 400_000, empty = 5))))
         refused(
-            "one fixed size, 100 million samples" to mp4(trak(stbl(stsz(1, 100_000_000)))),
-            "too many in two tracks together" to mp4(trak(stbl(stsz(1, 150_000))), trak(stbl(stsz(1, 150_000)))),
-            "stz2" to mp4(trak(stbl(box("stz2", u32(0), u32(8), u32(100_000_000))))),
+            "100 million samples of one byte" to mp4(trak(stbl(stsz(1, 100_000_000)))),
+            "more bytes in one track than the file has" to file(1_000, trak(stbl(stsz(0, 3, u32(500), u32(500), u32(500))))),
+            "more than the tables may take, in two tracks" to file(mb, edited(1, 250_000), edited(1, 250_000)),
+            "samples multiplied by edits" to file(mb, edited(100, 100_000)),
+            "samples of no bytes" to file(4 * mb, *Array(3) { trak(stbl(stsz(0, 200_000, ByteArray(800_000)))) }),
+            "the short table of sizes" to mp4(trak(stbl(box("stz2", u32(0), u32(8), u32(1), ByteArray(1))))),
+            "a track inside a track" to mp4(box("trak", trak())),
             "a fragment run" to cat(ftyp(), box("moov", trak()), box("moof", box("traf", table("trun", 100_000_000)))),
             "runs over many fragments" to cat(ftyp(), box("moov", trak()), repeated(3, box("moof", box("traf", table("trun", 100_000))))),
-            "samples multiplied by edits" to
-                mp4(box("trak", box("edts", table("elst", 100, ByteArray(1_200))), box("mdia", box("minf", stbl(stsz(1, 100_000)))))),
-            "samples first, edits after" to
-                mp4(box("trak", box("mdia", box("minf", stbl(stsz(1, 100_000)))), box("edts", table("elst", 100, ByteArray(1_200))))),
         )
+    }
+
+    @Test fun `a track of chapters is short, whatever track it is`() {
+        fun file(chapters: Int, edits: List<Long> = emptyList(), named: Long = 2) = MediaTestFiles.movie(
+            MediaTestFiles.track(1, "soun", MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), 2, stsz(4, 2), extra = arrayOf(box("tref", box("chap", u32(named))))),
+            MediaTestFiles.track(2, "text", table("stsd", 1, box("text", ByteArray(60))), chapters, stsz(2, chapters.toLong()), edits = edits),
+            media = 100_000,
+        )
+        assertEquals(MediaContainer.MP4, check(file(4_096)))
+        assertEquals("not the chapters of any track", MediaContainer.MP4, check(file(5_000, named = 3)))
+        refused("too many" to file(4_097), "shown twice" to file(20, edits = listOf(0, 0)))
     }
 
     @Test fun `what a sample entry and a tag declare is held to their boxes`() = refused(
         "Opus setup of 2 GB" to mp4(trak(stbl(MediaTestFiles.audioEntry(lying("dOps", 0x7FFFFFFF, ByteArray(8)), type = "Opus")))),
-        "AV1 setup of 2 GB" to mp4(trak(stbl(MediaTestFiles.videoEntry(lying("av1C", 0x7FFFFFFF, ByteArray(8)), type = "av01")))),
+        "H.264 setup of 2 GB" to mp4(trak(stbl(MediaTestFiles.videoEntry(lying("avcC", 0x7FFFFFFF, ByteArray(8)))))),
         "a box of no size, which a parser would circle" to mp4(trak(stbl(MediaTestFiles.videoEntry(box("sv3d", lying("svhd", 0, ByteArray(8))))))),
         "decoder setup of 200 MB" to mp4(trak(stbl(MediaTestFiles.audioEntry(MediaTestFiles.esds(200 shl 20))))),
         "decoder setup of 70 KB, all there" to mp4(trak(stbl(MediaTestFiles.audioEntry(MediaTestFiles.esds(70 shl 10, held = 70 shl 10))))),
         "decoder setup one byte too long" to mp4(trak(stbl(MediaTestFiles.audioEntry(MediaTestFiles.esds(6))))),
+        "a Samsung note of no size, which a parser would circle" to mp4(box("udta", box("smta", u32(0), lying("mdln", 0, ByteArray(8))))),
+        "a Samsung note past its end" to mp4(box("udta", box("smta", u32(0), lying("mdln", 40, ByteArray(8))))),
         "an entry shorter than its fixed fields" to mp4(trak(stbl(table("stsd", 1, box("avc1", ByteArray(20)))))),
         "a sample size of 1.6 GB, for all" to mp4(trak(stbl(stsz(0x60000000, 2)))),
         "a sample size of 1.6 GB, for one" to mp4(trak(stbl(stsz(0, 2, u32(10), u32(0x60000000))))),
         "a sample one byte over 4 MiB" to mp4(trak(stbl(stsz(0, 1, u32((4L shl 20) + 1))))),
         "decoder setup of 200 MB behind an address" to mp4(trak(stbl(MediaTestFiles.audioEntry(MediaTestFiles.esds(200 shl 20, address = 9))))),
         "a tag's value of 2 GB" to mp4(box("udta", box("meta", u32(0), box("ilst", box("tag1", lying("data", 0x7FFFFFFF, ByteArray(8))))))),
-        *listOf("lpcm", "sowt", "twos", "ipcm", "fpcm", "alaw", "ulaw", "iamf")
-            .map { it to mp4(trak(stbl(MediaTestFiles.audioEntry(type = it)))) }.toTypedArray(),
-        "uncompressed sound behind a protected entry" to
-            mp4(trak(stbl(MediaTestFiles.audioEntry(box("sinf", box("frma", "lpcm".toByteArray())), type = "enca")))),
     )
 }

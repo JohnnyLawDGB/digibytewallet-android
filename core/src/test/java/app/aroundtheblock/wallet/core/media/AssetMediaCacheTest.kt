@@ -57,7 +57,7 @@ class AssetMediaCacheTest {
             val file = cache.keep(cid)!!
             // The same length, and still a well-formed MP4: only the hash can tell.
             file.writeBytes(media.copyOf().also { it[it.size - 1] = 1 })
-            assertEquals("precondition: the structure still passes", MediaContainer.MP4, MediaFileCheck.containerOf(file))
+            assertEquals("precondition: the structure still passes", MediaFile(MediaContainer.MP4), MediaFileCheck.read(file))
             assertNull(cid, cache.open(cid))
             assertEquals(listOf("asset_media"), tmp.root.everything())
         }

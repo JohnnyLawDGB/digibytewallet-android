@@ -71,7 +71,7 @@ internal class AssetMediaCache(
         val known = kept[cid] ?: return null
         val file = media(cid)
         val media = runCatching {
-            if (file.length() == known.size && unchanged(cid, file, known)) MediaFileCheck.read(file) else null
+            if (file.length() == known.size && unchanged(cid, file, known)) MediaFileCheck.read(file) as? MediaFile else null
         }.getOrNull()
         if (media == null) {
             file.delete()

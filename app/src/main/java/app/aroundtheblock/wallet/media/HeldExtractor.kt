@@ -32,6 +32,7 @@ import kotlin.math.max
 @OptIn(UnstableApi::class)
 internal class HeldExtractor(
     private val parser: Extractor,
+    private val container: MediaContainer,
     private val buffered: () -> Int,
     private val canSeek: Boolean = true,
 ) : Extractor {
@@ -49,7 +50,7 @@ internal class HeldExtractor(
 
     override fun sniff(input: ExtractorInput) = parser.sniff(held(input))
     override fun getSniffFailureDetails() = parser.sniffFailureDetails
-    override fun init(output: ExtractorOutput) = parser.init(HeldOutput(output, buffered, canSeek).also { this.output = it })
+    override fun init(output: ExtractorOutput) = parser.init(HeldOutput(output, container, buffered, canSeek).also { this.output = it })
     override fun read(input: ExtractorInput, seekPosition: PositionHolder) = parser.read(held(input), seekPosition)
     override fun seek(position: Long, timeUs: Long) { output?.restarted(); parser.seek(position, timeUs) }
     override fun release() = parser.release()
@@ -58,7 +59,7 @@ internal class HeldExtractor(
     companion object {
         /** The parsers for [container] and for nothing else. MP4 has two, for the two ways one is laid out. */
         fun of(container: MediaContainer, buffered: () -> Int): Array<Extractor> {
-            fun held(parser: Extractor, canSeek: Boolean = true): Extractor = HeldExtractor(parser, buffered, canSeek)
+            fun held(parser: Extractor, canSeek: Boolean = true): Extractor = HeldExtractor(parser, container, buffered, canSeek)
             val noText = SubtitleParser.Factory.UNSUPPORTED
             return when (container) {
                 MediaContainer.MP4 -> arrayOf(
@@ -67,8 +68,6 @@ internal class HeldExtractor(
                 )
                 MediaContainer.MP3 -> arrayOf(held(Mp3Extractor(Mp3Extractor.FLAG_DISABLE_ID3_METADATA or Mp3Extractor.FLAG_DISABLE_ARTWORK_METADATA)))
                 MediaContainer.WAV -> arrayOf(held(WavExtractor()))
-                // Not on the wallet's list: no parser for it is in the app.
-                else -> throw MediaRefused(PlaybackEnd.CANNOT_PLAY_FORMAT)
             }
         }
     }
@@ -112,7 +111,12 @@ internal class HeldInput(input: ExtractorInput, private val onRead: (Int) -> Uni
  * tag, and none of the text a file says about itself.
  */
 @OptIn(UnstableApi::class)
-internal class HeldOutput(private val player: ExtractorOutput, private val buffered: () -> Int, private val canSeek: Boolean) : ExtractorOutput {
+internal class HeldOutput(
+    private val player: ExtractorOutput,
+    private val container: MediaContainer,
+    private val buffered: () -> Int,
+    private val canSeek: Boolean,
+) : ExtractorOutput {
     private val tracks = HashMap<Int, TrackOutput>()
     private var videos = 0
     private var played = 0
@@ -157,7 +161,7 @@ internal class HeldOutput(private val player: ExtractorOutput, private val buffe
         override fun durationUs(durationUs: Long) { notTooLong(durationUs); queue.durationUs(durationUs) }
 
         override fun format(format: Format) {
-            TrackRules.refusal(type, format)?.let { throw MediaRefused(it) }
+            TrackRules.refusal(container, type, format)?.let { throw MediaRefused(it) }
             queue.format(format.buildUpon().setMetadata(null).setLabel(null).setLabels(emptyList()).setLanguage(null).build())
         }
 

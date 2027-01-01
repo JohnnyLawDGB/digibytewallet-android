@@ -11,11 +11,9 @@ import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
-import androidx.media3.extractor.flac.FlacExtractor
 import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
-import androidx.media3.extractor.ogg.OggExtractor
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.wav.WavExtractor
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.box
@@ -55,7 +53,9 @@ class MediaParserOracleTest {
 
     // ── running a parser ───────────────────────────────────────────────────────
 
-    private class Run(val allocated: Long, val cpuMs: Long, val formats: List<Format>, val error: Throwable?, val endless: Boolean) {
+    private class Run(val allocated: Long, val cpuMs: Long, val formats: List<Format>, val error: Throwable?, val endless: Boolean,
+        /** The bytes it read, when they are many times the file. */ val taken: Long?,
+    ) {
         /** What is wrong with it, or null. An exception is not: a parser that gives up has done its work. */
         val fault: String? get() {
             val sample = formats.filter { it.sampleMimeType != MimeTypes.AUDIO_TRUEHD }.maxOfOrNull { it.maxInputSize } ?: 0
@@ -65,6 +65,7 @@ class MediaParserOracleTest {
                 sample > MediaFileCheck.MAX_SAMPLE_BYTES + 100 -> "a sample of ${sample shr 20} MB"
                 cpuMs > LONGEST_MS -> "$cpuMs ms"
                 endless -> "no end"
+                taken != null -> "$taken bytes read"
                 else -> null
             }?.let { "$it (${error?.toString()?.take(100)} at ${error?.stackTrace?.firstOrNull { frame -> "media3" in frame.className }})" }
         }
@@ -81,7 +82,8 @@ class MediaParserOracleTest {
             override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, crypto: TrackOutput.CryptoData?) = Unit
         }
         override fun endTracks() = Unit
-        override fun seekMap(map: SeekMap) = Unit
+        var map: SeekMap? = null
+        override fun seekMap(map: SeekMap) { this.map = map }
     }
 
     /** The JVM's own counters, by name: android.jar, which the tests compile against, has no `java.lang.management`. */
@@ -92,31 +94,57 @@ class MediaParserOracleTest {
     private fun allocated() = bytesOf.invoke(threads, Thread.currentThread().id) as Long
     private fun cpuNanos() = cpuTime.invoke(threads) as Long
 
-    private fun parse(extractor: Extractor, bytes: ByteArray, start: Int): Run {
+    /** Reads the whole file, then what a player reads after each of a few seeks. */
+    private fun parse(extractor: Extractor, bytes: ByteArray, start: Int, mostReads: Int = MOST_READS): Run {
         val length = (bytes.size - start).toLong()
         val tracks = Tracks()
         var error: Throwable? = null
         var reads = 0
+        var opened = 0
+        var taken = 0L
+        fun readFrom(place: Long, limit: Int) {
+            var position = place
+            var result = Extractor.RESULT_SEEK
+            val seek = PositionHolder()
+            while (result == Extractor.RESULT_SEEK && position in 0..length && reads < limit) {
+                var at = start + position.toInt()
+                opened++
+                val input = DefaultExtractorInput({ into, offset, count ->
+                    if (at >= bytes.size) -1 else minOf(count, bytes.size - at).also { bytes.copyInto(into, offset, at, at + it); at += it; taken += it }
+                }, position, length)
+                do result = extractor.read(input, seek) while (result == Extractor.RESULT_CONTINUE && ++reads < limit)
+                position = seek.position
+                reads++
+            }
+        }
         val allocated = allocated()
         val cpu = cpuNanos()
         try {
             extractor.init(tracks)
-            val seek = PositionHolder()
-            var position = 0L
-            var result = Extractor.RESULT_SEEK
-            while (result == Extractor.RESULT_SEEK && position in 0..length && reads < MOST_READS) {
-                var at = start + position.toInt()
-                val input = DefaultExtractorInput({ into, offset, count ->
-                    if (at >= bytes.size) -1 else minOf(count, bytes.size - at).also { bytes.copyInto(into, offset, at, at + it); at += it }
-                }, position, length)
-                do result = extractor.read(input, seek) while (result == Extractor.RESULT_CONTINUE && ++reads < MOST_READS)
-                position = seek.position
-                reads++
-            }
+            readFrom(0, mostReads)
         } catch (t: Throwable) {
             error = t
         }
-        return Run(allocated() - allocated, (cpuNanos() - cpu) / 1_000_000, tracks.formats, error, reads >= MOST_READS)
+        val endless = reads >= mostReads
+        val takenAtFirst = taken
+        val map = tracks.map
+        // The player does not seek in fragments (section 12 of the design).
+        if (map != null && map.isSeekable && extractor !is FragmentedMp4Extractor && error !is OutOfMemoryError) {
+            val random = Random(length)
+            for (time in listOf(0L, map.durationUs) + List(3) { (random.nextDouble() * map.durationUs).toLong() }) {
+                try {
+                    for (point in map.getSeekPoints(maxOf(0, time)).let { setOf(it.first, it.second) }) {
+                        extractor.seek(point.position, maxOf(0, time))
+                        readFrom(point.position, reads + 400)
+                    }
+                } catch (t: Throwable) {
+                    if (t is OutOfMemoryError) error = t
+                }
+            }
+        }
+        // Opening the file at another place costs the test's own input a buffer each time, not the parser.
+        return Run(allocated() - allocated - opened * OPENING, (cpuNanos() - cpu) / 1_000_000, tracks.formats, error,
+            endless, takenAtFirst.takeIf { it > 10 * length + (1 shl 20) })
     }
 
     /** Every parser that could be given the container. */
@@ -124,11 +152,9 @@ class MediaParserOracleTest {
         MediaContainer.MP4 -> listOf(Mp4Extractor(SubtitleParser.Factory.UNSUPPORTED), FragmentedMp4Extractor(SubtitleParser.Factory.UNSUPPORTED))
         MediaContainer.MP3 -> listOf(Mp3Extractor())
         MediaContainer.WAV -> listOf(WavExtractor())
-        MediaContainer.OGG -> listOf(OggExtractor())
-        MediaContainer.FLAC -> listOf(FlacExtractor())
     }
 
-    private fun check(bytes: ByteArray): MediaFile? = MediaFileCheck.read(file.apply { writeBytes(bytes) })
+    private fun check(bytes: ByteArray): MediaFile? = MediaFileCheck.read(file.apply { writeBytes(bytes) }) as? MediaFile
 
     /** What the parsers do that they may not, with a file the check lets through. */
     private fun faults(bytes: ByteArray): List<String> {
@@ -140,17 +166,38 @@ class MediaParserOracleTest {
 
     private fun resource(name: String) = javaClass.getResourceAsStream("/media/$name")!!.readBytes()
     private val good = listOf("plain.mp4", "tagged.mp4", "fragmented.mp4", "quicktime.mov", "protected.mp4", "sound.m4a",
-        "tagged.mp3", "bare.mp3", "sound.ogg", "sound.wav", "sound.flac")
+        "chapters.m4b", "tagged.mp3", "bare.mp3", "sound.wav")
 
-    /** A whole one-track movie around [stbl]'s first box and its sample sizes, so that the parser gets as far as reading them. */
-    private fun movie(entry: ByteArray, sizes: ByteArray = stsz(0, 2, u32(10), u32(20)), brand: ByteArray = ftyp()) = cat(brand, box("moov",
-        box("mvhd", ByteArray(100)),
-        box("trak", box("tkhd", u32(0), u32(0), u32(0), u32(1), ByteArray(68)), box("mdia",
-            box("mdhd", u32(0), u32(0), u32(0), u32(1_000), u32(1_000), u32(0)),
-            box("hdlr", u32(0), u32(0), "soun".toByteArray(), ByteArray(13)),
-            box("minf", MediaTestFiles.stbl(entry, table("stts", 1, u32(2), u32(1)), table("stsc", 1, u32(1), u32(2), u32(1)), table("stco", 1, u32(40)), sizes))))), mdat)
+    /** A movie of two samples of sound in [entry]. */
+    private fun sound(entry: ByteArray, sizes: ByteArray = stsz(0, 2, u32(10), u32(20)), brand: ByteArray = ftyp()) =
+        MediaTestFiles.movie(MediaTestFiles.track(1, "soun", entry, 2, sizes), brand = brand)
 
-    /** Each names 200 MB or more in under 1.5 KB, to the parser given here. */
+    /** An `hvcC` whose video parameter set names [layerSets]: under 100 bytes, from which the parser builds that many lists. */
+    private fun hevcSetup(layerSets: Long): ByteArray {
+        val bits = StringBuilder()
+        fun put(value: Long, count: Int) { for (i in count - 1 downTo 0) bits.append(value shr i and 1) }
+        fun exp(value: Long) { val length = 64 - java.lang.Long.numberOfLeadingZeros(value + 1); put(0, length - 1); put(value + 1, length) }
+        put(0, 4); put(3, 2); put(1, 6); put(0, 3); put(0x1FFFF, 17); put(1, 8); put(0xFFFFFFFF, 32); put(0, 48); put(93, 8); put(1, 1)
+        repeat(3) { exp(1) }
+        put(63, 6); exp(layerSets); put(0, 48); put(0, 48)
+        val plain = bits.toString().padEnd((bits.length + 7) / 8 * 8, '0').chunked(8).map { it.toInt(2).toByte() }
+        // Two zeros may not be followed by a small byte: a three is put between.
+        val escaped = ArrayList<Byte>()
+        for (byte in plain) { if (byte in 0..3 && escaped.takeLast(2) == listOf<Byte>(0, 0)) escaped += 3; escaped += byte }
+        val set = byteArrayOf(0x40, 1) + escaped
+        return box("hvcC", ByteArray(21), byteArrayOf(3, 1, 0x20, 0, 1, 0, set.size.toByte()), set)
+    }
+
+    /** A song whose [count] chapter titles are all the same [size] bytes. */
+    private fun chapters(count: Int, size: Int): ByteArray {
+        fun build(at: Long) = MediaTestFiles.movie(
+            MediaTestFiles.track(1, "soun", MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), 2, stsz(4, 2), { at }, extra = arrayOf(box("tref", box("chap", u32(2))))),
+            MediaTestFiles.track(2, "text", table("stsd", 1, box("text", ByteArray(60))), count, stsz(size.toLong(), count.toLong()), { at + it % 2 }),
+            media = size + 8)
+        return build(build(0).size - size - 8L)
+    }
+
+    /** Each makes the parser given here run wild. */
     private fun hostile(): Map<String, Pair<Extractor, ByteArray>> {
         fun mp4() = parsersOf(MediaContainer.MP4)[0]
         val big = MediaTestFiles.esds(200 shl 20)
@@ -162,27 +209,19 @@ class MediaParserOracleTest {
         val quickTime = table("stsd", 1, box("mp4a", fixed, u32(16L + big.size), "free".toByteArray(), ByteArray(8), big))
         // The parser steps over four of the five bytes. With the size 0x73 of the box behind, the fifth says `stsz`, of 251 MB.
         val endsEarly = cat(box("meta", byteArrayOf(0, 0, 0, 0, 0x0F)), box("tszA", ByteArray(0x73 - 8)))
-        val opusTags = resource("sound.ogg").also { ogg ->
-            val at = String(ogg, Charsets.ISO_8859_1).indexOf("OpusTags") + 8
-            le32(250_000_000).copyInto(ogg, at + 4 + ogg[at])
-        }
-        val picture = cat(u32(3), u32(0), u32(0), ByteArray(16), u32(200L shl 20), ByteArray(8))
-        val sound = byteArrayOf(0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0x0A, 0xC4.toByte(), 0x42, 0xF0.toByte()) + ByteArray(20)
-        val end = MediaTestFiles.block(1, 0, ByteArray(0), last = true)
         val format = MediaTestFiles.waveFormat(1)
         return mapOf(
             "meta that ends inside a header" to (mp4() to cat(ftyp(), endsEarly, box("moov", MediaTestFiles.trak()), mdat)),
-            "a 64-bit size that hides a box" to (mp4() to movie(MediaTestFiles.audioEntry(hidden))),
-            "QuickTime by a second ftyp" to (mp4() to movie(quickTime, brand = cat(ftyp(), ftyp("qt  ")))),
-            "QuickTime by a later brand" to (mp4() to movie(quickTime, brand = box("ftyp", "zzzz".toByteArray(), u32(0), "qt  ".toByteArray()))),
-            "a sample size for all" to (mp4() to movie(MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), sizes = stsz(0x60000000, 2))),
+            "a 64-bit size that hides a box" to (mp4() to sound(MediaTestFiles.audioEntry(hidden))),
+            "QuickTime by a second ftyp" to (mp4() to sound(quickTime, brand = cat(ftyp(), ftyp("qt  ")))),
+            "QuickTime by a later brand" to (mp4() to sound(quickTime, brand = box("ftyp", "zzzz".toByteArray(), u32(0), "qt  ".toByteArray()))),
+            "a sample size for all" to (mp4() to sound(MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), sizes = stsz(0x60000000, 2))),
             "a WAV format" to (WavExtractor() to MediaTestFiles.wav(chunk("fmt ", 200L shl 20, format, ByteArray(64)))),
             "WAV ADPCM" to (WavExtractor() to MediaTestFiles.wav(
                 chunk("fmt ", 20, byteArrayOf(0x11, 0, 1, 0), le32(0x7FFFFFFF), le32(0), byteArrayOf(4, 0, 4, 0, 2, 0, 1, 0)), chunk("data", 64, ByteArray(64)))),
-            "a FLAC picture" to (FlacExtractor() to cat("fLaC".toByteArray(), MediaTestFiles.block(0, 34, sound), MediaTestFiles.block(6, picture.size, picture), end)),
-            "a FLAC picture in a comment" to (FlacExtractor() to cat("fLaC".toByteArray(), MediaTestFiles.block(0, 34, sound),
-                MediaTestFiles.comments(1, MediaTestFiles.pictureComment(200L shl 20)).let { MediaTestFiles.block(4, it.size, it) }, end)),
-            "Opus comments" to (OggExtractor() to opusTags),
+            "HEVC" to (mp4() to MediaTestFiles.movie(MediaTestFiles.track(1, "vide", MediaTestFiles.videoEntry(hevcSetup(1_000_000), type = "hvc1"), 2, stsz(4, 2)))),
+            "HEVC's setup in an H.264 entry" to (mp4() to MediaTestFiles.movie(MediaTestFiles.track(1, "vide", MediaTestFiles.videoEntry(hevcSetup(1_000_000)), 2, stsz(4, 2)))),
+            "chapters that are all one place" to (mp4() to chapters(1_000, 65_537)),
         )
     }
 
@@ -198,6 +237,21 @@ class MediaParserOracleTest {
         }
     }
 
+    /** 30 minutes of 60 fps video and 48 kHz AAC, with three edits in each that show nearly all of it: the most that the check lets through. */
+    @Test fun `the longest ordinary recording passes, and its tables stay under the limit`() {
+        fun track(id: Long, handler: String, entry: ByteArray, samples: Int, size: Long) =
+            MediaTestFiles.track(id, handler, entry, samples, stsz(0, samples.toLong(), MediaTestFiles.numbers(samples) { size }), { 40L + it }, edits = listOf(1, 2, 3))
+        val recording = MediaTestFiles.movie(track(1, "vide", MediaTestFiles.videoEntry(box("vpcC", ByteArray(12)), type = "vp09"), 108_000, 40), track(2, "soun", MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), 84_375, 20),
+            media = 5_000_000)
+        assertEquals(MediaFile(MediaContainer.MP4), check(recording))
+        // Read far enough for all tables to stand, and not to the end.
+        val run = parse(parsersOf(MediaContainer.MP4)[0], recording, 0, mostReads = 200)
+        println("30 minutes: ${run.allocated shr 20} MiB, ${run.formats.size} tracks, error ${run.error}")
+        assertTrue("the parser did not get as far as its tables", run.formats.size == 2)
+        // The header is read too, once as it stands and once as boxes.
+        assertTrue("${run.allocated} bytes", run.allocated <= MediaFileCheck.MAX_TABLE_BYTES + (8 shl 20))
+    }
+
     @Test fun `a file that makes a parser run wild is refused`() {
         val files = hostile()
         val tame = files.filterValues { (parser, bytes) -> parse(parser, bytes, 0).fault == null }.keys
@@ -206,14 +260,16 @@ class MediaParserOracleTest {
     }
 
     /**
+     * A parser that circles for ever ends this test by its time limit, with the parser's place in the trace.
      * Mutations of the good and the hostile files, always the same ones. `MEDIA_FUZZ_INPUTS` and `MEDIA_FUZZ_SEED`
      * run others; what is found is kept in the directory `MEDIA_FUZZ_FINDS`.
      */
-    @Test(timeout = 3_600_000) fun `no mutated file the check accepts makes a parser run wild`() {
+    @Test(timeout = 1_800_000) fun `no mutated file the check accepts makes a parser run wild`() {
         val inputs = System.getenv("MEDIA_FUZZ_INPUTS")?.toInt() ?: 30_000
         val random = Random(System.getenv("MEDIA_FUZZ_SEED")?.toLong() ?: 417)
-        val seeds = good.map(::resource) + hostile().values.map { it.second } +
-            MediaTestFiles.vorbis(MediaTestFiles.comments(2, "A=b".toByteArray(), MediaTestFiles.pictureComment(0)))
+        val seeds = good.map(::resource) + hostile().values.map { it.second }.filter { it.size < 10_000 } + chapters(20, 200) +
+            MediaTestFiles.movie(MediaTestFiles.track(1, "soun", MediaTestFiles.audioEntry(MediaTestFiles.esds(5)), 2, stsz(4, 2), edits = listOf(-1, 1)),
+                box("udta", box("smta", u32(0), box("mdln", ByteArray(8)), box("saut", ByteArray(8))), box("chpl", ByteArray(5), u32(1), ByteArray(8), byteArrayOf(1, 65))))
         val found = LinkedHashMap<String, Int>()
         val accepted = HashMap<MediaContainer, Int>()
         repeat(inputs) {
@@ -268,6 +324,8 @@ class MediaParserOracleTest {
         /** What a parser may allocate in all for one of these small files: 4.2 of the design. */
         const val MOST = 16L * 1024 * 1024
         const val LONGEST_MS = 2_000L
+        /** What a [DefaultExtractorInput] allocates for itself. */
+        const val OPENING = 68L * 1024
         const val MOST_READS = 5_000
     }
 }

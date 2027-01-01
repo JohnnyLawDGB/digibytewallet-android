@@ -10,6 +10,8 @@ import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.wav.WavExtractor
+import app.aroundtheblock.wallet.core.media.MediaContainer
+import app.aroundtheblock.wallet.core.media.MediaFile
 import app.aroundtheblock.wallet.core.media.MediaFileCheck
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,7 +44,7 @@ class HostileFileMemoryTest {
     /** As the wallet opens it. */
     private fun held(file: File): Run = measure {
         val found = MediaFileCheck.read(file)
-        if (found == null) "refused" else { parse(HeldExtractor.of(found.container) { 0 }, OneFileSource(file, found.start)); "played" }
+        if (found !is MediaFile) "refused" else { parse(HeldExtractor.of(found.container) { 0 }, OneFileSource(file, found.start)); "played" }
     }
 
     /** With Media3's own parsers and no check. */
@@ -89,10 +91,10 @@ class HostileFileMemoryTest {
     @Test fun `the good files come through whole`() {
         val expected = mapOf(
             "plain.mp4" to 2, "tagged.mp4" to 2, "fragmented.mp4" to 2, "quicktime.mov" to 2, "sound.m4a" to 1, 
-            "portrait.mp4" to 1, "tagged.mp3" to 1, "bare.mp3" to 1, "sound.wav" to 1, "chapters.m4a" to 1,
+            "portrait.mp4" to 1, "tagged.mp3" to 1, "bare.mp3" to 1, "sound.wav" to 1, "chapters.m4b" to 1,
         )
         for ((name, tracks) in expected) {
-            val found = MediaFileCheck.read(mediaFile(name))!!
+            val found = MediaFileCheck.read(mediaFile(name)) as MediaFile
             val out = parse(HeldExtractor.of(found.container) { 0 }, OneFileSource(mediaFile(name), found.start))
             assertEquals("$name: tracks with a format and samples", tracks, out.tracks.values.count { it.formats.isNotEmpty() && it.samples > 0 })
             val text = out.tracks.values.flatMap { it.formats }.filter { it.metadata != null || it.label != null || it.language != null }
@@ -126,8 +128,8 @@ class HostileFileMemoryTest {
         for ((name, bytes) in mapOf("WAV" to wav, "MP3" to mp3, "MP4" to mp4)) {
             val file = file(bytes)
             val found = MediaFileCheck.read(file)
-            assertTrue("$name: precondition: the check lets it through", found != null)
-            val moves = moveAbout(HeldExtractor.of(found!!.container) { 0 }, OneFileSource(file, found.start), Received())
+            assertTrue("$name: precondition: the check lets it through", found is MediaFile)
+            val moves = moveAbout(HeldExtractor.of((found as MediaFile).container) { 0 }, OneFileSource(file, found.start), Received())
             println("$name: moved ${moves.size} times, at most ${(moves.maxOrNull() ?: 0) shr 10} KB")
             assertTrue("$name: moved ${moves.size} times", moves.size >= 40)
             assertTrue("$name: allocated ${moves.max() shr 20} MB", moves.max() < MOST)
@@ -146,7 +148,7 @@ class HostileFileMemoryTest {
                 return Extractor.RESULT_SEEK
             }
         }
-        val run = measure { parse(arrayOf(HeldExtractor(endless, { 0 })), OneFileSource(file(ByteArray(1 shl 20)), 0)); "never ended" }
+        val run = measure { parse(arrayOf(HeldExtractor(endless, MediaContainer.WAV, { 0 })), OneFileSource(file(ByteArray(1 shl 20)), 0)); "never ended" }
         assertEquals("MediaRefused", run.end)
         assertEquals("twice the largest header", 8L shl 20, read)
     }
@@ -157,7 +159,7 @@ class HostileFileMemoryTest {
         val worst = HashMap<String, Long>()
         val over = ArrayList<String>()
         val broken = tmp.newFile()
-        for (name in listOf("plain.mp4", "tagged.mp4", "fragmented.mp4", "sound.m4a", "tagged.mp3", "sound.wav", "chapters.m4a")) {
+        for (name in listOf("plain.mp4", "tagged.mp4", "fragmented.mp4", "sound.m4a", "tagged.mp3", "sound.wav", "chapters.m4b")) {
             val good = mediaBytes(name)
             val random = Random(name.hashCode().toLong())
             repeat(rounds) { round ->

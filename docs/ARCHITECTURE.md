@@ -214,7 +214,7 @@ MainActivity.onCreate
 |-------|-------|----------|-----------|
 | Android Keystore | The AES-256 keys below; none leaves the Keystore | `dgb_wallet_master_v2` (seed, bound to a recent device unlock) or `dgb_wallet_master` (seed, on a device with no lock screen), `_<id>` added for a further wallet; `dgb_pin_store_key`; `dgb_user_records_key<suffix>`; `dgb_db_passphrase` | Hardware-backed where available, logged at creation, not enforced |
 | Private file | PIN hash (Argon2id + salt), method, rate-limit counters | `noBackupFilesDir/dgb_pin_store.bin` | AES-256-GCM under `dgb_pin_store_key` |
-| Private file, per wallet and network | Payment notes (and contacts, 4.1.7 part 2) | `filesDir/user_records<suffix>.bin` | AES-256-GCM under `dgb_user_records_key<suffix>` |
+| Private file, per wallet and network | Payment notes and contacts (4.1.7) | `filesDir/user_records<suffix>.bin` | AES-256-GCM under `dgb_user_records_key<suffix>` |
 | SharedPreferences | Encrypted recovery phrase and passphrase, IVs, fingerprints, the wallet's properties | `dgb_wallet_seed` | AES-256-GCM under the seed key (96-bit IV, 128-bit tag) |
 | Private files | Saved blocks, filter-header chain, scan ledger, saved transactions | `filesDir/saved_*.bin` | Plaintext (public chain data, but it shows which transactions are the wallet's) |
 | Cache files, per wallet and network | Media files of assets the user played, deleted at the next start (4.1.7; no screen writes them yet) | `cacheDir/asset_media<suffix>/` | Plaintext (public files, but they show what was played) |

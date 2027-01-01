@@ -116,7 +116,7 @@ Run every gate against the exact commit you will build. A gate run on a neighbou
 proves nothing about this one.
 
 1. **Host KATs:** `scripts/run-host-kats.sh`: every suite, zero failures.
-   (`scripts/run-host-kats.sh --list` is the list and the count. CI runs the same suites in 8
+   (`scripts/run-host-kats.sh --list` is the list and the count. CI runs the same suites in 12
    shards on every PR; the release gate is still the whole sweep in one go.) Every arm that is expected to fault must run under a time limit (`bounded()`); an
    AddressSanitizer stack-overflow report can deadlock instead of aborting, and one unbounded
    arm stalls the whole sweep.

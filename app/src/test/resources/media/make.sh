@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the files the player's tests must refuse, and two more it must play, a few frames each. Needs ffmpeg;
+# Makes the files the player's tests must refuse, and one more it must play, a few frames each. Needs ffmpeg;
 # run it here. The other good files are core's (core/src/test/resources/media), and the rest is built in code.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,6 +15,4 @@ ff $(v 64x48 90) $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p 90fps.mp4
 ff $(v 64x48) $(v 48x64) $BE -map 0 -map 1 -c:v libx264 -preset veryslow -pix_fmt yuv420p two-videos.mp4
 ff $A $BE -c:a ac3 -b:a 64k ac3.mp4
 ff -f lavfi -i color=size=1080x1920:rate=10:duration=0.1 $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p portrait.mp4
-ff $A -i <(printf ';FFMETADATA1\ntitle=SECRETTITLE\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=150\ntitle=SECRETONE\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=150\nEND=300\ntitle=SECRETTWO\n') \
-  -fflags +bitexact -flags:a +bitexact -map 0 -map_metadata 1 -c:a aac -b:a 16k -f mp4 chapters.m4a
 }

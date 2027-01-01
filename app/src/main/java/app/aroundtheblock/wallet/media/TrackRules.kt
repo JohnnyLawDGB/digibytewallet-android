@@ -8,6 +8,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.container.NalUnitUtil
+import app.aroundtheblock.wallet.core.media.MediaContainer
+import app.aroundtheblock.wallet.core.media.MediaFileCheck
 import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
@@ -42,11 +44,11 @@ object MediaLimits {
     const val MAX_FRAME_RATE = 60
     const val MAX_CHANNELS = 8
     val SAMPLE_RATES = 8_000..192_000
-    const val MAX_TRACKS = 8
-    const val MAX_PLAY_MS = 30L * 60_000
+    const val MAX_TRACKS = MediaFileCheck.MAX_TRACKS
+    const val MAX_PLAY_MS = MediaFileCheck.MAX_PLAY_SECONDS * 1_000L
 
     /** One coded picture or piece of sound, and what a parser may hold back before it hands one over. */
-    const val MAX_SAMPLE_BYTES = 4 * 1024 * 1024
+    const val MAX_SAMPLE_BYTES = MediaFileCheck.MAX_SAMPLE_BYTES.toInt()
 
     /**
      * What a parser may read before there is sound or a picture: twice the largest header. An MP4 can name a
@@ -74,19 +76,29 @@ object MediaLimits {
  */
 @OptIn(UnstableApi::class)
 internal object TrackRules {
-    private val VIDEO = setOf(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_VP8, MimeTypes.VIDEO_VP9)
-    private val AUDIO = setOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_VORBIS, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_FLAC)
+    /** What each container may hold. MP4's are the ones [MediaFileCheck] lets through (`FormatListsGateTest`). */
+    val FORMATS: Map<MediaContainer, Set<String>> = mapOf(
+        MediaContainer.MP4 to setOf(
+            MimeTypes.VIDEO_H264, MimeTypes.VIDEO_VP8, MimeTypes.VIDEO_VP9,
+            MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_VORBIS,
+        ),
+        MediaContainer.MP3 to setOf(MimeTypes.AUDIO_MPEG),
+        MediaContainer.WAV to setOf(MimeTypes.AUDIO_RAW),
+    )
 
-    /** Null when [format] may be played as a track of [type]. */
-    fun refusal(type: Int, format: Format): PlaybackEnd? = when {
+    /** PCM needs no decoder. */
+    private val DECODED = FORMATS.values.flatten().toSet() - MimeTypes.AUDIO_RAW
+
+    /** Null when [format] may be played as a track of [type] out of a [container]. */
+    fun refusal(container: MediaContainer, type: Int, format: Format): PlaybackEnd? = when {
         format.drmInitData != null -> PlaybackEnd.PROTECTED
         format.maxInputSize > MediaLimits.MAX_SAMPLE_BYTES -> PlaybackEnd.BROKEN
+        format.sampleMimeType !in FORMATS.getValue(container) || MimeTypes.getTrackType(format.sampleMimeType) != type -> PlaybackEnd.CANNOT_PLAY_FORMAT
         type == C.TRACK_TYPE_VIDEO -> video(format)
         else -> audio(format)
     }
 
     private fun video(format: Format): PlaybackEnd? = when {
-        format.sampleMimeType !in VIDEO -> PlaybackEnd.CANNOT_PLAY_FORMAT
         format.width <= 0 || format.height <= 0 -> PlaybackEnd.BROKEN
         !MediaLimits.fits(format.width, format.height) || !setupFits(format) -> PlaybackEnd.PICTURE_TOO_LARGE
         // A rate worked out from a rounded duration can be a little over. One not declared cannot be judged.
@@ -102,16 +114,15 @@ internal object TrackRules {
     }
 
     private fun audio(format: Format): PlaybackEnd? = when {
-        format.sampleMimeType !in AUDIO && format.sampleMimeType != MimeTypes.AUDIO_RAW -> PlaybackEnd.CANNOT_PLAY_FORMAT
         format.channelCount !in 1..MediaLimits.MAX_CHANNELS || format.sampleRate !in MediaLimits.SAMPLE_RATES -> PlaybackEnd.CANNOT_PLAY_FORMAT
         else -> null
     }
 
     /**
      * The phone's decoders for the codecs above, in the phone's own order, and none for anything else: a second
-     * lock behind [refusal]. PCM needs no decoder.
+     * lock behind [refusal].
      */
     fun decoders(phone: MediaCodecSelector = MediaCodecSelector.DEFAULT) = MediaCodecSelector { mime, secure, tunneling ->
-        if (secure || tunneling || (mime !in VIDEO && mime !in AUDIO)) emptyList<MediaCodecInfo>() else phone.getDecoderInfos(mime, false, false)
+        if (secure || tunneling || mime !in DECODED) emptyList<MediaCodecInfo>() else phone.getDecoderInfos(mime, false, false)
     }
 }

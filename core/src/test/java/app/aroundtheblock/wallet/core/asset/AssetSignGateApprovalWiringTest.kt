@@ -1,5 +1,6 @@
 package app.aroundtheblock.wallet.core.asset
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,11 +39,48 @@ class AssetSignGateApprovalWiringTest {
     private fun String.flat() = replace(Regex("""\s+"""), " ")
 
     @Test fun `native is handed the approved fee and the marker amount, not only the plan's fee`() {
-        val call = kotlin(manager).section("NativeBridge.buildAndSignAssetTransferTx(", "?: return").flat()
+        val call = kotlin(manager).section("signAssetTransfer.sign(", "?: return").flat()
         assertTrue("the approved fee (maxFeeSats) is not the native ceiling", call.contains("approvedMaxFeeSats = maxFeeSats"))
         assertTrue("the plan's fee is not handed as the plan's fee", call.contains("planFeeSats = plan.paidFeeSats"))
         assertTrue("the recipient's amount is not the DigiAsset marker", Regex("""approvedRecipientSats = [\w.]*DA_MARKER_SATS""").containsMatchIn(call))
         assertFalse("the plan's own fee is handed as the approved fee", call.contains("approvedMaxFeeSats = plan.paidFeeSats"))
+        // The address the user approved, not one read back from the outputs being checked: native would compare it with itself.
+        assertTrue("the approved recipient is not the address sendAsset was given", call.contains("approvedToAddress = toAddress,"))
+    }
+
+    /** The signer is a seam for a test only: in production it hands native what sendAsset handed it, in order. */
+    @Test fun `the signer is native's, argument for argument, and nothing in production replaces it`() {
+        val names = listOf(
+            "inputTxidsHex",
+            "inputVouts",
+            "inputAmounts",
+            "inputScriptPubKeysHex",
+            "outputAddresses",
+            "outputAmounts",
+            "outputScriptsHex",
+            "approvedToAddress",
+            "approvedRecipientSats",
+            "planFeeSats",
+            "approvedMaxFeeSats",
+        )
+        val all = names.joinToString(", ")
+        assertTrue(kotlin(manager).flat().contains(
+            "signAssetTransfer: AssetTransferSigner = AssetTransferSigner { $all -> NativeBridge.buildAndSignAssetTransferTx( $all, ) }",
+        ))
+        for ((file, start) in listOf(manager to "fun sign(", bridge to "external fun buildAndSignAssetTransferTx(")) {
+            val declared = Regex("""(\w+): \w+""").findAll(kotlin(file).section(start, "): String?")).map { it.groupValues[1] }.toList()
+            assertEquals(names, declared)
+        }
+        val sources = listOf("core/src/main/java", "app/src/main/java").flatMap { File(repo, it).walkTopDown().toList() }.filter { it.extension == "kt" }
+        for (seam in listOf("signAssetTransfer", "isPayable", "plainCoins", "dgbChangeAddress")) {
+            val set = sources.sumOf { Regex("""\b$seam\b(\s*:[^=\n]+)?\s*=(?!=)""").findAll(kotlin(it)).count() }
+            assertEquals("$seam is set somewhere else than its declaration", 1, set)
+            assertFalse("$seam is reached by reference", sources.any { Regex("""::\s*$seam\b""").containsMatchIn(kotlin(it)) })
+        }
+        assertTrue("isPayable: (String) -> Boolean = { NativeBridge.isValidAddress(it) }" in kotlin(manager))
+        assertTrue("dgbChangeAddress: () -> String? = { NativeBridge.getChangeAddress(0, 0) }" in kotlin(manager))
+        assertTrue("plainCoins: () -> String = { NativeBridge.getSpendableDigiByteUtxos() }" in kotlin(manager))
+        assertEquals(1, sources.sumOf { Regex("""NativeBridge\.buildAndSignAssetTransferTx\(""").findAll(kotlin(it)).count() })
     }
 
     @Test fun `a DigiAsset send cannot be made without an approved fee`() {
