@@ -84,6 +84,11 @@ class AssetMediaWordsTest {
         assertEquals(true, AssetMediaWords.beforeDownload(size, TorRoute.Direct, true, AssetMediaWords.beforeGoingDirect(false))?.metered)
     }
 
+    @Test(timeout = 10_000) fun `any number a server can say is rounded, and no size is less than nothing`() {
+        for (bytes in listOf(Long.MAX_VALUE, Long.MAX_VALUE / 900, 900_000_000_000_000_001)) assertEquals(1_000_000_000_000_000, AssetMediaWords.roundedUp(bytes))
+        for (bytes in listOf(Long.MIN_VALUE, -1, 0)) assertEquals(0, AssetMediaWords.roundedUp(bytes))
+    }
+
     @Test fun `a size shown is never less than what can arrive`() {
         assertEquals(34_000_000L, AssetMediaWords.roundedUp(limit))
         assertEquals(7_400_000L, AssetMediaWords.roundedUp(7_300_001))

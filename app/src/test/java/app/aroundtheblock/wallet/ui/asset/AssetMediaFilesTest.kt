@@ -19,7 +19,8 @@ class AssetMediaFilesTest {
     private val MP4 = AssetMediaEntry("ipfs://$VIDEO_CID", "video/mp4", "file")
     private val MP3 = AssetMediaEntry("ipfs://bafybeictgnjgm4gm3lweojytk3fvkcvuqyruwex5viklo4upsxxj5jcdx4", "audio/mpeg", "icon")
 
-    private fun listed(media: List<AssetMediaEntry>, picture: String? = null) = AssetMediaFiles.of(media, picture, 34)
+    private fun listed(media: List<AssetMediaEntry>, picture: String? = null, state: PictureState = PictureState.DRAWN) =
+        AssetMediaFiles.of(media, picture?.let { AssetPicture(it, state) }, 34)
     private fun only(entry: AssetMediaEntry, android: Int = 34) = AssetMediaFiles.of(listOf(entry), null, android).files.single()
 
     @Test fun `the asset's own picture gets no card, whatever type it declares and however it is spelled`() {
@@ -41,8 +42,16 @@ class AssetMediaFilesTest {
         for (entry in listOf(MP3, MP4)) assertEquals(MediaOffer.PLAY, listed(listOf(entry), entry.url).files.single().offer)
     }
 
-    @Test fun `an SVG keeps its card as the picture, since it is not drawn`() =
-        assertEquals("SVG", listed(listOf(PNG.copy(mimeType = "image/svg+xml")), PNG.url).files.single().type)
+    /** An entry named "icon" is stored as the picture whatever its type says: only its bytes decide. */
+    @Test fun `a picture that could not be drawn is a file like any other, and a document is one until it is drawn`() {
+        fun cards(type: String, state: PictureState) = listed(listOf(PNG.copy(mimeType = type)), PNG.url, state).files.size
+        for (type in listOf("application/png", "binary/octet-stream")) {
+            assertEquals(type, listOf(0, 0, 1), listOf(PictureState.LOADING, PictureState.DRAWN, PictureState.FAILED).map { cards(type, it) })
+        }
+        for (type in listOf("application/pdf", "text/html", "text/plain", "model/gltf-binary", "image/svg+xml")) {
+            assertEquals(type, listOf(1, 0, 1), listOf(PictureState.LOADING, PictureState.DRAWN, PictureState.FAILED).map { cards(type, it) })
+        }
+    }
 
     @Test fun `a video and a song are each offered, named by their declared type`() {
         val all = listed(listOf(PNG, MP4, MP3))
@@ -106,13 +115,13 @@ class AssetMediaFilesTest {
         val screen = source("AssetDetailScreen.kt")
         // Whether the stored string names a CID says nothing about whether a picture loaded.
         assertFalse("tappability must not come from the resolver", screen.contains("AssetImageResolver.resolve"))
-        assertTrue(screen.contains("onPictureShown = { pictureShown = it }"))
+        assertTrue(screen.contains("onPictureShown = { pictureShown = it; if (it) pictureState = PictureState.DRAWN }"))
         assertTrue(screen.contains("if (pictureShown) {"))
         assertTrue("the viewer is composed only while there is a picture", screen.contains("if (showMediaViewer && pictureShown)"))
 
         val icon = source("AssetIcon.kt")
         assertTrue(icon.contains("onSuccess = { onPictureShown?.invoke(true) }"))
-        assertTrue(icon.contains("onError = { onPictureShown?.invoke(false) }"))
+        assertTrue(icon.contains("onError = { onPictureShown?.invoke(false); onPictureFailed?.invoke() }"))
     }
 
     @Test fun `a viewer whose picture fails closes instead of staying black`() {

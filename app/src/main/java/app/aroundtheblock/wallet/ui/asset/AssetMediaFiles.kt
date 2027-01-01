@@ -5,6 +5,12 @@ import app.aroundtheblock.wallet.core.model.AssetMediaEntry
 import app.aroundtheblock.wallet.core.model.AssetMediaKind
 import app.aroundtheblock.wallet.media.AssetMediaPlayer
 
+/** What became of the asset's picture on this screen. */
+enum class PictureState { LOADING, DRAWN, FAILED }
+
+/** Where the asset's picture is, as its metadata has it. */
+data class AssetPicture(val url: String, val state: PictureState)
+
 /** What the detail screen offers for a file an asset declares, known without asking anyone. */
 enum class MediaOffer {
     PLAY,
@@ -24,7 +30,7 @@ data class AssetMediaFile(val url: String, val kind: AssetMediaKind, val type: S
 
 /**
  * The files of an asset that get a card. A picture gets none (the picture is on screen), nor does a file the
- * metadata says nothing about: the wallet makes no claim about it. An SVG is not drawn, so it gets one.
+ * metadata says nothing about: the wallet makes no claim about it. An SVG is not drawn here, so it gets one.
  */
 object AssetMediaFiles {
     /** The most cards shown. Real assets declare one such file. */
@@ -32,20 +38,25 @@ object AssetMediaFiles {
 
     data class Listed(val files: List<AssetMediaFile>, val more: Boolean)
 
-    /** [picture] is where the asset's picture is, as its metadata has it. */
-    fun of(media: List<AssetMediaEntry>, picture: String?, android: Int): Listed {
+    fun of(media: List<AssetMediaEntry>, picture: AssetPicture?, android: Int): Listed {
         val all = media.filter { it.kind in SHOWN || it.mimeType == SVG }.filterNot { isPicture(it, picture) }.distinctBy { it.url }
         return Listed(all.take(MAX_CARDS).map { file(it, android) }, more = all.size > MAX_CARDS)
     }
 
     /**
-     * The picture itself, declared as something else (`application/png`): the same file, however it is spelled. A
-     * video or a song never is, whatever the row says: until 4.1.5 a song named "icon" was stored as the picture.
+     * The picture on the screen, declared as something else (`application/png`): the same file, however it is
+     * spelled. Any file named "icon" is stored as the picture and only its bytes decide, so one that could not be
+     * drawn keeps its card. While that is not known, a document has one and anything else has none. A video or a
+     * song always has one: until 4.1.5 a song named "icon" was stored as the picture.
      */
-    private fun isPicture(entry: AssetMediaEntry, picture: String?): Boolean {
-        if (entry.kind != AssetMediaKind.OTHER || picture == null) return false
-        return entry.url == picture || IpfsLocation.parse(picture)?.let { entry.location?.sameFileAs(it) } == true
+    private fun isPicture(entry: AssetMediaEntry, picture: AssetPicture?): Boolean {
+        if (entry.kind == AssetMediaKind.AUDIO || entry.kind == AssetMediaKind.VIDEO || picture == null) return false
+        val drawn = picture.state == PictureState.DRAWN || (picture.state == PictureState.LOADING && !isDocument(entry.mimeType))
+        return drawn && (entry.url == picture.url || IpfsLocation.parse(picture.url)?.let { entry.location?.sameFileAs(it) } == true)
     }
+
+    private fun isDocument(type: String?) =
+        type == "application/pdf" || type == SVG || type?.startsWith("text/") == true || type?.startsWith("model/") == true
 
     /** For the asset list: it carries a video or a song. */
     fun hasVideoOrSong(media: List<AssetMediaEntry>): Boolean =

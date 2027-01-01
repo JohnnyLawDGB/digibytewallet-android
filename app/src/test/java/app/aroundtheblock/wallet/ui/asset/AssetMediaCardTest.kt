@@ -35,10 +35,13 @@ import app.aroundtheblock.wallet.core.model.AssetMediaKind
 import app.aroundtheblock.wallet.core.tor.TorRoute
 import app.aroundtheblock.wallet.media.AssetMediaPlayer
 import app.aroundtheblock.wallet.media.MediaLimits
+import app.aroundtheblock.wallet.media.PacedSound
 import app.aroundtheblock.wallet.media.PlaybackWatchTest
+import app.aroundtheblock.wallet.media.LONG_SONG
 import app.aroundtheblock.wallet.media.StandInDecoders
+import app.aroundtheblock.wallet.media.settleMain
 import app.aroundtheblock.wallet.media.mediaBytes
-import app.aroundtheblock.wallet.media.silentWav
+import app.aroundtheblock.wallet.media.waitOnMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +75,7 @@ import java.util.concurrent.TimeUnit
 
 /** The card as it is drawn, read through what a screen reader is given. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w320dp-h480dp-mdpi")
+@Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], qualifiers = "w320dp-h480dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssetMediaCardTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -112,7 +115,7 @@ class AssetMediaCardTest {
         idle(100)
     }
 
-    @After fun tearDown() { playback.stop(MediaStop.LEFT); scope.cancel(); decoders.clear(); idle(100) }
+    @After fun tearDown() { playback.stop(MediaStop.LEFT); scope.cancel(); decoders.clear(); settleMain() }
 
     /** A frame is drawn once for each call, so the last of it goes in steps. */
     private fun idle(ms: Long) {
@@ -120,10 +123,7 @@ class AssetMediaCardTest {
         if (ms > 200) looper.idleFor(ms - 200, TimeUnit.MILLISECONDS)
         repeat((minOf(ms, 200) / 20).toInt()) { looper.idleFor(20, TimeUnit.MILLISECONDS) }
     }
-    private fun until(what: String, done: () -> Boolean) {
-        val end = System.nanoTime() + 20_000_000_000
-        while (!done()) { assertTrue("never: $what", System.nanoTime() < end); idle(20); Thread.sleep(2) }
-    }
+    private fun until(what: String, done: () -> Boolean) = waitOnMain({ "$what; ${playback.active.value}, ${player.state.value}" }, done)
 
     private fun nodes(window: View = activity.window.decorView) = app.aroundtheblock.wallet.ui.asset.nodes(window)
     private fun text(id: Int, vararg args: Any) = activity.getString(id, *args)
@@ -214,7 +214,7 @@ class AssetMediaCardTest {
     }
 
     @Test fun `while a song plays the screen is held, and not when it is paused, locked or over`() {
-        plays(song, silentWav(100))
+        plays(song, LONG_SONG)
         assertTrue(screenHeld())
         assertTrue(says(R.string.am_check_server))
         assertNull("a song has no full screen", button(R.string.am_full_screen))
@@ -245,21 +245,21 @@ class AssetMediaCardTest {
     }
 
     @Test fun `the scrubber says where it is in words, and moves`() {
-        plays(song, silentWav(100))
+        plays(song, LONG_SONG)
         press(R.string.am_pause)
         val s = slider()!!
         assertEquals(listOf(text(R.string.am_position)), s.config[SemanticsProperties.ContentDescription])
         s.config[SemanticsActions.SetProgress].action!!.invoke(65_000f)
-        until("moved") { slider()!!.config.getOrNull(SemanticsProperties.StateDescription) == "1 minute, 5 seconds of 1 minute, 40 seconds" }
+        until("moved") { slider()!!.config.getOrNull(SemanticsProperties.StateDescription) == "1 minute, 5 seconds of 15 minutes, 0 seconds" }
     }
 
     @Test fun `a file that cannot be moved in has no scrubber`() {
-        plays(video, mediaBytes("minute-fragmented.mp4"))
+        plays(video, mediaBytes("long-fragmented.mp4"))
         assertNull(slider())
     }
 
     @Test fun `a video goes to full screen and back in one playback, and holds that window's screen too`() {
-        plays(video, mediaBytes("minute.mp4"))
+        plays(video, mediaBytes("long.mp4"))
         press(R.string.am_full_screen)
         val dialog = ShadowDialog.getLatestDialog()
         assertTrue(dialog.isShowing)
@@ -277,20 +277,20 @@ class AssetMediaCardTest {
         press(R.string.am_full_screen)
         playback.stop(MediaStop.LEFT); idle(100)
         press(R.string.am_play)
-        answer.complete(ready(mediaBytes("minute.mp4")))
+        answer.complete(ready(mediaBytes("long.mp4")))
         until("playing again") { button(R.string.am_pause) != null }
         assertFalse(ShadowDialog.getLatestDialog().isShowing)
     }
 
     @Test fun `leaving the app, and losing the asset, end it`() {
-        plays(song, silentWav(100))
+        plays(song, LONG_SONG)
         controller.pause().stop()
         idle(100)
         assertNull(playback.active.value)
         controller.start().resume()
         idle(100)
         press(R.string.am_play)
-        answer.complete(ready(silentWav(100)))
+        answer.complete(ready(LONG_SONG))
         until("playing") { button(R.string.am_pause) != null }
         files = listOf(video)
         idle(100)
@@ -307,7 +307,7 @@ class AssetMediaCardTest {
     }
 
     @Test fun `a screen that is taken away while the app stays ends it`() {
-        plays(song, silentWav(100))
+        plays(song, LONG_SONG)
         onScreen = false
         idle(100)
         assertEquals(MediaStop.LEFT, stops.last())
@@ -337,7 +337,7 @@ class AssetMediaCardTest {
     }
 
     @Test fun `a wipe while it plays ends it`() {
-        plays(song, silentWav(100))
+        plays(song, LONG_SONG)
         AssetMediaStores.close("another")
         idle(100)
         assertNotNull(button(R.string.am_play))
@@ -381,7 +381,7 @@ class AssetMediaCardTest {
         answer.complete(MediaOutcome.TooLarge(40_000_000))
         look("a message")
         playback.play(video, small)
-        answer.complete(ready(mediaBytes("minute.mp4")))
+        answer.complete(ready(mediaBytes("long.mp4")))
         until("$language: has a picture") { (playback.active.value?.state as? MediaCardState.Playing)?.at?.hasPicture == true }
         playback.pause()
         look("playing")

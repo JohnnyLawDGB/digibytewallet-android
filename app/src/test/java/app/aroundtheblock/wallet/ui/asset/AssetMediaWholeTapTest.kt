@@ -29,9 +29,12 @@ import app.aroundtheblock.wallet.core.tor.TorManager
 import app.aroundtheblock.wallet.media.AssetMediaPlayer
 import app.aroundtheblock.wallet.media.PlaybackEnd
 import app.aroundtheblock.wallet.media.PlaybackState
+import app.aroundtheblock.wallet.media.PacedSound
 import app.aroundtheblock.wallet.media.PlaybackWatchTest
+import app.aroundtheblock.wallet.media.LONG_SONG
 import app.aroundtheblock.wallet.media.StandInDecoders
-import app.aroundtheblock.wallet.media.silentWav
+import app.aroundtheblock.wallet.media.settleMain
+import app.aroundtheblock.wallet.media.waitOnMain
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,7 +63,7 @@ import java.util.concurrent.TimeUnit
 
 /** The app's own view model, download and player together, and the detail screen over them, with a server of the test's. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h1600dp-mdpi")
+@Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], qualifiers = "w400dp-h1600dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssetMediaWholeTapTest {
     private val context = RuntimeEnvironment.getApplication()
@@ -70,7 +73,7 @@ class AssetMediaWholeTapTest {
         every { walletState } returns wallet
         every { addSessionStop(any()) } answers { wipe += firstArg<WalletSessionStop>() }
     }
-    private val file get() = FILE
+    private val file get() = LONG_SONG
     private val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     /** The file's answer waits for this. */
     private var go = CountDownLatch(0)
@@ -104,14 +107,12 @@ class AssetMediaWholeTapTest {
 
     @After fun tearDown() {
         go.countDown(); player.stop(); models.clear(); decoders.clear()
+        settleMain()
         // A wipe closes the store until the process ends, and these tests share theirs with others.
         AssetMediaStores::class.java.declaredMethods.single { it.name.startsWith("resetForTest") }.invoke(AssetMediaStores)
     }
 
-    private fun until(what: String, done: () -> Boolean) {
-        val end = System.nanoTime() + 20_000_000_000
-        while (!done()) { assertTrue("never: $what; at ${atLeaving.size}, ${playback.active.value}, ${asked.size} asked", System.nanoTime() < end); shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); Thread.sleep(2) }
-    }
+    private fun until(what: String, done: () -> Boolean) = waitOnMain({ "$what; at ${atLeaving.size}, ${playback.active.value}, ${asked.size} asked" }, done)
     private val playing get() = (playback.active.value?.state as? MediaCardState.Playing)?.at?.playing == true
     private fun kept() = File(context.cacheDir, "asset_media").list().orEmpty().toList()
 
@@ -192,9 +193,9 @@ class AssetMediaWholeTapTest {
     /** What was playing when the screen said where to go. */
     private val atLeaving = ArrayList<Pair<String, ActiveMedia?>>()
 
-    private fun detail(): ComponentActivity {
+    private fun detail(media: List<AssetMediaEntry> = listOf(declared), picture: String? = null): ComponentActivity {
         ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        val held = OwnedAsset("La1", 1, AssetMetadata("La1", "Song", null, null, issuerAddress = null, imageUrl = null, media = listOf(declared)), 1)
+        val held = OwnedAsset("La1", 1, AssetMetadata("La1", "Song", null, null, issuerAddress = null, imageUrl = picture, media = media), 1)
         val asset = mockk<AssetViewModel>(relaxed = true) {
             every { selectedAsset } returns MutableStateFlow(held)
             every { ownedAssets } returns MutableStateFlow(listOf(held))
@@ -205,8 +206,15 @@ class AssetMediaWholeTapTest {
         fun to(where: String) { atLeaving += where to playback.active.value }
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent { MaterialTheme { AssetDetailScreen("La1", { to("back") }, { to("send") }, { to("market") }, asset, model) } }
-        until("drawn") { button(activity.getString(R.string.am_play), activity.window.decorView) != null }
+        until("drawn") { nodes(activity.window.decorView).any { activity.getString(R.string.ad_info) in it.words() } }
         return activity
+    }
+
+    /** The app's picture loader is not here, so the picture fails, as one that is none does. */
+    @Test fun `a file stored as the picture that cannot be drawn is named on the screen`() {
+        val icon = AssetMediaEntry("ipfs://bafybeiedl6y2tkbftdlxbmetyr3dn64arfyq3inlbieima2ungs2mxgga4", "application/png", "icon")
+        val activity = detail(listOf(icon), icon.url)
+        until("its card") { nodes(activity.window.decorView).any { activity.getString(R.string.am_not_opened) in it.words() } }
     }
 
     @Test fun `Send, Marketplace, Back and the system's back each end it at the tap`() {
@@ -225,10 +233,5 @@ class AssetMediaWholeTapTest {
             until("the card is as before") { button(activity.getString(R.string.am_play), activity.window.decorView) != null }
         }
         assertEquals(ways.map { it.first }, atLeaving.map { it.first })
-    }
-
-    private companion object {
-        /** One for all: 19 MB for each test fills the heap, and the real heap watch then ended the playback (so it has a stand-in). */
-        val FILE = silentWav(100)
     }
 }

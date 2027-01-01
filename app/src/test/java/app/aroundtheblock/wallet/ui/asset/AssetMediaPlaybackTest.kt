@@ -19,10 +19,13 @@ import app.aroundtheblock.wallet.core.model.AssetMediaKind
 import app.aroundtheblock.wallet.core.tor.TorRoute
 import app.aroundtheblock.wallet.media.AssetMediaPlayer
 import app.aroundtheblock.wallet.media.PlaybackState
+import app.aroundtheblock.wallet.media.PacedSound
 import app.aroundtheblock.wallet.media.PlaybackWatchTest
+import app.aroundtheblock.wallet.media.LONG_SONG
 import app.aroundtheblock.wallet.media.StandInDecoders
+import app.aroundtheblock.wallet.media.settleMain
 import app.aroundtheblock.wallet.media.mediaBytes
-import app.aroundtheblock.wallet.media.silentWav
+import app.aroundtheblock.wallet.media.waitOnMain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -47,7 +50,7 @@ import java.util.concurrent.TimeUnit
 
 /** A tap from the gate to the end, with the real player and a fetch the test answers. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, manifest = Config.NONE)
+@Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], manifest = Config.NONE)
 class AssetMediaPlaybackTest {
     @get:Rule val tmp = TemporaryFolder()
 
@@ -84,16 +87,13 @@ class AssetMediaPlaybackTest {
         )
     }
 
-    @After fun tearDown() { scope.cancel(); AssetMediaStores.close("nobody"); decoders.clear() }
+    @After fun tearDown() { scope.cancel(); AssetMediaStores.close("nobody"); decoders.clear(); settleMain() }
 
     private val song = AssetMediaFile("ipfs://song", AssetMediaKind.AUDIO, "WAV", "cid-song", MediaOffer.PLAY)
     private val video = AssetMediaFile("ipfs://video", AssetMediaKind.VIDEO, "MP4", "cid-video", MediaOffer.PLAY)
 
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
-    private fun until(what: String, done: () -> Boolean) {
-        val end = System.nanoTime() + 20_000_000_000
-        while (!done()) { assertTrue("never: $what", System.nanoTime() < end); idle(10); Thread.sleep(2) }
-    }
+    private fun until(what: String, done: () -> Boolean) = waitOnMain({ what }, done)
 
     private val AssetMediaPlayback.state get() = active.value?.state
     private val AssetMediaPlayback.said get() = (state as? MediaCardState.Said)?.message?.text
@@ -102,7 +102,7 @@ class AssetMediaPlaybackTest {
 
     private fun AssetMediaPlayback.playingLong() = apply {
         play(song, screen)
-        fetches.last().answer.complete(ready(silentWav(100)))
+        fetches.last().answer.complete(ready(LONG_SONG))
         until("playing") { (state as? MediaCardState.Playing)?.at?.playing == true }
     }
 
@@ -200,7 +200,7 @@ class AssetMediaPlaybackTest {
     @Test fun `a video says that it has a picture, and a song that it has none`() {
         val p = playback()
         p.play(video, screen)
-        fetches.single().answer.complete(ready(mediaBytes("minute.mp4")))
+        fetches.single().answer.complete(ready(mediaBytes("long.mp4")))
         until("the picture") { (p.state as? MediaCardState.Playing)?.at?.hasPicture == true }
         assertEquals(false, (p.playingLong().state as MediaCardState.Playing).at.hasPicture)
     }
@@ -234,7 +234,7 @@ class AssetMediaPlaybackTest {
         repeat(2) { p.play(song, screen) }
         assertEquals("while it downloads", 1, fetches.size)
         assertEquals("the first goes on", false, fetches.single().cancelled)
-        fetches.single().answer.complete(ready(silentWav(100)))
+        fetches.single().answer.complete(ready(LONG_SONG))
         until("playing") { (p.state as? MediaCardState.Playing)?.at?.playing == true }
         p.play(song, screen)
         assertEquals("while it plays", 1, fetches.size)

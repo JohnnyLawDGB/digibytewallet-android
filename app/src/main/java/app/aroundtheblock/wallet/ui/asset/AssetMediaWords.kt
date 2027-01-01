@@ -103,8 +103,10 @@ object AssetMediaWords {
      * next unit above 900, and shows hundredths below one, tenths below ten, and whole units from there.
      */
     fun roundedUp(bytes: Long): Long {
+        // A server can name any number.
+        val bytes = bytes.coerceIn(0, MAX_ROUNDED_BYTES)
         var unit = 1L
-        while (bytes > 900 * unit) unit *= 1_000
+        while (bytes > 900 * unit && unit < LARGEST_UNIT) unit *= 1_000
         val step = when {
             bytes < unit -> unit / 100
             bytes < 10 * unit -> unit / 10
@@ -112,6 +114,9 @@ object AssetMediaWords {
         }.coerceAtLeast(1)
         return (bytes + step - 1) / step * step
     }
+
+    private const val MAX_ROUNDED_BYTES = 1_000_000_000_000_000L
+    private const val LARGEST_UNIT = 1_000_000_000_000L
 
     /** A server can say any number. One over this is not worth naming. */
     private const val MAX_NAMED_BYTES = 1_000_000_000_000L

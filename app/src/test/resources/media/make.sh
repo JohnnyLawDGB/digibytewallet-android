@@ -15,8 +15,8 @@ ff $(v 64x48 90) $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p 90fps.mp4
 ff $(v 64x48) $(v 48x64) $BE -map 0 -map 1 -c:v libx264 -preset veryslow -pix_fmt yuv420p two-videos.mp4
 ff $A $BE -c:a ac3 -b:a 64k ac3.mp4
 ff -f lavfi -i color=size=1080x1920:rate=10:duration=0.1 $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p portrait.mp4
-# A minute each, so that a test with a loaded machine under it does not meet the end of the file.
-L="-f lavfi -i color=size=64x48:rate=5:duration=60 -f lavfi -i anullsrc=sample_rate=8000:channel_layout=mono:duration=60"
-ff $L $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p -c:a aac -b:a 8k minute.mp4
-ff $L $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p -c:a aac -b:a 8k -movflags frag_keyframe+empty_moov+default_base_moof minute-fragmented.mp4
+# A quarter of an hour each, for tests that need a file to go on.
+L="-f lavfi -i color=size=64x48:rate=1:duration=900 -f lavfi -i anullsrc=sample_rate=8000:channel_layout=mono:duration=900"
+ff $L $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p -c:a aac -b:a 8k long.mp4
+ff $L $BE -c:v libx264 -preset veryslow -pix_fmt yuv420p -c:a aac -b:a 8k -movflags frag_keyframe+empty_moov+default_base_moof long-fragmented.mp4
 }

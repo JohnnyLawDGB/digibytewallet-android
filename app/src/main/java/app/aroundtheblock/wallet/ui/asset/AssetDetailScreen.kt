@@ -83,8 +83,10 @@ fun AssetDetailScreen(
     LaunchedEffect(pictureShown) { if (!pictureShown) showMediaViewer = false }
 
     val declared = asset?.metadata
-    val media = remember(declared?.media, declared?.imageUrl) {
-        AssetMediaFiles.of(declared?.media.orEmpty(), declared?.imageUrl, mediaViewModel.android)
+    // Once drawn it stays so here: scrolling the header away and back loads it again.
+    var pictureState by remember(declared?.imageUrl) { mutableStateOf(PictureState.LOADING) }
+    val media = remember(declared?.media, declared?.imageUrl, pictureState) {
+        AssetMediaFiles.of(declared?.media.orEmpty(), declared?.imageUrl?.let { AssetPicture(it, pictureState) }, mediaViewModel.android)
     }
     AssetMediaOnScreen(playback, media.files)
     // Leaving ends it at the tap, not when the next screen has slid in.
@@ -181,7 +183,8 @@ fun AssetDetailScreen(
                         } else {
                             Modifier
                         },
-                        onPictureShown = { pictureShown = it },
+                        onPictureShown = { pictureShown = it; if (it) pictureState = PictureState.DRAWN },
+                        onPictureFailed = { if (pictureState != PictureState.DRAWN) pictureState = PictureState.FAILED },
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))

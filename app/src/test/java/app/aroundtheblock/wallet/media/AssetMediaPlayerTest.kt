@@ -62,7 +62,7 @@ import kotlin.concurrent.thread
  * hand silence back, and note when one is made.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, manifest = Config.NONE)
+@Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], manifest = Config.NONE)
 class AssetMediaPlayerTest {
     @get:Rule val tmp = TemporaryFolder()
 
@@ -105,14 +105,7 @@ class AssetMediaPlayerTest {
         return MediaOutcome.Ready(file, MediaFile(MediaContainer.WAV), MediaCheck.BY_SERVER)
     }
 
-    private fun until(what: String, done: () -> Boolean) {
-        val end = System.nanoTime() + 20_000_000_000
-        while (!done()) {
-            assertTrue("never: $what", System.nanoTime() < end)
-            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS)
-            Thread.sleep(2)
-        }
-    }
+    private fun until(what: String, done: () -> Boolean) = waitOnMain({ what }, done)
 
     private fun AssetMediaPlayer.over(): PlaybackEnd {
         until("over") { state.value is PlaybackState.Over }

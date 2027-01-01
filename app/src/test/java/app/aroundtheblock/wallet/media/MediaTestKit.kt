@@ -121,12 +121,15 @@ private class Parsing(private val parsers: Array<Extractor>, private val source:
 }
 
 /** [seconds] of silence, 192 KB each. Over about 80 is more than the player reads ahead, so it holds the file open. */
-internal fun silentWav(seconds: Int): ByteArray {
+internal fun silentWav(seconds: Int, rate: Int = 48_000, channels: Int = 2): ByteArray {
     fun le(v: Int, bytes: Int = 4) = ByteArray(bytes) { (v shr (8 * it)).toByte() }
-    val size = seconds * 192_000
-    return cat("RIFF".toByteArray(), le(size + 36), "WAVEfmt ".toByteArray(), le(16), le(1, 2), le(2, 2), le(48_000), le(192_000), le(4, 2), le(16, 2),
+    val size = seconds * rate * channels * 2
+    return cat("RIFF".toByteArray(), le(size + 36), "WAVEfmt ".toByteArray(), le(16), le(1, 2), le(channels, 2), le(rate), le(rate * channels * 2), le(channels * 2, 2), le(16, 2),
         "data".toByteArray(), le(size), ByteArray(size))
 }
+
+/** A quarter of an hour, in 14 MB: for a test that needs a song to go on. */
+internal val LONG_SONG: ByteArray by lazy { silentWav(900, rate = 8_000, channels = 1) }
 
 /** The phone's decoders, for Robolectric: they hand silence back, and note when one is made. */
 internal class StandInDecoders {
