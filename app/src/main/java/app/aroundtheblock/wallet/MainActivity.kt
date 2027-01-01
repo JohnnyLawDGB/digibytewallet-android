@@ -94,6 +94,26 @@ class MainActivity : FragmentActivity() {
     /** The reconcile client, built by Hilt on [okHttpClient] (Tor routing and DigiScope pins). */
     @Inject lateinit var dgbNodeClient: app.aroundtheblock.wallet.core.reconcile.DgbNodeClient
 
+    @Inject lateinit var historyExport: app.aroundtheblock.wallet.ui.export.HistoryExport
+
+    /**
+     * The system's save dialog for "Export history". Registered here and not on the screen: opening it stops this
+     * activity, which locks, and the lock takes the screen away before the answer comes.
+     */
+    private val exportFilePicker = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument(app.aroundtheblock.wallet.ui.export.HistoryCsv.MIME),
+    ) { uri -> historyExport.picked(uri?.toString()) }
+
+    /** Opens the dialog, with [name] offered, for an export the wallet may make now. */
+    fun chooseExportFile(name: String) {
+        if (!historyExport.asked()) return
+        try {
+            exportFilePicker.launch(name)
+        } catch (e: android.content.ActivityNotFoundException) {
+            historyExport.noPicker()
+        }
+    }
+
     /**
      * Pending Digi-ID URI from a deep link — opened once the wallet screen is showing. Snapshot
      * state, so a link that arrives while the wallet screen is already up opens at once instead of
@@ -172,6 +192,9 @@ class MainActivity : FragmentActivity() {
         if (incomplete) {
             android.util.Log.e("MainActivity", "the wipe owed at this launch did not complete")
             app.aroundtheblock.wallet.ui.components.showWipeIncompleteNotice(this)
+        }
+        if (FreshStartAfterWipe.exportLeft(intent, recreated = savedInstanceState != null)) {
+            app.aroundtheblock.wallet.ui.components.showAfterWipeNotice(this, R.string.export_may_be_left_unnamed)
         }
 
         // Capture digiid:// deep link from launching intent
@@ -461,6 +484,11 @@ class MainActivity : FragmentActivity() {
                             showNoLockNotice = false
                         },
                     )
+                }
+
+                // 4.1.7: a CSV file an earlier process left incomplete. Named only behind the lock.
+                if (walletState is app.aroundtheblock.wallet.core.WalletState.Unlocked) {
+                    app.aroundtheblock.wallet.ui.export.LeftBeforeNotice(historyExport)
                 }
 
                 AppNavigation(

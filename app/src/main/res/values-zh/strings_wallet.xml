@@ -1220,6 +1220,29 @@
     <string name="first_pin_title">请输入一次 PIN 码</string>
     <string name="first_pin_body">你的 PIN 码现在还可以锁定钱包的密钥。输入一次即可开启；之后应用每次重新启动都会要求输入。</string>
     <string name="sec_biometric_off_pin_sub">关闭指纹 / 面容后，只有 PIN 码能打开应用。请输入 PIN 码以关闭。</string>
+    <string name="export_title">导出历史记录</string>
+    <string name="export_sub">将您的付款保存为 CSV 文件</string>
+    <string name="export_warning">该文件未加密。任何能打开它的人都可以读取您的付款、地址、联系人名称和备注；如果保存到云服务，该服务也可以读取。清除钱包不会删除该文件。</string>
+    <string name="export_about">该文件包含此钱包在此网络上找到的所有付款，按从旧到新排列，供电子表格使用。列名、付款类型和“unknown”（未知）一词在所有语言中均为英文。日期为 UTC 时间。文件中不含价格。</string>
+    <string name="export_incomplete_now">此钱包的历史记录目前不完整。文件中可能缺少付款或详细信息。</string>
+    <string name="export_locks">您选择位置时，钱包会锁定。之后请解锁钱包，文件随即写入。</string>
+    <string name="export_choose">选择保存位置</string>
+    <string name="export_writing">正在写入付款：%1$d / %2$d</string>
+    <string name="export_stop">停止</string>
+    <string name="export_saved">文件已保存。其中的付款数：%1$d</string>
+    <string name="export_saved_incomplete">写入文件时，钱包的历史记录不完整。文件中可能缺少付款或详细信息。</string>
+    <string name="export_records_unread">无法读取联系人和备注，因此这些列为空。</string>
+    <string name="export_cancelled">导出已取消。</string>
+    <string name="export_failed">无法写入文件。</string>
+    <string name="export_nothing_saved">未保存任何内容。</string>
+    <string name="export_left">文件“%1$s”不完整，且钱包无法将其删除。请自行删除。</string>
+    <string name="export_left_unnamed">您选择的位置留下了一个不完整的文件，且钱包无法将其删除。请自行删除。</string>
+    <string name="export_may_be_left">文件“%1$s”可能不完整地留在您保存它的位置。请查看并自行删除。</string>
+    <string name="export_may_be_left_unnamed">一次导出已中止，您选择的位置可能留下了一个不完整的文件。请查看并自行删除。</string>
+    <string name="export_no_picker">此手机没有可用于选择文件保存位置的应用。</string>
+    <string name="export_add_up">要对付款求和，请使用 wallet_change_dgb 列，而不是 amount_dgb，并排除确认数为 0 的行。如有一行显示“unknown”，则总和不完整。</string>
+    <string name="export_restore_date">如果您恢复此钱包时设置了日期，则可能缺少该日期之前的付款。</string>
+    <string name="export_app_closed">如果应用在文件完成之前关闭，可能会留下不完整的文件。</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">播放</string>

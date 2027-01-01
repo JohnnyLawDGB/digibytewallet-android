@@ -124,6 +124,8 @@ private val RESUMABLE_AFTER_UNLOCK = setOf(
     "settings_display", "settings_about", "settings_reconcile",
     // COINOMI-DIGIID-APP U2: a "not changed" notice there is still to be read after the unlock.
     "settings_digiid",
+    // 4.1.7: the system's save dialog locks the wallet; what became of the export is read here after the unlock.
+    "settings_export",
 )
 
 /**

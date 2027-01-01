@@ -1220,6 +1220,29 @@
     <string name="first_pin_title">PINを一度入力してください</string>
     <string name="first_pin_body">PINでウォレットの鍵もロックできるようになりました。一度入力すると有効になり、以後は再起動のたびにPINを求めます。</string>
     <string name="sec_biometric_off_pin_sub">指紋 / 顔認証がないと、アプリを開けるのはPINだけです。オフにするにはPINを入力してください。</string>
+    <string name="export_title">履歴を書き出す</string>
+    <string name="export_sub">支払いをCSVファイルに保存します</string>
+    <string name="export_warning">このファイルは暗号化されません。ファイルを開ける人は誰でも、支払い、アドレス、連絡先の名前、メモを読めます。クラウドに保存した場合は、そのサービスも読めます。ウォレットを消去しても、このファイルは削除されません。</string>
+    <string name="export_about">このネットワークでこのウォレットが見つけたすべての支払いを、古い順に、表計算ソフトで使える形で保存します。列名、支払いの種類、「unknown」（不明）という語は、どの言語でも英語です。日時はUTCです。価格は含まれません。</string>
+    <string name="export_incomplete_now">このウォレットの履歴は現在完全ではありません。ファイルに支払いや詳細が欠けている可能性があります。</string>
+    <string name="export_locks">保存先を選んでいる間、ウォレットはロックされます。その後ロックを解除すると、ファイルが書き込まれます。</string>
+    <string name="export_choose">保存先を選ぶ</string>
+    <string name="export_writing">支払いを書き込み中：%1$d / %2$d</string>
+    <string name="export_stop">中止</string>
+    <string name="export_saved">ファイルを保存しました。含まれる支払い：%1$d件</string>
+    <string name="export_saved_incomplete">ファイルの書き込み時、ウォレットの履歴は完全ではありませんでした。支払いや詳細が欠けている可能性があります。</string>
+    <string name="export_records_unread">連絡先とメモを読み取れなかったため、それらの列は空です。</string>
+    <string name="export_cancelled">書き出しはキャンセルされました。</string>
+    <string name="export_failed">ファイルを書き込めませんでした。</string>
+    <string name="export_nothing_saved">何も保存されていません。</string>
+    <string name="export_left">ファイル「%1$s」は不完全で、ウォレットでは削除できませんでした。ご自身で削除してください。</string>
+    <string name="export_left_unnamed">選んだ保存先に不完全なファイルが残っていますが、ウォレットでは削除できませんでした。ご自身で削除してください。</string>
+    <string name="export_may_be_left">ファイル「%1$s」が、保存先に不完全なまま残っている可能性があります。確認して、ご自身で削除してください。</string>
+    <string name="export_may_be_left_unnamed">書き出しが中断され、選んだ保存先に不完全なファイルが残っている可能性があります。確認して、ご自身で削除してください。</string>
+    <string name="export_no_picker">この端末には、ファイルの保存先を選ぶアプリがありません。</string>
+    <string name="export_add_up">支払いを合計するときは、amount_dgbではなくwallet_change_dgbの列を使い、承認数が0の行は除いてください。「unknown」の行がある場合、合計は完全ではありません。</string>
+    <string name="export_restore_date">日付を指定してこのウォレットを復元した場合、それより前の支払いが欠けている可能性があります。</string>
+    <string name="export_app_closed">ファイルが完成する前にアプリが終了すると、不完全なファイルが残ることがあります。</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">再生</string>

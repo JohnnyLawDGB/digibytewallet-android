@@ -640,6 +640,7 @@ fun SecuritySettingsScreen(
                         Button(
                             onClick = {
                                 activeDialog = SecurityDialog.None
+                                app.aroundtheblock.wallet.ui.export.HistoryExport.userWipes = true
                                 viewModel.wipeWallet()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = DigiByteRed)

@@ -108,10 +108,13 @@ fun biometricErrorFallsThroughToPin(errorCode: Int): Boolean = when (errorCode) 
  * onboarding route while it runs, so nothing of it is left to draw on. Resolved through
  * [LocaleController] so an application context still reads the language chosen in the app.
  */
-fun showWipeIncompleteNotice(context: Context) {
+fun showWipeIncompleteNotice(context: Context) = showAfterWipeNotice(context, R.string.wipe_incomplete)
+
+/** [text] as a toast, by the same way. */
+fun showAfterWipeNotice(context: Context, @androidx.annotation.StringRes text: Int) {
     val localized = LocaleController.wrap(context.applicationContext)
     Handler(Looper.getMainLooper()).post {
-        runCatching { Toast.makeText(localized, R.string.wipe_incomplete, Toast.LENGTH_LONG).show() }
+        runCatching { Toast.makeText(localized, text, Toast.LENGTH_LONG).show() }
     }
 }
 

@@ -1256,6 +1256,29 @@
     <string name="first_pin_title">Введите PIN-код один раз</string>
     <string name="first_pin_body">Ваш PIN-код теперь может защищать и ключи кошелька. Введите его один раз, чтобы включить это; после этого приложение будет спрашивать его после каждого перезапуска.</string>
     <string name="sec_biometric_off_pin_sub">Без отпечатка / лица приложение открывается только PIN-кодом. Введите его, чтобы выключить.</string>
+    <string name="export_title">Экспорт истории</string>
+    <string name="export_sub">Сохранить платежи в файл CSV</string>
+    <string name="export_warning">Файл не зашифрован. Любой, кто сможет его открыть, увидит ваши платежи, адреса, имена контактов и заметки. Их увидит и облачный сервис, если сохранить файл там. При стирании кошелька файл не удаляется.</string>
+    <string name="export_about">В файле все платежи, которые этот кошелёк нашёл в этой сети, начиная с самых старых, для работы в электронной таблице. Названия столбцов, типы платежей и слово «unknown» (неизвестно) на всех языках остаются английскими. Даты указаны в UTC. Цен в файле нет.</string>
+    <string name="export_incomplete_now">История этого кошелька сейчас неполная. В файле может не хватать платежей или сведений.</string>
+    <string name="export_locks">Пока вы выбираете место, кошелёк блокируется. Разблокируйте его после этого, и файл будет записан.</string>
+    <string name="export_choose">Выбрать, куда сохранить</string>
+    <string name="export_writing">Запись платежей: %1$d из %2$d</string>
+    <string name="export_stop">Остановить</string>
+    <string name="export_saved">Файл сохранён. Платежей в нём: %1$d</string>
+    <string name="export_saved_incomplete">Когда файл записывался, история кошелька была неполной. В нём может не хватать платежей или сведений.</string>
+    <string name="export_records_unread">Контакты и заметки не удалось прочитать, поэтому их столбцы пусты.</string>
+    <string name="export_cancelled">Экспорт отменён.</string>
+    <string name="export_failed">Не удалось записать файл.</string>
+    <string name="export_nothing_saved">Ничего не сохранено.</string>
+    <string name="export_left">Файл «%1$s» неполный, и кошелёк не смог его удалить. Удалите его сами.</string>
+    <string name="export_left_unnamed">В выбранном месте остался неполный файл, и кошелёк не смог его удалить. Удалите его сами.</string>
+    <string name="export_may_be_left">Возможно, файл «%1$s» остался неполным там, где вы его сохранили. Проверьте и удалите его сами.</string>
+    <string name="export_may_be_left_unnamed">Экспорт был прерван, и в выбранном месте мог остаться неполный файл. Проверьте и удалите его сами.</string>
+    <string name="export_no_picker">На этом телефоне нет приложения для выбора места сохранения файла.</string>
+    <string name="export_add_up">Чтобы сложить платежи, используйте столбец wallet_change_dgb, а не amount_dgb, и пропускайте строки с 0 подтверждений. Если где-то стоит «unknown», сумма неполная.</string>
+    <string name="export_restore_date">Если вы восстановили этот кошелёк с указанием даты, более ранних платежей может не быть.</string>
+    <string name="export_app_closed">Если приложение закроется до завершения записи, может остаться неполный файл.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">Воспроизвести</string>

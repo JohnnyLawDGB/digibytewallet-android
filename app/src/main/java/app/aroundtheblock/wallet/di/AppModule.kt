@@ -219,7 +219,10 @@ object AppModule {
         registry,
         eraser,
         activeScope = ActiveWallet.scope(context),
-        wipeAll = { walletManager.wipeThenReleasePin(pinManager) },
+        wipeAll = {
+            app.aroundtheblock.wallet.ui.export.HistoryExport.userWipes = true
+            walletManager.wipeThenReleasePin(pinManager)
+        },
         revokeHub = hubSessionRevoke(context, httpClient),
     )
 

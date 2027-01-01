@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import app.aroundtheblock.wallet.core.WipeReport
+import app.aroundtheblock.wallet.ui.export.HistoryExport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -46,6 +47,9 @@ object FreshStartAfterWipe {
 
     /** On that launch: the wipe that ended the process before it removed the seed, but did not complete. */
     internal const val EXTRA_WIPE_INCOMPLETE = "app.aroundtheblock.wallet.WIPE_INCOMPLETE"
+
+    /** On that launch: the wipe left an incomplete export file it could not see deleted. Says that there is one, never which. */
+    internal const val EXTRA_EXPORT_LEFT = "app.aroundtheblock.wallet.EXPORT_LEFT"
 
     /** How the fresh process is started. JVM tests replace it to observe the request. */
     @Volatile
@@ -161,6 +165,11 @@ object FreshStartAfterWipe {
         return afterWipe(context, report)
     }
 
+    /** Whether this launch says that an incomplete export file was left by the wipe before it, or by one it ran itself. */
+    fun exportLeft(launch: Intent?, recreated: Boolean): Boolean =
+        HistoryExport.leftAtWipe.also { HistoryExport.leftAtWipe = false } ||
+            (launchedByARestart(launch, recreated) && launch.flag(EXTRA_EXPORT_LEFT))
+
     private fun launchedByARestart(launch: Intent?, recreated: Boolean): Boolean {
         if (launch == null || recreated) return false
         if ((launch.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
@@ -267,6 +276,7 @@ internal object RelaunchInFreshProcess : ProcessRestart {
         if (incomplete != null) {
             launch.putExtra(FreshStartAfterWipe.EXTRA_STARTED_AFTER_WIPE, true)
                 .putExtra(FreshStartAfterWipe.EXTRA_WIPE_INCOMPLETE, incomplete)
+                .putExtra(FreshStartAfterWipe.EXTRA_EXPORT_LEFT, HistoryExport.leftAtWipe)
         }
         try {
             appContext.startActivity(launch)
