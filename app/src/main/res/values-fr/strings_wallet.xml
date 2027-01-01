@@ -454,6 +454,7 @@
     <string name="rf_fail_sync_first">Ce portefeuille doit d’abord terminer la synchronisation. Rien n’a été envoyé. Relancez Récupérer les fonds quand la synchronisation est terminée.</string>
     <string name="rf_left_alone">Pièces non affichées ici : %1$d. Une transaction de cette application les dépense ou peut encore partir. Si elle n’arrive jamais, fermez complètement l’application, rouvrez-la et relancez la recherche.</string>
     <string name="rf_fail_held_for_dd">Non balayé. Le DigiDollar de cette phrase n’a pas pu être déplacé et il a besoin d’une partie de ces DGB pour ses frais. Relancez Récupérer les fonds.</string>
+    <string name="rf_fail_held_for_assets">Non balayé. Les DigiAssets de cette phrase n’ont pas pu être déplacés et ils ont besoin d’une partie de ces DGB pour leurs frais. Relancez Récupérer les fonds.</string>
     <string name="restore_source_komodo_note">La phrase vient de Komodo Wallet (AtomicDEX) ? Une restauration ne peut pas voir les pièces qu’il conserve. Après la restauration, ouvrez « %1$s » dans les Paramètres pour les trouver et les déplacer.</string>
     <string name="recover_count_here">Les compter dans ce portefeuille</string>
     <string name="recover_count_here_sub">Pas de balayage, pas de frais. Ce portefeuille compte les pièces d’ici qui sont à portée de sa recherche et les dépense là où elles sont. Cet écran propose toujours de balayer celles qu’il ne compte pas.</string>

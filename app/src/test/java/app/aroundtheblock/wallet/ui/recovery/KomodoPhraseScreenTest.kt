@@ -82,7 +82,7 @@ class KomodoPhraseScreenTest {
             fun holders(key: String) = Regex("""%\d\${'$'}[ds]""").findAll(text(f, key)).map { it.value }.toSortedSet().toList()
             assertEquals(lang, listOf("%1\$s", "%2\$s"), holders("rf_phrase_key_skipped"))
             assertEquals(lang, listOf("%1\$s"), holders("restore_source_komodo_note"))
-            for (key in listOf("rf_outside_again", "rf_fail_not_built", "rf_fail_sync_first", "rf_fail_held_for_dd")) assertEquals(lang, emptyList<String>(), holders(key))
+            for (key in listOf("rf_outside_again", "rf_fail_not_built", "rf_fail_sync_first", "rf_fail_held_for_dd", "rf_fail_held_for_assets")) assertEquals(lang, emptyList<String>(), holders(key))
             assertEquals(lang, listOf("%1\$s"), holders("rf_path_too_large"))
             assertEquals(lang, listOf("%1\$d"), holders("rf_left_alone"))
             assertEquals(lang, listOf("%1\$d", "%2\$s", "%3\$s"), holders("rf_preview"))

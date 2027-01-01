@@ -91,20 +91,27 @@ any other path. No DigiDollar can sit there: it needs a taproot key.
   "not sent". A wallet that has not finished syncing signs nothing, and says that.
 - **Again.** The transactions share no input, and a later run scans again. Two things keep that scan true:
   - the scan service remembers its last answer for the life of the process. A recovery drops it before coins move and
-    after, however it ends (`forgetAnswers`), and before each poll for a fee split;
+    after, however it ends (`forgetAnswers`), and before each poll for a fee split. A tap on Scan drops it too, so
+    coins that arrived since the last scan are found;
   - coins that a transaction of this wallet already spends are taken out before anything is shown or planned, so a
     server that still lists them cannot make them count twice. That is asked with `BRWalletSpentOutpoints`
     (`NativeBridge.spentOutpoints`). `classifyOutpoints` cannot answer it: the wallet does not hold the transactions
     another wallet's coins came from, so it says NOT_HELD before it looks at what is spent.
-- **Not known whether it went out.** A recovery transaction can end in an error, or be stopped and still go out, or pay
-  an address this wallet does not hold (an outside sweep, and the split that gives each DigiAsset its fee). This wallet
-  then cannot say what it spent, and a second transaction on the same coins could kill the first. `UnsureSends` notes
-  the coins before each of the four kinds of send is handed over (DigiAsset move, fee split, DigiDollar, sweep) and
-  frees them only when it is certain that nothing went out. Every later step of the run leaves them alone, and every
-  scan of the session: the screen says how many, and DigiDollar reads as not checked. In memory only; after a restart
-  the lookup server's answer decides, which is why the result of an outside sweep says to wait for the confirmation.
+- **Not known whether it went out.** A recovery transaction can end in an error, or be stopped and still go out, or
+  pay an address this wallet does not hold (an outside sweep or DigiAsset move, and the split that gives each
+  DigiAsset its fee). This wallet then cannot say what it spent, and a second transaction on the same coins could kill
+  the first. `UnsureSends` notes the coins before each of the four kinds of send is handed over (DigiAsset move, fee
+  split, DigiDollar, sweep) and frees them only when it is certain that nothing went out. Every later step of the run
+  leaves them alone, and every scan of the session: the screen says how many, and DigiDollar reads as not checked. In
+  memory only; after a restart the lookup server's answer decides, which is why the result of an outside sweep says to
+  wait for the confirmation.
 - **DigiDollar.** Once its transfer has chosen its coins, they stay out of the sweep whatever happens to it. An error
   before that leaves the sweep out altogether, because the sweep could take the DGB its fee needs; the screen says so.
+  This wallet giving no DigiDollar key or no address is such an error, not "no dollars". A lookup that failed with no
+  dollars known holds nothing: the screen says "could not be checked".
+- **The split for the DigiAssets' fees.** If it could not be made (the signer threw, refused, or gave bytes that do not
+  read), nothing was sent and the sweep is left out in the same way, or the assets would stay without fee money. A
+  split that was handed over and did not go out does not hold the sweep.
 - **Review.** Before the sweep: the number of transactions, the total fee, the total arriving, and the coins left
   for being too small.
 
@@ -122,7 +129,8 @@ any other path. No DigiDollar can sit there: it needs a taproot key.
 ## The trial on mainnet
 
 `scripts/komodo-trial.py` makes a throwaway phrase, its two addresses and a transaction that pays many small coins to
-them, for a node's wallet to fund. In a **debug build only**, `adb shell setprop debug.holdfast.fail_sweep 2` makes the
-second transaction of a split sweep fail as if no peer were there (`SweepTrial`; `BuildConfig.DEBUG` is false in every
-release and the property is not read there). Its coins stay reserved for 60 seconds, so wait a minute before the second
-run. Set the property to 0 for that run.
+them, for a node's wallet to fund. It refuses more than about 1,880 coins: the transaction is handed to `digibyte-cli`
+as one shell argument, which Linux limits to 131,072 bytes. In a **debug build only**, `adb shell setprop
+debug.holdfast.fail_sweep 2` makes the second transaction of a split sweep fail as if no peer were there
+(`SweepTrial`; `BuildConfig.DEBUG` is false in every release and the property is not read there). Its coins stay
+reserved for 60 seconds, so wait a minute before the second run. Set the property to 0 for that run.

@@ -36,11 +36,16 @@ classifier's SPENT code: this wallet does not hold the transactions another wall
 
 When a recovery send ends in an error, or is stopped but may still go out, its coins must be in no later transaction
 of the run and in no later scan of the session: two transactions in conflict could cost the DigiDollar or the asset.
-The same holds for sends this wallet does not hold: the split for the assets' fees, and a sweep to an outside address.
-Android: `UnsureSends.kt`.
+The same holds for sends this wallet does not hold: the split for the assets' fees, and a sweep or a DigiAsset move to
+an outside address. Android: `UnsureSends.kt`.
 
-If the app remembers a scan's answer, drop it before a sweep starts and when it ends, however it ends. Report each
-transaction on its own, also when a later one throws. A sweep to an outside address is not in the wallet's history.
+If the app remembers a scan's answer, drop it before a sweep starts and when it ends, however it ends, and when the
+user starts a scan, or coins that arrived since stay unseen. Report each transaction on its own, also when a later one
+throws. A sweep to an outside address is not in the wallet's history.
+
+Leave the sweep out, and say so, when a step before it ended before anything was sent and still needs DGB for its fee:
+DigiDollar that could not be planned (also when this wallet gives no key or address for it), and a fee split for the
+DigiAssets that could not be signed.
 
 Also worth checking on iOS: whether the asset check fetches every parent again although the lookup already sent it, and
 whether a 413 from `/wallet/reconcile` is told apart from a network fault.

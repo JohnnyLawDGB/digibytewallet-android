@@ -459,6 +459,7 @@
     <string name="rf_fail_sync_first">先にこのウォレットの同期を完了する必要があります。何も送信されていません。同期が終わったら、もう一度資金の復元を実行してください。</string>
     <string name="rf_left_alone">ここに表示していないコイン: %1$d。このアプリのトランザクションが使用しているか、これから送信される可能性があります。いつまでも届かない場合は、アプリを完全に閉じて開き直し、もう一度スキャンしてください。</string>
     <string name="rf_fail_held_for_dd">集約していません。このフレーズの DigiDollar を移動できず、その手数料にこの DGB の一部が必要です。もう一度資金の復元を実行してください。</string>
+    <string name="rf_fail_held_for_assets">集約していません。このフレーズの DigiAssets を移動できず、その手数料にこの DGB の一部が必要です。もう一度資金の復元を実行してください。</string>
     <string name="restore_source_komodo_note">Komodo Wallet (AtomicDEX) のフレーズですか？そこに保管されたコインは復元では見つかりません。復元後に設定の「%1$s」を開き、コインを探して移動してください。</string>
     <string name="recover_count_here">このウォレットで数える</string>
     <string name="recover_count_here_sub">スイープも手数料も不要です。このウォレットは、検索範囲内にあるここのコインを数え、その場所のまま使います。数えられないコインは、引き続きこの画面でスイープできます。</string>

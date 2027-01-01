@@ -357,6 +357,9 @@ class RecoverFundsViewModel @Inject constructor(
 
     private fun classifyOwn(afterCredential: Boolean) {
         if (!mayAsk(toldServer)) return
+        // The user asked for a scan: what the last one found is not the answer, coins may have arrived since. Once,
+        // here, and not inside the scan, whose own rounds may still share an answer.
+        scanService.forgetAnswers()
         _state.value = UiState.Classifying
         activeJob = viewModelScope.launch {
             val seed = loadOwnSeed(afterCredential) { classifyOwn(afterCredential = true) }
@@ -466,6 +469,33 @@ class RecoverFundsViewModel @Inject constructor(
     /** Per "txid|vout", whether one of this wallet's transactions spends it ([NativeBridge.spentOutpoints]). Replaced in
      *  unit tests, as the natives above. */
     internal var spentOutpoints: (Array<String>) -> IntArray? = { NativeBridge.spentOutpoints(it) }
+
+    /** This wallet's DigiDollar key and its receive address, where a DigiDollar move pays to. Replaced in unit tests, as
+     *  the natives above. */
+    internal var digiDollarKey: () -> String? = { NativeBridge.getDigiDollarTaprootKeyHex() }
+    internal var ownReceiveAddress: () -> String? = { NativeBridge.getReceiveAddress(0, format = 2) }
+
+    /** The two services that move coins, made for each round of a run. Replaced in unit tests, which read what the
+     *  recovery hands them. */
+    internal var assetMoverOf: (
+        app.aroundtheblock.wallet.core.recovery.ForeignUtxoAssetClassifier,
+    ) -> app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService = { classifier ->
+        app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService(
+            assetClassifier = classifier,
+            outgoingTxStore = outgoingTxStore,
+            walletTxPersister = walletTxPersister,
+            // Every input of a move is checked against the indexer, and the rule gate runs on
+            // the asset actually there (see ForeignAssetTransferService.stackOf).
+            stackOf = { txid, vout -> assetManager.assetStackOf(txid, vout) },
+            ruleStateOf = { assetId -> assetManager.transferRuleState(assetId) },
+        )
+    }
+    internal var sweeperOf: (app.aroundtheblock.wallet.core.recovery.ForeignUtxoAssetClassifier) -> LegacySweepService = {
+        LegacySweepService(outgoingTxStore, walletTxPersister, it, failBroadcast = SweepTrial.failBroadcast())
+    }
+
+    /** The wait between two looks for a fee split. Shortened in unit tests. */
+    internal var fanOutPollMs: Long = FANOUT_POLL_INTERVAL_MS
 
     /** Restored, and the account trees are off (the setting reads, and holds none). */
     private fun accountTreesOffered(): Boolean = runCatching {
@@ -589,18 +619,11 @@ class RecoverFundsViewModel @Inject constructor(
                 current.flatMap { it.utxos }, app.aroundtheblock.wallet.core.recovery.suppliedParents(current),
             )
 
-            val moveResult = app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService(
-                assetClassifier = classifier,
-                outgoingTxStore = outgoingTxStore,
-                walletTxPersister = walletTxPersister,
-                // Every input of a move is checked against the indexer, and the rule gate runs on
-                // the asset actually there (see ForeignAssetTransferService.stackOf).
-                stackOf = { txid, vout -> assetManager.assetStackOf(txid, vout) },
-                ruleStateOf = { assetId -> assetManager.transferRuleState(assetId) },
-            ).moveAssets(
+            val moveResult = assetMoverOf(classifier).moveAssets(
                 seedBytes = seed,
                 results = current,
                 destAddress = destAddress,
+                destIsSelf = destIsSelf,
                 precomputedVerdicts = verdicts,
             )
 
@@ -625,7 +648,8 @@ class RecoverFundsViewModel @Inject constructor(
                 return@repeat
             }
             // Refused (not enough proven plain DGB to split) or Failed: no asset moved this round.
-            // The sweep below still runs on the plain DGB; the reason goes to the screen.
+            // The sweep below still runs on the plain DGB, unless the split could not even be made (below); the
+            // reason goes to the screen.
             val fanStopped = fan.takeIf {
                 it is app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Refused ||
                     it is app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Failed
@@ -666,10 +690,16 @@ class RecoverFundsViewModel @Inject constructor(
                 }
             } else null
 
-            val sweeper = LegacySweepService(
-                outgoingTxStore, walletTxPersister, classifier, failBroadcast = SweepTrial.failBroadcast(),
-            )
-            val swept = if (dollarsNotSettled) sweeper.heldForDigiDollar(current) else sweeper.sweepFromSeed(
+            // The same for a split that could not be made: nothing was sent, the assets are still there, and the
+            // sweep would take the DGB their fees need.
+            val splitNotMade =
+                (fan as? app.aroundtheblock.wallet.core.recovery.ForeignAssetTransferService.FanOut.Failed)?.notMade == true
+            val heldFor = when {
+                dollarsNotSettled -> LegacySweepService.HELD_FOR_DIGIDOLLAR_REASON
+                splitNotMade -> LegacySweepService.HELD_FOR_ASSETS_REASON
+                else -> null
+            }
+            val swept = if (heldFor != null) LegacySweepService.held(current, heldFor) else sweeperOf(classifier).sweepFromSeed(
                 seedBytes = seed,
                 nonNativeResults = current,
                 destAddress = destAddress,
@@ -708,11 +738,18 @@ class RecoverFundsViewModel @Inject constructor(
         val scan = unsure.dollars((scanService.state.value as? RecoveryScanService.State.Done)?.digiDollar)
             ?: return null
         if (!scan.hasDollars && scan.reachable) return null
+        // No dollars known and a lookup that failed: there is nothing to move, so nothing below can fail to move it.
+        // The screen says that DigiDollar could not be checked.
+        if (!scan.hasDollars) {
+            return app.aroundtheblock.wallet.core.recovery.DigiDollarTransferService.Result(0L, null, null, reachable = false)
+        }
 
         // The destination is THIS wallet's DigiDollar address — the BIP86 taproot key it already
         // watches — so the dollars land somewhere the wallet can see and spend.
-        val recipient = NativeBridge.getDigiDollarTaprootKeyHex() ?: return null
-        val change = NativeBridge.getReceiveAddress(0, format = 2) ?: return null
+        // Without either the dollars cannot be moved now. That is not "no dollars": thrown, it is the caller's
+        // "not settled", which reports them and holds the sweep.
+        val recipient = checkNotNull(digiDollarKey()) { "no DigiDollar key for this wallet" }
+        val change = checkNotNull(ownReceiveAddress()) { "no receive address for this wallet" }
 
         // The fee comes from the plain DGB the scan found, wherever it lives. The selection is
         // handed the verdicts and the claimed outpoints, so it applies the partition and the
@@ -770,7 +807,7 @@ class RecoverFundsViewModel @Inject constructor(
         fanOutTxid: String,
     ): RecoveryScanService.State.Done? {
         repeat(FANOUT_CONFIRM_POLLS) {
-            delay(FANOUT_POLL_INTERVAL_MS)
+            delay(fanOutPollMs)
             // Each poll asks the server: a remembered answer would be the one from before the split.
             scanService.forgetAnswers()
             val scanned = withContext(Dispatchers.IO) { scanService.scanFromSeed(seed) }
@@ -802,6 +839,7 @@ class RecoverFundsViewModel @Inject constructor(
             return
         }
         val preparedPassphrase = app.aroundtheblock.wallet.core.Bip39Passphrase.prepare(passphrase)
+        scanService.forgetAnswers()   // as classifyOwn: a tap on Scan asks the server
         _state.value = UiState.Classifying
         activeJob = viewModelScope.launch {
             var seed: ByteArray? = null

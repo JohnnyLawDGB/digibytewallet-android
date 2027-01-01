@@ -470,6 +470,7 @@
     <string name="rf_fail_sync_first">Diese Wallet muss zuerst fertig synchronisieren. Es wurde nichts gesendet. Starten Sie die Wiederherstellung erneut, wenn die Synchronisierung abgeschlossen ist.</string>
     <string name="rf_left_alone">Hier nicht angezeigte Coins: %1$d. Eine Transaktion aus dieser App gibt sie aus oder kann noch hinausgehen. Wenn sie nie ankommt, schließen Sie die App vollständig, öffnen Sie sie wieder und scannen Sie erneut.</string>
     <string name="rf_fail_held_for_dd">Nicht übertragen. Der DigiDollar dieser Phrase konnte nicht verschoben werden und braucht einen Teil dieser DGB für seine Gebühr. Starten Sie die Wiederherstellung erneut.</string>
+    <string name="rf_fail_held_for_assets">Nicht übertragen. Die DigiAssets dieser Phrase konnten nicht verschoben werden und brauchen einen Teil dieser DGB für ihre Gebühren. Starten Sie die Wiederherstellung erneut.</string>
     <string name="restore_source_komodo_note">Phrase aus Komodo Wallet (AtomicDEX)? Eine Wiederherstellung kann die Coins dort nicht sehen. Öffnen Sie danach „%1$s“ in den Einstellungen, um sie zu finden und zu verschieben.</string>
     <string name="recover_count_here">In dieser Wallet zählen</string>
     <string name="recover_count_here_sub">Kein Übertrag und keine Gebühr. Diese Wallet zählt die Coins hier, die ihre Suche erreicht, und gibt sie dort aus, wo sie liegen. Was sie nicht zählt, bietet dieser Bildschirm weiterhin zum Übertragen an.</string>

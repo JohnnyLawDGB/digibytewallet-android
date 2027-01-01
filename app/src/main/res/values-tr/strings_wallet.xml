@@ -462,6 +462,7 @@
     <string name="rf_fail_sync_first">Önce bu cüzdanın eşitlemeyi bitirmesi gerekir. Hiçbir şey gönderilmedi. Eşitleme bitince bakiye kurtarmayı yeniden çalıştırın.</string>
     <string name="rf_left_alone">Burada gösterilmeyen coin sayısı: %1$d. Bu uygulamadan bir işlem onları harcıyor ya da hâlâ gönderilebilir. Hiç ulaşmazsa uygulamayı tamamen kapatın, yeniden açın ve tekrar tarayın.</string>
     <string name="rf_fail_held_for_dd">Aktarılmadı. Bu ifadedeki DigiDollar taşınamadı ve ücreti için bu DGB’nin bir kısmına ihtiyacı var. Bakiye kurtarmayı yeniden çalıştırın.</string>
+    <string name="rf_fail_held_for_assets">Aktarılmadı. Bu ifadedeki DigiAssets taşınamadı ve ücretleri için bu DGB’nin bir kısmına ihtiyaç var. Bakiye kurtarmayı yeniden çalıştırın.</string>
     <string name="restore_source_komodo_note">İfade Komodo Wallet (AtomicDEX) uygulamasından mı? Geri yükleme oradaki coin’leri göremez. Geri yüklemeden sonra onları bulup taşımak için Ayarlar’da “%1$s” ekranını açın.</string>
     <string name="recover_count_here">Bunları bu cüzdanda say</string>
     <string name="recover_count_here_sub">Süpürme yok, ücret yok. Bu cüzdan, aramasının erişebildiği coin\'leri sayar ve onları oldukları yerden harcar. Saymadıklarını süpürmeyi bu ekran yine sunar.</string>

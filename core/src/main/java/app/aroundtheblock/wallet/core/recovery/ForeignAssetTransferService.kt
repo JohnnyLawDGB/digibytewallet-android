@@ -58,12 +58,6 @@ class ForeignAssetTransferService(
         app.aroundtheblock.wallet.core.send.SendOrder.sendSaved(it, walletTxPersister)
     },
     /**
-     * Record the outgoing transaction for durability and activity-list rendering.
-     *
-     * Injected so `isSelfTransfer` is assertable: the move sends to an address THIS wallet owns,
-     * so the record says it is a self transfer, as the core's row reads it (a receive).
-     */
-    /**
      * Where progress and refusals go.
      *
      * Injected rather than calling android.util.Log directly so the orchestration stays testable
@@ -85,12 +79,21 @@ class ForeignAssetTransferService(
     private val gate: () -> app.aroundtheblock.wallet.core.send.SendGate.State = { app.aroundtheblock.wallet.core.send.SendGate.read() },
     /** The rule gate's verdict for an asset id: applied to the asset the indexer says is there. */
     private val ruleStateOf: (suspend (assetId: String) -> app.aroundtheblock.wallet.core.asset.rules.TransferRuleState)? = null,
+    /** The wallet's answer for a txid ([app.aroundtheblock.wallet.core.send.HeldTx]). */
+    private val held: (String) -> Long = app.aroundtheblock.wallet.core.send.HeldTx::read,
+    /**
+     * Record the outgoing transaction for durability and activity-list rendering. `isSelfTransfer` is whether the
+     * move pays an address THIS wallet owns: the core's row reads that as a receive.
+     */
     private val recordOutgoing: (
         txid: String, sentSats: Long, feeSats: Long, toAddress: String, isSelfTransfer: Boolean,
     ) -> Unit = { txid, sent, fee, to, self ->
         outgoingTxStore?.record(
             txid = txid, sentSats = sent, feeSats = fee, toAddress = to, isSelfTransfer = self, isAsset = true,
         )
+        // As the sweep does: a move to an address of another wallet that this wallet does not hold is never going to
+        // be in its history. Settled now, or it would be marked a missing payment and warned about.
+        if (!self && app.aroundtheblock.wallet.core.send.HeldTx.provenAbsent(held(txid))) outgoingTxStore?.markSettled(txid)
         walletTxPersister?.persist()
     },
 ) {
@@ -151,7 +154,12 @@ class ForeignAssetTransferService(
                 get() = if (unreadInputs.isEmpty()) Reason.NOT_ENOUGH_DGB else Reason.PARENTS_UNREAD
         }
         /** The split could not be built, signed or broadcast. */
-        data class Failed(val reason: String) : FanOut()
+        data class Failed(
+            val reason: String,
+            /** It was never handed over, so nothing of it was sent and every coin is still there. The caller then
+             *  leaves the plain DGB alone: swept, the assets would have nothing left to pay their fees with. */
+            val notMade: Boolean = false,
+        ) : FanOut()
     }
 
     data class Result(
@@ -167,12 +175,15 @@ class ForeignAssetTransferService(
     /**
      * @param seedBytes   the FOREIGN seed. Caller owns it and must zero it.
      * @param results     the scanned profiles, as handed to [LegacySweepService].
-     * @param destAddress the current wallet's receive address. Every output goes here.
+     * @param destAddress where every output goes: the current wallet's receive address, or one outside it.
+     * @param destIsSelf  whether [destAddress] is this wallet's own. No default: when it is not, this wallet does not
+     *                    hold the move, and only the session remembers the coins it spent ([UnsureSends]).
      */
     suspend fun moveAssets(
         seedBytes: ByteArray,
         results: List<RecoveryScanService.ProfileResult>,
         destAddress: String,
+        destIsSelf: Boolean,
         feePerKb: Long = 100_000L,
         /** Reuses the sweep's classification. Each pass fetches every parent transaction, so
          *  classifying twice for one recovery doubles the network work for the same answer. */
@@ -406,7 +417,7 @@ class ForeignAssetTransferService(
                             continue
                         }
                         handedOver = true
-                        val sent = unsure.sending(r.plan.outpoints(), walletHolds = true) { broadcast(bytes) }
+                        val sent = unsure.sending(r.plan.outpoints(), walletHolds = destIsSelf) { broadcast(bytes) }
                         val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
                         sentAs = txid
                         if (txid == null) {
@@ -427,10 +438,10 @@ class ForeignAssetTransferService(
                                 DA_MARKER_SATS,
                                 r.plan.feeSat,
                                 destAddress,
-                                // The destination is OUR receive address. Without this the
-                                // activity list renders a balance-increasing asset move as
-                                // "Sent" — observed on mainnet, 2026-08-28.
-                                true,
+                                // True for OUR receive address. Without it the activity list
+                                // renders a balance-increasing asset move as "Sent" —
+                                // observed on mainnet, 2026-08-28.
+                                destIsSelf,
                             )
                         }
                         log('i', "${LogTag.outpoint(item.outpoint)}: MOVED in ${LogTag.tx(txid)}")
@@ -493,7 +504,7 @@ class ForeignAssetTransferService(
     ): FanOut {
         if (plan.outputs.isEmpty() || plan.outputs.any { it.address !in ownAddresses }) {
             log('w', "fan-out not signed: an output pays an address this seed did not derive")
-            return FanOut.Failed("the split would pay an address this wallet did not derive — not signed")
+            return FanOut.Failed("the split would pay an address this wallet did not derive — not signed", notMade = true)
         }
         val asTransfer = ForeignAssetTransferPlan.Plan(
             inputs = plan.inputs,
@@ -508,10 +519,20 @@ class ForeignAssetTransferService(
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (t: Throwable) {
-            return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON)
-        } ?: return FanOut.Failed("native refused to sign the split")
+            log('w', "fan-out: the split could not be made (${t.javaClass.simpleName})")
+            return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notMade = true)
+        }
+        if (signed == null) {
+            log('w', "fan-out: native refused to sign the split")
+            return FanOut.Failed(
+                if (gate() == app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete)
+                    app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON
+                else LegacySweepService.NOT_BUILT_REASON,
+                notMade = true,
+            )
+        }
         val bytes = runCatching { hexToBytes(signed) }.getOrNull()
-            ?: return FanOut.Failed("signed split hex malformed")
+            ?: return FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notMade = true)
         // It pays the recovered wallet's own addresses, so this wallet does not hold it, sent or not.
         val sent = try {
             unsure.sending(plan.inputs.map { "${it.txid}:${it.vout}" }, walletHolds = false) { broadcast(bytes) }

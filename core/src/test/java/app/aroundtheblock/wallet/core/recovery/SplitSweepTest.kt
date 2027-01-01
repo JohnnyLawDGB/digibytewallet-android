@@ -52,6 +52,7 @@ class SplitSweepTest {
         return SweepPlan(taken.map { 4_400L + inputFee * it.size }, txOf)
     }
 
+    private var planned: (LongArray, Long) -> SweepPlan = ::plan
     private val signed = mutableListOf<SweepInputs>()
     private val sent = mutableListOf<List<String>>()
     private var fetched = 0
@@ -81,7 +82,7 @@ class SplitSweepTest {
             if (sent.size == failAt) relay(null)
             else relay("tx-${sent.size + 1}").also { sent += signed.last().let { i -> i.txids.zip(i.vouts) { t, v -> "$t:$v" } } }
         },
-        log = {}, plan = ::plan, gate = { gate }, failBroadcast = hook, unsure = unsure,
+        log = {}, plan = { a, r -> planned(a, r) }, gate = { gate }, failBroadcast = hook, unsure = unsure,
     )
 
     private fun sweep(result: RecoveryScanService.ProfileResult) =
@@ -161,6 +162,14 @@ class SplitSweepTest {
         throwInSend = -1; signed.clear()
         sweep(found(all.filterNot { "${it.txid}:${it.vout}" in sent.flatten() }))
         assertTrue("a sweep took a coin that may be spent", signed.none { i -> i.txids.zip(i.vouts) { t, v -> "$t:$v" }.any { it in second } })
+    }
+
+    /** Picking a transaction's coins is part of making it: a plan that does not fit them costs that one only. */
+    @Test fun `a throw while the second's coins are picked keeps the first`() {
+        planned = { amounts, rate -> plan(amounts, rate).let { it.copy(txOf = it.txOf + 1) } }   // names a coin that is not there
+        val out = sweep(found(coins(1612))).outcomes
+        assertEquals(listOf("tx-1", null, null), out.map { it.txid })
+        assertEquals(listOf(null, LegacySweepService.NOT_BUILT_REASON, LegacySweepService.NOT_TRIED_REASON), out.map { it.failureReason })
     }
 
     @Test fun `a sent transaction stays sent when its record cannot be written`() {

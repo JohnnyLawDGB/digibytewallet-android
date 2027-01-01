@@ -219,14 +219,6 @@ class LegacySweepService internal constructor(
             listOf(SweepOutcome(profile, null, null, 0L, 0, NOT_BUILT_REASON, BroadcastState.FAILED))
         }
 
-    /**
-     * The outcome of a sweep that is left out on purpose: the DigiDollar step ended in an error before it had chosen
-     * its coins. Sweeping the DGB then could take the coins its fee needs, so nothing of it is touched.
-     */
-    fun heldForDigiDollar(results: List<RecoveryScanService.ProfileResult>): Result = Result(results.map {
-        SweepOutcome(it.profile, null, null, 0L, 0, HELD_FOR_DIGIDOLLAR_REASON, BroadcastState.FAILED)
-    })
-
     internal sealed class Admission {
         data class Refused(val reason: String) : Admission()
         /** [parents] says which inputs are proven, with the values their parents state. */
@@ -399,20 +391,20 @@ class LegacySweepService internal constructor(
         // each says so. What was sent before it stays sent, and a later run finds the rest.
         val outcomes = mutableListOf<SweepOutcome>()
         for (tx in 0 until split.transactions) {
-            val coins = inputs.only(split.coinsOf(tx))
+            val positions = split.coinsOf(tx)
             val outcome = if (outcomes.any { it.broadcastState == BroadcastState.FAILED }) {
-                SweepOutcome(profile, null, null, 0L, coins.txids.size, NOT_TRIED_REASON, BroadcastState.FAILED)
+                SweepOutcome(profile, null, null, 0L, positions.size, NOT_TRIED_REASON, BroadcastState.FAILED)
             } else {
                 try {
-                    sweepOne(seed, profile, coins, destAddress, feePerKb, destIsSelf, heldAssets, heldUnread, heldForAssets,
+                    sweepOne(seed, profile, inputs.only(positions), destAddress, feePerKb, destIsSelf, heldAssets, heldUnread, heldForAssets,
                         fail = failBroadcast?.let { split.transactions > 1 && it(tx + 1, split.transactions) } ?: false)
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
                 } catch (t: Throwable) {
                     // Thrown before it was handed over ([sweepOne] answers for everything after that).
                     log("profile=${profile.label}: transaction ${tx + 1} could not be made (${t.javaClass.simpleName})")
-                    SweepOutcome(profile, null, null, 0L, coins.txids.size, NOT_BUILT_REASON, BroadcastState.FAILED,
-                        skippedNoScript = coins.skippedNoScript, heldBackAssets = heldAssets, heldBackUnknown = heldUnread,
+                    SweepOutcome(profile, null, null, 0L, positions.size, NOT_BUILT_REASON, BroadcastState.FAILED,
+                        skippedNoScript = inputs.skippedNoScript, heldBackAssets = heldAssets, heldBackUnknown = heldUnread,
                         heldBackFeeReserve = heldForAssets)
                 }
             }
@@ -547,6 +539,15 @@ class LegacySweepService internal constructor(
     }
 
     companion object {
+        /**
+         * The outcome of a sweep that is left out on purpose: a step before it ended before it had sent or chosen
+         * anything, and sweeping the DGB could take the coins that step's fee needs, so nothing of it is touched.
+         * [reason]: [HELD_FOR_DIGIDOLLAR_REASON] or [HELD_FOR_ASSETS_REASON].
+         */
+        fun held(results: List<RecoveryScanService.ProfileResult>, reason: String): Result = Result(results.map {
+            SweepOutcome(it.profile, null, null, 0L, 0, reason, BroadcastState.FAILED)
+        })
+
         /** The rate every sweep pays: DigiByte's minimum relay rate, 100 sat/byte. */
         const val FEE_PER_KB = 100_000L
 
@@ -554,6 +555,7 @@ class LegacySweepService internal constructor(
         const val TOO_SMALL_REASON = "every coin is too small to move at a reasonable fee"
         const val NOT_BUILT_REASON = "the transaction could not be made; nothing of it was sent"
         const val HELD_FOR_DIGIDOLLAR_REASON = "not swept: the DigiDollar of this phrase was not moved and needs DGB for its fee"
+        const val HELD_FOR_ASSETS_REASON = "not swept: the DigiAssets of this phrase were not moved and need DGB for their fees"
         const val NOT_TRIED_REASON = "not sent: an earlier transaction of this sweep did not go out"
 
         internal fun nativeSignSweep(

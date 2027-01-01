@@ -1593,6 +1593,7 @@ private fun friendlyFailureReason(
     reason == LegacySweepService.TOO_SMALL_REASON -> res.getString(R.string.rf_fail_too_small)
     reason == LegacySweepService.NOT_BUILT_REASON -> res.getString(R.string.rf_fail_not_built)
     reason == LegacySweepService.HELD_FOR_DIGIDOLLAR_REASON -> res.getString(R.string.rf_fail_held_for_dd)
+    reason == LegacySweepService.HELD_FOR_ASSETS_REASON -> res.getString(R.string.rf_fail_held_for_assets)
     reason == LegacySweepService.NOT_TRIED_REASON -> res.getString(R.string.rf_fail_not_tried)
     reason.contains("no mappable UTXOs", ignoreCase = true) ->
         res.getString(R.string.rf_fail_no_utxos)

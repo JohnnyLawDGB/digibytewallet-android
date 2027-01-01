@@ -90,7 +90,7 @@ class ForeignAssetInputProofTest {
     )
 
     private fun move(utxos: List<UtxoEntry>, parents: Map<String, RawTxEntry>) = runBlocking {
-        service().moveAssets(ByteArray(64) { 7 }, listOf(result(utxos, parents)), dest)
+        service().moveAssets(ByteArray(64) { 7 }, listOf(result(utxos, parents)), dest, destIsSelf = true)
     }
 
     private val asset = utxo("asset-a", assetAddr, DA_MARKER_SATS)

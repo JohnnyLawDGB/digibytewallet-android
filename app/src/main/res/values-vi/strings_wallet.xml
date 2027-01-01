@@ -459,6 +459,7 @@
     <string name="rf_fail_sync_first">Ví này phải đồng bộ xong trước. Chưa gửi gì cả. Hãy chạy lại Khôi phục tiền khi đồng bộ xong.</string>
     <string name="rf_left_alone">Số coin không hiển thị ở đây: %1$d. Một giao dịch từ ứng dụng này đang chi tiêu chúng, hoặc vẫn có thể được gửi đi. Nếu giao dịch không bao giờ đến, hãy đóng hẳn ứng dụng, mở lại và quét lần nữa.</string>
     <string name="rf_fail_held_for_dd">Chưa gom. DigiDollar của cụm từ này không chuyển được và cần một phần DGB này để trả phí. Hãy chạy lại Khôi phục tiền.</string>
+    <string name="rf_fail_held_for_assets">Chưa gom. DigiAssets của cụm từ này không chuyển được và cần một phần DGB này để trả phí. Hãy chạy lại Khôi phục tiền.</string>
     <string name="restore_source_komodo_note">Cụm từ từ Komodo Wallet (AtomicDEX)? Việc khôi phục không thấy được coin mà ví đó giữ. Sau khi khôi phục, mở “%1$s” trong Cài đặt để tìm và chuyển chúng.</string>
     <string name="recover_count_here">Tính các coin này trong ví này</string>
     <string name="recover_count_here_sub">Không quét và không mất phí. Ví này tính các coin ở đây nằm trong phạm vi tìm kiếm của nó và chi tiêu chúng tại chỗ. Màn hình này vẫn đề nghị quét những coin mà ví không tính.</string>

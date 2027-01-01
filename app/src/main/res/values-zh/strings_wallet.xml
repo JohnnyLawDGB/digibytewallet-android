@@ -459,6 +459,7 @@
     <string name="rf_fail_sync_first">此钱包必须先完成同步。未发送任何内容。同步完成后，请再次运行恢复资金。</string>
     <string name="rf_left_alone">此处未显示的币：%1$d。此应用的一笔交易正在花费它们，或仍可能发出。如果该交易始终没有到账，请完全关闭应用，重新打开后再扫描一次。</string>
     <string name="rf_fail_held_for_dd">未归集。此助记词的 DigiDollar 未能转移，它需要其中一部分 DGB 支付手续费。请再次运行恢复资金。</string>
+    <string name="rf_fail_held_for_assets">未归集。此助记词的 DigiAssets 未能转移，它们需要其中一部分 DGB 支付手续费。请再次运行恢复资金。</string>
     <string name="restore_source_komodo_note">助记词来自 Komodo Wallet (AtomicDEX)？恢复钱包时看不到它保存的币。恢复后，请在设置中打开“%1$s”来查找并转移它们。</string>
     <string name="recover_count_here">在此钱包中计入这些币</string>
     <string name="recover_count_here_sub">无需转移，也无手续费。此钱包会计入这里在其搜索范围内的币，并在原处花费它们。它不计入的币，此页面仍会提供转移。</string>
