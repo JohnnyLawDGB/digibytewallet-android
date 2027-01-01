@@ -135,7 +135,8 @@ class UnlockWalletsViewModel internal constructor(
      * Opens the wallet in use, off the main thread: the restore can block on the native peer-manager lock.
      * A seed key outside its device-lock window asks [deviceLock] once and tries once more
      * (docs/specs/keystore-auth-binding.md). Cancellation passes through; the next credential finds the
-     * wallet loaded. The wrong-PIN count is not touched here: only the right PIN clears it.
+     * wallet loaded. The wrong-entry counts are [PinManager]'s: the right
+     * PIN clears them, and a fingerprint only before the PIN was first entered since the update.
      */
     private suspend fun openWallet(byFingerprint: Boolean, wipeUnfinished: Boolean, deviceLock: suspend () -> Boolean, again: Boolean = false): UnlockStep {
         try {

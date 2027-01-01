@@ -1314,4 +1314,5 @@
     <string name="first_pin_lost_send">PIN’inizi artık bilmiyorsanız: her cüzdandaki DigiByte, DigiDollar ve varlıkları kurtarma ifadesi sizde olan bir cüzdana gönderin. DigiByte’ı en son gönderin, çünkü diğerlerinin ücretleri için gereklidir.</string>
     <string name="first_pin_lost_new_wallet">PIN’inizi artık bilmiyorsanız: bir cüzdan ekleyin, kurtarma ifadesini yazın, ardından yeni bir PIN seçmek için bu ifadeyi kilit ekranındaki “PIN’i mi unuttunuz?” bölümünde kullanın.</string>
     <string name="forgot_pin_body_before_first_pin">Bu telefondaki bir cüzdanın kurtarma ifadesini girin, ardından yeni bir PIN seçin. O cüzdanın parolası (passphrase) varsa onu da girin. İfade kabul edilene kadar hiçbir şey değişmez. Yanlış bir ifade, yanlış PIN ile aynı bekleme süresini başlatır, ancak asla bir cüzdanı silmez. Sonrasında bu telefondaki her cüzdan yeni PIN ile açılır.</string>
+    <string name="wallet_add_auth_subtitle">Cüzdan eklemek için kimliğinizi doğrulayın</string>
 </resources>

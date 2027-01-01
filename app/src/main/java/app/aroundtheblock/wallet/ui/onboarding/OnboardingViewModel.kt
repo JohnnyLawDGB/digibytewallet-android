@@ -436,6 +436,10 @@ class OnboardingViewModel @Inject constructor(
         OnboardingMode.ADD -> !provisioner.gate.admits(heldAddProof())
     }
 
+    /** What this flow's prompt asks for, in words: never the PIN where a fingerprint is enough. */
+    @androidx.annotation.StringRes
+    fun proofAskedFor(): Int = if (addTakesFingerprint()) app.aroundtheblock.wallet.R.string.wallet_add_auth_subtitle else app.aroundtheblock.wallet.R.string.sec_verify_pin_sub
+
     /** A PIN store that cannot be read beside a wallet record counts as guarding it. */
     private fun storedPinGuardsAWallet(): Boolean = try {
         onboardingPin.mustKeepPin()

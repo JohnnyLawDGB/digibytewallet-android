@@ -44,7 +44,11 @@ fun AddWalletCommitScreen(
 
     // The PIN entered on the first screen is good until the app is left: asked for again here then.
     var declined by remember { mutableStateOf(false) }
-    val afterCurrentPin = rememberCurrentPinStep(viewModel, navController, onDeclined = { declined = true })
+    var askedFor by remember { mutableStateOf(R.string.sec_verify_pin_sub) }
+    val afterCurrentPin = rememberCurrentPinStep(viewModel, navController, onDeclined = {
+        askedFor = viewModel.proofAskedFor()
+        declined = true
+    })
     val start: () -> Unit = {
         declined = false
         if (viewModel.addResult.value == null) {
@@ -87,7 +91,7 @@ fun AddWalletCommitScreen(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             when (val r = result) {
                 null, is AddResult.Added -> if (declined) {
-                    Text(stringResource(R.string.sec_verify_pin_sub), color = Color.White, textAlign = TextAlign.Center)
+                    Text(stringResource(askedFor), color = Color.White, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(24.dp))
                     Button(onClick = start, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                         Text(stringResource(R.string.recover_continue))

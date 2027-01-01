@@ -327,7 +327,7 @@ class PinManager internal constructor(
     private val recordKeyIds: () -> Set<String> = { emptySet() },
     /** The same for dropping a kept key, where null says it cannot be told: then every kept key stays. */
     private val recordKeyIdsForDrop: () -> Set<String>? = recordKeyIds,
-    /** Owner decision pending ([FirstPinPolicy]). */
+    /** [FirstPinPolicy.FINGERPRINT_CLEARS_COUNT]; a test gives both answers. */
     private val fingerprintClearsCountBeforeFirstPin: Boolean = FirstPinPolicy.FINGERPRINT_CLEARS_COUNT,
 ) {
 
@@ -735,7 +735,9 @@ class PinManager internal constructor(
 
     /**
      * A fingerprint has just opened the wallet. Before the first PIN it clears the wrong-entry counts, as it
-     * did in 4.1.6, if [FirstPinPolicy] says so; at any other time it never does.
+     * did in 4.1.6 (owner, 2027-01-01): someone asked at each unlock for a PIN they may not know must not
+     * reach the wipe one guess a day. At any other time it clears nothing. A running cooldown is never cut
+     * short by it: no fingerprint is taken during one ([fingerprintAllowed]).
      */
     fun fingerprintOpenedWallet() {
         if (!fingerprintClearsCountBeforeFirstPin || !awaitingFirstPin()) return
@@ -750,7 +752,7 @@ class PinManager internal constructor(
     /**
      * Whether a fingerprint may unlock or approve anything now: turned on, no wrong-PIN cooldown running
      * and no wipe owed (owner, 2026-12-31), and where a wrapped key is stored, a PIN opened it in this
-     * process. It never resets the wrong-PIN count; only the right PIN does.
+     * process. It resets no wrong-entry count, but for [fingerprintOpenedWallet] before the first PIN.
      * Asked before the prompt AND after its success. Unreadable: no.
      */
     fun fingerprintAllowed(): Boolean =

@@ -254,4 +254,12 @@ class OnboardingCommitAddTest {
         org.junit.Assert.assertFalse(vm.currentPinOwed())
         assertTrue(settle(vm) is AddResult.Added)
     }
+
+    @Test fun `the prompt names the PIN only where it is the PIN that counts`() {
+        var awaiting = true
+        val vm = gated { awaiting }
+        assertEquals(app.aroundtheblock.wallet.R.string.wallet_add_auth_subtitle, vm.proofAskedFor())
+        awaiting = false
+        assertEquals(app.aroundtheblock.wallet.R.string.sec_verify_pin_sub, vm.proofAskedFor())
+    }
 }

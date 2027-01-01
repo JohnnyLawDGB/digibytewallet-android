@@ -442,7 +442,7 @@ class PinLayerWalletsTest {
         assertEquals("what is known again to be unneeded goes", setOf(p.keyIdOf(w.b)), p.kept().keys)
     }
 
-    @Test fun `before the first PIN a fingerprint clears the counts only if the owner decides so`() {
+    @Test fun `before the first PIN a fingerprint clears the counts, after it never`() {
         for (clears in listOf(false, true)) {
             val w = updated(); val p = w.p
             fun pins() = p.pins(clears)
@@ -454,8 +454,8 @@ class PinLayerWalletsTest {
             pins().fingerprintOpenedWallet()
             assertEquals("a fingerprint reset the count after the first PIN", 2, p.pinStore.getInt("pin_fail_count", -1))
         }
-        // As the owner has left it: two switches off, adding by fingerprint on.
-        assertEquals(listOf(false, false, true), listOf(FirstPinPolicy.FINGERPRINT_CLEARS_COUNT, FirstPinPolicy.OFFER_NEW_WALLET, FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT))
+        // The owner's answers of 2027-01-01.
+        assertEquals(listOf(true, true, true), listOf(FirstPinPolicy.FINGERPRINT_CLEARS_COUNT, FirstPinPolicy.OFFER_NEW_WALLET, FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT))
     }
 
     @Test fun `before the first PIN a forgotten PIN's new one opens every wallet`() {
@@ -469,5 +469,23 @@ class PinLayerWalletsTest {
             assertEquals(PinLayerState.OPENS, p.wm(s).pinLayerState())
             assertTrue(p.opens(s, words))
         }
+    }
+
+    @Test fun `before the first PIN a wrong guess a day beside the fingerprint never reaches the wipe`() {
+        val w = updated(); val p = w.p
+        // The production setting, not the test's own.
+        fun pins() = PinManager(p.pinStore, { q, s -> java.security.MessageDigest.getInstance("SHA-256").run { update(s); digest(q) } }, p.clock, PinLayerKey)
+        pins().setWipeAfterN(true)
+        repeat(PinManager.WIPE_THRESHOLD * 2) {
+            p.clock.now += 86_400_000L
+            assertTrue(pins().verifyPin("000000") is PinVerifyResult.Wrong)
+            assertTrue(pins().fingerprintAllowed())
+            pins().fingerprintOpenedWallet()
+        }
+        // Ten guesses with no fingerprint between them still do, and a cooldown takes no fingerprint.
+        repeat(PinManager.WIPE_THRESHOLD - 1) { p.clock.now += PinManager.MAX_COOLDOWN_MS; pins().verifyPin("000000") }
+        assertFalse(pins().fingerprintAllowed())
+        p.clock.now += PinManager.MAX_COOLDOWN_MS
+        assertEquals(PinVerifyResult.ShouldWipe, pins().verifyPin("000000"))
     }
 }

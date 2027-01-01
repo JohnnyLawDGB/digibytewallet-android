@@ -32,13 +32,13 @@ internal fun rememberCurrentPinStep(
     val spendAuth = rememberSpendAuth()
     spendAuth.Dialogs()
     val scope = rememberCoroutineScope()
-    val subtitle = stringResource(R.string.sec_verify_pin_sub)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val title = stringResource(R.string.wallet_add_title)
-    val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.fragment.app.FragmentActivity
+    val activity = context as? androidx.fragment.app.FragmentActivity
     return { go ->
         if (viewModel.currentPinOwed()) {
             scope.launch {
-                if (spendAuth.authorizeSetup(pinOnly = !viewModel.addTakesFingerprint(), activity, title, subtitle)) {
+                if (spendAuth.authorizeSetup(pinOnly = !viewModel.addTakesFingerprint(), activity, title, context.getString(viewModel.proofAskedFor()))) {
                     viewModel.onCurrentPinVerified()
                     go()
                 } else {

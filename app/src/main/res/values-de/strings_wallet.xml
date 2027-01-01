@@ -1322,4 +1322,5 @@
     <string name="first_pin_lost_send">Wenn Sie Ihre PIN nicht mehr kennen: Senden Sie DigiByte, DigiDollar und Assets aus jeder Wallet an eine Wallet, deren Wiederherstellungsphrase Sie haben. Senden Sie DigiByte zuletzt, denn die anderen brauchen es für Gebühren.</string>
     <string name="first_pin_lost_new_wallet">Wenn Sie Ihre PIN nicht mehr kennen: Fügen Sie eine Wallet hinzu, notieren Sie ihre Wiederherstellungsphrase und wählen Sie mit dieser Phrase unter „PIN vergessen?“ auf dem Sperrbildschirm eine neue PIN.</string>
     <string name="forgot_pin_body_before_first_pin">Geben Sie die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein und wählen Sie dann eine neue PIN. Hat diese Wallet eine Passphrase, geben Sie sie ebenfalls ein. Es ändert sich nichts, bis die Phrase angenommen ist. Eine falsche Phrase löst dieselbe Wartezeit aus wie eine falsche PIN, löscht aber nie eine Wallet. Danach öffnet sich jede Wallet auf diesem Telefon mit der neuen PIN.</string>
+    <string name="wallet_add_auth_subtitle">Bestätigen Sie, dass Sie es sind, um eine Wallet hinzuzufügen</string>
 </resources>

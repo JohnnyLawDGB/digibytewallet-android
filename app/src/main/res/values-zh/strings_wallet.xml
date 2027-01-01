@@ -1302,4 +1302,5 @@
     <string name="first_pin_lost_send">如果你已不记得 PIN 码：请把每个钱包中的 DigiByte、DigiDollar 和资产转到你持有恢复短语的钱包。DigiByte 请最后发送，因为其他几项需要用它支付手续费。</string>
     <string name="first_pin_lost_new_wallet">如果你已不记得 PIN 码：请添加一个钱包，抄下它的恢复短语，然后在锁定屏幕的“忘记 PIN 码？”中使用该短语设置新的 PIN 码。</string>
     <string name="forgot_pin_body_before_first_pin">请输入这部手机上某个钱包的恢复短语，然后设置新的 PIN 码。如果该钱包有密码短语，也请一并输入。恢复短语通过之前不会有任何更改。输错恢复短语会像输错 PIN 码一样触发等待时间，但绝不会清除钱包。之后，这部手机上的每个钱包都可以用新 PIN 码打开。</string>
+    <string name="wallet_add_auth_subtitle">请验证身份以添加钱包</string>
 </resources>

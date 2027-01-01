@@ -1,8 +1,8 @@
 # PIN layer in the seed encryption (PIN-LAYER)
 
 Status: **built for 4.1.7 on PR #345; not merged.** The owner's decisions are of 2026-12-28, 12-29,
-12-31 and 2027-01-01. The first independent review (2026-12-31) found the failure paths wrong; "When a step fails"
-below is what replaced them. It is a security change, so it is merged only when the owner says so
+12-31 and 2027-01-01. The first independent review (2026-12-31) found the failure paths wrong; "When a
+step fails" below is what replaced them. It is a security change, so it is merged only when the owner says so
 (`docs/development-process.md`). The runs on phones are still owed (end of this file).
 
 ## Why
@@ -117,7 +117,8 @@ Answered 2026-12-31 (Mark):
    so one wallet's phrase never opens another wallet.
 6. **A fingerprint during a wrong-PIN cooldown: no.** It neither unlocks nor approves a send, and it
    never resets the wrong-PIN count. Only the right PIN does (`PinManager.fingerprintAllowed`, asked
-   before the prompt and again after it).
+   before the prompt and again after it). Changed for the state of decision 9 only, by decision 11: there a
+   fingerprint outside a cooldown clears the counts.
 7. **The BIP39 passphrase stays outside the layer, for now** (see the limits).
 
 Answered 2027-01-01 (Mark, "yes" to all three):
@@ -141,22 +142,37 @@ Answered 2027-01-01 (Mark, "yes" to all three):
    funds they could reach yesterday. Only when all of this holds (`PinManager.awaitingFirstPin`,
    `fingerprintMayUnlock`): the fingerprint was on in 4.1.6 and its switch has not been touched since;
    no wrapped key is stored and no right PIN was entered since the update; no record on the phone is
-   layered, so with wallets in mixed states it is over for all of them; and no cooldown or owed wipe. It
-   resets no count. At each such unlock the wallet screen asks for the PIN once ("Enter PIN" / "Not
-   now"), which never blocks and tells someone who has lost the PIN to send the DigiByte, DigiDollar and
-   assets of each wallet to one whose phrase they have, DigiByte last because the others need it for
-   fees. Open, asked 2027-01-01 and off until answered (`FirstPinPolicy`): whether such an unlock clears
-   the wrong-entry counts as it did in 4.1.6, and whether the prompt names the easier way instead (add a
-   wallet, write down its phrase, use it under "Forgot PIN?"); with no free wallet slot it would still
-   name sending. If that way itself is not wanted, `FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT` closes it:
-   adding a wallet then takes the PIN alone, in this state too. The first right PIN whose key step
-   finished ends it for good (`pin_layer_pin_typed`, or the key itself); one answered `KeyNotReady` does
-   not. In this state only, switching the fingerprint off asks for the PIN first, since it would leave
-   nothing else to get in with.
+   layered, so with wallets in mixed states it is over for all of them; and no cooldown or owed wipe. At
+   each such unlock the wallet screen asks for the PIN once ("Enter PIN" / "Not now"), which never
+   blocks and names the way out for someone who has lost the PIN (decision 11). The first right PIN
+   whose key step finished ends it for good (`pin_layer_pin_typed`, or the key itself); one answered
+   `KeyNotReady` does not. In this state only, switching the fingerprint off asks for the PIN first,
+   since it would leave nothing else to get in with.
 10. **A wrong phrase never counts toward the wipe.** Wrong PINs and wrong phrases (a typed wrong passphrase
     included) have a count each. The cooldown, which both share, goes by the sum, so trying phrases gives
     no extra PIN tries, and while it runs neither is looked at. Wipe-after-N goes by wrong PINs alone: ten
     phrase mistakes and one wrong PIN wipe nothing. The right PIN, or a new one, clears both counts.
+
+Answered 2027-01-01 (Mark, "yes" to the fingerprint questions for the state of decision 9), each one constant
+in `FirstPinPolicy`, all on:
+
+11. **Before the first PIN the fingerprint counts for as much as it did in 4.1.6, and is a way to a new PIN.**
+    - A fingerprint that opens the wallet clears both wrong-entry counts, as 4.1.6 did
+      (`FINGERPRINT_CLEARS_COUNT`). The prompt invites a guess at each unlock, and ten guesses on ten days
+      must not wipe the wallets of someone with no phrase. It still does nothing during a cooldown.
+    - Adding a wallet takes the fingerprint or the PIN (`ADD_WALLET_BY_FINGERPRINT`).
+    - To someone who no longer knows the PIN the prompt says: add a wallet, write down its phrase, use it
+      under "Forgot PIN?" to choose a new PIN (`OFFER_NEW_WALLET`). Every wallet on the phone then opens
+      with that PIN, and nothing has to be sent. With no free wallet slot, or on testnet beside a mainnet
+      wallet (whose phrase "Forgot PIN?" asks for), it says instead to send the DigiByte, DigiDollar and
+      assets of each wallet to one whose phrase they have, DigiByte last because the others need it for fees.
+
+    **What this means, plainly.** Until the PIN is first entered, whoever has a finger enrolled on the phone
+    can open every wallet and spend from it, as in 4.1.6. They can also do what 4.1.6 did not allow: choose a
+    new PIN by the way above, and with it see the recovery phrases and shut out whoever knew the old PIN.
+    That is the price of letting an owner who lost the PIN back in, since the app cannot tell the two
+    apart. **All of it ends with the first right PIN**: from then on a fingerprint opens nothing from disk, adds
+    no wallet and clears no count, for good.
 
 ## Who may add a wallet
 
@@ -267,7 +283,8 @@ One data key serves every wallet on the phone; each envelope is bound to its own
   guessing the PIN slower than that check does.
 - **After a forgotten PIN, a wallet whose phrase the user does not have cannot be opened in 4.1.7**, also if
   the old PIN is remembered later: its key is kept (decision 8), but there is no screen for it yet.
-- **Until the PIN is first entered after the update, a wallet is protected as in 4.1.6** (decision 9).
+- **Until the PIN is first entered after the update, a wallet is protected by the fingerprint and the
+  Keystore alone**, and a finger enrolled on the phone can also replace the PIN (decisions 9 and 11).
 - **The fingerprints in the record are plain prefs.** For a layered record the phrase path can compare nothing
   else. Someone able to rewrite the app's private files could make the rebuild accept their own phrase,
   which replaces the wallet with theirs; they learn nothing of the original, and the same access can
@@ -277,10 +294,19 @@ One data key serves every wallet on the phone; each envelope is bound to its own
 
 ### Release note (4.1.7)
 
-> Your PIN now also locks your wallet's keys on this phone, from the first time you enter it. After that, the first time you open the app after a
-> restart, and sometimes when Android closes the app in the background, you'll be asked for your PIN
-> before your fingerprint works again. If you forget your PIN, only your recovery phrase can bring the
-> wallet back, so keep it safe. If you have several wallets, each one needs its own phrase.
+> Your PIN now also locks your wallet's keys on this phone. If you updated from an earlier version, this
+> starts the first time you enter your PIN. Until then your fingerprint opens the wallet as before, and the
+> app asks for the PIN each time; please enter it once.
+>
+> From then on, the app asks for your PIN after a restart, and sometimes when Android has closed it in the
+> background, before your fingerprint works again.
+>
+> If you forget your PIN, only a recovery phrase brings a wallet back, and each wallet needs its own. Keep
+> them safe. If you already no longer know your PIN, do this before anything else: open the app with your
+> fingerprint, add a wallet, write down its recovery phrase, and use it under "Forgot PIN?" on the lock
+> screen to choose a new PIN. Your other wallets then open with the new PIN too.
+>
+> Adding a wallet now asks for your PIN.
 
 ## Tests
 

@@ -1314,4 +1314,5 @@
     <string name="first_pin_lost_send">Kung hindi mo na alam ang PIN mo: ipadala ang DigiByte, DigiDollar at mga asset mula sa bawat wallet papunta sa wallet na hawak mo ang recovery phrase. Ihuli ang DigiByte, dahil kailangan ito ng iba para sa fees.</string>
     <string name="first_pin_lost_new_wallet">Kung hindi mo na alam ang PIN mo: magdagdag ng wallet, isulat ang recovery phrase nito, saka gamitin ang phrase na iyon sa “Nakalimutan ang PIN?” sa lock screen para pumili ng bagong PIN.</string>
     <string name="forgot_pin_body_before_first_pin">Ilagay ang recovery phrase ng isang wallet sa teleponong ito, saka pumili ng bagong PIN. Kung may passphrase ang wallet na iyon, ilagay din ito. Walang magbabago hangga’t hindi tinatanggap ang phrase. Ang maling phrase ay may kaparehong paghihintay gaya ng maling PIN, pero hindi kailanman nagbubura ng wallet. Pagkatapos nito, mabubuksan ang bawat wallet sa teleponong ito gamit ang bagong PIN.</string>
+    <string name="wallet_add_auth_subtitle">Kumpirmahing ikaw ito para magdagdag ng wallet</string>
 </resources>
