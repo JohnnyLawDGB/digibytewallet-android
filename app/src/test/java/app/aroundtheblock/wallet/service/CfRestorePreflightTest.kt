@@ -67,6 +67,19 @@ class CfRestorePreflightTest {
         )
     }
 
+    // CATCHUP-KILLED-RESCAN, the heights of 2027-01-01: the scan stood at 24,798,742 and the headers ran on to
+    // 24,839,601. The newest 32,768 headers do not reach the scan, and a window that does not must still rebuild;
+    // the window the core now saves is held at the scan (cf_catchup_window_kat) and resumes.
+    @Test
+    fun `a catch-up killed far behind the headers resumes from a window held at the scan`() {
+        val scan = ledger(scannedThrough = 24_798_742, requestedThrough = 24_798_742, start = 24_790_000)
+        fun start(top: Int) = cfRestoreResetReason(
+            scan, savedBlocks(top, top - 32_767), wasSynced = true, hasTransactionCheckpoint = true,
+        )
+        assertEquals(CfRestoreResetReason.HEADER_WINDOW_MISSING, start(top = 24_839_601))
+        assertEquals(null, start(top = 24_798_743 - 144 + 32_767))
+    }
+
     @Test
     fun `ledger without saved block headers forces a rebuild`() {
         assertEquals(
