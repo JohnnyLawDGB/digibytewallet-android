@@ -75,8 +75,8 @@ class TrackRulesTest {
         val pixels = MediaLimits.LONG_SIDE * MediaLimits.SHORT_SIDE
         val blocks = pixels / 256
         assertEquals("1088x2400", 2_611_200, pixels)
-        // The standard lets no block take more than 3,200 bits (H.264 A.3.1), and 384 bytes are a block not compressed at all.
-        assertTrue("one H.264 picture at its largest: ${blocks * 400}", blocks * 400 <= MediaLimits.MAX_SAMPLE_BYTES)
+        // 400 bytes a block is what H.264 allows at most by its A.3.1; 384 bytes are a block not compressed at all. Not a ceiling: near-lossless noise can be larger, and is refused by the sample cap.
+        assertTrue("one H.264 picture at 400 bytes a block: ${blocks * 400}", blocks * 400 <= MediaLimits.MAX_SAMPLE_BYTES)
         assertTrue("one VP8 or VP9 picture, not compressed", pixels * 3 / 2 <= MediaLimits.MAX_SAMPLE_BYTES)
         assertTrue("some pictures at their largest are read ahead", MediaLimits.BUFFER_BYTES >= 4 * MediaLimits.MAX_SAMPLE_BYTES)
         assertTrue("and one more on top", MediaLimits.MAX_BUFFERED_BYTES >= MediaLimits.BUFFER_BYTES + 2 * MediaLimits.MAX_SAMPLE_BYTES)
