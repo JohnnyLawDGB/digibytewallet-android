@@ -28,6 +28,10 @@ object WalletStores {
     val NETWORK_PREFS: List<String> =
         listOf("dgb_bloom_peers", "dgb_filter_peers", "dgb_dandelion_peers", "dgb_price")
 
+    /** Directories in cacheDir owned by one wallet, per network, each "<base><suffix>" (4.1.7, absent in 4.1.6):
+     *  the media files of assets ([app.aroundtheblock.wallet.core.media.AssetMediaCache]). */
+    val WALLET_AND_NETWORK_CACHE_DIRS: List<String> = listOf("asset_media")
+
     /**
      * RESERVED for multi-wallet step 2 (plan task A1, "Names reserved here"): prefs files owned by
      * one wallet, not network-suffixed: its key record, legacy `dgb_wallet_keys`, others
@@ -106,6 +110,15 @@ object WalletStores {
         require(base in BAND_PREFS) { "not a band prefs store: $base" }
         return base + storageSuffix(scope, StoreScope.BAND)
     }
+
+    fun cacheDirName(base: String, scope: WalletScope): String {
+        require(base in WALLET_AND_NETWORK_CACHE_DIRS) { "not a listed cache directory: $base" }
+        return base + storageSuffix(scope, StoreScope.WALLET_AND_NETWORK)
+    }
+
+    /** Whether [name] in cacheDir is some wallet's: what the full wipe and a process start delete, listed wallet or not. */
+    fun isWalletCacheDir(name: String): Boolean =
+        WALLET_AND_NETWORK_CACHE_DIRS.any { name == it || name.startsWith("${it}_") }
 
     fun databaseName(scope: WalletScope): String =
         "wallet" + storageSuffix(scope, StoreScope.WALLET_AND_NETWORK) + ".db"

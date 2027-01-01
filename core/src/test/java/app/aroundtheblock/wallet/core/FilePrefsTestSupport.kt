@@ -124,6 +124,7 @@ internal fun filePrefsContext(root: File): Pair<Context, FilePrefsFactory> {
     every { ctx.deleteSharedPreferences(any()) } answers { prefs.delete(firstArg()) }
     every { ctx.filesDir } returns filesDir
     every { ctx.dataDir } returns root
+    every { ctx.cacheDir } returns File(root, "cache")
     every { ctx.getDatabasePath(any()) } answers { File(dbDir, firstArg<String>()) }
     every { ctx.applicationContext } returns ctx
     return ctx to prefs

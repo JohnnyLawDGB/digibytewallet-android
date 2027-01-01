@@ -52,6 +52,11 @@ internal class GatewayMissMemory(
         return false
     }
 
+    /** When [gateway] will be asked for [cid] again, in [clock]'s milliseconds; null when it may be asked now. */
+    @Synchronized
+    fun rememberedUntil(gateway: String, cid: String): Long? =
+        if (isRemembered(gateway, cid)) misses[key(gateway, cid)]?.let { it.at + it.waitMs } else null
+
     /**
      * [gateway] just said it does not have [cid].
      *

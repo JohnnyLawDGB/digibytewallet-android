@@ -154,6 +154,11 @@ interface WalletDataEraser {
     fun eraseLeftoverState(): Boolean
     /** Remove the persisted Hub session token, from the encrypted store and the legacy one. */
     fun eraseHubSession(): Boolean
+    /**
+     * Delete every `asset_media` directory in cacheDir (4.1.7), of every wallet and network, one no list
+     * names any more included. Closes the media store first, so no download puts one back.
+     */
+    fun eraseAssetMedia(): Boolean
 }
 
 /** Every network suffix the full wipe walks for the `legacy` wallet (see [storageSuffix]). */
@@ -594,6 +599,11 @@ class AndroidWalletDataEraser internal constructor(
     override fun eraseHubSession(): Boolean = creatingNoFile(
         listOf(HubTokenStore.LEGACY_PREFS_NAME, HubTokenStore.SECURE_PREFS_NAME).map { WalletStores.prefsName(it, WalletScope.legacy(false)) },
     ) { step("hub session") { hubTokenStore().clearConfirmed() } }
+
+    override fun eraseAssetMedia(): Boolean = step("asset media") {
+        app.aroundtheblock.wallet.core.media.AssetMediaStores.closeAll()
+        app.aroundtheblock.wallet.core.media.AssetMediaStores.emptyAll(context.cacheDir)
+    }
 
     private companion object {
         const val TAG = "WalletDataEraser"

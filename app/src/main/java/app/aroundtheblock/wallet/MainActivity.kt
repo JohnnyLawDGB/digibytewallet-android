@@ -20,6 +20,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import app.aroundtheblock.wallet.core.WalletManager
+import app.aroundtheblock.wallet.media.AssetMediaPlayer
+import app.aroundtheblock.wallet.media.PlaybackActivity
+import app.aroundtheblock.wallet.media.PlaybackState
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.reconcile.PostUpgradeReconciler
@@ -86,6 +89,8 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var digiScopeClient: DigiScopeClient
     @Inject lateinit var okHttpClient: OkHttpClient
     @Inject lateinit var assetManager: app.aroundtheblock.wallet.core.asset.AssetManager
+    /** Asked at each auto-lock tick whether a file is playing. */
+    @Inject lateinit var mediaPlayer: AssetMediaPlayer
     /** The reconcile client, built by Hilt on [okHttpClient] (Tor routing and DigiScope pins). */
     @Inject lateinit var dgbNodeClient: app.aroundtheblock.wallet.core.reconcile.DgbNodeClient
 
@@ -110,6 +115,9 @@ class MainActivity : FragmentActivity() {
      * the first tick after the unlock locked again — the Moto's endless sign-on loop.
      */
     @Volatile private var unlockedAtMs: Long = 0L
+
+    /** A video or song that plays counts as using the wallet; main thread. */
+    private val playbackActivity = PlaybackActivity()
 
     override fun onUserInteraction() {
         super.onUserInteraction()
@@ -243,7 +251,11 @@ class MainActivity : FragmentActivity() {
                             .getOrNull()
                     } ?: continue
                     val now = android.os.SystemClock.elapsedRealtime()
-                    val last = lastInteractionMs
+                    val last = playbackActivity.lastUsedAt(
+                        touchedAt = maxOf(lastInteractionMs, unlockedAtMs),
+                        playing = (mediaPlayer.state.value as? PlaybackState.Ready)?.playing == true,
+                        now = now,
+                    )
                     if (shouldAutoLock(walletManager.walletState.value, hasPin, last, unlockedAtMs, now, timeoutMs)) {
                         android.util.Log.i("MainActivity", "auto-lock: idle ${(now - maxOf(last, unlockedAtMs)) / 1000}s >= ${timeoutMs / 1000}s — locking UI")
                         walletManager.lockUi()

@@ -217,6 +217,7 @@ MainActivity.onCreate
 | Private file, per wallet and network | Payment notes and contacts (4.1.7) | `filesDir/user_records<suffix>.bin` | AES-256-GCM under `dgb_user_records_key<suffix>` |
 | SharedPreferences | Encrypted recovery phrase and passphrase, IVs, fingerprints, the wallet's properties | `dgb_wallet_seed` | AES-256-GCM under the seed key (96-bit IV, 128-bit tag) |
 | Private files | Saved blocks, filter-header chain, scan ledger, saved transactions | `filesDir/saved_*.bin` | Plaintext (public chain data, but it shows which transactions are the wallet's) |
+| Cache files, per wallet and network | Media files of assets the user played, deleted at the next start (4.1.7) | `cacheDir/asset_media<suffix>/` | Plaintext (public files, but they show what was played) |
 | SharedPreferences | Saved peers, `has_synced`, last balance, "history complete" | `dgb_sync_data` | Plaintext |
 | SharedPreferences | The waiting send, records of the wallet's sends and of sends it let go | `dgb_waiting_send`, `dgb_outgoing_tx`, `dgb_send_marks` | Plaintext; no key and no unpublished signature |
 | EncryptedSharedPreferences | DigiScope Hub JWT | `dgb_hub_session` | AES-256-GCM, Keystore master key |

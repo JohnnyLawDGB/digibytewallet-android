@@ -33,6 +33,8 @@ import coil.compose.AsyncImage
  * none (loading, failed, or nothing to load). A caller that offers something for the picture, the
  * full-screen viewer, offers it on that and not on the string being a CID: an asset's "image" can
  * be a file that is no image.
+ *
+ * [onPictureFailed] is told when there will be none: nothing to load, or what was loaded is no picture.
  */
 @Composable
 fun AssetIcon(
@@ -42,10 +44,14 @@ fun AssetIcon(
     size: Dp,
     modifier: Modifier = Modifier,
     onPictureShown: ((Boolean) -> Unit)? = null,
+    onPictureFailed: (() -> Unit)? = null,
 ) {
     val model = remember(imageUrl) { AssetImageResolver.resolve(imageUrl) }
     if (model == null && onPictureShown != null) {
         LaunchedEffect(imageUrl) { onPictureShown(false) }
+    }
+    if (model == null && onPictureFailed != null) {
+        LaunchedEffect(imageUrl) { onPictureFailed() }
     }
     Box(
         modifier = modifier
@@ -73,7 +79,7 @@ fun AssetIcon(
                 error = null,
                 onLoading = { onPictureShown?.invoke(false) },
                 onSuccess = { onPictureShown?.invoke(true) },
-                onError = { onPictureShown?.invoke(false) },
+                onError = { onPictureShown?.invoke(false); onPictureFailed?.invoke() },
             )
         }
     }
