@@ -242,7 +242,11 @@ object AppModule {
             testnet = { ActiveWallet.scope(context).testnet },
             currentId = { ActiveWallet.scope(context).walletId },
             endWebSession = { identitySessions.endWebSessionOnly() },
-            restart = { app.aroundtheblock.wallet.AppRestart.restart(context) },
+            restart = {
+                // The process ends here: no media of this wallet is fetched, kept or played any more.
+                app.aroundtheblock.wallet.core.media.AssetMediaStores.closeAll()
+                app.aroundtheblock.wallet.AppRestart.restart(context)
+            },
             selectNetwork = { testnet ->
                 context.getSharedPreferences("dgb_settings", Context.MODE_PRIVATE)
                     .edit().putBoolean("dgb_network_testnet", testnet).commit()
@@ -288,6 +292,17 @@ object AppModule {
 
     @Provides fun provideAssetMetadataDao(db: WalletDatabase): AssetMetadataDao = db.assetMetadataDao()
     @Provides fun provideDigiIdHistoryDao(db: WalletDatabase): DigiIdHistoryDao = db.digiIdHistoryDao()
+
+    /** The one download of an asset's video or song, and the one player. Each wipe ends both. */
+    @Provides @Singleton
+    fun provideAssetMediaDownloads(
+        @ApplicationContext context: Context, client: OkHttpClient, torManager: TorManager, walletManager: WalletManager,
+    ): app.aroundtheblock.wallet.core.media.AssetMediaDownloads =
+        app.aroundtheblock.wallet.core.media.AssetMediaDownloads.create(context, client, torManager, walletManager)
+
+    @Provides @Singleton
+    fun provideAssetMediaPlayer(@ApplicationContext context: Context, walletManager: WalletManager): app.aroundtheblock.wallet.media.AssetMediaPlayer =
+        app.aroundtheblock.wallet.media.AssetMediaPlayer.create(context, walletManager)
 
     @Provides @Singleton
     fun provideIpfsClient(client: OkHttpClient): IpfsClient = IpfsClient(client)

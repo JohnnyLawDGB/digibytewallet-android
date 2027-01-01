@@ -367,11 +367,11 @@
     <string name="ad_balance">Баланс</string>
     <string name="ad_info">Информация об активе</string>
     <string name="ad_description">Описание</string>
-    <!-- Asset detail: the audio or video an asset declares. Named only; nothing is played. -->
+    <!-- Asset detail: the audio or video an asset declares. -->
     <string name="ad_media">Медиа</string>
     <string name="ad_media_audio">Аудио</string>
     <string name="ad_media_video">Видео</string>
-    <!-- %1$s: "Audio" or "Video"; %2$s: a file size, already formatted, e.g. "4.1 MB". -->
+    <!-- %1$s: "Audio" or "Video"; %2$s: its type ("MP4") or its size ("4.1 MB"). -->
     <string name="ad_media_kind_size">%1$s · %2$s</string>
     <string name="ad_total_supply">Общее предложение</string>
     <string name="ad_unknown">Неизвестно</string>
@@ -1257,4 +1257,60 @@
     <string name="first_pin_title">Введите PIN-код один раз</string>
     <string name="first_pin_body">Ваш PIN-код теперь может защищать и ключи кошелька. Введите его один раз, чтобы включить это; после этого приложение будет спрашивать его после каждого перезапуска. Если вы больше не помните PIN-код, отправьте средства на кошелёк, фраза восстановления которого у вас есть.</string>
     <string name="sec_biometric_off_pin_sub">Без отпечатка / лица приложение открывается только PIN-кодом. Введите его, чтобы выключить.</string>
+    <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
+         vouches for a file are statements about privacy and cost: they want a native speaker. -->
+    <string name="am_play">Воспроизвести</string>
+    <string name="am_getting">Получение файла…</string>
+    <string name="am_progress">%1$s из %2$s</string>
+    <string name="am_cancel_download">Отменить загрузку</string>
+    <string name="am_opening">Открытие…</string>
+    <string name="am_q_tor_off">Tor включён в настройках, но не подключён. Эта загрузка пойдёт не через Tor, и DigiScope увидит ваш сетевой адрес.</string>
+    <string name="am_q_over_tor">Через Tor эта загрузка может занять несколько минут.</string>
+    <string name="am_q_metered">Вы используете мобильные данные или другое подключение с ограниченным трафиком.</string>
+    <string name="am_q_size">Размер файла: %1$s.</string>
+    <string name="am_q_size_up_to">Размер файла может достигать %1$s.</string>
+    <string name="am_q_download">Загрузить</string>
+    <string name="am_try_again">Повторить</string>
+    <string name="am_pause">Пауза</string>
+    <string name="am_mute">Выключить звук</string>
+    <string name="am_unmute">Включить звук</string>
+    <string name="am_full_screen">Во весь экран</string>
+    <string name="am_close">Закрыть</string>
+    <string name="am_position">Позиция в файле</string>
+    <string name="am_position_of">%1$s из %2$s</string>
+    <string name="am_check_file_id">Проверено по идентификатору файла актива.</string>
+    <string name="am_check_server">Предоставлено DigiScope. Этот кошелёк не может проверить файл по идентификатору файла актива.</string>
+    <string name="am_not_here">Этого файла не было на сервере, когда кошелёк запрашивал его в последний раз. Повторить можно после %1$s.</string>
+    <string name="am_too_large">Этот файл слишком велик для воспроизведения в кошельке. Ограничение: %1$s.</string>
+    <string name="am_too_large_size">Этот файл слишком велик для воспроизведения в кошельке: %2$s. Ограничение: %1$s.</string>
+    <string name="am_larger_than_said">Файл оказался больше, чем сообщил сервер. Ничего не сохранено.</string>
+    <string name="am_failed">Не удалось загрузить файл. Ничего не сохранено.</string>
+    <string name="am_route_changed">Остановлено, потому что изменились настройка или подключение Tor. Ничего не сохранено.</string>
+    <string name="am_no_tor">Tor не подключён, поэтому ничего не загружено. Повторите, когда он подключится.</string>
+    <string name="am_busy">Сервер занят. Повторите через несколько минут.</string>
+    <string name="am_busy_until">Сервер занят. Повторить можно после %1$s.</string>
+    <string name="am_wrong_file">Этот файл не соответствует своему идентификатору. Ничего не сохранено.</string>
+    <string name="am_cannot_check">Этот кошелёк не может проверить идентификатор файла такого типа, поэтому не запрашивал файл.</string>
+    <string name="am_not_media">Это не видео- или аудиофайл, который может воспроизвести этот кошелёк.</string>
+    <string name="am_format">Этот файл в формате, который этот кошелёк не воспроизводит.</string>
+    <string name="am_cannot_play_format">Этот кошелёк не может воспроизвести формат этого файла на этом телефоне.</string>
+    <string name="am_protected">Этот файл защищён от копирования. Этот кошелёк его не воспроизводит.</string>
+    <string name="am_picture_too_large">Изображение в этом видео больше, чем воспроизводит этот кошелёк.</string>
+    <string name="am_too_long">Этот файл длиннее 30 минут. Этот кошелёк его не воспроизводит.</string>
+    <string name="am_time_limit">Кошелёк воспроизводит не дольше 30 минут, поэтому остановился.</string>
+    <string name="am_broken">Не удалось воспроизвести этот файл. Возможно, он повреждён.</string>
+    <string name="am_phone_failed">Этот телефон не смог воспроизвести этот файл.</string>
+    <string name="am_low_memory">Сейчас недостаточно памяти для воспроизведения.</string>
+    <string name="am_no_space">Сейчас недостаточно свободного места для воспроизведения.</string>
+    <string name="am_closed">Сейчас кошелёк не может сохранить этот файл. Закройте приложение, откройте его снова и повторите попытку.</string>
+    <string name="am_starting">Кошелёк ещё запускается. Повторите через минуту.</string>
+    <string name="am_not_ipfs">Этот файл не в IPFS. Этот кошелёк его не запрашивает.</string>
+    <string name="am_in_folder">Этот файл находится внутри папки в IPFS. Этот кошелёк его не запрашивает.</string>
+    <string name="am_not_opened">Этот кошелёк не открывает файлы такого типа.</string>
+    <string name="am_old_android">Этот кошелёк не воспроизводит видео и аудио на этой версии Android.</string>
+    <string name="am_copy_file_id">Копировать идентификатор файла</string>
+    <string name="am_file">Файл</string>
+    <string name="am_more">У этого актива есть и другие файлы, которые здесь не показаны.</string>
+    <string name="am_artwork_full_screen">Изображение актива, во весь экран</string>
+    <string name="al_has_media">Содержит видео или аудио</string>
 </resources>

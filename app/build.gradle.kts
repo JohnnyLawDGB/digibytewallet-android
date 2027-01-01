@@ -141,6 +141,9 @@ android {
         }
     }
 
+    // The app's strings and themes in unit tests, for the ones that draw a screen.
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     buildTypes {
         // Debug-signed builds get their own ID so they install beside a release build instead of
         // failing on its signature. minifiedDebug inherits this through initWith(debug).
@@ -178,8 +181,6 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // For scripts/check-media-apk.py; the file says why.
-            if (providers.gradleProperty("keepMediaPlayer").orNull == "true") proguardFile("media-engine-check.pro")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("debug")
         }
