@@ -16,6 +16,7 @@ import androidx.media3.common.C
 import androidx.media3.common.DrmInitData
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DataSpec
@@ -61,6 +62,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -86,6 +88,8 @@ class AssetMediaPlayerTest {
     private val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     private var without = emptySet<String>()
     private var decoderFails = false
+    /** Samples a decoder was given. */
+    private val decoded = AtomicInteger()
     /** The H.264 profiles the phone's decoder says it has. */
     private var profiles = listOf(CodecProfileLevel.AVCProfileBaseline, CodecProfileLevel.AVCProfileMain, CodecProfileLevel.AVCProfileHigh)
 
@@ -95,6 +99,7 @@ class AssetMediaPlayerTest {
         val name = "test.$mime"
         ShadowMediaCodec.addDecoder(name, ShadowMediaCodec.CodecConfig(1 shl 20, 1 shl 20, object : ShadowMediaCodec.CodecConfig.Codec {
             override fun process(input: java.nio.ByteBuffer, output: java.nio.ByteBuffer) {
+                decoded.incrementAndGet()
                 input.position(input.limit())
                 output.put(ByteArray(4_096)) // silence, in whole frames
             }
@@ -190,6 +195,8 @@ class AssetMediaPlayerTest {
     @Test fun `a refused track ends it before any decoder is asked for`() {
         val expected = mapOf(
             "hevc.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "ac3.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "cropped.mp4" to PlaybackEnd.PICTURE_TOO_LARGE,
+            // No description in the setup; a large one, cropped, inside the only sample.
+            "inband.mp4" to PlaybackEnd.PICTURE_TOO_LARGE,
             "two-videos.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "90fps.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "4k.mp4" to PlaybackEnd.PICTURE_TOO_LARGE,
         )
         for ((name, why) in expected) {
@@ -197,7 +204,10 @@ class AssetMediaPlayerTest {
             // Given as if the check before opening had let it through: it refuses some of these itself.
             player.play(ready(name, MediaContainer.MP4), screen)
             assertEquals(name, why, player.over())
+            // What only a sample says is found on the way to the decoder, which is chosen by then, and has been given nothing.
+            if (name == "inband.mp4") { asked.clear(); made.clear() }
             assertEquals("$name: asked for", emptyList<String>(), asked.toList())
+            assertEquals("$name: given to a decoder", 0, decoded.get())
             assertEquals("$name: made", emptyList<String>(), made.toList())
         }
     }
@@ -249,7 +259,7 @@ class AssetMediaPlayerTest {
         assertEquals("a profile its decoder does not have", PlaybackEnd.CANNOT_PLAY_FORMAT, other.over())
     }
 
-    @Test fun `whatever a parser throws reads as could not be opened`() {
+    @Test fun `whatever a parser throws ends playback, and the file is called bad only for what the file did`() {
         for (thrown in listOf(IllegalStateException("x"), ArrayIndexOutOfBoundsException(), OutOfMemoryError("x"), IOException("x"))) {
             val player = player(parsers = { container, buffered ->
                 arrayOf(object : Extractor by HeldExtractor.of(container, buffered)[0] {
@@ -257,7 +267,7 @@ class AssetMediaPlayerTest {
                 })
             })
             player.play(ready("sound.wav").also { it.file.deleteOnExit() }, screen)
-            assertEquals(thrown.javaClass.simpleName, PlaybackEnd.BROKEN, player.over())
+            assertEquals(thrown.javaClass.simpleName, if (thrown is OutOfMemoryError) PlaybackEnd.LOW_MEMORY else PlaybackEnd.BROKEN, player.over())
             assertEquals(emptyList<String>(), openHere())
             tmp.root.listFiles()!!.forEach { it.delete() }
         }
@@ -374,10 +384,47 @@ class AssetMediaPlayerTest {
             }, container, buffered))
         })
         player.play(ready("sound.wav"), screen)
-        repeat(60) { shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS) }
+        fun aMoment() = repeat(60) { shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS) }
+        aMoment()
+        clock += 9_900
+        aMoment()
         assertEquals("precondition: still opening", PlaybackState.Opening, player.state.value)
-        clock += 10_001
-        assertEquals(PlaybackEnd.BROKEN, player.over())
+        clock += 101
+        // Media3's own limit is 5 seconds by its own clock, of which 2 have gone by here.
+        aMoment()
+        assertEquals(PlaybackState.Over(PlaybackEnd.BROKEN), player.state.value)
+    }
+
+    @Test fun `a file that stops giving anything while it plays is not called damaged`() {
+        val player = player(parsers = { container, buffered ->
+            arrayOf(object : Extractor by HeldExtractor.of(container, buffered)[0] {
+                private val parser = HeldExtractor.of(container, buffered)[0]
+                private var turns = 0
+                override fun init(output: ExtractorOutput) = parser.init(output)
+                override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int =
+                    if (turns++ < 40) parser.read(input, seekPosition) else { Thread.sleep(2); Extractor.RESULT_CONTINUE }
+            })
+        })
+        player.play(long(), screen)
+        until("playing") { player.state.value is PlaybackState.Ready }
+        assertEquals(PlaybackEnd.PHONE_FAILED, player.over())
+    }
+
+    @Test fun `each error says what is known of it`() {
+        fun why(code: Int, cause: Throwable? = null) = AssetMediaPlayer.reason(PlaybackException(null, cause, code))
+        val phone = listOf(
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED, PlaybackException.ERROR_CODE_TIMEOUT,
+        )
+        assertEquals(phone.associateWith { PlaybackEnd.PHONE_FAILED }, phone.associateWith { why(it) })
+        val file = listOf(
+            PlaybackException.ERROR_CODE_UNSPECIFIED, PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_DRM_UNSPECIFIED,
+        )
+        assertEquals(file.associateWith { PlaybackEnd.BROKEN }, file.associateWith { why(it) })
+        assertEquals("short memory", PlaybackEnd.LOW_MEMORY, why(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, IOException(OutOfMemoryError())))
+        assertEquals("the wallet's own refusal comes first", PlaybackEnd.PROTECTED, why(PlaybackException.ERROR_CODE_DECODING_FAILED, IOException(MediaRefused(PlaybackEnd.PROTECTED))))
     }
 
     @Test fun `what is buffered is the player's own count`() {

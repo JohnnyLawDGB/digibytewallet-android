@@ -196,7 +196,8 @@ internal class HeldOutput(
 
         override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
             if (cryptoData != null || flags and C.BUFFER_FLAG_ENCRYPTED != 0) throw MediaRefused(PlaybackEnd.PROTECTED)
-            if (size < 0 || offset < 0 || size.toLong() + offset > loose) throw MediaRefused(PlaybackEnd.BROKEN)
+            // All that was written is this sample's or the next one's. What nobody claims would still lie in front of the decoder's next one.
+            if (size < 0 || offset < 0 || size.toLong() + offset != loose) throw MediaRefused(PlaybackEnd.BROKEN)
             loose = offset.toLong()
             sizes?.end()
             if (firstUs == C.TIME_UNSET) { firstUs = timeUs; lastUs = timeUs }

@@ -91,6 +91,23 @@ class AssetMediaCacheTest {
         assertNull("one that is gone is gone", cache.open(raw))
     }
 
+    @Test fun `a kept file that cannot be read twice running makes way for another download`() {
+        val cache = AssetMediaCache(tmp.root, legacy)
+        val file = cache.keep(raw)!!
+        var asked = 0
+        fun once(with: Throwable) = runCatching { asked = 0; cache.open(raw) { if (++asked == 1) throw with; false } }
+        val bad = IOException("read failed")
+        assertEquals(bad, once(bad).exceptionOrNull())
+        assertNotNull("a good read in between counts anew", cache.open(raw))
+        assertEquals(bad, once(bad).exceptionOrNull())
+        repeat(3) { assertTrue("short memory is not the file's fault", once(OutOfMemoryError()).exceptionOrNull() is OutOfMemoryError) }
+        assertTrue(file.exists())
+        assertEquals("the second time", null, once(bad).getOrThrow())
+        assertEquals(listOf("asset_media"), tmp.root.everything())
+        assertNotNull("and the next download is kept", cache.keep(raw))
+        assertNotNull(cache.open(raw))
+    }
+
     @Test fun `a raw file is held to its CID, not to what this process noted of it`() {
         val cache = AssetMediaCache(tmp.root, legacy)
         val changed = media.copyOf().also { it[it.size - 1] = 1 }
