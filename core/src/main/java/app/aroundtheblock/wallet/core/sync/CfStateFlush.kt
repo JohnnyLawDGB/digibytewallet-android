@@ -8,10 +8,11 @@ package app.aroundtheblock.wallet.core.sync
  * Most valuable and smallest first: if a bounded teardown flush runs out of time, it is the
  * multi-MB header chain (a restore optimization) that is left one interval stale.
  *
- * CF-WINDOW-RESCAN: the headers land only beside a ledger at least as new. When the pending ledger did
- * not land, the headers are not written either and count as failed, so both are retried together. A
- * rebuild of the filter-header chain moves the ledger back first; new headers beside the old ledger
- * would make a restart read the heights still owed a scan as scanned.
+ * CF-WINDOW-RESCAN: no headers land while a ledger that moved BACK is not on disk ([CfLedgerTrail]). The
+ * stored ledger then claims heights that are owed another scan, and new headers beside it would make a
+ * restart read them as scanned. Such a ledger passes a shut checkpoint gate, at its lowest: it claims less
+ * than the file, so no unsaved history is claimed. A ledger that only moved forward and did not land holds
+ * nothing back: the older one beside newer headers claims too little, never too much.
  *
  * STORE-DURABILITY: a store write answers [StoreWrite]. Only [StoreWrite.FAILED] means the latest
  * state is not on disk; the service's coalesced writer and its synchronous flush both run this one
@@ -20,8 +21,17 @@ package app.aroundtheblock.wallet.core.sync
  * run for a ledger already known to be stale.
  */
 object CfStateFlush {
-    /** A pending ledger: whether a delete has made it stale since it was captured, and its write. */
-    class PendingLedger(val obsolete: () -> Boolean, val write: () -> StoreWrite)
+    /** A pending ledger: its bytes, whether a delete has made it stale since it was captured, the store's
+     *  write, and what the service's snapshots so far say about the file ([CfLedgerTrail]). */
+    class PendingLedger(
+        val bytes: ByteArray,
+        val trail: CfLedgerTrail,
+        val obsolete: () -> Boolean,
+        val write: (ByteArray) -> StoreWrite,
+    ) {
+        internal fun store(b: ByteArray): StoreWrite =
+            runCatching { write(b) }.getOrDefault(StoreWrite.FAILED).also { if (it == StoreWrite.LANDED) trail.landed(b) }
+    }
 
     data class Outcome(val ledger: StoreWrite, val headers: StoreWrite) {
         val ledgerLanded: Boolean get() = !ledger.failed
@@ -37,7 +47,7 @@ object CfStateFlush {
      * [ledger] / [headers] are null when nothing of that kind is pending. [checkpointGate] is asked
      * only for a pending ledger that is not already stale; a shut gate counts as the ledger failing.
      * [beforeHeaders] runs after the ledger and before the headers, whatever is pending.
-     * [headers] is not run when the pending ledger failed.
+     * [headers] is not run, and counts as failed, while a ledger that moved back is still not on disk.
      */
     fun flush(
         ledger: PendingLedger?,
@@ -48,12 +58,16 @@ object CfStateFlush {
         val ledgerResult = when {
             ledger == null -> StoreWrite.NONE
             runCatching(ledger.obsolete).getOrDefault(false) -> StoreWrite.OBSOLETE
-            else -> runCatching { if (checkpointGate()) ledger.write() else StoreWrite.FAILED }.getOrDefault(StoreWrite.FAILED)
+            runCatching(checkpointGate).getOrDefault(false) -> ledger.store(ledger.bytes)
+            else -> StoreWrite.FAILED
         }
+        // The latest did not land (still FAILED, to be retried): the one at the bottom of a move back may.
+        if (ledger != null && ledgerResult.failed) ledger.trail.owed()?.let(ledger::store)
+        val held = ledger != null && ledgerResult != StoreWrite.OBSOLETE && ledger.trail.owed() != null
         runCatching(beforeHeaders)
         val headersResult = when {
             headers == null -> StoreWrite.NONE
-            ledgerResult.failed -> StoreWrite.FAILED
+            held -> StoreWrite.FAILED
             else -> runCatching(headers).getOrDefault(StoreWrite.FAILED)
         }
         return Outcome(ledgerResult, headersResult)

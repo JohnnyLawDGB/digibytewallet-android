@@ -24,6 +24,7 @@ import app.aroundtheblock.wallet.core.bridge.NativeCallback
 import app.aroundtheblock.wallet.core.dandelion.Broadcaster
 import app.aroundtheblock.wallet.core.dandelion.shouldSweepRepublish
 import app.aroundtheblock.wallet.core.sync.CfAbandonmentStore
+import app.aroundtheblock.wallet.core.sync.CfLedgerTrail
 import app.aroundtheblock.wallet.core.sync.CfScanLedgerStore
 import app.aroundtheblock.wallet.core.sync.CfStateFlush
 import app.aroundtheblock.wallet.core.sync.StoreWrite
@@ -301,6 +302,8 @@ class SyncService : Service() {
     // CF scan ledger (Phase-1 observe-only): mirrors pendingFilterHeaders — latest
     // serialized ledger + epoch-at-capture, flushed by the same coalesced writer.
     @Volatile private var pendingCfLedger: Pair<ByteArray, Long>? = null
+    // Whether a ledger that moved back is not on disk yet: no filter headers are stored until it is.
+    private val cfLedgerTrail = CfLedgerTrail { CfScanLedgerStore.load(this) }
     @Volatile private var filterHeadersDirty = false
     private var filterHeaderWriterJob: Job? = null
     private val filterHeaderSaveIntervalMs = 20_000L
@@ -3363,7 +3366,9 @@ class SyncService : Service() {
             // CF scan ledger advanced (Phase-1 observe-only). Record the latest ledger
             // only; the coalesced writer flushes it to a plain file at most once per
             // interval — mirrors onSaveFilterHeaders. Does NOT change sync behavior.
-            pendingCfLedger = data.copyOf() to CfScanLedgerStore.currentEpoch()
+            val pending = data.copyOf() to CfScanLedgerStore.currentEpoch()
+            cfLedgerTrail.note(pending.first, pending.second)   // before a flush can take it
+            pendingCfLedger = pending
             filterHeadersDirty = true
         }
     }
@@ -4234,8 +4239,9 @@ class SyncService : Service() {
         return CfStateFlush.flush(
             ledger = pendingCfLedger?.let { (bytes, ep) ->
                 CfStateFlush.PendingLedger(
+                    bytes, cfLedgerTrail,
                     obsolete = { CfScanLedgerStore.currentEpoch() != ep },
-                    write = { CfScanLedgerStore.write(this, bytes, ep) },
+                    write = { CfScanLedgerStore.write(this, it, ep) },
                 )
             },
             checkpointGate = { persistWalletTransactionsCheckpoint() },

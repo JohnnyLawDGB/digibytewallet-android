@@ -9,10 +9,10 @@
 //   Rescan   when the filter-header chain is replaced because peers disagree with it, every height that was scanned
 //            on the replaced headers and that neither a compiled pin nor a second host stood behind is scanned
 //            again, on both rebuild paths (cfheaders disagreement, cfcheckpt corroboration). A payment the replaced
-//            headers hid is then found with no user action. Heights whose block is no longer resident are surfaced,
-//            never left reading as scanned.
-//   Never less  the stretch several hosts dispute is scanned again however many rebuilds came before; one host's word
-//            never turns a scanned height into a gap; and whatever the script, the wallet finds every payment it would
+//            headers hid is then found with no user action. Heights whose block is no longer resident cannot be
+//            scanned again and stay as they were.
+//   Never less  the stretch several hosts dispute is scanned again however many rebuilds came before; no number
+//            of hosts turns a scanned height into a gap; and whatever the script, the wallet finds every payment it would
 //            find with rebuilds that resume at the scan frontier (run.sh compares the two builds).
 //   Bound    a height below the disputed stretch is scanned again at most CF_RESCAN_MAX times, whoever keeps forcing
 //            rebuilds.
@@ -713,21 +713,14 @@ static void case_backed_heights_not_rescanned(void)
     fxFree(&f);
 }
 
-static void case_below_floor_is_surfaced(void)
+// Blocks under `floor` leave memory, as the pruner frees them.
+static void dropBlocksBelow(Fx *f, uint32_t floor)
 {
-    uint32_t s = aboveTable();
-    Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 60, s + 10, 0, 4);
-    syncFrom(&f, 0, 1);
-    for (uint32_t h = f.low; h < s + 30; h++) {               // the blocks under s + 30 are no longer resident
-        BRMerkleBlock k; k.blockHash = f.hash[h - f.low];
-        BRMerkleBlock *b = BRSetRemove(f.m->blocks, &k); if (b) BRMerkleBlockFree(b);
+    for (uint32_t h = f->low; h < floor; h++) {
+        BRMerkleBlock k; k.blockHash = f->hash[h - f->low];
+        BRMerkleBlock *b = BRSetRemove(f->m->blocks, &k); if (b) BRMerkleBlockFree(b);
     }
-    f.m->floorMemoValid = 0; f.m->mainIndexCount = 0;
-    disagree(&f, 1, 2, 3, 0);
-    check(f.m->compactFilterChain == NULL && BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == s + 30,
-          "the resident part is scanned again");
-    check(BRPeerManagerAbandonedBelow(f.m) == s + 30, "the part whose blocks are gone is surfaced, not left as scanned");
-    fxFree(&f);
+    f->m->floorMemoValid = 0; f->m->mainIndexCount = 0;
 }
 
 // Peers a and b (another network group each) answer the single-height re-check.
@@ -928,11 +921,7 @@ static void case_one_host_makes_no_gap(void)
         else for (int i = 1; i <= 3; i++) mkPeer(&f, i, 9, 9, (uint16_t)(12024 + i));
         syncFrom(&f, 0, 0);
         check(scanned(&f) == f.tip, "setup: honestly scanned to the tip");
-        for (uint32_t h = f.low; h < s + 30; h++) {
-            BRMerkleBlock k; k.blockHash = f.hash[h - f.low];
-            BRMerkleBlock *b = BRSetRemove(f.m->blocks, &k); if (b) BRMerkleBlockFree(b);
-        }
-        f.m->floorMemoValid = 0; f.m->mainIndexCount = 0;
+        dropBlocksBelow(&f, s + 30);
         uint32_t before = scanned(&f);
         if (own) for (int r = 0; r < CF_SINGLE_PEER_REANCHOR_ROUNDS; r++) disagree(&f, 0, -1, -1, 1);
         else disagree(&f, 1, 2, 3, 1);
@@ -942,6 +931,77 @@ static void case_one_host_makes_no_gap(void)
         if (own) check(scanned(&f) >= before, "own node: what it stood behind is not scanned again");
         fxFree(&f);
     }
+}
+
+// Everything is scanned and the older blocks have left memory. Several hosts, in as many network groups, have the chain
+// replaced, through cfheaders or through the re-check. What is resident is scanned again; what is not stays scanned,
+// and never becomes a gap, which would hold sends.
+static void case_below_floor_stays_scanned(void)
+{
+    static const char *resident[3] = { "quorum: the resident part is scanned again",
+        "quorum, a long chain: the disputed stretch is scanned again", "re-check: the disputed stretch is scanned again" };
+    static const char *noGap[3] = { "quorum: no scanned height becomes a gap",
+        "quorum, a long chain: no scanned height becomes a gap", "re-check: no scanned height becomes a gap" };
+    for (int how = 0; how < 3; how++) {
+        uint32_t s = aboveTable(), h = BRCFTopCheckpointHeight() + 3000u;
+        uint32_t tip = how == 0 ? s + 60 : h + 20, floor = how == 0 ? s + 30 : h - 200;
+        Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, tip, how == 0 ? s + 10 : h - 5, 0, how == 2 ? 3 : 4);
+        syncFrom(&f, 0, how == 0);
+        check(scanned(&f) == f.tip, "setup: scanned to the tip");
+        dropBlocksBelow(&f, floor);
+        if (how == 2) recheck(&f, 1, 2, 1);
+        else disagree(&f, 1, 2, 3, how == 1);
+        check(f.m->cfReanchorCount == 1 && f.m->compactFilterChain == NULL, "setup: the chain is replaced");
+        check(BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == floor, resident[how]);
+        check(BRPeerManagerAbandonedBelow(f.m) == 0, noGap[how]);
+        fxFree(&f);
+    }
+}
+
+// The record of what the bound sent back ends where the disputed stretch starts: that stretch is outside the bound.
+static void case_bound_counts_below_the_window(void)
+{
+    uint32_t s = aboveTable();
+    Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 1500, s + 1490, 0, 4);
+    syncFrom(&f, 0, 0);
+    uint32_t next = cfNext(&f);
+    disagree(&f, 1, 2, 3, 1);
+    check(f.m->cfReanchorCount == 1, "setup: the chain is replaced");
+    check(f.m->cfRescanCount == 1 && f.m->cfRescanHigh == next - CF_REBUILD_WINDOW - 1,
+          "the bound's record covers what lies below the disputed stretch, and no more");
+    fxFree(&f);
+}
+
+// A lone peer's rounds rebuild the chain because two hosts, gone since, corroborate a claim. That claim is what the
+// rebuild goes by, also when the lone peer makes another: several hosts are behind it, so the disputed stretch is
+// scanned again although two hosts once stood behind it.
+static void case_lone_rounds_go_by_the_corroborated_claim(void)
+{
+    uint32_t s = aboveTable();
+    Fx f; fxInit(&f, &BRMainNetParams, s - 20, s, s + 60, s + 10, 0, 2);
+    syncFrom(&f, 0, 0);
+    addBlock(&f); drive(&f, 1); answerLast(&f, 1, 0); heal(&f, 1);
+    addBlock(&f); drive(&f, 0); answerLast(&f, 0, 0); heal(&f, 0);
+    addBlock(&f); drive(&f, 1); answerLast(&f, 1, 0); heal(&f, 1);
+    for (int i = 0; i < 2; i++) ((BRPeerContext *)f.p[i])->status = BRPeerStatusDisconnected;
+    mkPeer(&f, 2, 30, 1, BRMainNetParams.standardPort);
+    addBlock(&f);
+    Ask q; while (lastAsk(&f, 2, &q));
+    MGR_LOCK(f.m); f.m->cfHeadersRequestedThrough = 0; MGR_UNLOCK(f.m);
+    drive(&f, 2); answerLast(&f, 2, 1);
+    for (int i = 0; i < 2; i++) {                             // the two that left, agreeing on another header
+        int k = f.m->cfDisagreedCount++;
+        f.m->cfDisagreedPeers[k] = f.p[2]->address; f.m->cfDisagreedPeers[k].u8[13] = (uint8_t)(20 + i);
+        f.m->cfDisagreedPorts[k] = 1; f.m->cfDisagreedPrev[k] = hashOf(7, 7);
+    }
+    for (int r = 1; r < CF_SINGLE_PEER_REANCHOR_ROUNDS; r++) {
+        while (lastAsk(&f, 2, &q));
+        MGR_LOCK(f.m); f.m->cfHeadersRequestedThrough = 0; MGR_UNLOCK(f.m);
+        drive(&f, 2); answerLast(&f, 2, 1);
+    }
+    check(f.m->cfReanchorCount == 1 && f.m->compactFilterChain == NULL, "setup: the lone peer's rounds rebuild the chain");
+    check(BRCFScanLedgerLowestNeededHeight(&f.m->cfLedger) == s, "the disputed stretch is scanned again");
+    fxFree(&f);
 }
 
 // Many random scripts of honest and forged service, rebuilds by one host and by several, and reorgs. Each prints
@@ -979,6 +1039,7 @@ static void case_never_less(void)
         disagree(&f, 0, 1, 2, 0);
         heal(&f, 3);
         printf("SCRIPT %u %s\n", seed, payFound(&f) ? "found" : "missed");
+        if (BRPeerManagerAbandonedBelow(f.m) != 0) check(0, "no script ends with a gap");
         fxFree(&f);
     }
 }
@@ -1030,7 +1091,9 @@ static const Case CASES[] = {
     { "corroborated_rebuild_rescans",     case_corroborated_rebuild_rescans },
     { "lone_hatch_rescans",               case_lone_hatch_rescans },
     { "backed_heights_not_rescanned",     case_backed_heights_not_rescanned },
-    { "below_floor_is_surfaced",          case_below_floor_is_surfaced },
+    { "below_floor_stays_scanned",        case_below_floor_stays_scanned },
+    { "bound_counts_below_the_window",    case_bound_counts_below_the_window },
+    { "lone_rounds_go_by_the_corroborated_claim", case_lone_rounds_go_by_the_corroborated_claim },
     { "rescans_are_bounded",              case_rescans_are_bounded },
     { "answer_counts_once",               case_answer_counts_once },
     { "source_is_who_answered",           case_source_is_who_answered },

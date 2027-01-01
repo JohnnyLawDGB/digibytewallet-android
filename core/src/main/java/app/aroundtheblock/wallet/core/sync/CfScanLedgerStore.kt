@@ -111,6 +111,16 @@ object CfScanLedgerStore {
         return parkedAt + 4L + b.u32(parkedAt) * parkedEntry == len
     }
 
+    /** The height the scan of ledger [b] resumes at (BRCFScanLedgerLowestNeededHeight): one above its frontier, or its
+     *  surfaced watermark if that is higher. Null when [b] is no ledger this build reads. */
+    internal fun lowestNeeded(b: ByteArray): Long? {
+        if (b.size < 24 || b.u32(0) != LEDGER_MAGIC) return null
+        val version = b.u32(4)
+        if (version !in 1L..LEDGER_VERSION_MAX) return null
+        val abandonedBelow = if (version >= 2L) b.u32(20) else 0L
+        return maxOf(b.u32(12) + 1L, abandonedBelow)
+    }
+
     internal const val LEDGER_MAGIC = 0x43464C31L // "CFL1", BRCFScanLedger.c
 
     /** The newest ledger version BRCFScanLedgerParse reads (BR_CF_RESTORE_LEDGER_VERSION_MAX); pinned to the C

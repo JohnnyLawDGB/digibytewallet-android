@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * STORE-DURABILITY: only a write that FAILED is reported for retry. A snapshot a delete made stale is
@@ -12,8 +14,15 @@ import org.junit.Test
  */
 class CfStateFlushTest {
 
+    companion object {
+        /** The fixed part of a stored ledger (BRCFScanLedgerSerialize), nothing outstanding. */
+        fun bytes(scanned: Int, abandonedBelow: Int = 0, version: Int = 3): ByteArray =
+            ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x43464C31).putInt(version).putInt(1).putInt(scanned).putInt(scanned).putInt(abandonedBelow).array()
+    }
+
     private fun ledger(result: StoreWrite = StoreWrite.LANDED, obsolete: Boolean = false, writes: MutableList<String>? = null) =
-        CfStateFlush.PendingLedger({ obsolete }, { writes?.add("ledger"); result })
+        CfStateFlush.PendingLedger(bytes(100), CfLedgerTrail { null }, { obsolete }, { writes?.add("ledger"); result })
 
     @Test fun `both landed`() {
         val o = CfStateFlush.flush(ledger(), { true }, { StoreWrite.LANDED })
@@ -47,18 +56,99 @@ class CfStateFlushTest {
         assertFalse(o.allLanded)
     }
 
-    @Test fun `headers never land without their ledger`() {
-        var written = 0
-        val headers = { written++; StoreWrite.LANDED }
-        val failed = CfStateFlush.flush(ledger(StoreWrite.FAILED), { true }, headers)
-        val gated = CfStateFlush.flush(ledger(), { false }, headers)
-        val threw = CfStateFlush.flush(CfStateFlush.PendingLedger({ false }, { error("x") }), { true }, headers)
-        assertEquals(0, written)
-        for (o in listOf(failed, gated, threw)) assertEquals("kept for the retry", StoreWrite.FAILED, o.headers)
-        // a stale ledger, or none pending, holds nothing back
-        CfStateFlush.flush(ledger(obsolete = true), { true }, headers)
-        CfStateFlush.flush(null, { true }, headers)
-        assertEquals(2, written)
+    // CF-WINDOW-RESCAN. A small wallet of stores: what is on "disk", and the service's trail over it.
+    private class Disk(frontier: Int?) {
+        var ledger: ByteArray? = frontier?.let { bytes(it) }
+        var headers = 0
+        var fails = false
+        var epoch = 0L
+        val trail = CfLedgerTrail { ledger }
+        lateinit var pending: Pair<ByteArray, Long>
+
+        /** The core hands over a ledger scanned through [scanned]. */
+        fun note(scanned: Int, abandonedBelow: Int = 0) {
+            pending = bytes(scanned, abandonedBelow) to epoch
+            trail.note(pending.first, epoch)
+        }
+
+        fun flush(gate: Boolean = true) = CfStateFlush.flush(
+            CfStateFlush.PendingLedger(pending.first, trail, { epoch != pending.second }) {
+                if (fails) StoreWrite.FAILED else { ledger = it; StoreWrite.LANDED }
+            },
+            { gate }, { headers++; StoreWrite.LANDED },
+        )
+
+        val stored: Long? get() = ledger?.let(CfScanLedgerStore::lowestNeeded)
+    }
+
+    @Test fun `a ledger frozen behind the headers holds nothing back`() {
+        val d = Disk(1_000)
+        for (scanned in listOf(2_000, 3_000, 2_500)) {   // forward, and back to a height still above the file's
+            d.note(scanned)
+            val o = d.flush(gate = false)
+            assertEquals(StoreWrite.FAILED, o.ledger)
+            assertEquals(StoreWrite.LANDED, o.headers)
+        }
+        assertEquals(3, d.headers)
+        assertEquals("the refused checkpoint still keeps the frontier where it was", 1_001L, d.stored)
+    }
+
+    @Test fun `no headers land while a ledger that moved back is not on disk`() {
+        val d = Disk(1_000)
+        d.fails = true
+        d.note(400)
+        assertEquals("kept for the retry", StoreWrite.FAILED, d.flush().headers)
+        d.note(1_500)                                    // caught up before it ever landed
+        assertEquals(StoreWrite.FAILED, d.flush().headers)
+        assertEquals(0, d.headers)
+        d.fails = false
+        assertTrue(d.flush().allLanded)
+        assertEquals(1_501L, d.stored)
+        d.fails = true
+        d.note(1_600)
+        assertEquals("the debt is paid once", StoreWrite.LANDED, d.flush().headers)
+    }
+
+    @Test fun `a ledger that moved back passes a shut gate, at its lowest`() {
+        val d = Disk(1_000)
+        d.note(700); d.note(400); d.note(1_500)
+        val o = d.flush(gate = false)
+        assertEquals("the latest is still owed", StoreWrite.FAILED, o.ledger)
+        assertEquals(StoreWrite.LANDED, o.headers)
+        assertEquals(401L, d.stored)
+        d.note(1_600)
+        assertEquals(StoreWrite.LANDED, d.flush(gate = false).headers)
+        assertEquals("nothing above the gate is ever stored", 401L, d.stored)
+    }
+
+    @Test fun `an older ledger landing late does not pay for a move back after it`() {
+        val d = Disk(1_000)
+        d.note(1_200)
+        val older = d.pending
+        d.note(400)
+        d.trail.landed(older.first)
+        assertTrue(d.trail.owed() != null)
+        d.fails = true
+        assertEquals(StoreWrite.FAILED, d.flush().headers)
+    }
+
+    @Test fun `a delete ends the debt, and no file owes nothing`() {
+        val d = Disk(1_000)
+        d.fails = true
+        d.note(400)
+        d.epoch++; d.ledger = null
+        assertEquals("the snapshot is stale", StoreWrite.LANDED, d.flush().headers)
+        d.note(300)
+        assertEquals(StoreWrite.LANDED, d.flush().headers)
+        assertEquals(null, d.trail.owed())
+    }
+
+    @Test fun `the resume height is the core's`() {
+        assertEquals(401L, CfScanLedgerStore.lowestNeeded(bytes(400)))
+        assertEquals(900L, CfScanLedgerStore.lowestNeeded(bytes(400, abandonedBelow = 900)))
+        assertEquals(401L, CfScanLedgerStore.lowestNeeded(bytes(400, abandonedBelow = 900, version = 1)))
+        assertEquals(null, CfScanLedgerStore.lowestNeeded(ByteArray(28)))
+        assertEquals(null, CfScanLedgerStore.lowestNeeded(ByteArray(3)))
     }
 
     @Test fun `a shut checkpoint gate does not write the ledger and counts as failed`() {
@@ -91,7 +181,7 @@ class CfStateFlushTest {
     }
 
     @Test fun `a write that throws counts as failed`() {
-        val o = CfStateFlush.flush(CfStateFlush.PendingLedger({ false }, { error("y") }), { true }, { error("x") })
+        val o = CfStateFlush.flush(CfStateFlush.PendingLedger(bytes(100), CfLedgerTrail { null }, { false }, { error("y") }), { true }, { error("x") })
         assertEquals(CfStateFlush.Outcome(StoreWrite.FAILED, StoreWrite.FAILED), o)
     }
 }
