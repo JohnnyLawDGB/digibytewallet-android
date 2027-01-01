@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.wallets.EntryState
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 
 /**
@@ -66,16 +67,19 @@ internal class AssetMediaCache(
     fun discard(cid: String) { part(cid).delete() }
 
     /**
-     * The kept file of [cid] when it is still what was downloaded. One that is not is deleted, and that is null. Null
-     * too, soon after [stopped] says so, and then nothing was decided about the file.
+     * The kept file of [cid] when it is still what was downloaded. One that is shown not to be is deleted, and that
+     * is null. Null too, soon after [stopped] says so, and then nothing was decided about the file. A read that fails
+     * and a memory that is short are thrown, and leave the file where it is.
      */
     @Synchronized
     fun open(cid: String, stopped: () -> Boolean = { false }): Pair<File, MediaFile>? {
         val known = kept[cid] ?: return null
         val file = media(cid)
-        val media = runCatching {
+        val media = try {
             if (file.length() == known.size && unchanged(cid, file, known, stopped)) MediaFileCheck.read(file, stopped) as? MediaFile else null
-        }.getOrNull()
+        } catch (e: IOException) {
+            if (stopped()) null else throw e
+        }
         if (media == null && stopped()) return null
         if (media == null) {
             file.delete()

@@ -1097,7 +1097,7 @@ Entries the parsers do not know pass beside what is played when they are on a sh
 
 **WAV** (`WavExtractor`, `WavHeaderReader`). The `fmt ` chunk is copied whole: 16 to 4,096 bytes, in the file. Other chunks are stepped over, at most 1,024; `ds64` is refused. A sample is a tenth of a second: 614 KB at the highest rate, channels and bits the check allows. Compressed kinds, which have tables of their own, are refused.
 
-**The check itself** is held to the same bounds as the parsers: 16 MiB and 1.5 seconds of processor time on the test machine, for files of up to 32 MiB made to keep it busy, and for every file of the fuzzer. It reads through one buffer of 4 KiB, and a stop of the download stops it at the next one. If the memory is short all the same, the file is given up and the app goes on.
+**The check itself** is held to the same bounds as the parsers: 16 MiB and 1.5 seconds of processor time on the test machine, for files of up to 32 MiB made to keep it busy, and for every file of the fuzzer. It reads through one buffer of 4 KiB, and a stop of the download stops it at the next one. If the memory is short all the same, or a read fails, the tap ends with `Failed`, which says nothing about the file: a kept one stays, and only one shown to be another is deleted.
 
 ## 14. MEDIA-ENGINE (as built, 4.1.7)
 
