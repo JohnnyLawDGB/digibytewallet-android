@@ -199,7 +199,6 @@ class OnboardingCommitAddTest {
 
     /** A flow that creates a wallet, its phrase on the screen; [stateAt] is the app's lock state. */
     private fun creating(): OnboardingViewModel {
-        every { registry.find(any()) } returns null
         every { provisioner.prepareSeedKey(any(), any()) } returns (entry.copy(origin = WalletOrigin.CREATED) to SeedKeyReadiness.NEEDS_DEVICE_CREDENTIAL)
         return onboardingViewModel(walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner, registry = registry).also {
             flows += it
@@ -218,11 +217,12 @@ class OnboardingCommitAddTest {
         assertTrue(up.await(5, TimeUnit.SECONDS))
         state.value = locked
         ViewModelStore().holding(vm).clear()
-        verify(timeout = 5_000, exactly = 1) { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        // With its reservation: the registry writes none for one that became a wallet, or is older than one.
+        verify(timeout = 5_000, exactly = 1) { registry.noteInterruptedAdd(WalletOrigin.CREATED, match { it.id == entry.id }) }
         // It answers, to an app that is locked by then.
         state.value = app.aroundtheblock.wallet.core.WalletState.Unlocked
         assertEquals(AddResult.Failed, settle(creating()) { state.value = locked })
-        verify(exactly = 2) { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        verify(exactly = 2) { registry.noteInterruptedAdd(WalletOrigin.CREATED, match { it.id == entry.id }) }
         assertTrue("an exception escaped: $escaped", escaped.isEmpty())
     }
 
@@ -233,28 +233,20 @@ class OnboardingCommitAddTest {
         assertEquals(AddResult.Failed, settle(creating()))
         every { provisioner.add(any(), any(), any(), any(), any(), any()) } answers { state.value = locked; AddResult.Added(entry) }
         assertTrue(settle(creating()) is AddResult.Added)
-        // Cleared while the add lands: the wallet is there, so nobody is told it is not.
-        state.value = app.aroundtheblock.wallet.core.WalletState.Unlocked
-        val vm = creating()
-        every { registry.find(any()) } returns entry.copy(state = EntryState.READY)
-        every { provisioner.add(any(), any(), any(), any(), any(), any()) } answers { throw java.util.concurrent.CancellationException() }
-        vm.commitAdd(null) { }
-        verify(timeout = 5_000) { registry.find(entry.id) }
-        Thread.sleep(50)
-        verify(exactly = 0) { registry.noteInterruptedAdd(any()) }
+        verify(exactly = 0) { registry.noteInterruptedAdd(any(), any()) }
     }
 
     @Test fun `a lock while the new phrase is on the screen is noted, leaving by hand is not`() {
         ViewModelStore().holding(creating()).clear()
-        verify(exactly = 0) { registry.noteInterruptedAdd(any()) }
+        verify(exactly = 0) { registry.noteInterruptedAdd(any(), any()) }
         val vm = creating()
         state.value = locked
         ViewModelStore().holding(vm).clear()
-        verify(exactly = 1) { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        verify(exactly = 1) { registry.noteInterruptedAdd(WalletOrigin.CREATED, null) }
         // A phrase the user brought along is still theirs; nothing was written down for this.
         val restoring = creating().apply { setRecoveryMnemonic(phrase) }
         ViewModelStore().holding(restoring).clear()
-        verify(exactly = 1) { registry.noteInterruptedAdd(any()) }
+        verify(exactly = 1) { registry.noteInterruptedAdd(any(), any()) }
     }
 
     private val visits = app.aroundtheblock.wallet.ForegroundVisits()

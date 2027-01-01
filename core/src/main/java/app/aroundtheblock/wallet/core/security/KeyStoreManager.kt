@@ -127,6 +127,13 @@ class KeyStoreManager(
 
     private val authAlias: String get() = alias + AUTH_ALIAS_SUFFIX
 
+    /** The system says the phone has no screen lock. Unlike ![isDeviceSecure], false when it could not be asked. */
+    fun deviceLockIsOff(): Boolean = try {
+        (context?.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceSecure == false
+    } catch (e: Exception) {
+        false
+    }
+
     /** True when the device has a secure lock screen — binding is only possible then;
      *  keygen with auth required on an unsecured device throws (the API 33 crash). */
     fun isDeviceSecure(): Boolean = try {

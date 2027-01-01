@@ -38,6 +38,9 @@ class WalletRegistry(
     private val recordsOnDisk: () -> List<Pair<String, Boolean?>>,
     private val random: SecureRandom = SecureRandom(),
 ) {
+    /** How the wallet was to be made, and the reservation it had, if it got that far. */
+    private class InterruptedAdd(val origin: WalletOrigin, val id: String?)
+
     /** The parsed registry. Legacy is held as fields because it has no array entry. */
     private class Doc(
         val entries: MutableList<WalletEntry> = mutableListOf(),
@@ -46,8 +49,8 @@ class WalletRegistry(
         var legacyState: EntryState = EntryState.READY,
         var activeMainnet: String? = null,
         var activeTestnet: String? = null,
-        /** An add that was cut short, until the user was told ([interruptedAdd]): how the wallet was to be made. */
-        var interruptedAdd: WalletOrigin? = null,
+        /** An add that was cut short, until the user was told ([interruptedAdd]). */
+        var interruptedAdd: InterruptedAdd? = null,
     ) {
         fun active(testnet: Boolean) = if (testnet) activeTestnet else activeMainnet
         fun setActive(testnet: Boolean, id: String?) {
@@ -114,6 +117,8 @@ class WalletRegistry(
         if (i < 0 || doc.entries[i].state != EntryState.PENDING) return false
         val entry = doc.entries[i].copy(state = EntryState.READY)
         doc.entries[i] = entry
+        // A wallet was added since: "the wallet was not added" would be read as being about this one.
+        doc.interruptedAdd = null
         if (makeActive) doc.setActive(entry.testnet == true, id)
         return save(doc)
     }
@@ -144,14 +149,32 @@ class WalletRegistry(
      * The add that was cut short by a lock or the end of the process, which the user has not been told of yet,
      * or null. Kept here because only a later unlock can say it, often in another process.
      */
-    fun interruptedAdd(): WalletOrigin? = load().interruptedAdd
+    fun interruptedAdd(): WalletOrigin? {
+        val doc = load()
+        // Never about a wallet that is there after all.
+        return doc.interruptedAdd?.takeIf { note -> note.id == null || doc.entries.none { it.id == note.id && it.state == EntryState.READY } }?.origin
+    }
 
-    /** Writes down that an add was cut short. Nothing is written once no wallet is left on the phone. */
-    fun noteInterruptedAdd(origin: WalletOrigin): Boolean = synchronized(MUTATION_LOCK) {
+    /**
+     * Writes down that an add was cut short; [reserved] is its reservation, if it had one, also when that was
+     * dropped by now. Nothing is written once no wallet is left on the phone, for a reservation that became a
+     * wallet, or for one older than a wallet added since.
+     */
+    fun noteInterruptedAdd(origin: WalletOrigin, reserved: WalletEntry? = null): Boolean = synchronized(MUTATION_LOCK) {
         if (WipeGuard.wiping || !anyRecordExists()) return false
         val doc = load()
-        doc.interruptedAdd = origin
+        if (reserved != null && addedSince(reserved, doc)) return false
+        doc.interruptedAdd = InterruptedAdd(origin, reserved?.id)
         return save(doc)
+    }
+
+    /**
+     * [reserved] itself, or a wallet reserved after it, is READY. Entries are kept in the order they were
+     * reserved; one that was dropped has only its time left, and the same second counts as since.
+     */
+    private fun addedSince(reserved: WalletEntry, doc: Doc): Boolean {
+        val at = doc.entries.indexOfFirst { it.id == reserved.id }
+        return doc.entries.withIndex().any { (i, e) -> e.state == EntryState.READY && if (at >= 0) i >= at else e.createdAt >= reserved.createdAt }
     }
 
     /** The user was told. Writes nothing when nothing was owed. */
@@ -165,7 +188,9 @@ class WalletRegistry(
     /** [interruptedAdd]: the entry is an add the process did not live to finish, noted in the same commit. */
     fun drop(id: String, interruptedAdd: Boolean = false): Boolean = synchronized(MUTATION_LOCK) {
         val doc = load()
-        if (interruptedAdd) doc.entries.firstOrNull { it.id == id }?.let { doc.interruptedAdd = it.origin }
+        if (interruptedAdd) {
+            doc.entries.firstOrNull { it.id == id }?.takeUnless { addedSince(it, doc) }?.let { doc.interruptedAdd = InterruptedAdd(it.origin, it.id) }
+        }
         if (id == WalletIds.LEGACY) {
             // Legacy has no array entry; its record going away is what unlists it.
             doc.legacyState = EntryState.READY
@@ -317,7 +342,10 @@ class WalletRegistry(
         val active = root.optJSONObject("active")
         doc.activeMainnet = active?.optString("mainnet", "")?.ifEmpty { null }
         doc.activeTestnet = active?.optString("testnet", "")?.ifEmpty { null }
-        doc.interruptedAdd = WalletOrigin.entries.firstOrNull { it.name == root.optString(INTERRUPTED_ADD) }
+        // Display only: one that does not read is none, and never a reason to rebuild the registry.
+        doc.interruptedAdd = root.optJSONObject(INTERRUPTED_ADD)?.let { o ->
+            WalletOrigin.entries.firstOrNull { it.name == o.optString("origin") }?.let { InterruptedAdd(it, o.optString("id", "").ifEmpty { null }) }
+        }
         return doc
     }
 
@@ -345,7 +373,7 @@ class WalletRegistry(
         doc.activeTestnet?.let { active.put("testnet", it) }
         val root = JSONObject().put("v", VERSION).put("entries", arr).put("legacy", legacy).put("active", active)
         // Absent when nothing is owed; a release before 4.1.7 does not read it and drops it at its next change.
-        doc.interruptedAdd?.let { root.put(INTERRUPTED_ADD, it.name) }
+        doc.interruptedAdd?.let { note -> root.put(INTERRUPTED_ADD, JSONObject().put("origin", note.origin.name).also { o -> note.id?.let { o.put("id", it) } }) }
         return root.toString()
     }
 

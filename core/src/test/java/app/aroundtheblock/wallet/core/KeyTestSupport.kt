@@ -106,6 +106,7 @@ internal fun keyStoreManagerOver(k: KeysInVault): KeyStoreManager {
     every { ksm.deleteLegacyKey() } answers { k.vault.delete(k.alias) }
     every { ksm.deleteKey() } answers { k.vault.delete(k.alias); k.vault.delete(k.bound) }
     every { ksm.isDeviceSecure() } answers { k.authBound }
+    every { ksm.deviceLockIsOff() } answers { !k.authBound }
     every { ksm.isKeyValid() } answers { k.alias in k.vault.keys }
     return ksm
 }

@@ -133,6 +133,9 @@ sealed class LostPinOutcome {
 
     /** The wallet key is gone with the device lock: only a restore from the phrase recovers it. */
     object KeyLost : LostPinOutcome()
+
+    /** The phone did not find the wallet key, and that is no proof it is gone ([KeystoreKeyInvalidatedException.proven]). */
+    object KeyNotFound : LostPinOutcome()
     /** The only wallet on this phone could not be read: erase and restore. Never with another wallet stored. */
     object Unreadable : LostPinOutcome()
     /** The active wallet could not be read; [id], whose phrase matched, is on this network: restart into it. */
@@ -364,7 +367,7 @@ class LostPinRecovery(
         }
         val result = when (checked) {
             Authed.Declined -> return LostPinOutcome.Unchecked
-            Authed.KeyLost -> return LostPinOutcome.KeyLost
+            is Authed.KeyLost -> return keyLost(checked)
             is Authed.Ok -> when (val c = checked.value) {
                 is Forgotten.Refused -> return c.outcome
                 is Forgotten.Checked -> c.result
@@ -387,7 +390,7 @@ class LostPinRecovery(
         if (match.rebuild || (forgotten && matched.pinLayerState() != PinLayerState.NOT_LAYERED)) {
             val rebuilt = when (val r = authed(deviceCredential) { matched.rebuildLayeredRecordFromPhrase(mnemonic, passphrase) }) {
                 Authed.Declined -> return LostPinOutcome.Unchecked
-                Authed.KeyLost -> return LostPinOutcome.KeyLost
+                is Authed.KeyLost -> return keyLost(r)
                 is Authed.Ok -> r.value
             }
             if (!rebuilt) return if (onlyOneWallet()) LostPinOutcome.Unreadable else LostPinOutcome.Unchecked
@@ -406,7 +409,7 @@ class LostPinRecovery(
         }
         val opened = when (val o = authed(deviceCredential) { openActiveOrLayered(openActive) }) {
             Authed.Declined -> return LostPinOutcome.Unchecked
-            Authed.KeyLost -> return LostPinOutcome.KeyLost
+            is Authed.KeyLost -> return keyLost(o)
             is Authed.Ok -> o.value
         }
         if (opened) return if (accept(match, forgotten)) LostPinOutcome.Opened(pinOnly = false) else LostPinOutcome.NotNeeded
@@ -433,7 +436,7 @@ class LostPinRecovery(
         if (!inForgottenPinState() || !(pinManager.holdsDataKey() || pinManager.layerKeyLost)) return LostPinOutcome.NotNeeded
         return when (val r = authed(deviceCredential) { repairOnce(mnemonic, passphrase) }) {
             Authed.Declined -> LostPinOutcome.Unchecked
-            Authed.KeyLost -> LostPinOutcome.KeyLost
+            is Authed.KeyLost -> keyLost(r)
             is Authed.Ok -> r.value
         }
     }
@@ -467,14 +470,16 @@ class LostPinRecovery(
     }
 
     /** One wallet on the phone, either network. A registry that cannot be read is not "one". */
-    private fun onlyOneWallet(): Boolean =
+    fun onlyOneWallet(): Boolean =
         runCatching { (registry.list(false) + registry.list(true)).distinctBy { it.id }.size <= 1 }.getOrDefault(false)
 
     private sealed class Authed<out T> {
         class Ok<T>(val value: T) : Authed<T>()
         object Declined : Authed<Nothing>()
-        object KeyLost : Authed<Nothing>()
+        class KeyLost(val proven: Boolean) : Authed<Nothing>()
     }
+
+    private fun keyLost(answer: Authed.KeyLost) = if (answer.proven) LostPinOutcome.KeyLost else LostPinOutcome.KeyNotFound
 
     private suspend fun <T> authed(prompt: suspend () -> Boolean, block: () -> T): Authed<T> = try {
         Authed.Ok(block())
@@ -487,12 +492,12 @@ class LostPinRecovery(
             } catch (e2: KeystoreUserAuthRequiredException) {
                 Authed.Declined
             } catch (e2: KeystoreKeyInvalidatedException) {
-                Authed.KeyLost
+                Authed.KeyLost(e2.proven)
             }
         }
     } catch (e: KeystoreKeyInvalidatedException) {
-        runCatching { Log.w(TAG, "wallet key invalidated") }
-        Authed.KeyLost
+        runCatching { Log.w(TAG, "wallet key invalidated or not found") }
+        Authed.KeyLost(e.proven)
     }
 
     private companion object {

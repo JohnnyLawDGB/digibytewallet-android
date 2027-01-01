@@ -33,6 +33,27 @@ class PhraseFlowTest {
         assertEquals(PhraseStep.Say(R.string.phrase_is_testnet), phraseStep(LostPinOutcome.TestnetPhrase))
         assertEquals(PhraseStep.Say(null, 9L), phraseStep(LostPinOutcome.LockedOut(9L)))
         assertEquals(PhraseStep.KeyLost, phraseStep(LostPinOutcome.KeyLost))
+        assertEquals("a key that may be there is said to be gone", PhraseStep.Say(R.string.unlock_key_not_found), phraseStep(LostPinOutcome.KeyNotFound))
+    }
+
+    @Test fun `the phrase screen speaks of one wallet only when it is known to be the only one`() {
+        val recovery = mockk<app.aroundtheblock.wallet.core.security.LostPinRecovery>()
+        val vm = LostPinPhraseViewModel(recovery, mockk(), mockk(), mockk())
+        for ((only, said) in listOf(true to KeyGone.ONLY_WALLET, false to KeyGone.OTHERS)) {
+            every { recovery.onlyOneWallet() } returns only
+            assertEquals(said, runBlocking { vm.keyGone() })
+        }
+    }
+
+    /** Followed to the letter these erase wallets, so what each one names is held, in English. */
+    @Test fun `what is said of a lost key names all that goes, and one not found names no erasing`() {
+        val en = { name: String -> everyBody(name).entries.single { "/values/" in it.key }.value }
+        for (name in listOf("unlock_key_gone", "unlock_key_gone_others")) {
+            for (needed in listOf("clear this app’s storage", "the phrase of each one, and its passphrase if it has one", "payment notes", "contacts")) assertTrue("$name: $needed", needed in en(name))
+        }
+        everyBody("unlock_key_gone"); everyBody("unlock_key_gone_others")
+        for (word in listOf("storage", "erase", "clear", "remove")) assertTrue(word, word !in en("unlock_key_not_found").lowercase())
+        for (name in listOf("wallet_not_added_created", "wallet_not_added_restored")) assertTrue("If the wallet is in your list, keep its phrase." in en(name))
     }
 
     @Test fun `after the PIN the proven wallet is opened, or the unlock screen offers it`() {

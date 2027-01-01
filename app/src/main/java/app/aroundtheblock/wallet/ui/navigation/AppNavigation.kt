@@ -508,9 +508,10 @@ fun AppNavigation(
                 var restoring by remember { mutableStateOf(lostPinRestorePending.value) }
                 // The wallet's key is gone (device lock removed): the record is still stored, so
                 // PinSetupScreen would only fail with pin_err_wallet. Say what recovers it instead.
-                var keyLost by rememberSaveable { mutableStateOf(false) }
-                if (keyLost) {
-                    app.aroundtheblock.wallet.ui.onboarding.KeyGonePage(onBack = null)
+                var keyGone by rememberSaveable { mutableStateOf<app.aroundtheblock.wallet.ui.onboarding.KeyGone?>(null) }
+                val gone = keyGone
+                if (gone != null) {
+                    app.aroundtheblock.wallet.ui.onboarding.KeyGonePage(gone, onBack = null)
                 } else if (restoring) {
                     LaunchedEffect(Unit) {
                         // Restore-crash bracket (see UnlockScreen's unlock path for the
@@ -541,7 +542,7 @@ fun AppNavigation(
                             // The record is still stored, so PinSetupScreen is NOT shown (it would
                             // report pin_err_wallet): the restore message is, as at unlock.
                             android.util.Log.e("AppNavigation", "wallet key permanently invalidated", e)
-                            keyLost = true
+                            keyGone = app.aroundtheblock.wallet.ui.onboarding.KeyGone.of(e.proven, onlyWallet = withContext(Dispatchers.IO) { lostPin.onlyOneWallet() })
                         } catch (e: app.aroundtheblock.wallet.core.security.PinLayerLockedException) {
                             // PIN-LAYER: the proven phrase was another wallet's and this one is closed
                             // (the app was recreated before its PIN was set): back to the phrase, below.
@@ -549,7 +550,7 @@ fun AppNavigation(
                         }
                         lostPinRestorePending.value = false
                         // No PIN is stored over a wallet that did not open: back to the phrase.
-                        if (!keyLost && !walletManager.isWalletReady()) {
+                        if (keyGone == null && !walletManager.isWalletReady()) {
                             android.util.Log.w("AppNavigation", "lost-PIN restore did not open the wallet — back to the check")
                             navController.navigate(LOST_PIN_PHRASE_ROUTE) {
                                 popUpTo(0) { inclusive = true }

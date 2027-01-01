@@ -766,7 +766,7 @@ class OnboardingViewModel @Inject constructor(
                         withContext(Dispatchers.IO) { provisioner.abandon(left.id) }
                     }
                     // No answer, or one given to a locked app, is one this screen does not show.
-                    if (ended == null || (ended !is AddResult.Added && !unlocked())) noteInterruptedAdd(left?.id, origin)
+                    if (ended == null || (ended !is AddResult.Added && !unlocked())) noteInterruptedAdd(left, origin)
                 }
                 addInFlight = false
             }
@@ -791,15 +791,11 @@ class OnboardingViewModel @Inject constructor(
 
     /**
      * ADD mode, cut short with nothing shown: the wallet screen says so after the next unlock, since a phrase may
-     * have been written down by now. Not when the wallet [reserved] was added after all (the add landed
-     * as this ViewModel was cleared), and never in the way: a note that does not land is only not shown.
+     * have been written down by now. The registry writes none when [reserved] was added after all (the add landed
+     * as this ViewModel was cleared). Never in the way: a note that does not land is only not shown.
      */
-    private suspend fun noteInterruptedAdd(reserved: String?, origin: WalletOrigin) = withContext(Dispatchers.IO) {
-        runCatching {
-            if (reserved == null || registry.find(reserved)?.state != app.aroundtheblock.wallet.core.wallets.EntryState.READY) {
-                registry.noteInterruptedAdd(origin)
-            }
-        }
+    private suspend fun noteInterruptedAdd(reserved: WalletEntry?, origin: WalletOrigin) = withContext(Dispatchers.IO) {
+        runCatching { registry.noteInterruptedAdd(origin, reserved) }
         Unit
     }
 

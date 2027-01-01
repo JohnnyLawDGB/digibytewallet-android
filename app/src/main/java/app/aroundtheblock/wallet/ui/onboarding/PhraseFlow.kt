@@ -40,7 +40,25 @@ fun phraseStep(outcome: LostPinOutcome): PhraseStep = when (outcome) {
     // NotNeeded: a PIN was set meanwhile, or no record is left: the start decides again.
     LostPinOutcome.Unchecked, LostPinOutcome.NotNeeded -> PhraseStep.Say(R.string.lost_pin_unchecked)
     LostPinOutcome.KeyLost -> PhraseStep.KeyLost
+    LostPinOutcome.KeyNotFound -> PhraseStep.Say(KeyGone.NOT_FOUND.text)
     is LostPinOutcome.SwitchTo -> PhraseStep.Wait
+}
+
+/**
+ * What is said of a wallet whose key went with the phone's screen lock. The first two name the erase steps, so
+ * they are only for a key that is proven gone; [NOT_FOUND] says try again and never speaks of erasing.
+ */
+enum class KeyGone(@StringRes val text: Int) {
+    ONLY_WALLET(R.string.unlock_key_gone), OTHERS(R.string.unlock_key_gone_others), NOT_FOUND(R.string.unlock_key_not_found);
+
+    companion object {
+        /** [onlyWallet]: known to be the only one on the phone; a list that could not be read is not that. */
+        fun of(proven: Boolean, onlyWallet: Boolean): KeyGone = when {
+            !proven -> NOT_FOUND
+            onlyWallet -> ONLY_WALLET
+            else -> OTHERS
+        }
+    }
 }
 
 /** What the screen says a phrase is asked for. [beforeFirstPin]: [LostPinRecovery.beforeFirstPin]. */

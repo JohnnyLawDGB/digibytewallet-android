@@ -42,7 +42,7 @@ data class OtherWalletRow(val id: String, val testnet: Boolean, val name: String
 
 /**
  * What the right PIN found: nothing wrong, a wallet that needs its own phrase, one that could not be read, or
- * one whose key went with the phone's screen lock. [offersForgotPin]: "Forgot PIN?" may still be a way on.
+ * one whose key went with the phone's screen lock, or was not found ([KeyGone]). [offersForgotPin]: "Forgot PIN?" may still be a way on.
  * It is not for a wallet that needs its own phrase (the PIN was right), nor for one whose key is gone: it
  * would take the phrase and could not open the wallet with it.
  */
@@ -178,8 +178,7 @@ class UnlockWalletsViewModel internal constructor(
             // The device lock was removed and the bound key with it: only the written phrase is left, and
             // where to use it depends on whether another wallet may still open.
             runCatching { Log.e(TAG, "wallet key permanently invalidated", e) }
-            val several = readOthers()
-            return UnlockStep.Say(if (several) R.string.unlock_key_gone_others else R.string.unlock_key_gone, ClosedWallet.KEY_GONE)
+            return UnlockStep.Say(KeyGone.of(e.proven, onlyWallet = readOthers() == false).text, ClosedWallet.KEY_GONE)
         } catch (e: PinLayerLockedException) {
             // The PIN was right and its key step finished, and this record is still closed: it is sealed
             // under another key, or the key is proven lost. Only its phrase brings it back. A step that
@@ -202,10 +201,10 @@ class UnlockWalletsViewModel internal constructor(
 
     /**
      * Read only after a credential that opens the wallet: the names of the wallets are not shown to someone
-     * without one. Whether there is any; a list that cannot be read is none to offer.
+     * without one. Whether there is any, or null for a list that could not be read: then none is offered.
      */
-    private suspend fun readOthers(): Boolean {
-        _others.value = withContext(io) {
+    private suspend fun readOthers(): Boolean? {
+        val read = withContext(io) {
             try {
                 val here = current()
                 // The legacy wallet serves both networks: it opens on the one selected now.
@@ -214,10 +213,11 @@ class UnlockWalletsViewModel internal constructor(
                 }
             } catch (e: Exception) {
                 runCatching { Log.w(TAG, "the other wallets could not be read: ${e.javaClass.simpleName}") }
-                emptyList()
+                null
             }
         }
-        return _others.value.isNotEmpty()
+        _others.value = read.orEmpty()
+        return read?.isNotEmpty()
     }
 
     /** Restarts into [row]'s wallet; false when it could not be made the active one (nothing changed). */

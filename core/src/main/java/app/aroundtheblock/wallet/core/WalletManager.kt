@@ -18,6 +18,7 @@ import app.aroundtheblock.wallet.core.sync.SavedTransactionsCheckpoint
 import app.aroundtheblock.wallet.core.sync.SavedTransactionsStore
 import app.aroundtheblock.wallet.core.security.EncryptedData
 import app.aroundtheblock.wallet.core.security.KeyStoreManager
+import app.aroundtheblock.wallet.core.security.KeystoreAuthFailure
 import app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException
 import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
 import app.aroundtheblock.wallet.core.security.DataKeyHolder
@@ -32,6 +33,7 @@ import app.aroundtheblock.wallet.core.security.SeedKeyStatus
 import app.aroundtheblock.wallet.core.security.seedKeyReadinessFor
 import app.aroundtheblock.wallet.core.security.seedKeyStatusFor
 import app.aroundtheblock.wallet.core.security.boundKeyStateOnFailure
+import app.aroundtheblock.wallet.core.security.keystoreAuthFailureOf
 import app.aroundtheblock.wallet.core.security.neverOpens
 import app.aroundtheblock.wallet.core.wallets.StoreScope
 import app.aroundtheblock.wallet.core.wallets.WalletIdentityStore
@@ -2004,7 +2006,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun throwIfBoundKeyLost(e: Exception) {
         if (boundKeyStateOnFailure(e, keyStoreManager.authBoundKeyExists()).neverOpens) {
             android.util.Log.w("WalletManager", "KS-BIND: auth-bound key gone or invalidated (${e::class.java.simpleName}); record kept")
-            throw KeystoreKeyInvalidatedException(e)
+            // A missing key alone is no proof while the phone still has its lock ([KeystoreKeyInvalidatedException.proven]).
+            val proven = keystoreAuthFailureOf(e) == KeystoreAuthFailure.INVALIDATED || keyStoreManager.deviceLockIsOff()
+            throw KeystoreKeyInvalidatedException(e, proven)
         }
     }
 

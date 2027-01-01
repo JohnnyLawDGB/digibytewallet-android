@@ -48,6 +48,9 @@ class LostPinPhraseViewModel @Inject constructor(
     /** What to say above the words, read off the main thread: it depends on what a new PIN will open. */
     suspend fun body(asks: PhraseAsk): Int = withContext(Dispatchers.IO) { phraseBody(asks, lostPin.beforeFirstPin()) }
 
+    /** What to say of a key proven gone: it depends on whether another wallet is, or may be, on the phone. */
+    suspend fun keyGone(): KeyGone = withContext(Dispatchers.IO) { KeyGone.of(proven = true, onlyWallet = lostPin.onlyOneWallet()) }
+
     sealed class State {
         object Idle : State()
         object Checking : State()

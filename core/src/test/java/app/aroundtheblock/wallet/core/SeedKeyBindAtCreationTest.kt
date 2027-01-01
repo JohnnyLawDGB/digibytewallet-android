@@ -391,6 +391,22 @@ class SeedKeyBindAtCreationTest {
         assertTrue("got ${r.getOrNull() ?: r.exceptionOrNull()}", r.exceptionOrNull() is KeystoreUserAuthRequiredException)
     }
 
+    @Test fun `a key the Keystore does not find is proven gone only when it says so or the phone has no lock`() {
+        fun refusal(error: Exception, lockIsOff: Boolean): KeystoreKeyInvalidatedException {
+            val h = Harness(windowOpen = true)
+            h.prepareAsTheStepDoes(h.walletManager)
+            assertTrue(h.walletManager.createWallet(phrase))
+            every { h.ksm.deviceLockIsOff() } returns lockIsOff
+            every { h.ksm.authBoundKeyExists() } returns false
+            every { h.ksm.decryptAuthBound(any()) } throws error
+            return runCatching { h.walletManager.decryptStoredMnemonic() }.exceptionOrNull() as KeystoreKeyInvalidatedException
+        }
+        // A Keystore that fails on Android 11 and below can answer "no such key" too.
+        assertFalse("a missing key was taken for proof on a phone that has its lock", refusal(NullPointerException(), lockIsOff = false).proven)
+        assertTrue("the lock is off: the key went with it", refusal(NullPointerException(), lockIsOff = true).proven)
+        assertTrue(refusal(KeystoreKeyInvalidatedException(RuntimeException("permanently invalidated")), lockIsOff = false).proven)
+    }
+
     @Test fun `loadBip39Seed rethrows a passphrase envelope whose key is gone`() {
         val h = boundPassphraseWalletThen { KeystoreKeyInvalidatedException(RuntimeException("gone")) }
         val r = runCatching { h.walletManager.loadBip39Seed() }

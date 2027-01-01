@@ -42,8 +42,12 @@ class KeystoreUserAuthRequiredException(cause: Throwable) :
 /** The auth-bound key was permanently invalidated — the device lock screen was
  *  removed. The seed blob under it is gone for good; the wallet must be restored
  *  from the written recovery phrase. Surfaced as its own message, never as a
- *  generic unlock failure. */
-class KeystoreKeyInvalidatedException(cause: Throwable) :
+ *  generic unlock failure.
+ *
+ *  [proven]: the Keystore said the key is permanently invalidated, or it holds none and the phone has no
+ *  screen lock. False when it only answers "no such key" while the phone has a lock: on Android 11 and below
+ *  a Keystore that fails can say that too, so nobody may be told to erase anything over it. */
+class KeystoreKeyInvalidatedException(cause: Throwable, val proven: Boolean = true) :
     Exception("Keystore key permanently invalidated (device lock removed)", cause)
 
 // ── KS-BIND: a new record is sealed under the auth-bound key FROM CREATION ─────────

@@ -194,6 +194,8 @@ class UnlockScreenLayoutTest {
         State("not-read", { afterPin(PinVerifyResult.Success) { false } }, { listOf(text(R.string.unlock_err_failed), text(R.string.unlock_other_wallets)) }),
         State("screen-lock-removed", { afterPin(PinVerifyResult.Success) { throw KeystoreKeyInvalidatedException(RuntimeException()) } },
             { listOf(text(R.string.unlock_key_gone_others), text(R.string.unlock_other_wallets)) }, { listOf(forgot()) }),
+        State("key-not-found", { afterPin(PinVerifyResult.Success) { throw KeystoreKeyInvalidatedException(RuntimeException(), proven = false) } },
+            { listOf(text(R.string.unlock_key_not_found), text(R.string.unlock_other_wallets)) }, { listOf(forgot()) }),
         State("screen-lock-removed-one-wallet", { afterPin(PinVerifyResult.Success) { throw KeystoreKeyInvalidatedException(RuntimeException()) } },
             { listOf(text(R.string.unlock_key_gone)) }, { listOf(forgot(), text(R.string.unlock_other_wallets)) }, before = { others = emptyList() }),
     )
@@ -291,10 +293,14 @@ class UnlockScreenLayoutTest {
     @Test fun `the page that says the key is gone has a way back where there is one`() {
         controller = Robolectric.buildActivity(FragmentActivity::class.java).setup()
         var back = 0
+        var gone by mutableStateOf(KeyGone.ONLY_WALLET)
         var onBack by mutableStateOf<(() -> Unit)?>({ back++ })
-        activity.setContent { DigiByteTheme { KeyGonePage(onBack) } }
+        activity.setContent { DigiByteTheme { KeyGonePage(gone, onBack) } }
         idle()
-        assertTrue(text(R.string.unlock_key_gone) in said())
+        for (each in KeyGone.entries) {
+            gone = each; idle()
+            assertTrue("$each", text(each.text) in said())
+        }
         button(text(R.string.common_back), window)!!.press()
         assertEquals(1, back)
         onBack = null; idle()

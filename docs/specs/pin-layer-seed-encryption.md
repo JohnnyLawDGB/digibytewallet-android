@@ -273,13 +273,24 @@ One data key serves every wallet on the phone; each envelope is bound to its own
   steps in words. Such a key cannot be made again over the stored record, so the phrase is used by a restore:
   after removing the wallet from another one that opens, or, when none opens, after clearing the app's storage.
   "Forgot PIN?" typed before the PIN ends, in that state, on a page with the same words and a way back.
+- **The erase steps are only for a key proven gone** (`KeystoreKeyInvalidatedException.proven`): the Keystore said
+  "permanently invalidated", or it holds no such key and the system says the phone has no screen lock. "No
+  such key" on a phone that has its lock is no proof, since a Keystore that fails on Android 11 and below says that
+  too: the text is then "try again, or restart the phone" (`KeyGone.NOT_FOUND`) and never speaks of erasing. That holds
+  also for a lock that was removed and set again on Android 12 and later, where the key really is gone: the text
+  says that only the recovery phrase can bring the wallet back, and names no steps.
+- **What the erase steps cost is named**: every other wallet, payment notes and contacts, and that each wallet
+  needs its phrase and its passphrase. The text for a single wallet is used only when it is known to be the only one.
 - **The ways out of a closed wallet go with the next answer.** A wrong PIN after a right one shows none of them.
 
 **An add that was cut short is said after the next unlock.** On Android 9 and 10 the system's lock prompt is a
 screen of its own, so the app locks under it and the add writes nothing (`AddWalletGate`). The registry notes it
-(`interruptedAdd` in `dgb_wallets`: how the wallet was to be made, no name and no phrase), also for an add a
+(`interruptedAdd` in `dgb_wallets`: how the wallet was to be made and its reservation's id, no name and no phrase), also for an add a
 kill stopped and for a lock while the new phrase was on the screen. The wallet screen then says that the wallet was
-not added and that the phrase written down for it is not in use, until that was read.
+not added and that the phrase written down for it is not in use, until that was read. It must never be read as being
+about a wallet that is there, whose phrase would then be thrown away: a wallet that is added clears the note in the
+same commit, none is written for a reservation that became a wallet or is older than one added since, and both texts
+say to keep the phrase of a wallet that is in the list.
 
 ## Where things are kept
 

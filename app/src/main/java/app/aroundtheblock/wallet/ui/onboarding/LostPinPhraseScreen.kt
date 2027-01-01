@@ -97,7 +97,7 @@ fun LostPinPhraseScreen(
     var passphraseExpanded by remember { mutableStateOf(false) }
     var passphrase by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
-    var keyLost by remember { mutableStateOf(false) }
+    var keyGone by remember { mutableStateOf<KeyGone?>(null) }
 
     val promptTitle = stringResource(R.string.app_name_display)
     val promptSubtitle = stringResource(R.string.lost_pin_prompt_subtitle)
@@ -118,7 +118,7 @@ fun LostPinPhraseScreen(
                 step.text?.let { resources.getString(it) },
                 step.lockedUntil?.let { pinLockedCountdownMessage(resources, it) },
             ).joinToString(" ")
-            PhraseStep.KeyLost -> keyLost = true
+            PhraseStep.KeyLost -> keyGone = viewModel.keyGone()
             PhraseStep.Wait -> Unit
         }
         viewModel.consumed()
@@ -131,10 +131,10 @@ fun LostPinPhraseScreen(
     androidx.activity.compose.BackHandler(enabled = checking) {}
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A1628))) {
-        if (keyLost) {
+        keyGone?.let { gone ->
             // The wallet key went with the device lock: the phrase typed here cannot open it, and where it can
             // is said. Opened over the unlock screen, the way back to it is a button.
-            KeyGonePage(onBack = { navController.popBackStack(); Unit }.takeIf { asks != PhraseAsk.LOST_PIN })
+            KeyGonePage(gone, onBack = { navController.popBackStack(); Unit }.takeIf { asks != PhraseAsk.LOST_PIN })
             return@Box
         }
         Column(
@@ -288,14 +288,14 @@ fun LostPinPhraseScreen(
 
 /** The wallet's key is gone with the phone's screen lock: what brings the wallet back, and the way back if there is one. */
 @Composable
-internal fun KeyGonePage(onBack: (() -> Unit)?) {
+internal fun KeyGonePage(gone: KeyGone, onBack: (() -> Unit)?) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = stringResource(R.string.unlock_key_gone),
+            text = stringResource(gone.text),
             color = Color.White,
             textAlign = TextAlign.Center,
         )

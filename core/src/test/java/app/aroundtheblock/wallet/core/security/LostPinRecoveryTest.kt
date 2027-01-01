@@ -416,6 +416,18 @@ class LostPinRecoveryTest {
         assertTrue(d.trySetPin() is PhraseOwedException)
     }
 
+    @Test fun `a key that was not found is not said to be gone, also after the device lock, and sets nothing`() {
+        val d = Device()
+        d.installLegacy()
+        val notFound = { KeystoreKeyInvalidatedException(RuntimeException("no such key"), proven = false) }
+        assertEquals(LostPinOutcome.KeyNotFound, d.prove(phraseA) { throw notFound() })
+        var tries = 0
+        assertEquals(LostPinOutcome.KeyNotFound, d.prove(phraseA) {
+            throw if (tries++ == 0) KeystoreUserAuthRequiredException(RuntimeException("window")) else notFound()
+        })
+        assertTrue(d.trySetPin() is PhraseOwedException)
+    }
+
     @Test fun `the only wallet failing to open says it could not be read, and sets nothing`() {
         val d = Device()
         d.installLegacy()

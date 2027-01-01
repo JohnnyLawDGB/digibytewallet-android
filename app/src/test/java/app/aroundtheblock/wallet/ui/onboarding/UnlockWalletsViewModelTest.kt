@@ -152,11 +152,18 @@ class UnlockWalletsViewModelTest {
         assertEquals(UnlockStep.Say(R.string.unlock_key_gone_others, ClosedWallet.KEY_GONE), vm.pin())
         assertEquals("the text sends the user to another wallet", 1, vm.others.value.size)
         // Told to open another wallet only where there is one.
-        for (none in listOf<() -> List<PinLayerWallets.Other>>({ emptyList() }, { error("the registry cannot be read") })) {
-            val alone = vm()
-            every { wallets.othersThan(any()) } answers { none() }
-            assertEquals(UnlockStep.Say(R.string.unlock_key_gone, ClosedWallet.KEY_GONE), alone.pin())
-        }
+        val alone = vm()
+        every { wallets.othersThan(any()) } returns emptyList()
+        assertEquals(UnlockStep.Say(R.string.unlock_key_gone, ClosedWallet.KEY_GONE), alone.pin())
+        // A list that cannot be read may hold one: the text that speaks of several.
+        every { wallets.othersThan(any()) } throws IllegalStateException("the registry cannot be read")
+        assertEquals(UnlockStep.Say(R.string.unlock_key_gone_others, ClosedWallet.KEY_GONE), alone.pin())
+        assertEquals(emptyList<OtherWalletRow>(), alone.others.value)
+        // Not found, and not proven gone: try again, whatever else is on the phone.
+        restore = { throw KeystoreKeyInvalidatedException(RuntimeException(), proven = false) }
+        val unsure = vm()
+        assertEquals(UnlockStep.Say(R.string.unlock_key_not_found, ClosedWallet.KEY_GONE), unsure.pin())
+        assertEquals("no way to the other wallets", 1, unsure.others.value.size)
         restore = { throw OutOfMemoryError() }
         assertEquals(UnlockStep.Say(R.string.unlock_err_failed), vm().pin())
     }
