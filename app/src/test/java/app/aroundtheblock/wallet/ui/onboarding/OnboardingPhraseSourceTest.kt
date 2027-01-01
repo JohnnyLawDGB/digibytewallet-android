@@ -430,7 +430,7 @@ class OnboardingPhraseSourceTest {
         // It promises what the wallet watches and no more: the wallets it is known to fit, and "older address types".
         for (name in listOf("Coinomi", "Ledger", "Trezor", "Securus")) assertTrue(name, note.contains(name))
         assertTrue(note, note.contains("older address types") && !note.contains("that wallet used"))
-        assertTrue(note, note.contains("count and spend") && note.contains("sends nothing to a server") && note.contains("Stop using the phrase in the other app"))
+        assertTrue(note, note.contains("count and spend") && note.contains("It runs on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope") && note.contains("Stop using the phrase in the other app"))
         assertTrue(text("restore_source_unsure_sub").contains("Coinomi-compatible sign-in later in Settings"))
         assertFalse("the body still says the coins are the same either way", text("restore_source_body").contains("same either way"))
         val screen = gate("ui/onboarding/PhraseSourceScreen.kt")

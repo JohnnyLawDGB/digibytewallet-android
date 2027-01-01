@@ -79,6 +79,7 @@ static void kat_BRPeerSendGetCFCheckpt(BRPeer *peer, uint8_t filterType, UInt256
 #define BRPeerSendGetCFHeaders kat_BRPeerSendGetCFHeaders
 #define BRPeerSendGetCFCheckpt kat_BRPeerSendGetCFCheckpt
 #include "BRPeerManager.c"
+#include "../cf_asked.h"   // its cfheaders batches are answers to requests
 #undef BRPeerSendGetCFHeaders
 #undef BRPeerSendGetCFCheckpt
 

@@ -13,6 +13,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +32,7 @@ import app.aroundtheblock.wallet.core.model.SyncStage
 import app.aroundtheblock.wallet.core.sync.HistoryRebuildOnUpgrade
 import app.aroundtheblock.wallet.core.tor.TorState
 import app.aroundtheblock.wallet.service.OwnNodePlan
+import app.aroundtheblock.wallet.service.SendNotifications
 import app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth
 import app.aroundtheblock.wallet.ui.components.BalanceDisplay
 import app.aroundtheblock.wallet.ui.components.TransactionItem
@@ -1137,7 +1140,7 @@ private fun RestoreNudgeBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )
-            // First the private one: it looks on this phone and sends nothing.
+            // First the private one: it looks on this phone and sends no address.
             if (onLookHere != null) {
                 androidx.compose.material3.TextButton(onClick = onLookHere, modifier = Modifier.align(Alignment.End)) {
                     Text(
@@ -1293,8 +1296,22 @@ private fun ReconcileFailedBanner(
 
 @androidx.compose.runtime.Composable
 private fun TorFailureBanner(onRetry: () -> Unit) {
+    // While this is really in view the notification about the same fallback is not shown, and one that is up goes.
+    val appContext = LocalContext.current.applicationContext
+    val sight = remember {
+        SendNotifications.BannerSight(shown = { SendNotifications.torBannerShown(appContext) }, gone = SendNotifications::torBannerGone)
+    }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            sight.started = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); sight.started = false }
+    }
     androidx.compose.material3.Card(
         modifier = Modifier
+            .onGloballyPositioned { sight.placed = !it.boundsInWindow().isEmpty }
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(12.dp),
@@ -1323,7 +1340,7 @@ private fun TorFailureBanner(onRetry: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.wallet_tor_timeout),
+                text = stringResource(R.string.wallet_tor_timeout, stringResource(R.string.common_retry_now)),
                 style = MaterialTheme.typography.bodySmall,
                 color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
             )

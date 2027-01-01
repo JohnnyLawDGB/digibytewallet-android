@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.service
 import android.content.Context
 import app.aroundtheblock.wallet.core.settings.CustomNode
 import app.aroundtheblock.wallet.core.settings.CustomNodePrefs
+import app.aroundtheblock.wallet.service.SyncService.Companion.OwnNodeHealth
 
 /**
  * What the wallet does about the user's own node, decided in one place from the settings, the
@@ -80,6 +81,28 @@ data class OwnNodePlan(
                 else -> NotDialled.NAME_NOT_FOUND
             }
             return OwnNodePlan(only, null, why)
+        }
+    }
+}
+
+/** Why the wallet is offline when the user allows no peer but their own node: not "Connecting", which it is not. */
+internal enum class OwnNodeOffline {
+    /** There is no address to dial ([OwnNodePlan.NotDialled] has the reason; the wallet screen's banner words it). */
+    NO_ADDRESS,
+    /** Dialled, and it does not answer. */
+    NO_ANSWER,
+    ;
+
+    companion object {
+        /**
+         * Null while a peer is connected, while other peers are allowed, before the node's lookup or its first
+         * dials have ended, and while Tor is still starting ([torStarting]), when nobody is dialled yet.
+         */
+        fun of(plan: OwnNodePlan?, health: OwnNodeHealth, peerCount: Int, torStarting: Boolean): OwnNodeOffline? = when {
+            peerCount > 0 || plan == null || !plan.only -> null
+            plan.nobodyDialled -> NO_ADDRESS
+            health == OwnNodeHealth.DARK && !torStarting -> NO_ANSWER
+            else -> null
         }
     }
 }

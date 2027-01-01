@@ -21,20 +21,22 @@ the release branch is cut ([`RELEASING.md`](RELEASING.md) §1). "If ready" rows 
 
 | Item | What it means | State |
 |---|---|---|
-| **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted; built, draft PR #345, not merged |
-| **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 to 4. Item 5 shipped in 4.1.6. PIN-LAYER touches the same screens | accepted; not started |
-| **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | accepted; not started |
-| **DigiAsset media player** | Play a DigiAsset's video or audio in the app, after a tap, from a file downloaded once. Design: [`docs/superpowers/specs/2026-11-22-asset-media-player-design.md`](docs/superpowers/specs/2026-11-22-asset-media-player-design.md) | accepted (owner, 2026-12-31, back from 4.1.8); download, player and screen built; the checks on phones and with hostile files (MEDIA-CHECK) are not done |
-| **Address book, payment notes, CSV export** | Names for addresses, a note on a payment, and the history as a file. Names and notes stay on the phone and a wipe erases them; the file goes where the user saves it | accepted; design first |
-| **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | accepted; not started |
-| **SCAN-413-WORDS** | The same scan tells the owner of a very large wallet that the server will not take it, instead of "check network" | accepted; not started |
+| **PIN-LAYER** | The app PIN takes part in encrypting the recovery phrase, so skipping the PIN check opens nothing. After a restart the PIN is asked once, then the fingerprint works. A forgotten PIN needs the recovery phrase. An older version cannot open a wallet that has been moved to this | accepted; built and reviewed, draft PR #345; being tested on emulators, phones next; not merged |
+| **Fingerprint opt-in** | "Skip" means no fingerprint, and the Settings switch works. Issue #217, items 1 to 4. Item 5 shipped in 4.1.6. PIN-LAYER touches the same screens | accepted; items 1, 2 and 4 are built in PR #345, not merged; item 3 stays open |
+| **ASSET-SAYS-BROADCAST** | An asset send says "Transaction broadcast" only when a peer has taken it, and "Sent, not yet relayed" otherwise, as DGB and DigiDollar sends do | **merged** (#395) |
+| **DigiAsset media player** | Play a DigiAsset's video or audio in the app, after a tap, from a file downloaded once. Design: [`docs/superpowers/specs/2026-11-22-asset-media-player-design.md`](docs/superpowers/specs/2026-11-22-asset-media-player-design.md) | accepted (owner, 2026-12-31, back from 4.1.8); **merged** (#393, #396, #397, #398); the checks on phones and with hostile files (MEDIA-CHECK) are under way |
+| **Address book, payment notes, CSV export** | Names for addresses, a note on a payment, and the history as a file. Names and notes stay on the phone and a wipe erases them; the file goes where the user saves it | **merged** (#386, #388, #392) |
+| **SCAN-HISTORY-UNSAID** | "Scan for missing funds" says so when the address history could not be read, instead of ending with "No missing funds found" | **merged** (#395) |
+| **SCAN-413-WORDS** | The same scan tells the owner of a very large wallet that the server will not take it, instead of "check network" | **merged** (#395) |
+| **KOMODO-PHRASE** | "Recover funds" finds and moves DGB from a Komodo Wallet (AtomicDEX) phrase, which makes one key from the whole phrase, and splits a sweep of very many coins into several transactions | accepted (owner, 2027-01-01); being built |
 | **RECOVERY-EMPTY-ASSET-CHANGE** | Recover funds also moves plain DGB that an earlier asset send left as change on the other phrase | if ready |
-| **Screens that match the app** | The Tor setting says up front that the app goes back to a direct connection when Tor fails. Other screens are read against the code and corrected the same way | accepted; not started |
-| **Host suites in CI** | One flaky red arm, and shards that a slow runner cannot push over the time limit | if ready |
+| **Screens that match the app** | The Tor setting says up front that the app goes back to a direct connection when Tor fails. Other screens are read against the code and corrected the same way | **merged** (#395) |
+| **Host suites in CI** | One flaky red arm, and shards that a slow runner cannot push over the time limit | the shards are **merged** (#394); the flaky arm if ready |
 
 ## After 4.1.7
 
-- **4.1.8 (planned):** combining small coins, and the paper wallet sweep.
+- **4.1.8 (planned):** combining small coins, the paper wallet sweep, and opening a DigiByte Desktop key file in
+  "Recover funds" (owner, 2027-01-01).
 - **Multi-wallet step 2** is its own release: one sync engine for every wallet and an instant switch. Plan:
   [`docs/superpowers/plans/2026-11-17-multi-wallet-step2.md`](docs/superpowers/plans/2026-11-17-multi-wallet-step2.md).
 - **Choosing chains by accumulated work** is still the scheduled structural change under Phase 1.
@@ -360,7 +362,7 @@ was searched for in the code and nothing was found; "Shipped" rows older than 4.
 | Multi-network | Shipped | mainnet / testnet26 flavors, network toggle |
 | Digi-ID | Shipped | Per-site identities; the shared key signs only for DigiScope's two hosts (4.1.5). Coinomi-compatible sign-in shipped in 4.1.6 |
 | DigiAsset send/receive | **Shipped** | v3.5.21–3.5.28 |
-| DigiAsset video and audio | Not started | 4.1.7 |
+| DigiAsset video and audio | Merged (#393, #396, #397, #398); checks on phones open | 4.1.7 |
 | DigiDollar send/receive | **Shipped** | Live on **mainnet** since the softfork activated 2026-07-18 (send/receive/balance); vault lifecycle is Phase 3 |
 | DigiDollar vault lifecycle | Not started | Phase 3 item 3 — the flagship |
 | PSBT (BIP 174 + Taproot fields) | Not started | Phase 3 item 1 |
@@ -369,7 +371,7 @@ was searched for in the code and nothing was found; "Shipped" rows older than 4.
 | Coin control | Not started | Phase 3 |
 | RBF | Not started | Phase 3. "Cancel this send" (4.1.6) replaces a stuck send with a payment to yourself; there is no fee bump |
 | Sweep paper wallet | Not started | 4.1.8 (planned) |
-| Address book | Not started | 4.1.7, local only |
+| Address book | Merged (#388) | 4.1.7, local only |
 | Multisig | Not started | Phase 3, last — post-PSBT/vaults |
 | Hardware wallet (Coldcard QR) | Not started | Phase 4 |
 | Hardware wallet (USB) | Out of scope | QR preferred |
@@ -382,10 +384,10 @@ was searched for in the code and nothing was found; "Shipped" rows older than 4.
 | Tor as transport | Shipped, opt-in OFF | 2026-07-02 decision; loud fallback shipped (v3.5.42, v3.6.6; Phase 2 item 5) |
 | Own-node pairing | **Shipped**: first-class flow | Primitive v3.10.1 + QR-scan/verify/pin/health (Seq 1.1/1.2), additive default + exclusive mode. Clearnet only: onion pairing and oracle-bootstrap remain Phase 1 remainder (`cfcheckpt` rejection shipped v4.0.41) |
 | In-app bug reporting | Shipped v3.10.26 | Pre-filled device/sync context; DGB bounties |
-| CSV export | Not started | 4.1.7 |
+| CSV export | Merged (#392) | 4.1.7 |
 | Google Play | **Shipped** (open testing) | Same package and signing key as the sideload APK |
 | F-Droid | Not started | Phase 4, after Play; reproducible-build verification ~90% |
-| Payment notes | Not started | 4.1.7, local only |
+| Payment notes | Merged (#386) | 4.1.7, local only |
 | Combine small coins | Not started | 4.1.8 (planned). A wallet of very many small coins cannot send them in one transaction (a known issue in `BUG-BOUNTY.md`) |
 | Third-party audit | Not started | Phase 4 **gate** for DigiDollar vaults on mainnet |
 

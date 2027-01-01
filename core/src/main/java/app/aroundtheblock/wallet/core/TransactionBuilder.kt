@@ -60,8 +60,26 @@ enum class Delivery {
     NOT_YET_RELAYED,
 
     /** The caller did not wait for a peer's answer. */
-    NOT_AWAITED,
+    NOT_AWAITED;
+
+    companion object {
+        /**
+         * Whether a peer has taken a published transaction, for a DGB, a DigiDollar and an asset send:
+         * [RELAYED] on a verdict of 0, otherwise [NOT_YET_RELAYED] (no verdict within the wait, or any
+         * other verdict). [read] is the publish result ring; see [PublishOutcome.await].
+         */
+        suspend fun await(read: suspend () -> Int): Delivery =
+            if (PublishOutcome.await(read = read)?.userVisiblySent == true) RELAYED else NOT_YET_RELAYED
+    }
 }
+
+/**
+ * This result with what a peer answered ([ask], given the txid). Only a published send is asked about: one that
+ * was stopped, or saved and not published, stays as it is. Call it once the send is recorded and persisted, so
+ * leaving the screen during the wait loses nothing.
+ */
+internal suspend fun TxResult.withDelivery(ask: suspend (txid: String) -> Delivery): TxResult =
+    if (this !is TxResult.Success || delivery == Delivery.NOT_YET_RELAYED) this else copy(delivery = ask(txid))
 
 sealed class TxResult {
     data class Success(val txid: String, val delivery: Delivery = Delivery.NOT_AWAITED) : TxResult()
@@ -445,9 +463,8 @@ class TransactionBuilder(
             if (requestTxid != null) fromRequest.settle(requestTxid, outcome)
             outcome.asTxResult()
         }
-        if (sent !is TxResult.Success || sent.delivery == Delivery.NOT_YET_RELAYED) return sent
         // The send is recorded and persisted before the wait, so leaving the screen loses nothing.
-        return sent.copy(delivery = awaitDelivery(sent.txid))
+        return sent.withDelivery { awaitDelivery(it) }
     }
 
     /**
@@ -518,14 +535,11 @@ class TransactionBuilder(
         ).run(prepared)
 
     /**
-     * Whether a peer has taken the published [txid]: [Delivery.RELAYED] on a verdict of 0, otherwise
-     * [Delivery.NOT_YET_RELAYED] — no verdict within the wait, or any other verdict. See
-     * [PublishOutcome.await]. The wait itself stays on the caller's dispatcher; only the reads go to IO.
+     * Whether a peer has taken the published [txid] ([Delivery.await]). The wait itself stays on the
+     * caller's dispatcher; only the reads go to IO.
      */
-    suspend fun awaitDelivery(txid: String): Delivery {
-        val outcome = PublishOutcome.await(read = { withContext(Dispatchers.IO) { native.publishResult(txid) } })
-        return if (outcome?.userVisiblySent == true) Delivery.RELAYED else Delivery.NOT_YET_RELAYED
-    }
+    suspend fun awaitDelivery(txid: String): Delivery =
+        Delivery.await { withContext(Dispatchers.IO) { native.publishResult(txid) } }
 
     /** One build and its quote, or why there is none. */
     private sealed class Built {

@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\nDi Samsung, buka juga Device Care → Baterai → \"Aplikasi yang tidak pernah tidur\" lalu tambahkan HoldFast Wallet.</string>
     <string name="battery_open_settings">Buka pengaturan</string>
     <string name="tor_title">Fitur Privasi Baru</string>
-    <string name="tor_body">Perutean Tor kini tersedia. Saat diaktifkan, dompet Anda terhubung ke jaringan DigiByte melalui Tor sehingga alamat IP Anda tersembunyi dari peer.\n\nAktifkan perutean Tor?</string>
+    <string name="tor_body">Perutean Tor kini tersedia. Saat diaktifkan, dompet Anda terhubung ke jaringan DigiByte melalui Tor sehingga alamat IP Anda tersembunyi dari peer.\n\nJika Tor gagal, dompet terhubung langsung, dan peer serta server dapat melihat alamat IP Anda. Aplikasi memberi tahu Anda saat itu terjadi.\n\nAktifkan perutean Tor?</string>
     <string name="tor_enable">Aktifkan</string>
     <string name="common_not_now">Nanti saja</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">Gagal menyegarkan saldo</string>
     <string name="wallet_reconcile_unreachable">Kami tidak dapat menghubungi node rekonsiliasi setelah pembaruan ini. Saldo yang ditampilkan mungkin sudah usang.</string>
     <string name="wallet_tor_unavailable">Tor tidak tersedia: menggunakan koneksi langsung</string>
-    <string name="wallet_tor_timeout">Tor tidak mencapai jaringan tepat waktu, jadi dompet terhubung langsung ke peer untuk sesi ini. IP Anda terlihat oleh peer sampai Anda memulai ulang aplikasi.</string>
+    <string name="wallet_tor_timeout">Tor tidak terhubung, atau berhenti. Dompet sekarang terhubung langsung, jadi peer dan server dapat melihat alamat IP Anda. Untuk mencoba Tor lagi, ketuk “%1$s” atau mulai ulang aplikasi.</string>
     <string name="wallet_node_offline">Node Anda offline</string>
     <string name="wallet_node_offline_body">Node yang dipasangkan tidak dapat dijangkau atau sedang tidak menyajikan compact filters. Pastikan node berjalan dan dapat dijangkau, serta memiliki peerblockfilters=1.</string>
     <string name="wallet_node_not_dialled">Node Anda tidak terhubung</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Kirim Aset</string>
     <string name="as_broadcast">Transaksi disiarkan</string>
+    <string name="as_sending">Mengirim…</string>
+    <string name="as_sending_wait">Dompet mengirim ini dan menunggu sebuah peer menerimanya. Ini bisa memakan waktu setengah menit.</string>
     <string name="as_send_failed">Pengiriman gagal</string>
     <string name="as_balance">Saldo: %1$s</string>
     <string name="as_quantity">Jumlah</string>
@@ -457,11 +459,12 @@
     <string name="ni_more_holes">+%1$d lagi…</string>
     <string name="ni_privacy">Privasi</string>
     <string name="ni_tor">Perutean Tor</string>
+    <string name="ni_tor_fallback">Jika Tor gagal, dompet terhubung langsung, dan peer serta server dapat melihat alamat IP Anda. Aplikasi memberi tahu Anda saat itu terjadi.</string>
     <string name="ni_dandelion">Siaran Dandelion</string>
     <string name="ni_dandelion_sub">Menyembunyikan peer mana yang pertama melihat transaksi Anda. Kembali ke siaran biasa jika tidak ada node Dandelion yang terjangkau.</string>
     <string name="ni_own_node">Node sendiri</string>
     <string name="ni_use_own_node">Gunakan node saya sendiri</string>
-    <string name="ni_use_own_node_sub">Sinkron hanya lewat node DigiByte Anda (compact filters). Node Anda harus menjalankan peerblockfilters=1.</string>
+    <string name="ni_use_own_node_sub">Dompet mengutamakan node DigiByte Anda (compact filters). Dompet juga memakai peer lain, kecuali “%1$s” aktif. Node Anda harus menjalankan peerblockfilters=1.</string>
     <string name="ni_setup_guide">Cara menyiapkan node sendiri</string>
     <string name="ni_setup_guide_sub">Dua baris di digibyte.conf membuat node yang sudah Anda jalankan melayani dompet ini. Belum punya node? Mulai di sini.</string>
     <string name="ni_scan_node_qr">Pindai QR node</string>
@@ -501,8 +504,8 @@
     <string name="sec_wipe_after_enabled">Hapus-setelah-%1$d aktif</string>
     <string name="sec_recovery_phrase">Frasa Pemulihan</string>
     <string name="sec_view_phrase">Lihat Frasa Pemulihan</string>
-    <string name="sec_view_phrase_sub">Memerlukan PIN + verifikasi biometrik</string>
-    <string name="sec_view_phrase_body">Frasa pemulihan Anda memberi akses penuh ke dompet Anda.\n\n• Jangan pernah membagikannya kepada siapa pun\n• Jangan pernah memasukkannya di situs web mana pun\n• Simpan luring di tempat yang aman\n\nMelanjutkan memerlukan PIN + autentikasi biometrik.</string>
+    <string name="sec_view_phrase_sub">Meminta PIN Anda, serta sidik jari atau wajah Anda jika aplikasi dapat memakainya di ponsel ini</string>
+    <string name="sec_view_phrase_body">Frasa pemulihan Anda memberi akses penuh ke dompet Anda.\n\n• Jangan pernah membagikannya kepada siapa pun\n• Jangan pernah memasukkannya di situs web mana pun\n• Simpan luring di tempat yang aman\n\nUntuk melanjutkan, aplikasi meminta PIN Anda, serta sidik jari atau wajah Anda jika dapat memakainya di ponsel ini.</string>
     <string name="sec_understand">Saya Mengerti: Lanjutkan</string>
     <string name="sec_danger_zone">Zona Berbahaya</string>
     <string name="sec_wipe_wallet">Hapus Dompet</string>
@@ -620,7 +623,7 @@
     <string name="ab_security_value">Kustodi mandiri</string>
     <string name="ab_security_desc">Kunci Anda tidak pernah meninggalkan perangkat ini. Tidak ada perusahaan atau server yang memegang dana Anda: hanya Anda yang mengendalikan dompet Anda. Jika frasa seed Anda hilang, tidak ada yang bisa memulihkannya untuk Anda.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Simplified Payment Verification: menyinkronkan langsung dengan jaringan P2P DigiByte tanpa mengunduh seluruh blockchain. Memakai compact block filters BIP157/158: dompet Anda mengunduh filter dan memeriksanya di perangkat, sehingga alamat milik Anda tidak pernah meninggalkan ponsel.</string>
+    <string name="ab_sync_desc">Simplified Payment Verification: menyinkronkan langsung dengan jaringan P2P DigiByte tanpa mengunduh seluruh blockchain. Memakai compact block filters BIP157/158: dompet Anda mengunduh filter dan memeriksanya di ponsel ini, sehingga sinkronisasi tidak mengirim alamat Anda ke siapa pun. Pemeriksaan yang Anda mulai sendiri, seperti “%1$s”, mengirimnya ke server.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">Perangkat lunak ini disediakan di bawah Lisensi MIT.</string>
@@ -726,6 +729,10 @@
     <string name="reconcile_not_in_wallet">Tidak ada di dompet ini</string>
     <string name="reconcile_wallet_only">Ada di dompet, tidak dilaporkan oleh node</string>
     <string name="reconcile_no_missing_funds">Tidak ditemukan dana yang hilang.</string>
+    <string name="reconcile_history_not_read">Riwayat alamat tidak dapat dibaca, jadi pemindaian ini hanya memeriksa koin yang belum dibelanjakan. Transaksi DigiDollar atau DigiAsset yang hilang tidak akan terlihat di sini. Coba lagi nanti.</string>
+    <string name="reconcile_history_partial">Riwayat alamat tidak dapat diperiksa seluruhnya. Transaksi DigiDollar atau DigiAsset yang hilang mungkin tidak terlihat di sini. Coba lagi nanti.</string>
+    <string name="reconcile_history_partial_rescan">Riwayat alamat tidak dapat diperiksa seluruhnya. Transaksi DigiDollar atau DigiAsset yang hilang mungkin tidak terlihat di sini.</string>
+    <string name="reconcile_history_too_large">Riwayat alamat dompet ini terlalu besar untuk server pencarian, jadi pemindaian ini hanya memeriksa koin yang belum dibelanjakan. Transaksi DigiDollar atau DigiAsset yang hilang tidak akan terlihat di sini.</string>
     <string name="reconcile_intro_body">Dompet biasanya menemukan transaksi Anda sendiri, dengan compact block filter (BIP157/158) dari peer DigiByte. Jika sinkronisasi terputus, beberapa transaksi bisa hilang dari dompet meskipun ada di chain.\n\nPemindaian ini mengirim alamat dompet Anda ke sebuah node DigiByte, menanyakan output yang belum dibelanjakan dan transaksi mana yang menjadi milik alamat itu, lalu menambahkan yang belum ada di dompet.</string>
     <string name="reconcile_txs_already_in_wallet">Transaksi yang sudah ada di dompet</string>
     <string name="reconcile_txs_not_added">Transaksi yang tidak ditambahkan (bukan milik dompet ini)</string>
@@ -752,7 +759,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor, dan beberapa dompet lama menyimpan koin di format alamat yang tidak dipakai dompet ini, sehingga sinkronisasi tidak bisa melihatnya. Pemeriksaan dapat menemukannya, tetapi pemeriksaan itu mengirim alamat yang diturunkan dari frasa Anda ke DigiScope (api.digiscope.me), yang melaporkan dana apa pun di alamat tersebut. Tidak diperlukan untuk frasa dari HoldFast Wallet atau aplikasi lama DigiByte. Anda juga bisa menjalankannya nanti dari Pengaturan → Pulihkan dana dari dompet lain.</string>
     <string name="restore_other_check">Periksa format lain</string>
     <string name="restore_nudge_title">Sudah dipulihkan, tetapi tidak ada dana?</string>
-    <string name="restore_nudge_body">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” mencari dua format yang paling sering dipakai aplikasi tersebut, di ponsel ini, dan tidak mengirim apa pun ke server. “%2$s” memeriksa lebih banyak format, termasuk format dompet DigiByte lama: ia mengirim alamat yang diturunkan dari frasa Anda ke %3$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
+    <string name="restore_nudge_body">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” mencari dua format yang paling sering dipakai aplikasi tersebut, di ponsel ini. DigiAsset yang ditemukannya dicari di DigiStamp dan DigiScope, seperti DigiAsset lain di dompet ini. “%2$s” memeriksa lebih banyak format, termasuk format dompet DigiByte lama: ia mengirim alamat yang diturunkan dari frasa Anda ke %3$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
     <string name="restore_nudge_body_on">Jika frasa ini berasal dari aplikasi dompet lain (Securus, Coinomi, Ledger, Trezor), koinnya mungkin berada di format alamat yang tidak diperiksa oleh pemulihan biasa. “%1$s” memeriksa lebih banyak format, termasuk format dompet DigiByte lama: ia mengirim alamat yang diturunkan dari frasa Anda ke %2$s, yang melaporkan dana apa pun di alamat tersebut. Jika Anda memakai frasa sandi di aplikasi lain itu, pulihkan lagi dan masukkan frasa sandinya.</string>
     <string name="restore_nudge_look_here">Cari di dompet ini</string>
     <string name="restore_scan_deriving">Menurunkan alamat…</string>
@@ -891,6 +898,8 @@
         <item quantity="other">Menyinkronkan %1$d%% — %2$d peer</item>
     </plurals>
     <string name="sync_notif_connecting">Menghubungkan ke peer…</string>
+    <string name="sync_notif_only_no_address">Luring: hanya node Anda yang diizinkan, dan alamatnya tidak dapat dipakai</string>
+    <string name="sync_notif_only_no_answer">Luring: hanya node Anda yang diizinkan, dan node itu tidak menjawab</string>
     <string name="sync_notif_via_tor">" · melalui Tor"</string>
     <string name="notif_sends_channel">Kiriman Anda</string>
     <string name="notif_sends_channel_desc">Kiriman yang menunggu sudah siap, sebuah kiriman belum terkonfirmasi, atau kiriman yang Anda batalkan ternyata tetap dibayar.</string>
@@ -898,6 +907,9 @@
     <string name="notif_send_review">Kiriman yang menunggu perlu Anda tinjau.</string>
     <string name="notif_send_late">Sebuah kiriman belum terkonfirmasi.</string>
     <string name="notif_send_lost">Kiriman yang Anda batalkan ternyata tetap dibayar.</string>
+    <string name="notif_tor_channel">Koneksi Tor</string>
+    <string name="notif_tor_channel_desc">Tor gagal dan dompet terhubung langsung.</string>
+    <string name="notif_tor_direct">Tor tidak berfungsi. Dompet sekarang terhubung langsung, dan peer serta server dapat melihat alamat IP Anda.</string>
     <string name="hub_handle_title">Pilih Nama Panggilan Anda</string>
     <string name="hub_handle_intro">Identitas komunitas anonim Anda. 3-20 karakter, hanya huruf, angka, dan garis bawah.</string>
     <string name="hub_handle_available_desc">Tersedia</string>
@@ -942,6 +954,7 @@
     <string name="reconcile_stuck_button">Bersihkan kiriman macet</string>
     <string name="reconcile_rebuild_title">Bangun ulang penuh dari chain</string>
     <string name="reconcile_done_title">Pemindaian selesai</string>
+    <string name="reconcile_incomplete_title">Pemindaian tidak lengkap</string>
     <string name="reconcile_addresses_scanned">Alamat yang dipindai</string>
     <string name="reconcile_txs_imported">Transaksi yang diimpor</string>
     <string name="reconcile_history_recovered">Dipulihkan dari riwayat</string>
@@ -949,6 +962,7 @@
     <string name="reconcile_failed_title">Pemindaian gagal</string>
     <string name="reconcile_fail_no_addresses">Tidak ada alamat yang tersedia (dompet belum dimuat?)</string>
     <string name="reconcile_fail_node">Permintaan ke node gagal — periksa jaringan atau endpoint</string>
+    <string name="reconcile_fail_too_large">Dompet ini terlalu besar untuk server pencarian, jadi pemindaian tidak dapat diselesaikan. Ini bukan masalah jaringan, dan koin Anda tidak terpengaruh. “%1$s” di bawah mencari transaksi yang hilang tanpa server itu.</string>
     <string name="reconcile_fail_error">Pemindaian berhenti karena kesalahan: %1$s</string>
     <string name="reconcile_stage_pending">Memeriksa transaksi yang tertunda…</string>
     <string name="reconcile_stage_history">Memindai riwayat alamat…</string>
@@ -983,7 +997,7 @@
     <string name="restore_source_unsure">Tidak yakin</string>
     <string name="restore_source_unsure_sub">Masuk seperti yang selalu dilakukan aplikasi ini. Anda dapat mengaktifkan masuk yang kompatibel dengan Coinomi nanti di Pengaturan. Jika ada koin yang hilang, buka “%1$s” di Pengaturan.</string>
     <string name="restore_source_continue">Lanjutkan</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus, dan lainnya menyimpan koin di jenis alamat lama. Dompet ini juga akan mencari koin itu, lalu menghitung serta membelanjakannya. Pencarian itu tidak dapat dimatikan nanti. Pencarian berjalan di ponsel ini dan tidak mengirim apa pun ke server. Berhentilah memakai frasa ini di aplikasi lain itu.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus, dan lainnya menyimpan koin di jenis alamat lama. Dompet ini juga akan mencari koin itu, lalu menghitung serta membelanjakannya. Pencarian itu tidak dapat dimatikan nanti. Pencarian berjalan di ponsel ini. DigiAsset yang ditemukannya dicari di DigiStamp dan DigiScope, seperti DigiAsset lain di dompet ini. Berhentilah memakai frasa ini di aplikasi lain itu.</string>
     <string name="restore_source_unanswered">Dompet tidak dipulihkan. Kembali, sebutkan dari mana frasa ini berasal, lalu coba lagi.</string>
     <string name="restore_other_app_failed">Dompet tidak dipulihkan. Kembali, masukkan lagi frasa Anda, dan coba sekali lagi. Koin Anda aman.</string>
     <string name="set_watch_accounts">Cari juga koin dari aplikasi dompet lain</string>
@@ -997,7 +1011,7 @@
     <string name="set_watch_accounts_running_sub">Pencarian sedang berjalan. Anda dapat mengirim setelah selesai.</string>
     <string name="watch_accounts_title">Cari koin lama</string>
     <string name="watch_accounts_when">Kapan frasa ini pertama kali dipakai?</string>
-    <string name="watch_accounts_cost">Dompet memeriksa setiap blok sejak saat itu di ponsel ini. Ini bisa memakan waktu berjam-jam. Anda tidak dapat mengirim sampai selesai. Pencarian tidak mengirim apa pun ke server.</string>
+    <string name="watch_accounts_cost">Dompet memeriksa setiap blok sejak saat itu di ponsel ini. Ini bisa memakan waktu berjam-jam. Anda tidak dapat mengirim sampai selesai. DigiAsset yang ditemukannya dicari di DigiStamp dan DigiScope, seperti DigiAsset lain di dompet ini.</string>
     <string name="watch_accounts_cannot_undo">Ini tidak dapat dimatikan nanti.</string>
     <string name="watch_accounts_start">Mulai</string>
     <string name="watch_accounts_not_started">Pencarian tidak dimulai. Tidak ada yang diubah. Coba lagi.</string>

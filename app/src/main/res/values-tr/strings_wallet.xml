@@ -80,7 +80,7 @@
     <string name="battery_body_samsung">\n\nSamsung cihazlarda ayrıca Cihaz bakımı → Pil → \"Hiç uyumayan uygulamalar\" bölümünü açıp HoldFast Wallet\'ı ekleyin.</string>
     <string name="battery_open_settings">Ayarları aç</string>
     <string name="tor_title">Yeni Gizlilik Özelliği</string>
-    <string name="tor_body">Tor yönlendirmesi artık kullanılabilir. Etkinleştirildiğinde cüzdanınız DigiByte ağına Tor üzerinden bağlanır ve IP adresinizi eşlerden gizler.\n\nTor yönlendirmesi etkinleştirilsin mi?</string>
+    <string name="tor_body">Tor yönlendirmesi artık kullanılabilir. Etkinleştirildiğinde cüzdanınız DigiByte ağına Tor üzerinden bağlanır ve IP adresinizi eşlerden gizler.\n\nTor çalışmazsa cüzdan doğrudan bağlanır; eşler ve sunucular IP adresinizi görebilir. Bu olduğunda uygulama size bildirir.\n\nTor yönlendirmesi etkinleştirilsin mi?</string>
     <string name="tor_enable">Etkinleştir</string>
     <string name="common_not_now">Şimdi değil</string>
 
@@ -112,7 +112,7 @@
     <string name="wallet_balance_refresh_failed">Bakiye yenilenemedi</string>
     <string name="wallet_reconcile_unreachable">Bu güncellemeden sonra mutabakat düğümüne ulaşamadık. Gösterilen bakiyeniz güncel olmayabilir.</string>
     <string name="wallet_tor_unavailable">Tor kullanılamıyor: doğrudan bağlantılar kullanılıyor</string>
-    <string name="wallet_tor_timeout">Tor ağa zamanında ulaşamadı, bu nedenle cüzdan bu oturumda eşlere doğrudan bağlanıyor. Uygulamayı yeniden başlatana kadar IP adresiniz eşler tarafından görülebilir.</string>
+    <string name="wallet_tor_timeout">Tor bağlanamadı veya durdu. Cüzdan artık doğrudan bağlanıyor, bu nedenle eşler ve sunucular IP adresinizi görebilir. Tor\'u yeniden denemek için “%1$s” düğmesine dokunun veya uygulamayı yeniden başlatın.</string>
     <string name="wallet_node_offline">Düğümünüz çevrimdışı</string>
     <string name="wallet_node_offline_body">Eşleştirilen düğüme ulaşılamıyor ya da şu anda compact filters sunmuyor. Çalıştığından, erişilebilir olduğundan ve peerblockfilters=1 ayarının bulunduğundan emin olun.</string>
     <string name="wallet_node_not_dialled">Düğümünüz bağlı değil</string>
@@ -329,6 +329,8 @@
 
     <string name="as_send_title">Varlık gönder</string>
     <string name="as_broadcast">İşlem yayınlandı</string>
+    <string name="as_sending">Gönderiliyor…</string>
+    <string name="as_sending_wait">Cüzdan bunu gönderir ve bir eşin almasını bekler. Bu yarım dakika sürebilir.</string>
     <string name="as_send_failed">Gönderim başarısız</string>
     <string name="as_balance">Bakiye: %1$s</string>
     <string name="as_quantity">Miktar</string>
@@ -460,11 +462,12 @@
     <string name="ni_more_holes">+%1$d tane daha…</string>
     <string name="ni_privacy">Gizlilik</string>
     <string name="ni_tor">Tor yönlendirme</string>
+    <string name="ni_tor_fallback">Tor çalışmazsa cüzdan doğrudan bağlanır; eşler ve sunucular IP adresinizi görebilir. Bu olduğunda uygulama size bildirir.</string>
     <string name="ni_dandelion">Dandelion yayını</string>
     <string name="ni_dandelion_sub">İşleminizi ilk hangi eşin gördüğünü gizler. Ulaşılabilir bir Dandelion düğümü yoksa normal yayına döner.</string>
     <string name="ni_own_node">Kendi düğümüm</string>
     <string name="ni_use_own_node">Kendi düğümümü kullan</string>
-    <string name="ni_use_own_node_sub">Yalnızca kendi DigiByte düğümünüz üzerinden eşitleyin (compact filters). Düğümünüzde peerblockfilters=1 olmalı.</string>
+    <string name="ni_use_own_node_sub">Cüzdan, DigiByte düğümünüzü tercih eder (compact filters). “%1$s” açık değilse başka eşleri de kullanır. Düğümünüzde peerblockfilters=1 olmalı.</string>
     <string name="ni_setup_guide">Kendi düğümünüzü nasıl kurarsınız</string>
     <string name="ni_setup_guide_sub">digibyte.conf içindeki iki satır, hâlihazırda çalıştırdığınız bir düğümün bu cüzdana hizmet vermesini sağlar. Henüz düğümünüz yok mu? Buradan başlayın.</string>
     <string name="ni_scan_node_qr">Düğüm QR\'ını tara</string>
@@ -504,8 +507,8 @@
     <string name="sec_wipe_after_enabled">%1$d sonrası silme etkin</string>
     <string name="sec_recovery_phrase">Kurtarma ifadesi</string>
     <string name="sec_view_phrase">Kurtarma ifadesini görüntüle</string>
-    <string name="sec_view_phrase_sub">PIN + biyometrik doğrulama gerekir</string>
-    <string name="sec_view_phrase_body">Kurtarma ifadeniz cüzdanınıza tam erişim sağlar.\n\n• Kimseyle asla paylaşmayın\n• Hiçbir web sitesine asla girmeyin\n• Çevrimdışı, güvenli bir yerde saklayın\n\nDevam etmek için PIN + biyometrik kimlik doğrulama gerekir.</string>
+    <string name="sec_view_phrase_sub">PIN\'inizi, uygulama bu telefonda kullanabiliyorsa parmak izinizi veya yüzünüzü de sorar</string>
+    <string name="sec_view_phrase_body">Kurtarma ifadeniz cüzdanınıza tam erişim sağlar.\n\n• Kimseyle asla paylaşmayın\n• Hiçbir web sitesine asla girmeyin\n• Çevrimdışı, güvenli bir yerde saklayın\n\nDevam etmek için uygulama PIN\'inizi, bu telefonda kullanabiliyorsa parmak izinizi veya yüzünüzü de sorar.</string>
     <string name="sec_understand">Anladım: devam et</string>
     <string name="sec_danger_zone">Tehlikeli bölge</string>
     <string name="sec_wipe_wallet">Cüzdanı sil</string>
@@ -623,7 +626,7 @@
     <string name="ab_security_value">Kendi saklaması</string>
     <string name="ab_security_desc">Anahtarlarınız bu cihazdan asla çıkmaz. Hiçbir şirket veya sunucu paranızı tutmaz: cüzdanınızı yalnızca siz kontrol edersiniz. Kurtarma ifadenizi kaybederseniz, kimse sizin için geri getiremez.</string>
     <string name="ab_sync_value">SPV (Compact Filters)</string>
-    <string name="ab_sync_desc">Basitleştirilmiş Ödeme Doğrulaması: blok zincirinin tamamını indirmeden doğrudan DigiByte P2P ağıyla eşitlenir. BIP157/158 compact block filters kullanır: cüzdanınız filtreleri indirip cihazda denetler, böylece sahip olduğunuz adresler telefonunuzdan hiç çıkmaz.</string>
+    <string name="ab_sync_desc">Basitleştirilmiş Ödeme Doğrulaması: blok zincirinin tamamını indirmeden doğrudan DigiByte P2P ağıyla eşitlenir. BIP157/158 compact block filters kullanır: cüzdanınız filtreleri indirip bu telefonda denetler, böylece eşitleme adreslerinizi kimseye göndermez. “%1$s” gibi kendi başlattığınız bir denetim onları bir sunucuya gönderir.</string>
     <string name="ab_security_build">AES-256-GCM seed encryption, hardware-backed Keystore</string>
     <string name="ab_core_value">9.26 (SPV node)</string>
     <string name="ab_mit">Bu yazılım MIT Lisansı kapsamında sunulmaktadır.</string>
@@ -729,6 +732,10 @@
     <string name="reconcile_not_in_wallet">Bu cüzdanda değil</string>
     <string name="reconcile_wallet_only">Cüzdanda var, düğüm tarafından bildirilmedi</string>
     <string name="reconcile_no_missing_funds">Eksik bakiye bulunamadı.</string>
+    <string name="reconcile_history_not_read">Adres geçmişi okunamadı, bu nedenle bu tarama yalnızca harcanmamış coin\'leri denetledi. Eksik bir DigiDollar veya DigiAsset işlemi burada görünmez. Daha sonra tekrar deneyin.</string>
+    <string name="reconcile_history_partial">Adres geçmişinin tamamı denetlenemedi. Eksik bir DigiDollar veya DigiAsset işlemi burada görünmeyebilir. Daha sonra tekrar deneyin.</string>
+    <string name="reconcile_history_partial_rescan">Adres geçmişinin tamamı denetlenemedi. Eksik bir DigiDollar veya DigiAsset işlemi burada görünmeyebilir.</string>
+    <string name="reconcile_history_too_large">Bu cüzdanın adres geçmişi sorgu sunucusu için çok büyük, bu nedenle bu tarama yalnızca harcanmamış coin\'leri denetledi. Eksik bir DigiDollar veya DigiAsset işlemi burada görünmez.</string>
     <string name="reconcile_intro_body">Cüzdan işlemlerinizi normalde kendisi, DigiByte eşlerinden gelen kompakt blok filtreleriyle (BIP157/158) bulur. Bir eşitleme yarıda kaldıysa, bazı işlemler zincirde olduğu hâlde cüzdanda eksik olabilir.\n\nBu tarama cüzdanınızın adreslerini bir DigiByte düğümüne gönderir, hangi harcanmamış çıktıların ve işlemlerin bu adreslere ait olduğunu sorar ve cüzdanda eksik olanları ekler.</string>
     <string name="reconcile_txs_already_in_wallet">Zaten cüzdanda olan işlemler</string>
     <string name="reconcile_txs_not_added">Eklenmeyen işlemler (bu cüzdana ait değil)</string>
@@ -755,7 +762,7 @@
     <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor ve bazı eski cüzdanlar coin\'leri bu cüzdanın kullanmadığı adres biçimlerinde tutar, bu yüzden eşitleme onları göremez. Bir kontrol onları bulabilir, ancak ifadenizden türetilen adresleri DigiScope\'a (api.digiscope.me) gönderir; DigiScope bu adreslerdeki bakiyeleri bildirir. HoldFast Wallet\'tan ya da eski DigiByte uygulamasından gelen bir ifade için gerekmez. Kontrolü daha sonra Ayarlar → Başka bir cüzdandan bakiye kurtar bölümünden de çalıştırabilirsiniz.</string>
     <string name="restore_other_check">Diğer biçimleri kontrol et</string>
     <string name="restore_nudge_title">Geri yüklendi ama bakiye bulunamadı mı?</string>
-    <string name="restore_nudge_body">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. “%1$s”, bu uygulamaların en çok kullandığı iki biçimi bu telefonda arar ve hiçbir sunucuya bir şey göndermez. “%2$s” eski DigiByte cüzdanlarınınkiler dahil daha fazla biçime bakar: ifadenizden türetilen adresleri %3$s sunucusuna gönderir; sunucu bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
+    <string name="restore_nudge_body">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. “%1$s”, bu uygulamaların en çok kullandığı iki biçimi bu telefonda arar. Bulduğu bir DigiAsset, bu cüzdandaki diğerleri gibi DigiStamp ve DigiScope\'ta sorgulanır. “%2$s” eski DigiByte cüzdanlarınınkiler dahil daha fazla biçime bakar: ifadenizden türetilen adresleri %3$s sunucusuna gönderir; sunucu bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
     <string name="restore_nudge_body_on">Bu ifade başka bir cüzdan uygulamasından (Securus, Coinomi, Ledger, Trezor) geldiyse, coin\'leri normal bir geri yüklemenin bakmadığı adres biçimlerinde olabilir. “%1$s” eski DigiByte cüzdanlarınınkiler dahil daha fazla biçime bakar: ifadenizden türetilen adresleri %2$s sunucusuna gönderir; sunucu bu adreslerdeki bakiyeleri bildirir. Diğer uygulamada bir parola belirlediyseniz, yeniden geri yükleyin ve parolayı girin.</string>
     <string name="restore_nudge_look_here">Bu cüzdanda ara</string>
     <string name="restore_scan_deriving">Adresler türetiliyor…</string>
@@ -898,6 +905,8 @@
         <item quantity="other">Senkronize ediliyor %%%1$d — %2$d eş</item>
     </plurals>
     <string name="sync_notif_connecting">Eşlere bağlanılıyor…</string>
+    <string name="sync_notif_only_no_address">Çevrimdışı: yalnızca düğümünüze izin var ve kullanılabilir bir adresi yok</string>
+    <string name="sync_notif_only_no_answer">Çevrimdışı: yalnızca düğümünüze izin var ve yanıt vermiyor</string>
     <string name="sync_notif_via_tor">" · Tor üzerinden"</string>
     <string name="notif_sends_channel">Gönderimleriniz</string>
     <string name="notif_sends_channel_desc">Bekleyen bir gönderim hazır, bir gönderim henüz onaylanmadı veya iptal ettiğiniz bir gönderim yine de ödendi.</string>
@@ -905,6 +914,9 @@
     <string name="notif_send_review">Bekleyen bir gönderimi incelemeniz gerekiyor.</string>
     <string name="notif_send_late">Bir gönderim henüz onaylanmadı.</string>
     <string name="notif_send_lost">İptal ettiğiniz bir gönderim yine de ödendi.</string>
+    <string name="notif_tor_channel">Tor bağlantısı</string>
+    <string name="notif_tor_channel_desc">Tor çalışmıyor ve cüzdan doğrudan bağlanıyor.</string>
+    <string name="notif_tor_direct">Tor çalışmıyor. Cüzdan artık doğrudan bağlanıyor; eşler ve sunucular IP adresinizi görebilir.</string>
     <string name="hub_handle_title">Kullanıcı Adını Seç</string>
     <string name="hub_handle_intro">Takma adlı topluluk kimliğin. 3-20 karakter; yalnızca harf, rakam ve alt çizgi.</string>
     <string name="hub_handle_available_desc">Kullanılabilir</string>
@@ -949,6 +961,7 @@
     <string name="reconcile_stuck_button">Takılı gönderimleri temizle</string>
     <string name="reconcile_rebuild_title">Zincirden tam yeniden oluşturma</string>
     <string name="reconcile_done_title">Tarama tamamlandı</string>
+    <string name="reconcile_incomplete_title">Tarama eksik kaldı</string>
     <string name="reconcile_addresses_scanned">Taranan adresler</string>
     <string name="reconcile_txs_imported">İçe aktarılan işlemler</string>
     <string name="reconcile_history_recovered">Geçmişten kurtarılanlar</string>
@@ -956,6 +969,7 @@
     <string name="reconcile_failed_title">Tarama başarısız oldu</string>
     <string name="reconcile_fail_no_addresses">Kullanılabilir adres yok (cüzdan yüklenmedi mi?)</string>
     <string name="reconcile_fail_node">Düğüm isteği başarısız oldu — ağı veya uç noktayı kontrol edin</string>
+    <string name="reconcile_fail_too_large">Bu cüzdan sorgu sunucusu için çok büyük, bu nedenle tarama tamamlanamadı. Bu bir ağ sorunu değildir ve coin\'leriniz etkilenmez. Aşağıdaki “%1$s”, eksik işlemleri o sunucu olmadan arar.</string>
     <string name="reconcile_fail_error">Tarama bir hata nedeniyle durdu: %1$s</string>
     <string name="reconcile_stage_pending">Bekleyen işlemler kontrol ediliyor…</string>
     <string name="reconcile_stage_history">Adres geçmişi taranıyor…</string>
@@ -994,7 +1008,7 @@
     <string name="restore_source_unsure">Emin değilim</string>
     <string name="restore_source_unsure_sub">Bu uygulamanın her zaman yaptığı gibi giriş yapar. Coinomi uyumlu girişi daha sonra Ayarlar\'dan açabilirsiniz. Coinler eksikse Ayarlar\'da “%1$s” seçeneğini açın.</string>
     <string name="restore_source_continue">Devam</string>
-    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus ve diğerleri coinleri eski adres türlerinde tutar. Bu cüzdan o coinleri de arar, sayar ve harcar. Bu arama daha sonra kapatılamaz. Bu telefonda çalışır ve bir sunucuya hiçbir şey göndermez. İfadeyi diğer uygulamada kullanmayı bırakın.</string>
+    <string name="restore_source_watch_note">Coinomi, Ledger, Trezor, Securus ve diğerleri coinleri eski adres türlerinde tutar. Bu cüzdan o coinleri de arar, sayar ve harcar. Bu arama daha sonra kapatılamaz. Bu telefonda çalışır. Bulduğu bir DigiAsset, bu cüzdandaki diğerleri gibi DigiStamp ve DigiScope\'ta sorgulanır. İfadeyi diğer uygulamada kullanmayı bırakın.</string>
     <string name="restore_source_unanswered">Cüzdan geri yüklenmedi. Geri dönün, bu ifadenin nereden geldiğini belirtin ve yeniden deneyin.</string>
     <string name="restore_other_app_failed">Cüzdan geri yüklenmedi. Geri dönün, ifadenizi yeniden girin ve bir kez daha deneyin. Coinleriniz güvende.</string>
     <string name="set_watch_accounts">Başka bir cüzdan uygulamasındaki coinleri de ara</string>
@@ -1008,7 +1022,7 @@
     <string name="set_watch_accounts_running_sub">Arama sürüyor. Bittiğinde gönderebilirsiniz.</string>
     <string name="watch_accounts_title">Eski coinleri ara</string>
     <string name="watch_accounts_when">Bu ifade ilk ne zaman kullanıldı?</string>
-    <string name="watch_accounts_cost">Cüzdan o zamandan beri olan her bloğu bu telefonda denetler. Bu saatler sürebilir. Bitene kadar gönderemezsiniz. Arama bir sunucuya hiçbir şey göndermez.</string>
+    <string name="watch_accounts_cost">Cüzdan o zamandan beri olan her bloğu bu telefonda denetler. Bu saatler sürebilir. Bitene kadar gönderemezsiniz. Aramanın bulduğu bir DigiAsset, bu cüzdandaki diğerleri gibi DigiStamp ve DigiScope\'ta sorgulanır.</string>
     <string name="watch_accounts_cannot_undo">Bu daha sonra kapatılamaz.</string>
     <string name="watch_accounts_start">Başlat</string>
     <string name="watch_accounts_not_started">Arama başlamadı. Hiçbir şey değiştirilmedi. Tekrar deneyin.</string>
