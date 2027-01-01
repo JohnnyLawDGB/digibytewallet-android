@@ -137,6 +137,13 @@ fun AssetSendScreen(
         }
     }
 
+    // What the screen should actually be showing. Extracted to core/asset so the rule
+    // is unit-tested rather than only observable by sending a real asset on a device —
+    // which is how the "still spinning after a successful send" report was found.
+    val screenState = assetSendScreenStateOf(sendState, assetLoaded = asset != null)
+    // Nothing to do but wait while the send is out ([mayLeave]); the card says what for. Any result gives Back its use again.
+    androidx.activity.compose.BackHandler(enabled = !screenState.mayLeave) {}
+
     // ── Confirmation dialog ───────────────────────────────────────────────
     // Quantity, recipient and fee all come from the approval made at Review, and that same object
     // is what the send receives: the fields are not read again once the dialog is up. The view
@@ -201,7 +208,7 @@ fun AssetSendScreen(
     ) {
         // ── Top bar ──────────────────────────────────────────────────────
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onNavigateBack) {
+            IconButton(onClick = onNavigateBack, enabled = screenState.mayLeave) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
             }
             Text(
@@ -212,11 +219,6 @@ fun AssetSendScreen(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
-
-        // What the screen should actually be showing. Extracted to core/asset so the rule
-        // is unit-tested rather than only observable by sending a real asset on a device —
-        // which is how the "still spinning after a successful send" report was found.
-        val screenState = assetSendScreenStateOf(sendState, assetLoaded = asset != null)
 
         // ── Terminal result banner (success / failure) ───────────────────
         when (val s = sendState) {

@@ -63,6 +63,10 @@ class AssetSendScreenStateTest {
         }
     }
 
+    @Test fun the_screen_can_be_left_in_every_state_but_while_a_send_is_out() {
+        assertEquals(AssetSendScreenState.entries - AssetSendScreenState.SENDING, AssetSendScreenState.entries.filter { it.mayLeave })
+    }
+
     /** Genuinely still loading — the only case a spinner is honest. */
     @Test fun no_asset_and_no_send_is_the_only_spinner_case() {
         assertEquals(

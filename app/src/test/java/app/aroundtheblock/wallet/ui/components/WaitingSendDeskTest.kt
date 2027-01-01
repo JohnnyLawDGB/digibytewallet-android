@@ -309,6 +309,41 @@ class WaitingSendDeskTest {
         assertNull(vm.approval.value)
     }
 
+    /** Back does nothing while a send is out, so nothing may leave it out for ever: each end, a throw included, gives Back back. */
+    @Test fun `the screen cannot be left while sending, and can be after every end of a send`() {
+        mockkStatic(android.util.Log::class)
+        every { android.util.Log.e(any(), any<String>()) } returns 0
+        val relayed = app.aroundtheblock.wallet.core.Delivery.RELAYED
+        val ends = listOf<() -> TxResult>(
+            { TxResult.Success("t", relayed) }, { TxResult.Success("t") }, { TxResult.Error("no") },
+            { TxResult.Refused(SendRefusal.ASSET_HOLDING_UNVERIFIED) }, { TxResult.Refused(SendRefusal.ASSET_SCALE_CHANGED) },
+            { throw kotlinx.coroutines.CancellationException("a timeout inside the send") }, { throw IllegalStateException("bridge") },
+        )
+        for ((i, end) in ends.withIndex()) {
+            held = asset; holds(200L)
+            val go = kotlinx.coroutines.CompletableDeferred<Unit>()
+            coEvery { manager.sendAsset(any(), any(), any(), any(), any(), any(), any()) } coAnswers { go.await(); end() }
+            val vm = screen()
+            fun mayLeave() = app.aroundtheblock.wallet.ui.asset.assetSendScreenStateOf(vm.sendState.value, assetLoaded = true).mayLeave
+            vm.open("La5x", review = true)
+            until("confirmed $i") { vm.approval.value != null }
+            assertTrue(mayLeave())
+            tap { vm.sendAssetTransfer(vm.approval.value!!) }
+            assertFalse("end $i", mayLeave())
+            go.complete(Unit)
+            until("end $i gives Back back") { mayLeave() }
+            until("and closes the confirmation") { vm.approval.value == null }
+            if (i >= ends.size - 2) assertEquals("may have been signed: never a failure", AssetViewModel.SendState.Unsure(), vm.sendState.value)
+        }
+    }
+
+    @Test fun `Back and the arrow both follow the rule`() {
+        val code = app.aroundtheblock.wallet.ui.KotlinSourceGate.of(
+            java.io.File("src/main/java/app/aroundtheblock/wallet/ui/asset/AssetSendScreen.kt").readText()).code.replace(Regex("\\s+"), " ")
+        assertTrue(code.contains("BackHandler(enabled = !screenState.mayLeave) {}"))
+        assertTrue(code.contains("IconButton(onClick = onNavigateBack, enabled = screenState.mayLeave) {"))
+    }
+
     /** No Compose test runs here, so what is drawn during the wait is read from the source. */
     @Test fun `during the wait the dialog is gone and the card is drawn from the approval, ahead of the form and the spinner`() {
         val code = app.aroundtheblock.wallet.ui.KotlinSourceGate.of(

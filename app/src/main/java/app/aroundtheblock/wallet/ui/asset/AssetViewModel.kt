@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -643,19 +644,28 @@ class AssetViewModel @Inject constructor(
 
         _sendState.value = SendState.Sending
         viewModelScope.launch {
-            // The approval was read, and is shown, at one divisibility. If that is not the one the issuance fixes, the
-            // text on screen and the units held here are not one quantity: nothing is sent.
-            scaleHold(approved)?.let { holdInstead(it); return@launch }
-            val result = assetManager.sendAsset(
-                assetId = approved.assetId,
-                quantity = approved.units,
-                approvedDecimals = approved.divisibility,
-                toAddress = approved.address,
-                feePerKb = approved.feePerKb,
-                maxFeeSats = approved.feeEstimateSats,
-                fromRequest = desk.slot(approved.ask()),
-            )
-            if (result is TxResult.Success) finish(result.toSendState()) else notSent(approved, result)
+            try {
+                // The approval was read, and is shown, at one divisibility. If that is not the one the issuance fixes, the
+                // text on screen and the units held here are not one quantity: nothing is sent.
+                scaleHold(approved)?.let { holdInstead(it); return@launch }
+                val result = assetManager.sendAsset(
+                    assetId = approved.assetId,
+                    quantity = approved.units,
+                    approvedDecimals = approved.divisibility,
+                    toAddress = approved.address,
+                    feePerKb = approved.feePerKb,
+                    maxFeeSats = approved.feeEstimateSats,
+                    fromRequest = desk.slot(approved.ask()),
+                )
+                if (result is TxResult.Success) finish(result.toSendState()) else notSent(approved, result)
+            } catch (t: Throwable) {
+                // The screen itself is gone: nothing to show. A cancellation from inside the send (a timeout) is an end.
+                ensureActive()
+                // Every end of a send must end Sending: the screen cannot be left until then. What threw may have done so
+                // after the transfer was signed, so it is never said to have failed, and the form does not come back.
+                android.util.Log.e("AssetViewModel", "asset send threw ${t::class.java.simpleName}")
+                finish(SendState.Unsure())
+            }
         }
     }
 

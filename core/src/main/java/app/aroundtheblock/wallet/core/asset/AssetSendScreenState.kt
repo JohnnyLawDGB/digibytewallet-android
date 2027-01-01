@@ -42,6 +42,10 @@ enum class AssetSendScreenState {
     DONE,
     ;
 
+    /** Whether Back and the top bar's arrow leave the screen. Not while a send is out: leaving before it is signed stops
+     *  it, and nothing would say so. */
+    val mayLeave: Boolean get() = this != SENDING
+
     companion object {
         fun of(sendSucceeded: Boolean, assetLoaded: Boolean, sendMayHaveGone: Boolean = false, sending: Boolean = false): AssetSendScreenState = when {
             // Checked FIRST, deliberately: after a successful send the asset is normally
