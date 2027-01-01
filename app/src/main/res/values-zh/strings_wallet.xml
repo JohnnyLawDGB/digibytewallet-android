@@ -1237,7 +1237,8 @@
     <string name="am_picture_too_large">此视频的画面超出了本钱包可播放的大小。</string>
     <string name="am_too_long">此文件超过 30 分钟。本钱包不播放它。</string>
     <string name="am_time_limit">钱包最多播放 30 分钟，因此已停止。</string>
-    <string name="am_broken">无法播放此文件。文件可能已损坏，或者这部手机无法开始播放。</string>
+    <string name="am_broken">无法播放此文件。文件可能已损坏。</string>
+    <string name="am_phone_failed">这部手机无法播放此文件。</string>
     <string name="am_low_memory">目前内存不足，无法播放。</string>
     <string name="am_no_space">目前可用存储空间不足，无法播放。</string>
     <string name="am_closed">钱包目前无法保留此文件。请关闭应用，重新打开后再试。</string>

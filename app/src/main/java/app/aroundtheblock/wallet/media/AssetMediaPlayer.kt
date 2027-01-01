@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.drm.DrmSessionManager
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.BundledExtractorsAdapter
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.BandwidthMeter
@@ -192,7 +193,7 @@ class AssetMediaPlayer internal constructor(
                 durationMs = at.duration.takeIf { it != C.TIME_UNSET },
                 canSeek = at.isCurrentMediaItemSeekable,
                 muted = at.volume == 0f,
-                width = (size.width * size.pixelWidthHeightRatio).toInt(),
+                width = MediaLimits.shownWidth(size.width, size.pixelWidthHeightRatio),
                 height = size.height,
                 hasPicture = at.currentTracks.containsType(C.TRACK_TYPE_VIDEO),
             )
@@ -221,8 +222,11 @@ class AssetMediaPlayer internal constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             val causes = generateSequence<Throwable>(error) { it.cause }.take(16).toList()
-            // Whatever else a parser or a decoder threw, running out of memory included, the file could not be opened.
-            end(causes.firstNotNullOfOrNull { (it as? MediaRefused)?.why } ?: PlaybackEnd.BROKEN, causes.last())
+            // Whatever a parser threw on the loading thread, running out of memory included, the file could not be read.
+            // An Error on the playback thread is not among these: Media3 does not catch it there, and it ends the app.
+            val why = causes.firstNotNullOfOrNull { (it as? MediaRefused)?.why }
+                ?: if (error.errorCode in PHONE_ERRORS) PlaybackEnd.PHONE_FAILED else PlaybackEnd.BROKEN
+            end(why, causes.last())
         }
 
         /** Every track here is one [TrackRules] let through. One that is left out has no decoder on this phone. */
@@ -232,9 +236,9 @@ class AssetMediaPlayer internal constructor(
             }
         }
 
-        /** The stream can say another size than the file. The decoder has met it by now; it gets no more. */
+        /** A VP8 or VP9 picture can be larger than the file says. The decoder has met it by now; it gets no more. */
         override fun onVideoSizeChanged(videoSize: VideoSize) {
-            if (!MediaLimits.fits(videoSize.width, videoSize.height)) end(PlaybackEnd.PICTURE_TOO_LARGE)
+            if (videoSize != VideoSize.UNKNOWN && !MediaLimits.fits(videoSize.width, videoSize.height)) end(PlaybackEnd.PICTURE_TOO_LARGE)
         }
 
         /** Another app has the sound, or a call does. It is not taken back when they are done. */
@@ -270,6 +274,14 @@ class AssetMediaPlayer internal constructor(
             NoSecondTry,
             LOAD_CHECK_BYTES,
         )
+        return builder(sources, allocator).build().apply { setMediaSource(sources.createMediaSource(MediaItem.fromUri(OneFileSource.URI))) }
+    }
+
+    /**
+     * No second decoder is tried when the phone's first choice does not start: it would be one more piece of
+     * vendor code for a stranger's file to reach, picked by the file's own failure. It ends with [PlaybackEnd.PHONE_FAILED].
+     */
+    internal fun builder(sources: MediaSource.Factory, allocator: DefaultAllocator): ExoPlayer.Builder {
         val selector = TrackRules.decoders(decoders)
         val renderers = RenderersFactory { handler, video, audio, _, _ ->
             arrayOf<Renderer>(
@@ -296,8 +308,6 @@ class AssetMediaPlayer internal constructor(
             .setHandleAudioBecomingNoisy(true)
             .setStuckBufferingDetectionTimeoutMs(MediaLimits.NO_PROGRESS_MS)
             .setStuckPlayingDetectionTimeoutMs(MediaLimits.NO_PROGRESS_MS)
-            .build()
-            .apply { setMediaSource(sources.createMediaSource(MediaItem.fromUri(OneFileSource.URI))) }
     }
 
     /** Media3's own listens to the phone's network. */
@@ -311,6 +321,9 @@ class AssetMediaPlayer internal constructor(
     companion object {
         private const val TAG = "AssetMediaPlayer"
         private const val CHECK_MS = 250L
+
+        /** Media3's codes for a decoder (4001 to 4999) and for the phone's sound output (5001 to 5999). */
+        private val PHONE_ERRORS = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..5_999
         private const val RELEASE_WAIT_MS = 2_000L
 
         /** How much is read between two looks at what is buffered. */

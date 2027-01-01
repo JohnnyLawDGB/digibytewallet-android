@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.wallets.EntryState
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import app.aroundtheblock.wallet.core.wallets.WalletStores
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 
 /**
@@ -65,14 +66,21 @@ internal class AssetMediaCache(
 
     fun discard(cid: String) { part(cid).delete() }
 
-    /** The kept file of [cid] when it is still what was downloaded. One that is not is deleted, and that is null. */
+    /**
+     * The kept file of [cid] when it is still what was downloaded. One that is shown not to be is deleted, and that
+     * is null. Null too, soon after [stopped] says so, and then nothing was decided about the file. A read that fails
+     * and a memory that is short are thrown, and leave the file where it is.
+     */
     @Synchronized
-    fun open(cid: String): Pair<File, MediaFile>? {
+    fun open(cid: String, stopped: () -> Boolean = { false }): Pair<File, MediaFile>? {
         val known = kept[cid] ?: return null
         val file = media(cid)
-        val media = runCatching {
-            if (file.length() == known.size && unchanged(cid, file, known)) MediaFileCheck.read(file) as? MediaFile else null
-        }.getOrNull()
+        val media = try {
+            if (file.length() == known.size && unchanged(cid, file, known, stopped)) MediaFileCheck.read(file, stopped) as? MediaFile else null
+        } catch (e: IOException) {
+            if (stopped()) null else throw e
+        }
+        if (media == null && stopped()) return null
         if (media == null) {
             file.delete()
             kept -= cid
@@ -80,7 +88,7 @@ internal class AssetMediaCache(
         return media?.let { file to it }
     }
 
-    private fun unchanged(cid: String, file: File, known: Kept): Boolean {
+    private fun unchanged(cid: String, file: File, known: Kept, stopped: () -> Boolean): Boolean {
         val byFileId = MediaCheck.of(cid, verifier) == MediaCheck.BY_FILE_ID
         val digest = (if (byFileId) verifier.newDigest(cid) else MessageDigest.getInstance("SHA-256")) ?: return false
         file.inputStream().use { input ->
@@ -88,6 +96,7 @@ internal class AssetMediaCache(
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
+                if (stopped()) return false
                 digest.update(buffer, 0, n)
             }
         }

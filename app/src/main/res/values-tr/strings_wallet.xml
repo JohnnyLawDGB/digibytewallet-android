@@ -1249,7 +1249,8 @@
     <string name="am_picture_too_large">Bu videonun görüntüsü, bu cüzdanın oynattığından daha büyük.</string>
     <string name="am_too_long">Bu dosya 30 dakikadan uzun. Bu cüzdan onu oynatmaz.</string>
     <string name="am_time_limit">Cüzdan en fazla 30 dakika oynatır, bu yüzden durdu.</string>
-    <string name="am_broken">Bu dosya oynatılamadı. Dosya bozuk olabilir veya bu telefon oynatmayı başlatamamış olabilir.</string>
+    <string name="am_broken">Bu dosya oynatılamadı. Bozuk olabilir.</string>
+    <string name="am_phone_failed">Bu telefon bu dosyayı oynatamadı.</string>
     <string name="am_low_memory">Şu anda bunu oynatmak için yeterli bellek yok.</string>
     <string name="am_no_space">Şu anda bunu oynatmak için yeterli boş depolama alanı yok.</string>
     <string name="am_closed">Cüzdan bu dosyayı şu anda saklayamıyor. Uygulamayı kapatıp yeniden açın, ardından tekrar deneyin.</string>

@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DiscardingTrackOutput
@@ -155,13 +156,15 @@ internal class HeldOutput(
         private var samples = 0L
         private var firstUs = C.TIME_UNSET
         private var lastUs = 0L
+        private var sizes: H264Sizes? = null
 
-        fun restarted() { loose = 0; samples = 0; firstUs = C.TIME_UNSET }
+        fun restarted() { loose = 0; samples = 0; firstUs = C.TIME_UNSET; sizes = sizes?.let { H264Sizes() } }
 
         override fun durationUs(durationUs: Long) { notTooLong(durationUs); queue.durationUs(durationUs) }
 
         override fun format(format: Format) {
             TrackRules.refusal(container, type, format)?.let { throw MediaRefused(it) }
+            sizes = if (format.sampleMimeType == MimeTypes.VIDEO_H264) H264Sizes() else null
             queue.format(format.buildUpon().setMetadata(null).setLabel(null).setLabels(emptyList()).setLanguage(null).build())
         }
 
@@ -178,11 +181,15 @@ internal class HeldOutput(
 
         override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int {
             coming(length)
-            return queue.sampleData(input, length, allowEndOfInput, sampleDataPart).also { if (it > 0) arrived(it) }
+            val watched = sizes?.let { sizes ->
+                DataReader { buffer, offset, most -> input.read(buffer, offset, most).also { if (it > 0) sizes.feed(buffer, offset, it) } }
+            }
+            return queue.sampleData(watched ?: input, length, allowEndOfInput, sampleDataPart).also { if (it > 0) arrived(it) }
         }
 
         override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) {
             coming(length)
+            sizes?.feed(data.data, data.position, length)
             queue.sampleData(data, length, sampleDataPart)
             arrived(length)
         }
@@ -191,6 +198,7 @@ internal class HeldOutput(
             if (cryptoData != null || flags and C.BUFFER_FLAG_ENCRYPTED != 0) throw MediaRefused(PlaybackEnd.PROTECTED)
             if (size < 0 || offset < 0 || size.toLong() + offset > loose) throw MediaRefused(PlaybackEnd.BROKEN)
             loose = offset.toLong()
+            sizes?.end()
             if (firstUs == C.TIME_UNSET) { firstUs = timeUs; lastUs = timeUs }
             lastUs = max(lastUs, timeUs)
             // The player keeps a record of each sample and counts only their bytes. Real sound has at most 3 a millisecond.

@@ -87,11 +87,13 @@ class MediaFileCheckTest {
 
     @Test fun `an ID3 tag must fit the file, and its size is no matter`() {
         assertEquals(MediaContainer.MP3, check(cat(MediaTestFiles.id3(100, 100), MediaTestFiles.frames)))
+        assertEquals("16 tags", 320L, start(cat(repeated(16, MediaTestFiles.id3(10, 10)), MediaTestFiles.frames)))
         assertEquals("a cover of 5 MB", (5L shl 20) + 10, start(cat(MediaTestFiles.id3(5 shl 20, 5 shl 20), MediaTestFiles.frames)))
         refused(
             "200 MB claimed in 1 KB" to cat(MediaTestFiles.id3(200 shl 20, 1_000), MediaTestFiles.frames),
             "a length byte with its top bit set" to cat(MediaTestFiles.id3(0, 1_000).also { it[9] = 0x80.toByte() }, MediaTestFiles.frames),
             "a second tag of 200 MB" to cat(MediaTestFiles.id3(100, 100), MediaTestFiles.id3(200 shl 20, 1_000), MediaTestFiles.frames),
+            "17 tags" to cat(repeated(17, MediaTestFiles.id3(10, 10)), MediaTestFiles.frames),
             "a tag and no sound" to MediaTestFiles.id3(100, 5_000),
         )
     }
@@ -136,6 +138,9 @@ class MediaFileCheckTest {
         for (track in beside) assertEquals("a phone's or a camera's file", MediaContainer.MP4,
             check(mp4(trak(stbl(MediaTestFiles.videoEntry())), trak(stbl(MediaTestFiles.audioEntry())), track)))
         assertEquals("spatial sound alone", FileRefusal.FORMAT_NOT_PLAYED, read(mp4(trak(stbl(MediaTestFiles.videoEntry())), beside.last())))
+        fun notes(bytes: Int) = mp4(trak(stbl(table("stsd", 2, box("mett", ByteArray(8)), box("tmcd", ByteArray(bytes))))))
+        assertEquals("a camera's notes", MediaContainer.MP4, check(notes(1_000)))
+        refused("texts read to the end of 64 KiB, and more" to notes(65_536))
         refused("a subtitle's setup of 200 MB" to mp4(trak(stbl(table("stsd", 1, box("mp4s", ByteArray(8), MediaTestFiles.esds(200 shl 20, format = 0xE0)))))))
     }
 
@@ -279,9 +284,20 @@ class MediaFileCheckTest {
             "an index that grows with each sidx" to cat(ftyp(), box("moov", trak()), repeated(1_500, box("sidx", ByteArray(22), byteArrayOf(0, 1), ByteArray(12)))),
             "the short table of sizes" to mp4(trak(stbl(box("stz2", u32(0), u32(8), u32(1), ByteArray(1))))),
             "a track inside a track" to mp4(box("trak", trak())),
+            "a track beside the movie" to cat(ftyp(), box("moov", trak()), trak(), mdat), "a track in a fragment" to cat(ftyp(), box("moov", trak()), box("moof", trak()), mdat),
             "a fragment run" to cat(ftyp(), box("moov", trak()), box("moof", box("traf", table("trun", 100_000_000)))),
             "runs over many fragments" to cat(ftyp(), box("moov", trak()), repeated(3, box("moof", box("traf", table("trun", 100_000))))),
         )
+    }
+
+    @Test fun `the check stops when it is told to, and says nothing of a file that the memory is short for`() {
+        val large = tmp.newFile().apply { writeBytes(cat(ftyp(), box("moov", trak()), repeated(900, box("free", ByteArray(8_000))))) }
+        var asked = 0
+        val stopped = runCatching { MediaFileCheck.read(large) { ++asked == 5 } }.exceptionOrNull()
+        assertEquals("java.io.IOException: stopped", stopped.toString())
+        assertEquals("it went on", 5, asked)
+        val short = runCatching { MediaFileCheck.read(large) { throw OutOfMemoryError("short") } }
+        assertEquals("an answer about the file", "java.lang.OutOfMemoryError: short", short.exceptionOrNull().toString())
     }
 
     @Test fun `a track of chapters is short, whatever track it is`() {
@@ -292,6 +308,9 @@ class MediaFileCheckTest {
         )
         assertEquals(MediaContainer.MP4, check(file(4_096)))
         assertEquals("not the chapters of any track", MediaContainer.MP4, check(file(5_000, named = 3)))
+        val head = box("tkhd", u32(0), u32(0), u32(0), u32(2), ByteArray(68))
+        refused("two numbers of one track" to mp4(box("trak", head, head)), "two chapter references" to mp4(box("trak", box("tref", box("chap", u32(2)), box("chap", u32(3))))),
+            "nine chapter tracks" to mp4(box("trak", box("tref", box("chap", ByteArray(36))))))
         refused("too many" to file(4_097), "shown twice" to file(20, edits = listOf(0, 0)))
         assertEquals("a second sound as chapters", FileRefusal.FORMAT_NOT_PLAYED, read(file(20, entry = MediaTestFiles.audioEntry())))
     }

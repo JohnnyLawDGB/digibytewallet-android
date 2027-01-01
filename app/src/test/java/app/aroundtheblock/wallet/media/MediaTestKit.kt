@@ -133,6 +133,8 @@ internal class StandInDecoders {
     val made: MutableList<String> = Collections.synchronizedList(ArrayList())
     val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     var without = emptySet<String>()
+    /** None of them starts. */
+    var fails = false
     /** The H.264 profiles the phone's decoder says it has. */
     var profiles = listOf(CodecProfileLevel.AVCProfileBaseline, CodecProfileLevel.AVCProfileMain, CodecProfileLevel.AVCProfileHigh)
 
@@ -145,7 +147,10 @@ internal class StandInDecoders {
                 input.position(input.limit())
                 output.put(ByteArray(4_096)) // silence, in whole frames
             }
-            override fun onConfigured(format: MediaFormat?, surface: android.view.Surface?, crypto: android.media.MediaCrypto?, flags: Int) { made += mime }
+            override fun onConfigured(format: MediaFormat?, surface: android.view.Surface?, crypto: android.media.MediaCrypto?, flags: Int) {
+                made += mime
+                if (fails) throw IllegalStateException("the codec service said no")
+            }
         }))
         val format = if (MimeTypes.isVideo(mime)) MediaFormat.createVideoFormat(mime, 4_096, 4_096) else MediaFormat.createAudioFormat(mime, 48_000, 2)
         val levels = if (mime == MimeTypes.VIDEO_H264) profiles.map { it to CodecProfileLevel.AVCLevel62 } else listOf(CodecProfileLevel.AACObjectLC to 0)

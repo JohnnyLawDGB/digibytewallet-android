@@ -83,6 +83,7 @@ object AssetMediaWords {
         PlaybackEnd.TIME_LIMIT -> MediaMessage(R.string.am_time_limit, again = true)
         PlaybackEnd.LOW_MEMORY -> MediaMessage(R.string.am_low_memory, again = true)
         PlaybackEnd.BROKEN -> MediaMessage(R.string.am_broken, again = true)
+        PlaybackEnd.PHONE_FAILED -> MediaMessage(R.string.am_phone_failed, again = true)
     }
 
     /** Asked before anything is sent, so the size is not known. Every time (owner, 2026-12-31). */

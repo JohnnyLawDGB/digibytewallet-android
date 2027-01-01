@@ -13,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -61,6 +62,33 @@ class AssetMediaCacheTest {
             assertNull(cid, cache.open(cid))
             assertEquals(listOf("asset_media"), tmp.root.everything())
         }
+    }
+
+    @Test fun `a stop while a kept file is looked at decides nothing about it`() {
+        val cache = AssetMediaCache(tmp.root, legacy)
+        val file = cache.keep(raw)!!
+        // In the hash, and then in the check behind it.
+        for (at in 1..3) {
+            var asked = 0
+            assertNull(cache.open(raw) { ++asked >= at })
+            assertTrue("deleted", file.exists())
+        }
+        assertNotNull(cache.open(raw))
+    }
+
+    @Test fun `a kept file goes only when it is shown to be another, not when it could not be read`() {
+        val cache = AssetMediaCache(tmp.root, legacy)
+        val file = cache.keep(raw)!!
+        for (passing in listOf(IOException("read failed"), OutOfMemoryError("short"))) for (at in 1..3) {
+            var asked = 0
+            // Once: in the hash, and then in the check behind it.
+            val opened = runCatching { cache.open(raw) { if (++asked == at) throw passing; false } }
+            assertEquals("$passing at $at", passing, opened.exceptionOrNull())
+            assertTrue("$passing at $at: deleted", file.exists())
+            assertEquals("the next tap has it", file to MediaFile(MediaContainer.MP4), cache.open(raw))
+        }
+        assertTrue(file.delete())
+        assertNull("one that is gone is gone", cache.open(raw))
     }
 
     @Test fun `a raw file is held to its CID, not to what this process noted of it`() {

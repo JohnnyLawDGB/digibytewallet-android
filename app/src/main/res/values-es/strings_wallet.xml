@@ -1263,7 +1263,8 @@
     <string name="am_picture_too_large">La imagen de este vídeo es más grande de lo que esta billetera reproduce.</string>
     <string name="am_too_long">Este archivo dura más de 30 minutos. Esta billetera no lo reproduce.</string>
     <string name="am_time_limit">La billetera reproduce durante 30 minutos como máximo, por eso se detuvo.</string>
-    <string name="am_broken">No se pudo reproducir este archivo. Puede estar dañado, o este teléfono no pudo iniciar la reproducción.</string>
+    <string name="am_broken">No se pudo reproducir este archivo. Puede estar dañado.</string>
+    <string name="am_phone_failed">Este teléfono no pudo reproducir este archivo.</string>
     <string name="am_low_memory">No hay suficiente memoria para reproducirlo ahora.</string>
     <string name="am_no_space">No hay suficiente almacenamiento libre para reproducirlo ahora.</string>
     <string name="am_closed">La billetera no puede guardar este archivo ahora. Cierra la aplicación, ábrela de nuevo y vuelve a intentarlo.</string>

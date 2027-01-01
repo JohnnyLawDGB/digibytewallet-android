@@ -1,7 +1,10 @@
 package app.aroundtheblock.wallet.media
 
 import android.app.Application
+import android.content.ComponentCallbacks
 import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.ContextWrapper
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Looper
 import androidx.lifecycle.Lifecycle
@@ -14,6 +17,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -46,7 +51,9 @@ import org.robolectric.shadows.ShadowLog
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -73,8 +80,10 @@ class AssetMediaPlayerTest {
     private var without by decoders::without
     private var profiles by decoders::profiles
 
-    private fun player(android: Int = 34, parsers: (MediaContainer, () -> Int) -> Array<Extractor> = HeldExtractor::of) =
-        AssetMediaPlayer(RuntimeEnvironment.getApplication(), "legacy", wallet, android, decoders.selector, heap, { clock }, parsers).also { players += it }
+    private fun player(
+        android: Int = 34, walletId: String = "legacy", context: Context = RuntimeEnvironment.getApplication(),
+        parsers: (MediaContainer, () -> Int) -> Array<Extractor> = HeldExtractor::of,
+    ) = AssetMediaPlayer(context, walletId, wallet, android, decoders.selector, heap, { clock }, parsers).also { players += it }
     private val players = ArrayList<AssetMediaPlayer>()
 
     @After fun tearDown() {
@@ -144,7 +153,7 @@ class AssetMediaPlayerTest {
 
     @Test fun `a refused track ends it before any decoder is asked for`() {
         val expected = mapOf(
-            "hevc.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "ac3.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT,
+            "hevc.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "ac3.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "cropped.mp4" to PlaybackEnd.PICTURE_TOO_LARGE,
             "two-videos.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "90fps.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "4k.mp4" to PlaybackEnd.PICTURE_TOO_LARGE,
         )
         for ((name, why) in expected) {
@@ -291,11 +300,139 @@ class AssetMediaPlayerTest {
         val player = player().playing()
         player.listener!!.onVideoSizeChanged(VideoSize(1_080, 1_920))
         assertTrue("within the limit", player.state.value is PlaybackState.Ready)
+        player.listener!!.onVideoSizeChanged(VideoSize.UNKNOWN)
+        assertTrue("no picture at the moment", player.state.value is PlaybackState.Ready)
         player.listener!!.onPlaybackSuppressionReasonChanged(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
         player.listener!!.onPlaybackSuppressionReasonChanged(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
         until("paused") { (player.state.value as? PlaybackState.Ready)?.playing == false }
         player.listener!!.onVideoSizeChanged(VideoSize(3_840, 2_160))
         assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, (player.state.value as PlaybackState.Over).why)
+    }
+
+    @Test fun `a decoder that does not start is the phone's failure, and no second one is tried`() {
+        decoders.fails = true
+        val player = player()
+        player.play(ready("bare.mp3"), screen)
+        assertEquals(PlaybackEnd.PHONE_FAILED, player.over())
+        assertEquals(listOf(MimeTypes.AUDIO_MPEG), made.toList())
+    }
+
+    @Test fun `no file of a closed store is opened`() {
+        AssetMediaStores.close("gone")
+        val player = player(walletId = "gone")
+        player.play(ready("sound.wav"), screen)
+        assertEquals("at once", PlaybackState.Over(PlaybackEnd.STOPPED), player.state.value)
+        assertEquals(0, playbackThreads())
+    }
+
+    @Test fun `heap that runs short while it plays ends it`() {
+        val player = player().playing()
+        heap.free = 10L shl 20
+        assertEquals(PlaybackEnd.LOW_MEMORY, player.over())
+    }
+
+    @Test fun `a file that does not open within ten seconds is given up`() {
+        val player = player(parsers = { container, buffered ->
+            arrayOf(HeldExtractor(object : Extractor by WavExtractor() {
+                override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int { Thread.sleep(5); return Extractor.RESULT_CONTINUE }
+            }, container, buffered))
+        })
+        player.play(ready("sound.wav"), screen)
+        repeat(60) { shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS) }
+        assertEquals("precondition: still opening", PlaybackState.Opening, player.state.value)
+        clock += 10_001
+        assertEquals(PlaybackEnd.BROKEN, player.over())
+    }
+
+    @Test fun `what is buffered is the player's own count`() {
+        var seen: (() -> Int)? = null
+        player(parsers = { container, buffered -> seen = buffered; HeldExtractor.of(container, buffered) }).playing()
+        until("bytes are held") { seen!!() > 1 shl 20 }
+    }
+
+    /** What has no effect a test on a desk can see is read back from the parts. The names are Media3 1.11.1's. */
+    @Test fun `the player is set up with its limits, and with nothing that reports about it`() {
+        fun Any.field(name: String): Any? = javaClass.getDeclaredField(name).run { isAccessible = true; get(this@field) }
+        val allocator = DefaultAllocator(true, 1 shl 16)
+        val builder = player().builder(ProgressiveMediaSource.Factory { error("not opened") }, allocator)
+        assertEquals(
+            listOf(5_000, 5_000, false, true, true, false),
+            listOf("stuckBufferingDetectionTimeoutMs", "stuckPlayingDetectionTimeoutMs", "usePlatformDiagnostics", "handleAudioFocus", "handleAudioBecomingNoisy", "wakeModeSet").map(builder::field),
+        )
+        val load = (builder.field("loadControlSupplier") as com.google.common.base.Supplier<*>).get()!!
+        assertEquals(
+            listOf(allocator, 16 shl 20, false, 0L),
+            listOf("allocator", "targetBufferBytesOverwrite", "prioritizeTimeOverSizeThresholds", "backBufferDurationUs").map(load::field),
+        )
+    }
+
+    @Test fun `sound another app takes, and headphones pulled out, pause it`() {
+        val app = RuntimeEnvironment.getApplication()
+        val player = player().playing()
+        val focus = shadowOf(app.getSystemService(android.media.AudioManager::class.java)).lastAudioFocusRequest
+        assertTrue("it asked for the sound", focus != null)
+        app.sendBroadcast(android.content.Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        until("paused") { (player.state.value as? PlaybackState.Ready)?.playing == false }
+    }
+
+    @Test fun `the picture goes to the view it is given, and is taken off it`() {
+        val view = android.view.SurfaceView(RuntimeEnvironment.getApplication())
+        fun watched() = shadowOf(view).fakeSurfaceHolder.callbacks.toList().size
+        val before = watched()
+        val player = player().playing()
+        player.setView(view)
+        assertEquals(before + 1, watched())
+        player.setView(null)
+        assertEquals(before, watched())
+    }
+
+    @Test fun `every low memory call ends it, and a mild one does not`() {
+        val app = RuntimeEnvironment.getApplication()
+        val calls = mapOf<String, () -> Unit>(
+            "critical" to { app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) },
+            "in the background" to { app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) },
+            "the older form" to { app.onLowMemory() },
+        )
+        for ((name, call) in calls) {
+            val player = player().playing()
+            app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            assertTrue("$name: a mild one", player.state.value is PlaybackState.Ready)
+            call()
+            assertEquals(name, PlaybackState.Over(PlaybackEnd.LOW_MEMORY), player.state.value)
+            tmp.root.listFiles()!!.forEach { it.delete() }
+        }
+    }
+
+    @Test fun `an ended player is held by nobody, and its file is closed whatever its parser is doing`() {
+        val callbacks = ArrayList<ComponentCallbacks>()
+        val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getApplicationContext(): Context = this
+            override fun registerComponentCallbacks(callback: ComponentCallbacks) { callbacks += callback }
+            override fun unregisterComponentCallbacks(callback: ComponentCallbacks) { callbacks -= callback }
+        }
+        fun readers() = AssetMediaStores::class.java.getDeclaredField("readers").run { isAccessible = true; get(AssetMediaStores) as Collection<*> }.size
+        val before = readers()
+        val reading = CountDownLatch(1)
+        val goOn = AtomicBoolean()
+        val player = player(context = context, parsers = { container, buffered ->
+            arrayOf(HeldExtractor(object : Extractor by WavExtractor() {
+                // Deaf to the interrupt a release sends it.
+                override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+                    reading.countDown()
+                    while (!goOn.get()) runCatching { Thread.sleep(5) }
+                    return Extractor.RESULT_END_OF_INPUT
+                }
+            }, container, buffered))
+        })
+        player.play(ready("sound.wav"), screen)
+        until("reading") { reading.count == 0L }
+        assertEquals("precondition: held by the app, the store and the screen", listOf(1, before + 1, 1, 1), listOf(callbacks.size, readers(), screen.registry.observerCount, openHere().size))
+        player.stop()
+        try {
+            assertEquals(listOf(0, before, 0, 0), listOf(callbacks.size, readers(), screen.registry.observerCount, openHere().size))
+        } finally {
+            goOn.set(true)
+        }
     }
 
     @Test fun `30 minutes on the clock is the end`() {

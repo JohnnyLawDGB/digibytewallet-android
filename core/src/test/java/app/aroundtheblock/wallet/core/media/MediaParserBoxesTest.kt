@@ -3,6 +3,8 @@ package app.aroundtheblock.wallet.core.media
 import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.container.Mp4Box
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.box
+import app.aroundtheblock.wallet.core.media.MediaTestFiles.cat
+import app.aroundtheblock.wallet.core.media.MediaTestFiles.lying
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.mp4
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.stbl
 import app.aroundtheblock.wallet.core.media.MediaTestFiles.table
@@ -50,22 +52,42 @@ class MediaParserBoxesTest {
     @Test fun `the parsers are the ones that were read`() =
         assertEquals("read the MP4, ID3, MP3 and WAV parsers again, and section 13 of the design with them", "1.11.1", MediaLibraryInfo.VERSION)
 
-    @Test fun `what the list says is refused is refused`() {
+    /** Each word is a claim about the check, and every box that carries it is tried. There is no other word. */
+    @Test fun `the check does what the list says of each box`() {
         fun read(bytes: ByteArray) = MediaFileCheck.read(tmp.newFile().apply { writeBytes(bytes) })
         fun entry(type: String) = read(mp4(trak(stbl(table("stsd", 1, box(type, ByteArray(if (type[0] in "av") 78 else 28)))))))
-        fun setup(type: String) = read(mp4(trak(stbl(MediaTestFiles.audioEntry(box(type, ByteArray(100)))))))
-        fun anywhere(type: String) = read(mp4(trak(), box(type, ByteArray(100))))
-        val words = mapOf<String, (String) -> List<Any>>(
-            "refused, an entry" to { listOf(entry(it), FileRefusal.FORMAT_NOT_PLAYED) },
-            "refused, a setup" to { listOf(setup(it), FileRefusal.FORMAT_NOT_PLAYED) },
-            "refused, an encrypted entry" to { listOf(entry(it), FileRefusal.PROTECTED) },
-            "refused, encryption" to { listOf(anywhere(it), FileRefusal.PROTECTED) },
-            "refused" to { listOf(anywhere(it), FileRefusal.NOT_MEDIA) },
-            "played" to { listOf(entry(it), MediaFile(MediaContainer.MP4)) },
+        fun subtitles(type: String, setup: Int) = read(mp4(trak(stbl(table("stsd", 1, box(type, ByteArray(8), MediaTestFiles.esds(setup, format = 0xE0)))))))
+        /** What the check says of a movie with this box in each place where a parser reads one. */
+        fun placed(box: ByteArray): Set<FileCheck> = setOf(
+            mp4(trak(), box), mp4(trak(), box("udta", box)), mp4(box("trak", box)), mp4(box("trak", box("tref", box), box("edts", box))), mp4(trak(stbl(box))),
+            mp4(trak(stbl(MediaTestFiles.audioEntry(box)))), mp4(trak(stbl(MediaTestFiles.videoEntry(box)))),
+            cat(MediaTestFiles.good, box("moof", box("traf", box))), cat(MediaTestFiles.good, box),
+        ).map(::read).toSet()
+        /** No count, size or version in it is right. */
+        fun senseless(type: String) = placed(box(type, ByteArray(100) { 0x7F }))
+        fun tagged(vararg inside: ByteArray) = read(mp4(trak(), box("udta", box("meta", ByteArray(4), box("ilst", *inside)))))
+
+        val fine = setOf<FileCheck>(MediaFile(MediaContainer.MP4))
+        val looked: (String) -> Boolean = { FileRefusal.NOT_MEDIA in senseless(it) }
+        val words = mapOf<String, (String) -> Boolean>(
+            "walked" to { type -> looked(type) },
+            "checked" to { type -> looked(type) },
+            "a tag" to { type -> tagged(box(type, box("data", ByteArray(9)))) in fine && tagged(box(type, lying("data", 0x7FFFFFFF, ByteArray(9)))) !in fine },
+            "in a tag" to { type -> tagged(box("----", box(type, ByteArray(9)))) in fine && tagged(box("----", lying(type, 0x7FFFFFFF, ByteArray(9)))) !in fine },
+            "fixed" to { type -> senseless(type) == fine },
+            "compared" to { type -> senseless(type) == fine },
+            "not read" to { type -> senseless(type) == fine },
+            "beside" to { type -> entry(type) in fine },
+            "beside, checked" to { type -> subtitles(type, 5) in fine && subtitles(type, 200 shl 20) !in fine },
+            "played" to { type -> entry(type) in fine },
+            "refused, an entry" to { type -> entry(type) == FileRefusal.FORMAT_NOT_PLAYED },
+            "refused, a setup" to { type -> FileRefusal.FORMAT_NOT_PLAYED in senseless(type) },
+            "refused, an encrypted entry" to { type -> entry(type) == FileRefusal.PROTECTED },
+            "refused, encryption" to { type -> senseless(type) == setOf<FileCheck>(FileRefusal.PROTECTED) },
+            "refused" to { type -> placed(box(type, ByteArray(100))) == setOf<FileCheck>(FileRefusal.NOT_MEDIA) },
         )
-        val wrong = listed.filterValues { it in words }.mapValues { (type, word) -> words.getValue(word)(type) }.filterValues { it[0] != it[1] }
-        assertEquals(emptyMap<String, List<Any>>(), wrong)
-        for (word in words.keys) assertTrue("no row says '$word'", word in listed.values)
-        assertEquals("every other row says what it is", emptySet<String>(), listed.values.toSet() - words.keys - setOf("checked", "walked", "fixed", "beside", "not read"))
+        assertEquals("a word that says nothing the test can hold", emptySet<String>(), listed.values.toSet() - words.keys)
+        assertEquals("a word that no box has", emptySet<String>(), words.keys - listed.values.toSet())
+        assertEquals("not so", emptyMap<String, String>(), listed.filterNot { (type, word) -> words.getValue(word)(type) })
     }
 }

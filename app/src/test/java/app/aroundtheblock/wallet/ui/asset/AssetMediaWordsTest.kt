@@ -59,7 +59,7 @@ class AssetMediaWordsTest {
     @Test fun `each way playback ends has a text of its own`() {
         val said = (PlaybackEnd.entries - PlaybackEnd.FINISHED - PlaybackEnd.STOPPED).associateWith { AssetMediaWords.of(it)!! }
         assertEquals(said.size, said.values.map { it.text }.toSet().size)
-        assertEquals(setOf(PlaybackEnd.TIME_LIMIT, PlaybackEnd.LOW_MEMORY, PlaybackEnd.BROKEN), said.filterValues { it.again }.keys)
+        assertEquals(setOf(PlaybackEnd.TIME_LIMIT, PlaybackEnd.LOW_MEMORY, PlaybackEnd.BROKEN, PlaybackEnd.PHONE_FAILED), said.filterValues { it.again }.keys)
         // The same fact before and after opening.
         assertEquals(AssetMediaWords.of(MediaOutcome.TooLong, now), said[PlaybackEnd.TOO_LONG])
         assertEquals(AssetMediaWords.of(MediaOutcome.Protected, now), said[PlaybackEnd.PROTECTED])
