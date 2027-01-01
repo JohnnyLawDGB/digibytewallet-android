@@ -1208,6 +1208,29 @@
     <string name="contact_switch_dgb">DigiByte address ang nasa contact na ito. Magpadala ng DGB dito sa halip na DigiDollar? Buburahin ang inilagay mong halaga.</string>
     <string name="contact_switch_use">Gamitin ang address na ito</string>
     <string name="contact_not_for_asset">DigiDollar address ang nasa contact na ito. Hindi ito mapapadalhan ng asset.</string>
+    <string name="export_title">I-export ang kasaysayan</string>
+    <string name="export_sub">I-save ang mga bayad mo bilang CSV file</string>
+    <string name="export_warning">Hindi naka-encrypt ang file. Mababasa ng sinumang makakabukas nito ang iyong mga bayad, address, pangalan ng contact, at tala, pati ng cloud service kung doon mo ito ise-save. Hindi nabubura ang file kapag binura ang wallet.</string>
+    <string name="export_about">Laman ng file ang lahat ng bayad na nahanap ng wallet na ito sa network na ito, pinakaluma muna, para magamit sa spreadsheet. Nasa Ingles sa lahat ng wika ang mga pangalan ng column, uri ng bayad, at ang salitang “unknown” (hindi alam). Nasa UTC ang mga petsa. Walang presyo rito.</string>
+    <string name="export_incomplete_now">Hindi kumpleto ang kasaysayan ng wallet na ito ngayon. Maaaring may kulang na bayad o detalye sa file.</string>
+    <string name="export_locks">Nagla-lock ang wallet habang pumipili ka ng lugar. I-unlock ito pagkatapos, at isusulat ang file.</string>
+    <string name="export_choose">Piliin kung saan ise-save</string>
+    <string name="export_writing">Isinusulat ang mga bayad: %1$d sa %2$d</string>
+    <string name="export_stop">Ihinto</string>
+    <string name="export_saved">Na-save ang file. Bilang ng bayad dito: %1$d</string>
+    <string name="export_saved_incomplete">Hindi kumpleto ang kasaysayan ng wallet nang isulat ang file. Maaaring may kulang na bayad o detalye.</string>
+    <string name="export_records_unread">Hindi mabasa ang mga contact at tala, kaya walang laman ang mga column ng mga ito.</string>
+    <string name="export_cancelled">Kinansela ang pag-export.</string>
+    <string name="export_failed">Hindi maisulat ang file.</string>
+    <string name="export_nothing_saved">Walang na-save.</string>
+    <string name="export_left">Hindi kumpleto ang file na “%1$s” at hindi ito mabura ng wallet. Pakibura ito.</string>
+    <string name="export_left_unnamed">May naiwang hindi kumpletong file sa lugar na pinili mo at hindi ito mabura ng wallet. Pakibura ito.</string>
+    <string name="export_may_be_left">Maaaring naiwang hindi kumpleto ang file na “%1$s” kung saan mo ito na-save. Pakitingnan at pakibura ito.</string>
+    <string name="export_may_be_left_unnamed">May nahintong pag-export at maaaring may naiwang hindi kumpletong file sa lugar na pinili mo. Pakitingnan at pakibura ito.</string>
+    <string name="export_no_picker">Walang app ang teleponong ito para pumili kung saan magse-save ng file.</string>
+    <string name="export_add_up">Para pagsamahin ang mga bayad mo, gamitin ang column na wallet_change_dgb, hindi ang amount_dgb, at huwag isama ang mga row na may 0 kumpirmasyon. Kung may nakasulat na “unknown”, hindi kumpleto ang kabuuan.</string>
+    <string name="export_restore_date">Kung ni-restore mo ang wallet na ito gamit ang isang petsa, maaaring kulang ang mga bayad bago iyon.</string>
+    <string name="export_app_closed">Kung magsara ang app bago matapos ang file, maaaring may maiwang hindi kumpletong file.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">I-play</string>

@@ -1196,6 +1196,29 @@
     <string name="contact_switch_dgb">Kontak ini memiliki alamat DigiByte. Kirim DGB ke alamat ini, bukan DigiDollar? Jumlah yang Anda masukkan akan dikosongkan.</string>
     <string name="contact_switch_use">Gunakan alamat ini</string>
     <string name="contact_not_for_asset">Kontak ini memiliki alamat DigiDollar. Aset tidak dapat dikirim ke alamat ini.</string>
+    <string name="export_title">Ekspor riwayat</string>
+    <string name="export_sub">Simpan pembayaran Anda sebagai file CSV</string>
+    <string name="export_warning">File ini tidak dienkripsi. Siapa pun yang dapat membukanya dapat membaca pembayaran, alamat, nama kontak, dan catatan Anda, begitu juga layanan cloud jika Anda menyimpannya di sana. Menghapus dompet tidak menghapus file ini.</string>
+    <string name="export_about">File ini berisi semua pembayaran yang ditemukan dompet ini di jaringan ini, dari yang terlama, untuk digunakan di spreadsheet. Nama kolom, jenis pembayaran, dan kata “unknown” (tidak diketahui) selalu dalam bahasa Inggris. Tanggal dalam UTC. Tidak ada harga di dalamnya.</string>
+    <string name="export_incomplete_now">Riwayat dompet ini sedang tidak lengkap. File mungkin kekurangan pembayaran atau rincian.</string>
+    <string name="export_locks">Dompet terkunci saat Anda memilih lokasi. Buka kuncinya setelah itu, lalu file akan ditulis.</string>
+    <string name="export_choose">Pilih lokasi penyimpanan</string>
+    <string name="export_writing">Menulis pembayaran: %1$d dari %2$d</string>
+    <string name="export_stop">Hentikan</string>
+    <string name="export_saved">File telah disimpan. Jumlah pembayaran di dalamnya: %1$d</string>
+    <string name="export_saved_incomplete">Riwayat dompet tidak lengkap saat file ditulis. File mungkin kekurangan pembayaran atau rincian.</string>
+    <string name="export_records_unread">Kontak dan catatan tidak dapat dibaca, jadi kolomnya kosong.</string>
+    <string name="export_cancelled">Ekspor dibatalkan.</string>
+    <string name="export_failed">File tidak dapat ditulis.</string>
+    <string name="export_nothing_saved">Tidak ada yang disimpan.</string>
+    <string name="export_left">File “%1$s” tidak lengkap dan dompet tidak dapat menghapusnya. Hapus sendiri file tersebut.</string>
+    <string name="export_left_unnamed">File yang tidak lengkap tertinggal di lokasi yang Anda pilih dan dompet tidak dapat menghapusnya. Hapus sendiri file tersebut.</string>
+    <string name="export_may_be_left">File “%1$s” mungkin tertinggal dalam keadaan tidak lengkap di lokasi Anda menyimpannya. Periksa dan hapus sendiri file tersebut.</string>
+    <string name="export_may_be_left_unnamed">Sebuah ekspor dihentikan dan file yang tidak lengkap mungkin tertinggal di lokasi yang Anda pilih. Periksa dan hapus sendiri file tersebut.</string>
+    <string name="export_no_picker">Ponsel ini tidak memiliki aplikasi untuk memilih lokasi penyimpanan file.</string>
+    <string name="export_add_up">Untuk menjumlahkan pembayaran, gunakan kolom wallet_change_dgb, bukan amount_dgb, dan abaikan baris dengan 0 konfirmasi. Jika ada yang berisi “unknown”, jumlahnya tidak lengkap.</string>
+    <string name="export_restore_date">Jika Anda memulihkan dompet ini dengan tanggal, pembayaran sebelum tanggal itu mungkin tidak ada.</string>
+    <string name="export_app_closed">Jika aplikasi ditutup sebelum file selesai, file yang tidak lengkap dapat tertinggal.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">Putar</string>

@@ -1208,6 +1208,29 @@
     <string name="contact_switch_dgb">इस संपर्क का पता DigiByte पता है। DigiDollar के बजाय इस पर DGB भेजें? आपकी डाली हुई राशि मिट जाएगी।</string>
     <string name="contact_switch_use">यह पता इस्तेमाल करें</string>
     <string name="contact_not_for_asset">इस संपर्क का पता DigiDollar पता है। इस पर एसेट नहीं भेजा जा सकता।</string>
+    <string name="export_title">इतिहास निर्यात करें</string>
+    <string name="export_sub">अपने भुगतान CSV फ़ाइल में सहेजें</string>
+    <string name="export_warning">फ़ाइल एन्क्रिप्टेड नहीं है। जो भी इसे खोल सकता है, वह आपके भुगतान, पते, संपर्कों के नाम और नोट पढ़ सकता है। अगर आप इसे क्लाउड सेवा में सहेजते हैं, तो वह सेवा भी पढ़ सकती है। वॉलेट मिटाने से यह फ़ाइल नहीं हटती।</string>
+    <string name="export_about">फ़ाइल में इस नेटवर्क पर इस वॉलेट को मिले सभी भुगतान हैं, सबसे पुराने पहले, ताकि उन्हें स्प्रेडशीट में इस्तेमाल किया जा सके। कॉलम के नाम, भुगतान के प्रकार और “unknown” (अज्ञात) शब्द हर भाषा में अंग्रेज़ी में रहते हैं। तारीखें UTC में हैं। इसमें कीमतें नहीं हैं।</string>
+    <string name="export_incomplete_now">इस वॉलेट का इतिहास अभी पूरा नहीं है। फ़ाइल में कुछ भुगतान या विवरण छूट सकते हैं।</string>
+    <string name="export_locks">जब आप जगह चुनते हैं, तब वॉलेट लॉक हो जाता है। उसके बाद उसे अनलॉक करें, फिर फ़ाइल लिखी जाएगी।</string>
+    <string name="export_choose">सहेजने की जगह चुनें</string>
+    <string name="export_writing">भुगतान लिखे जा रहे हैं: %2$d में से %1$d</string>
+    <string name="export_stop">रोकें</string>
+    <string name="export_saved">फ़ाइल सहेजी गई। इसमें भुगतान: %1$d</string>
+    <string name="export_saved_incomplete">फ़ाइल लिखे जाते समय वॉलेट का इतिहास पूरा नहीं था। इसमें कुछ भुगतान या विवरण छूट सकते हैं।</string>
+    <string name="export_records_unread">संपर्क और नोट पढ़े नहीं जा सके, इसलिए उनके कॉलम खाली हैं।</string>
+    <string name="export_cancelled">निर्यात रद्द किया गया।</string>
+    <string name="export_failed">फ़ाइल लिखी नहीं जा सकी।</string>
+    <string name="export_nothing_saved">कुछ भी सहेजा नहीं गया।</string>
+    <string name="export_left">फ़ाइल “%1$s” अधूरी है और वॉलेट उसे हटा नहीं सका। कृपया उसे खुद हटाएँ।</string>
+    <string name="export_left_unnamed">आपकी चुनी हुई जगह पर एक अधूरी फ़ाइल रह गई है और वॉलेट उसे हटा नहीं सका। कृपया उसे खुद हटाएँ।</string>
+    <string name="export_may_be_left">हो सकता है कि फ़ाइल “%1$s” वहाँ अधूरी रह गई हो जहाँ आपने उसे सहेजा था। कृपया देखें और उसे खुद हटाएँ।</string>
+    <string name="export_may_be_left_unnamed">एक निर्यात रोका गया था और हो सकता है कि आपकी चुनी हुई जगह पर एक अधूरी फ़ाइल रह गई हो। कृपया देखें और उसे खुद हटाएँ।</string>
+    <string name="export_no_picker">इस फ़ोन में फ़ाइल सहेजने की जगह चुनने वाला कोई ऐप नहीं है।</string>
+    <string name="export_add_up">भुगतान जोड़ने के लिए amount_dgb नहीं, wallet_change_dgb कॉलम का इस्तेमाल करें और 0 पुष्टि वाली पंक्तियाँ छोड़ दें। अगर कहीं “unknown” लिखा है, तो जोड़ अधूरा है।</string>
+    <string name="export_restore_date">अगर आपने यह वॉलेट किसी तारीख के साथ पुनर्स्थापित किया है, तो उससे पहले के भुगतान छूट सकते हैं।</string>
+    <string name="export_app_closed">अगर फ़ाइल पूरी होने से पहले ऐप बंद हो जाए, तो अधूरी फ़ाइल रह सकती है।</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">चलाएँ</string>

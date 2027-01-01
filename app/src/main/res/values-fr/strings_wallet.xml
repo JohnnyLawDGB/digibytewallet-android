@@ -1200,6 +1200,29 @@
     <string name="contact_switch_dgb">Ce contact a une adresse DigiByte. Lui envoyer des DGB au lieu de DigiDollar ? Le montant saisi est effacé.</string>
     <string name="contact_switch_use">Utiliser cette adresse</string>
     <string name="contact_not_for_asset">Ce contact a une adresse DigiDollar. Un actif ne peut pas y être envoyé.</string>
+    <string name="export_title">Exporter l’historique</string>
+    <string name="export_sub">Enregistrer vos paiements dans un fichier CSV</string>
+    <string name="export_warning">Le fichier n’est pas chiffré. Toute personne qui peut l’ouvrir peut lire vos paiements, adresses, noms de contacts et notes, tout comme un service cloud si vous l’y enregistrez. Effacer le portefeuille ne supprime pas le fichier.</string>
+    <string name="export_about">Le fichier contient tous les paiements que ce portefeuille a trouvés sur ce réseau, du plus ancien au plus récent, pour une utilisation dans un tableur. Les noms des colonnes, les types de paiement et le mot « unknown » (inconnu) sont en anglais dans toutes les langues. Les dates sont en UTC. Il ne contient aucun prix.</string>
+    <string name="export_incomplete_now">L’historique de ce portefeuille n’est pas complet pour le moment. Il peut manquer des paiements ou des détails dans le fichier.</string>
+    <string name="export_locks">Le portefeuille se verrouille pendant que vous choisissez un emplacement. Déverrouillez-le ensuite et le fichier sera écrit.</string>
+    <string name="export_choose">Choisir où enregistrer</string>
+    <string name="export_writing">Écriture des paiements : %1$d sur %2$d</string>
+    <string name="export_stop">Arrêter</string>
+    <string name="export_saved">Le fichier a été enregistré. Paiements inclus : %1$d</string>
+    <string name="export_saved_incomplete">L’historique du portefeuille n’était pas complet lors de l’écriture du fichier. Il peut manquer des paiements ou des détails.</string>
+    <string name="export_records_unread">Les contacts et les notes n’ont pas pu être lus, leurs colonnes sont donc vides.</string>
+    <string name="export_cancelled">L’exportation a été annulée.</string>
+    <string name="export_failed">Le fichier n’a pas pu être écrit.</string>
+    <string name="export_nothing_saved">Rien n’a été enregistré.</string>
+    <string name="export_left">Le fichier « %1$s » est incomplet et le portefeuille n’a pas pu le supprimer. Veuillez le supprimer vous-même.</string>
+    <string name="export_left_unnamed">Un fichier incomplet est resté à l’emplacement choisi et le portefeuille n’a pas pu le supprimer. Veuillez le supprimer vous-même.</string>
+    <string name="export_may_be_left">Le fichier « %1$s » est peut-être resté incomplet là où vous l’avez enregistré. Veuillez vérifier et le supprimer vous-même.</string>
+    <string name="export_may_be_left_unnamed">Une exportation a été interrompue et un fichier incomplet est peut-être resté à l’emplacement choisi. Veuillez vérifier et le supprimer vous-même.</string>
+    <string name="export_no_picker">Ce téléphone n’a aucune application permettant de choisir où enregistrer un fichier.</string>
+    <string name="export_add_up">Pour additionner vos paiements, utilisez la colonne wallet_change_dgb, pas amount_dgb, sans les lignes à 0 confirmation. Si l’une indique « unknown », la somme est incomplète.</string>
+    <string name="export_restore_date">Si vous avez restauré ce portefeuille avec une date, des paiements antérieurs à celle-ci peuvent manquer.</string>
+    <string name="export_app_closed">Si l’application est fermée avant la fin de l’écriture, un fichier incomplet peut subsister.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">Lire</string>

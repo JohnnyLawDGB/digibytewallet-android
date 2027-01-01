@@ -1216,6 +1216,29 @@
     <string name="contact_switch_dgb">Dieser Kontakt hat eine DigiByte-Adresse. DGB statt DigiDollar dorthin senden? Der eingegebene Betrag wird gelöscht.</string>
     <string name="contact_switch_use">Diese Adresse verwenden</string>
     <string name="contact_not_for_asset">Dieser Kontakt hat eine DigiDollar-Adresse. Ein Asset kann nicht dorthin gesendet werden.</string>
+    <string name="export_title">Verlauf exportieren</string>
+    <string name="export_sub">Deine Zahlungen als CSV-Datei speichern</string>
+    <string name="export_warning">Die Datei ist nicht verschlüsselt. Wer sie öffnen kann, kann deine Zahlungen, Adressen, Kontaktnamen und Notizen lesen. Das gilt auch für einen Cloud-Dienst, wenn du sie dort speicherst. Das Löschen der Wallet löscht die Datei nicht.</string>
+    <string name="export_about">Die Datei enthält alle Zahlungen, die diese Wallet in diesem Netzwerk gefunden hat, die ältesten zuerst, zur Verwendung in einer Tabelle. Spaltennamen, Zahlungsarten und das Wort „unknown“ (unbekannt) sind in jeder Sprache auf Englisch. Datumsangaben sind in UTC. Preise sind nicht enthalten.</string>
+    <string name="export_incomplete_now">Der Verlauf dieser Wallet ist gerade nicht vollständig. In der Datei können Zahlungen oder Angaben fehlen.</string>
+    <string name="export_locks">Die Wallet wird gesperrt, während du einen Ort auswählst. Entsperre sie danach, dann wird die Datei geschrieben.</string>
+    <string name="export_choose">Speicherort auswählen</string>
+    <string name="export_writing">Zahlungen werden geschrieben: %1$d von %2$d</string>
+    <string name="export_stop">Stoppen</string>
+    <string name="export_saved">Die Datei wurde gespeichert. Zahlungen darin: %1$d</string>
+    <string name="export_saved_incomplete">Der Verlauf der Wallet war nicht vollständig, als die Datei geschrieben wurde. Es können Zahlungen oder Angaben fehlen.</string>
+    <string name="export_records_unread">Kontakte und Notizen konnten nicht gelesen werden, daher sind ihre Spalten leer.</string>
+    <string name="export_cancelled">Der Export wurde abgebrochen.</string>
+    <string name="export_failed">Die Datei konnte nicht geschrieben werden.</string>
+    <string name="export_nothing_saved">Es wurde nichts gespeichert.</string>
+    <string name="export_left">Die Datei „%1$s“ ist unvollständig, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
+    <string name="export_left_unnamed">Am gewählten Speicherort liegt eine unvollständige Datei, und die Wallet konnte sie nicht löschen. Bitte lösche sie selbst.</string>
+    <string name="export_may_be_left">Die Datei „%1$s“ liegt möglicherweise unvollständig dort, wo du sie gespeichert hast. Bitte sieh nach und lösche sie selbst.</string>
+    <string name="export_may_be_left_unnamed">Ein Export wurde abgebrochen. Am gewählten Speicherort liegt möglicherweise eine unvollständige Datei. Bitte sieh nach und lösche sie selbst.</string>
+    <string name="export_no_picker">Auf diesem Telefon gibt es keine App, mit der ein Speicherort ausgewählt werden kann.</string>
+    <string name="export_add_up">Zum Zusammenrechnen nimm die Spalte wallet_change_dgb, nicht amount_dgb, und lass Zeilen mit 0 Bestätigungen weg. Steht dort „unknown“, ist die Summe unvollständig.</string>
+    <string name="export_restore_date">Wenn du diese Wallet mit einem Datum wiederhergestellt hast, können Zahlungen von davor fehlen.</string>
+    <string name="export_app_closed">Wird die App beendet, bevor die Datei fertig ist, kann eine unvollständige Datei zurückbleiben.</string>
     <!-- The player for an asset's video or song (4.1.7). The questions before a download and the line about what
          vouches for a file are statements about privacy and cost: they want a native speaker. -->
     <string name="am_play">Abspielen</string>
