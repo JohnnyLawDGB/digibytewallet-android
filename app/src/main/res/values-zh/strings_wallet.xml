@@ -1317,4 +1317,9 @@
     <string name="first_pin_lost_new_wallet">如果你已不记得 PIN 码：请添加一个钱包，抄下它的恢复短语，然后在锁定屏幕的“忘记 PIN 码？”中使用该短语设置新的 PIN 码。</string>
     <string name="forgot_pin_body_before_first_pin">请输入这部手机上某个钱包的恢复短语，然后设置新的 PIN 码。如果该钱包有密码短语，也请一并输入。恢复短语通过之前不会有任何更改。输错恢复短语会像输错 PIN 码一样触发等待时间，但绝不会清除钱包。之后，这部手机上的每个钱包都可以用新 PIN 码打开。</string>
     <string name="wallet_add_auth_subtitle">请验证身份以添加钱包</string>
+    <string name="unlock_key_gone">手机的屏幕锁已被移除，打开此钱包的密钥也随之丢失。只有它的恢复短语才能找回它：请在手机设置中清除此应用的存储，然后用该短语恢复钱包。这会清除此应用中的每一个钱包，因此只有在您持有每个钱包的短语时才这样做。</string>
+    <string name="unlock_key_gone_others">手机的屏幕锁已被移除，打开此钱包的密钥也随之丢失。只有它的恢复短语才能找回它：请打开其他钱包，在“管理钱包”中移除此钱包，然后恢复它。如果没有钱包能打开，且您持有每个钱包的短语，请在手机设置中清除此应用的存储，然后恢复它们。</string>
+    <string name="wallet_not_added_title">钱包未添加</string>
+    <string name="wallet_not_added_created">新钱包保存之前，应用已被锁定或关闭。您为它抄下的恢复短语没有在使用，请不要把它当作备份保存。请重新添加钱包，并抄下新的短语。</string>
+    <string name="wallet_not_added_restored">钱包保存之前，应用已被锁定或关闭。未做任何更改。请用它的恢复短语重新添加。</string>
 </resources>

@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.ui.onboarding
 
 import android.os.SystemClock
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,22 +9,27 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import app.aroundtheblock.wallet.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -37,7 +43,6 @@ import app.aroundtheblock.wallet.ui.components.SecureWindow
 import app.aroundtheblock.wallet.ui.navigation.WALLET_PHRASE_DONE_KEY
 import app.aroundtheblock.wallet.ui.navigation.walletPhraseRoute
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
-import app.aroundtheblock.wallet.ui.theme.DigiByteBlue
 import app.aroundtheblock.wallet.ui.theme.DigiByteRed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,6 +50,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val UNLOCK_PIN_LENGTH = 6
+
+/** Test tag of the PIN dots. */
+internal const val UNLOCK_PIN_DOTS = "unlock_pin_dots"
+
+/** Test tag of the sign that something is out of view below. */
+internal const val UNLOCK_MORE_BELOW = "unlock_more_below"
 
 /**
  * How many times this screen retries an owed wipe before it stops holding itself for it. A wipe
@@ -204,6 +215,8 @@ fun UnlockScreen(
     suspend fun performUnlockAndNavigate(ask: suspend () -> UnlockStep?) {
         isUnlocking = true
         infoMessage = null
+        // Each answer stands alone: a wrong PIN shows none of what a right one offered before it.
+        closedWallet = ClosedWallet.NONE
         try {
             when (val step = ask()) {
                 null -> Unit
@@ -297,219 +310,338 @@ fun UnlockScreen(
         scope.launch { performUnlockAndNavigate { unlockWallets.enterPin(pin, owedWipeStoodDown, ::confirmDeviceLock) } }
     }
 
-    Box(
+    // What the screen says under the PIN dots. A running cooldown is said before anything else.
+    val message: UnlockMessage? = when {
+        isLocked -> UnlockMessage(
+            stringResource(R.string.unlock_locked, formatLockCountdown(LockCountdown.leftMs(lockEndsAt, nowTick))),
+            Color(0xFFFF9800),
+        )
+        errorMessage != null -> UnlockMessage(errorMessage!!, DigiByteRed)
+        infoMessage != null -> UnlockMessage(infoMessage!!, Color.White)
+        else -> null
+    }
+    val closedShown = if (isUnlocking) ClosedWallet.NONE else closedWallet
+    val mayTouchKeys = !isLocked && !isUnlocking
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0A1628))
     ) {
+        val keys = if (maxHeight < LOW_SCREEN) SMALL_KEYS else LARGE_KEYS
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 32.dp, vertical = 48.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Scrolls when it does not fit (a closed wallet's ways out), so the keypad is always there.
-            Column(
-                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+            UnlockUpperPart(
+                // A new message is brought into view; the ticking of the countdown is not a new one.
+                newMessage = listOf(isUnlocking, isLocked, errorMessage ?: infoMessage, closedShown),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                message = {
+                    when {
+                        isUnlocking -> UnlockingLine()
+                        message != null -> Text(
+                            text = message.text,
+                            color = message.color,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    if (closedShown != ClosedWallet.NONE) {
+                        ClosedWalletWaysOut(
+                            closed = closedShown,
+                            others = otherWallets,
+                            onEnterPhrase = { navController.navigate(walletPhraseRoute(forgotten = false)) { launchSingleTop = true } },
+                            onOpen = { row -> if (!unlockWallets.open(row)) errorMessage = context.getString(R.string.wallet_switcher_failed) },
+                        )
+                    }
+                },
             ) {
-                HoldFastLogoHeader()
-
-                Spacer(Modifier.height(40.dp))
-
                 Text(
                     text = stringResource(R.string.unlock_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
                 )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = stringResource(R.string.unlock_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFB0BEC5),
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(32.dp))
-
-                // PIN dot row
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(UNLOCK_PIN_LENGTH) { idx ->
-                        val filled = idx < currentInput.length
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(if (filled) DigiByteAccent else Color.Transparent)
-                                .border(2.dp, if (filled) DigiByteAccent else Color(0xFF243352), CircleShape)
-                        )
-                    }
-                }
-
-                if (isLocked) {
-                    Spacer(Modifier.height(12.dp))
+                // A wallet the right PIN did not open: what it needs now is said below.
+                if (closedShown == ClosedWallet.NONE) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = stringResource(
-                            R.string.unlock_locked,
-                            formatLockCountdown(LockCountdown.leftMs(lockEndsAt, nowTick)),
-                        ),
-                        color = Color(0xFFFF9800),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center
-                    )
-                } else errorMessage?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = it,
-                        color = DigiByteRed,
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center
+                        text = stringResource(R.string.unlock_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFB0BEC5),
+                        textAlign = TextAlign.Center,
                     )
                 }
-
-                infoMessage?.takeIf { errorMessage == null && !isLocked }?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Text(text = it, color = Color.White, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                }
-
-                if (closedWallet != ClosedWallet.NONE && !isUnlocking) {
-                    ClosedWalletWaysOut(
-                        closed = closedWallet,
-                        others = otherWallets,
-                        onEnterPhrase = { navController.navigate(walletPhraseRoute(forgotten = false)) { launchSingleTop = true } },
-                        onOpen = { row -> if (!unlockWallets.open(row)) errorMessage = context.getString(R.string.wallet_switcher_failed) },
-                    )
-                }
-
-                if (isUnlocking) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = DigiByteAccent
-                        )
-                        Text(
-                            text = stringResource(R.string.unlock_unlocking),
-                            color = Color(0xFFB0BEC5),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-
-                // Biometric button
-                if (biometricAvailable && !isLocked) {
-                    Spacer(Modifier.height(24.dp))
-                    IconButton(
-                        enabled = !isUnlocking,
-                        onClick = {
-                            scope.launch {
-                                if (activity != null) promptFingerprint(activity)
-                            }
-                        },
-                        modifier = Modifier.size(56.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Fingerprint,
-                            contentDescription = stringResource(R.string.unlock_biometrics_cd),
-                            tint = if (isUnlocking) Color(0xFF546E7A) else DigiByteAccent,
-                            modifier = Modifier.size(40.dp)
-                        )
-                    }
-                }
+                Spacer(Modifier.height(16.dp))
+                PinDots(currentInput.length)
             }
 
-            // "Forgot PIN?" (owner, 2026-12-31): a phrase in place of the PIN. Not during a cooldown, which
-            // the check itself refuses too.
-            TextButton(
-                enabled = !isLocked && !isUnlocking && !isWiping,
-                onClick = { navController.navigate(walletPhraseRoute(forgotten = true)) { launchSingleTop = true } },
-            ) {
-                Text(stringResource(R.string.unlock_forgot_pin), color = if (!isLocked && !isUnlocking) DigiByteAccent else Color(0xFF546E7A))
-            }
-
-            // Numeric keypad
-            val rows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf("", "0", "⌫")
+            Spacer(Modifier.height(8.dp))
+            UnlockKeypad(
+                keys = keys,
+                enabled = mayTouchKeys,
+                onDigit = { key ->
+                    when (val press = UnlockPinEntry.press(currentInput, key, UNLOCK_PIN_LENGTH)) {
+                        UnlockPinEntry.Press.Ignored -> Unit
+                        is UnlockPinEntry.Press.Typed -> {
+                            currentInput = press.entry
+                            // What a closed wallet needs stays with its ways out until the next answer.
+                            if (closedWallet == ClosedWallet.NONE) errorMessage = null
+                        }
+                        is UnlockPinEntry.Press.Complete -> {
+                            currentInput = press.entry
+                            errorMessage = null
+                            attemptUnlock(press.entry)
+                        }
+                    }
+                },
+                onBackspace = { if (currentInput.isNotEmpty()) currentInput = currentInput.dropLast(1) },
+                // In the keypad's free corner, so that no message can push it out of view.
+                onFingerprint = { scope.launch { if (activity != null) promptFingerprint(activity) }; Unit }
+                    .takeIf { biometricAvailable && !isLocked },
             )
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // "Forgot PIN?" (owner, 2026-12-31): a phrase in place of the PIN. Not during a cooldown, which
+            // the check itself refuses too, and not for a wallet that needs its own phrase or whose key is
+            // gone: the PIN was right there, and this would be the wrong way out.
+            if (closedShown.offersForgotPin) {
+                TextButton(
+                    enabled = !isLocked && !isUnlocking && !isWiping,
+                    onClick = { navController.navigate(walletPhraseRoute(forgotten = true)) { launchSingleTop = true } },
+                ) {
+                    Text(stringResource(R.string.unlock_forgot_pin), color = if (mayTouchKeys) DigiByteAccent else Color(0xFF546E7A))
+                }
+            }
+        }
+    }
+}
+
+private class UnlockMessage(val text: String, val color: Color)
+
+/** Below this height the keys are smaller, so that the part above them keeps room for its messages. */
+private val LOW_SCREEN = 600.dp
+
+private class KeySizes(val key: Dp, val gap: Dp, val between: Dp)
+private val LARGE_KEYS = KeySizes(key = 72.dp, gap = 12.dp, between = 24.dp)
+private val SMALL_KEYS = KeySizes(key = 56.dp, gap = 8.dp, between = 28.dp)
+
+/** Kept free under the PIN dots where there is room, so that a message of one or two lines moves nothing. */
+private val MESSAGE_ROOM = 40.dp
+
+/** Where the message lies in the upper part, as last laid out, in pixels. */
+private class MessagePlace {
+    var top = 0
+    var height = 0
+}
+
+/**
+ * The part above the keypad: the logo while there is room for it, the title and the PIN dots ([head]), then
+ * what the screen has to say ([message]) with its ways on. Everything fits at the usual sizes; where it does
+ * not (a small screen with large text), it scrolls, an arrow shows that there is more below, and a
+ * [newMessage] is brought into view, from its first line.
+ */
+@Composable
+private fun UnlockUpperPart(
+    newMessage: Any,
+    modifier: Modifier,
+    message: @Composable ColumnScope.() -> Unit,
+    head: @Composable ColumnScope.() -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val place = remember { MessagePlace() }
+    LaunchedEffect(newMessage) {
+        withFrameNanos { } // once it has been laid out
+        // All of it with as much of the dots as fits above, or its beginning when it is taller than the room.
+        val above = (scroll.viewportSize - place.height).coerceAtLeast(0)
+        scroll.animateScrollTo((place.top - above).coerceAtLeast(0))
+    }
+    BoxWithConstraints(modifier) {
+        val room = maxHeight
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            LogoWhereItFits(
+                room, place,
+                head = { Column(horizontalAlignment = Alignment.CenterHorizontally, content = head) },
+                message = { Column(horizontalAlignment = Alignment.CenterHorizontally, content = message) },
+            )
+        }
+        if (scroll.canScrollForward) MoreBelow(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** Shown while something is out of view below. */
+@Composable
+private fun MoreBelow(modifier: Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0A1628))))
+            .testTag(UNLOCK_MORE_BELOW),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = DigiByteAccent, modifier = Modifier.size(28.dp))
+    }
+}
+
+private enum class UpperSlot { HEAD, MESSAGE, LOGO, SMALL_LOGO }
+
+/** [head] and [message] with the app's logo above them: whole, small, or not at all, by what [room] leaves. */
+@Composable
+private fun LogoWhereItFits(room: Dp, place: MessagePlace, head: @Composable () -> Unit, message: @Composable () -> Unit) {
+    SubcomposeLayout { constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val heads = subcompose(UpperSlot.HEAD, head).map { it.measure(loose) }
+        val messages = subcompose(UpperSlot.MESSAGE, message).map { it.measure(loose) }
+        val messageHeight = messages.sumOf { it.height }
+        val messageGap = if (messageHeight > 0) MESSAGE_GAP.roundToPx() else 0
+        val headHeight = heads.sumOf { it.height } + messageGap
+        val kept = maxOf(messageHeight, minOf((MESSAGE_ROOM + MESSAGE_GAP).roundToPx() - messageGap, room.roundToPx() - headHeight))
+        val left = room.roundToPx() - headHeight - kept
+        val logos = when {
+            left >= (LOGO_WHOLE + LOGO_GAP).roundToPx() + LOGO_NAME.roundToPx() -> subcompose(UpperSlot.LOGO) { HoldFastLogoHeader() }
+            left >= (LOGO_SMALL + LOGO_GAP_SMALL).roundToPx() -> subcompose(UpperSlot.SMALL_LOGO) {
+                Image(painterResource(R.drawable.holdfast_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.size(LOGO_SMALL))
+            }
+            else -> emptyList()
+        }.map { it.measure(loose) }
+        val logoHeight = logos.sumOf { it.height }
+        val gap = if (logos.isEmpty()) 0 else (left - logoHeight).coerceIn(0, LOGO_GAP.roundToPx())
+        val width = constraints.maxWidth
+        place.top = logoHeight + gap + headHeight
+        place.height = messageHeight
+        layout(width, place.top + kept) {
+            var y = 0
+            for (part in listOf(logos, heads, messages)) {
+                part.forEach { it.placeRelative((width - it.width) / 2, y); y += it.height }
+                if (part === logos) y += gap
+                if (part === heads) y += messageGap
+            }
+        }
+    }
+}
+
+private val MESSAGE_GAP = 12.dp
+
+/** [HoldFastLogoHeader]: the picture with the space under it, and the line of the name. */
+private val LOGO_WHOLE = 96.dp
+private val LOGO_NAME = 30.sp
+private val LOGO_SMALL = 56.dp
+private val LOGO_GAP = 28.dp
+private val LOGO_GAP_SMALL = 8.dp
+
+@Composable
+private fun PinDots(filledCount: Int) {
+    Row(
+        modifier = Modifier.testTag(UNLOCK_PIN_DOTS),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(UNLOCK_PIN_LENGTH) { idx ->
+            val filled = idx < filledCount
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(if (filled) DigiByteAccent else Color.Transparent)
+                    .border(2.dp, if (filled) DigiByteAccent else Color(0xFF243352), CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnlockingLine() {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(16.dp),
+            strokeWidth = 2.dp,
+            color = DigiByteAccent
+        )
+        Text(
+            text = stringResource(R.string.unlock_unlocking),
+            color = Color(0xFFB0BEC5),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+/** The digits, with the fingerprint in the free corner while it may be used ([onFingerprint]). */
+@Composable
+private fun UnlockKeypad(
+    keys: KeySizes,
+    enabled: Boolean,
+    onDigit: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onFingerprint: (() -> Unit)?,
+) {
+    val rows = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf("", "0", "⌫")
+    )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(keys.gap),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        rows.forEach { row ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(keys.between),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                rows.forEach { row ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        row.forEach { key ->
-                            when (key) {
-                                "" -> Spacer(Modifier.size(72.dp))
-                                "⌫" -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(72.dp)
-                                            .clip(CircleShape)
-                                            .clickable(enabled = !isLocked && !isUnlocking) {
-                                                if (currentInput.isNotEmpty()) {
-                                                    currentInput = currentInput.dropLast(1)
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Backspace,
-                                            contentDescription = stringResource(R.string.pin_backspace),
-                                            tint = Color(0xFFB0BEC5),
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(72.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF1A2742))
-                                            .border(1.dp, Color(0xFF243352), CircleShape)
-                                            .clickable(enabled = !isLocked && !isUnlocking) {
-                                                when (val press = UnlockPinEntry.press(currentInput, key, UNLOCK_PIN_LENGTH)) {
-                                                    UnlockPinEntry.Press.Ignored -> Unit
-                                                    is UnlockPinEntry.Press.Typed -> {
-                                                        currentInput = press.entry
-                                                        errorMessage = null
-                                                    }
-                                                    is UnlockPinEntry.Press.Complete -> {
-                                                        currentInput = press.entry
-                                                        errorMessage = null
-                                                        attemptUnlock(press.entry)
-                                                    }
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = key,
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (!isLocked && !isUnlocking) Color.White else Color(0xFF546E7A)
-                                        )
-                                    }
-                                }
-                            }
+                row.forEach { key ->
+                    when (key) {
+                        "" -> if (onFingerprint == null) Spacer(Modifier.size(keys.key)) else IconButton(
+                            enabled = enabled,
+                            onClick = onFingerprint,
+                            modifier = Modifier.size(keys.key)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = stringResource(R.string.unlock_biometrics_cd),
+                                tint = if (enabled) DigiByteAccent else Color(0xFF546E7A),
+                                modifier = Modifier.size(40.dp)
+                            )
+                        }
+                        "⌫" -> Box(
+                            modifier = Modifier
+                                .size(keys.key)
+                                .clip(CircleShape)
+                                .clickable(enabled = enabled, onClick = onBackspace),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Backspace,
+                                contentDescription = stringResource(R.string.pin_backspace),
+                                tint = Color(0xFFB0BEC5),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        else -> Box(
+                            modifier = Modifier
+                                .size(keys.key)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1A2742))
+                                .border(1.dp, Color(0xFF243352), CircleShape)
+                                .clickable(enabled = enabled) { onDigit(key) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = key,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (enabled) Color.White else Color(0xFF546E7A)
+                            )
                         }
                     }
                 }
@@ -519,8 +651,8 @@ fun UnlockScreen(
 }
 
 /**
- * PIN-LAYER: the ways on from a wallet the PIN does not open: its own phrase, and every other wallet on
- * the phone, those that open first.
+ * PIN-LAYER: the ways on from a wallet the PIN does not open: its own phrase first, then every other wallet
+ * on the phone, in a list of its own, so that both buttons are in view however many wallets there are.
  */
 @Composable
 private fun ClosedWalletWaysOut(
@@ -529,24 +661,41 @@ private fun ClosedWalletWaysOut(
     onEnterPhrase: () -> Unit,
     onOpen: (OtherWalletRow) -> Unit,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (closed == ClosedWallet.NEEDS_PHRASE) {
-            Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.Button(onClick = onEnterPhrase) { Text(stringResource(R.string.unlock_enter_its_phrase)) }
+    var choosing by remember { mutableStateOf(false) }
+    if (closed == ClosedWallet.NEEDS_PHRASE) {
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onEnterPhrase) { Text(stringResource(R.string.unlock_enter_its_phrase), textAlign = TextAlign.Center) }
+    }
+    if (others.isNotEmpty()) {
+        TextButton(onClick = { choosing = true }) {
+            Text(stringResource(R.string.unlock_other_wallets), color = DigiByteAccent, textAlign = TextAlign.Center)
         }
-        if (others.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.unlock_other_wallets), color = Color(0xFFB0BEC5), style = MaterialTheme.typography.labelMedium)
-            others.forEach { row ->
-                TextButton(onClick = { onOpen(row) }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (row.testnet) stringResource(R.string.unlock_wallet_testnet, row.name) else row.name, color = DigiByteAccent)
-                        if (row.needsPhrase) {
-                            Text(stringResource(R.string.wallet_needs_phrase), color = Color(0xFFFF9800), style = MaterialTheme.typography.labelSmall)
+    }
+    if (choosing) {
+        OtherWalletsDialog(others, onOpen = { choosing = false; onOpen(it) }, onDismiss = { choosing = false })
+    }
+}
+
+/** Every other wallet, those that open first. */
+@Composable
+private fun OtherWalletsDialog(others: List<OtherWalletRow>, onOpen: (OtherWalletRow) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.unlock_other_wallets)) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                others.forEach { row ->
+                    TextButton(onClick = { onOpen(row) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (row.testnet) stringResource(R.string.unlock_wallet_testnet, row.name) else row.name)
+                            if (row.needsPhrase) {
+                                Text(stringResource(R.string.wallet_needs_phrase), color = Color(0xFFFF9800), style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
             }
-        }
-    }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
+    )
 }

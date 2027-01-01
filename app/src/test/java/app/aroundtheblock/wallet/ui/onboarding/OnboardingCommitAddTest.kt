@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.ui.onboarding
 
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import app.aroundtheblock.wallet.core.WalletManager
 import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 import app.aroundtheblock.wallet.core.recovery.RecoveryScanService
@@ -12,6 +13,7 @@ import app.aroundtheblock.wallet.core.wallets.EntryState
 import app.aroundtheblock.wallet.core.wallets.WalletEntry
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletProvisioner
+import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import io.mockk.every
 import io.mockk.mockk
@@ -21,9 +23,12 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -64,7 +69,12 @@ class OnboardingCommitAddTest {
         every { provisioner.abandon(any()) } returns true
     }
 
+    /** Every flow made here. One that was cleared still gives back and notes what it must, on a thread of its own. */
+    private val flows = mutableListOf<OnboardingViewModel>()
+
     @After fun tearDown() {
+        // Left running, it would meet the next test's main dispatcher, or none.
+        runBlocking { withTimeout(10_000) { flows.forEach { vm -> vm.viewModelScope.coroutineContext.job.children.forEach { it.join() } } } }
         unmockkObject(ActiveWallet)
         Dispatchers.resetMain()
         Thread.setDefaultUncaughtExceptionHandler(previousHandler)
@@ -72,6 +82,7 @@ class OnboardingCommitAddTest {
 
     private fun addingViewModel(): OnboardingViewModel =
         onboardingViewModel(walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner).apply {
+            flows += this
             setRecoveryMnemonic(phrase)
             answeredOwnPhrase()
             setPassphrase("correct horse battery staple")
@@ -182,6 +193,70 @@ class OnboardingCommitAddTest {
 
     // ── PIN-LAYER: an open app is not enough to add a wallet ──────────────────────────────────────
 
+    // ── An add cut short is owed to the user ──────────────────────────────────────────────────────
+
+    private val registry = mockk<WalletRegistry>(relaxed = true)
+
+    /** A flow that creates a wallet, its phrase on the screen; [stateAt] is the app's lock state. */
+    private fun creating(): OnboardingViewModel {
+        every { registry.find(any()) } returns null
+        every { provisioner.prepareSeedKey(any(), any()) } returns (entry.copy(origin = WalletOrigin.CREATED) to SeedKeyReadiness.NEEDS_DEVICE_CREDENTIAL)
+        return onboardingViewModel(walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner, registry = registry).also {
+            flows += it
+            every { walletManager.walletState } returns state
+            OnboardingViewModel::class.java.getDeclaredField("_mnemonic").apply { isAccessible = true }.set(it, phrase.split(" "))
+        }
+    }
+    private fun ViewModelStore.holding(vm: OnboardingViewModel) = apply { put("onboarding", vm) }
+    private val locked = app.aroundtheblock.wallet.core.WalletState.Locked
+
+    @Test fun `an add cut short by a lock is noted, however the prompt ends`() {
+        // The prompt never answers: the lock clears the flow.
+        val up = CountDownLatch(1)
+        val vm = creating()
+        vm.commitAdd(hangingPrompt(up)) { }
+        assertTrue(up.await(5, TimeUnit.SECONDS))
+        state.value = locked
+        ViewModelStore().holding(vm).clear()
+        verify(timeout = 5_000, exactly = 1) { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        // It answers, to an app that is locked by then.
+        state.value = app.aroundtheblock.wallet.core.WalletState.Unlocked
+        assertEquals(AddResult.Failed, settle(creating()) { state.value = locked })
+        verify(exactly = 2) { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        assertTrue("an exception escaped: $escaped", escaped.isEmpty())
+    }
+
+    @Test fun `an add whose answer the screen shows, or that landed, is not noted`() {
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Failed
+        assertEquals(AddResult.Failed, settle(creating()))
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("native")
+        assertEquals(AddResult.Failed, settle(creating()))
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } answers { state.value = locked; AddResult.Added(entry) }
+        assertTrue(settle(creating()) is AddResult.Added)
+        // Cleared while the add lands: the wallet is there, so nobody is told it is not.
+        state.value = app.aroundtheblock.wallet.core.WalletState.Unlocked
+        val vm = creating()
+        every { registry.find(any()) } returns entry.copy(state = EntryState.READY)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } answers { throw java.util.concurrent.CancellationException() }
+        vm.commitAdd(null) { }
+        verify(timeout = 5_000) { registry.find(entry.id) }
+        Thread.sleep(50)
+        verify(exactly = 0) { registry.noteInterruptedAdd(any()) }
+    }
+
+    @Test fun `a lock while the new phrase is on the screen is noted, leaving by hand is not`() {
+        ViewModelStore().holding(creating()).clear()
+        verify(exactly = 0) { registry.noteInterruptedAdd(any()) }
+        val vm = creating()
+        state.value = locked
+        ViewModelStore().holding(vm).clear()
+        verify(exactly = 1) { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        // A phrase the user brought along is still theirs; nothing was written down for this.
+        val restoring = creating().apply { setRecoveryMnemonic(phrase) }
+        ViewModelStore().holding(restoring).clear()
+        verify(exactly = 1) { registry.noteInterruptedAdd(any()) }
+    }
+
     private val visits = app.aroundtheblock.wallet.ForegroundVisits()
     private val state = kotlinx.coroutines.flow.MutableStateFlow<app.aroundtheblock.wallet.core.WalletState>(app.aroundtheblock.wallet.core.WalletState.Unlocked)
 
@@ -192,7 +267,7 @@ class OnboardingCommitAddTest {
         every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
         return onboardingViewModel(
             walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner, pinHeld = false, foregroundVisits = visits, addByFingerprint = addByFingerprint,
-        ).apply { setRecoveryMnemonic(phrase); answeredOwnPhrase() }
+        ).apply { flows += this; setRecoveryMnemonic(phrase); answeredOwnPhrase() }
     }
 
     private fun nothingAdded(vm: OnboardingViewModel) {

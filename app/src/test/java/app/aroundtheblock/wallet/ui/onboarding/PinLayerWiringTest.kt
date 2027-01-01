@@ -40,7 +40,7 @@ class PinLayerWiringTest {
 
 
     @Test fun `a closed wallet offers its phrase and every other wallet`() {
-        val shown = unlock.substringAfter("if (closedWallet != ClosedWallet.NONE").substringBefore("if (isUnlocking)")
+        val shown = unlock.substringAfter("ClosedWalletWaysOut(").substringBefore("Text(")
         assertTrue(shown, "others = otherWallets" in shown && "walletPhraseRoute(forgotten = false)" in shown && "unlockWallets.open(row)" in shown)
     }
 
@@ -128,6 +128,10 @@ class PinLayerWiringTest {
 
     @Test fun `the notice is closed only by its two buttons, and View phrase passes the phrase screen's own gate`() {
         assertTrue("onDismissRequest = { }" in gate("ui/components/PinLayerNotice.kt").flat())
+        val nav = gate("ui/navigation/AppNavigation.kt").flat()
+        assertTrue("View phrase counts as the answer before the phrase was shown", "onViewPhrase = { layerNotice.viewingPhrase()" in nav)
+        assertTrue("a phrase that was shown is no answer", "onPhraseShown = pinManager::layerNoticeAnswered" in nav)
+        assertTrue("isPhrase == true) withContext(Dispatchers.IO) { onPhraseShown() }" in gate("ui/settings/SeedViewScreen.kt").flat())
         assertFalse("SeedViewGate.grant" in gate("ui/navigation/AppNavigation.kt").flat())
         assertTrue("if (PhraseViewRequest.take()) activeDialog = SecurityDialog.ViewSeedWarning" in gate("ui/settings/SecuritySettingsScreen.kt").flat())
     }

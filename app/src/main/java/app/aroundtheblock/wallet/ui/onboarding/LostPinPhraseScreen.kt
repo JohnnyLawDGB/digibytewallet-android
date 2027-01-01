@@ -132,14 +132,9 @@ fun LostPinPhraseScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A1628))) {
         if (keyLost) {
-            // The wallet key went with the device lock: only a restore from the phrase recovers it.
-            Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.unlock_device_lock_removed),
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            // The wallet key went with the device lock: the phrase typed here cannot open it, and where it can
+            // is said. Opened over the unlock screen, the way back to it is a button.
+            KeyGonePage(onBack = { navController.popBackStack(); Unit }.takeIf { asks != PhraseAsk.LOST_PIN })
             return@Box
         }
         Column(
@@ -287,6 +282,28 @@ fun LostPinPhraseScreen(
                 ) { Text(stringResource(R.string.common_back), color = DigiByteAccent) }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** The wallet's key is gone with the phone's screen lock: what brings the wallet back, and the way back if there is one. */
+@Composable
+internal fun KeyGonePage(onBack: (() -> Unit)?) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.unlock_key_gone),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        if (onBack != null) {
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Text(stringResource(R.string.common_back))
+            }
         }
     }
 }

@@ -1317,4 +1317,9 @@
     <string name="first_pin_lost_new_wallet">Nếu bạn không còn nhớ mã PIN: hãy thêm một ví, ghi lại cụm từ khôi phục của ví đó, rồi dùng cụm từ đó trong “Quên mã PIN?” trên màn hình khóa để chọn mã PIN mới.</string>
     <string name="forgot_pin_body_before_first_pin">Nhập cụm từ khôi phục của một ví trên điện thoại này, rồi chọn mã PIN mới. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó. Không có gì thay đổi cho đến khi cụm từ được chấp nhận. Cụm từ sai cũng bắt đầu thời gian chờ như mã PIN sai, nhưng không bao giờ xóa ví. Sau đó, mọi ví trên điện thoại này đều mở bằng mã PIN mới.</string>
     <string name="wallet_add_auth_subtitle">Xác nhận đó là bạn để thêm ví</string>
+    <string name="unlock_key_gone">Khóa màn hình của điện thoại đã bị gỡ, và khóa mở ví này cũng mất theo. Chỉ cụm từ khôi phục của ví mới lấy lại được ví: hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục ví bằng cụm từ đó. Việc này xóa mọi ví trong ứng dụng, nên chỉ làm khi bạn có cụm từ của từng ví.</string>
+    <string name="unlock_key_gone_others">Khóa màn hình của điện thoại đã bị gỡ, và khóa mở ví này cũng mất theo. Chỉ cụm từ khôi phục của ví mới lấy lại được ví: hãy mở ví khác, xóa ví này trong “Quản lý ví”, rồi khôi phục lại. Nếu không ví nào mở được và bạn có cụm từ của từng ví, hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục các ví.</string>
+    <string name="wallet_not_added_title">Ví chưa được thêm</string>
+    <string name="wallet_not_added_created">Ứng dụng đã bị khóa hoặc đóng trước khi ví mới được lưu. Cụm từ khôi phục bạn đã ghi lại cho ví đó không được dùng, nên đừng giữ nó làm bản sao lưu. Hãy thêm ví lần nữa và ghi lại cụm từ mới.</string>
+    <string name="wallet_not_added_restored">Ứng dụng đã bị khóa hoặc đóng trước khi ví được lưu. Không có gì bị thay đổi. Hãy thêm lại ví bằng cụm từ khôi phục của ví.</string>
 </resources>

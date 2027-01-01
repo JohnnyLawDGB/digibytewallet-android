@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.security.FirstPinPolicy
 import app.aroundtheblock.wallet.core.security.PinLayerWallets
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
+import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.ui.navigation.WALLET_ROUTE
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +25,8 @@ import javax.inject.Inject
  *
  *  - [Shown.ENTER_PIN_OR_SEND], [Shown.ENTER_PIN_OR_NEW_WALLET]: the wallet was opened by fingerprint and the PIN has not been entered since the
  *    update. Asked at each such unlock, and "Not now" always goes on (owner, 2027-01-01).
+ *  - [Shown.WALLET_NOT_ADDED], [Shown.WALLET_NOT_RESTORED]: an add was cut short by a lock or the end of the app,
+ *    so no screen could say it. Before anything else, until it was read.
  *  - [Shown.NOTICE]: once per install, after the PIN that made the key. Until it is answered it is owed, so
  *    a stop before that shows it again (owner, 2026-12-31).
  */
@@ -34,6 +37,9 @@ class LayerNoticeViewModel internal constructor(
     /** Whether a wallet can be added here, and its phrase would be taken under "Forgot PIN?". */
     private val newWalletHelps: () -> Boolean,
     private val offerNewWallet: Boolean,
+    /** The add the user has not been told was cut short, and that they now were. */
+    private val interruptedAdd: () -> WalletOrigin?,
+    private val interruptedAddTold: () -> Unit,
 ) : ViewModel() {
 
     @Inject constructor(
@@ -45,10 +51,12 @@ class LayerNoticeViewModel internal constructor(
         pinManager, wallets,
         newWalletHelps = { newWalletHelps(registry, ActiveWallet.scope(appContext).testnet) },
         offerNewWallet = FirstPinPolicy.OFFER_NEW_WALLET && FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT,
+        interruptedAdd = registry::interruptedAdd,
+        interruptedAddTold = { registry.interruptedAddTold() },
     )
 
     /** ENTER_PIN asks for the PIN and names a way for someone who no longer knows it. */
-    enum class Shown { NOTHING, ENTER_PIN_OR_SEND, ENTER_PIN_OR_NEW_WALLET, NOTICE }
+    enum class Shown { NOTHING, ENTER_PIN_OR_SEND, ENTER_PIN_OR_NEW_WALLET, NOTICE, WALLET_NOT_ADDED, WALLET_NOT_RESTORED }
 
     private val _shown = MutableStateFlow(Shown.NOTHING)
     val shown: StateFlow<Shown> = _shown.asStateFlow()
@@ -62,7 +70,10 @@ class LayerNoticeViewModel internal constructor(
     }
 
     private suspend fun owed(): Shown = withContext(Dispatchers.IO) {
+        val notAdded = runCatching(interruptedAdd).getOrNull()
         when {
+            notAdded == WalletOrigin.CREATED -> Shown.WALLET_NOT_ADDED
+            notAdded == WalletOrigin.RESTORED -> Shown.WALLET_NOT_RESTORED
             pinManager.awaitingFirstPin() -> when {
                 notNow -> Shown.NOTHING
                 offerNewWallet && runCatching(newWalletHelps).getOrDefault(false) -> Shown.ENTER_PIN_OR_NEW_WALLET
@@ -84,6 +95,21 @@ class LayerNoticeViewModel internal constructor(
         _shown.value = owed()
     }
 
+    /** The user read that the wallet was not added; what else is owed comes next. */
+    suspend fun notAddedRead() {
+        withContext(NonCancellable + Dispatchers.IO) { runCatching(interruptedAddTold) }
+        _shown.value = owed()
+    }
+
+    /**
+     * "View phrase" is no answer yet: the notice leaves the screen and comes back with the wallet screen, until the
+     * phrase was really shown ([PinManager.layerNoticeAnswered], from the phrase screen) or [answered].
+     */
+    fun viewingPhrase() {
+        _shown.value = Shown.NOTHING
+    }
+
+    /** "I have it". */
     fun answered() {
         _shown.value = Shown.NOTHING
         pinManager.layerNoticeAnswered()

@@ -148,7 +148,15 @@ class UnlockWalletsViewModelTest {
 
     @Test fun `a removed device lock and any other fault have their own words`() {
         restore = { throw KeystoreKeyInvalidatedException(RuntimeException()) }
-        assertEquals(UnlockStep.Say(R.string.unlock_device_lock_removed), vm().pin())
+        val vm = vm()
+        assertEquals(UnlockStep.Say(R.string.unlock_key_gone_others, ClosedWallet.KEY_GONE), vm.pin())
+        assertEquals("the text sends the user to another wallet", 1, vm.others.value.size)
+        // Told to open another wallet only where there is one.
+        for (none in listOf<() -> List<PinLayerWallets.Other>>({ emptyList() }, { error("the registry cannot be read") })) {
+            val alone = vm()
+            every { wallets.othersThan(any()) } answers { none() }
+            assertEquals(UnlockStep.Say(R.string.unlock_key_gone, ClosedWallet.KEY_GONE), alone.pin())
+        }
         restore = { throw OutOfMemoryError() }
         assertEquals(UnlockStep.Say(R.string.unlock_err_failed), vm().pin())
     }

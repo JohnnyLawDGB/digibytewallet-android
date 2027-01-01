@@ -102,8 +102,8 @@ Answered 2026-12-31 (Mark):
    locks your wallet's keys. If you forget it, only your recovery phrase brings the wallet back.", with
    **View phrase** (Security settings' own "View recovery phrase" step, so the phrase still takes that
    step's warning, the PIN and the fingerprint) and **I have it**. Owed from the commit that stores the
-   proven key (`pin_layer_notice`), answered only by one of the two buttons, so a kill before the answer
-   shows it again. A PIN chosen in PIN setup never owes it: that screen says the same.
+   proven key (`pin_layer_notice`), answered by **I have it**, or by the phrase being on the screen: **View
+   phrase** alone is no answer, so someone who cancels on the way sees the notice again, as after a kill. A PIN chosen in PIN setup never owes it: that screen says the same.
 5. **"Forgot PIN?" on the unlock screen.** The phrase of a wallet on this phone, then a new PIN; the
    same check as the lost-PIN screen (mainnet first). It answers Q4 of the lost-PIN design, which had
    left it out. How a wrong phrase counts is decision 10. A right one does not clear the counts; the new
@@ -262,6 +262,25 @@ One data key serves every wallet on the phone; each envelope is bound to its own
   phrase is still recognised, and the next PIN unlock writes the fingerprint back and syncs again. What
   4.1.6 erased beside it (the records of sends in flight) does not come back.
 
+## What the unlock screen shows
+
+- **Everything that matters without scrolling** on the usual sizes, in every language: the PIN dots, the message
+  or the countdown, the fingerprint (in the keypad's free corner) and the way on. The logo gives way first.
+  Only on a small screen with large text does the upper part scroll; an arrow then says so, and a new message
+  is brought into view (`UnlockScreenLayoutTest` drives the real screen through every state).
+- **"Forgot PIN?" is not offered where the PIN was right and a phrase would not help there**: a wallet that
+  needs its own phrase has that button instead, and one whose key went with the phone's screen lock has the
+  steps in words. Such a key cannot be made again over the stored record, so the phrase is used by a restore:
+  after removing the wallet from another one that opens, or, when none opens, after clearing the app's storage.
+  "Forgot PIN?" typed before the PIN ends, in that state, on a page with the same words and a way back.
+- **The ways out of a closed wallet go with the next answer.** A wrong PIN after a right one shows none of them.
+
+**An add that was cut short is said after the next unlock.** On Android 9 and 10 the system's lock prompt is a
+screen of its own, so the app locks under it and the add writes nothing (`AddWalletGate`). The registry notes it
+(`interruptedAdd` in `dgb_wallets`: how the wallet was to be made, no name and no phrase), also for an add a
+kill stopped and for a lock while the new phrase was on the screen. The wallet screen then says that the wallet was
+not added and that the phrase written down for it is not in use, until that was read.
+
 ## Where things are kept
 
 - PIN store: `pin_layer_dk` (the wrapped key) with `pin_layer_dk_id`, `pin_layer_dk_next`,
@@ -285,6 +304,13 @@ One data key serves every wallet on the phone; each envelope is bound to its own
   the old PIN is remembered later: its key is kept (decision 8), but there is no screen for it yet.
 - **Until the PIN is first entered after the update, a wallet is protected by the fingerprint and the
   Keystore alone**, and a finger enrolled on the phone can also replace the PIN (decisions 9 and 11).
+- **A PIN check that is killed counts as a wrong PIN, also when the PIN was right.** The count is written before
+  the PIN is compared (review item 2 of PIN-STORE) and taken back after, so a kill in between leaves it: four in a
+  row start the first cooldown, and with wipe-after-N on they count toward it (the kill itself never wipes: that
+  takes a wrong PIN). Only the PIN's own derivation is exposed: the count is cleared before the key step begins. The next right PIN clears it. It cannot be avoided safely: a stopped check looks the same after
+  a restart whether the system, the user or someone guessing stopped it, and whoever can keep the verdict of a wrong
+  PIN from being written (a kill at the right moment, a full disk) would guess for free. Forgiving a fixed number of
+  them would be exactly that many extra guesses, a change of the limit and not a repair.
 - **The fingerprints in the record are plain prefs.** For a layered record the phrase path can compare nothing
   else. Someone able to rewrite the app's private files could make the rebuild accept their own phrase,
   which replaces the wallet with theirs; they learn nothing of the original, and the same access can
@@ -321,7 +347,7 @@ One data key serves every wallet on the phone; each envelope is bound to its own
   lost key, the repair, the way back, coverage.
 - `SeedRecordPinLayerTest`: the record: layering, what stops it, the rebuild, the repair after 4.1.6.
 - `LostPinPhraseCheckTest`, `LostPinRecoveryTest`: the phrase check itself.
-- App: `UnlockWalletsViewModelTest` and `PhraseFlowTest` (what each answer leads to, driven),
+- App: `UnlockScreenLayoutTest` (the unlock screen as it is laid out, state by state), `UnlockWalletsViewModelTest` and `PhraseFlowTest` (what each answer leads to, driven),
   `PinLayerWiringTest` (what is left in the screens, read from the source), `WalletSwitcherTest`,
   `LockGatePolicyTest`.
 

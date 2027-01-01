@@ -47,7 +47,8 @@ class WalletHousekeeping internal constructor(
             val scope = WalletScope(entry.id, entry.testnet == true)
             // An add that never completed was never loaded: only a removal can hold anything under the other network.
             val report = if (entry.state == EntryState.PENDING) eraser.erase(scope) else eraser.eraseOnBothNetworks(scope)
-            if (report.verified && registry.drop(entry.id)) {
+            // The user is told at the next unlock that the add was not finished.
+            if (report.verified && registry.drop(entry.id, interruptedAdd = entry.state == EntryState.PENDING)) {
                 dropped++
             } else {
                 Log.w(TAG, "a ${entry.state} wallet was not fully erased; retried at the next launch")

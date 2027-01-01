@@ -7,7 +7,7 @@ import java.io.File
 /**
  * Integration review item 5. Invariant: on the lost-PIN path (a wallet stored, no PIN), a wallet key
  * that is gone (KeystoreKeyInvalidatedException: the device lock was removed) shows the restore
- * message, unlock_device_lock_removed, and never PinSetupScreen, which with the record still stored
+ * message (KeyGonePage), and never PinSetupScreen, which with the record still stored
  * could only fail with pin_err_wallet.
  */
 class LostPinKeyLostGateTest {
@@ -24,7 +24,7 @@ class LostPinKeyLostGateTest {
         val keyLost = pinSetup.indexOf("if (keyLost)")
         assertTrue("no key-lost branch", keyLost >= 0)
         val branch = pinSetup.substring(keyLost).substringBefore("} else if (restoring)")
-        assertTrue("the key-lost branch must show unlock_device_lock_removed", branch.contains("R.string.unlock_device_lock_removed"))
+        assertTrue("the key-lost branch must show KeyGonePage", branch.contains("KeyGonePage(onBack = null)"))
         assertTrue("the key-lost branch must not show PinSetupScreen", !branch.contains("PinSetupScreen("))
         assertTrue("PinSetupScreen comes after the key-lost branch", pinSetup.indexOf("PinSetupScreen(") > keyLost)
     }
@@ -34,7 +34,7 @@ class LostPinKeyLostGateTest {
         val screen = File("src/main/java/app/aroundtheblock/wallet/ui/onboarding/LostPinPhraseScreen.kt").readText()
         assertTrue("KeyLost does not set the key-lost state", Regex("""PhraseStep\.KeyLost\s*->\s*keyLost = true""").containsMatchIn(screen))
         val branch = screen.substringAfter("if (keyLost) {").substringBefore("return@Box")
-        assertTrue("the key-lost branch must show unlock_device_lock_removed", branch.contains("R.string.unlock_device_lock_removed"))
+        assertTrue("the key-lost page has no way back to the unlock screen it was opened from", branch.contains("KeyGonePage(onBack = { navController.popBackStack(); Unit }.takeIf { asks != PhraseAsk.LOST_PIN })"))
         assertTrue("the key-lost branch must not navigate", !branch.contains("navigate("))
     }
 }

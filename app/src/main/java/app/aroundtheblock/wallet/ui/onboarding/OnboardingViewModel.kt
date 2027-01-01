@@ -725,6 +725,7 @@ class OnboardingViewModel @Inject constructor(
             _uiState.value = OnboardingUiState.Loading
             var reserved: WalletEntry? = null
             var answered = false
+            var ended: AddResult? = null
             val result = try {
                 if (phrase.isBlank() || identity == null || !provisioner.gate.admits(proof)) {
                     AddResult.Failed
@@ -738,28 +739,35 @@ class OnboardingViewModel @Inject constructor(
                     } else {
                         prepareSeedKeyThenPrompt(prepare = { prepared.second }, prompt = seedKeyPrompt)
                         // Locked while the prompt was up: whoever is here now entered nothing for this add.
-                        if (walletManager.walletState.value !is app.aroundtheblock.wallet.core.WalletState.Unlocked) {
+                        if (!unlocked()) {
                             AddResult.Failed
                         } else {
                             withContext(Dispatchers.Default) { provisioner.add(prepared.first, proof, phrase, pass, creationTime, identity) }
                                 .also { answered = true }
                         }
                     }
-                }
+                }.also { ended = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                AddResult.Failed
+                AddResult.Failed.also { ended = it }
             } finally {
-                // The add erases its own scope on every answer but Added; before an answer the
-                // reservation is this ViewModel's to give back, also when it is being cleared.
-                val left = reserved
-                if (left != null && !answered) {
-                    withContext(NonCancellable + Dispatchers.IO) { provisioner.abandon(left.id) }
-                }
+                // The secrets first: nothing below may keep them from being wiped.
                 pass?.fill(0)
                 clearPassphrase()
                 wipeMnemonicFromMemory()
+                // On this dispatcher, so that a cancelled flow also comes back from it (one that changed the
+                // dispatcher itself would throw on its way back, and skip what follows).
+                withContext(NonCancellable) {
+                    // The add erases its own scope on every answer but Added; before an answer the
+                    // reservation is this ViewModel's to give back, also when it is being cleared.
+                    val left = reserved
+                    if (left != null && !answered) {
+                        withContext(Dispatchers.IO) { provisioner.abandon(left.id) }
+                    }
+                    // No answer, or one given to a locked app, is one this screen does not show.
+                    if (ended == null || (ended !is AddResult.Added && !unlocked())) noteInterruptedAdd(left?.id, origin)
+                }
                 addInFlight = false
             }
             // The quick start's figure goes to the new wallet's own store once it exists, before the
@@ -777,6 +785,22 @@ class OnboardingViewModel @Inject constructor(
             _addResult.value = result
             onResult(result)
         }
+    }
+
+    private fun unlocked(): Boolean = walletManager.walletState.value is app.aroundtheblock.wallet.core.WalletState.Unlocked
+
+    /**
+     * ADD mode, cut short with nothing shown: the wallet screen says so after the next unlock, since a phrase may
+     * have been written down by now. Not when the wallet [reserved] was added after all (the add landed
+     * as this ViewModel was cleared), and never in the way: a note that does not land is only not shown.
+     */
+    private suspend fun noteInterruptedAdd(reserved: String?, origin: WalletOrigin) = withContext(Dispatchers.IO) {
+        runCatching {
+            if (reserved == null || registry.find(reserved)?.state != app.aroundtheblock.wallet.core.wallets.EntryState.READY) {
+                registry.noteInterruptedAdd(origin)
+            }
+        }
+        Unit
     }
 
     /**
@@ -829,6 +853,11 @@ class OnboardingViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        // Locked while a new phrase was shown or checked, before the last step: it may be written down already.
+        // The last step says so itself (commitAdd), and has taken the phrase by then.
+        if (mode == OnboardingMode.ADD && !addInFlight && _origin == WalletOrigin.CREATED && _mnemonic.isNotEmpty() && !unlocked()) {
+            runCatching { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        }
         wipeMnemonicFromMemory()
         // Setup abandoned or finished: the passphrase is zeroed here too, not only after a create.
         clearPassphrase()

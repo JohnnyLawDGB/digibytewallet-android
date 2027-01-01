@@ -272,7 +272,7 @@ fun AppNavigation(
         app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.NOTICE ->
             app.aroundtheblock.wallet.ui.components.PinLayerNotice(
                 onViewPhrase = {
-                    layerNotice.answered()
+                    layerNotice.viewingPhrase()
                     app.aroundtheblock.wallet.ui.settings.PhraseViewRequest.ask()
                     navController.navigate("settings_security") { launchSingleTop = true }
                 },
@@ -287,6 +287,12 @@ fun AppNavigation(
                     firstPinScope.launch { if (firstPinAuth.authorizeWithPin(firstPinSubtitle)) layerNotice.pinEntered() }
                 },
                 onNotNow = layerNotice::notNow,
+            )
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.WALLET_NOT_ADDED,
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.WALLET_NOT_RESTORED ->
+            app.aroundtheblock.wallet.ui.components.WalletNotAddedNotice(
+                created = layerNoticeShown == app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.WALLET_NOT_ADDED,
+                onRead = { firstPinScope.launch { layerNotice.notAddedRead() } },
             )
         app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.NOTHING -> Unit
     }
@@ -504,13 +510,7 @@ fun AppNavigation(
                 // PinSetupScreen would only fail with pin_err_wallet. Say what recovers it instead.
                 var keyLost by rememberSaveable { mutableStateOf(false) }
                 if (keyLost) {
-                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.unlock_device_lock_removed),
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    app.aroundtheblock.wallet.ui.onboarding.KeyGonePage(onBack = null)
                 } else if (restoring) {
                     LaunchedEffect(Unit) {
                         // Restore-crash bracket (see UnlockScreen's unlock path for the
@@ -800,6 +800,7 @@ fun AppNavigation(
                         walletManager = walletManager,
                         keyStoreManager = keyStoreManager,
                         biometricAuth = biometricAuth,
+                        onPhraseShown = pinManager::layerNoticeAnswered,
                     )
                 } else {
                     LaunchedEffect(Unit) {

@@ -47,6 +47,8 @@ fun SeedViewScreen(
     walletManager: WalletManager,
     keyStoreManager: KeyStoreManager,
     biometricAuth: BiometricAuth,
+    /** The phrase is on the screen: the "keep your recovery phrase safe" notice has its answer. */
+    onPhraseShown: () -> Unit,
 ) {
     // FLAG_SECURE through the counted holder: a raw clear on leaving would take the flag off the
     // window under any other screen still holding it (the unlock screen when the app locks here).
@@ -94,6 +96,10 @@ fun SeedViewScreen(
             },
             unlocked = { walletManager.walletState.value is WalletState.Unlocked },
         )
+    }
+
+    LaunchedEffect(backup) {
+        if ((backup as? SeedBackupView.Shown)?.isPhrase == true) withContext(Dispatchers.IO) { onPhraseShown() }
     }
 
     Column(

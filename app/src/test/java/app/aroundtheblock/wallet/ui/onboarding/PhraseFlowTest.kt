@@ -5,6 +5,7 @@ import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.security.LostPinOutcome
 import app.aroundtheblock.wallet.core.security.PinLayerWallets
 import app.aroundtheblock.wallet.core.security.PinManager
+import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel
 import app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown
 import app.aroundtheblock.wallet.ui.components.newWalletHelps
@@ -80,11 +81,12 @@ class PhraseFlowTest {
     private val wallets = mockk<PinLayerWallets>(relaxed = true)
     private var owed = false
     private var awaiting = false
+    private var cutShort: (() -> WalletOrigin)? = null
     private fun notices(offer: Boolean = false, helps: () -> Boolean = { true }): LayerNoticeViewModel {
         every { pins.layerNoticeOwed() } answers { owed }
         every { pins.layerNoticeAnswered() } answers { owed = false }
         every { pins.awaitingFirstPin() } answers { awaiting }
-        return LayerNoticeViewModel(pins, wallets, helps, offer)
+        return LayerNoticeViewModel(pins, wallets, helps, offer, { cutShort?.invoke() }, { cutShort = null })
     }
     private fun LayerNoticeViewModel.at(route: String?, state: WalletState): Shown = runBlocking { arrivedAt(route, state); shown.value }
 
@@ -99,6 +101,34 @@ class PhraseFlowTest {
         vm.answered()
         assertEquals(Shown.NOTHING, vm.shown.value)
         assertEquals(Shown.NOTHING, vm.at(WALLET_ROUTE, WalletState.Unlocked))
+    }
+
+    @Test fun `View phrase is no answer until the phrase was shown`() {
+        owed = true
+        val vm = notices()
+        vm.at(WALLET_ROUTE, WalletState.Unlocked)
+        vm.viewingPhrase()
+        assertEquals("the notice covers the way to the phrase", Shown.NOTHING, vm.shown.value)
+        assertEquals(Shown.NOTHING, vm.at("settings_security", WalletState.Unlocked))
+        assertEquals("cancelled there, it was taken as answered", Shown.NOTICE, vm.at(WALLET_ROUTE, WalletState.Unlocked))
+        vm.viewingPhrase()
+        pins.layerNoticeAnswered() // the phrase screen showed it
+        assertEquals(Shown.NOTHING, vm.at(WALLET_ROUTE, WalletState.Unlocked))
+    }
+
+    @Test fun `an add that was cut short is said first, after the next unlock, until it was read`() {
+        owed = true
+        for ((origin, said) in listOf(WalletOrigin.CREATED to Shown.WALLET_NOT_ADDED, WalletOrigin.RESTORED to Shown.WALLET_NOT_RESTORED)) {
+            cutShort = { origin }
+            val vm = notices()
+            assertEquals(Shown.NOTHING, vm.at("unlock", WalletState.Locked))
+            assertEquals(said, vm.at(WALLET_ROUTE, WalletState.Unlocked))
+            assertEquals("another process", said, notices().at(WALLET_ROUTE, WalletState.Unlocked))
+            runBlocking { vm.notAddedRead() }
+            assertEquals("what else is owed was lost", Shown.NOTICE, vm.shown.value)
+        }
+        cutShort = { error("the registry cannot be read") }
+        assertEquals(Shown.NOTICE, notices().at(WALLET_ROUTE, WalletState.Unlocked))
     }
 
     @Test fun `the PIN is asked for at each unlock by fingerprint, and Not now goes on`() {

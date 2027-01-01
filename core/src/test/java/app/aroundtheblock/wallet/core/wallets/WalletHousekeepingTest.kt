@@ -151,6 +151,54 @@ class WalletHousekeepingTest {
             root.walkTopDown().filter { it.isFile }.associate { it.relativeTo(root).path to it.readBytes().toList() }
     }
 
+    @Test fun `an add the process did not live to finish is owed to the user, in every later process, until told`() {
+        for (origin in WalletOrigin.entries) {
+            val d = Device()
+            d.installLegacy()
+            assertNull(d.registry.interruptedAdd())
+            d.registry.reserve(false, origin, 1L)!!
+            d.housekeeping().run()
+            assertEquals(origin, d.registry.interruptedAdd())
+            d.housekeeping().run()
+            assertEquals("a launch in the background took it away", origin, d.registry.interruptedAdd())
+            d.addReady()
+            assertEquals("another change of the registry took it away", origin, d.registry.interruptedAdd())
+            assertTrue(d.registry.interruptedAddTold())
+            assertNull(d.registry.interruptedAdd())
+            assertEquals(2, d.registry.list(false).size)
+        }
+    }
+
+    @Test fun `a removal finished at launch is no cut short add, and nothing is noted with no wallet left`() {
+        val d = Device()
+        d.installLegacy()
+        assertTrue(d.registry.markRemoving(d.addReady().id))
+        assertEquals(1, d.housekeeping().run())
+        assertNull(d.registry.interruptedAdd())
+        val never = Device() // an install that never had a second wallet has no registry
+        never.installLegacy()
+        assertTrue(never.registry.interruptedAddTold())
+        assertTrue("told of nothing, it wrote", never.prefsSnapshot().getValue(WalletRegistry.PREFS).isEmpty())
+
+        val wiped = Device()
+        assertFalse(wiped.registry.noteInterruptedAdd(WalletOrigin.CREATED))
+        assertTrue("the registry came back after a wipe", wiped.prefsSnapshot().values.all { it.isEmpty() })
+    }
+
+    @Test fun `once a wipe has begun no add is noted`() {
+        val d = Device()
+        d.installLegacy()
+        try {
+            app.aroundtheblock.wallet.core.WipeGuard.begin()
+            assertFalse(d.registry.noteInterruptedAdd(WalletOrigin.CREATED))
+        } finally {
+            app.aroundtheblock.wallet.core.WipeGuard.resetForTest()
+        }
+        assertNull(d.registry.interruptedAdd())
+        assertTrue(d.registry.noteInterruptedAdd(WalletOrigin.CREATED))
+        assertEquals(WalletOrigin.CREATED, d.registry.interruptedAdd())
+    }
+
     @Test fun `an add killed after its record landed is erased at the next launch`() {
         val d = Device()
         d.installLegacy()

@@ -5,6 +5,7 @@ import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
 import app.aroundtheblock.wallet.ui.KotlinSourceGate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -51,6 +52,13 @@ class SeedViewDeviceLockTest {
         fun read(): SeedBackupView { reads++; return SeedBackupView.read(::passphrase, ::mnemonic) }
         suspend fun prompt(): Boolean { prompts++; if (confirms) confirmed++; return confirms }
         fun view() = runBlocking { SeedBackupView.readConfirmingDeviceLock(read = { read() }, confirmDeviceLock = { prompt() }, unlocked = unlocked) }
+    }
+
+    @Test fun `words that stand in for an unread phrase are not the phrase`() {
+        fun shown(mnemonic: () -> ByteArray?) = SeedBackupView.read({ null }, mnemonic) as SeedBackupView.Shown
+        assertTrue(shown { "abandon ability able".toByteArray() }.isPhrase)
+        assertFalse(shown { null }.isPhrase)
+        assertFalse(shown { error("the Keystore failed") }.isPhrase)
     }
 
     @Test fun `a lapsed window on either read asks for the device lock, never shows the words`() {

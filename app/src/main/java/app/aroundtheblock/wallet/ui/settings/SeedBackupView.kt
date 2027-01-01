@@ -9,7 +9,10 @@ import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
  */
 internal sealed class SeedBackupView {
     /** The words, and the passphrase when the wallet has one. */
-    class Shown(val words: List<String>, val passphrase: String?) : SeedBackupView()
+    class Shown(val words: List<String>, val passphrase: String?) : SeedBackupView() {
+        /** Real words, not what stands in for ones that could not be read ([UNREAD_WORDS], [FAILED_WORDS]). */
+        val isPhrase: Boolean get() = words != UNREAD_WORDS && words != FAILED_WORDS
+    }
 
     /**
      * The passphrase could not be read — the record cannot say whether there is one, or the Keystore
@@ -30,6 +33,9 @@ internal sealed class SeedBackupView {
     data object KeyInvalidated : SeedBackupView()
 
     companion object {
+        private val UNREAD_WORDS = List(12) { "••••••" }
+        private val FAILED_WORDS = List(12) { "error" }
+
         /**
          * SEED-VIEW-AUTH: [read]; when the key needs the device lock, [confirmDeviceLock] once and, if it
          * was confirmed, [read] exactly once more. A prompt not confirmed, or a key still refused after
@@ -89,7 +95,7 @@ internal sealed class SeedBackupView {
                 decrypted.fill(0) // zero the ByteArray after use
                 phrase.trim().split(" ")
             } else {
-                List(12) { "••••••" }
+                UNREAD_WORDS
             }
         } catch (e: KeystoreUserAuthRequiredException) {
             throw e
@@ -97,7 +103,7 @@ internal sealed class SeedBackupView {
             throw e
         } catch (e: Exception) {
             runCatching { android.util.Log.e("SeedViewScreen", "Failed to decrypt the recovery words: ${e.javaClass.simpleName}") }
-            List(12) { "error" }
+            FAILED_WORDS
         }
     }
 }
