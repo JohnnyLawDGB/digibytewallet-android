@@ -22,13 +22,33 @@ object AssetMediaStores {
         fun stopAndWait()
     }
 
+    /**
+     * Something that plays a media file. A file is deleted when its store is closed and when a fetch makes room,
+     * so both end every reader first. [letGo] returns once the file is closed, and may be called on any thread.
+     */
+    fun interface Reader { fun letGo(why: MediaStop) }
+
     private val lock = Any()
     private val closed = HashSet<String>()
     private var allClosed = false
     private var emptiedAtStart = false
     private val writers = CopyOnWriteArraySet<Writer>()
+    private val readers = CopyOnWriteArraySet<Reader>()
 
     internal fun register(writer: Writer) { writers += writer }
+
+    /**
+     * Call before a file of [walletId] is opened, and [remove] once it is closed for good. False when that
+     * wallet's store is closed: its files are being deleted, and none may be opened.
+     */
+    fun register(reader: Reader, walletId: String): Boolean = synchronized(lock) {
+        if (allClosed || walletId in closed || WipeGuard.wiping) false else { readers += reader; true }
+    }
+
+    fun remove(reader: Reader) { readers -= reader }
+
+    /** There is one player, and it plays the running wallet's file: every reader lets go, whoever asks. */
+    internal fun endReaders(why: MediaStop) = readers.forEach { it.letGo(why) }
 
     /** Runs [block] while [scope]'s store cannot be closed, or answers null: it is closed, or a wipe has begun. */
     internal fun <T : Any> ifOpen(scope: WalletScope, block: () -> T?): T? = synchronized(lock) {
@@ -38,12 +58,14 @@ object AssetMediaStores {
     /** No media is kept for [walletId] any more in this process. Returns once its writer has stopped, within a bound. */
     fun close(walletId: String) {
         synchronized(lock) { closed += walletId }
+        endReaders(MediaStop.CLOSED)
         writers.filter { it.walletId == walletId }.forEach { it.stopAndWait() }
     }
 
     /** [close] for every wallet. */
     fun closeAll() {
         synchronized(lock) { allClosed = true }
+        endReaders(MediaStop.CLOSED)
         writers.forEach { it.stopAndWait() }
     }
 
@@ -83,7 +105,7 @@ object AssetMediaStores {
 
     /** A new process holds nothing from the one before; tests model a launch with this. */
     internal fun resetForTest() = synchronized(lock) {
-        closed.clear(); writers.clear()
+        closed.clear(); writers.clear(); readers.clear()
         allClosed = false; emptiedAtStart = false
     }
 }

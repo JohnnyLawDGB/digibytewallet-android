@@ -90,14 +90,14 @@ object MediaFileCheck {
     const val MAX_SEARCH_BEHIND_TAGS = 128 * 1024L
     const val MAX_SEARCH = 4 * 1024L
 
-    /** What [file] is, and why not when it is refused. Throws an [IOException] soon after [stopped] says so. */
+    /**
+     * What [file] is, and why not when it is refused. Throws an [IOException] soon after [stopped] says so, and
+     * whatever a read or a short memory throws: that says nothing about the file.
+     */
     fun read(file: File, stopped: () -> Boolean = { false }): FileCheck = try {
         RandomAccessFile(file, "r").use { read(Bytes(it, stopped)) }
     } catch (e: Refused) {
         e.why
-    } catch (_: OutOfMemoryError) {
-        // The limits below keep the check far from this. The memory may be short for another reason, and the file goes, not the app.
-        FileRefusal.NOT_MEDIA
     }
 
     private fun read(b: Bytes): MediaFile = when {

@@ -206,6 +206,25 @@ class AssetMediaWipeTest {
         }
     }
 
+    @Test fun `an erase and a removal end what is playing first, and nothing plays that wallet's files after`() = runBlocking<Unit> {
+        for (erase in listOf<suspend (Device) -> Unit>(
+            { it.eraser.eraseStores(it.b) },
+            { d -> AndroidWalletDataEraser(d.ctx, d.aliases) { error("not asked") }.eraseAssetMedia() },
+            { d -> d.manager().wipeWallet() },
+            { d -> removal(d).remove(d.b.walletId, "B", "B") },
+        )) {
+            reset()
+            val d = Device()
+            d.plant("asset_media_${d.b.walletId}")
+            val seen = ArrayList<Pair<MediaStop, List<String>>>()
+            val reader = AssetMediaStores.Reader { seen += it to d.left() }
+            assertTrue(AssetMediaStores.register(reader, d.b.walletId))
+            erase(d)
+            assertEquals("ended while the file was there", MediaStop.CLOSED to listOf("asset_media_${d.b.walletId}"), seen.firstOrNull())
+            assertEquals("a player started after", false, AssetMediaStores.register(reader, d.b.walletId))
+        }
+    }
+
     private fun removal(d: Device) = WalletRemoval(d.registry, d.eraser, d.b, wipeAll = { WipeReport(true, true) })
 
     @Test fun `removing the running wallet closes its store at once, and the next launch erases it`() {

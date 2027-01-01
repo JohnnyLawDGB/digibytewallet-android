@@ -2,7 +2,7 @@
 
 > **2026-12-31: an item of 4.1.7 (owner).** Where this text says "4.1.6" for what is built or left out, read 4.1.7. The line cites are of 2026-11-22.
 
-**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; the rest is design
+**Date:** 2026-11-22 · **Revision 2**, after the independent design review · **Status:** MEDIA-FETCH (PR 2) is built, section 12; MEDIA-ENGINE (PR 3), section 14; the rest is design
 **Decision behind it:** the owner, 2026-11-22: "I think we should build a player." That is settled. The questions in section 10 A were answered on 2026-12-31.
 **Code read at:** `origin/develop` 99e74e803 (version 4.1.5). Every `file:line` below is at that commit. The prerequisite PR #308 was read at 97f5d92a8.
 **Evidence:** the ASSET-MEDIA-RENDER investigation of 2026-11-22 (private records; measured on an API 34 emulator against real mainnet assets), the measurements of revision 1 (marked "measured in revision 1"), and what this revision read from the published Media3 1.11.1 artifacts (marked "read from the published artifact").
@@ -153,7 +153,7 @@ The player is constructed with direct calls, not by reflection.
 
 Revision 1 proved "the parsers are not present" with a test that searched the app's own source for class names. That proves the wallet does not name them. It does not prove R8 removed them. The check moves to the artifact:
 
-`scripts/check-media-apk.sh <apk>` runs `apkanalyzer dex packages` on the minified APK and fails if any class is present under:
+(As built it is `scripts/check-media-apk.py`: section 14.) `scripts/check-media-apk.sh <apk>` runs `apkanalyzer dex packages` on the minified APK and fails if any class is present under:
 
 - `androidx.media3.extractor.ts`, `.flv`, `.avi`, `.amr`, `.jpeg`, `.png`, `.bmp`, `.webp`, `.heif`, `.avif`, `.text`
 - `androidx.media3.extractor.DefaultExtractorsFactory`
@@ -806,9 +806,9 @@ Revision 1 handed three jobs to "the prerequisite PR" in passing, in other secti
 | First-bytes and structure checks (4.2) | | PR 2, built | | | | |
 | Cache directories, both limits, the free-space floor, start-up cleanup (5.4) | | PR 2, built | | | | |
 | `WalletStores` entry, eraser handling of `cacheDir`, the full-wipe step, the session stop (5.5) | | PR 2, built | | | | |
-| The Media3 dependency; `WAKE_LOCK` removal; the dependency diff; the three size figures | | | PR 3 | | | |
-| The player wrapper: constructor, seven extractors, codec selector, first pass, no DRM, checks while playing, heap watch | | | PR 3 | | | |
-| `scripts/check-media-apk.sh` in CI | | | PR 3 | | | |
+| The Media3 dependency; the dependency diff; the size figures (`WAKE_LOCK`: section 14) | | | PR 3, built | | | |
+| The player wrapper: constructor, seven extractors, codec selector, first pass, no DRM, checks while playing, heap watch (section 14) | | | PR 3, built | | | |
+| `scripts/check-media-apk.py` in CI and in `build-release.sh` | | | PR 3, built | | | |
 | The start-up gate (`BootGuard` read-only function and the refusal, 4.8) | | | | PR 4 | | |
 | The media card, the confirmations, the screen and lock behaviour of question 6, errors, accessibility | | | | PR 4 | | |
 | Strings in 13 languages; the player file and `AssetMediaViewer.kt` added to the hardcoded-string gate (its "Close" and "Asset artwork, full screen" are still hardcoded English, `AssetMediaViewer.kt:70`, `:83`) | | | | PR 4 | | |
@@ -1097,4 +1097,56 @@ Entries the parsers do not know pass beside what is played when they are on a sh
 
 **WAV** (`WavExtractor`, `WavHeaderReader`). The `fmt ` chunk is copied whole: 16 to 4,096 bytes, in the file. Other chunks are stepped over, at most 1,024; `ds64` is refused. A sample is a tenth of a second: 614 KB at the highest rate, channels and bits the check allows. Compressed kinds, which have tables of their own, are refused.
 
-**The check itself** is held to the same bounds as the parsers: 16 MiB and 1.5 seconds of processor time on the test machine, for files of up to 32 MiB made to keep it busy, and for every file of the fuzzer. It reads through one buffer of 4 KiB, and a stop of the download stops it at the next one. If the memory is short all the same, the file is given up and the app goes on.
+**The check itself** is held to the same bounds as the parsers: 16 MiB and 1.5 seconds of processor time on the test machine, for files of up to 32 MiB made to keep it busy, and for every file of the fuzzer. It reads through one buffer of 4 KiB, and a stop of the download stops it at the next one. If the memory is short all the same, or a read fails, the tap ends with `Failed`, which says nothing about the file: a kept one stays. It is deleted when it is shown to be another, or when reading it fails twice running, so that a new download can take its place.
+
+## 14. MEDIA-ENGINE (as built, 4.1.7)
+
+The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/media/`. No screen starts it. Where this section and an earlier one differ, this one is what the code does.
+
+**The version.** 1.11.1 still fits (checked 2026-12-31 in the published artifacts: compile SDK 36, no native code, no new R8 warning). 1.11.2 has one change, to offloaded audio, which this player does not use.
+
+**What it added,** measured on `minifiedDebug` built with the whole player kept and without it: APK +344,384 bytes; dex +631,608 bytes (+354,764 compressed); `resources.arsc` +320 bytes. (The smaller figures given before 2027-01-01 were wrong: R8 had cut most of the player out of the measured build. Row 2.5.) The `lib/` entries and the permissions are the ones from before Media3. New on both release class paths: the seven Media3 modules, `guava` 33.7.2-android (33.3.1 asked; the project's own floor for a CVE), `failureaccess` 1.0.3, the empty `listenablefuture`, and `jspecify` 1.0.0 to 1.0.1. OSV knows nothing against any of them. The compiled-code size on a device was not measured.
+
+| Section | As built |
+|---|---|
+| 1.1 | **MP4, MP3 and WAV** (section 12). No parser for WebM, Ogg or FLAC is in the app, and `check-media-apk.py` refuses a build that has one. What an MP4 may hold is the list of the check before opening: H.264, VP8, VP9, AAC, MP3, Opus, Vorbis. The two lists are written in two vocabularies, and `FormatListsGateTest` holds them equal. An MP3 holds MP3 and a WAV PCM, nothing else. The limits on length, tracks and sample size are the check's own constants. |
+| 4.4 | **No chapter track is played.** The check refuses a file whose chapters are in a track of a format that is played. Tracks of text do not reach the player, and Media3 drops tracks of JPEG and PNG. |
+| 2.2, question 14 | **`WAKE_LOCK` is not removed.** The premise was wrong: WorkManager declares it, and every release has had it. Removing it would take it from WorkManager. The player takes no wake lock (`MediaSourceGateTest`), and `check-media-apk.py` holds the APK to a list of permissions. |
+| 2.5 | The script is `scripts/check-media-apk.py` and reads the dex files itself, with the R8 mapping: without the mapping every name in a minified APK is a new one and the check would pass on anything. The mapping must be the build's own: R8 writes one id into both. R8 also merges classes, and a merged one has no line of its own, so the names in front of members count too. Of Media3's package of data sources only the interfaces may be there. Permissions, and services, receivers, providers and activities, are held to lists. It reads the AAB as well. Shown failing on a build made with `ExoPlayer.Builder(context)`. |
+| 2.5 | Nothing starts the player yet, so R8 would leave it all out: CI builds with `-PkeepMediaPlayer=true` (`app/media-engine-check.pro`) and `--expect-player`. **That was not enough at first.** Nothing makes a `Ready` yet either, and R8 cuts the code behind a parameter that can only be null, so the build held the player's shell, and the check passed on it. The file now keeps `Ready` too, and `--expect-player` asks for methods all the way from the tap to the parsers and the decoder. |
+| 4.3 | The renderers are named too: Media3's video and audio renderer, and no `DefaultRenderersFactory`, so there is no text, metadata or picture renderer. No bandwidth meter (Media3's listens to the phone's network) and no platform diagnostics. |
+| 4.3 | **No second layer in the track selector, but for "exceed renderer capabilities", which is off.** As written the others refused good files: `setMaxVideoSize(1920, 1080)` refuses a portrait 1080x1920 video, a 60 fps file whose rate is worked out as 60.02 is over 60, and with "exceed audio constraints" off 5.1 sound is not played on a phone with two speakers. A track the selector leaves out ends playback with "cannot play this format"; the sound does not go on without the picture. |
+| 4.3 | The MP4 parsers get no closed-caption format and no flag but the one that leaves pictures in tags alone. Any other makes them read what section 13 does not bound; `TrackRulesTest` reads the setup back. |
+| 4.3 | Fragmented MP4 plays and cannot be moved in. Its index (`sidx`) can name any byte of the file as the start of a box. |
+| 4.4 | **B is replaced.** Every format passes `TrackRules` between the parser and the player's queues (`HeldOutput`), so the player never learns of a refused one, no second pass is needed, and a format that changes later in the file is held to the same rules. Only sound and pictures get past it; the text a file says about itself is taken off. A, the codec list in the `MediaCodecSelector`, stays behind it. |
+| 4.4, 4.5 | **H.264: the coded size counts** (`H264Sizes`). A picture description (SPS) names the size the decoder makes room for, and a crop. Media3 tells only what is left after the crop, so 4096x2304 cropped to 1920x1080 looked small. Every description is read on its way to the decoder, whether it stands in the setup or inside a sample, first or later, by looking for start codes as a decoder does. At most 1920x1088 either way up (1080 lines are coded as 1088), and something must be left after the crop. What is shown is held to 1920x1080 as before, so a video of 1920x1088 with no crop is refused. So the decoder does not meet a larger H.264 picture. |
+| 4.4 | **A description that two readers could take in two ways is refused,** or the decoder might find another size in it than the wallet did: a number of more than 32 bits, wherever it stands; a value outside the standard's range (ids, depths, bit counts, references, scaling steps); one that ends early; zeros an encoder does not leave. Profiles are an allow-list, Baseline, Main, Extended and High, since an unknown one has its fields in other places. High 10, 4:2:2, 4:4:4 and second views are `CANNOT_PLAY_FORMAT`: phones do not decode them. Checked on the 139 different video files on the build machine: each of the 113 in a listed profile reads to its end, setup and every sample, and four of them are too large. The 16 refused by profile are 4:4:4. |
+| 4.4, 4.5 | **VP8 and VP9: the size the file says is checked before there is a decoder, the size in the picture after.** Neither has a setup that names it, and neither has a crop that hides it. A picture larger than the file says is met by the decoder once, then playback ends (`onVideoSizeChanged`). An H.264 stream that grows within the limit plays on. |
+| 6.1 | A file names the shape of its pixels. Beyond four to one, zero or not a number, it is not believed and the picture is shown with square ones; `Ready.width` is never 0 for a picture. |
+| 4.6 | **No second decoder is tried** when the phone's first choice does not start: it would be one more piece of vendor code for a stranger's file to reach, and the file would be what picks it. Such a failure, one while decoding, one of the sound output, and five seconds in which nothing moves are `PHONE_FAILED`, apart from `BROKEN`: the file may be good. Running out of memory while loading is `LOW_MEMORY`. Its text: "This file could not be played on this phone." |
+| 4.4 | An encrypted MP4 is refused before the player, by the check (`MediaOutcome.Protected`): Media3's parser for plain MP4 says nothing of one. The engine still refuses a track or a sample the parser does call encrypted. |
+| 4.4 | Two video tracks are refused. Of several sound tracks one is played. |
+| 4.5 | "No progress for 5 seconds" is Media3's own detection, set to 5 seconds. The end of the file releases the player; playing again is another tap. |
+| 4.7 | The numbers the design left open: 64 MiB of free heap to go on, 96 MiB to start. Heap over a limit is collected once and must still be over it 250 ms later, so garbage does not end a song. |
+| 4.7 | **The player's buffer limit does not bound memory by itself.** It is asked about now and then, and counts bytes, not samples. So the output guard ends playback over 32 MiB buffered, over 4 MiB in one sample (asked before any of it is read), when samples come without time passing, and when a parser writes bytes that no sample claims. |
+| 4.7 | **Chapter titles are read whole before anything plays, and there is no switch for it.** An MP4 can name a track of them that points at one place again and again. So a parser may read 8 MiB, twice the largest header, before the first sound or picture comes out. |
+| 5.5, 6.4 | The player registers with `AssetMediaStores` before it opens a file, and a closed store takes no new one. A fetch, an erase and a wipe end it first: the file is closed at once from whatever thread asks, then the player is released on the main thread. It also ends when the wallet is not unlocked and when its screen's `Lifecycle` stops. A wallet switch restarts the process. |
+| 4.7 | **Low memory.** It ends on `TRIM_MEMORY_RUNNING_CRITICAL` and worse, and on `onLowMemory`. From Android 14 the system no longer sends an app in front the `RUNNING` levels, so there the heap watch is what protects, and it sees the Java heap only. |
+| 4.7 | **Running out of memory on the playback thread ends the app.** On the loading thread Media3 catches the error, and it ends as `LOW_MEMORY`. On the playback thread it catches only exceptions. What keeps the heap from getting there is the limits above and the heap floor, not a handler: none is built (lead, 2027-01-01), and MEDIA-CHECK on a phone decides whether that is enough. |
+| 6.4 | "Rotation: playback continues" does not arise: the activity is portrait. A change that recreates it (dark mode, language) stops playback. |
+| 9.3 | The tests run the real player and the real parsers in the JVM (Robolectric, a test dependency; its Android comes through Gradle, not at test time). The phone's decoders are stand-ins: what a real one does with a file is MEDIA-CHECK's. |
+| 9.4 | `HostileFileMemoryTest` measures what each hostile file makes the thread allocate: with Media3 alone (about 100 to 200 MB for a small file) and as the wallet opens it. It also moves about in a file of each container whose media holds that container's own hostile header, which `MediaParserOracleTest` does not. |
+
+**For MEDIA-UI.** Make one `AssetMediaPlayer.create`. Ask `refusal()` before the download, so nothing is fetched for a phone or a heap that cannot play it. Give `play` the `Ready` and the screen's own `LifecycleOwner` (the navigation entry's), then `setView`. Show `state`: `Over` maps to the texts of 6.5, and `Ready.canSeek` says whether there is a scrubber. Hold the screen on and count as activity only while `Ready.playing`. Still to do there: the start-up gate of 4.8. Delete `app/media-engine-check.pro` and `keepMediaPlayer`, and add `--expect-player` in `build-release.sh`.
+
+**For MEDIA-CHECK.** Android 9 is off by one constant, `ANDROID_9_MEASURED`; Android 8 is off for good. The tests here use stand-in decoders, so all of this is unmeasured. On the phones of 9.6, each with what the user is told and that no player, file or codec is left:
+
+- cropped files, and files whose picture changes size while they play;
+- rotated video, and files with an odd pixel shape;
+- a decoder that does not start, one that fails in the middle, and one that hangs (also on Android 14 or later, as everything from here on);
+- stop, lock, Home and a wipe, each while it opens and while it plays, with the codec's process looked at;
+- a real call, and a second app taking the sound;
+- headphones pulled out, and Bluetooth switched off;
+- video before there is a surface, and a change of surface to full screen and back;
+- hostile files while the wallet syncs;
+- the heap over ten cycles of play and stop.

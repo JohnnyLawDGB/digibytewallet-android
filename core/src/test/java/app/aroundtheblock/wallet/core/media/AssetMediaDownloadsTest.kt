@@ -3,11 +3,13 @@ package app.aroundtheblock.wallet.core.media
 import android.util.Log
 import app.aroundtheblock.wallet.core.WalletState
 import app.aroundtheblock.wallet.core.WipeGuard
+import app.aroundtheblock.wallet.core.ipfs.CidVerifier
 import app.aroundtheblock.wallet.core.tor.TorNotReadyException
 import app.aroundtheblock.wallet.core.tor.TorRoute
 import app.aroundtheblock.wallet.core.wallets.WalletScope
 import io.mockk.every
 import io.mockk.mockkStatic
+import io.mockk.spyk
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -78,6 +80,16 @@ class AssetMediaDownloadsTest {
         mockkStatic(Log::class)
         every { Log.i(any(), any<String>()) } returns 0
         every { Log.w(any(), any<String>()) } returns 0
+    }
+
+    @Test fun `whatever plays lets go of its file before a fetch can delete one`() = runBlocking<Unit> {
+        val downloads = downloads(serving())
+        val first = downloads.fetch(dagPb, Asked()) as MediaOutcome.Ready
+        first.file.appendBytes(byteArrayOf(0)) // changed on disk: the next fetch deletes it
+        val seen = ArrayList<Pair<MediaStop, Boolean>>()
+        assertTrue(AssetMediaStores.register({ why -> seen += why to first.file.exists() }, "legacy"))
+        downloads.fetch(dagPb, Asked())
+        assertEquals("asked to let go, while the file was there", listOf(MediaStop.REPLACED to true), seen)
     }
 
     @After fun tearDown() {
@@ -295,6 +307,24 @@ class AssetMediaDownloadsTest {
         assertEquals(MediaOutcome.Failed, withTimeout(20_000) { downloads.fetch(dagPb, Asked()) { throw OutOfMemoryError() } })
         nothingKept()
         assertTrue("the next tap is served", downloads.fetch(dagPb, Asked()) is MediaOutcome.Ready)
+    }
+
+    @Test fun `a kept file the memory is short for is not fetched again, and not lost`() = runBlocking {
+        val server = serving()
+        var short = false
+        val verifier = spyk(CidVerifier())
+        every { verifier.codec(any()) } answers { if (short) throw OutOfMemoryError() else callOriginal() }
+        val downloads = AssetMediaDownloads(
+            "legacy", AssetMediaFetcher(shared, server.gateway, { now }),
+            AssetMediaCache(tmp.root, WalletScope.legacy(false), freeBytes = { free }, verifier = verifier), { route.value }, route, { torOn }, state,
+        )
+        val first = downloads.fetch(dagPb, Asked())
+        assertTrue("precondition: $first", first is MediaOutcome.Ready)
+        short = true
+        assertEquals(MediaOutcome.Failed, downloads.fetch(dagPb, Asked()))
+        short = false
+        assertEquals(first, downloads.fetch(dagPb, Asked()))
+        assertEquals("one download in all", listOf("HEAD", "GET"), server.methods)
     }
 
     @Test fun `media this wallet does not play says why, and is deleted`() {

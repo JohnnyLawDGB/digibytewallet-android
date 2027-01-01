@@ -50,6 +50,8 @@ android {
             // MediaParserBoxesTest reads a table in it. Undeclared, a change to the table alone left the tests up to date.
             it.inputs.file(rootProject.file("docs/superpowers/specs/2026-11-22-asset-media-player-design.md"))
                 .withPropertyName("mediaPlayerDesign").withPathSensitivity(PathSensitivity.RELATIVE)
+            // MediaParserOracleTest's other runs. Undeclared, one of 30,000 inputs was answered from the cache of one of 1,000.
+            for (name in listOf("MEDIA_FUZZ_INPUTS", "MEDIA_FUZZ_SEED")) it.inputs.property(name, providers.environmentVariable(name).orElse(""))
         }
     }
 }

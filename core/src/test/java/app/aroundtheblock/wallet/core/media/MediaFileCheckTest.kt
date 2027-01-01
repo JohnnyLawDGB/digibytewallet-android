@@ -290,13 +290,14 @@ class MediaFileCheckTest {
         )
     }
 
-    @Test fun `the check stops when it is told to, and gives a file up that the memory is short for`() {
+    @Test fun `the check stops when it is told to, and says nothing of a file that the memory is short for`() {
         val large = tmp.newFile().apply { writeBytes(cat(ftyp(), box("moov", trak()), repeated(900, box("free", ByteArray(8_000))))) }
         var asked = 0
         val stopped = runCatching { MediaFileCheck.read(large) { ++asked == 5 } }.exceptionOrNull()
         assertEquals("java.io.IOException: stopped", stopped.toString())
         assertEquals("it went on", 5, asked)
-        assertEquals(FileRefusal.NOT_MEDIA, MediaFileCheck.read(large) { throw OutOfMemoryError() })
+        val short = runCatching { MediaFileCheck.read(large) { throw OutOfMemoryError("short") } }
+        assertEquals("an answer about the file", "java.lang.OutOfMemoryError: short", short.exceptionOrNull().toString())
     }
 
     @Test fun `a track of chapters is short, whatever track it is`() {
