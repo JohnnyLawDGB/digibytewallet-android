@@ -1303,6 +1303,8 @@
     <string name="am_cannot_play_format">यह वॉलेट इस फ़ोन पर इस फ़ाइल का फ़ॉर्मैट नहीं चला सकता।</string>
     <string name="am_protected">यह फ़ाइल कॉपी से सुरक्षित है। यह वॉलेट इसे नहीं चलाता।</string>
     <string name="am_picture_too_large">इस वीडियो का चित्र उस आकार से बड़ा है जिसे यह वॉलेट चलाता है।</string>
+    <string name="am_picture_too_large_phone">इस वीडियो का चित्र उस आकार से बड़ा है जिसे यह फ़ोन चला सकता है।</string>
+    <string name="am_picture_too_small">इस वीडियो का चित्र इतना छोटा है कि यह फ़ोन इसे नहीं चला सकता।</string>
     <string name="am_too_long">यह फ़ाइल 30 मिनट से लंबी है। यह वॉलेट इसे नहीं चलाता।</string>
     <string name="am_time_limit">वॉलेट ज़्यादा से ज़्यादा 30 मिनट चलाता है, इसलिए यह रुक गया।</string>
     <string name="am_broken">यह फ़ाइल नहीं चल सकी। हो सकता है कि यह ख़राब हो।</string>

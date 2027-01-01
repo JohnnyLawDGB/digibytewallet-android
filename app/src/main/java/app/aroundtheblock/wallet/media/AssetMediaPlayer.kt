@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -23,12 +24,16 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.drm.DrmSessionManager
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.BundledExtractorsAdapter
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -58,6 +63,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.min
 import androidx.media3.common.util.Log as Media3Log
 
 sealed interface PlaybackState {
@@ -226,12 +233,12 @@ class AssetMediaPlayer internal constructor(
 
         /** Every track here is one [TrackRules] let through. One that is left out has no decoder on this phone. */
         override fun onTracksChanged(tracks: Tracks) {
-            if (listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO).any { tracks.containsType(it) && !tracks.isTypeSelected(it) }) {
-                end(PlaybackEnd.CANNOT_PLAY_FORMAT)
-            }
+            val out = tracks.groups.firstOrNull { !it.isSelected && !tracks.isTypeSelected(it.type) } ?: return
+            val format = out.getTrackFormat(0)
+            end(if (out.type == C.TRACK_TYPE_VIDEO) notTaken(decodersFor(format), format) else PlaybackEnd.CANNOT_PLAY_FORMAT)
         }
 
-        /** A VP8 or VP9 picture can be larger than the file says. The decoder has met it by now; it gets no more. */
+        /** Behind [H264Sizes] and [VpSizes]: a picture they did not see. The decoder has met it by now; it gets no more. */
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             if (videoSize != VideoSize.UNKNOWN && !MediaLimits.fits(videoSize.width, videoSize.height)) end(PlaybackEnd.PICTURE_TOO_LARGE)
         }
@@ -247,12 +254,23 @@ class AssetMediaPlayer internal constructor(
 
         @Suppress("DEPRECATION")
         override fun onTrimMemory(level: Int) {
-            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) end(PlaybackEnd.LOW_MEMORY)
+            when {
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> end(PlaybackEnd.LOW_MEMORY)
+                // These say where the app is, and not that it is short of memory: hidden, which comes just before its
+                // screen stops, and then how far down the list of apps to end.
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> end(PlaybackEnd.STOPPED)
+            }
         }
 
         @Deprecated("the older form of onTrimMemory")
         override fun onLowMemory() = end(PlaybackEnd.LOW_MEMORY)
         override fun onConfigurationChanged(newConfig: Configuration) = Unit
+    }
+
+    private fun decodersFor(format: Format): List<MediaCodecInfo> = try {
+        TrackRules.decoders(decoders).getDecoderInfos(format.sampleMimeType.orEmpty(), false, false)
+    } catch (_: MediaCodecUtil.DecoderQueryException) {
+        emptyList()
     }
 
     private fun Player.isReady() = playbackState == Player.STATE_READY || (playbackState == Player.STATE_BUFFERING && !currentTracks.isEmpty)
@@ -339,11 +357,57 @@ class AssetMediaPlayer internal constructor(
         internal fun reason(error: PlaybackException): PlaybackEnd {
             val causes = causes(error)
             return causes.firstNotNullOfOrNull { (it as? MediaRefused)?.why } ?: when {
+                tooSmall(causes, error) -> PlaybackEnd.PICTURE_TOO_SMALL
                 causes.any { it is OutOfMemoryError } -> PlaybackEnd.LOW_MEMORY
-                // The timeout is Media3's, when nothing has moved for a while. Who is to blame is not known.
-                error.errorCode in PHONE_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT -> PlaybackEnd.PHONE_FAILED
+                // The timeout is Media3's, when nothing has moved for a while, and the runtime check is whatever the
+                // playback thread ran into, a decoder that is gone among them. Who is to blame is not known.
+                error.errorCode in PHONE_ERRORS || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+                    error.errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> PlaybackEnd.PHONE_FAILED
                 else -> PlaybackEnd.BROKEN
             }
+        }
+
+        /**
+         * Why none of this phone's [decoders] takes [format]. Its size, when all of them say that it is too large, or
+         * all that it is too small; one that takes the size, and not as many pictures a second, has no say. Anything
+         * else, and what is not clear, is a format it cannot play.
+         */
+        internal fun notTaken(decoders: List<MediaCodecInfo>, format: Format): PlaybackEnd =
+            decoders.filterNot { tooSlow(it, format) }.map { sizeSaid(it, format) }.distinct().singleOrNull() ?: PlaybackEnd.CANNOT_PLAY_FORMAT
+
+        private fun tooSlow(decoder: MediaCodecInfo, format: Format): Boolean {
+            fun takes(rate: Float) = decoder.isVideoSizeAndRateSupported(format.width, format.height, rate.toDouble())
+            return takes(Format.NO_VALUE.toFloat()) && !takes(format.frameRate)
+        }
+
+        /** What [decoder] says of the size of [format], either way up; null when that is not what it does not take, or not clear. */
+        private fun sizeSaid(decoder: MediaCodecInfo, format: Format): PlaybackEnd? {
+            val sizes = decoder.capabilities?.videoCapabilities ?: return null
+            val wide = sizes.supportedWidths; val high = sizes.supportedHeights
+            val long = max(format.width, format.height); val short = min(format.width, format.height)
+            var large = long > max(wide.upper, high.upper) || short > min(wide.upper, high.upper)
+            var small = long < max(wide.lower, high.lower) || short < min(wide.lower, high.lower)
+            // Each side can be within its range and the two together over the whole: a decoder's level says so.
+            if (!large && !small) try {
+                val left = sizes.getSupportedHeightsFor(format.width)
+                large = format.height > left.upper
+                small = format.height < left.lower
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+            return if (large == small) null else if (large) PlaybackEnd.PICTURE_TOO_LARGE_FOR_PHONE else PlaybackEnd.PICTURE_TOO_SMALL
+        }
+
+        /**
+         * A decoder refused what it was told of the picture, and says that it takes none as small: Media3 goes by
+         * another measure on some phones, and tries it all the same. When it says that the picture is too large, another
+         * decoder of this phone, or that other measure, has said that it is not, or it would not have come to this: so
+         * nothing is said of the size.
+         */
+        private fun tooSmall(causes: List<Throwable>, error: PlaybackException): Boolean {
+            val decoder = causes.firstNotNullOfOrNull { (it as? MediaCodecRenderer.DecoderInitializationException)?.codecInfo } ?: return false
+            val format = (error as? ExoPlaybackException)?.rendererFormat ?: return false
+            return causes.any { it is IllegalArgumentException } && sizeSaid(decoder, format) == PlaybackEnd.PICTURE_TOO_SMALL
         }
 
         fun playsOn(android: Int): Boolean = android >= Build.VERSION_CODES.Q || (ANDROID_9_MEASURED && android == Build.VERSION_CODES.P)

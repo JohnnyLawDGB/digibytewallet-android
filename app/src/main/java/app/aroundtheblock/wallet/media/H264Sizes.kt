@@ -13,7 +13,7 @@ package app.aroundtheblock.wallet.media
  * it than this does: a number longer than 32 bits, a value outside what the standard allows, one that ends early, and
  * a profile that is not played, whose fields may be others.
  */
-internal class H264Sizes {
+internal class H264Sizes : PictureReader {
     /** The last three bytes, for a start code that lies across two pieces. */
     private var last = NOTHING
     /** Just behind a start code: the next byte says what the unit is. */
@@ -21,7 +21,7 @@ internal class H264Sizes {
     private val description = ByteArray(MAX_DESCRIPTION)
     private var held = -1
 
-    fun feed(bytes: ByteArray, from: Int, count: Int) {
+    override fun feed(bytes: ByteArray, from: Int, count: Int) {
         for (at in from until from + count) {
             val byte = bytes[at].toInt() and 0xFF
             if (unitBegins) {
@@ -36,7 +36,7 @@ internal class H264Sizes {
         }
     }
 
-    fun end() {
+    override fun end() {
         if (held >= 0) judge(Bits(held))
         held = -1
         last = NOTHING

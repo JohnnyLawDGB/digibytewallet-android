@@ -1291,6 +1291,8 @@
     <string name="am_cannot_play_format">本钱包无法在这部手机上播放此文件的格式。</string>
     <string name="am_protected">此文件有复制保护。本钱包不播放它。</string>
     <string name="am_picture_too_large">此视频的画面超出了本钱包可播放的大小。</string>
+    <string name="am_picture_too_large_phone">此视频的画面超出了这部手机可播放的大小。</string>
+    <string name="am_picture_too_small">此视频的画面太小，这部手机无法播放。</string>
     <string name="am_too_long">此文件超过 30 分钟。本钱包不播放它。</string>
     <string name="am_time_limit">钱包最多播放 30 分钟，因此已停止。</string>
     <string name="am_broken">无法播放此文件。文件可能已损坏。</string>

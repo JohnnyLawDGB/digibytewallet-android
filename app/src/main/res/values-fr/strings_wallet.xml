@@ -1295,6 +1295,8 @@
     <string name="am_cannot_play_format">Ce portefeuille ne peut pas lire le format de ce fichier sur ce téléphone.</string>
     <string name="am_protected">Ce fichier est protégé contre la copie. Ce portefeuille ne le lit pas.</string>
     <string name="am_picture_too_large">L\'image de cette vidéo est plus grande que ce que ce portefeuille peut lire.</string>
+    <string name="am_picture_too_large_phone">L\'image de cette vidéo est plus grande que ce que ce téléphone peut lire.</string>
+    <string name="am_picture_too_small">L\'image de cette vidéo est trop petite pour être lue sur ce téléphone.</string>
     <string name="am_too_long">Ce fichier dure plus de 30 minutes. Ce portefeuille ne le lit pas.</string>
     <string name="am_time_limit">Le portefeuille lit pendant 30 minutes au maximum, la lecture s\'est donc arrêtée.</string>
     <string name="am_broken">Ce fichier n\'a pas pu être lu. Il est peut-être endommagé.</string>

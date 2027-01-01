@@ -1303,6 +1303,8 @@
     <string name="am_cannot_play_format">Bu cüzdan, bu dosyanın biçimini bu telefonda oynatamıyor.</string>
     <string name="am_protected">Bu dosya kopya korumalı. Bu cüzdan onu oynatmaz.</string>
     <string name="am_picture_too_large">Bu videonun görüntüsü, bu cüzdanın oynattığından daha büyük.</string>
+    <string name="am_picture_too_large_phone">Bu videonun görüntüsü, bu telefonun oynatabileceğinden daha büyük.</string>
+    <string name="am_picture_too_small">Bu videonun görüntüsü, bu telefonun oynatamayacağı kadar küçük.</string>
     <string name="am_too_long">Bu dosya 30 dakikadan uzun. Bu cüzdan onu oynatmaz.</string>
     <string name="am_time_limit">Cüzdan en fazla 30 dakika oynatır, bu yüzden durdu.</string>
     <string name="am_broken">Bu dosya oynatılamadı. Bozuk olabilir.</string>

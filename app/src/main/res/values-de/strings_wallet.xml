@@ -1311,6 +1311,8 @@
     <string name="am_cannot_play_format">Diese Wallet kann das Format dieser Datei auf diesem Telefon nicht abspielen.</string>
     <string name="am_protected">Diese Datei ist kopiergeschützt. Diese Wallet spielt sie nicht ab.</string>
     <string name="am_picture_too_large">Das Bild dieses Videos ist größer, als diese Wallet abspielt.</string>
+    <string name="am_picture_too_large_phone">Das Bild dieses Videos ist größer, als dieses Telefon abspielen kann.</string>
+    <string name="am_picture_too_small">Das Bild dieses Videos ist zu klein, um auf diesem Telefon abgespielt zu werden.</string>
     <string name="am_too_long">Diese Datei ist länger als 30 Minuten. Diese Wallet spielt sie nicht ab.</string>
     <string name="am_time_limit">Die Wallet spielt höchstens 30 Minuten lang ab und hat deshalb gestoppt.</string>
     <string name="am_broken">Diese Datei konnte nicht abgespielt werden. Sie ist möglicherweise beschädigt.</string>

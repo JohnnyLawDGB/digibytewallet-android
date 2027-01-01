@@ -156,16 +156,28 @@ internal class HeldOutput(
         private var samples = 0L
         private var firstUs = C.TIME_UNSET
         private var lastUs = 0L
-        private var sizes: H264Sizes? = null
+        private var mime: String? = null
+        private var pictures: PictureReader? = null
 
-        fun restarted() { loose = 0; samples = 0; firstUs = C.TIME_UNSET; sizes = sizes?.let { H264Sizes() } }
+        fun restarted() { loose = 0; samples = 0; firstUs = C.TIME_UNSET; pictures = pictures?.let { reader(mime) } }
 
         override fun durationUs(durationUs: Long) { notTooLong(durationUs); queue.durationUs(durationUs) }
 
         override fun format(format: Format) {
             TrackRules.refusal(container, type, format)?.let { throw MediaRefused(it) }
-            sizes = if (format.sampleMimeType == MimeTypes.VIDEO_H264) H264Sizes() else null
-            queue.format(format.buildUpon().setMetadata(null).setLabel(null).setLabels(emptyList()).setLanguage(null).build())
+            mime = format.sampleMimeType
+            pictures = reader(mime)
+            queue.format(
+                format.buildUpon().setMetadata(null).setLabel(null).setLabels(emptyList()).setLanguage(null)
+                    .setChannelMask(TrackRules.speakers(format)).build()
+            )
+        }
+
+        private fun reader(mime: String?): PictureReader? = when (mime) {
+            MimeTypes.VIDEO_H264 -> H264Sizes()
+            MimeTypes.VIDEO_VP8 -> Vp8Sizes()
+            MimeTypes.VIDEO_VP9 -> Vp9Sizes()
+            else -> null
         }
 
         /** Before any of it is read: a parser asks for the rest of a sample, of the size the file names. */
@@ -181,15 +193,15 @@ internal class HeldOutput(
 
         override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int {
             coming(length)
-            val watched = sizes?.let { sizes ->
-                DataReader { buffer, offset, most -> input.read(buffer, offset, most).also { if (it > 0) sizes.feed(buffer, offset, it) } }
+            val watched = pictures?.let { pictures ->
+                DataReader { buffer, offset, most -> input.read(buffer, offset, most).also { if (it > 0) pictures.feed(buffer, offset, it) } }
             }
             return queue.sampleData(watched ?: input, length, allowEndOfInput, sampleDataPart).also { if (it > 0) arrived(it) }
         }
 
         override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) {
             coming(length)
-            sizes?.feed(data.data, data.position, length)
+            pictures?.feed(data.data, data.position, length)
             queue.sampleData(data, length, sampleDataPart)
             arrived(length)
         }
@@ -199,7 +211,7 @@ internal class HeldOutput(
             // All that was written is this sample's or the next one's. What nobody claims would still lie in front of the decoder's next one.
             if (size < 0 || offset < 0 || size.toLong() + offset != loose) throw MediaRefused(PlaybackEnd.BROKEN)
             loose = offset.toLong()
-            sizes?.end()
+            pictures?.end()
             if (firstUs == C.TIME_UNSET) { firstUs = timeUs; lastUs = timeUs }
             lastUs = max(lastUs, timeUs)
             // The player keeps a record of each sample and counts only their bytes. Real sound has at most 3 a millisecond.
