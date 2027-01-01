@@ -242,4 +242,25 @@ class PinLayerFailurePathTest {
         assertFalse(mgr().awaitingFirstPin())
         assertFalse(PinManager(UnavailablePinStore, none, StillClock, DataKeyHolder()).awaitingFirstPin())
     }
+
+    /** Replaces the key [times] over while nobody can tell what is needed; [named] is what readable records name. */
+    private fun keptAfter(times: Int, named: (List<String>) -> Set<String>): Pair<List<String>, List<String>> {
+        val store = RecordingPinStore()
+        val made = mutableListOf<String>()
+        val mgr = PinManager(store, Kdf(), StillClock, DataKeyHolder(), recordKeyIds = { named(made) }, recordKeyIdsForDrop = { null })
+        mgr.setPin(pin); made += store.getString("pin_layer_dk_id")!!
+        repeat(times) { mgr.replaceForgottenPin("%06d".format(it)); made += store.getString("pin_layer_dk_id")!! }
+        return made to store.getString("pin_layer_dk_kept").orEmpty().split(';').map { it.substringBefore(':') }
+    }
+
+    @Test fun `at the bound the keys no readable record names go first, oldest first`() {
+        val max = PinManager.KEPT_KEYS_MAX
+        val (made, kept) = keptAfter(max + 4) { setOfNotNull(it.getOrNull(0), it.getOrNull(2)) }
+        assertEquals(max, kept.size)
+        // made: the last one is in use; of the others the 1st and 3rd are named, and four had to go.
+        assertEquals(made.dropLast(1).filterIndexed { i, _ -> i !in listOf(1, 3, 4, 5) }, kept)
+
+        val (all, bounded) = keptAfter(max + 2) { it.toSet() }
+        assertEquals("with every key named the oldest go", all.dropLast(1).takeLast(max), bounded)
+    }
 }

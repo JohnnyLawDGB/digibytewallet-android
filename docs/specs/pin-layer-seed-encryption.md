@@ -104,14 +104,17 @@ Answered 2026-12-31 (Mark):
    step's warning, the PIN and the fingerprint) and **I have it**. Owed from the commit that stores the
    proven key (`pin_layer_notice`), answered only by one of the two buttons, so a kill before the answer
    shows it again. A PIN chosen in PIN setup never owes it: that screen says the same.
-5. **"Forgot PIN?" on the unlock screen.** The phrase of a wallet on this phone, then a new PIN; the same
-   check as the lost-PIN screen (mainnet first). It answers Q4 of the lost-PIN design, which had left it
-   out. How a wrong phrase counts is decision 10. A right one does not clear the counts; the new PIN does.
-   A testnet wallet's phrase while a mainnet wallet is on the phone has its own words: Q1 of the lost-PIN
-   design still refuses it, and it is never counted. Any other refused phrase gets one answer, which also
-   says to check the passphrase; nothing is stored that could tell right words from wrong ones. The screen says that every other wallet
-   will ask for its own phrase, and that one whose phrase the user does not have can't be opened. The new PIN always gets a new data key, also when the old one is still in memory, so one
-   wallet's phrase never opens another wallet.
+5. **"Forgot PIN?" on the unlock screen.** The phrase of a wallet on this phone, then a new PIN; the
+   same check as the lost-PIN screen (mainnet first). It answers Q4 of the lost-PIN design, which had
+   left it out. How a wrong phrase counts is decision 10. A right one does not clear the counts; the new
+   PIN does. A testnet wallet's phrase while a mainnet wallet is on the phone has its own words: Q1 of
+   the lost-PIN design still refuses it, and it is never counted. Any other refused phrase gets one
+   answer, which also says to check the passphrase; nothing is stored that could tell right words from
+   wrong ones. The screen says that every other wallet will ask for its own phrase, and that one whose
+   phrase the user does not have can't be opened. Until the PIN is first entered after the update
+   (decision 9) nothing is sealed yet, and the screen says instead that every wallet on the phone opens
+   with the new PIN. The new PIN always gets a new data key, also when the old one is still in memory,
+   so one wallet's phrase never opens another wallet.
 6. **A fingerprint during a wrong-PIN cooldown: no.** It neither unlocks nor approves a send, and it
    never resets the wrong-PIN count. Only the right PIN does (`PinManager.fingerprintAllowed`, asked
    before the prompt and again after it).
@@ -119,33 +122,37 @@ Answered 2026-12-31 (Mark):
 
 Answered 2027-01-01 (Mark, "yes" to all three):
 
-8. **The old wrapped key is kept aside.** When another data key replaces the stored one (a forgotten PIN, a
-   lost key after a repair), the stored one goes into `pin_layer_dk_kept` in the same commit, labelled
-   with its key ID and still wrapped under the PIN it had. That PIN is needed to open it, and it opens only
-   the records that already needed it, so it weakens nothing. Several can be held, 16 at most (one for every
-   wallet slot on both networks, so a needed one is never pushed out). Each goes once no record names its
-   ID: looked at after a repair and at each unlock that opens the key; all go with the PIN store at a wipe.
-   A PIN change re-wraps the same key and touches none of them. 4.1.6 does not know the entry and leaves it
-   alone; a PIN changed there leaves the wrapped key under the PIN before it, which reads as lost and is
-   kept aside at the repair like any other. **4.1.7 has no screen for the earlier PIN**: nothing opens a
-   kept key yet.
-   When it cannot be told what the records need, every kept key stays: the directory does not list, or a
-   seed file on disk, or a listed wallet, shows no seed (a preferences file the system could not read opens
-   as an empty one). Making a key does not ask that, or a file left empty would hold up every unlock.
-9. **Until the PIN is first entered after the update from 4.1.6, a fingerprint opens the wallet as it did.**
-   Someone who always used it may not know the PIN any more, and would otherwise be locked out of funds
-   they could reach yesterday. Only when all of this holds (`PinManager.awaitingFirstPin`,
-   `fingerprintMayUnlock`): the fingerprint was on in 4.1.6 and its switch has not been touched since; no
-   wrapped key is stored and no right PIN was entered since the update; no record on the phone is layered,
-   so with wallets in mixed states it is over for all of them; and no cooldown or owed wipe. It resets no
-   count. At each such unlock the wallet screen asks for the PIN once ("Enter PIN" / "Not now"), which
-   never blocks and tells someone who has lost the PIN to send the DigiByte, DigiDollar and assets of each
-   wallet to one whose phrase they have, DigiByte last because the others need it for fees. Open, asked
-   2027-01-01 and off until answered (`FirstPinPolicy`): whether such an unlock clears the wrong-entry
-   counts as it did in 4.1.6, and whether the prompt names the easier way instead (add a wallet, write
-   down its phrase, use it under "Forgot PIN?"). The first right PIN whose key step finished ends it for good (`pin_layer_pin_typed`, or the key
-   itself); one answered `KeyNotReady` does not. In this state only, switching the fingerprint off asks for
-   the PIN first, since it would leave nothing else to get in with.
+8. **The old wrapped key is kept aside.** When another data key replaces the stored one (a forgotten
+   PIN, a lost key after a repair), the stored one goes into `pin_layer_dk_kept` in the same commit,
+   labelled with its key ID and still wrapped under the PIN it had. That PIN is needed to open it, and
+   it opens only the records that already needed it, so it weakens nothing. Several can be held, 16 at
+   most (one for every wallet slot on both networks, so a needed one is never pushed out). Each goes
+   once no record names its ID: looked at after a repair and at each unlock that opens the key; all go
+   with the PIN store at a wipe. A PIN change re-wraps the same key and touches none of them. 4.1.6 does
+   not know the entry and leaves it alone; a PIN changed there leaves the wrapped key under the PIN
+   before it, which reads as lost and is kept aside at the repair like any other. **4.1.7 has no screen
+   for the earlier PIN**: nothing opens a kept key yet. When it cannot be told what the records need,
+   every kept key stays: the directory does not list, or a seed file on disk, or a listed wallet, shows
+   no seed (a preferences file the system could not read opens as an empty one). Should more than 16
+   pile up that way, those no readable record names go first. Making a key does not ask that, or a file
+   left empty would hold up every unlock.
+9. **Until the PIN is first entered after the update from 4.1.6, a fingerprint opens the wallet as it
+   did.** Someone who always used it may not know the PIN any more, and would otherwise be locked out of
+   funds they could reach yesterday. Only when all of this holds (`PinManager.awaitingFirstPin`,
+   `fingerprintMayUnlock`): the fingerprint was on in 4.1.6 and its switch has not been touched since;
+   no wrapped key is stored and no right PIN was entered since the update; no record on the phone is
+   layered, so with wallets in mixed states it is over for all of them; and no cooldown or owed wipe. It
+   resets no count. At each such unlock the wallet screen asks for the PIN once ("Enter PIN" / "Not
+   now"), which never blocks and tells someone who has lost the PIN to send the DigiByte, DigiDollar and
+   assets of each wallet to one whose phrase they have, DigiByte last because the others need it for
+   fees. Open, asked 2027-01-01 and off until answered (`FirstPinPolicy`): whether such an unlock clears
+   the wrong-entry counts as it did in 4.1.6, and whether the prompt names the easier way instead (add a
+   wallet, write down its phrase, use it under "Forgot PIN?"); with no free wallet slot it would still
+   name sending. If that way itself is not wanted, `FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT` closes it:
+   adding a wallet then takes the PIN alone, in this state too. The first right PIN whose key step
+   finished ends it for good (`pin_layer_pin_typed`, or the key itself); one answered `KeyNotReady` does
+   not. In this state only, switching the fingerprint off asks for the PIN first, since it would leave
+   nothing else to get in with.
 10. **A wrong phrase never counts toward the wipe.** Wrong PINs and wrong phrases (a typed wrong passphrase
     included) have a count each. The cooldown, which both share, goes by the sum, so trying phrases gives
     no extra PIN tries, and while it runs neither is looked at. Wipe-after-N goes by wrong PINs alone: ten

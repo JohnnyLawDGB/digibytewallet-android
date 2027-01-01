@@ -171,6 +171,12 @@ class LostPinRecovery(
     /** The scope's record identity, or null when it holds no sealed seed (the mark's question). */
     fun identityOf(scope: WalletScope): String? = recordIdentityOf(managerFactory, scope)
 
+    /**
+     * The PIN was never entered since the update from 4.1.6 ([PinManager.awaitingFirstPin]): no wallet is
+     * sealed under a PIN's key yet, so a new PIN opens every one of them.
+     */
+    fun beforeFirstPin(): Boolean = pinManager.awaitingFirstPin()
+
     /** Any wallet's seed record on this device, of either network. */
     fun anyRecordExists(): Boolean = registry.anyRecordExists()
 

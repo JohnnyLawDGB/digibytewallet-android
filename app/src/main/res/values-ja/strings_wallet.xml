@@ -1278,4 +1278,5 @@
     <string name="al_has_media">動画または音声あり</string>
     <string name="first_pin_lost_send">PINが分からなくなった場合は、各ウォレットのDigiByte、DigiDollar、アセットを、リカバリーフレーズを持っているウォレットに送ってください。他の送金の手数料に必要なため、DigiByteは最後に送ってください。</string>
     <string name="first_pin_lost_new_wallet">PINが分からなくなった場合は、ウォレットを追加してそのリカバリーフレーズを書き留め、ロック画面の「PINを忘れた場合」でそのフレーズを使って新しいPINを設定してください。</string>
+    <string name="forgot_pin_body_before_first_pin">この端末にあるウォレットのリカバリーフレーズを入力し、新しいPINを設定してください。そのウォレットにパスフレーズがある場合は、それも入力してください。フレーズが確認されるまで何も変更されません。間違ったフレーズでも、間違ったPINと同じ待ち時間が始まりますが、ウォレットが消去されることはありません。その後、この端末にあるすべてのウォレットが新しいPINで開きます。</string>
 </resources>

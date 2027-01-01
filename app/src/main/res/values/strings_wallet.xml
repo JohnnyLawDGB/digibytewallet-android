@@ -1444,4 +1444,5 @@
     <string name="al_has_media">Has video or audio</string>
     <string name="first_pin_lost_send">If you no longer know your PIN: send the DigiByte, DigiDollar and assets, from each wallet, to a wallet whose recovery phrase you have. Send DigiByte last, because the others need it for fees.</string>
     <string name="first_pin_lost_new_wallet">If you no longer know your PIN: add a wallet, write down its recovery phrase, then use that phrase under “Forgot PIN?” on the lock screen to choose a new PIN.</string>
+    <string name="forgot_pin_body_before_first_pin">Enter the recovery phrase of a wallet on this phone, then choose a new PIN. If that wallet has a passphrase, enter it too. Nothing changes until the phrase is accepted. A wrong phrase starts the same waiting time as a wrong PIN, but never erases a wallet. Afterwards, every wallet on this phone opens with the new PIN.</string>
 </resources>

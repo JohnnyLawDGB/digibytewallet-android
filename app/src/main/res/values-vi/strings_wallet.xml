@@ -1278,4 +1278,5 @@
     <string name="al_has_media">Có video hoặc âm thanh</string>
     <string name="first_pin_lost_send">Nếu bạn không còn nhớ mã PIN: hãy gửi DigiByte, DigiDollar và tài sản từ mỗi ví đến một ví mà bạn có cụm từ khôi phục. Gửi DigiByte sau cùng, vì các loại khác cần nó để trả phí.</string>
     <string name="first_pin_lost_new_wallet">Nếu bạn không còn nhớ mã PIN: hãy thêm một ví, ghi lại cụm từ khôi phục của ví đó, rồi dùng cụm từ đó trong “Quên mã PIN?” trên màn hình khóa để chọn mã PIN mới.</string>
+    <string name="forgot_pin_body_before_first_pin">Nhập cụm từ khôi phục của một ví trên điện thoại này, rồi chọn mã PIN mới. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó. Không có gì thay đổi cho đến khi cụm từ được chấp nhận. Cụm từ sai cũng bắt đầu thời gian chờ như mã PIN sai, nhưng không bao giờ xóa ví. Sau đó, mọi ví trên điện thoại này đều mở bằng mã PIN mới.</string>
 </resources>

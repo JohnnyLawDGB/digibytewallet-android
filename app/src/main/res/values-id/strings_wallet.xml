@@ -1278,4 +1278,5 @@
     <string name="al_has_media">Berisi video atau audio</string>
     <string name="first_pin_lost_send">Jika Anda tidak lagi ingat PIN Anda: kirim DigiByte, DigiDollar, dan aset dari setiap dompet ke dompet yang frasa pemulihannya Anda miliki. Kirim DigiByte terakhir, karena yang lain membutuhkannya untuk biaya.</string>
     <string name="first_pin_lost_new_wallet">Jika Anda tidak lagi ingat PIN Anda: tambahkan dompet, catat frasa pemulihannya, lalu gunakan frasa itu di “Lupa PIN?” pada layar kunci untuk memilih PIN baru.</string>
+    <string name="forgot_pin_body_before_first_pin">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah memulai waktu tunggu yang sama seperti PIN yang salah, tetapi tidak pernah menghapus dompet. Setelah itu, setiap dompet di ponsel ini terbuka dengan PIN baru.</string>
 </resources>

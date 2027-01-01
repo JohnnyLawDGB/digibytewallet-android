@@ -277,8 +277,10 @@ fun AppNavigation(
                 },
                 onHaveIt = layerNotice::answered,
             )
-        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN ->
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN_OR_SEND,
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN_OR_NEW_WALLET ->
             app.aroundtheblock.wallet.ui.components.FirstPinPrompt(
+                offerNewWallet = layerNoticeShown == app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN_OR_NEW_WALLET,
                 onEnterPin = {
                     layerNotice.notNow()
                     firstPinScope.launch { if (firstPinAuth.authorizeWithPin(firstPinSubtitle)) layerNotice.pinEntered() }

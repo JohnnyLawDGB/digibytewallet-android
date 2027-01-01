@@ -45,6 +45,9 @@ class LostPinPhraseViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
+    /** What to say above the words, read off the main thread: it depends on what a new PIN will open. */
+    suspend fun body(asks: PhraseAsk): Int = withContext(Dispatchers.IO) { phraseBody(asks, lostPin.beforeFirstPin()) }
+
     sealed class State {
         object Idle : State()
         object Checking : State()

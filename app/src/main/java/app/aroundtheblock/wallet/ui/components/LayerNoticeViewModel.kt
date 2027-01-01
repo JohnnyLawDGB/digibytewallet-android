@@ -1,11 +1,16 @@
 package app.aroundtheblock.wallet.ui.components
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import app.aroundtheblock.wallet.core.WalletState
+import app.aroundtheblock.wallet.core.security.FirstPinPolicy
 import app.aroundtheblock.wallet.core.security.PinLayerWallets
 import app.aroundtheblock.wallet.core.security.PinManager
+import app.aroundtheblock.wallet.core.wallets.ActiveWallet
+import app.aroundtheblock.wallet.core.wallets.WalletRegistry
 import app.aroundtheblock.wallet.ui.navigation.WALLET_ROUTE
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,18 +22,33 @@ import javax.inject.Inject
 /**
  * What PIN-LAYER tells an existing user, on the wallet screen of an unlocked wallet only:
  *
- *  - [Shown.ENTER_PIN]: the wallet was opened by fingerprint and the PIN has not been entered since the
+ *  - [Shown.ENTER_PIN_OR_SEND], [Shown.ENTER_PIN_OR_NEW_WALLET]: the wallet was opened by fingerprint and the PIN has not been entered since the
  *    update. Asked at each such unlock, and "Not now" always goes on (owner, 2027-01-01).
  *  - [Shown.NOTICE]: once per install, after the PIN that made the key. Until it is answered it is owed, so
  *    a stop before that shows it again (owner, 2026-12-31).
  */
 @HiltViewModel
-class LayerNoticeViewModel @Inject constructor(
+class LayerNoticeViewModel internal constructor(
     private val pinManager: PinManager,
     private val wallets: PinLayerWallets,
+    /** Whether a wallet can be added here, and its phrase would be taken under "Forgot PIN?". */
+    private val newWalletHelps: () -> Boolean,
+    private val offerNewWallet: Boolean,
 ) : ViewModel() {
 
-    enum class Shown { NOTHING, ENTER_PIN, NOTICE }
+    @Inject constructor(
+        pinManager: PinManager,
+        wallets: PinLayerWallets,
+        registry: WalletRegistry,
+        @ApplicationContext appContext: Context,
+    ) : this(
+        pinManager, wallets,
+        newWalletHelps = { newWalletHelps(registry, ActiveWallet.scope(appContext).testnet) },
+        offerNewWallet = FirstPinPolicy.OFFER_NEW_WALLET && FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT,
+    )
+
+    /** ENTER_PIN asks for the PIN and names a way for someone who no longer knows it. */
+    enum class Shown { NOTHING, ENTER_PIN_OR_SEND, ENTER_PIN_OR_NEW_WALLET, NOTICE }
 
     private val _shown = MutableStateFlow(Shown.NOTHING)
     val shown: StateFlow<Shown> = _shown.asStateFlow()
@@ -43,7 +63,11 @@ class LayerNoticeViewModel @Inject constructor(
 
     private suspend fun owed(): Shown = withContext(Dispatchers.IO) {
         when {
-            pinManager.awaitingFirstPin() -> if (notNow) Shown.NOTHING else Shown.ENTER_PIN
+            pinManager.awaitingFirstPin() -> when {
+                notNow -> Shown.NOTHING
+                offerNewWallet && runCatching(newWalletHelps).getOrDefault(false) -> Shown.ENTER_PIN_OR_NEW_WALLET
+                else -> Shown.ENTER_PIN_OR_SEND
+            }
             pinManager.layerNoticeOwed() -> Shown.NOTICE
             else -> Shown.NOTHING
         }
@@ -65,3 +89,10 @@ class LayerNoticeViewModel @Inject constructor(
         pinManager.layerNoticeAnswered()
     }
 }
+
+/**
+ * A slot is free on this network, and "Forgot PIN?" would take the new wallet's phrase: a testnet one is
+ * refused there while the phone holds a mainnet wallet.
+ */
+internal fun newWalletHelps(registry: WalletRegistry, testnet: Boolean): Boolean =
+    registry.canReserve(testnet) && !(testnet && registry.list(false).isNotEmpty())

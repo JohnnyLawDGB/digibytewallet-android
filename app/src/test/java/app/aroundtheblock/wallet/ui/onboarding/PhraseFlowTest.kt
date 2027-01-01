@@ -7,6 +7,7 @@ import app.aroundtheblock.wallet.core.security.PinLayerWallets
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel
 import app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown
+import app.aroundtheblock.wallet.ui.components.newWalletHelps
 import app.aroundtheblock.wallet.ui.navigation.WALLET_ROUTE
 import app.aroundtheblock.wallet.ui.navigation.WalletToOpen
 import io.mockk.every
@@ -41,26 +42,49 @@ class PhraseFlowTest {
         assertEquals("unlock", afterPinOnly(then) { false })
     }
 
-    @Test fun `each door has its own text, and Forgot PIN says what is lost, in every language`() {
-        assertEquals(R.string.forgot_pin_body, phraseBody(PhraseAsk.FORGOT_PIN))
-        assertEquals(PhraseAsk.entries.size, PhraseAsk.entries.map(::phraseBody).distinct().size)
-        fun body(file: File) = Regex("""<string name="forgot_pin_body">(.*?)</string>""").find(file.readText())!!.groupValues[1]
-        val files = File("src/main/res").listFiles()!!.map { File(it, "strings_wallet.xml") }.filter { it.isFile }
-        assertEquals(13, files.size)
-        assertTrue("A wallet whose phrase you don’t have can’t be opened." in body(File("src/main/res/values/strings_wallet.xml")))
-        // The loss is a sentence of its own, the last: one more than English would have without it.
-        for (f in files) assertEquals(f.path, 6, Regex("""[.。।]""").findAll(body(f)).count())
+    private fun everyBody(name: String): Map<String, String> = File("src/main/res").listFiles()!!.map { File(it, "strings_wallet.xml") }
+        .filter { it.isFile }.associate { f -> f.path to Regex("""<string name="$name">(.*?)</string>""").find(f.readText())!!.groupValues[1] }
+        .also { assertEquals(13, it.size) }
+
+    private fun sentences(text: String) = Regex(""".*?[.。।]""").findAll(text).map { it.value.trim() }.toList()
+
+    @Test fun `each door has its own text, and Forgot PIN says what really happens to the other wallets`() {
+        val doors = PhraseAsk.entries.map { phraseBody(it, beforeFirstPin = false) }
+        assertEquals(PhraseAsk.entries.size, doors.distinct().size)
+        assertEquals(R.string.forgot_pin_body, phraseBody(PhraseAsk.FORGOT_PIN, beforeFirstPin = false))
+        assertEquals(R.string.forgot_pin_body_before_first_pin, phraseBody(PhraseAsk.FORGOT_PIN, beforeFirstPin = true))
+        // The other two doors say the same in either state.
+        for (asks in PhraseAsk.entries - PhraseAsk.FORGOT_PIN) assertEquals(phraseBody(asks, false), phraseBody(asks, true))
+
+        val sealed = everyBody("forgot_pin_body"); val plain = everyBody("forgot_pin_body_before_first_pin")
+        for ((file, text) in sealed) {
+            val s = sentences(text); val p = sentences(plain.getValue(file))
+            assertEquals(file, 6, s.size)
+            assertEquals("$file: the same up to what happens afterwards, and only one thing then", s.take(4), p.dropLast(1))
+            assertTrue("$file: before the first PIN nothing is lost", p.last() !in s)
+        }
+        assertTrue("A wallet whose phrase you don’t have can’t be opened." in sealed.entries.single { "/values/" in it.key }.value)
+        assertTrue("every wallet on this phone opens with the new PIN." in plain.entries.single { "/values/" in it.key }.value)
+    }
+
+    @Test fun `the phrase screen asks which of the two holds now`() {
+        val recovery = mockk<app.aroundtheblock.wallet.core.security.LostPinRecovery>()
+        val vm = LostPinPhraseViewModel(recovery, mockk(), mockk(), mockk())
+        for ((before, body) in listOf(true to R.string.forgot_pin_body_before_first_pin, false to R.string.forgot_pin_body)) {
+            every { recovery.beforeFirstPin() } returns before
+            assertEquals(body, runBlocking { vm.body(PhraseAsk.FORGOT_PIN) })
+        }
     }
 
     private val pins = mockk<PinManager>()
     private val wallets = mockk<PinLayerWallets>(relaxed = true)
     private var owed = false
     private var awaiting = false
-    private fun notices(): LayerNoticeViewModel {
+    private fun notices(offer: Boolean = false, helps: () -> Boolean = { true }): LayerNoticeViewModel {
         every { pins.layerNoticeOwed() } answers { owed }
         every { pins.layerNoticeAnswered() } answers { owed = false }
         every { pins.awaitingFirstPin() } answers { awaiting }
-        return LayerNoticeViewModel(pins, wallets)
+        return LayerNoticeViewModel(pins, wallets, helps, offer)
     }
     private fun LayerNoticeViewModel.at(route: String?, state: WalletState): Shown = runBlocking { arrivedAt(route, state); shown.value }
 
@@ -82,7 +106,7 @@ class PhraseFlowTest {
         val vm = notices()
         repeat(2) {
             assertEquals(Shown.NOTHING, vm.at("unlock", WalletState.Locked))
-            assertEquals(Shown.ENTER_PIN, vm.at(WALLET_ROUTE, WalletState.Unlocked))
+            assertEquals(Shown.ENTER_PIN_OR_SEND, vm.at(WALLET_ROUTE, WalletState.Unlocked))
             vm.notNow()
             assertEquals(Shown.NOTHING, vm.shown.value)
             assertEquals("asked again within one unlock", Shown.NOTHING, vm.at(WALLET_ROUTE, WalletState.Unlocked))
@@ -92,5 +116,24 @@ class PhraseFlowTest {
         runBlocking { vm.pinEntered() }
         verify(exactly = 1) { wallets.layerEvery() }
         assertEquals(Shown.NOTICE, vm.shown.value)
+    }
+
+    @Test fun `a new wallet is offered only when it is decided and would help`() {
+        awaiting = true
+        fun shown(offer: Boolean, helps: () -> Boolean) = notices(offer, helps).at(WALLET_ROUTE, WalletState.Unlocked)
+        assertEquals(Shown.ENTER_PIN_OR_NEW_WALLET, shown(offer = true) { true })
+        assertEquals("every slot is used", Shown.ENTER_PIN_OR_SEND, shown(offer = true) { false })
+        assertEquals(Shown.ENTER_PIN_OR_SEND, shown(offer = true) { error("the registry cannot be read") })
+        assertEquals(Shown.ENTER_PIN_OR_SEND, shown(offer = false) { true })
+    }
+
+    @Test fun `a new wallet helps with a free slot, and on testnet only without a mainnet wallet`() {
+        val registry = mockk<app.aroundtheblock.wallet.core.wallets.WalletRegistry>()
+        for (room in listOf(true, false)) for (mainnet in listOf(true, false)) {
+            every { registry.canReserve(any()) } returns room
+            every { registry.list(false) } returns if (mainnet) listOf(mockk()) else emptyList()
+            assertEquals(room, newWalletHelps(registry, testnet = false))
+            assertEquals(room && !mainnet, newWalletHelps(registry, testnet = true))
+        }
     }
 }

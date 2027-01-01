@@ -452,6 +452,20 @@ class PinLayerWalletsTest {
             pins().fingerprintOpenedWallet()
             assertEquals("a fingerprint reset the count after the first PIN", 2, p.pinStore.getInt("pin_fail_count", -1))
         }
-        assertFalse(FirstPinPolicy.FINGERPRINT_CLEARS_COUNT || FirstPinPolicy.OFFER_NEW_WALLET)
+        // As the owner has left it: two switches off, adding by fingerprint on.
+        assertEquals(listOf(false, false, true), listOf(FirstPinPolicy.FINGERPRINT_CLEARS_COUNT, FirstPinPolicy.OFFER_NEW_WALLET, FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT))
+    }
+
+    @Test fun `before the first PIN a forgotten PIN's new one opens every wallet`() {
+        val w = updated(); val p = w.p
+        assertTrue(p.recovery().beforeFirstPin())
+        assertEquals(LostPinOutcome.Opened(false), p.prove(phraseA, active = w.a, forgotten = true))
+        p.onboarding().setFirstPin(newPin); p.restart()
+        assertFalse(p.recovery().beforeFirstPin())
+        assertEquals(PinVerifyResult.Success, p.pinManager.verifyPin(newPin))
+        for ((s, words) in listOf(w.a to phraseA, w.b to phraseB, w.t to phraseT)) {
+            assertEquals(PinLayerState.OPENS, p.wm(s).pinLayerState())
+            assertTrue(p.opens(s, words))
+        }
     }
 }

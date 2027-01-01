@@ -3,6 +3,7 @@ package app.aroundtheblock.wallet.ui.onboarding
 import androidx.annotation.StringRes
 import app.aroundtheblock.wallet.R
 import app.aroundtheblock.wallet.core.security.LostPinOutcome
+import app.aroundtheblock.wallet.core.security.LostPinRecovery
 import app.aroundtheblock.wallet.ui.navigation.WalletToOpen
 import app.aroundtheblock.wallet.ui.navigation.pinSetupRoute
 import app.aroundtheblock.wallet.ui.navigation.pinThenOpenRoute
@@ -42,11 +43,11 @@ fun phraseStep(outcome: LostPinOutcome): PhraseStep = when (outcome) {
     is LostPinOutcome.SwitchTo -> PhraseStep.Wait
 }
 
-/** What the screen says a phrase is asked for. */
+/** What the screen says a phrase is asked for. [beforeFirstPin]: [LostPinRecovery.beforeFirstPin]. */
 @StringRes
-fun phraseBody(asks: PhraseAsk): Int = when (asks) {
+fun phraseBody(asks: PhraseAsk, beforeFirstPin: Boolean): Int = when (asks) {
     PhraseAsk.LOST_PIN -> R.string.lost_pin_body
-    PhraseAsk.FORGOT_PIN -> R.string.forgot_pin_body
+    PhraseAsk.FORGOT_PIN -> if (beforeFirstPin) R.string.forgot_pin_body_before_first_pin else R.string.forgot_pin_body
     PhraseAsk.REPAIR -> R.string.wallet_phrase_body
 }
 

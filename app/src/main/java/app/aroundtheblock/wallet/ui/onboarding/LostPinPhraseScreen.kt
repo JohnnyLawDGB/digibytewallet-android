@@ -125,6 +125,8 @@ fun LostPinPhraseScreen(
     }
 
     val checking = state is LostPinPhraseViewModel.State.Checking
+    // Empty for the moment it takes to read: never the other text first.
+    val body by androidx.compose.runtime.produceState<Int?>(null, asks) { value = viewModel.body(asks) }
     // The check goes on in the ViewModel: leaving under it would lose its answer.
     androidx.activity.compose.BackHandler(enabled = checking) {}
 
@@ -155,7 +157,7 @@ fun LostPinPhraseScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(phraseBody(asks)),
+                text = body?.let { stringResource(it) }.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFB0BEC5)
             )

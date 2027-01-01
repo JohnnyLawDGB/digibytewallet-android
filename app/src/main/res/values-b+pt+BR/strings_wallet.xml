@@ -1302,4 +1302,5 @@
     <string name="al_has_media">Contém vídeo ou áudio</string>
     <string name="first_pin_lost_send">Se você não sabe mais o seu PIN: envie os DigiByte, DigiDollar e ativos de cada carteira para uma carteira cuja frase de recuperação você tenha. Envie os DigiByte por último, porque os outros precisam deles para as taxas.</string>
     <string name="first_pin_lost_new_wallet">Se você não sabe mais o seu PIN: adicione uma carteira, anote a frase de recuperação dela e use essa frase em “Esqueceu o PIN?” na tela de bloqueio para escolher um novo PIN.</string>
+    <string name="forgot_pin_body_before_first_pin">Digite a frase de recuperação de uma carteira deste celular e depois escolha um novo PIN. Se essa carteira tiver uma senha adicional (passphrase), digite-a também. Nada muda até a frase ser aceita. Uma frase errada inicia a mesma espera que um PIN errado, mas nunca apaga uma carteira. Depois disso, todas as carteiras deste celular abrirão com o novo PIN.</string>
 </resources>

@@ -674,8 +674,20 @@ class PinManager internal constructor(
      */
     private fun keepNeeded(edit: PinStoreEdit, keys: List<Pair<String, String>>, needed: Set<String>?) {
         val unexplained = needed != null && (needed - keys.map { it.first }.toSet()).isNotEmpty()
-        val keep = keys.filter { (id, _) -> needed == null || id in needed || (id == UNKNOWN_KEY_ID && unexplained) }.takeLast(KEPT_KEYS_MAX)
+        val keep = withinBound(keys.filter { (id, _) -> needed == null || id in needed || (id == UNKNOWN_KEY_ID && unexplained) })
         if (keep.isEmpty()) edit.remove(KEY_DATA_KEYS_KEPT) else edit.putString(KEY_DATA_KEYS_KEPT, keep.joinToString(";") { "${it.first}:${it.second}" })
+    }
+
+    /**
+     * At most [KEPT_KEYS_MAX] of [keys]. More can only pile up while it cannot be told what is needed: then
+     * the oldest go first among those no readable record names, and one that is named only after all of them.
+     */
+    private fun withinBound(keys: List<Pair<String, String>>): List<Pair<String, String>> {
+        val over = keys.size - KEPT_KEYS_MAX
+        if (over <= 0) return keys
+        val named = runCatching { recordKeyIds() }.getOrDefault(emptySet())
+        val dropped = keys.sortedBy { it.first in named }.take(over).toSet()
+        return keys.filterNot { it in dropped }
     }
 
     /** The keys records need beside the one in use, or null when that cannot be told. */

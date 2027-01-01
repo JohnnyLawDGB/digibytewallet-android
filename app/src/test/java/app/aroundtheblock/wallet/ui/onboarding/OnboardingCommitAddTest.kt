@@ -185,13 +185,13 @@ class OnboardingCommitAddTest {
     private val visits = app.aroundtheblock.wallet.ForegroundVisits()
     private val state = kotlinx.coroutines.flow.MutableStateFlow<app.aroundtheblock.wallet.core.WalletState>(app.aroundtheblock.wallet.core.WalletState.Unlocked)
 
-    private fun gated(awaitingFirstPin: () -> Boolean = { false }): OnboardingViewModel {
+    private fun gated(addByFingerprint: Boolean = true, awaitingFirstPin: () -> Boolean = { false }): OnboardingViewModel {
         every { pinManager.awaitingFirstPin() } answers { awaitingFirstPin() }
         every { walletManager.walletState } returns state
         every { provisioner.prepareSeedKey(any(), any()) } returns (entry to SeedKeyReadiness.READY)
         every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
         return onboardingViewModel(
-            walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner, pinHeld = false, foregroundVisits = visits,
+            walletManager, pinManager, scanService, mode = OnboardingMode.ADD, provisioner = provisioner, pinHeld = false, foregroundVisits = visits, addByFingerprint = addByFingerprint,
         ).apply { setRecoveryMnemonic(phrase); answeredOwnPhrase() }
     }
 
@@ -241,5 +241,17 @@ class OnboardingCommitAddTest {
         awaiting = false // the PIN was entered meanwhile, on another prompt
         assertTrue(vm.currentPinOwed())
         nothingAdded(vm)
+    }
+
+    @Test fun `with the fingerprint's way closed the add asks for the PIN alone`() {
+        var awaiting = true
+        val vm = gated(addByFingerprint = false) { awaiting }
+        org.junit.Assert.assertFalse(vm.addTakesFingerprint())
+        vm.onCurrentPinVerified() // whatever was accepted, it was not the PIN: that ends the state
+        assertTrue(vm.currentPinOwed())
+        awaiting = false
+        vm.onCurrentPinVerified()
+        org.junit.Assert.assertFalse(vm.currentPinOwed())
+        assertTrue(settle(vm) is AddResult.Added)
     }
 }

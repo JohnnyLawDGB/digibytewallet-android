@@ -494,4 +494,14 @@ class WalletProvisionerTest {
         assertTrue(gate.admits(AddWalletProof.PIN))
         assertFalse(gate.admits(null))
     }
+
+    @Test fun `with the fingerprint's way closed only the PIN adds a wallet, also before it was first entered`() {
+        awaitingFirstPin = true
+        val closed = AddWalletGate(pins, byFingerprint = false)
+        assertFalse(closed.takesFingerprint())
+        assertFalse("a fingerprint still adds a wallet", closed.admits(closed.proofNow()))
+        awaitingFirstPin = false // the PIN was entered
+        assertTrue(closed.admits(closed.proofNow()))
+        assertTrue("the owner's setting is the production one", run { awaitingFirstPin = true; AddWalletGate(pins).takesFingerprint() })
+    }
 }

@@ -1304,4 +1304,5 @@
     <string name="al_has_media">Contiene vídeo o audio</string>
     <string name="first_pin_lost_send">Si ya no sabes tu PIN: envía los DigiByte, DigiDollar y activos de cada billetera a una billetera cuya frase de recuperación tengas. Envía los DigiByte al final, porque los demás los necesitan para las comisiones.</string>
     <string name="first_pin_lost_new_wallet">Si ya no sabes tu PIN: añade una billetera, anota su frase de recuperación y usa esa frase en «¿Olvidaste el PIN?» en la pantalla de bloqueo para elegir un PIN nuevo.</string>
+    <string name="forgot_pin_body_before_first_pin">Introduce la frase de recuperación de una billetera de este teléfono y luego elige un PIN nuevo. Si esa billetera tiene frase de contraseña (passphrase), introdúcela también. Nada cambia hasta que la frase sea aceptada. Una frase incorrecta inicia la misma espera que un PIN incorrecto, pero nunca borra una billetera. Después, todas las billeteras de este teléfono se abrirán con el PIN nuevo.</string>
 </resources>
