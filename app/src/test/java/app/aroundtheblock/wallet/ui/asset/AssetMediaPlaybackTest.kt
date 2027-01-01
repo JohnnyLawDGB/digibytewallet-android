@@ -18,9 +18,11 @@ import app.aroundtheblock.wallet.core.media.MediaStop
 import app.aroundtheblock.wallet.core.model.AssetMediaKind
 import app.aroundtheblock.wallet.core.tor.TorRoute
 import app.aroundtheblock.wallet.media.AssetMediaPlayer
+import app.aroundtheblock.wallet.media.PlaybackEnd
 import app.aroundtheblock.wallet.media.PlaybackState
 import app.aroundtheblock.wallet.media.PacedSound
 import app.aroundtheblock.wallet.media.PlaybackWatchTest
+import app.aroundtheblock.wallet.media.PlayingTestLimit
 import app.aroundtheblock.wallet.media.LONG_SONG
 import app.aroundtheblock.wallet.media.StandInDecoders
 import app.aroundtheblock.wallet.media.settleMain
@@ -52,6 +54,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], manifest = Config.NONE)
 class AssetMediaPlaybackTest {
+    @get:Rule(order = -1) val limit = PlayingTestLimit()
     @get:Rule val tmp = TemporaryFolder()
 
     private class Screen : LifecycleOwner {
@@ -76,8 +79,9 @@ class AssetMediaPlaybackTest {
     private var metered = false
     private var clock = 0L
 
+    private val players = ArrayList<AssetMediaPlayer>()
     private fun playback(android: Int = 34): AssetMediaPlayback {
-        val player = AssetMediaPlayer(RuntimeEnvironment.getApplication(), "legacy", wallet, android, decoders.selector, heap)
+        val player = AssetMediaPlayer(RuntimeEnvironment.getApplication(), "legacy", wallet, android, decoders.selector, heap).also { players += it }
         return AssetMediaPlayback(
             fetch = { cid, consent, onBytes ->
                 val call = Fetch(cid, consent, onBytes).also { fetches += it }
@@ -87,7 +91,7 @@ class AssetMediaPlaybackTest {
         )
     }
 
-    @After fun tearDown() { scope.cancel(); AssetMediaStores.close("nobody"); decoders.clear(); settleMain() }
+    @After fun tearDown() { scope.cancel(); players.forEach { it.stop() }; decoders.clear(); settleMain() }
 
     private val song = AssetMediaFile("ipfs://song", AssetMediaKind.AUDIO, "WAV", "cid-song", MediaOffer.PLAY)
     private val video = AssetMediaFile("ipfs://video", AssetMediaKind.VIDEO, "MP4", "cid-video", MediaOffer.PLAY)
@@ -218,6 +222,7 @@ class AssetMediaPlaybackTest {
             val p = playback().playingLong()
             end(p); idle()
             assertNull(name, p.active.value)
+            assertEquals("$name: the player", PlaybackState.Over(PlaybackEnd.STOPPED), players.last().state.value)
         }
     }
 

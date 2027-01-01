@@ -64,6 +64,7 @@ import kotlin.concurrent.thread
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, shadows = [PacedSound::class], manifest = Config.NONE)
 class AssetMediaPlayerTest {
+    @get:Rule(order = -1) val limit = PlayingTestLimit()
     @get:Rule val tmp = TemporaryFolder()
 
     private class Screen : LifecycleOwner {
@@ -126,7 +127,7 @@ class AssetMediaPlayerTest {
     @Test fun `every good file plays to its end, and nothing of it is left open`() {
         val expected = mapOf(
             "plain.mp4" to setOf("video/avc", "audio/mp4a-latm"), "fragmented.mp4" to setOf("video/avc", "audio/mp4a-latm"),
-            "portrait.mp4" to setOf("video/avc"), "sound.m4a" to setOf("audio/mp4a-latm"), "bare.mp3" to setOf("audio/mpeg"),
+            "portrait.mp4" to setOf("video/avc"), "tall.mp4" to setOf("video/avc"), "sound.m4a" to setOf("audio/mp4a-latm"), "bare.mp3" to setOf("audio/mpeg"),
             "sound.wav" to emptySet(), "chapters.m4b" to setOf("audio/mp4a-latm"),
         )
         for ((name, decoders) in expected) {
@@ -211,6 +212,11 @@ class AssetMediaPlayerTest {
         val other = player()
         other.play(ready("plain.mp4"), screen)
         assertEquals("a profile its decoder does not have", PlaybackEnd.CANNOT_PLAY_FORMAT, other.over())
+        profiles = listOf(CodecProfileLevel.AVCProfileHigh)
+        decoders.highest = CodecProfileLevel.AVCLevel42 // 1080p at 60 pictures a second, and no larger picture
+        val third = player()
+        third.play(ready("tall.mp4"), screen)
+        assertEquals("a picture too tall for its decoder", PlaybackEnd.CANNOT_PLAY_FORMAT, third.over())
     }
 
     @Test fun `whatever a parser throws ends playback, and the file is called bad only for what the file did`() {
@@ -299,13 +305,14 @@ class AssetMediaPlayerTest {
     @Test fun `a picture that grows while it plays ends it, and lost sound pauses it for good`() {
         val player = player().playing()
         player.listener!!.onVideoSizeChanged(VideoSize(1_080, 1_920))
+        player.listener!!.onVideoSizeChanged(VideoSize(1_080, 2_400))
         assertTrue("within the limit", player.state.value is PlaybackState.Ready)
         player.listener!!.onVideoSizeChanged(VideoSize.UNKNOWN)
         assertTrue("no picture at the moment", player.state.value is PlaybackState.Ready)
         player.listener!!.onPlaybackSuppressionReasonChanged(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
         player.listener!!.onPlaybackSuppressionReasonChanged(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
         until("paused") { (player.state.value as? PlaybackState.Ready)?.playing == false }
-        player.listener!!.onVideoSizeChanged(VideoSize(3_840, 2_160))
+        player.listener!!.onVideoSizeChanged(VideoSize(1_440, 2_400))
         assertEquals(PlaybackEnd.PICTURE_TOO_LARGE, (player.state.value as PlaybackState.Over).why)
     }
 
