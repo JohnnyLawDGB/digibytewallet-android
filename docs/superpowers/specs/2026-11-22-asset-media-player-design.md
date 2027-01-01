@@ -1147,17 +1147,20 @@ The PR 3 column of 8.3: `AssetMediaPlayer` and its parts in `app/.../wallet/medi
 - hostile files while the wallet syncs;
 - the heap over ten cycles of play and stop.
 
-**For MEDIA-CHECK, on a phone** (the screen's part, which the JVM cannot show):
+**For MEDIA-CHECK, on a phone** (the screen's part, which the JVM cannot show; the reviewer's list and the builder's in one):
 
-- The picture: it appears in the card, goes to full screen and back without a restart, comes back after the card was scrolled away, and is never stretched (a wide one and a tall one).
-- The screen stays on for a song and for a video, on the card and in full screen, past the phone's own timeout. After a pause, and after the end, it sleeps and the wallet locks at the usual time.
-- Display off, Home, and a lock during a download and during playback: the sound stops at once, and after the unlock the card is as before the tap.
-- TalkBack: each question and each message is read once; the scrubber says its place in words and moves; every button has its name; full screen can be closed.
-- The largest font and display size on the smallest phone there is.
-- Mobile data, metered Wi-Fi, Tor on and connected, Tor fallen back, and Tor switched on in the middle of a download: the question or the message fits what happened.
-- Play right after a cold start: "still starting", and then it plays. With Tor on, how long that lasts.
-- A wallet switch while it plays; a dark mode or language change while it plays.
-
+1. Crash the process while a file plays, and open the app again: no sync from the wallet's birth, and the database is as it was.
+2. Play right after a cold start, with Tor on: "still starting", and then it plays, within about 90 seconds.
+3. The picture: on the card, in full screen, back, and with the card scrolled away and back. Never black, never stretched (a wide one and a tall one), and the sound does not start again.
+4. Full screen, then the power button or Home: the sound stops at once, the PIN screen is there on return, and nothing lies over it. The same from the card, and during a download. After the unlock the card is as before the tap.
+5. Full screen with a 60 second auto-lock: while it plays the wallet does not lock. Paused, it locks at about 60 seconds, with the PIN screen on top.
+6. A song of several minutes, and a video, with a 30 second display timeout: each plays to its end, on the card and in full screen. After a pause, and after the end, the display sleeps as usual.
+7. The system's Back, and Send, during playback: how long the sound goes on.
+8. Tor on and not connected, with the app fallen back: asked on every tap. Tor turned on during a download: it stops and says so. Tor connected: the question says that it can take minutes.
+9. Mobile data, and metered Wi-Fi: the size is asked about first, and Cancel leaves the card as it was.
+10. TalkBack: each question and each message is read once; the slider can be moved and says its place in words; every button has its name; the controls in full screen can be reached, and it can be closed.
+11. The largest font and display size, on the smallest phone there is.
+12. A wallet switch while it plays; a dark mode or language change while it plays.
 
 ## 15. MEDIA-UI (as built, 4.1.7)
 
