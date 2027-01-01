@@ -7,7 +7,8 @@
 #
 # ARMS. Green is no -D at all, as a shipped build. -DSAVE_WINDOW_AT_TIP_UNFIXED restores the earlier
 # shape (always the newest 32,768 headers): the RED cases must FAIL there on the named line, never in
-# setup; the guards must PASS in both. No sanitizer report anywhere. A build error is never evidence.
+# setup; the guards must PASS there. -DSAVE_WINDOW_PRUNED_UNFIXED lets a held window that misses the scan
+# replace the file: only PRUNED_RED fails there, every other case passes. No sanitizer report anywhere. A build error is never evidence.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,14 +20,18 @@ SAN_RE='ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:'
 export ASAN_OPTIONS="halt_on_error=1 abort_on_error=1 symbolize=0"
 
 ARM=SAVE_WINDOW_AT_TIP_UNFIXED
+ARM2=SAVE_WINDOW_PRUNED_UNFIXED
+PRUNED_RED=lead_past_the_retention_span_keeps_the_file
 declare -A INV=(
     [killed_catchup_resumes_at_the_scan]="kill: the next start resumes, no rebuild from birth"
     [repeated_kills_make_progress]="repeated: this kill resumes where the scan was"
     [boundary_is_exact]="boundary: the top is the tip, then follows the scan block by block"
     [scan_below_resident_headers_keeps_the_file]="no window that cannot serve the scan replaces the file"
+    [$PRUNED_RED]="span: a window that misses the scan did not replace the file, the next start resumes"
+    [random_kills_never_rebuild]="random: no kill ends in a rebuild from birth"
     [window_follows_the_lowest_needed_height]="needed: the floor is the margin under the lowest needed height"
 )
-GUARDS=(normal_lead_saves_the_newest_headers unarmed_scan_saves_the_newest_headers)
+GUARDS=(scan_past_the_held_top_resumes normal_lead_saves_the_newest_headers unarmed_scan_saves_the_newest_headers)
 
 shopt -s nullglob
 SHA3_SRCS=("$CORE_DIR"/crypto/sha3/*.c)
@@ -47,7 +52,9 @@ build() {   # build <out> <bits> [flags]; header check levels: the shipped ones 
         -I "$CORE_DIR" -I "$CORE_DIR/secp256k1/include" -I "$CORE_DIR/secp256k1" \
         "$SCRIPT_DIR/cf_catchup_window_kat_main.c" "${UNITS[@]}" -lm -lpthread -o "$out"
 }
-grep -q "$ARM" "$CORE_DIR/BRPeerManager.c" || { echo "GATE FAILURE: BRPeerManager.c has no $ARM seam; -D would be inert."; exit 1; }
+for a in $ARM $ARM2; do
+    grep -q "$a" "$CORE_DIR/BRPeerManager.c" || { echo "GATE FAILURE: BRPeerManager.c has no $a seam; -D would be inert."; exit 1; }
+done
 
 FAIL=0
 run_case() { OUT="$("$1" "$2" 2>&1)"; RC=$?; }
@@ -58,21 +65,28 @@ passes() {   # passes <label> <bin> <case>
     else echo "  [$1 $3] GATE FAILURE: did not pass (rc=$RC)"; <<<"$OUT" grep -E "FAIL|$SAN_RE" | head -8 | sed 's/^/      /'; FAIL=1; fi
 }
 
+fails() {   # fails <label> <bin> <case>: on its invariant line, never in setup
+    run_case "$2" "$3"
+    if ! san && [ $RC -ne 0 ] && <<<"$OUT" grep -qF "  FAIL ${INV[$3]}" && ! <<<"$OUT" grep -q '  FAIL setup:'; then
+        echo "  [$1 $3] failed on its invariant, as required"
+    else echo "  [$1 $3] GATE FAILURE: did not fail on \"${INV[$3]}\" (rc=$RC)"; <<<"$OUT" grep FAIL | head -8 | sed 's/^/      /'; FAIL=1; fi
+}
+
 for bits in 64 32; do
     echo "=== ${bits}-bit ==="
-    build "$BUILD_DIR/green$bits" $bits && build "$BUILD_DIR/red$bits" $bits "-D$ARM" ||
+    build "$BUILD_DIR/green$bits" $bits && build "$BUILD_DIR/red$bits" $bits "-D$ARM" &&
+        build "$BUILD_DIR/pruned$bits" $bits "-D$ARM2" ||
         { echo "GATE FAILURE: ${bits}-bit build"; exit 1; }
     known="$("$BUILD_DIR/green$bits" | sort)"
     listed="$(printf '%s\n' "${!INV[@]}" "${GUARDS[@]}" | sort)"
     [ "$known" = "$listed" ] || { echo "GATE FAILURE: run.sh and the binary list different cases"; FAIL=1; }
     for c in $known; do passes "$bits green" "$BUILD_DIR/green$bits" "$c"; done
-    for c in "${!INV[@]}"; do
-        run_case "$BUILD_DIR/red$bits" "$c"
-        if ! san && [ $RC -ne 0 ] && <<<"$OUT" grep -qF "  FAIL ${INV[$c]}" && ! <<<"$OUT" grep -q '  FAIL setup:'; then
-            echo "  [$bits red $c] failed on its invariant, as required"
-        else echo "  [$bits red $c] GATE FAILURE: did not fail on \"${INV[$c]}\" (rc=$RC)"; <<<"$OUT" grep FAIL | head -8 | sed 's/^/      /'; FAIL=1; fi
-    done
+    for c in "${!INV[@]}"; do fails "$bits red" "$BUILD_DIR/red$bits" "$c"; done
     for c in "${GUARDS[@]}"; do passes "$bits red guard" "$BUILD_DIR/red$bits" "$c"; done
+    for c in $known; do
+        if [ "$c" = "$PRUNED_RED" ]; then fails "$bits pruned" "$BUILD_DIR/pruned$bits" "$c"
+        else passes "$bits pruned guard" "$BUILD_DIR/pruned$bits" "$c"; fi
+    done
 done
 [ $FAIL -eq 0 ] || { echo "cf_catchup_window_kat: GATE FAILED"; exit 1; }
 echo "cf_catchup_window_kat: ALL PASS (each red case fails on its invariant without the fix; 64-bit and 32-bit)"
