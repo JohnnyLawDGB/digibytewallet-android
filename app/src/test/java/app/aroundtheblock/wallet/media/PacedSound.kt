@@ -6,6 +6,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 import org.robolectric.shadows.ShadowAudioTrack
+import java.util.concurrent.CountDownLatch
 
 /**
  * A sound output that takes as long as the sound lasts, on Robolectric's clock. Its own one has played whatever it was
@@ -20,10 +21,20 @@ class PacedSound : ShadowAudioTrack() {
     @Synchronized
     @Implementation
     override fun getPlaybackHeadPosition(): Int {
+        // Asked on the playback thread.
+        hangs?.await()
         val now = SystemClock.uptimeMillis()
         if (track.playState == AudioTrack.PLAYSTATE_PLAYING) played += (now - lookedAt) * track.sampleRate / 1_000.0
         lookedAt = now
-        played = minOf(played, super.getPlaybackHeadPosition().toDouble())
+        played = minOf(played, super.getPlaybackHeadPosition().toDouble(), stopsAtMs * track.sampleRate / 1_000.0)
         return played.toInt()
+    }
+
+    companion object {
+        /** It takes no more sound from here on, and says nothing of it. */
+        @Volatile var stopsAtMs = Double.MAX_VALUE
+        /** Until this is down, whoever asks it anything waits. */
+        @Volatile var hangs: CountDownLatch? = null
+        fun works() { stopsAtMs = Double.MAX_VALUE; hangs?.countDown(); hangs = null }
     }
 }

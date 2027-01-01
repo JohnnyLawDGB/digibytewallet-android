@@ -18,6 +18,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.extractor.Extractor
@@ -84,12 +86,13 @@ class AssetMediaPlayerTest {
     private val decoded get() = decoders.decoded
 
     private fun player(
-        android: Int = 34, walletId: String = "legacy", context: Context = RuntimeEnvironment.getApplication(),
+        android: Int = 34, walletId: String = "legacy", context: Context = RuntimeEnvironment.getApplication(), clockMs: () -> Long = { clock },
         parsers: (MediaContainer, () -> Int) -> Array<Extractor> = HeldExtractor::of,
-    ) = AssetMediaPlayer(context, walletId, wallet, android, decoders.selector, heap, { clock }, parsers).also { players += it }
+    ) = AssetMediaPlayer(context, walletId, wallet, android, decoders.selector, heap, clockMs, parsers).also { players += it }
     private val players = ArrayList<AssetMediaPlayer>()
 
     @After fun tearDown() {
+        PacedSound.works()
         players.forEach { it.stop() }
         decoders.clear()
     }
@@ -216,7 +219,7 @@ class AssetMediaPlayerTest {
         decoders.highest = CodecProfileLevel.AVCLevel42 // 1080p at 60 pictures a second, and no larger picture
         val third = player()
         third.play(ready("tall.mp4"), screen)
-        assertEquals("a picture too tall for its decoder", PlaybackEnd.CANNOT_PLAY_FORMAT, third.over())
+        assertEquals("a picture too tall for its decoder", PlaybackEnd.PICTURE_TOO_LARGE_FOR_PHONE, third.over())
     }
 
     @Test fun `whatever a parser throws ends playback, and the file is called bad only for what the file did`() {
@@ -248,6 +251,10 @@ class AssetMediaPlayerTest {
             "a fetch, a wipe, a removal" to { it.letGo(MediaStop.CLOSED) },
             "its store closed" to { AssetMediaStores.close("another") },
             "low memory" to { RuntimeEnvironment.getApplication().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) },
+            // Each of these only says that the app is no longer in front. The first comes before the screen stops.
+            "the app is hidden" to { RuntimeEnvironment.getApplication().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) },
+            "the app is in the background" to { RuntimeEnvironment.getApplication().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) },
+            "the app is next to go" to { RuntimeEnvironment.getApplication().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE) },
         )
         for ((name, leave) in ways) {
             wallet.value = WalletState.Unlocked
@@ -317,7 +324,7 @@ class AssetMediaPlayerTest {
     }
 
     @Test fun `a decoder that does not start is the phone's failure, and no second one is tried`() {
-        decoders.fails = true
+        decoders.fails = IllegalStateException("the codec service said no")
         val player = player()
         player.play(ready("bare.mp3"), screen)
         assertEquals(PlaybackEnd.PHONE_FAILED, player.over())
@@ -377,6 +384,8 @@ class AssetMediaPlayerTest {
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED,
             PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
             PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED, PlaybackException.ERROR_CODE_TIMEOUT,
+            // What the playback thread ran into, as a decoder that is gone: a file is read on another one.
+            PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK,
         )
         assertEquals(phone.associateWith { PlaybackEnd.PHONE_FAILED }, phone.associateWith { why(it) })
         val file = listOf(
@@ -386,6 +395,142 @@ class AssetMediaPlayerTest {
         assertEquals(file.associateWith { PlaybackEnd.BROKEN }, file.associateWith { why(it) })
         assertEquals("short memory", PlaybackEnd.LOW_MEMORY, why(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, IOException(OutOfMemoryError())))
         assertEquals("the wallet's own refusal comes first", PlaybackEnd.PROTECTED, why(PlaybackException.ERROR_CODE_DECODING_FAILED, IOException(MediaRefused(PlaybackEnd.PROTECTED))))
+    }
+
+    /** What ffmpeg, and most editors, write for more than 16 bits. Android takes no list of speakers for one channel. */
+    @Test fun `a WAV of one channel with a list of speakers plays`() {
+        val player = player()
+        player.play(ready("mono24.wav"), screen)
+        assertEquals(PlaybackEnd.FINISHED, player.over())
+    }
+
+    @Test fun `a picture too large for this phone is said to be, and no other track it leaves out`() {
+        decoders.largest = 1_920 to 1_088
+        val player = player()
+        player.play(ready("tall.mp4"), screen)
+        assertEquals(PlaybackEnd.PICTURE_TOO_LARGE_FOR_PHONE, player.over())
+        decoders.smallest = 96
+        val small = player()
+        small.play(ready("plain.mp4"), screen)
+        assertEquals("one it says is too small", PlaybackEnd.PICTURE_TOO_SMALL, small.over())
+        File(tmp.root, "bafySECRETCID-plain.mp4").delete()
+        decoders.smallest = 2
+        profiles = listOf(CodecProfileLevel.AVCProfileBaseline)
+        val other = player()
+        other.play(ready("plain.mp4"), screen)
+        assertEquals("a profile it does not have, in a size it has", PlaybackEnd.CANNOT_PLAY_FORMAT, other.over())
+    }
+
+    @Test fun `a size this phone does not take is called what its decoders say of it, and a format when they do not`() {
+        fun decoder(smallest: Int, largest: Pair<Int, Int>) = decoders.run {
+            this.smallest = smallest; this.largest = largest
+            selector.getDecoderInfos(MimeTypes.VIDEO_VP8, false, false).single()
+        }
+        fun size(width: Int, height: Int) = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_VP8).setWidth(width).setHeight(height).build()
+        fun said(width: Int, height: Int, smallest: Int, largest: Pair<Int, Int>) = AssetMediaPlayer.notTaken(listOf(decoder(smallest, largest)), size(width, height))
+        val small = PlaybackEnd.PICTURE_TOO_SMALL; val large = PlaybackEnd.PICTURE_TOO_LARGE_FOR_PHONE; val unclear = PlaybackEnd.CANNOT_PLAY_FORMAT
+        assertEquals("160x120, from 144 on", small, said(160, 120, 144, 1_920 to 1_088))
+        assertEquals("64x48, as on the Moto G 5G", small, said(64, 48, 128, 1_920 to 1_088))
+        assertEquals("a flat one", large, said(2_400, 90, 2, 1_920 to 1_088))
+        assertEquals("upright", large, said(1_080, 2_220, 128, 1_920 to 1_088))
+        val from200 = decoder(200, 1_920 to 1_088); val to96 = decoder(2, 96 to 96)
+        assertEquals("one says small", small, AssetMediaPlayer.notTaken(listOf(from200, from200), size(160, 120)))
+        assertEquals("and another large", unclear, AssetMediaPlayer.notTaken(listOf(from200, to96), size(160, 120)))
+        assertEquals("a size it takes", unclear, said(640, 480, 2, 1_920 to 1_088))
+        // A second decoder, in software, takes the size, and not as many pictures a second.
+        val hardware = decoder(2, 1_920 to 1_088)
+        decoders.blocksASecond = 150_000
+        val software = decoder(2, 2_048 to 2_048)
+        decoders.blocksASecond = null
+        fun both(rate: Float) = AssetMediaPlayer.notTaken(listOf(hardware, software), size(1_080, 2_000).buildUpon().setFrameRate(rate).build())
+        assertEquals("at 24 a second", large, both(24f))
+        assertEquals("one of them would take it", unclear, both(10f))
+        assertEquals("only too fast", unclear, AssetMediaPlayer.notTaken(listOf(software), size(1_080, 2_000).buildUpon().setFrameRate(24f).build()))
+        assertEquals("no decoder", unclear, AssetMediaPlayer.notTaken(emptyList(), size(64, 48)))
+    }
+
+    @Test fun `a phone that cannot say what it has does not take the app down`() {
+        decoders.largest = 1_920 to 1_088
+        val player = player()
+        player.play(ready("tall.mp4"), screen)
+        assertEquals("precondition", PlaybackEnd.PICTURE_TOO_LARGE_FOR_PHONE, player.over())
+        File(tmp.root, "bafySECRETCID-tall.mp4").delete()
+        decoders.answers = asked.size * 2 - 1 // all but the last, which asks about the size
+        val other = player()
+        other.play(ready("tall.mp4"), screen)
+        assertEquals(PlaybackEnd.CANNOT_PLAY_FORMAT, other.over())
+    }
+
+    @Test fun `a picture is too small when the decoder refused it and says so, and not when it failed otherwise`() {
+        fun ended(why: RuntimeException, smallest: Int): PlaybackEnd {
+            decoders.fails = why; decoders.smallest = smallest
+            val info = decoders.selector.getDecoderInfos(MimeTypes.VIDEO_H264, false, false).single()
+            val format = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(64).setHeight(48).build()
+            val failed = MediaCodecRenderer.DecoderInitializationException(format, why, false, info)
+            return AssetMediaPlayer.reason(ExoPlaybackException.createForRenderer(failed, "video", 0, format, C.FORMAT_HANDLED, null, false, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED))
+        }
+        assertEquals(PlaybackEnd.PICTURE_TOO_SMALL, ended(IllegalArgumentException(), 128))
+        assertEquals("it takes that size", PlaybackEnd.PHONE_FAILED, ended(IllegalArgumentException(), 2))
+        decoders.largest = 32 to 32
+        assertEquals("too large for it, and another may take it", PlaybackEnd.PHONE_FAILED, ended(IllegalArgumentException(), 2))
+        decoders.largest = 4_096 to 4_096
+        assertEquals("the codec service, not the size", PlaybackEnd.PHONE_FAILED, ended(IllegalStateException(), 128))
+    }
+
+    private fun watched() = player(clockMs = android.os.SystemClock::elapsedRealtime)
+
+    /** With the place as the player works it out of the output's reports, which trembles. */
+    @Test fun `a sound output that stands still ends it after five seconds`() {
+        val player = watched().playing()
+        PacedSound.stopsAtMs = 1_000.0
+        until("at the place") { (player.state.value as PlaybackState.Ready).positionMs >= 990 }
+        val from = android.os.SystemClock.elapsedRealtime()
+        assertEquals(PlaybackEnd.PHONE_FAILED, player.over())
+        val took = android.os.SystemClock.elapsedRealtime() - from
+        assertTrue("$took ms", took in 4_500..6_500)
+    }
+
+    @Test fun `a playback thread that hangs ends it`() {
+        val player = watched().playing()
+        val before = (player.state.value as PlaybackState.Ready).positionMs
+        val hang = CountDownLatch(1)
+        PacedSound.hangs = hang
+        // The player's own release waits for that thread, by a clock that stands still then: so it comes back, later than the limit.
+        thread { Thread.sleep(12_000); hang.countDown() }
+        until("over, or no longer hung") { player.state.value is PlaybackState.Over || hang.count == 0L }
+        assertEquals(PlaybackState.Over(PlaybackEnd.PHONE_FAILED), player.state.value)
+        assertTrue("precondition", before < 5_000)
+    }
+
+    @Test fun `VP9 plays in its plain profile, and another is a format that is not played`() {
+        for ((name, why) in listOf("vp9.mp4" to PlaybackEnd.FINISHED, "vp9-444.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT, "vp9-ten.mp4" to PlaybackEnd.CANNOT_PLAY_FORMAT)) {
+            made.clear()
+            val player = player()
+            player.play(ready(name).also { it.file.deleteOnExit() }, screen)
+            assertEquals(name, why, player.over())
+            File(tmp.root, "bafySECRETCID-$name").delete()
+            if (why != PlaybackEnd.FINISHED) assertEquals("$name: made", emptyList<String>(), made.toList())
+        }
+        // The file says the plain profile, and its pictures are another.
+        val lying = ready("vp9-444.mp4").also { ready ->
+            val bytes = ready.file.readBytes()
+            val at = String(bytes, Charsets.ISO_8859_1).indexOf("vpcC") + 8
+            assertEquals("precondition: the profile", 1, bytes[at].toInt())
+            bytes[at] = 0
+            ready.file.writeBytes(bytes)
+        }
+        val player = player()
+        player.play(lying, screen)
+        assertEquals(PlaybackEnd.CANNOT_PLAY_FORMAT, player.over())
+    }
+
+    /** As when the card is scrolled away: nobody is told of a size then, and the decoder would go on. */
+    @Test fun `a picture that grows is stopped although there is nowhere to show it`() {
+        for (name in listOf("vp8-grows.mp4", "vp9-grows.mp4")) {
+            val player = player()
+            player.play(ready(name), screen)
+            assertEquals(name, PlaybackEnd.PICTURE_TOO_LARGE, player.over())
+        }
     }
 
     @Test fun `what is buffered is the player's own count`() {
@@ -434,7 +579,6 @@ class AssetMediaPlayerTest {
         val app = RuntimeEnvironment.getApplication()
         val calls = mapOf<String, () -> Unit>(
             "critical" to { app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) },
-            "in the background" to { app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) },
             "the older form" to { app.onLowMemory() },
         )
         for ((name, call) in calls) {

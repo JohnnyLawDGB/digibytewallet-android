@@ -79,6 +79,8 @@ object AssetMediaWords {
         PlaybackEnd.CANNOT_PLAY_FORMAT -> MediaMessage(R.string.am_cannot_play_format, again = false)
         PlaybackEnd.PROTECTED -> MediaMessage(R.string.am_protected, again = false)
         PlaybackEnd.PICTURE_TOO_LARGE -> MediaMessage(R.string.am_picture_too_large, again = false)
+        PlaybackEnd.PICTURE_TOO_LARGE_FOR_PHONE -> MediaMessage(R.string.am_picture_too_large_phone, again = false)
+        PlaybackEnd.PICTURE_TOO_SMALL -> MediaMessage(R.string.am_picture_too_small, again = false)
         PlaybackEnd.TOO_LONG -> MediaMessage(R.string.am_too_long, again = false)
         PlaybackEnd.TIME_LIMIT -> MediaMessage(R.string.am_time_limit, again = true)
         PlaybackEnd.LOW_MEMORY -> MediaMessage(R.string.am_low_memory, again = true)
