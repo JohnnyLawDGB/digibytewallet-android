@@ -66,13 +66,13 @@ internal object MediaTestFiles {
      */
     fun track(
         id: Long, handler: String, entry: ByteArray, samples: Int, sizes: ByteArray, offset: (Int) -> Long = { 40 },
-        edits: List<Long> = emptyList(), vararg extra: ByteArray,
+        edits: List<Long> = emptyList(), vararg extra: ByteArray, extraTable: ByteArray = ByteArray(0),
     ): ByteArray = box("trak", box("tkhd", u32(0), u32(0), u32(0), u32(id), ByteArray(68)), *extra,
         if (edits.isEmpty()) ByteArray(0) else box("edts", table("elst", edits.size.toLong(),
             *edits.map { cat(u32(samples * 20L), u32(if (it < 0) it else it * 20), u32(0x10000)) }.toTypedArray())),
         box("mdia", box("mdhd", u32(0), u32(0), u32(0), u32(1_000), u32(samples * 20L), u32(0)), box("hdlr", u32(0), u32(0), ascii(handler), ByteArray(13)),
             box("minf", stbl(entry, table("stts", 1, u32(samples.toLong()), u32(20)), table("stsc", 1, u32(1), u32(1), u32(1)),
-                table("stco", samples.toLong(), numbers(samples, offset)), sizes))))
+                table("stco", samples.toLong(), numbers(samples, offset)), sizes, extraTable))))
 
     fun mvhd(scale: Long, length: Long) = box("mvhd", ByteArray(12), u32(scale), u32(length), ByteArray(80))
     /** A whole movie of [tracks] that holds [media] bytes behind its header. */
