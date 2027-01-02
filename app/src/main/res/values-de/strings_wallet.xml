@@ -525,7 +525,6 @@
     <string name="sec_change_pin">PIN ändern</string>
     <string name="sec_change_pin_sub">Ihre 6-stellige Wallet-PIN aktualisieren</string>
     <string name="sec_biometric">Biometrische Authentifizierung</string>
-    <string name="sec_biometric_yes">Fingerabdruck-/Gesichtsentsperrung verfügbar</string>
     <string name="sec_biometric_no">Auf diesem Gerät nicht verfügbar</string>
     <string name="sec_autolock">Zeitlimit für automatische Sperre</string>
     <string name="sec_wipe_after">Löschen nach %1$d falschen PINs</string>
@@ -1225,6 +1224,27 @@
     <string name="note_unavailable">Notizen können gerade nicht gelesen werden. Bis sie wieder lesbar sind, kann keine gespeichert werden.</string>
     <string name="note_not_saved">Die Notiz wurde nicht gespeichert. Es wurde nichts geändert.</string>
     <string name="note_full">Es ist kein Platz für eine weitere Notiz: %1$d sind gespeichert. Lösche zuerst eine.</string>
+    <!-- PIN-LAYER (4.1.7) -->
+    <string name="pin_layer_warning">Ihre PIN sperrt jetzt auch die Schlüssel Ihrer Wallet. Wenn Sie sie vergessen, bringt nur Ihre Wiederherstellungsphrase die Wallet zurück. Wenn Sie beides verlieren, sind die Guthaben nicht mehr erreichbar.</string>
+    <string name="unlock_pin_layer_locked">Diese Wallet lässt sich mit der PIN auf diesem Telefon nicht öffnen. Stellen Sie sie mit ihrer eigenen Wiederherstellungsphrase wieder her.</string>
+    <string name="pin_key_not_ready">Ihre PIN ist richtig, aber das Telefon konnte den Schlüssel der Wallet gerade nicht öffnen, zum Beispiel weil der Speicher knapp ist. Es wurde nichts geändert. Schließen Sie andere Apps und versuchen Sie es erneut.</string>
+    <string name="wallet_phrase_done">Die Phrase wurde angenommen. Geben Sie Ihre PIN ein, um die Wallet zu öffnen.</string>
+    <string name="unlock_enter_its_phrase">Ihre Wiederherstellungsphrase eingeben</string>
+    <string name="unlock_other_wallets">Andere Wallet öffnen</string>
+    <string name="unlock_wallet_testnet">%1$s (Testnet)</string>
+    <string name="wallet_needs_phrase">Braucht ihre eigene Wiederherstellungsphrase</string>
+    <string name="unlock_forgot_pin">PIN vergessen?</string>
+    <string name="forgot_pin_body">Geben Sie die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein und wählen Sie dann eine neue PIN. Hat diese Wallet eine Passphrase, geben Sie sie ebenfalls ein. Es ändert sich nichts, bis die Phrase angenommen ist. Eine falsche Phrase löst dieselbe Wartezeit aus wie eine falsche PIN, löscht aber nie eine Wallet. Danach fragt jede andere Wallet auf diesem Telefon nach ihrer eigenen Wiederherstellungsphrase, bevor sie sich öffnet. Eine Wallet, deren Phrase Sie nicht haben, lässt sich nicht öffnen.</string>
+    <string name="wallet_phrase_body">Ihre PIN ist richtig, öffnet aber die Schlüssel dieser Wallet nicht. Geben Sie die eigene Wiederherstellungsphrase dieser Wallet ein, um sie wieder mit Ihrer PIN zu öffnen. Hat sie eine Passphrase, geben Sie sie ebenfalls ein.</string>
+    <string name="pin_layer_notice_title">Bewahren Sie Ihre Wiederherstellungsphrase sicher auf</string>
+    <string name="pin_layer_notice_body">Ihre PIN sperrt jetzt auch die Schlüssel Ihrer Wallet. Wenn Sie sie vergessen, bringt nur Ihre Wiederherstellungsphrase die Wallet zurück.</string>
+    <string name="pin_layer_notice_have">Ich habe sie</string>
+    <string name="pin_layer_notice_view">Phrase anzeigen</string>
+    <string name="sec_biometric_on">Ein: entsperrt die App und genehmigt Zahlungen</string>
+    <string name="sec_biometric_off">Aus: Es wird immer nach der PIN gefragt</string>
+    <string name="sec_biometric_pin_sub">Geben Sie Ihre PIN ein, um das Entsperren per Fingerabdruck / Gesicht einzuschalten</string>
+    <string name="sec_biometric_not_saved">Die Einstellung konnte nicht gespeichert werden. Es wurde nichts geändert.</string>
+    <string name="sec_pin_change_key_lost">Ihre PIN ist richtig, aber eine Wallet auf diesem Telefon braucht zuerst ihre eigene Wiederherstellungsphrase. Öffnen Sie diese Wallet, geben Sie ihre Phrase ein und ändern Sie dann die PIN.</string>
     <string name="notes_erased_with_wallet">Auch deine Kontakte und deine Notizen zu Zahlungen werden gelöscht. Sie lassen sich nicht mit der Wiederherstellungsphrase zurückholen.</string>
     <string name="contacts_title">Kontakte</string>
     <string name="contacts_sub">Deine eigenen Namen für Adressen</string>
@@ -1253,6 +1273,10 @@
     <string name="contact_switch_dgb">Dieser Kontakt hat eine DigiByte-Adresse. DGB statt DigiDollar dorthin senden? Der eingegebene Betrag wird gelöscht.</string>
     <string name="contact_switch_use">Diese Adresse verwenden</string>
     <string name="contact_not_for_asset">Dieser Kontakt hat eine DigiDollar-Adresse. Ein Asset kann nicht dorthin gesendet werden.</string>
+    <string name="phrase_is_testnet">Das ist die Phrase einer Testnet-Wallet. Auf diesem Telefon ist auch eine Mainnet-Wallet: Geben Sie die Wiederherstellungsphrase einer Mainnet-Wallet ein. Es wurde nichts geändert und nichts gezählt.</string>
+    <string name="first_pin_title">Geben Sie Ihre PIN einmal ein</string>
+    <string name="first_pin_body">Ihre PIN kann jetzt auch die Schlüssel Ihrer Wallet sperren. Geben Sie sie einmal ein, um das einzuschalten; danach fragt die App nach jedem Neustart danach.</string>
+    <string name="sec_biometric_off_pin_sub">Ohne Fingerabdruck / Gesicht öffnet nur Ihre PIN die App. Geben Sie sie ein, um dies auszuschalten.</string>
     <string name="export_title">Verlauf exportieren</string>
     <string name="export_sub">Deine Zahlungen als CSV-Datei speichern</string>
     <string name="export_warning">Die Datei ist nicht verschlüsselt. Wer sie öffnen kann, kann deine Zahlungen, Adressen, Kontaktnamen und Notizen lesen. Das gilt auch für einen Cloud-Dienst, wenn du sie dort speicherst. Das Löschen der Wallet löscht die Datei nicht.</string>
@@ -1334,4 +1358,14 @@
     <string name="am_more">Dieses Asset enthält weitere Dateien, die hier nicht angezeigt werden.</string>
     <string name="am_artwork_full_screen">Bild des Assets, Vollbild</string>
     <string name="al_has_media">Enthält Video oder Audio</string>
+    <string name="first_pin_lost_send">Wenn Sie Ihre PIN nicht mehr kennen: Senden Sie DigiByte, DigiDollar und Assets aus jeder Wallet an eine Wallet, deren Wiederherstellungsphrase Sie haben. Senden Sie DigiByte zuletzt, denn die anderen brauchen es für Gebühren.</string>
+    <string name="first_pin_lost_new_wallet">Wenn Sie Ihre PIN nicht mehr kennen: Fügen Sie eine Wallet hinzu, notieren Sie ihre Wiederherstellungsphrase und wählen Sie mit dieser Phrase unter „PIN vergessen?“ auf dem Sperrbildschirm eine neue PIN.</string>
+    <string name="forgot_pin_body_before_first_pin">Geben Sie die Wiederherstellungsphrase einer Wallet auf diesem Telefon ein und wählen Sie dann eine neue PIN. Hat diese Wallet eine Passphrase, geben Sie sie ebenfalls ein. Es ändert sich nichts, bis die Phrase angenommen ist. Eine falsche Phrase löst dieselbe Wartezeit aus wie eine falsche PIN, löscht aber nie eine Wallet. Danach öffnet sich jede Wallet auf diesem Telefon mit der neuen PIN.</string>
+    <string name="wallet_add_auth_subtitle">Bestätigen Sie, dass Sie es sind, um eine Wallet hinzuzufügen</string>
+    <string name="unlock_key_gone">Die Bildschirmsperre Ihres Telefons wurde entfernt und mit ihr der Schlüssel, der diese Wallet öffnet. Nur ihre Wiederherstellungsphrase bringt sie zurück: Löschen Sie den Speicher dieser App in den Telefoneinstellungen und stellen Sie die Wallet dann wieder her. Das löscht auch jede andere Wallet, Ihre Zahlungsnotizen und Ihre Kontakte. Tun Sie es nur, wenn Sie die Phrase jeder einzelnen haben, und ihre Passphrase, falls sie eine hat.</string>
+    <string name="unlock_key_gone_others">Die Bildschirmsperre Ihres Telefons wurde entfernt und mit ihr der Schlüssel, der diese Wallet öffnet. Nur ihre Wiederherstellungsphrase bringt sie zurück: Öffnen Sie eine andere Wallet, entfernen Sie diese unter „Wallets verwalten“ und stellen Sie sie wieder her. Wenn sich keine Wallet öffnet und Sie die Phrase jeder einzelnen haben, und ihre Passphrase, falls sie eine hat, löschen Sie den Speicher dieser App in den Telefoneinstellungen und stellen Sie sie dann wieder her. Das löscht auch Zahlungsnotizen und Kontakte.</string>
+    <string name="unlock_key_not_found">Das Telefon hat den Schlüssel, der diese Wallet öffnet, nicht gefunden. Es wurde nichts geändert. Versuchen Sie es erneut, und wenn das nicht hilft, starten Sie das Telefon neu. Bleibt es dabei, kann nur die Wiederherstellungsphrase der Wallet sie zurückbringen.</string>
+    <string name="wallet_not_added_title">Die Wallet wurde nicht hinzugefügt</string>
+    <string name="wallet_not_added_created">Die App wurde gesperrt oder geschlossen, bevor die neue Wallet gespeichert war. Die Wiederherstellungsphrase, die Sie dafür notiert haben, wird nicht verwendet; bewahren Sie sie nicht als Sicherung auf. Wenn die Wallet in Ihrer Liste steht, behalten Sie ihre Phrase. Wenn nicht, fügen Sie erneut eine Wallet hinzu und notieren Sie die neue Phrase.</string>
+    <string name="wallet_not_added_restored">Die App wurde gesperrt oder geschlossen, bevor die Wallet gespeichert war. Es wurde nichts geändert. Wenn die Wallet in Ihrer Liste steht, behalten Sie ihre Phrase. Wenn nicht, fügen Sie sie mit ihrer Wiederherstellungsphrase erneut hinzu.</string>
 </resources>

@@ -108,7 +108,8 @@ class AddModeGateTest {
         assertTrue("recoverWallet does not refuse ADD mode", vm.calls("check", body).any { it.arguments == listOf("mode == OnboardingMode.FIRST_RUN") })
         // Every use of the guard, by name: nothing else of it is reachable from here.
         val uses = Regex("""onboardingPin\s*\.\s*(\w+)""").findAll(vm.code).map { it.groupValues[1] }.toSet()
-        assertEquals(setOf("mustKeepPin", "setFirstPin"), uses)
+        // #217: setFingerprint stores the fingerprint answer beside the PIN; it touches no PIN.
+        assertEquals(setOf("mustKeepPin", "setFirstPin", "setFingerprint"), uses)
     }
 
     /** INT-2026-11-19-B: the only PIN replace the app can reach outside onboarding is Settings' change of a verified PIN. */
@@ -159,9 +160,12 @@ class AddModeGateTest {
         val src = gate("ui/onboarding/CurrentPinStep.kt")
         val owed = src.branchesOn("viewModel.currentPinOwed()")
         assertEquals("the current-PIN step does not ask whether the PIN is owed", 1, owed.size)
-        val asks = src.calls("spendAuth.authorizeWithPin", owed.single())
+        val asks = src.calls("spendAuth.authorizeSetup", owed.single())
         assertEquals("an owed PIN is not asked through the app's PIN dialog", 1, asks.size)
-        assertEquals("the step asks for a PIN outside the owed branch", 1, src.calls("spendAuth.authorizeWithPin").size)
+        assertEquals("the step asks for a PIN outside the owed branch", 1, src.calls("spendAuth.authorizeSetup").size)
+        // PIN only, but for an add the gate lets a fingerprint stand in for (OnboardingCommitAddTest drives it).
+        assertEquals("!viewModel.addTakesFingerprint()", asks.single().named["pinOnly"])
+        assertTrue("if (pinOnly) authorizeWithPin(subtitle) else authorize(activity, title, subtitle)" in KotlinSourceGate.squeeze(gate("ui/components/SpendAuth.kt").code))
         val accepted = src.guardedBy(asks.single()) ?: error("the PIN dialog's answer guards nothing")
         val marks = src.calls("viewModel.onCurrentPinVerified")
         assertEquals(1, marks.size)

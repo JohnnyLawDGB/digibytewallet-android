@@ -155,6 +155,8 @@ class OnboardingHardcodedStringTest {
     /** Compose animation labels, log tags, and format fragments. */
     private val NON_PROSE = setOf(
         "question_transition", "pin_step_label", "UnlockScreen", "MainActivity",
+        // Test tags of the unlock screen, never rendered.
+        "unlock_pin_dots", "unlock_more_below",
         // Log messages and pref keys, never rendered.
         "battery_prompt_dismissed", "notification_permission_asked", "beta_updates",
         "AssetMediaPlayback",

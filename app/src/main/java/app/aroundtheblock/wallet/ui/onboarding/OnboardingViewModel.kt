@@ -13,6 +13,7 @@ import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.security.OnboardingPin
 import app.aroundtheblock.wallet.core.wallets.ActiveWallet
 import app.aroundtheblock.wallet.core.wallets.AddResult
+import app.aroundtheblock.wallet.core.wallets.AddWalletProof
 import app.aroundtheblock.wallet.core.wallets.WalletEntry
 import app.aroundtheblock.wallet.core.wallets.WalletOrigin
 import app.aroundtheblock.wallet.core.wallets.WalletProvisioner
@@ -402,8 +403,8 @@ class OnboardingViewModel @Inject constructor(
     /**
      * Whether this flow keeps the stored app PIN: it then asks for that PIN before the phrase is
      * shown or typed, shows no PIN setup and sets none. Asked afresh each time, off the main
-     * thread; a screen reads it once when it opens. Never in ADD mode, which touches no PIN and
-     * runs behind the unlock.
+     * thread; a screen reads it once when it opens. Never in ADD mode, which touches no PIN; what
+     * that mode asks for is [currentPinOwed]'s.
      */
     suspend fun keepsStoredPin(): Boolean {
         if (mode != OnboardingMode.FIRST_RUN) return false
@@ -413,14 +414,31 @@ class OnboardingViewModel @Inject constructor(
     /** The screen calls this once the app's PIN check has accepted the current PIN. */
     fun onCurrentPinVerified() {
         pinHeldInVisit = foregroundVisits.current()
+        if (mode == OnboardingMode.ADD) addProof = provisioner.gate.proofNow()
     }
+
+    /** ADD mode: what was entered for it. Good for the stay in the foreground it was given in, as the PIN above. */
+    @Volatile private var addProof: AddWalletProof? = null
+
+    private fun heldAddProof(): AddWalletProof? = addProof.takeIf { holdsPin() }
+
+    /** ADD mode: a fingerprint may stand in for the PIN ([app.aroundtheblock.wallet.core.wallets.AddWalletGate]). */
+    fun addTakesFingerprint(): Boolean = mode == OnboardingMode.ADD && provisioner.gate.takesFingerprint()
 
     /**
      * True while a first run must ask for the current PIN before it goes on: the stored PIN guards
      * a wallet (or that has not been read yet, which is not read as "no PIN") and this flow does
-     * not hold it in this stay in the foreground.
+     * not hold it in this stay in the foreground. In ADD mode, until what the gate asks for was
+     * entered in this stay: on the first screen, and again at the write if the app was left meanwhile.
      */
-    fun currentPinOwed(): Boolean = mode == OnboardingMode.FIRST_RUN && keepsPinAnswer != false && !holdsPin()
+    fun currentPinOwed(): Boolean = when (mode) {
+        OnboardingMode.FIRST_RUN -> keepsPinAnswer != false && !holdsPin()
+        OnboardingMode.ADD -> !provisioner.gate.admits(heldAddProof())
+    }
+
+    /** What this flow's prompt asks for, in words: never the PIN where a fingerprint is enough. */
+    @androidx.annotation.StringRes
+    fun proofAskedFor(): Int = if (addTakesFingerprint()) app.aroundtheblock.wallet.R.string.wallet_add_auth_subtitle else app.aroundtheblock.wallet.R.string.sec_verify_pin_sub
 
     /** A PIN store that cannot be read beside a wallet record counts as guarding it. */
     private fun storedPinGuardsAWallet(): Boolean = try {
@@ -663,6 +681,15 @@ class OnboardingViewModel @Inject constructor(
     /** Restart into [id] (an added wallet, or the one a duplicate phrase already opens). */
     fun switchTo(id: String): WalletSwitcher.Result = switcher.switchTo(id)
 
+    /** Restarts into [wallet], of either network; false when it could not be made the active one. */
+    fun openWallet(wallet: app.aroundtheblock.wallet.ui.navigation.WalletToOpen): Boolean =
+        runCatching { switcher.open(wallet.id, wallet.testnet) }.getOrNull() == WalletSwitcher.Result.RESTARTING
+
+    /** #217: the user turned the fingerprint on at PIN setup, and the prompt succeeded. */
+    suspend fun turnFingerprintOn() {
+        withContext(Dispatchers.IO) { onboardingPin.setFingerprint(true) }
+    }
+
     private val _addResult = MutableStateFlow<AddResult?>(null)
 
     /** The answer of the one [commitAdd] this flow runs; null until it has answered. */
@@ -692,12 +719,15 @@ class OnboardingViewModel @Inject constructor(
         // anything is reserved). A wallet created here is never asked and takes no restore's answer.
         val identity = if (origin == WalletOrigin.RESTORED) restoredIdentity() else WalletIdentityProperties.forCreated()
         val net = testnet
+        // Read as the write is asked for: the seed-key prompt below can itself stop the app.
+        val proof = heldAddProof()
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
             var reserved: WalletEntry? = null
             var answered = false
+            var ended: AddResult? = null
             val result = try {
-                if (phrase.isBlank() || identity == null) {
+                if (phrase.isBlank() || identity == null || !provisioner.gate.admits(proof)) {
                     AddResult.Failed
                 } else {
                     // Noted inside the block: a cancellation that lands while it runs still knows what to give back.
@@ -708,24 +738,36 @@ class OnboardingViewModel @Inject constructor(
                         AddResult.CapReached
                     } else {
                         prepareSeedKeyThenPrompt(prepare = { prepared.second }, prompt = seedKeyPrompt)
-                        withContext(Dispatchers.Default) { provisioner.add(prepared.first, phrase, pass, creationTime, identity) }
-                            .also { answered = true }
+                        // Locked while the prompt was up: whoever is here now entered nothing for this add.
+                        if (!unlocked()) {
+                            AddResult.Failed
+                        } else {
+                            withContext(Dispatchers.Default) { provisioner.add(prepared.first, proof, phrase, pass, creationTime, identity) }
+                                .also { answered = true }
+                        }
                     }
-                }
+                }.also { ended = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                AddResult.Failed
+                AddResult.Failed.also { ended = it }
             } finally {
-                // The add erases its own scope on every answer but Added; before an answer the
-                // reservation is this ViewModel's to give back, also when it is being cleared.
-                val left = reserved
-                if (left != null && !answered) {
-                    withContext(NonCancellable + Dispatchers.IO) { provisioner.abandon(left.id) }
-                }
+                // The secrets first: nothing below may keep them from being wiped.
                 pass?.fill(0)
                 clearPassphrase()
                 wipeMnemonicFromMemory()
+                // On this dispatcher, so that a cancelled flow also comes back from it (one that changed the
+                // dispatcher itself would throw on its way back, and skip what follows).
+                withContext(NonCancellable) {
+                    // The add erases its own scope on every answer but Added; before an answer the
+                    // reservation is this ViewModel's to give back, also when it is being cleared.
+                    val left = reserved
+                    if (left != null && !answered) {
+                        withContext(Dispatchers.IO) { provisioner.abandon(left.id) }
+                    }
+                    // No answer, or one given to a locked app, is one this screen does not show.
+                    if (ended == null || (ended !is AddResult.Added && !unlocked())) noteInterruptedAdd(left, origin)
+                }
                 addInFlight = false
             }
             // The quick start's figure goes to the new wallet's own store once it exists, before the
@@ -743,6 +785,18 @@ class OnboardingViewModel @Inject constructor(
             _addResult.value = result
             onResult(result)
         }
+    }
+
+    private fun unlocked(): Boolean = walletManager.walletState.value is app.aroundtheblock.wallet.core.WalletState.Unlocked
+
+    /**
+     * ADD mode, cut short with nothing shown: the wallet screen says so after the next unlock, since a phrase may
+     * have been written down by now. The registry writes none when [reserved] was added after all (the add landed
+     * as this ViewModel was cleared). Never in the way: a note that does not land is only not shown.
+     */
+    private suspend fun noteInterruptedAdd(reserved: WalletEntry?, origin: WalletOrigin) = withContext(Dispatchers.IO) {
+        runCatching { registry.noteInterruptedAdd(origin, reserved) }
+        Unit
     }
 
     /**
@@ -795,6 +849,11 @@ class OnboardingViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        // Locked while a new phrase was shown or checked, before the last step: it may be written down already.
+        // The last step says so itself (commitAdd), and has taken the phrase by then.
+        if (mode == OnboardingMode.ADD && !addInFlight && _origin == WalletOrigin.CREATED && _mnemonic.isNotEmpty() && !unlocked()) {
+            runCatching { registry.noteInterruptedAdd(WalletOrigin.CREATED) }
+        }
         wipeMnemonicFromMemory()
         // Setup abandoned or finished: the passphrase is zeroed here too, not only after a create.
         clearPassphrase()

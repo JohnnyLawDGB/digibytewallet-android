@@ -168,6 +168,13 @@ private fun ManageRow(
                 overflow = TextOverflow.Ellipsis,
             )
             WalletBalanceLine(row, hidden)
+            if (row.needsPhrase) {
+                Text(
+                    text = stringResource(R.string.wallet_needs_phrase),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (row.active) {
                 Text(
                     text = stringResource(R.string.wallet_switcher_active),

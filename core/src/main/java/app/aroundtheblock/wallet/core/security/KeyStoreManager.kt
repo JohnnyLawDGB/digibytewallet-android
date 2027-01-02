@@ -127,6 +127,13 @@ class KeyStoreManager(
 
     private val authAlias: String get() = alias + AUTH_ALIAS_SUFFIX
 
+    /** The system says the phone has no screen lock. Unlike ![isDeviceSecure], false when it could not be asked. */
+    fun deviceLockIsOff(): Boolean = try {
+        (context?.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceSecure == false
+    } catch (e: Exception) {
+        false
+    }
+
     /** True when the device has a secure lock screen — binding is only possible then;
      *  keygen with auth required on an unsecured device throws (the API 33 crash). */
     fun isDeviceSecure(): Boolean = try {
@@ -160,7 +167,11 @@ class KeyStoreManager(
      */
     @Synchronized
     fun createAuthBoundKey(): Boolean {
-        if (hasAuthBoundKey()) return true
+        when (boundKeyStep(authBoundKeyExists())) {
+            BoundKeyStep.USE -> return true
+            BoundKeyStep.LEAVE -> return false
+            BoundKeyStep.MAKE -> Unit
+        }
         val binding = seedKeyBindingFor(Build.VERSION.SDK_INT, isDeviceSecure())
         if (binding == SeedKeyBinding.NONE) {
             // Silent zeros hide broken detectors: say WHY binding is off, once per attempt.
@@ -310,4 +321,16 @@ object AndroidKeyVault : KeyVault {
         val store = keyStore()
         if (store.containsAlias(alias)) store.deleteEntry(alias)
     }
+}
+
+internal enum class BoundKeyStep { USE, MAKE, LEAVE }
+
+/**
+ * What to do about the auth-bound key, by whether one exists (null: the Keystore could not be asked). "Could
+ * not be asked" is not "absent": generating then would replace a key a stored record is sealed under.
+ */
+internal fun boundKeyStep(exists: Boolean?): BoundKeyStep = when (exists) {
+    true -> BoundKeyStep.USE
+    false -> BoundKeyStep.MAKE
+    null -> BoundKeyStep.LEAVE
 }

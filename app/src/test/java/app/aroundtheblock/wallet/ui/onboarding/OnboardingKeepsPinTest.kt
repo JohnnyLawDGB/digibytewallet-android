@@ -222,11 +222,20 @@ class OnboardingKeepsPinTest {
         assertFalse("a PIN was set beside a record without its phrase", await { vm.setPin("999999", it) })
     }
 
-    @Test fun `adding a wallet asks nothing here and sets no PIN`() = runBlocking {
+    @Test fun `adding a wallet asks for the PIN and sets none`() = runBlocking {
         anotherWalletWithItsPin()
         val vm = vm(OnboardingMode.ADD)
         assertFalse(vm.keepsStoredPin())
+        assertTrue("an open app could add a wallet", vm.currentPinOwed())
+        vm.onCurrentPinVerified()
         assertFalse(vm.currentPinOwed())
         assertFalse("add mode set a PIN", await { vm.setPin("999999", it) })
+    }
+
+    @Test fun `a first run never takes a fingerprint for the PIN, also before the PIN was first entered`() {
+        anotherWalletWithItsPin()
+        every { pinManager.awaitingFirstPin() } returns true
+        assertFalse(vm().addTakesFingerprint())
+        assertTrue(vm(OnboardingMode.ADD).addTakesFingerprint())
     }
 }

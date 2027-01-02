@@ -38,7 +38,16 @@ class OnboardingPin(
      * onboarding must ask for it and keep it. False on a device with no wallet record (a PIN
      * stored there is stale, and the PIN store is not asked), and false with no PIN stored.
      */
-    fun mustKeepPin(): Boolean = anyWalletRecordExists() && pinManager.hasPin()
+    fun mustKeepPin(): Boolean = anyWalletRecordExists() && pinManager.hasPin() && !forgottenPinProved()
+
+    /**
+     * "Forgot PIN?" (owner, 2026-12-31): a stored wallet's phrase was proven in this process in place of
+     * the PIN ([LostPinRecovery.prove]), so the stored PIN may be replaced, once.
+     */
+    fun forgottenPinProved(): Boolean = LostPinMark.replacesPin { recordIdentityOf(managerFactory, it) }
+
+    /** The PIN setup's fingerprint answer: on only after a successful prompt. False when it did not land. */
+    fun setFingerprint(on: Boolean): Boolean = runCatching { pinManager.setFingerprint(on) }.isSuccess
 
     /**
      * Stores the PIN a setup flow chose. Refused with [PinKeptException], nothing written, while
@@ -57,11 +66,19 @@ class OnboardingPin(
     fun setFirstPin(pin: String) {
         if (mustKeepPin()) throw PinKeptException()
         val recordStored = anyWalletRecordExists()
+        if (recordStored && pinManager.hasPin()) {
+            // mustKeepPin answered no with a PIN stored: only a proven phrase does that.
+            pinManager.replaceForgottenPin(pin)
+            LostPinMark.clear()
+            PinLayerWallets(registry, managerFactory).layerEvery()
+            return
+        }
         if (recordStored && !LostPinMark.honoured { recordIdentityOf(managerFactory, it) }) throw PhraseOwedException()
         if (recordStored) {
             // The lost-PIN mark's branch: a wallet is stored, and what the PIN store still holds of it
             // (the wipe-after-N choice) stays. A wipe that is owed never gets here (LostPinRecovery).
             pinManager.setPin(pin)
+            PinLayerWallets(registry, managerFactory).layerEvery()
         } else {
             // No record to guard: nothing of an earlier install's PIN store carries over to the wallet
             // about to be written, no owed wipe and no wipe-after-N (PinManager.setFirstPin, one write).

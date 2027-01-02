@@ -514,7 +514,6 @@
     <string name="sec_change_pin">Đổi mã PIN</string>
     <string name="sec_change_pin_sub">Cập nhật mã PIN 6 chữ số của ví</string>
     <string name="sec_biometric">Xác thực sinh trắc học</string>
-    <string name="sec_biometric_yes">Có thể mở bằng vân tay / khuôn mặt</string>
     <string name="sec_biometric_no">Không khả dụng trên thiết bị này</string>
     <string name="sec_autolock">Thời gian tự khóa</string>
     <string name="sec_wipe_after">Xóa sau %1$d lần sai PIN</string>
@@ -1205,6 +1204,27 @@
     <string name="note_unavailable">Hiện không thể đọc ghi chú. Không thể lưu ghi chú nào cho đến khi đọc lại được.</string>
     <string name="note_not_saved">Ghi chú chưa được lưu. Không có gì thay đổi.</string>
     <string name="note_full">Không còn chỗ cho ghi chú khác: đã lưu %1$d ghi chú. Hãy xóa một ghi chú trước.</string>
+    <!-- PIN-LAYER (4.1.7) -->
+    <string name="pin_layer_warning">Mã PIN của bạn giờ cũng khóa các khóa của ví. Nếu bạn quên mã PIN, chỉ cụm từ khôi phục mới có thể đưa ví trở lại. Nếu mất cả hai, bạn sẽ không thể truy cập số tiền.</string>
+    <string name="unlock_pin_layer_locked">Không thể mở ví này bằng mã PIN được đặt trên điện thoại này. Hãy khôi phục ví bằng chính cụm từ khôi phục của nó.</string>
+    <string name="pin_key_not_ready">Mã PIN của bạn đúng, nhưng điện thoại hiện không thể mở khóa của ví, ví dụ vì thiếu bộ nhớ. Không có gì thay đổi. Hãy đóng các ứng dụng khác rồi thử lại.</string>
+    <string name="wallet_phrase_done">Cụm từ đã được chấp nhận. Nhập mã PIN để mở ví.</string>
+    <string name="unlock_enter_its_phrase">Nhập cụm từ khôi phục của ví này</string>
+    <string name="unlock_other_wallets">Mở ví khác</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Cần cụm từ khôi phục của chính ví này</string>
+    <string name="unlock_forgot_pin">Quên mã PIN?</string>
+    <string name="forgot_pin_body">Nhập cụm từ khôi phục của một ví trên điện thoại này, rồi chọn mã PIN mới. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó. Không có gì thay đổi cho đến khi cụm từ được chấp nhận. Cụm từ sai cũng bắt đầu thời gian chờ như mã PIN sai, nhưng không bao giờ xóa ví. Sau đó, mỗi ví khác trên điện thoại này sẽ yêu cầu cụm từ khôi phục của chính nó trước khi mở. Ví mà bạn không có cụm từ khôi phục sẽ không thể mở được.</string>
+    <string name="wallet_phrase_body">Mã PIN của bạn đúng, nhưng không mở được các khóa của ví này. Nhập cụm từ khôi phục của chính ví này để mở lại ví bằng mã PIN. Nếu ví có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó.</string>
+    <string name="pin_layer_notice_title">Giữ cụm từ khôi phục của bạn an toàn</string>
+    <string name="pin_layer_notice_body">Mã PIN của bạn giờ cũng khóa các khóa của ví. Nếu bạn quên mã PIN, chỉ cụm từ khôi phục mới có thể đưa ví trở lại.</string>
+    <string name="pin_layer_notice_have">Tôi có cụm từ</string>
+    <string name="pin_layer_notice_view">Xem cụm từ</string>
+    <string name="sec_biometric_on">Bật: mở khóa ứng dụng và phê duyệt lệnh gửi</string>
+    <string name="sec_biometric_off">Tắt: luôn yêu cầu mã PIN</string>
+    <string name="sec_biometric_pin_sub">Nhập mã PIN để bật mở khóa bằng vân tay / khuôn mặt</string>
+    <string name="sec_biometric_not_saved">Không thể lưu cài đặt. Không có gì thay đổi.</string>
+    <string name="sec_pin_change_key_lost">Mã PIN của bạn đúng, nhưng một ví trên điện thoại này cần cụm từ khôi phục của chính nó trước. Hãy mở ví đó và nhập cụm từ của nó, rồi đổi mã PIN.</string>
     <string name="notes_erased_with_wallet">Danh bạ và các ghi chú của bạn về thanh toán cũng bị xóa. Cụm từ khôi phục không thể lấy lại chúng.</string>
     <string name="contacts_title">Danh bạ</string>
     <string name="contacts_sub">Tên do bạn đặt cho các địa chỉ</string>
@@ -1233,6 +1253,10 @@
     <string name="contact_switch_dgb">Liên hệ này có địa chỉ DigiByte. Gửi DGB đến đó thay vì DigiDollar? Số tiền bạn đã nhập sẽ bị xóa.</string>
     <string name="contact_switch_use">Dùng địa chỉ này</string>
     <string name="contact_not_for_asset">Liên hệ này có địa chỉ DigiDollar. Không thể gửi tài sản đến đó.</string>
+    <string name="phrase_is_testnet">Đây là cụm từ của một ví testnet. Điện thoại này cũng có ví mainnet: hãy nhập cụm từ khôi phục của một ví mainnet. Không có gì thay đổi và không có gì bị tính.</string>
+    <string name="first_pin_title">Nhập mã PIN một lần</string>
+    <string name="first_pin_body">Mã PIN của bạn giờ cũng có thể khóa các khóa của ví. Hãy nhập một lần để bật; từ đó ứng dụng sẽ hỏi mã PIN sau mỗi lần khởi động lại.</string>
+    <string name="sec_biometric_off_pin_sub">Không có vân tay / khuôn mặt, chỉ mã PIN mới mở được ứng dụng. Nhập mã PIN để tắt.</string>
     <string name="export_title">Xuất lịch sử</string>
     <string name="export_sub">Lưu các khoản thanh toán thành tệp CSV</string>
     <string name="export_warning">Tệp không được mã hóa. Bất kỳ ai mở được tệp đều có thể đọc các khoản thanh toán, địa chỉ, tên liên hệ và ghi chú của bạn; dịch vụ đám mây cũng vậy nếu bạn lưu tệp ở đó. Xóa ví không xóa tệp này.</string>
@@ -1314,4 +1338,14 @@
     <string name="am_more">Tài sản này còn có các tệp khác không hiển thị ở đây.</string>
     <string name="am_artwork_full_screen">Hình ảnh tài sản, toàn màn hình</string>
     <string name="al_has_media">Có video hoặc âm thanh</string>
+    <string name="first_pin_lost_send">Nếu bạn không còn nhớ mã PIN: hãy gửi DigiByte, DigiDollar và tài sản từ mỗi ví đến một ví mà bạn có cụm từ khôi phục. Gửi DigiByte sau cùng, vì các loại khác cần nó để trả phí.</string>
+    <string name="first_pin_lost_new_wallet">Nếu bạn không còn nhớ mã PIN: hãy thêm một ví, ghi lại cụm từ khôi phục của ví đó, rồi dùng cụm từ đó trong “Quên mã PIN?” trên màn hình khóa để chọn mã PIN mới.</string>
+    <string name="forgot_pin_body_before_first_pin">Nhập cụm từ khôi phục của một ví trên điện thoại này, rồi chọn mã PIN mới. Nếu ví đó có mật khẩu bổ sung (passphrase), hãy nhập cả mật khẩu đó. Không có gì thay đổi cho đến khi cụm từ được chấp nhận. Cụm từ sai cũng bắt đầu thời gian chờ như mã PIN sai, nhưng không bao giờ xóa ví. Sau đó, mọi ví trên điện thoại này đều mở bằng mã PIN mới.</string>
+    <string name="wallet_add_auth_subtitle">Xác nhận đó là bạn để thêm ví</string>
+    <string name="unlock_key_gone">Khóa màn hình của điện thoại đã bị gỡ, và khóa mở ví này cũng mất theo. Chỉ cụm từ khôi phục của ví mới lấy lại được ví: hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục ví. Việc này cũng xóa mọi ví khác, ghi chú thanh toán và danh bạ của bạn, nên chỉ làm khi bạn có cụm từ của từng ví, và mật khẩu bổ sung (passphrase) của ví nếu có.</string>
+    <string name="unlock_key_gone_others">Khóa màn hình của điện thoại đã bị gỡ, và khóa mở ví này cũng mất theo. Chỉ cụm từ khôi phục của ví mới lấy lại được ví: hãy mở ví khác, xóa ví này trong “Quản lý ví”, rồi khôi phục lại. Nếu không ví nào mở được và bạn có cụm từ của từng ví, và mật khẩu bổ sung (passphrase) của ví nếu có, hãy xóa bộ nhớ của ứng dụng này trong cài đặt điện thoại, rồi khôi phục các ví. Việc này cũng xóa ghi chú thanh toán và danh bạ.</string>
+    <string name="unlock_key_not_found">Điện thoại không tìm thấy khóa mở ví này. Không có gì bị thay đổi. Hãy thử lại, và nếu vẫn không được, hãy khởi động lại điện thoại. Nếu vẫn như vậy, chỉ cụm từ khôi phục của ví mới lấy lại được ví.</string>
+    <string name="wallet_not_added_title">Ví chưa được thêm</string>
+    <string name="wallet_not_added_created">Ứng dụng đã bị khóa hoặc đóng trước khi ví mới được lưu. Cụm từ khôi phục bạn đã ghi lại cho ví đó không được dùng, nên đừng giữ nó làm bản sao lưu. Nếu ví có trong danh sách của bạn, hãy giữ cụm từ của ví. Nếu không, hãy thêm ví lần nữa và ghi lại cụm từ mới.</string>
+    <string name="wallet_not_added_restored">Ứng dụng đã bị khóa hoặc đóng trước khi ví được lưu. Không có gì bị thay đổi. Nếu ví có trong danh sách của bạn, hãy giữ cụm từ của ví. Nếu không, hãy thêm lại ví bằng cụm từ khôi phục của ví.</string>
 </resources>

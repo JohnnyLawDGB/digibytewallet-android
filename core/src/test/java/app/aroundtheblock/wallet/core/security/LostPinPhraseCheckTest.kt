@@ -68,6 +68,8 @@ class LostPinPhraseCheckTest {
             mockk<WalletManager>().also { wm ->
                 every { wm.hasSavedWallet() } answers { scope.walletId in recs }
                 every { wm.recordIdentity() } answers { recs[scope.walletId]?.v2 }
+                every { wm.layerIdentity() } returns null
+                every { wm.pinLayerState() } returns PinLayerState.NOT_LAYERED
                 every { wm.recordFingerprintV1() } answers { recs[scope.walletId]?.v1 }
                 every { wm.sealedIdentityIs(any()) } answers { recs.getValue(scope.walletId).sealed.of(firstArg()) }
             }
@@ -194,7 +196,7 @@ class LostPinPhraseCheckTest {
     @Test fun `a testnet wallet's phrase is refused while a mainnet wallet is stored`() {
         walletOf(right, testnet = false)
         walletOf(other, testnet = true)
-        assertEquals(LostPinCheck.Mismatch, recovery.check(other, null))
+        assertEquals(LostPinCheck.TestnetPhrase, recovery.check(other, null))
     }
 
     @Test fun `a testnet wallet's phrase is accepted when no mainnet wallet is stored`() {
@@ -353,6 +355,84 @@ class LostPinPhraseCheckTest {
         recs.getValue(id).v2 = v2Of(other)
         assertFalse(recovery.markHonoured())
         assertTrue(recovery.phraseOwed())
+    }
+
+    // ── PIN-LAYER: a record the lost PIN's key sealed (owner decision 2026-12-29) ─────────────
+
+    private val layered = SealedIdentityOf { SealedIdentity.LAYERED }
+
+    private suspend fun proveLayered(
+        m: ByteArray,
+        rebuilt: Boolean = true,
+        openThrows: Throwable? = null,
+        calls: MutableList<String> = mutableListOf(),
+    ): LostPinOutcome {
+        val id = recs.keys.first()
+        factory.forScope(WalletScope(id, false))
+        every { managers.getValue(id).rebuildLayeredRecordFromPhrase(any(), any()) } answers { calls += "rebuild:${String(firstArg<ByteArray>())}"; rebuilt }
+        return recovery.prove(
+            mnemonic = m, passphrase = null, activeHasWallet = true, activeId = id, activeTestnet = false,
+            openActive = { calls += "open"; openThrows?.let { throw it }; true },
+            deviceCredential = { true },
+        )
+    }
+
+    @Test fun `a layered record matches on its fingerprint and asks for the rebuild`() {
+        val id = wallet(false, v2 = v2Of(right), sealed = layered)
+        val c = recovery.check(right, null)
+        assertTrue("$c", c is LostPinCheck.Matched && c.entry.id == id && c.rebuild)
+        assertEquals(LostPinCheck.Mismatch, recovery.check(other, null))
+    }
+
+    @Test fun `a layered record with no fingerprint cannot be matched`() {
+        wallet(false, v2 = null, sealed = layered)
+        assertTrue(recovery.check(right, null) !is LostPinCheck.Matched)
+    }
+
+    @Test fun `the layered wallet is rebuilt from the typed phrase, then opened and marked`() {
+        val id = wallet(false, v2 = v2Of(right), sealed = layered)
+        val calls = mutableListOf<String>()
+        assertEquals(LostPinOutcome.Opened(pinOnly = false), runBlocking { proveLayered(right, calls = calls) })
+        assertEquals(listOf("rebuild:${String(right)}", "open"), calls)
+        assertEquals(WalletScope(id, false), LostPinMark.current()?.scope)
+    }
+
+    @Test fun `a refused rebuild opens nothing and sets no mark`() {
+        wallet(false, v2 = v2Of(right), sealed = layered)
+        val calls = mutableListOf<String>()
+        assertEquals(LostPinOutcome.Unreadable, runBlocking { proveLayered(right, rebuilt = false, calls = calls) })
+        assertEquals(listOf("rebuild:${String(right)}"), calls)
+        assertNull(LostPinMark.current())
+    }
+
+    @Test fun `a wallet still closed by the layer after the rebuild sets no mark`() {
+        wallet(false, v2 = v2Of(right), sealed = layered)
+        assertEquals(LostPinOutcome.Unreadable, runBlocking { proveLayered(right, openThrows = PinLayerLockedException()) })
+        assertNull(LostPinMark.current())
+    }
+
+    @Test fun `a wrong phrase never reaches the rebuild`() {
+        wallet(false, v2 = v2Of(right), sealed = layered)
+        val calls = mutableListOf<String>()
+        assertEquals(LostPinOutcome.Mismatch, runBlocking { proveLayered(other, calls = calls) })
+        assertTrue(calls.isEmpty())
+    }
+
+    private fun rebuilds(id: String) = managers.getValue(id).let { wm -> every { wm.rebuildLayeredRecordFromPhrase(any(), any()) } returns true }
+
+    @Test fun `with no wallet on the selected network the matched layered wallet is still rebuilt`() {
+        val id = wallet(false, v2 = v2Of(right), sealed = layered)
+        factory.forScope(WalletScope(id, false)); rebuilds(id)
+        assertEquals(LostPinOutcome.Opened(pinOnly = true), runBlocking { prove(right, activeHasWallet = false, activeId = "legacy") })
+        verify(exactly = 1) { managers.getValue(id).rebuildLayeredRecordFromPhrase(right, null) }
+    }
+
+    @Test fun `another wallet's layered match is rebuilt while a plain wallet is the active one`() {
+        val active = walletOf(other)
+        val id = wallet(false, v2 = v2Of(right), sealed = layered)
+        factory.forScope(WalletScope(id, false)); rebuilds(id)
+        assertEquals(LostPinOutcome.Opened(pinOnly = false), runBlocking { prove(right, activeId = active) })
+        verify(exactly = 1) { managers.getValue(id).rebuildLayeredRecordFromPhrase(right, null) }
     }
 
     // ── no bypass ──────────────────────────────────────────────────────────────────────────────

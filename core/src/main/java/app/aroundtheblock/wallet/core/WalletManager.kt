@@ -18,8 +18,14 @@ import app.aroundtheblock.wallet.core.sync.SavedTransactionsCheckpoint
 import app.aroundtheblock.wallet.core.sync.SavedTransactionsStore
 import app.aroundtheblock.wallet.core.security.EncryptedData
 import app.aroundtheblock.wallet.core.security.KeyStoreManager
+import app.aroundtheblock.wallet.core.security.KeystoreAuthFailure
 import app.aroundtheblock.wallet.core.security.KeystoreKeyInvalidatedException
 import app.aroundtheblock.wallet.core.security.KeystoreUserAuthRequiredException
+import app.aroundtheblock.wallet.core.security.DataKeyHolder
+import app.aroundtheblock.wallet.core.security.PinLayerKey
+import app.aroundtheblock.wallet.core.security.PinLayerLockedException
+import app.aroundtheblock.wallet.core.security.PinLayerState
+import app.aroundtheblock.wallet.core.security.PinSeedLayer
 import app.aroundtheblock.wallet.core.security.AuthBoundProbe
 import app.aroundtheblock.wallet.core.security.BoundKeyState
 import app.aroundtheblock.wallet.core.security.SeedKeyReadiness
@@ -27,6 +33,7 @@ import app.aroundtheblock.wallet.core.security.SeedKeyStatus
 import app.aroundtheblock.wallet.core.security.seedKeyReadinessFor
 import app.aroundtheblock.wallet.core.security.seedKeyStatusFor
 import app.aroundtheblock.wallet.core.security.boundKeyStateOnFailure
+import app.aroundtheblock.wallet.core.security.keystoreAuthFailureOf
 import app.aroundtheblock.wallet.core.security.neverOpens
 import app.aroundtheblock.wallet.core.wallets.StoreScope
 import app.aroundtheblock.wallet.core.wallets.WalletIdentityStore
@@ -54,7 +61,15 @@ sealed class WalletState {
 }
 
 /** [WalletManager.sealedIdentityIs]: the sealed wallet is the typed one, another one, or cannot be read. */
-enum class SealedIdentity { SAME, DIFFERENT, UNREADABLE }
+enum class SealedIdentity {
+    SAME, DIFFERENT, UNREADABLE,
+    /**
+     * PIN-LAYER: the record is sealed under the PIN layer and no data key in this process opens it (the
+     * lost-PIN state: the key was wrapped under the PIN that is gone). Only the stored fingerprint can
+     * be compared; the wallet then comes back from the typed phrase ([WalletManager.rebuildLayeredRecordFromPhrase]).
+     */
+    LAYERED,
+}
 
 /**
  * Outcome of [WalletManager.clearStuckSends]: [dropped] un-mineable sends
@@ -106,6 +121,15 @@ private const val KEY_RECORD_VERSION = "seed_record_version"
 private const val KEY_HAS_PASSPHRASE = "seed_has_passphrase"
 private const val KEY_FINGERPRINT_V1 = "seed_fingerprint"
 private const val KEY_FINGERPRINT_V2 = "seed_fingerprint_v2"
+
+/** PIN-LAYER, on a layered record only: which data key it is sealed under ([DataKeyHolder.idOf]). */
+internal const val KEY_LAYER_KEY_ID = "pin_layer_key_id"
+
+/**
+ * PIN-LAYER, on a layered record only: the wallet's identity ([SeedFingerprint.v2]), written with the
+ * layer. 4.1.6 does not know this key, so it outlives the fingerprint a downgrade rewrites.
+ */
+private const val KEY_LAYER_IDENTITY = "pin_layer_identity"
 /** How the wallet came to be on this device: [ORIGIN_CREATED] or [ORIGIN_RESTORED]; absent on a
  *  record written before 4.1.2, which may be either. */
 /** One create or restore at a time in this process, whatever asks: one that is still running outlives the screen and ViewModel that started it. */
@@ -155,7 +179,8 @@ private sealed class PropertiesWrite {
 
 /** Every field of the seed record. */
 private val SEED_RECORD_FIELDS = V2_ENVELOPE_FIELDS + LEGACY_ENVELOPE_FIELDS +
-    listOf(KEY_CREATION_TIME, KEY_RECORD_VERSION, KEY_HAS_PASSPHRASE, KEY_FINGERPRINT_V1, KEY_FINGERPRINT_V2, KEY_ORIGIN, KEY_NETWORK)
+    listOf(KEY_CREATION_TIME, KEY_RECORD_VERSION, KEY_HAS_PASSPHRASE, KEY_FINGERPRINT_V1, KEY_FINGERPRINT_V2, KEY_ORIGIN, KEY_NETWORK,
+        KEY_LAYER_KEY_ID, KEY_LAYER_IDENTITY)
 
 /**
  * The creation time handed to native on a restore. Native picks the header anchor (and
@@ -626,6 +651,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
     /** The record's identity ([SeedFingerprint.v2] of the derived seed), or null when it holds none. */
     fun recordIdentity(): String? = prefs.getString(KEY_FINGERPRINT_V2, null)
 
+    /** PIN-LAYER: the identity a layered record was sealed with, or null on a record that is not layered. */
+    fun layerIdentity(): String? = prefs.getString(KEY_LAYER_IDENTITY, null)
+
     /** The record's mnemonic-based fingerprint (v1, records from before the derived identity), or null. */
     fun recordFingerprintV1(): String? = prefs.getString(KEY_FINGERPRINT_V1, null)
 
@@ -639,7 +667,11 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * @throws KeystoreUserAuthRequiredException / KeystoreKeyInvalidatedException as [loadSeed].
      */
     fun sealedIdentityIs(typedIdentity: String): SealedIdentity {
-        val seedBytes = loadSeed() ?: return SealedIdentity.UNREADABLE
+        val seedBytes = try {
+            loadSeed()
+        } catch (e: PinLayerLockedException) {
+            return SealedIdentity.LAYERED
+        } ?: return SealedIdentity.UNREADABLE
         var pass: ByteArray? = null
         var derived: ByteArray? = null
         try {
@@ -775,6 +807,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 if (verdict.writeV2) {
                     prefs.edit().putString("seed_fingerprint_v2", verdict.v2ToWrite).apply()
                 }
+                keepLayerIdentity(verdict.v2ToWrite)
                 settleSendEvidence(verdict.v2ToWrite, recordsAreMine)
                 deleteForeignUserRecords(verdict.v2ToWrite, replaced = false)
             }
@@ -1854,7 +1887,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * Wallet creation never blocks on binding (the API 28 lesson from 256522c2): ANY failure on the
      * bound door — keygen refused, a lapsed auth window, a vendor quirk — falls back to the legacy one.
      */
-    private class SealedRecord(val authBound: Boolean, val seed: EncryptedData, val passphrase: EncryptedData?)
+    /** [layerKeyId]: the data key the seed is sealed under inside the Keystore's seal, or null when it is not layered. */
+    private class SealedRecord(val authBound: Boolean, val seed: EncryptedData, val passphrase: EncryptedData?, val layerKeyId: String?)
 
     /**
      * KS-BIND. Asked by the step that is about to write a NEW wallet record (PIN setup, after the
@@ -1902,7 +1936,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
             seedIsAuthBound() -> true
             !keyStoreManager.isDeviceSecure() -> false
             else -> {
-                loadSeed()?.fill(0)
+                loadOuterSeed()?.fill(0)
                 seedIsAuthBound().also {
                     android.util.Log.i("WalletManager", "KS-LOCK-WARN: wallet key bound after a new screen lock=$it")
                 }
@@ -1975,27 +2009,57 @@ class WalletManager @Suppress("LongParameterList") constructor(
     private fun throwIfBoundKeyLost(e: Exception) {
         if (boundKeyStateOnFailure(e, keyStoreManager.authBoundKeyExists()).neverOpens) {
             android.util.Log.w("WalletManager", "KS-BIND: auth-bound key gone or invalidated (${e::class.java.simpleName}); record kept")
-            throw KeystoreKeyInvalidatedException(e)
+            // A missing key alone is no proof while the phone still has its lock ([KeystoreKeyInvalidatedException.proven]).
+            val proven = keystoreAuthFailureOf(e) == KeystoreAuthFailure.INVALIDATED || keyStoreManager.deviceLockIsOff()
+            throw KeystoreKeyInvalidatedException(e, proven)
         }
     }
 
-    private fun sealRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?): SealedRecord {
-        if (keyStoreManager.createAuthBoundKey()) {
+    private fun sealRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, rewrite: Boolean): SealedRecord {
+        // PIN-LAYER: with the data key held (a PIN typed in this process), the seed is sealed in the
+        // inner envelope first, and the Keystore seals the envelope. With none held it is sealed as
+        // today and is layered at a later read that has the key ([layerRecordIfKeyHeld]).
+        val dataKey = PinLayerKey.copy() ?: return sealOuter(mnemonicBytes, passphrase, layerKeyId = null, rewrite)
+        var inner: ByteArray? = null
+        try {
+            inner = PinSeedLayer.sealInner(mnemonicBytes, dataKey, pinLayerContext())
+            return sealOuter(inner, passphrase, layerKeyId = DataKeyHolder.idOf(dataKey), rewrite)
+        } finally {
+            dataKey.fill(0)
+            inner?.fill(0)
+        }
+    }
+
+    /** The AAD that binds an inner envelope to this wallet's record (one data key serves every wallet). */
+    private fun pinLayerContext(): ByteArray = WalletStores.seedRecordPrefs(scope).toByteArray(Charsets.UTF_8)
+
+    /** The Keystore half of [sealRecord]: [seedBytes] (the mnemonic, or its inner envelope) and the passphrase. */
+    private fun sealOuter(seedBytes: ByteArray, passphrase: ByteArray?, layerKeyId: String?, rewrite: Boolean): SealedRecord {
+        val mnemonicBytes = seedBytes
+        // [rewrite]: a wallet's stored record is sealed anew, so the key it is sealed under is there. It is
+        // used, never made: a Keystore lookup that failed can read as "no such key", and a new key under
+        // that alias would leave the stored record unreadable if this write then did not land. A record
+        // bound to the device lock stays bound: when that key does not seal now, this throws.
+        val boundNow = rewrite && seedIsAuthBound()
+        if (boundNow || keyStoreManager.createAuthBoundKey()) {
             try {
                 return SealedRecord(
                     authBound = true,
                     seed = keyStoreManager.encryptAuthBound(mnemonicBytes),
                     passphrase = passphrase?.let { keyStoreManager.encryptAuthBound(it) },
+                    layerKeyId = layerKeyId,
                 )
             } catch (e: Exception) {
+                if (boundNow) throw e
                 android.util.Log.w("WalletManager", "auth-bound blob write failed (${e::class.java.simpleName}) — using legacy key")
             }
         }
-        keyStoreManager.createKey()
+        if (!rewrite) keyStoreManager.createKey()
         return SealedRecord(
             authBound = false,
             seed = keyStoreManager.encrypt(mnemonicBytes),
             passphrase = passphrase?.let { keyStoreManager.encrypt(it) },
+            layerKeyId = layerKeyId,
         )
     }
 
@@ -2013,15 +2077,15 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * "mnemonic"), so the two must remain the same wallet.
      */
     private fun writeSeedRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, creationTimeSecs: Long, origin: String): Boolean {
-        val sealed = sealForNewRecord(mnemonicBytes, passphrase) ?: return false
+        val sealed = sealForNewRecord(mnemonicBytes, passphrase, rewrite = true) ?: return false
         // Its one caller rewrites the record of the SAME wallet: every key the record does not own stays.
         namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
         return storeSeedRecord(sealed, mnemonicBytes, passphrase, creationTimeSecs, origin, PropertiesWrite.Keep)
     }
 
     /** The seal half of [writeSeedRecord]: null (logged) when nothing could seal the record. */
-    private fun sealForNewRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?): SealedRecord? = try {
-        sealRecord(mnemonicBytes, passphrase?.takeIf { it.isNotEmpty() })
+    private fun sealForNewRecord(mnemonicBytes: ByteArray, passphrase: ByteArray?, rewrite: Boolean = false): SealedRecord? = try {
+        sealRecord(mnemonicBytes, passphrase?.takeIf { it.isNotEmpty() }, rewrite)
     } catch (e: Exception) {
         android.util.Log.e("WalletManager", "wallet record not sealed (${e::class.java.simpleName}); no wallet was made")
         null
@@ -2054,6 +2118,10 @@ class WalletManager @Suppress("LongParameterList") constructor(
         edit.putString(seedCt, seedHex).putString(seedIv, bytesToHex(sealed.seed.iv))
         sealed.passphrase?.let { edit.putString(passCt, bytesToHex(it.ciphertext)).putString(passIv, bytesToHex(it.iv)) }
         identity?.let { edit.putString(KEY_FINGERPRINT_V2, it) }
+        sealed.layerKeyId?.let { id ->
+            edit.putString(KEY_LAYER_KEY_ID, id)
+            identity?.let { edit.putString(KEY_LAYER_IDENTITY, it) }
+        }
         edit.putLong(KEY_CREATION_TIME, creationTimeSecs)
             .putBoolean(KEY_HAS_PASSPHRASE, sealed.passphrase != null)
             .putInt(KEY_RECORD_VERSION, SEED_RECORD_VERSION)
@@ -2072,6 +2140,7 @@ class WalletManager @Suppress("LongParameterList") constructor(
         val readsBack = landed &&
             prefs.getInt(KEY_RECORD_VERSION, 0) == SEED_RECORD_VERSION &&
             prefs.getString(seedCt, null) == seedHex &&
+            prefs.getString(KEY_LAYER_KEY_ID, null) == sealed.layerKeyId &&
             prefs.contains(KEY_HAS_PASSPHRASE) && prefs.getBoolean(KEY_HAS_PASSPHRASE, false) == (sealed.passphrase != null) &&
             prefs.getLong(KEY_CREATION_TIME, -1L) == creationTimeSecs &&
             (
@@ -2299,7 +2368,180 @@ class WalletManager @Suppress("LongParameterList") constructor(
      * @throws KeystoreKeyInvalidatedException when the device lock screen was removed —
      *   only the written recovery phrase recovers the wallet, and the UI says exactly that.
      */
-    private fun loadSeed(): ByteArray? {
+    private fun loadSeed(layer: Boolean = true): ByteArray? {
+        val outer = loadOuterSeed() ?: return null
+        if (!PinSeedLayer.isInnerEnvelope(outer)) {
+            if (layer) layerRecordIfKeyHeld(outer)
+            return outer
+        }
+        // PIN-LAYER: the Keystore opened the envelope; the data key opens the seed.
+        val dataKey = PinLayerKey.copy()
+        if (dataKey == null) {
+            outer.fill(0)
+            throw PinLayerLockedException()
+        }
+        return try {
+            PinSeedLayer.openInner(outer, dataKey, pinLayerContext())
+        } catch (e: java.security.GeneralSecurityException) {
+            // The held key is not this record's (a PIN store replaced after the record was layered).
+            runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: the held data key does not open this record") }
+            throw PinLayerLockedException()
+        } finally {
+            dataKey.fill(0)
+            outer.fill(0)
+        }
+    }
+
+    /** What the Keystore's seal holds: an inner envelope (true), a plain mnemonic (false), or null when it cannot be read now. */
+    private fun outerIsEnvelope(): Boolean? = try {
+        loadOuterSeed()?.let { outer -> PinSeedLayer.isInnerEnvelope(outer).also { outer.fill(0) } }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** True when the stored seed is sealed under the PIN layer. Decrypts the outer seal only; never throws. */
+    fun recordIsPinLayered(): Boolean = outerIsEnvelope() == true
+
+    /**
+     * How this wallet's record stands to the PIN layer in this process. The record's own plain fields
+     * answer for nearly every call; only one that would be said not to open is looked at behind the
+     * Keystore's seal first, since a release before the layer may have replaced it. Never throws.
+     */
+    fun pinLayerState(): PinLayerState {
+        val sealedUnder = prefs.getString(KEY_LAYER_KEY_ID, null)
+        if (sealedUnder == null || !hasSavedWallet()) return PinLayerState.NOT_LAYERED
+        val held = PinLayerKey.heldId()
+        if (held == sealedUnder) return PinLayerState.OPENS
+        if (outerIsEnvelope() == false) return PinLayerState.NOT_LAYERED
+        return if (held == null) PinLayerState.LOCKED else PinLayerState.NEEDS_PHRASE
+    }
+
+    /** PIN-LAYER: layers this record now if it is still plain and the data key is held ([layerRecordIfKeyHeld]). Never throws. */
+    fun layerIfPlain() {
+        if (!PinLayerKey.held() || !hasSavedWallet() || prefs.contains(KEY_LAYER_KEY_ID)) return
+        try {
+            loadSeed()?.fill(0)
+        } catch (e: Exception) {
+            runCatching { android.util.Log.i("WalletManager", "PIN-LAYER: a wallet stays as it is until a later unlock (${e::class.java.simpleName})") }
+        }
+    }
+
+    /**
+     * PIN-LAYER: the record just opened is layered and is [identity]'s. What it says in the open is made
+     * true again: 4.1.6, run over it after a downgrade, cannot read the envelope and writes the identity of
+     * a wallet that does not exist (the callers rewrite [KEY_FINGERPRINT_V2] themselves).
+     */
+    private fun keepLayerIdentity(identity: String) {
+        val id = PinLayerKey.heldId() ?: return
+        if (prefs.getString(KEY_LAYER_KEY_ID, null) == id && layerIdentity() == identity) return
+        if (!recordIsPinLayered()) return
+        if (!prefs.edit().putString(KEY_LAYER_KEY_ID, id).putString(KEY_LAYER_IDENTITY, identity).commit()) {
+            runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: the layer's own identity was not written; tried again at the next unlock") }
+        }
+    }
+
+    /**
+     * PIN-LAYER migration (spec, "The key step at an unlock"): a plain record read while the data key is held is sealed again with the inner layer. Verified
+     * before destructive: the new seal must open, outer and inner, to [mnemonicBytes] before the record
+     * is replaced, and a record bound to the device lock is never rewritten onto the unbound key. Any
+     * failure keeps the plain record exactly as it was and is retried at a later read. Never throws.
+     */
+    private fun layerRecordIfKeyHeld(mnemonicBytes: ByteArray) {
+        if (!PinLayerKey.held() || WipeGuard.wiping) return
+        try {
+            synchronized(SEED_MIGRATION_LOCKS.computeIfAbsent(WalletStores.seedRecordPrefs(scope)) { Any() }) {
+                // Re-checked inside: a migration that finished while this one waited left a layered record.
+                val current = loadOuterSeed() ?: return
+                val stillPlain = try {
+                    !PinSeedLayer.isInnerEnvelope(current) && current.contentEquals(mnemonicBytes)
+                } finally {
+                    current.fill(0)
+                }
+                if (!stillPlain) return
+                val stored = storedPassphrase()
+                if (stored is StoredPassphrase.Unknown) return
+                val pass = (stored as? StoredPassphrase.Present)?.bytes
+                try {
+                    // The layered record must carry this wallet's identity: the forgotten-PIN path can
+                    // compare nothing else once the seed is behind the layer.
+                    val identity = identityOf(mnemonicBytes, pass) ?: return
+                    if (recordIdentity()?.let { it != identity } == true) return
+                    val sealed = sealForNewRecord(mnemonicBytes, pass, rewrite = true) ?: return
+                    if (!sealOpensTo(sealed, mnemonicBytes)) {
+                        runCatching { android.util.Log.e("WalletManager", "PIN-LAYER: the layered seal did not verify; record kept as it was") }
+                        return
+                    }
+                    val origin = prefs.getString(KEY_ORIGIN, null) ?: ORIGIN_RESTORED
+                    namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
+                    val landed = storeSeedRecord(sealed, mnemonicBytes, pass, prefs.getLong(KEY_CREATION_TIME, 0L), origin, PropertiesWrite.Keep)
+                    runCatching { android.util.Log.i("WalletManager", "PIN-LAYER: wallet record layered=$landed") }
+                } finally {
+                    pass?.fill(0)
+                }
+            }
+        } catch (e: Exception) {
+            runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: layering deferred (${e::class.java.simpleName})") }
+        } catch (e: OutOfMemoryError) {
+            runCatching { android.util.Log.w("WalletManager", "PIN-LAYER: layering deferred (no memory)") }
+        }
+    }
+
+    /** [sealed] decrypts under its key and opens, through the held data key, to exactly [mnemonicBytes]. */
+    private fun sealOpensTo(sealed: SealedRecord, mnemonicBytes: ByteArray): Boolean {
+        val outer = if (sealed.authBound) keyStoreManager.decryptAuthBound(sealed.seed) else keyStoreManager.decrypt(sealed.seed)
+        val dataKey = PinLayerKey.copy() ?: run { outer.fill(0); return false }
+        return try {
+            if (!PinSeedLayer.isInnerEnvelope(outer)) return false
+            val opened = PinSeedLayer.openInner(outer, dataKey, pinLayerContext())
+            try { opened.contentEquals(mnemonicBytes) } finally { opened.fill(0) }
+        } catch (e: java.security.GeneralSecurityException) {
+            false
+        } finally {
+            outer.fill(0)
+            dataKey.fill(0)
+        }
+    }
+
+    /**
+     * PIN-LAYER, the forgotten-PIN path (owner decision 2026-12-28: restore from the recovery phrase
+     * is the only way back). The record is layered and no key in this process opens it, because the
+     * key was wrapped under the PIN that is gone. [mnemonic] + [passphrase], typed by the user, are
+     * written as this wallet's record again, sealed as today (the new PIN layers it at its next read).
+     *
+     * Refused (false, nothing written) unless the record is layered, no held key opens it, and what was
+     * typed derives exactly the identity the record stores ([recordIdentity], or [layerIdentity], which a
+     * downgrade to 4.1.6 leaves alone): only the same wallet ever replaces it. The creation time, origin and the wallet's properties stay as they were. The
+     * caller owns and zeroes both arrays.
+     *
+     * @throws KeystoreUserAuthRequiredException / KeystoreKeyInvalidatedException as [loadSeed].
+     */
+    fun rebuildLayeredRecordFromPhrase(mnemonic: ByteArray, passphrase: ByteArray?): Boolean {
+        val pass = passphrase?.takeIf { it.isNotEmpty() }
+        val stored = setOfNotNull(recordIdentity(), layerIdentity())
+        if (stored.isEmpty()) return false
+        // The Keystore's refusals (the device-lock prompt, a key lost with the lock) reach the caller,
+        // which asks for the device lock and tries again.
+        val outer = loadOuterSeed() ?: return false
+        val layered = try { PinSeedLayer.isInnerEnvelope(outer) } finally { outer.fill(0) }
+        if (!layered) return false
+        try {
+            loadSeed()?.fill(0)
+            return false // a held key opens it: nothing to rebuild
+        } catch (e: PinLayerLockedException) {
+            // the case this is for
+        }
+        if (identityOf(mnemonic, pass) !in stored) return false
+        val origin = prefs.getString(KEY_ORIGIN, null) ?: ORIGIN_RESTORED
+        val creation = prefs.getLong(KEY_CREATION_TIME, 0L)
+        val sealed = sealForNewRecord(mnemonic, pass, rewrite = true) ?: return false
+        namingAcrossReseal(bytesToHex(sealed.seed.ciphertext))
+        return storeSeedRecord(sealed, mnemonic, pass, creation, origin, PropertiesWrite.Keep).also {
+            runCatching { android.util.Log.i("WalletManager", "PIN-LAYER: wallet record rebuilt=$it") }
+        }
+    }
+
+    /** The Keystore half of [loadSeed]: the mnemonic, or its inner envelope on a layered record. */
+    private fun loadOuterSeed(): ByteArray? {
         val ctV2 = prefs.getString("encrypted_seed_v2", null)
         val ivV2 = prefs.getString("encrypted_seed_iv_v2", null)
         if (ctV2 != null && ivV2 != null) {
@@ -2493,7 +2735,8 @@ class WalletManager @Suppress("LongParameterList") constructor(
     /** The record reads "no passphrase", and its own identity is not the wallet that opens with none. */
     private fun noPassphraseContradicted(): Boolean {
         if (!prefs.contains(KEY_FINGERPRINT_V2)) return false
-        val mnemonicBytes = loadSeed() ?: return false
+        // No layering from here: the migration itself asks storedPassphrase, which asks this.
+        val mnemonicBytes = loadSeed(layer = false) ?: return false
         return try {
             deriveSeedForIdentity(mnemonicBytes, null)?.let { derived ->
                 try {

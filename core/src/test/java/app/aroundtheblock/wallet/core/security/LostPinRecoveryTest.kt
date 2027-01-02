@@ -126,7 +126,7 @@ class LostPinRecoveryTest {
                 checkpointTimeNative = { 1_400_000_000L + it },
             )
         }
-        val provisioner = WalletProvisioner(registry, factory, eraser, deriveSeed, nowSecs = { 1_800_000_000L })
+        val provisioner = WalletProvisioner(registry, factory, eraser, deriveSeed, app.aroundtheblock.wallet.core.wallets.AddWalletGate(PinManager(RecordingPinStore())), nowSecs = { 1_800_000_000L })
         val pinStore = RecordingPinStore()
         val pinManager = PinManager(pinStore, clock = clock)
         val onboardingPin = OnboardingPin(pinManager, registry, factory)
@@ -154,7 +154,7 @@ class LostPinRecoveryTest {
         fun addWallet(phrase: String, pass: ByteArray? = null, testnet: Boolean = false): String {
             val entry = provisioner.prepareSeedKey(testnet, WalletOrigin.RESTORED)!!.first
             testnetOf[entry.id] = testnet
-            val r = provisioner.add(entry, phrase, pass, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
+            val r = provisioner.add(entry, app.aroundtheblock.wallet.core.wallets.AddWalletProof.PIN, phrase, pass, 1_704_067_200L, WalletIdentityProperties.UPGRADE_ROW)
             assertTrue("$r", r is AddResult.Added)
             derived.clear()
             vault.events.clear()
@@ -296,7 +296,7 @@ class LostPinRecoveryTest {
         d.installLegacy(phraseA)
         d.addWallet(phraseC, testnet = true)
 
-        assertEquals(LostPinOutcome.Mismatch, d.prove(phraseC))
+        assertEquals(LostPinOutcome.TestnetPhrase, d.prove(phraseC))
         assertTrue(d.trySetPin() is PhraseOwedException)
         assertFalse(d.pinSet())
     }
@@ -413,6 +413,18 @@ class LostPinRecoveryTest {
         val d = Device()
         d.installLegacy()
         assertEquals(LostPinOutcome.KeyLost, d.prove(phraseA) { throw KeystoreKeyInvalidatedException(RuntimeException("gone")) })
+        assertTrue(d.trySetPin() is PhraseOwedException)
+    }
+
+    @Test fun `a key that was not found is not said to be gone, also after the device lock, and sets nothing`() {
+        val d = Device()
+        d.installLegacy()
+        val notFound = { KeystoreKeyInvalidatedException(RuntimeException("no such key"), proven = false) }
+        assertEquals(LostPinOutcome.KeyNotFound, d.prove(phraseA) { throw notFound() })
+        var tries = 0
+        assertEquals(LostPinOutcome.KeyNotFound, d.prove(phraseA) {
+            throw if (tries++ == 0) KeystoreUserAuthRequiredException(RuntimeException("window")) else notFound()
+        })
         assertTrue(d.trySetPin() is PhraseOwedException)
     }
 

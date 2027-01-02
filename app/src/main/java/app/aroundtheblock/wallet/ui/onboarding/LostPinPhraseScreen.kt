@@ -48,12 +48,12 @@ import app.aroundtheblock.wallet.core.Bip39Passphrase
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
 import app.aroundtheblock.wallet.core.security.BiometricAuth
 import app.aroundtheblock.wallet.core.security.BiometricResult
-import app.aroundtheblock.wallet.core.security.LostPinOutcome
 import app.aroundtheblock.wallet.core.security.LostPinRecovery
 import app.aroundtheblock.wallet.ui.components.SecureWindow
 import app.aroundtheblock.wallet.ui.components.keyboardPadding
+import app.aroundtheblock.wallet.ui.components.pinLockedCountdownMessage
 import app.aroundtheblock.wallet.ui.navigation.LOST_PIN_PHRASE_ROUTE
-import app.aroundtheblock.wallet.ui.navigation.pinSetupRoute
+import app.aroundtheblock.wallet.ui.navigation.WALLET_PHRASE_DONE_KEY
 import app.aroundtheblock.wallet.ui.theme.DigiByteAccent
 import app.aroundtheblock.wallet.ui.theme.DigiByteBlue
 import app.aroundtheblock.wallet.ui.theme.DigiByteRed
@@ -73,11 +73,15 @@ interface LostPinEntryPoint {
  * field; no Skip and no erase button (Q3); Back leaves the app (this screen is the only one on the
  * stack). Screenshots are blocked, as on the restore. A wrong phrase keeps the words and says so; it
  * is not counted and has no cooldown.
+ *
+ * PIN-LAYER opens the same screen over the unlock screen ([asks]): "Forgot PIN?", where a wrong phrase
+ * counts as a wrong PIN, and the repair of a wallet the right PIN does not open. Both can be left again.
  */
 @Composable
 fun LostPinPhraseScreen(
     navController: NavController,
     biometricAuth: BiometricAuth,
+    asks: PhraseAsk = PhraseAsk.LOST_PIN,
     viewModel: LostPinPhraseViewModel = hiltViewModel(),
 ) {
     SecureWindow()
@@ -93,50 +97,44 @@ fun LostPinPhraseScreen(
     var passphraseExpanded by remember { mutableStateOf(false) }
     var passphrase by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
-    var keyLost by remember { mutableStateOf(false) }
+    var keyGone by remember { mutableStateOf<KeyGone?>(null) }
 
     val promptTitle = stringResource(R.string.app_name_display)
     val promptSubtitle = stringResource(R.string.lost_pin_prompt_subtitle)
-    val mismatchMsg = stringResource(R.string.lost_pin_mismatch)
-    val uncheckedMsg = stringResource(R.string.lost_pin_unchecked)
-    val unreadableMsg = stringResource(R.string.lost_pin_unreadable)
-    val activeUnreadableMsg = stringResource(R.string.lost_pin_active_unreadable)
+    val resources = context.resources
 
     LaunchedEffect(state) {
         val done = state as? LostPinPhraseViewModel.State.Done ?: return@LaunchedEffect
-        when (val outcome = done.outcome) {
-            is LostPinOutcome.Opened -> {
-                // The phrase screen is replaced by PIN setup; Back there leaves the app.
-                navController.navigate(pinSetupRoute(outcome.pinOnly)) {
-                    popUpTo(LOST_PIN_PHRASE_ROUTE) { inclusive = true }
-                    launchSingleTop = true
-                }
+        when (val step = phraseStep(done.outcome)) {
+            is PhraseStep.Go -> navController.navigate(step.route) {
+                popUpTo(if (asks == PhraseAsk.LOST_PIN) LOST_PIN_PHRASE_ROUTE else "unlock") { inclusive = true }
+                launchSingleTop = true
             }
-            LostPinOutcome.Mismatch -> message = mismatchMsg
-            LostPinOutcome.Unchecked -> message = uncheckedMsg
-            LostPinOutcome.Unreadable -> message = unreadableMsg
-            LostPinOutcome.ActiveUnreadable -> message = activeUnreadableMsg
-            LostPinOutcome.KeyLost -> keyLost = true
-            // The app restarts into the matched wallet; nothing to show meanwhile.
-            is LostPinOutcome.SwitchTo -> Unit
-            // A PIN was set meanwhile, or no record is left: the start decides again.
-            LostPinOutcome.NotNeeded -> message = uncheckedMsg
+            PhraseStep.BackToUnlock -> {
+                navController.previousBackStackEntry?.savedStateHandle?.set(WALLET_PHRASE_DONE_KEY, true)
+                navController.popBackStack()
+            }
+            is PhraseStep.Say -> message = listOfNotNull(
+                step.text?.let { resources.getString(it) },
+                step.lockedUntil?.let { pinLockedCountdownMessage(resources, it) },
+            ).joinToString(" ")
+            PhraseStep.KeyLost -> keyGone = viewModel.keyGone()
+            PhraseStep.Wait -> Unit
         }
         viewModel.consumed()
     }
 
     val checking = state is LostPinPhraseViewModel.State.Checking
+    // Empty for the moment it takes to read: never the other text first.
+    val body by androidx.compose.runtime.produceState<Int?>(null, asks) { value = viewModel.body(asks) }
+    // The check goes on in the ViewModel: leaving under it would lose its answer.
+    androidx.activity.compose.BackHandler(enabled = checking) {}
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A1628))) {
-        if (keyLost) {
-            // The wallet key went with the device lock: only a restore from the phrase recovers it.
-            Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.unlock_device_lock_removed),
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                )
-            }
+        keyGone?.let { gone ->
+            // The wallet key went with the device lock: the phrase typed here cannot open it, and where it can
+            // is said. Opened over the unlock screen, the way back to it is a button.
+            KeyGonePage(gone, onBack = { navController.popBackStack(); Unit }.takeIf { asks != PhraseAsk.LOST_PIN })
             return@Box
         }
         Column(
@@ -154,7 +152,7 @@ fun LostPinPhraseScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.lost_pin_body),
+                text = body?.let { stringResource(it) }.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFB0BEC5)
             )
@@ -249,6 +247,7 @@ fun LostPinPhraseScreen(
                     viewModel.submit(
                         phrase = normalized.toByteArray(Charsets.UTF_8),
                         passphrase = Bip39Passphrase.prepare(entered),
+                        asks = asks,
                         deviceCredential = {
                             val a = activity
                             a != null && biometricAuth.authenticateDeviceCredential(a, title = promptTitle, subtitle = promptSubtitle) is BiometricResult.Success
@@ -268,13 +267,43 @@ fun LostPinPhraseScreen(
             }
 
             Spacer(Modifier.height(20.dp))
-            // Q3: no erase button. Someone without the phrase is told plainly what it costs.
-            Text(
-                text = stringResource(R.string.lost_pin_no_phrase),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF8FA1B8)
-            )
+            if (asks == PhraseAsk.LOST_PIN) {
+                // Q3: no erase button. Someone without the phrase is told plainly what it costs.
+                Text(
+                    text = stringResource(R.string.lost_pin_no_phrase),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF8FA1B8)
+                )
+            } else {
+                androidx.compose.material3.TextButton(
+                    onClick = { navController.popBackStack() },
+                    enabled = !checking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.common_back), color = DigiByteAccent) }
+            }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** The wallet's key is gone with the phone's screen lock: what brings the wallet back, and the way back if there is one. */
+@Composable
+internal fun KeyGonePage(gone: KeyGone, onBack: (() -> Unit)?) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(gone.text),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        if (onBack != null) {
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Text(stringResource(R.string.common_back))
+            }
         }
     }
 }

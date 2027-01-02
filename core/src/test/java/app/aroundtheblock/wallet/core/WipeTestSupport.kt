@@ -28,6 +28,9 @@ internal class InMemoryPrefsFactory(
     /** Every store name that was ever opened or seeded. */
     fun names(): Set<String> = stores.keys
 
+    /** A new process: every store reads what its file holds. */
+    fun reloadAll() = stores.values.forEach { it.reload() }
+
     /** From now on `commit()` on [name] reports failure. */
     fun refuseWritesTo(name: String) { prefsFor(name).refuseWrites = true }
 }
@@ -42,6 +45,10 @@ internal class InMemoryPrefs : SharedPreferences {
     private val memory = LinkedHashMap<String, Any?>()
     val durable = LinkedHashMap<String, Any?>()
     var refuseWrites = false
+    fun reload() { memory.clear(); memory.putAll(durable) }
+
+    /** The file is there and could not be read: the platform hands out an empty map for the life of the process. */
+    fun readAsEmpty() = memory.clear()
     /** Called when a `commit()` that clears this store lands. */
     var onClear: (() -> Unit)? = null
 
@@ -98,11 +105,8 @@ internal class InMemoryPrefs : SharedPreferences {
         override fun commit(): Boolean {
             val before = LinkedHashMap(memory)
             write(memory)
-            val landed = !refuseWrites
-            if (landed) {
-                write(durable)
-                if (clearAll) onClear?.invoke()
-            }
+            val landed = !refuseWrites && Fault.op("prefs") { write(durable) }
+            if (landed && clearAll) onClear?.invoke()
             tellListeners(before)
             return landed
         }
@@ -133,15 +137,22 @@ internal class InMemoryPrefs : SharedPreferences {
  * [root] — real file I/O against a scratch directory, no device.
  */
 internal fun wipeTestContext(prefs: InMemoryPrefsFactory, root: File): Context {
-    val filesDir = File(root, "files").apply { mkdirs() }
-    val dbDir = File(root, "databases").apply { mkdirs() }
+    makeDeviceDirs(root)
+    return wipeTestContext({ prefs }, { root })
+}
+
+/** The directories a device always has, under [root]. */
+internal fun makeDeviceDirs(root: File) = listOf("files", "databases").forEach { File(root, it).mkdirs() }
+
+/** One context that shows whatever device [prefs] and [root] name at the time of the call ([makeDeviceDirs] first). */
+internal fun wipeTestContext(prefs: () -> InMemoryPrefsFactory, root: () -> File): Context {
     val ctx = mockk<Context>(relaxed = true)
-    every { ctx.getSharedPreferences(any(), any()) } answers { prefs.prefsFor(firstArg()) }
-    every { ctx.filesDir } returns filesDir
+    every { ctx.getSharedPreferences(any(), any()) } answers { prefs().prefsFor(firstArg()) }
+    every { ctx.filesDir } answers { File(root(), "files") }
     // A device always has a data directory. These preferences are in memory, so none has a file in it.
-    every { ctx.dataDir } returns root
-    every { ctx.cacheDir } returns File(root, "cache")
-    every { ctx.getDatabasePath(any()) } answers { File(dbDir, firstArg<String>()) }
+    every { ctx.dataDir } answers { root() }
+    every { ctx.cacheDir } answers { File(root(), "cache") }
+    every { ctx.getDatabasePath(any()) } answers { File(File(root(), "databases"), firstArg<String>()) }
     every { ctx.applicationContext } returns ctx
     return ctx
 }
@@ -162,15 +173,67 @@ internal fun leftNamedFor(id: String, prefs: InMemoryPrefsFactory, root: File, v
 internal class RecordingPinStore : PinStore {
     val map = LinkedHashMap<String, Any>()
     val writes = mutableListOf<String>()
+
+    /** One write, numbered by [Fault]: it lands whole or throws, as the sealed file's do. */
+    private fun write(what: String, land: () -> Unit) {
+        if (!Fault.op("pin:$what", land)) throw app.aroundtheblock.wallet.core.security.PinStoreWriteException("refused")
+    }
     override fun getInt(key: String, def: Int) = map[key] as? Int ?: def
     override fun getLong(key: String, def: Long) = map[key] as? Long ?: def
     override fun getString(key: String) = map[key] as? String
     override fun getBoolean(key: String, def: Boolean) = map[key] as? Boolean ?: def
     override fun contains(key: String) = map.containsKey(key)
-    override fun putInt(key: String, value: Int) { map[key] = value; writes += "put:$key" }
-    override fun putLong(key: String, value: Long) { map[key] = value; writes += "put:$key" }
-    override fun putString(key: String, value: String) { map[key] = value; writes += "put:$key" }
-    override fun putBoolean(key: String, value: Boolean) { map[key] = value; writes += "put:$key" }
-    override fun remove(key: String) { map.remove(key); writes += "remove:$key" }
+    private fun put(key: String, value: Any) { map[key] = value; writes += "put:$key" }
+    private fun drop(key: String) { map.remove(key); writes += "remove:$key" }
+    override fun putInt(key: String, value: Int) = write(key) { put(key, value) }
+    override fun putLong(key: String, value: Long) = write(key) { put(key, value) }
+    override fun putString(key: String, value: String) = write(key) { put(key, value) }
+    override fun putBoolean(key: String, value: Boolean) = write(key) { put(key, value) }
+    override fun remove(key: String) = write("-$key") { drop(key) }
+    override fun commit(edit: app.aroundtheblock.wallet.core.security.PinStoreEdit) = write("commit${edit.strings.keys}") {
+        edit.removals.forEach(::drop)
+        for (values in listOf(edit.ints, edit.longs, edit.booleans, edit.strings)) values.forEach { (k, v) -> put(k, v) }
+    }
     override fun clear() { map.clear(); writes += "clear" }
+}
+
+/**
+ * One fault over the numbered steps of a flow: every write, Keystore call and KDF run that goes through
+ * [op]. It does nothing, and records nothing, until a test arms it. From a [Kill] on every later step throws
+ * too, so what a flow catches and carries on with still reaches no disk.
+ */
+internal object Fault {
+    class Kill : Error("killed")
+    enum class Mode { KILL_BEFORE, KILL_AFTER, FAIL_ONCE, FAIL_FROM, FAIL_THEN_KILL }
+
+    private var armed = false
+    private var mode: Mode? = null
+    private var at = -1
+    private var dead = false
+    private val seen = mutableListOf<String>()
+
+    /** The steps taken since [arm]. */
+    val trace: List<String> get() = seen.toList()
+
+    /** Numbers the steps from here on; with a [mode], step [at] goes wrong. */
+    fun arm(mode: Mode? = null, at: Int = -1) { reset(); armed = true; this.mode = mode; this.at = at }
+    fun reset() { armed = false; mode = null; at = -1; dead = false; seen.clear() }
+
+    /** Runs [land] and answers true, or false for a step that fails without landing. */
+    fun op(what: String, land: () -> Unit = {}): Boolean {
+        if (!armed) { land(); return true }
+        if (dead) throw Kill()
+        val me = seen.size
+        seen += what
+        when (mode) {
+            Mode.KILL_BEFORE -> if (me == at) { dead = true; throw Kill() }
+            Mode.KILL_AFTER -> if (me == at) { land(); dead = true; throw Kill() }
+            Mode.FAIL_ONCE -> if (me == at) return false
+            Mode.FAIL_FROM -> if (me >= at) return false
+            Mode.FAIL_THEN_KILL -> if (me == at) return false else if (me > at) { dead = true; throw Kill() }
+            null -> Unit
+        }
+        land()
+        return true
+    }
 }

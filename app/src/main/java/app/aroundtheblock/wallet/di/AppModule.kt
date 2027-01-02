@@ -59,11 +59,13 @@ object AppModule {
         registry: WalletRegistry,
         walletManagerFactory: WalletManagerFactory,
         eraser: WalletStoreEraser,
+        pinManager: PinManager,
     ): WalletProvisioner = WalletProvisioner(
         registry,
         walletManagerFactory,
         eraser,
         deriveSeed = { m, p -> app.aroundtheblock.wallet.core.bridge.NativeBridge.mnemonicToSeed(m, p) },
+        gate = app.aroundtheblock.wallet.core.wallets.AddWalletGate(pinManager),
     )
 
     @Provides @Singleton
@@ -97,6 +99,14 @@ object AppModule {
         walletManagerFactory: WalletManagerFactory,
     ): app.aroundtheblock.wallet.core.security.OnboardingPin =
         app.aroundtheblock.wallet.core.security.OnboardingPin(pinManager, registry, walletManagerFactory)
+
+    /** PIN-LAYER over every wallet on the phone: which need their own phrase, and layering the rest. */
+    @Provides @Singleton
+    fun providePinLayerWallets(
+        registry: WalletRegistry,
+        walletManagerFactory: WalletManagerFactory,
+    ): app.aroundtheblock.wallet.core.security.PinLayerWallets =
+        app.aroundtheblock.wallet.core.security.PinLayerWallets(registry, walletManagerFactory)
 
     @Provides @Singleton
     fun provideBiometricAuth(): BiometricAuth = BiometricAuth()
@@ -241,6 +251,10 @@ object AppModule {
                 // The process ends here: no media of this wallet is fetched, kept or played any more.
                 app.aroundtheblock.wallet.core.media.AssetMediaStores.closeAll()
                 app.aroundtheblock.wallet.AppRestart.restart(context)
+            },
+            selectNetwork = { testnet ->
+                context.getSharedPreferences("dgb_settings", Context.MODE_PRIVATE)
+                    .edit().putBoolean("dgb_network_testnet", testnet).commit()
             },
         )
 

@@ -78,7 +78,7 @@ class NavigationRouteIntegrityTest {
             val text = file.readText()
             val byConst = Regex("""navigate\(\s*([A-Z][A-Z0-9_]*)\s*[,)]""").findAll(text)
                 .map { (consts[it.groupValues[1]] ?: "<unresolved ${it.groupValues[1]}>") to file.path }
-            val byBuilder = Regex("""navigate\(\s*(?:[\w.]+\.)?(\w+Route)\(""").findAll(text)
+            val byBuilder = Regex("""(?:navigate|PhraseStep\.Go)\(\s*(?:[\w.]+\.)?(\w+Route)\(""").findAll(text)
                 .mapNotNull { m -> builders[m.groupValues[1]]?.let { it to file.path } }
             byConst + byBuilder
         }.toList()

@@ -70,4 +70,31 @@ class WalletSwitcherTest {
         listOf("nope", "pend", "tn").forEach { assertEquals(WalletSwitcher.Result.UNKNOWN_WALLET, s.switchTo(it)) }
         assertEquals(emptyList<String>(), calls)
     }
+
+    // ── PIN-LAYER: the way out of a closed wallet, on either network ──────────────────────────────
+
+    private fun crossing(saves: Boolean = true) = WalletSwitcher(
+        registry, { false }, { "legacy" }, { calls += "endWebSession"; true }, { calls += "restart" },
+        selectNetwork = { calls += "network:$it"; saves },
+    ).also {
+        every { registry.find("tn") } returns entry("tn", testnet = true)
+        every { registry.find(b) } returns entry(b)
+        every { registry.setActive(any(), any()) } answers { calls += "setActive:${firstArg<Boolean>()}:${secondArg<String>()}"; true }
+    }
+
+    @Test fun `a wallet of the other network is made active there, then the network is selected`() {
+        assertEquals(WalletSwitcher.Result.RESTARTING, crossing().open("tn", onTestnet = true))
+        assertEquals(listOf("setActive:true:tn", "network:true", "endWebSession", "restart"), calls)
+    }
+
+    @Test fun `on this network it is the ordinary switch`() {
+        assertEquals(WalletSwitcher.Result.RESTARTING, crossing().open(b, onTestnet = false))
+        assertEquals(listOf("setActive:false:$b", "endWebSession", "restart"), calls)
+    }
+
+    @Test fun `a network that was not stored, or a wallet that is not there, restarts nothing`() {
+        assertEquals(WalletSwitcher.Result.NOT_SAVED, crossing(saves = false).open("tn", onTestnet = true))
+        assertEquals(WalletSwitcher.Result.UNKNOWN_WALLET, crossing().open(b, onTestnet = true))
+        assertEquals(0, calls.count { it == "restart" })
+    }
 }

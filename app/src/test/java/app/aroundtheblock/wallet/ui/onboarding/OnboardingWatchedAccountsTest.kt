@@ -68,7 +68,7 @@ class OnboardingWatchedAccountsTest {
         every { ActiveWallet.scope(any()) } returns WalletScope.legacy(false)
         every { walletManager.recoverWallet(any(), any(), any(), any()) } returns true
         every { provisioner.prepareSeedKey(any(), any()) } returns (entry to SeedKeyReadiness.READY)
-        every { provisioner.add(any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
+        every { provisioner.add(any(), any(), any(), any(), any(), any()) } returns AddResult.Added(entry)
     }
 
     @After fun tearDown() {
@@ -106,7 +106,7 @@ class OnboardingWatchedAccountsTest {
         for ((source, set) in listOf(watching to both, plain to emptySet())) {
             val vm = vm(OnboardingMode.ADD).apply { answer(9L, source) }
             settle<AddResult> { vm.commitAdd(null, it) }
-            verify(exactly = 1) { provisioner.add(any(), phrase, null, 9L, match { it == WalletIdentityProperties.forRestored(source) && it.watchedAccounts == set }) }
+            verify(exactly = 1) { provisioner.add(any(), any(), phrase, null, 9L, match { it == WalletIdentityProperties.forRestored(source) && it.watchedAccounts == set }) }
         }
     }
 
@@ -120,7 +120,7 @@ class OnboardingWatchedAccountsTest {
         verify(exactly = 1) { walletManager.recoverWallet(other, 9L, null, WalletIdentityProperties.forRestored(plain)) }
         val add = vm(OnboardingMode.ADD).apply { answer(9L, watching); setRecoveryMnemonic(other) }
         assertEquals(AddResult.Failed, settle<AddResult> { add.commitAdd(null, it) })
-        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { provisioner.add(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun `answering again replaces the answer, with another year or another source`() {
@@ -134,7 +134,7 @@ class OnboardingWatchedAccountsTest {
         // The flow turned back to a create: its origin says so.
         OnboardingViewModel::class.java.getDeclaredField("_origin").apply { isAccessible = true }.set(vm, WalletOrigin.CREATED)
         settle<AddResult> { vm.commitAdd(null, it) }
-        verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), WalletIdentityProperties.forCreated()) }
+        verify(exactly = 1) { provisioner.add(any(), any(), any(), any(), any(), WalletIdentityProperties.forCreated()) }
 
         val code = gate("ui/onboarding/OnboardingViewModel.kt").code
         assertTrue(Regex("""_origin = WalletOrigin\.CREATED\s+clearRestoreAnswer\(\)""").containsMatchIn(code))

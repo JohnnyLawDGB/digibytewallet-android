@@ -520,7 +520,6 @@
     <string name="sec_change_pin">Alterar PIN</string>
     <string name="sec_change_pin_sub">Atualize o PIN de 6 dígitos da carteira</string>
     <string name="sec_biometric">Autenticação biométrica</string>
-    <string name="sec_biometric_yes">Desbloqueio por digital / rosto disponível</string>
     <string name="sec_biometric_no">Não disponível neste dispositivo</string>
     <string name="sec_autolock">Tempo de bloqueio automático</string>
     <string name="sec_wipe_after">Apagar após %1$d PINs errados</string>
@@ -1229,6 +1228,27 @@
     <string name="note_unavailable">As notas não podem ser lidas agora. Nenhuma pode ser salva até que possam ser lidas de novo.</string>
     <string name="note_not_saved">A nota não foi salva. Nada foi alterado.</string>
     <string name="note_full">Não há espaço para outra nota: há %1$d salvas. Apague uma primeiro.</string>
+    <!-- PIN-LAYER (4.1.7) -->
+    <string name="pin_layer_warning">Seu PIN também bloqueia as chaves da sua carteira. Se você esquecê-lo, só a sua frase de recuperação pode trazer a carteira de volta. Se perder os dois, os fundos não poderão ser acessados.</string>
+    <string name="unlock_pin_layer_locked">Esta carteira não pode ser aberta com o PIN definido neste celular. Restaure-a com a própria frase de recuperação.</string>
+    <string name="pin_key_not_ready">Seu PIN está certo, mas o celular não conseguiu abrir a chave da carteira agora, por exemplo por falta de memória. Nada foi alterado. Feche outros apps e tente novamente.</string>
+    <string name="wallet_phrase_done">A frase foi aceita. Digite seu PIN para abrir a carteira.</string>
+    <string name="unlock_enter_its_phrase">Digitar a frase de recuperação dela</string>
+    <string name="unlock_other_wallets">Abrir outra carteira</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Precisa da própria frase de recuperação</string>
+    <string name="unlock_forgot_pin">Esqueceu o PIN?</string>
+    <string name="forgot_pin_body">Digite a frase de recuperação de uma carteira deste celular e depois escolha um novo PIN. Se essa carteira tiver uma senha adicional (passphrase), digite-a também. Nada muda até a frase ser aceita. Uma frase errada inicia a mesma espera que um PIN errado, mas nunca apaga uma carteira. Depois disso, cada uma das outras carteiras deste celular pedirá a própria frase de recuperação antes de abrir. Uma carteira cuja frase você não tem não poderá ser aberta.</string>
+    <string name="wallet_phrase_body">Seu PIN está certo, mas não abre as chaves desta carteira. Digite a frase de recuperação desta carteira para abri-la de novo com seu PIN. Se ela tiver uma senha adicional (passphrase), digite-a também.</string>
+    <string name="pin_layer_notice_title">Guarde bem sua frase de recuperação</string>
+    <string name="pin_layer_notice_body">Seu PIN agora também bloqueia as chaves da sua carteira. Se você esquecê-lo, só a sua frase de recuperação traz a carteira de volta.</string>
+    <string name="pin_layer_notice_have">Eu tenho a frase</string>
+    <string name="pin_layer_notice_view">Ver frase</string>
+    <string name="sec_biometric_on">Ativado: desbloqueia o app e aprova envios</string>
+    <string name="sec_biometric_off">Desativado: o PIN é sempre pedido</string>
+    <string name="sec_biometric_pin_sub">Digite seu PIN para ativar o desbloqueio por digital / rosto</string>
+    <string name="sec_biometric_not_saved">Não foi possível salvar a configuração. Nada foi alterado.</string>
+    <string name="sec_pin_change_key_lost">Seu PIN está certo, mas uma carteira deste celular precisa antes da própria frase de recuperação. Abra essa carteira e digite a frase dela; depois altere o PIN.</string>
     <string name="notes_erased_with_wallet">Seus contatos e suas notas sobre pagamentos também são apagados. A frase de recuperação não os traz de volta.</string>
     <string name="contacts_title">Contatos</string>
     <string name="contacts_sub">Seus próprios nomes para endereços</string>
@@ -1257,6 +1277,10 @@
     <string name="contact_switch_dgb">Este contato tem um endereço DigiByte. Enviar DGB para ele em vez de DigiDollar? O valor digitado é apagado.</string>
     <string name="contact_switch_use">Usar este endereço</string>
     <string name="contact_not_for_asset">Este contato tem um endereço DigiDollar. Não é possível enviar um ativo para ele.</string>
+    <string name="phrase_is_testnet">Esta é a frase de uma carteira da testnet. Este celular também tem uma carteira da mainnet: digite a frase de recuperação de uma carteira da mainnet. Nada foi alterado nem contabilizado.</string>
+    <string name="first_pin_title">Digite seu PIN uma vez</string>
+    <string name="first_pin_body">Seu PIN agora também pode bloquear as chaves da sua carteira. Digite-o uma vez para ativar; depois disso, o app o pedirá após cada reinício.</string>
+    <string name="sec_biometric_off_pin_sub">Sem digital / rosto, só o seu PIN abre o app. Digite-o para desativar.</string>
     <string name="export_title">Exportar histórico</string>
     <string name="export_sub">Salve seus pagamentos em um arquivo CSV</string>
     <string name="export_warning">O arquivo não é criptografado. Quem puder abri-lo poderá ler seus pagamentos, endereços, nomes de contatos e notas, e também um serviço de nuvem, se você o salvar lá. Apagar a carteira não exclui o arquivo.</string>
@@ -1338,4 +1362,14 @@
     <string name="am_more">Este ativo tem mais arquivos que não são mostrados aqui.</string>
     <string name="am_artwork_full_screen">Imagem do ativo, tela cheia</string>
     <string name="al_has_media">Contém vídeo ou áudio</string>
+    <string name="first_pin_lost_send">Se você não sabe mais o seu PIN: envie os DigiByte, DigiDollar e ativos de cada carteira para uma carteira cuja frase de recuperação você tenha. Envie os DigiByte por último, porque os outros precisam deles para as taxas.</string>
+    <string name="first_pin_lost_new_wallet">Se você não sabe mais o seu PIN: adicione uma carteira, anote a frase de recuperação dela e use essa frase em “Esqueceu o PIN?” na tela de bloqueio para escolher um novo PIN.</string>
+    <string name="forgot_pin_body_before_first_pin">Digite a frase de recuperação de uma carteira deste celular e depois escolha um novo PIN. Se essa carteira tiver uma senha adicional (passphrase), digite-a também. Nada muda até a frase ser aceita. Uma frase errada inicia a mesma espera que um PIN errado, mas nunca apaga uma carteira. Depois disso, todas as carteiras deste celular abrirão com o novo PIN.</string>
+    <string name="wallet_add_auth_subtitle">Confirme que é você para adicionar uma carteira</string>
+    <string name="unlock_key_gone">O bloqueio de tela do celular foi removido e, com ele, a chave que abre esta carteira. Só a frase de recuperação dela a traz de volta: limpe o armazenamento deste app nas configurações do celular e depois restaure a carteira. Isso também apaga todas as outras carteiras, suas notas de pagamento e seus contatos, então faça isso só se você tiver a frase de cada uma, e a senha adicional (passphrase) dela, se houver.</string>
+    <string name="unlock_key_gone_others">O bloqueio de tela do celular foi removido e, com ele, a chave que abre esta carteira. Só a frase de recuperação dela a traz de volta: abra outra carteira, remova esta em “Gerenciar carteiras” e depois restaure-a. Se nenhuma carteira abrir e você tiver a frase de cada uma, e a senha adicional (passphrase) dela, se houver, limpe o armazenamento deste app nas configurações do celular e depois restaure-as. Isso também apaga as notas de pagamento e os contatos.</string>
+    <string name="unlock_key_not_found">O celular não encontrou a chave que abre esta carteira. Nada foi alterado. Tente de novo e, se não ajudar, reinicie o celular. Se continuar assim, só a frase de recuperação da carteira pode trazê-la de volta.</string>
+    <string name="wallet_not_added_title">A carteira não foi adicionada</string>
+    <string name="wallet_not_added_created">O app foi bloqueado ou fechado antes de salvar a nova carteira. A frase de recuperação que você anotou para ela não está em uso, então não a guarde como backup. Se a carteira estiver na sua lista, guarde a frase dela. Se não estiver, adicione uma carteira de novo e anote a nova frase.</string>
+    <string name="wallet_not_added_restored">O app foi bloqueado ou fechado antes de salvar a carteira. Nada foi alterado. Se a carteira estiver na sua lista, guarde a frase dela. Se não estiver, adicione-a de novo com a frase de recuperação dela.</string>
 </resources>

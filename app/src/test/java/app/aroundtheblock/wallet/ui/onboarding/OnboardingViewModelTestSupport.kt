@@ -9,6 +9,7 @@ import app.aroundtheblock.wallet.core.security.OnboardingPin
 import app.aroundtheblock.wallet.core.security.PinManager
 import app.aroundtheblock.wallet.core.wallets.WalletProvisioner
 import app.aroundtheblock.wallet.core.wallets.WalletRegistry
+import io.mockk.every
 import io.mockk.mockk
 
 /**
@@ -42,8 +43,17 @@ internal fun onboardingViewModel(
      * writes nothing without it. False for a test whose subject is the PIN itself.
      */
     pinHeld: Boolean = true,
+    /** [app.aroundtheblock.wallet.core.security.FirstPinPolicy.ADD_WALLET_BY_FINGERPRINT]. */
+    addByFingerprint: Boolean = true,
 ): OnboardingViewModel = OnboardingViewModel(
     walletManager, OnboardingPin(pinManager, registry, mockk(relaxed = true)), scanService,
     SavedStateHandle(mapOf("mode" to if (mode == OnboardingMode.ADD) "add" else "first_run")),
     provisioner, switcher, registry, context, quickStartScans, foregroundVisits,
-).also { if (pinHeld && mode == OnboardingMode.FIRST_RUN) it.onCurrentPinVerified() }
+).also {
+    if (mode == OnboardingMode.ADD) {
+        // The real gate. Adding runs behind the unlock, with the PIN entered for it unless the test says otherwise.
+        every { provisioner.gate } returns app.aroundtheblock.wallet.core.wallets.AddWalletGate(pinManager, addByFingerprint)
+        if (pinHeld) every { walletManager.walletState } returns kotlinx.coroutines.flow.MutableStateFlow(app.aroundtheblock.wallet.core.WalletState.Unlocked)
+    }
+    if (pinHeld) it.onCurrentPinVerified()
+}

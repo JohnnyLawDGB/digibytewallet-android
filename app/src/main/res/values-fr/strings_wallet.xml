@@ -507,7 +507,6 @@
     <string name="sec_change_pin">Modifier le code PIN</string>
     <string name="sec_change_pin_sub">Mettre à jour le code PIN à 6 chiffres de votre portefeuille</string>
     <string name="sec_biometric">Authentification biométrique</string>
-    <string name="sec_biometric_yes">Déverrouillage par empreinte / visage disponible</string>
     <string name="sec_biometric_no">Non disponible sur cet appareil</string>
     <string name="sec_autolock">Délai de verrouillage automatique</string>
     <string name="sec_wipe_after">Effacer après %1$d codes PIN erronés</string>
@@ -1209,6 +1208,27 @@
     <string name="note_unavailable">Les notes ne peuvent pas être lues pour le moment. Aucune ne peut être enregistrée tant qu’elles ne sont pas de nouveau lisibles.</string>
     <string name="note_not_saved">La note n’a pas été enregistrée. Rien n’a été modifié.</string>
     <string name="note_full">Il n’y a plus de place pour une autre note : %1$d sont enregistrées. Supprimez-en une d’abord.</string>
+    <!-- PIN-LAYER (4.1.7) -->
+    <string name="pin_layer_warning">Votre code PIN verrouille aussi les clés de votre portefeuille. Si vous l’oubliez, seule votre phrase de récupération peut restaurer le portefeuille. Si vous perdez les deux, les fonds seront inaccessibles.</string>
+    <string name="unlock_pin_layer_locked">Ce portefeuille ne peut pas être ouvert avec le code PIN défini sur ce téléphone. Restaurez-le avec sa propre phrase de récupération.</string>
+    <string name="pin_key_not_ready">Votre code PIN est correct, mais le téléphone n’a pas pu ouvrir la clé du portefeuille pour le moment, par exemple par manque de mémoire. Rien n’a été modifié. Fermez d’autres applis et réessayez.</string>
+    <string name="wallet_phrase_done">La phrase a été acceptée. Saisissez votre code PIN pour ouvrir le portefeuille.</string>
+    <string name="unlock_enter_its_phrase">Saisir sa phrase de récupération</string>
+    <string name="unlock_other_wallets">Ouvrir un autre portefeuille</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">A besoin de sa propre phrase de récupération</string>
+    <string name="unlock_forgot_pin">Code PIN oublié ?</string>
+    <string name="forgot_pin_body">Saisissez la phrase de récupération d’un portefeuille de ce téléphone, puis choisissez un nouveau code PIN. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi. Rien ne change tant que la phrase n’est pas acceptée. Une phrase erronée déclenche le même délai d’attente qu’un code PIN erroné, mais n’efface jamais un portefeuille. Ensuite, chaque autre portefeuille de ce téléphone demandera sa propre phrase de récupération avant de s’ouvrir. Un portefeuille dont vous n’avez pas la phrase ne pourra pas être ouvert.</string>
+    <string name="wallet_phrase_body">Votre code PIN est correct, mais il n’ouvre pas les clés de ce portefeuille. Saisissez la phrase de récupération propre à ce portefeuille pour l’ouvrir à nouveau avec votre code PIN. S’il a une phrase secrète (passphrase), saisissez-la aussi.</string>
+    <string name="pin_layer_notice_title">Gardez votre phrase de récupération en lieu sûr</string>
+    <string name="pin_layer_notice_body">Votre code PIN verrouille désormais aussi les clés de votre portefeuille. Si vous l’oubliez, seule votre phrase de récupération peut restaurer le portefeuille.</string>
+    <string name="pin_layer_notice_have">Je l’ai</string>
+    <string name="pin_layer_notice_view">Voir la phrase</string>
+    <string name="sec_biometric_on">Activé : déverrouille l’appli et approuve les envois</string>
+    <string name="sec_biometric_off">Désactivé : le code PIN est toujours demandé</string>
+    <string name="sec_biometric_pin_sub">Saisissez votre code PIN pour activer le déverrouillage par empreinte / visage</string>
+    <string name="sec_biometric_not_saved">Le réglage n’a pas pu être enregistré. Rien n’a été modifié.</string>
+    <string name="sec_pin_change_key_lost">Votre code PIN est correct, mais un portefeuille de ce téléphone a d’abord besoin de sa propre phrase de récupération. Ouvrez ce portefeuille et saisissez sa phrase, puis changez le code PIN.</string>
     <string name="notes_erased_with_wallet">Vos contacts et vos notes sur les paiements sont aussi effacés. La phrase de récupération ne permet pas de les retrouver.</string>
     <string name="contacts_title">Contacts</string>
     <string name="contacts_sub">Vos propres noms pour des adresses</string>
@@ -1237,6 +1257,10 @@
     <string name="contact_switch_dgb">Ce contact a une adresse DigiByte. Lui envoyer des DGB au lieu de DigiDollar ? Le montant saisi est effacé.</string>
     <string name="contact_switch_use">Utiliser cette adresse</string>
     <string name="contact_not_for_asset">Ce contact a une adresse DigiDollar. Un actif ne peut pas y être envoyé.</string>
+    <string name="phrase_is_testnet">C’est la phrase d’un portefeuille testnet. Ce téléphone contient aussi un portefeuille mainnet : saisissez la phrase de récupération d’un portefeuille mainnet. Rien n’a été modifié ni compté.</string>
+    <string name="first_pin_title">Saisissez votre code PIN une fois</string>
+    <string name="first_pin_body">Votre code PIN peut désormais aussi verrouiller les clés de votre portefeuille. Saisissez-le une fois pour l’activer ; l’appli le demandera ensuite après chaque redémarrage.</string>
+    <string name="sec_biometric_off_pin_sub">Sans empreinte / visage, seul votre code PIN ouvre l’appli. Saisissez-le pour désactiver cette option.</string>
     <string name="export_title">Exporter l’historique</string>
     <string name="export_sub">Enregistrer vos paiements dans un fichier CSV</string>
     <string name="export_warning">Le fichier n’est pas chiffré. Toute personne qui peut l’ouvrir peut lire vos paiements, adresses, noms de contacts et notes, tout comme un service cloud si vous l’y enregistrez. Effacer le portefeuille ne supprime pas le fichier.</string>
@@ -1318,4 +1342,14 @@
     <string name="am_more">Cet actif contient d\'autres fichiers qui ne sont pas affichés ici.</string>
     <string name="am_artwork_full_screen">Image de l\'actif, plein écran</string>
     <string name="al_has_media">Contient une vidéo ou de l\'audio</string>
+    <string name="first_pin_lost_send">Si vous ne connaissez plus votre code PIN : envoyez les DigiByte, DigiDollar et actifs de chaque portefeuille vers un portefeuille dont vous avez la phrase de récupération. Envoyez les DigiByte en dernier, car les autres en ont besoin pour les frais.</string>
+    <string name="first_pin_lost_new_wallet">Si vous ne connaissez plus votre code PIN : ajoutez un portefeuille, notez sa phrase de récupération, puis utilisez cette phrase sous « Code PIN oublié ? » sur l’écran de verrouillage pour choisir un nouveau code PIN.</string>
+    <string name="forgot_pin_body_before_first_pin">Saisissez la phrase de récupération d’un portefeuille de ce téléphone, puis choisissez un nouveau code PIN. Si ce portefeuille a une phrase secrète (passphrase), saisissez-la aussi. Rien ne change tant que la phrase n’est pas acceptée. Une phrase erronée déclenche le même délai d’attente qu’un code PIN erroné, mais n’efface jamais un portefeuille. Ensuite, tous les portefeuilles de ce téléphone s’ouvriront avec le nouveau code PIN.</string>
+    <string name="wallet_add_auth_subtitle">Confirmez votre identité pour ajouter un portefeuille</string>
+    <string name="unlock_key_gone">Le verrouillage d’écran de votre téléphone a été supprimé, et avec lui la clé qui ouvre ce portefeuille. Seule sa phrase de récupération permet de le retrouver : effacez le stockage de cette appli dans les paramètres du téléphone, puis restaurez le portefeuille. Cela efface aussi tous les autres portefeuilles, vos notes de paiement et vos contacts : ne le faites que si vous avez la phrase de chacun, et sa phrase secrète s’il en a une.</string>
+    <string name="unlock_key_gone_others">Le verrouillage d’écran de votre téléphone a été supprimé, et avec lui la clé qui ouvre ce portefeuille. Seule sa phrase de récupération permet de le retrouver : ouvrez un autre portefeuille, supprimez celui-ci sous « Gérer les portefeuilles », puis restaurez-le. Si aucun portefeuille ne s’ouvre et que vous avez la phrase de chacun, et sa phrase secrète s’il en a une, effacez le stockage de cette appli dans les paramètres du téléphone, puis restaurez-les. Cela efface aussi les notes de paiement et les contacts.</string>
+    <string name="unlock_key_not_found">Le téléphone n’a pas trouvé la clé qui ouvre ce portefeuille. Rien n’a été modifié. Réessayez et, si cela n’aide pas, redémarrez le téléphone. Si rien ne change, seule la phrase de récupération du portefeuille permet de le retrouver.</string>
+    <string name="wallet_not_added_title">Le portefeuille n’a pas été ajouté</string>
+    <string name="wallet_not_added_created">L’appli a été verrouillée ou fermée avant l’enregistrement du nouveau portefeuille. La phrase de récupération que vous avez notée pour lui n’est pas utilisée : ne la gardez pas comme sauvegarde. Si le portefeuille est dans votre liste, gardez sa phrase. Sinon, ajoutez à nouveau un portefeuille et notez la nouvelle phrase.</string>
+    <string name="wallet_not_added_restored">L’appli a été verrouillée ou fermée avant l’enregistrement du portefeuille. Rien n’a été modifié. Si le portefeuille est dans votre liste, gardez sa phrase. Sinon, ajoutez-le à nouveau avec sa phrase de récupération.</string>
 </resources>

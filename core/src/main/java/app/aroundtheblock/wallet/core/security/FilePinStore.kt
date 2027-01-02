@@ -64,33 +64,51 @@ internal fun interface DirSync {
 
 /** Seals and opens the PIN store's bytes. Production is [KeystorePinStoreCipher]; tests use a software key. */
 internal interface PinStoreCipher {
-    fun seal(plain: ByteArray): ByteArray
+    /**
+     * [mayCreateKey] is asked when no key was found, just before one is made, and answers true only while
+     * no sealed file is there. With one on disk, "no such key" may be a lookup that failed, and a new key
+     * under the same alias would make that file, and the wallets' wrapped key in it, unreadable for good:
+     * this throws instead, and the write is tried again.
+     */
+    fun seal(plain: ByteArray, mayCreateKey: () -> Boolean): ByteArray
 
     /** Throws when [sealed] is not something [seal] produced under this key, or the key is gone. */
     fun open(sealed: ByteArray): ByteArray
 }
 
 /**
+ * Where the PIN store's one key is kept. [existing] may answer null for a key that is there: on Android 11
+ * and below the Keystore's lookup does when its service fails. [create] replaces any key there.
+ */
+internal interface PinStoreKeys {
+    fun existing(): SecretKey?
+    fun create(): SecretKey
+}
+
+internal class AndroidPinStoreKeys(private val alias: String) : PinStoreKeys {
+    override fun existing(): SecretKey? =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(alias, null) as? SecretKey
+    override fun create(): SecretKey = KeystorePinStoreCipher.createKey(alias)
+}
+
+/**
  * AES-256-GCM under one Keystore key, [ALIAS], used for nothing else. The key is not bound to
  * device authentication: the PIN store must be readable to check the PIN that unlocks the app.
- * The key is created by the first [seal] and never by [open], so a key that has gone makes the
- * store unreadable rather than silently new.
+ * The key is created by the first [seal] of a store with no file yet, and never by [open] or over a
+ * file, so a key that has gone makes the store unreadable rather than silently new.
  *
  * Sealed layout: [FORMAT] (1 byte) ‖ IV (12 bytes) ‖ ciphertext with its 16-byte tag.
  */
-internal class KeystorePinStoreCipher(private val alias: String = ALIAS) : PinStoreCipher {
+internal class KeystorePinStoreCipher(private val keys: PinStoreKeys = AndroidPinStoreKeys(ALIAS)) : PinStoreCipher {
 
-    private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-
-    private fun existingKey(): SecretKey? = keyStore().getKey(alias, null) as? SecretKey
-
-    override fun seal(plain: ByteArray): ByteArray {
-        val key = existingKey() ?: createKey(alias)
+    override fun seal(plain: ByteArray, mayCreateKey: () -> Boolean): ByteArray {
+        val key = keys.existing()
+            ?: if (mayCreateKey()) keys.create() else throw GeneralSecurityException("the PIN store key was not found beside its file")
         return sealWith(key, plain)
     }
 
     override fun open(sealed: ByteArray): ByteArray {
-        val key = existingKey() ?: throw GeneralSecurityException("the PIN store key is not there")
+        val key = keys.existing() ?: throw GeneralSecurityException("the PIN store key is not there")
         return openWith(key, sealed)
     }
 
@@ -251,7 +269,8 @@ internal class FilePinStore private constructor(
 
         fun read(file: File, cipher: PinStoreCipher): Map<String, Any> = PinStoreCodec.decode(cipher.open(file.readBytes()))
 
-        fun seal(cipher: PinStoreCipher, values: Map<String, Any>): ByteArray = cipher.seal(PinStoreCodec.encode(values))
+        fun seal(cipher: PinStoreCipher, values: Map<String, Any>, mayCreateKey: () -> Boolean): ByteArray =
+            cipher.seal(PinStoreCodec.encode(values), mayCreateKey)
     }
 
     @Synchronized private fun change(block: MutableMap<String, Any>.() -> Unit) {
@@ -259,7 +278,7 @@ internal class FilePinStore private constructor(
         var last: Throwable? = null
         for (attempt in 1..WRITE_ATTEMPTS) {
             try {
-                writeWhole(file, seal(cipher, next), dirSync = dirSync)
+                writeWhole(file, seal(cipher, next) { !file.exists() }, dirSync = dirSync)
                 values = next // only what landed
                 return
             } catch (t: Throwable) {
@@ -295,6 +314,8 @@ internal class FilePinStore private constructor(
     override fun getLong(key: String, def: Long): Long = get(key)?.let { it as Long } ?: def
     override fun getString(key: String): String? = get(key) as String?
     override fun getBoolean(key: String, def: Boolean): Boolean = get(key)?.let { it as Boolean } ?: def
+    /** From the file, opened afresh. */
+    @Synchronized override fun readBack(key: String): String? = read(file, cipher)[key] as String?
     @Synchronized override fun contains(key: String): Boolean = values.containsKey(key)
     override fun putInt(key: String, value: Int) = change { put(key, value) }
     override fun putLong(key: String, value: Long) = change { put(key, value) }
@@ -431,7 +452,7 @@ internal object PinStoreMigration {
         val snapshot = snapshotOf(old)
         val written = LinkedHashMap(snapshot).apply { put(KEY_MIGRATED_FROM, digestOf(snapshot)) }
         val staging = File(target.parentFile, target.name + STAGING)
-        writeWhole(staging, FilePinStore.seal(cipher, written), tmpSuffix = ".tmp", dirSync = dirSync)
+        writeWhole(staging, FilePinStore.seal(cipher, written) { !target.exists() }, tmpSuffix = ".tmp", dirSync = dirSync)
         val readBack = FilePinStore.read(staging, cipher)
         if (readBack != written) throw IOException("the new store did not read back as the old one")
         if (!staging.renameTo(target)) throw IOException("rename did not land")

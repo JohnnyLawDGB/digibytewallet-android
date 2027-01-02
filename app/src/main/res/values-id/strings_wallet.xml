@@ -514,7 +514,6 @@
     <string name="sec_change_pin">Ubah PIN</string>
     <string name="sec_change_pin_sub">Perbarui PIN 6 digit dompet Anda</string>
     <string name="sec_biometric">Autentikasi Biometrik</string>
-    <string name="sec_biometric_yes">Buka dengan sidik jari / wajah tersedia</string>
     <string name="sec_biometric_no">Tidak tersedia di perangkat ini</string>
     <string name="sec_autolock">Waktu Kunci Otomatis</string>
     <string name="sec_wipe_after">Hapus setelah %1$d PIN salah</string>
@@ -1205,6 +1204,27 @@
     <string name="note_unavailable">Catatan tidak dapat dibaca saat ini. Catatan baru tidak dapat disimpan sampai catatan dapat dibaca lagi.</string>
     <string name="note_not_saved">Catatan tidak tersimpan. Tidak ada yang diubah.</string>
     <string name="note_full">Tidak ada ruang untuk catatan lain: %1$d sudah tersimpan. Hapus satu dahulu.</string>
+    <!-- PIN-LAYER (4.1.7) -->
+    <string name="pin_layer_warning">PIN Anda juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet. Jika keduanya hilang, dana tidak dapat diakses.</string>
+    <string name="unlock_pin_layer_locked">Dompet ini tidak dapat dibuka dengan PIN yang diatur di ponsel ini. Pulihkan dengan frasa pemulihannya sendiri.</string>
+    <string name="pin_key_not_ready">PIN Anda benar, tetapi ponsel tidak dapat membuka kunci dompet saat ini, misalnya karena kekurangan memori. Tidak ada yang diubah. Tutup aplikasi lain lalu coba lagi.</string>
+    <string name="wallet_phrase_done">Frasa diterima. Masukkan PIN Anda untuk membuka dompet.</string>
+    <string name="unlock_enter_its_phrase">Masukkan frasa pemulihannya</string>
+    <string name="unlock_other_wallets">Buka dompet lain</string>
+    <string name="unlock_wallet_testnet">%1$s (testnet)</string>
+    <string name="wallet_needs_phrase">Memerlukan frasa pemulihannya sendiri</string>
+    <string name="unlock_forgot_pin">Lupa PIN?</string>
+    <string name="forgot_pin_body">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah memulai waktu tunggu yang sama seperti PIN yang salah, tetapi tidak pernah menghapus dompet. Setelah itu, setiap dompet lain di ponsel ini akan meminta frasa pemulihannya sendiri sebelum terbuka. Dompet yang frasanya tidak Anda miliki tidak dapat dibuka.</string>
+    <string name="wallet_phrase_body">PIN Anda benar, tetapi tidak membuka kunci dompet ini. Masukkan frasa pemulihan milik dompet ini agar dapat dibuka lagi dengan PIN Anda. Jika punya passphrase, masukkan juga.</string>
+    <string name="pin_layer_notice_title">Simpan frasa pemulihan Anda dengan aman</string>
+    <string name="pin_layer_notice_body">PIN Anda kini juga mengunci kunci dompet Anda. Jika Anda lupa PIN, hanya frasa pemulihan Anda yang dapat mengembalikan dompet.</string>
+    <string name="pin_layer_notice_have">Saya punya</string>
+    <string name="pin_layer_notice_view">Lihat frasa</string>
+    <string name="sec_biometric_on">Aktif: membuka kunci aplikasi dan menyetujui pengiriman</string>
+    <string name="sec_biometric_off">Nonaktif: PIN selalu diminta</string>
+    <string name="sec_biometric_pin_sub">Masukkan PIN Anda untuk mengaktifkan buka kunci sidik jari / wajah</string>
+    <string name="sec_biometric_not_saved">Pengaturan tidak dapat disimpan. Tidak ada yang diubah.</string>
+    <string name="sec_pin_change_key_lost">PIN Anda benar, tetapi sebuah dompet di ponsel ini memerlukan frasa pemulihannya sendiri dahulu. Buka dompet itu dan masukkan frasanya, lalu ubah PIN.</string>
     <string name="notes_erased_with_wallet">Kontak Anda dan catatan Anda tentang pembayaran juga dihapus. Keduanya tidak dapat dikembalikan dengan frasa pemulihan.</string>
     <string name="contacts_title">Kontak</string>
     <string name="contacts_sub">Nama buatan Anda untuk alamat</string>
@@ -1233,6 +1253,10 @@
     <string name="contact_switch_dgb">Kontak ini memiliki alamat DigiByte. Kirim DGB ke alamat ini, bukan DigiDollar? Jumlah yang Anda masukkan akan dikosongkan.</string>
     <string name="contact_switch_use">Gunakan alamat ini</string>
     <string name="contact_not_for_asset">Kontak ini memiliki alamat DigiDollar. Aset tidak dapat dikirim ke alamat ini.</string>
+    <string name="phrase_is_testnet">Ini frasa dompet testnet. Ponsel ini juga menyimpan dompet mainnet: masukkan frasa pemulihan dompet mainnet. Tidak ada yang diubah dan tidak ada yang dihitung.</string>
+    <string name="first_pin_title">Masukkan PIN Anda sekali</string>
+    <string name="first_pin_body">PIN Anda kini juga dapat mengunci kunci dompet Anda. Masukkan sekali untuk mengaktifkannya; setelah itu aplikasi akan memintanya setiap kali dimulai ulang.</string>
+    <string name="sec_biometric_off_pin_sub">Tanpa sidik jari / wajah, hanya PIN Anda yang membuka aplikasi. Masukkan untuk menonaktifkannya.</string>
     <string name="export_title">Ekspor riwayat</string>
     <string name="export_sub">Simpan pembayaran Anda sebagai file CSV</string>
     <string name="export_warning">File ini tidak dienkripsi. Siapa pun yang dapat membukanya dapat membaca pembayaran, alamat, nama kontak, dan catatan Anda, begitu juga layanan cloud jika Anda menyimpannya di sana. Menghapus dompet tidak menghapus file ini.</string>
@@ -1314,4 +1338,14 @@
     <string name="am_more">Aset ini memiliki file lain yang tidak ditampilkan di sini.</string>
     <string name="am_artwork_full_screen">Gambar aset, layar penuh</string>
     <string name="al_has_media">Berisi video atau audio</string>
+    <string name="first_pin_lost_send">Jika Anda tidak lagi ingat PIN Anda: kirim DigiByte, DigiDollar, dan aset dari setiap dompet ke dompet yang frasa pemulihannya Anda miliki. Kirim DigiByte terakhir, karena yang lain membutuhkannya untuk biaya.</string>
+    <string name="first_pin_lost_new_wallet">Jika Anda tidak lagi ingat PIN Anda: tambahkan dompet, catat frasa pemulihannya, lalu gunakan frasa itu di “Lupa PIN?” pada layar kunci untuk memilih PIN baru.</string>
+    <string name="forgot_pin_body_before_first_pin">Masukkan frasa pemulihan salah satu dompet di ponsel ini, lalu pilih PIN baru. Jika dompet itu punya passphrase, masukkan juga. Tidak ada yang berubah sampai frasa diterima. Frasa yang salah memulai waktu tunggu yang sama seperti PIN yang salah, tetapi tidak pernah menghapus dompet. Setelah itu, setiap dompet di ponsel ini terbuka dengan PIN baru.</string>
+    <string name="wallet_add_auth_subtitle">Konfirmasikan bahwa ini Anda untuk menambahkan dompet</string>
+    <string name="unlock_key_gone">Kunci layar ponsel Anda dihapus, dan kunci yang membuka dompet ini ikut hilang. Hanya frasa pemulihannya yang dapat mengembalikannya: hapus penyimpanan aplikasi ini di pengaturan ponsel, lalu pulihkan dompet. Tindakan ini juga menghapus setiap dompet lain, catatan pembayaran, dan kontak Anda, jadi lakukan hanya jika Anda memiliki frasa masing-masing dompet, dan passphrase-nya jika ada.</string>
+    <string name="unlock_key_gone_others">Kunci layar ponsel Anda dihapus, dan kunci yang membuka dompet ini ikut hilang. Hanya frasa pemulihannya yang dapat mengembalikannya: buka dompet lain, hapus dompet ini di “Kelola dompet”, lalu pulihkan. Jika tidak ada dompet yang terbuka dan Anda memiliki frasa masing-masing, dan passphrase-nya jika ada, hapus penyimpanan aplikasi ini di pengaturan ponsel, lalu pulihkan semuanya. Tindakan ini juga menghapus catatan pembayaran dan kontak.</string>
+    <string name="unlock_key_not_found">Ponsel tidak menemukan kunci yang membuka dompet ini. Tidak ada yang diubah. Coba lagi, dan jika tidak membantu, mulai ulang ponsel. Jika tetap begini, hanya frasa pemulihan dompet yang dapat mengembalikannya.</string>
+    <string name="wallet_not_added_title">Dompet tidak ditambahkan</string>
+    <string name="wallet_not_added_created">Aplikasi terkunci atau ditutup sebelum dompet baru disimpan. Frasa pemulihan yang Anda catat untuknya tidak digunakan, jadi jangan simpan sebagai cadangan. Jika dompet itu ada di daftar Anda, simpan frasanya. Jika tidak, tambahkan dompet lagi dan catat frasa yang baru.</string>
+    <string name="wallet_not_added_restored">Aplikasi terkunci atau ditutup sebelum dompet disimpan. Tidak ada yang diubah. Jika dompet itu ada di daftar Anda, simpan frasanya. Jika tidak, tambahkan lagi dengan frasa pemulihannya.</string>
 </resources>

@@ -25,6 +25,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
+import app.aroundtheblock.wallet.ui.onboarding.PhraseAsk
 import app.aroundtheblock.wallet.BootGuard
 import app.aroundtheblock.wallet.core.send.WaitingSend
 import app.aroundtheblock.wallet.core.WalletManager
@@ -92,8 +93,9 @@ private val fullScreenRoutes = setOf(
     RESTORE_SOURCE_ROUTE,
     "recovery_scan",
     "recovery_date",
-    "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
+    PIN_SETUP_PATTERN,
     LOST_PIN_PHRASE_ROUTE,
+    "$WALLET_PHRASE_ROUTE?$WALLET_PHRASE_FORGOTTEN_ARG={$WALLET_PHRASE_FORGOTTEN_ARG}",
     "unlock",
     "send",
     "receive",
@@ -190,7 +192,7 @@ fun AppNavigation(
             }
         }
         // Read here, not a key: every path that stores or erases a wallet also navigates, which re-runs this.
-        if (shouldRouteToUnlock(walletState, hasPin, currentRoute, walletManager.hasSavedWallet())) {
+        if (shouldRouteToUnlock(walletState, hasPin, currentRoute, walletManager.hasSavedWallet(), lostPin::forgottenPinProved)) {
             android.util.Log.i("AppNavigation", "wallet locked on route=$currentRoute — routing to unlock")
             SeedViewGate.revoke()
             resumeAfterUnlock = routeToResumeAfterUnlock(currentRoute)
@@ -259,6 +261,43 @@ fun AppNavigation(
             android.util.Log.e("AppNavigation", "startSyncService: startForegroundService threw", t)
         }
     }
+
+    val layerNotice: app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel = hiltViewModel()
+    val layerNoticeShown by layerNotice.shown.collectAsStateWithLifecycle()
+    LaunchedEffect(walletState, currentRoute) { layerNotice.arrivedAt(currentRoute, walletState) }
+    val firstPinAuth = app.aroundtheblock.wallet.ui.components.rememberSpendAuth()
+    val firstPinScope = rememberCoroutineScope()
+    val firstPinSubtitle = stringResource(R.string.first_pin_title)
+    when (layerNoticeShown) {
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.NOTICE ->
+            app.aroundtheblock.wallet.ui.components.PinLayerNotice(
+                onViewPhrase = {
+                    layerNotice.viewingPhrase()
+                    app.aroundtheblock.wallet.ui.settings.PhraseViewRequest.ask()
+                    navController.navigate("settings_security") { launchSingleTop = true }
+                },
+                onHaveIt = layerNotice::answered,
+            )
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN_OR_SEND,
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN_OR_NEW_WALLET ->
+            app.aroundtheblock.wallet.ui.components.FirstPinPrompt(
+                offerNewWallet = layerNoticeShown == app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.ENTER_PIN_OR_NEW_WALLET,
+                onEnterPin = {
+                    layerNotice.notNow()
+                    firstPinScope.launch { if (firstPinAuth.authorizeWithPin(firstPinSubtitle)) layerNotice.pinEntered() }
+                },
+                onNotNow = layerNotice::notNow,
+            )
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.WALLET_NOT_ADDED,
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.WALLET_NOT_RESTORED ->
+            app.aroundtheblock.wallet.ui.components.WalletNotAddedNotice(
+                created = layerNoticeShown == app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.WALLET_NOT_ADDED,
+                onRead = { firstPinScope.launch { layerNotice.notAddedRead() } },
+            )
+        app.aroundtheblock.wallet.ui.components.LayerNoticeViewModel.Shown.NOTHING -> Unit
+    }
+    // The app's one PIN keypad: a wrong PIN here counts, cools down and wipes as anywhere else.
+    firstPinAuth.Dialogs()
 
     val showBottomNav = currentRoute !in fullScreenRoutes
 
@@ -411,10 +450,37 @@ fun AppNavigation(
                 )
             }
 
+            // PIN-LAYER: "Forgot PIN?", or the phrase of a wallet the right PIN does not open.
             composable(
-                "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}",
-                arguments = listOf(navArgument(PIN_ONLY_ARG) { type = NavType.BoolType; defaultValue = false }),
+                "wallet_phrase?$WALLET_PHRASE_FORGOTTEN_ARG={$WALLET_PHRASE_FORGOTTEN_ARG}",
+                arguments = listOf(navArgument(WALLET_PHRASE_FORGOTTEN_ARG) { type = NavType.BoolType; defaultValue = false }),
             ) { backStackEntry ->
+                LostPinPhraseScreen(
+                    navController = navController,
+                    biometricAuth = biometricAuth,
+                    asks = if (backStackEntry.arguments?.getBoolean(WALLET_PHRASE_FORGOTTEN_ARG) == true) PhraseAsk.FORGOT_PIN else PhraseAsk.REPAIR,
+                )
+            }
+
+            composable(
+                "pin_setup?$PIN_ONLY_ARG={$PIN_ONLY_ARG}&$PIN_OPEN_ARG={$PIN_OPEN_ARG}",
+                arguments = listOf(
+                    navArgument(PIN_ONLY_ARG) { type = NavType.BoolType; defaultValue = false },
+                    navArgument(PIN_OPEN_ARG) { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) { backStackEntry ->
+                // PIN-LAYER: a phrase proven in place of a forgotten PIN is good for this stay in the app
+                // only. Left, whoever opens it next is asked for the PIN.
+                EndForgottenPinProofOnLeave(
+                    proved = lostPin::forgottenPinProved,
+                    forget = lostPin::forgetForgottenPinProof,
+                    toUnlock = {
+                        navController.navigate("unlock") {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                )
                 // Store the PIN only: the phrase matched a wallet of the other network and this one
                 // holds none (design §3, 4c). A route argument, never inferred.
                 val pinOnly = backStackEntry.arguments?.getBoolean(PIN_ONLY_ARG) == true
@@ -442,15 +508,10 @@ fun AppNavigation(
                 var restoring by remember { mutableStateOf(lostPinRestorePending.value) }
                 // The wallet's key is gone (device lock removed): the record is still stored, so
                 // PinSetupScreen would only fail with pin_err_wallet. Say what recovers it instead.
-                var keyLost by rememberSaveable { mutableStateOf(false) }
-                if (keyLost) {
-                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = stringResource(R.string.unlock_device_lock_removed),
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                var keyGone by rememberSaveable { mutableStateOf<app.aroundtheblock.wallet.ui.onboarding.KeyGone?>(null) }
+                val gone = keyGone
+                if (gone != null) {
+                    app.aroundtheblock.wallet.ui.onboarding.KeyGonePage(gone, onBack = null)
                 } else if (restoring) {
                     LaunchedEffect(Unit) {
                         // Restore-crash bracket (see UnlockScreen's unlock path for the
@@ -481,11 +542,15 @@ fun AppNavigation(
                             // The record is still stored, so PinSetupScreen is NOT shown (it would
                             // report pin_err_wallet): the restore message is, as at unlock.
                             android.util.Log.e("AppNavigation", "wallet key permanently invalidated", e)
-                            keyLost = true
+                            keyGone = app.aroundtheblock.wallet.ui.onboarding.KeyGone.of(e.proven, onlyWallet = withContext(Dispatchers.IO) { lostPin.onlyOneWallet() })
+                        } catch (e: app.aroundtheblock.wallet.core.security.PinLayerLockedException) {
+                            // PIN-LAYER: the proven phrase was another wallet's and this one is closed
+                            // (the app was recreated before its PIN was set): back to the phrase, below.
+                            android.util.Log.w("AppNavigation", "lost-PIN restore: the wallet in use needs its own phrase")
                         }
                         lostPinRestorePending.value = false
                         // No PIN is stored over a wallet that did not open: back to the phrase.
-                        if (!keyLost && !walletManager.isWalletReady()) {
+                        if (keyGone == null && !walletManager.isWalletReady()) {
                             android.util.Log.w("AppNavigation", "lost-PIN restore did not open the wallet — back to the check")
                             navController.navigate(LOST_PIN_PHRASE_ROUTE) {
                                 popUpTo(0) { inclusive = true }
@@ -503,6 +568,7 @@ fun AppNavigation(
                         biometricAuth = biometricAuth,
                         viewModel = sharedViewModel,
                         pinOnly = pinOnly,
+                        openAfter = WalletToOpen.decode(backStackEntry.arguments?.getString(PIN_OPEN_ARG)),
                     )
                 }
             }
@@ -735,6 +801,7 @@ fun AppNavigation(
                         walletManager = walletManager,
                         keyStoreManager = keyStoreManager,
                         biometricAuth = biometricAuth,
+                        onPhraseShown = pinManager::layerNoticeAnswered,
                     )
                 } else {
                     LaunchedEffect(Unit) {
@@ -982,3 +1049,27 @@ internal fun digiIdConfirmRoute(rawUri: String): String = "digiid_confirm/" + Ur
 
 /** The own-node pairing confirm route for [raw], encoded the same way. */
 internal fun nodePairConfirmRoute(raw: String): String = "node_pair_confirm/" + Uri.encode(raw)
+
+/** See its call: [toUnlock] runs when the app is back after [forget] took the proof. A rotation is not leaving. */
+@Composable
+private fun EndForgottenPinProofOnLeave(proved: () -> Boolean, forget: () -> Unit, toUnlock: () -> Unit) {
+    val activity = LocalContext.current as? androidx.activity.ComponentActivity ?: return
+    DisposableEffect(activity) {
+        var left = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> if (!activity.isChangingConfigurations && proved()) {
+                    forget()
+                    left = true
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> if (left) {
+                    left = false
+                    toUnlock()
+                }
+                else -> Unit
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+}
