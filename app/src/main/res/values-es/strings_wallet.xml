@@ -1322,6 +1322,8 @@
     <string name="am_cannot_play_format">Esta billetera no puede reproducir el formato de este archivo en este teléfono.</string>
     <string name="am_protected">Este archivo está protegido contra copia. Esta billetera no lo reproduce.</string>
     <string name="am_picture_too_large">La imagen de este vídeo es más grande de lo que esta billetera reproduce.</string>
+    <string name="am_picture_too_large_phone">La imagen de este vídeo es más grande de lo que este teléfono puede reproducir.</string>
+    <string name="am_picture_too_small">La imagen de este vídeo es demasiado pequeña para que este teléfono la reproduzca.</string>
     <string name="am_too_long">Este archivo dura más de 30 minutos. Esta billetera no lo reproduce.</string>
     <string name="am_time_limit">La billetera reproduce durante 30 minutos como máximo, por eso se detuvo.</string>
     <string name="am_broken">No se pudo reproducir este archivo. Puede estar dañado.</string>

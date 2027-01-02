@@ -104,6 +104,7 @@ class StaleDataWiperWalletResetTest {
             h.prefs.store("dgb_send_marks")["owner"] = "me"
             h.prefs.store("dgb_outgoing_tx")["ab.sent"] = 5L
             h.prefs.store("dgb_boot_guard")["pending_boots"] = boots
+            h.prefs.store("dgb_boot_guard")["crashed_boots"] = boots
 
             BootGuard.beginBoot(h.context)
 
@@ -124,6 +125,7 @@ class StaleDataWiperWalletResetTest {
             h.prefs.store("dgb_waiting_send")["owner"] = "me"
             h.prefs.store("dgb_waiting_send")["request"] = "2|DGB|7|1||$e|||||dgb1qwait||"
             h.prefs.store("dgb_boot_guard")["pending_boots"] = boots
+            h.prefs.store("dgb_boot_guard")["crashed_boots"] = boots
 
             BootGuard.beginBoot(h.context)
 
@@ -141,6 +143,7 @@ class StaleDataWiperWalletResetTest {
             val file = app.aroundtheblock.wallet.core.records.UserRecordsStore.file(h.context, WalletScope.legacy(false))
             file.writeBytes(byteArrayOf(1, 2, 3))
             h.prefs.store("dgb_boot_guard")["pending_boots"] = boots
+            h.prefs.store("dgb_boot_guard")["crashed_boots"] = boots
 
             BootGuard.beginBoot(h.context)
 
@@ -154,6 +157,7 @@ class StaleDataWiperWalletResetTest {
         val h = Harness()
         h.syncState()
         h.prefs.store("dgb_boot_guard")["pending_boots"] = BootGuard.THRESHOLD_DB
+        h.prefs.store("dgb_boot_guard")["crashed_boots"] = BootGuard.THRESHOLD_DB
 
         BootGuard.beginBoot(h.context)
 

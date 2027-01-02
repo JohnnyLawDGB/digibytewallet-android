@@ -1464,6 +1464,8 @@
     <string name="am_cannot_play_format">This wallet cannot play this file\'s format on this phone.</string>
     <string name="am_protected">This file is copy-protected. This wallet does not play it.</string>
     <string name="am_picture_too_large">The picture in this video is larger than this wallet plays.</string>
+    <string name="am_picture_too_large_phone">The picture in this video is larger than this phone can play.</string>
+    <string name="am_picture_too_small">The picture in this video is too small for this phone to play.</string>
     <string name="am_too_long">This file is longer than 30 minutes. This wallet does not play it.</string>
     <string name="am_time_limit">The wallet plays for at most 30 minutes, so it stopped.</string>
     <string name="am_broken">This file could not be played. It may be damaged.</string>

@@ -1296,6 +1296,8 @@
     <string name="am_cannot_play_format">このウォレットは、このスマートフォンでこのファイルの形式を再生できません。</string>
     <string name="am_protected">このファイルはコピー保護されています。このウォレットでは再生しません。</string>
     <string name="am_picture_too_large">この動画の映像は、このウォレットが再生する大きさを超えています。</string>
+    <string name="am_picture_too_large_phone">この動画の映像は、このスマートフォンで再生できる大きさを超えています。</string>
+    <string name="am_picture_too_small">この動画の映像は小さすぎるため、このスマートフォンでは再生できません。</string>
     <string name="am_too_long">このファイルは 30 分を超えています。このウォレットでは再生しません。</string>
     <string name="am_time_limit">ウォレットの再生は最長 30 分のため、停止しました。</string>
     <string name="am_broken">このファイルを再生できませんでした。破損している可能性があります。</string>

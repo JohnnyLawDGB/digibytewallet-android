@@ -1320,6 +1320,8 @@
     <string name="am_cannot_play_format">Esta carteira não consegue reproduzir o formato deste arquivo neste telefone.</string>
     <string name="am_protected">Este arquivo é protegido contra cópia. Esta carteira não o reproduz.</string>
     <string name="am_picture_too_large">A imagem deste vídeo é maior do que esta carteira reproduz.</string>
+    <string name="am_picture_too_large_phone">A imagem deste vídeo é maior do que este telefone consegue reproduzir.</string>
+    <string name="am_picture_too_small">A imagem deste vídeo é pequena demais para este telefone reproduzir.</string>
     <string name="am_too_long">Este arquivo tem mais de 30 minutos. Esta carteira não o reproduz.</string>
     <string name="am_time_limit">A carteira reproduz por no máximo 30 minutos, por isso parou.</string>
     <string name="am_broken">Não foi possível reproduzir este arquivo. Ele pode estar danificado.</string>

@@ -1308,6 +1308,8 @@
     <string name="am_cannot_play_format">Hindi ma-play ng wallet na ito ang format ng file na ito sa teleponong ito.</string>
     <string name="am_protected">Protektado laban sa pagkopya ang file na ito. Hindi ito pine-play ng wallet na ito.</string>
     <string name="am_picture_too_large">Mas malaki ang larawan ng video na ito kaysa sa pine-play ng wallet na ito.</string>
+    <string name="am_picture_too_large_phone">Mas malaki ang larawan ng video na ito kaysa sa kayang i-play ng teleponong ito.</string>
+    <string name="am_picture_too_small">Masyadong maliit ang larawan ng video na ito para i-play ng teleponong ito.</string>
     <string name="am_too_long">Mas mahaba sa 30 minuto ang file na ito. Hindi ito pine-play ng wallet na ito.</string>
     <string name="am_time_limit">Hanggang 30 minuto lang nagpe-play ang wallet, kaya huminto ito.</string>
     <string name="am_broken">Hindi ma-play ang file na ito. Maaaring sira ito.</string>
