@@ -37,7 +37,8 @@ class DigiByteApp : Application(), Configuration.Provider, ImageLoaderFactory {
     override fun onCreate() {
         // Crash-loop breaker FIRST — before the native lib load, DB open, or
         // saved-blocks deserialize can crash the process. Records this boot and,
-        // if prior boots died mid-startup, wipes regenerable data (seed preserved).
+        // if prior boots died mid-startup, wipes the sync state, and sets the database
+        // aside when the deaths are known to be crashes (seed preserved).
         // Survives native SIGSEGV/SIGABRT that a try/catch cannot. See BootGuard.
         BootGuard.beginBoot(this)
         // Restore-crash bracket — checked right after beginBoot, BEFORE the UI
@@ -48,6 +49,8 @@ class DigiByteApp : Application(), Configuration.Provider, ImageLoaderFactory {
         // reached BootGuard.markRestoreHealthy. Idle-safe: a user who never
         // unlocks never calls beginRestore, so this is a no-op for them.
         BootGuard.recoverFromCrashedRestoreIfNeeded(this)
+        // Below Android 11 nothing else tells the next start that this one ended in an exception.
+        BootGuard.noteUncaughtExceptions(this)
         super.onCreate()
         applyNetworkSelection()
         // Finish or clean up wallet adds and removals a previous process did not complete. Before

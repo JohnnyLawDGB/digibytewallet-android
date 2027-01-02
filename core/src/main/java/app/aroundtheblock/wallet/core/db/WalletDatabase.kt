@@ -68,7 +68,7 @@ abstract class WalletDatabase : RoomDatabase() {
         ): WalletDatabase {
             System.loadLibrary("sqlcipher")
             val cipher = SupportOpenHelperFactory(passphrase)
-            val factory = if (onFirstOpenFailure == null) cipher else FirstOpenRecovery(cipher, onFirstOpenFailure)
+            val factory = FirstOpenRecovery(cipher, DatabaseOpenMark(context), onFirstOpenFailure ?: { false })
             return Room.databaseBuilder(
                 context.applicationContext,
                 WalletDatabase::class.java,
@@ -93,9 +93,11 @@ abstract class WalletDatabase : RoomDatabase() {
  * The first open of the database through [delegate], given one chance to set right a file that does
  * not open: [recover] answers true when it changed something (re-keyed or set the file aside) and the
  * open is tried once more. Only the first open — later failures reach their caller as they always have.
+ * The first open runs under [mark], so a process it kills is known for that at the next start.
  */
 internal class FirstOpenRecovery(
     private val delegate: SupportSQLiteOpenHelper.Factory,
+    private val mark: DatabaseOpenMark,
     private val recover: (android.database.sqlite.SQLiteException) -> Boolean,
 ) : SupportSQLiteOpenHelper.Factory {
     override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
@@ -109,12 +111,14 @@ internal class FirstOpenRecovery(
 
             private fun open(get: () -> SupportSQLiteDatabase): SupportSQLiteDatabase = synchronized(this) {
                 if (settled) return get()
-                try {
-                    get().also { settled = true }
-                } catch (e: android.database.sqlite.SQLiteException) {
-                    settled = true
-                    if (!recover(e)) throw e
-                    get()
+                mark.around {
+                    try {
+                        get().also { settled = true }
+                    } catch (e: android.database.sqlite.SQLiteException) {
+                        settled = true
+                        if (!recover(e)) throw e
+                        get()
+                    }
                 }
             }
         }
