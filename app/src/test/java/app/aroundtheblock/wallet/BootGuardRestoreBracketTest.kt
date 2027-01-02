@@ -100,12 +100,12 @@ class BootGuardRestoreBracketTest {
         val record = "c1c2:a1a2"
         harness.factory.prefsFor("dgb_db_key").edit().putString("encrypted_key", record).commit()
 
-        BootGuard.beginRestore(harness.context)
+        harness.crashInRestore()
         val first = BootGuard.recoverFromCrashedRestoreIfNeeded(harness.context)
         assertEquals(BootGuard.RestoreRecovery.Sync, first)
 
         // User unlocks again this launch; the restore crashes again.
-        BootGuard.beginRestore(harness.context)
+        harness.crashInRestore()
         val second = BootGuard.recoverFromCrashedRestoreIfNeeded(harness.context)
 
         assertEquals(BootGuard.RestoreRecovery.SyncAndDb, second)
@@ -130,9 +130,9 @@ class BootGuardRestoreBracketTest {
         val harness = Harness()
         harness.factory.prefsFor("dgb_db_key").edit().putString("pending_key", "c1c2:a1a2").commit()
 
-        BootGuard.beginRestore(harness.context)
+        harness.crashInRestore()
         BootGuard.recoverFromCrashedRestoreIfNeeded(harness.context)
-        BootGuard.beginRestore(harness.context)
+        harness.crashInRestore()
         assertEquals(BootGuard.RestoreRecovery.SyncAndDb, BootGuard.recoverFromCrashedRestoreIfNeeded(harness.context))
 
         assertTrue("the crash-loop breaker set aside a database whose re-key is pending", harness.database.exists())
@@ -144,7 +144,8 @@ class BootGuardRestoreBracketTest {
     fun `the boot counter's recovery leaves a database alone while a re-key is pending`() {
         val harness = Harness()
         harness.factory.prefsFor("dgb_db_key").edit().putString("pending_key", "c1c2:a1a2").commit()
-        harness.factory.prefsFor("dgb_boot_guard").edit().putInt("pending_boots", BootGuard.THRESHOLD_DB).commit()
+        harness.factory.prefsFor("dgb_boot_guard").edit()
+            .putInt("pending_boots", BootGuard.THRESHOLD_DB).putInt("crashed_boots", BootGuard.THRESHOLD_DB).commit()
 
         BootGuard.beginBoot(harness.context)
 
@@ -184,9 +185,9 @@ class BootGuardRestoreBracketTest {
 
         // Drive it all the way to the escalated syncAndDb wipe — the widest
         // blast radius this bracket can trigger.
-        BootGuard.beginRestore(harness.context)
+        harness.crashInRestore()
         BootGuard.recoverFromCrashedRestoreIfNeeded(harness.context)
-        BootGuard.beginRestore(harness.context)
+        harness.crashInRestore()
         val recovery = BootGuard.recoverFromCrashedRestoreIfNeeded(harness.context)
         assertEquals(BootGuard.RestoreRecovery.SyncAndDb, recovery)
 
@@ -304,7 +305,14 @@ class BootGuardRestoreBracketTest {
         fun asides(): List<File> = tempDir.listFiles()!!.filter { it.name.startsWith("wallet.db.aside-") && !it.name.endsWith("-wal") }
         val context: Context = mockk(relaxed = true)
 
+        /** A restore that ends in an uncaught exception, as the crash handler marks it below Android 11. */
+        fun crashInRestore() {
+            BootGuard.beginRestore(context)
+            File(tempDir, "boot_guard_uncaught_exception").createNewFile()
+        }
+
         init {
+            every { context.filesDir } returns tempDir
             every { context.getSharedPreferences(any(), any()) } answers {
                 factory.prefsFor(firstArg())
             }
