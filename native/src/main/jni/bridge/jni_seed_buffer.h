@@ -55,9 +55,16 @@
  * arrives from Java unchecked and is handed straight to BRBIP32PrivKeyArrayPath. */
 #define SEED_BUFFER_MAX 64u
 
+/* KOMODO-PHRASE: a recovery secret is a 64-byte seed and, after it, the 32-byte phrase key (the core's
+ * BRPhraseKey.h, BR_RECOVERY_SECRET_LEN; jni_derive.c asserts the two agree). `len` is never more than the
+ * seed's 64, so a BIP32 derivation over bytes/len reads the seed alone whichever was handed in; only
+ * BRRecoveryInputKey is given `total`. Every other length above 64 is refused, as before. */
+#define SEED_BUFFER_SECRET_LEN 96u
+
 typedef struct {
-    uint8_t bytes[SEED_BUFFER_MAX];
-    size_t  len;
+    uint8_t bytes[SEED_BUFFER_SECRET_LEN];
+    size_t  len;     /* the seed part */
+    size_t  total;   /* the seed part, and the phrase key when there is one */
 #ifdef SEED_BUFFER_UNFIXED
     void   *alias;   /* red arm only — see below */
 #endif
@@ -73,19 +80,20 @@ static inline void seed_buffer_wipe(volatile void *p, size_t n) {
 /**
  * Copy `len` bytes from `src` into `sb`.
  *
- * @return 1 on success, 0 if `len` is zero or larger than SEED_BUFFER_MAX (in
- *         which case `sb` is left zeroed and nothing is copied).
+ * @return 1 on success, 0 if `len` is zero, or larger than SEED_BUFFER_MAX and
+ *         not SEED_BUFFER_SECRET_LEN (in which case `sb` is left zeroed and nothing is copied).
  *
  * Never writes through `src`.
  */
 static inline int seed_buffer_take(SeedBuffer *sb, const void *src, size_t len) {
     if (!sb) return 0;
-    seed_buffer_wipe(sb->bytes, SEED_BUFFER_MAX);
+    seed_buffer_wipe(sb->bytes, SEED_BUFFER_SECRET_LEN);
     sb->len = 0;
+    sb->total = 0;
 #ifdef SEED_BUFFER_UNFIXED
     sb->alias = NULL;
 #endif
-    if (!src || len == 0u || len > SEED_BUFFER_MAX) return 0;
+    if (!src || len == 0u || (len > SEED_BUFFER_MAX && len != SEED_BUFFER_SECRET_LEN)) return 0;
 
 #ifdef SEED_BUFFER_UNFIXED
     /* ---- RED ARM ONLY: models the shape that shipped in v4.0.58 ----------
@@ -97,7 +105,8 @@ static inline int seed_buffer_take(SeedBuffer *sb, const void *src, size_t len) 
     sb->alias = (void *)src;
 #endif
     memcpy(sb->bytes, src, len);
-    sb->len = len;
+    sb->len = (len > SEED_BUFFER_MAX) ? SEED_BUFFER_MAX : len;
+    sb->total = len;
     return 1;
 }
 
@@ -106,10 +115,11 @@ static inline void seed_buffer_release(SeedBuffer *sb) {
     if (!sb) return;
 #ifdef SEED_BUFFER_UNFIXED
     /* RED ARM ONLY: the pre-fix shape wiped the caller's buffer. */
-    if (sb->alias) seed_buffer_wipe(sb->alias, sb->len);
+    if (sb->alias) seed_buffer_wipe(sb->alias, sb->total);
 #endif
-    seed_buffer_wipe(sb->bytes, SEED_BUFFER_MAX);
+    seed_buffer_wipe(sb->bytes, SEED_BUFFER_SECRET_LEN);
     sb->len = 0;
+    sb->total = 0;
 }
 
 #endif /* JNI_SEED_BUFFER_H */

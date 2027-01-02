@@ -953,6 +953,11 @@ object NativeBridge {
      *  [app.aroundtheblock.wallet.core.reconcile.WalletOutpointCode]. */
     external fun classifyOutpoints(outpoints: Array<String>): IntArray?
 
+    /** Per "txid|vout", whether a transaction this wallet holds spends that output, whoever's coin it is: 1, 0, or -3
+     *  (the line does not read). [classifyOutpoints] cannot say it of another wallet's coin: it answers NOT_HELD, as
+     *  the wallet does not hold the transaction the coin came from. Null with no wallet. */
+    external fun spentOutpoints(outpoints: Array<String>): IntArray?
+
     /** How many of the outputs the wallet's balance sums are NOT among [outpoints] ("txidHex|vout"),
      *  and their total satoshis, as [count, sat]: the part of the balance a scan's source did not
      *  report. Lists no outpoint. Null when no wallet is loaded. (SEND-GATE-SET: named for the set
@@ -1013,6 +1018,18 @@ object NativeBridge {
     /** Derive the 64-byte BIP39 seed from a mnemonic + optional passphrase.
      *  Caller must `fill(0)` the returned ByteArray when done. */
     external fun mnemonicToSeed(phraseBytes: ByteArray, passphrase: ByteArray?): ByteArray?
+
+    /** What Recover funds hands each of its steps (KOMODO-PHRASE): without a passphrase the BIP39 seed
+     *  followed by the 32-byte key Komodo Wallet makes from the phrase itself (96 bytes), with one the
+     *  seed alone (64). Takes the place of the seed in [deriveAddresses], [deriveDigiDollarAddresses] and
+     *  the recovery signers. The phrase is hashed exactly as given: normalise it first.
+     *  Caller must `fill(0)` the returned ByteArray when done. Null when it cannot be derived. */
+    external fun recoverySecretFromPhrase(phraseBytes: ByteArray, passphrase: ByteArray?): ByteArray?
+
+    /** Which coin goes in which sweep transaction (the core's BRLegacySweepPlan.h):
+     *  `[n, fee of transaction 0 … n-1, then per coin its transaction's number, or -1 when it is left]`.
+     *  Null for no coins. Read through `core/recovery/SweepPlan`. */
+    external fun legacySweepPlan(amounts: LongArray, feePerKb: Long): LongArray?
 
     /** Derive external + internal addresses under a hardened path prefix.
      *  Returns external[0..gapExternal-1] followed by internal[0..gapInternal-1].

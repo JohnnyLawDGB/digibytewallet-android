@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.recovery
 
 import app.aroundtheblock.wallet.core.reconcile.DgbNodeClient
+import app.aroundtheblock.wallet.core.reconcile.NodeAnswer
 import app.aroundtheblock.wallet.core.reconcile.ReconcileResult
 
 /**
@@ -12,6 +13,11 @@ import app.aroundtheblock.wallet.core.reconcile.ReconcileResult
  */
 interface UtxoSource {
     suspend fun fetchUtxos(addresses: List<String>): ReconcileResult?
+
+    /** [fetchUtxos], telling a refusal for size ([NodeAnswer.TooLarge], which trying again does not
+     *  change) from every other failure. */
+    suspend fun fetchUtxosAnswer(addresses: List<String>): NodeAnswer<ReconcileResult> =
+        fetchUtxos(addresses)?.let { NodeAnswer.Read(it) } ?: NodeAnswer.Failed
 
     /** Whose answer a lookup made now would be (network and server). An answer is reused only for
      *  the same value. A source with one fixed server needs no more than the default. */
@@ -83,6 +89,9 @@ class ReconcileBackendUtxoSource internal constructor(
 
     override suspend fun fetchUtxos(addresses: List<String>): ReconcileResult? =
         nodeClient.reconcileAddresses(addresses)
+
+    override suspend fun fetchUtxosAnswer(addresses: List<String>): NodeAnswer<ReconcileResult> =
+        nodeClient.reconcileAnswer(addresses)
 
     override suspend fun fetchDigiDollar(ddAddress: String) =
         nodeClient.digiDollarHolding(ddAddress)

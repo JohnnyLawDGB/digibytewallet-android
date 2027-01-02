@@ -241,6 +241,9 @@ class WalletManager @Suppress("LongParameterList") constructor(
         { m, t, p, a -> NativeBridge.recoverWalletFromBytes(m, t, p, a) },
     private val seedNative: (mnemonic: ByteArray, passphrase: ByteArray?) -> ByteArray? =
         { m, p -> NativeBridge.mnemonicToSeed(m, p) },
+    /** [NativeBridge.recoverySecretFromPhrase]: what Recover funds works with. */
+    private val recoverySecretNative: (mnemonic: ByteArray, passphrase: ByteArray?) -> ByteArray? =
+        { m, p -> NativeBridge.recoverySecretFromPhrase(m, p) },
     private val rescanNative: () -> Unit = { NativeBridge.rescan() },
     private val birthHeightNative: () -> Long = { NativeBridge.getWalletBirthCheckpointHeight() },
     // The database password's record must not depend on the seed's legacy key when that key is
@@ -2761,7 +2764,17 @@ class WalletManager @Suppress("LongParameterList") constructor(
      *   failed, the record cannot say whether it has a passphrase, or seed
      *   derivation failed.
      */
-    fun loadBip39Seed(): ByteArray? {
+    fun loadBip39Seed(): ByteArray? = loadDerived(seedNative)
+
+    /**
+     * What Recover funds works with on this wallet's own phrase: [loadBip39Seed]'s 64 bytes and, when the wallet
+     * has no passphrase, the 32-byte key Komodo Wallet makes from the same phrase (KOMODO-PHRASE). The same
+     * refusals, the same exceptions, and the caller's to `fill(0)`.
+     */
+    fun loadRecoverySecret(): ByteArray? = loadDerived(recoverySecretNative)
+
+    /** [derive] of the stored phrase and passphrase; its answer's first 64 bytes are the BIP39 seed. */
+    private fun loadDerived(derive: (ByteArray, ByteArray?) -> ByteArray?): ByteArray? {
         val mnemonicBytes = loadSeed() ?: return null
         return try {
             // Carries the wallet's stored passphrase, if it has one — a passphrase wallet's
@@ -2776,14 +2789,14 @@ class WalletManager @Suppress("LongParameterList") constructor(
                 StoredPassphrase.None -> null
             }
             val seed = try {
-                seedNative(mnemonicBytes, pass)
+                derive(mnemonicBytes, pass)
             } finally {
                 pass?.fill(0)
             }
             when {
                 seed == null || seed.isEmpty() -> null
                 // The record reads "no passphrase" but its own identity is another wallet's.
-                stored === StoredPassphrase.None && identityContradicts(seed) -> {
+                stored === StoredPassphrase.None && seedPartContradicts(seed) -> {
                     seed.fill(0)
                     android.util.Log.w("WalletManager", "wallet record contradicts its own identity; recovery key not derived")
                     null
@@ -2799,6 +2812,13 @@ class WalletManager @Suppress("LongParameterList") constructor(
         } finally {
             mnemonicBytes.fill(0)
         }
+    }
+
+    /** [identityContradicts] of the BIP39 seed at the head of [secret]. */
+    private fun seedPartContradicts(secret: ByteArray): Boolean {
+        if (secret.size <= 64) return identityContradicts(secret)
+        val seed = secret.copyOf(64)
+        return try { identityContradicts(seed) } finally { seed.fill(0) }
     }
 
     // ── Sync data management ────────────────────────────────────

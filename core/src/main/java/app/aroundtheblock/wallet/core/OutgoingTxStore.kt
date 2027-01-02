@@ -98,6 +98,10 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
         isSelfTransfer: Boolean = false,
         isDigiDollar: Boolean = false,
         isAsset: Boolean = false,
+        /** Already settled ([markSettled]), in the same commit: a send that is certainly never going to be in this
+         *  wallet's history (a recovery to an outside address). Written after it, a process death in between would
+         *  leave a record the sweep marks a missing payment. */
+        settled: Boolean = false,
     ) {
         // TX-QUEUE (design 5.6, step 5): committed, so it is durable before the send is published
         write { it
@@ -110,6 +114,7 @@ class OutgoingTxStore(private val context: Context, private val scope: WalletSco
             .putBoolean("$txid$TESTNET", scope.testnet)
             .removeMissing(txid)
             .remove("$txid$WAS_MISSING")
+            .apply { if (settled) putBoolean("$txid.settled", true).remove("$txid$INTENT") }
         }
     }
 

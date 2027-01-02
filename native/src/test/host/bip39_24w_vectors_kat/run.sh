@@ -89,8 +89,14 @@ UNITS=(
 
 # The core units and the bridge are compiled once; each arm compiles only the KAT's own translation unit,
 # the one place the five macros are read (the core's three seams are in header-only code that no .c file of
-# the core or the bridge includes -- checked here, since an arm built this way would otherwise be half RED).
-SEAM_USERS="$(grep -lE 'BRRecoveryDerive\.h|BRDerivationProfiles\.h|BRRecoveryScan\.h|BRDigiId\.h|BRWalletOpen\.h' "$BRIDGE_DIR/jni_derive.c" "${UNITS[@]}" || true)"
+# the core includes -- checked here, since an arm built this way would otherwise be half RED). The bridge includes
+# BRRecoveryDerive.h since KOMODO-PHRASE, for the phrase key alone, which no vector here has: its own derivation of
+# every profile is not the header's, and it is compiled without the seams in every arm, as the reference it is. That
+# it stays one is checked too: jni_derive.c calls BRRecoveryDeriveAddresses once, under the phrase key's marker.
+SEAM_USERS="$(grep -lE 'BRRecoveryDerive\.h|BRDerivationProfiles\.h|BRRecoveryScan\.h|BRDigiId\.h|BRWalletOpen\.h' "${UNITS[@]}" || true)"
+grep -A4 'if (BRDerivationIsPhraseKey(hmac)) {' "$BRIDGE_DIR/jni_derive.c" | grep -c 'BRRecoveryDeriveAddresses(' > "$BUILD_DIR/marked" || true
+[ "$(grep -c 'BRRecoveryDeriveAddresses(' "$BRIDGE_DIR/jni_derive.c")" -eq 1 ] && [ "$(cat "$BUILD_DIR/marked")" -eq 1 ] ||
+    gate_fail "jni_derive.c derives a profile's addresses with the core's header: it is no longer a second implementation"
 [ -z "$SEAM_USERS" ] || gate_fail "a unit compiled once includes a header with a seam: $SEAM_USERS"
 # -O1: unoptimised, the core's secp256k1 under two sanitizers makes each of the eight runs take about 25 s.
 CFLAGS=(-w -include stdint.h -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer

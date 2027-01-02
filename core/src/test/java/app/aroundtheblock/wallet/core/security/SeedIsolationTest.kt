@@ -30,7 +30,10 @@ class SeedIsolationTest {
         //       OVERRIDING derivation profile, used by LegacySweepService to build
         //       sweep transactions for legacy funds; the child key is unrelated to
         //       the stored seed and is zeroed after signing
-        val allowedMethods = setOf("generatemnemonic", "mnemonictoseed", "deriveprivatekeywif")
+        //   recoverysecretfromphrase — mnemonictoseed's answer with the phrase key Komodo Wallet
+        //       uses behind it (KOMODO-PHRASE). Derived from the phrase handed in, never from the
+        //       loaded wallet; bytes, not a String; zeroed in finally by the same callers
+        val allowedMethods = setOf("generatemnemonic", "mnemonictoseed", "deriveprivatekeywif", "recoverysecretfromphrase")
 
         val leakyMethods = methods.filter { method ->
             val name = method.name.lowercase()

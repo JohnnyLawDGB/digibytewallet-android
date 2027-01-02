@@ -152,6 +152,16 @@ fun PhraseSourceScreen(
                 }
             }
 
+            // A Komodo Wallet phrase restores an empty wallet: its coins are under a key no restore derives.
+            if (showsKomodoNote(selected)) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.restore_source_komodo_note, stringResource(R.string.set_recover_other)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFB0BEC5)
+                )
+            }
+
             Spacer(Modifier.height(20.dp))
 
             Button(

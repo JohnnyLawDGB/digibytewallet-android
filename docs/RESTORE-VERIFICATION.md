@@ -80,6 +80,7 @@ either way: dollars found and not moved are still dollars you should know about.
 | Legacy `m/0'` standard HMAC *(early non-DGB forks)* | `m/0'` | Bitcoin seed | `D…` | **proven** |
 | BIP44 wrong-coin *(seed typed into a BTC wallet)* | `m/44'/0'/0'` | Bitcoin seed | `D…` | **proven** |
 | BIP49 wrapped segwit | `m/49'/20'/0'` | Bitcoin seed | `S…` | **proven** |
+| Komodo Wallet (AtomicDEX), standard mode *(4.1.7)* | none: one key, SHA-256 of the phrase | none | `D…`, `dgb1q…` | host tests only, **not run on mainnet** |
 
 Two rows are easy to confuse, and both are DigiByte on the DigiByte chain. **BIP49** is coin type
 `20'` — DigiByte's own P2SH form, the `S…` addresses Coinomi and Trezor hand out for "wrapped
@@ -482,8 +483,11 @@ that look correct and are not.
 
 ## Still unproven
 
-Every derivation in the table above has been funded and swept on mainnet, and all three value
+Every derivation in the table above except Komodo Wallet's has been funded and swept on mainnet, and all three value
 types have moved. For the sweep path nothing on this page is an untested claim.
+**Not run (KOMODO-PHRASE, 4.1.7):** a real Komodo phrase, and a sweep split into several transactions. Both are
+signed and checked on the host against Komodo's published test vectors and an independent verifier (`phrase_key_kat`,
+`sweep_plan_kat`).
 **Not run (as of the 4.1.6 release):** of the native account trees, a send from an `S…` coin alone (N3), a full
 DigiAsset send from a `D…` address (part of N7), the send wait during a scan (part of N6) and N8 on a
 device (the table above); turning the trees on in a wallet upgraded from 4.1.5; and a

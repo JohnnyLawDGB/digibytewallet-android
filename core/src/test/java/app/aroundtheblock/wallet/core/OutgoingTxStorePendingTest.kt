@@ -127,5 +127,11 @@ class OutgoingTxStorePendingTest {
         assertEquals("step 3: the intent must be on disk before the save", setOf(a), store.pendingTxids())
         store.record(txid = b, sentSats = 1L, feeSats = 1L, toAddress = "D")
         assertEquals("step 5: the record must be on disk before the publish", setOf(b), store.allTxids())
+
+        // A recovery to an outside address: recorded and settled in one commit, so no death leaves it to be missed.
+        store.record(txid = a, sentSats = 1L, feeSats = 1L, toAddress = "D", settled = true)
+        assertEquals(setOf(a, b), store.allTxids())
+        assertEquals(true, store.isSettled(a))
+        assertEquals("its intent goes with it", setOf(b), store.pendingTxids())
     }
 }

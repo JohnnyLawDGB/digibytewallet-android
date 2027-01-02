@@ -181,7 +181,7 @@ class OneFamilyTest {
         val u = UtxoEntry("aa".repeat(32), 3, 100_000_000L, "D1", 1L)
         val c = ForeignUtxoAssetClassifier(fetchRawTx = { raw }, isAssetTx = { isAsset },
             resolveRuleState = { app.aroundtheblock.wallet.core.asset.rules.TransferRuleState.NONE },
-            rawOutputScripts = { emptyList() })
+            rawOutputScripts = { emptyList() }, txidOf = { null })
         return runBlocking { c.classify(listOf(u)) }.getValue(u)
     }
 
@@ -317,7 +317,7 @@ class OneFamilyTest {
             val u = UtxoEntry("bb".repeat(32), 3, 100_000_000L, "D1", 1L)
             val c = ForeignUtxoAssetClassifier(fetchRawTx = { rawWithVersion(2) }, isAssetTx = { true },
                 resolveRuleState = { app.aroundtheblock.wallet.core.asset.rules.TransferRuleState.NONE },
-                rawOutputScripts = { scripts })
+                rawOutputScripts = { scripts }, txidOf = { null })
             return runBlocking { c.classify(listOf(u)) }.getValue(u)
         }
         val dd = ddOpReturnNonNull.hexBytes()

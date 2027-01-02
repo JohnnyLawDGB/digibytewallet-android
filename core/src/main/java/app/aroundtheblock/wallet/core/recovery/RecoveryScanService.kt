@@ -1,6 +1,7 @@
 package app.aroundtheblock.wallet.core.recovery
 
 import app.aroundtheblock.wallet.core.bridge.NativeBridge
+import app.aroundtheblock.wallet.core.reconcile.NodeAnswer
 import app.aroundtheblock.wallet.core.reconcile.UtxoEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class RecoveryScanService(
     private val utxoSource: UtxoSource,
-    private val profiles: List<DerivationProfile> = DerivationProfile.BUILT_INS,
+    private val profiles: List<DerivationProfile> = DerivationProfile.RECOVERY,
     /** How far each path's window widens and when its answer is finished: the core's rule. */
     private val gapRule: RecoveryGapRule = RecoveryGapRule.Core,
 ) {
@@ -42,6 +43,8 @@ class RecoveryScanService(
              * m/86'/20'/0' regardless of which derivation the plain DGB sits on.
              */
             val digiDollar: DigiDollarScan.Result? = null,
+            /** Coins not in [results] because a transaction of this session may be spending them ([UnsureSends]). */
+            val leftAlone: Int = 0,
         ) : State() {
             val totalBalanceSat: Long = results.sumOf { it.totalSat }
             val nonNativeWithFunds: List<ProfileResult> =
@@ -82,10 +85,22 @@ class RecoveryScanService(
             val anyBackendUnreachable: Boolean =
                 results.any { it.addresses.isNotEmpty() && !it.reachableBackend }
 
-            /** Names of the paths that could not be checked, so the user is told WHICH. */
+            /** Names of the paths that could not be checked and may answer another time, so the user is
+             *  told WHICH. One refused for its size is in [tooLargeProfileLabels] instead. */
             val unreachableProfileLabels: List<String> =
-                results.filter { it.addresses.isNotEmpty() && !it.reachableBackend }
+                results.filter { it.addresses.isNotEmpty() && !it.reachableBackend && !it.tooLarge }
                     .map { it.profile.label }
+
+            /** Paths holding more than the server will list: not checked, and not by trying again either. */
+            val tooLargeProfileLabels: List<String> =
+                results.filter { it.tooLarge }.map { it.profile.label }
+
+            /**
+             * KOMODO-PHRASE: the phrase key was not looked at, because the phrase was given with a
+             * passphrase (`NativeBridge.recoverySecretFromPhrase`). Said on screen: not looked at is not empty.
+             */
+            val phraseKeySkipped: Boolean =
+                results.any { it.profile.isPhraseKey && it.addresses.isEmpty() }
 
             /** Paths whose window the scan's cap stopped while the far end was still in use
              *  ([RecoveryGapRule]): there may be more on them than this answer shows. */
@@ -112,6 +127,8 @@ class RecoveryScanService(
         /** The window reached its cap with the far end still in use ([RecoveryGapRule]): not a
          *  finished answer for this path. */
         val capped: Boolean = false,
+        /** The server refused this path for its size ([NodeAnswer.TooLarge]); [reachableBackend] is then false. */
+        val tooLarge: Boolean = false,
     ) {
         val totalSat: Long = utxos.sumOf { it.amountSatoshi }
     }
@@ -223,7 +240,9 @@ class RecoveryScanService(
         // Each round asks again only for the paths whose window grew; the others keep their answer.
         val answer = arrayOfNulls<ProfileResult>(profiles.size)
         var pending = profiles.indices.associateWith { profiles[it] }
-        val bound = gapRule.roundBound(profiles.minOfOrNull { it.gapExternal } ?: 0, profiles.minOfOrNull { it.gapInternal } ?: 0)
+        // The phrase key's single address is no window: it is neither widened nor counted in the bound.
+        val windowed = profiles.filterNot { it.isPhraseKey }
+        val bound = gapRule.roundBound(windowed.minOfOrNull { it.gapExternal } ?: 0, windowed.minOfOrNull { it.gapInternal } ?: 0)
         var round = 0
         var last: State.Done? = null
         while (pending.isNotEmpty()) {
@@ -235,7 +254,7 @@ class RecoveryScanService(
             for ((k, r) in done.results.withIndex()) {
                 val idx = order[k]
                 val p = pending.getValue(idx)
-                if (!r.reachableBackend || r.derivedAddresses.isEmpty()) { answer[idx] = r; continue }
+                if (!r.reachableBackend || r.derivedAddresses.isEmpty() || p.isPhraseKey) { answer[idx] = r; continue }
                 val scripts = outputScripts(r)
                 val used = r.utxos.mapTo(HashSet()) { it.address }
                 if (scripts.isNotEmpty()) {
@@ -279,10 +298,7 @@ class RecoveryScanService(
         runCatching { NativeBridge.addressToScriptPubKey(address) }.getOrNull()
             ?.joinToString("") { "%02x".format(it) }
 
-    private fun hexToBytes(hex: String): ByteArray {
-        require(hex.length % 2 == 0)
-        return ByteArray(hex.length / 2) { i -> hex.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
-    }
+    private fun hexToBytes(hex: String): ByteArray = requireNotNull(hexBytesOrNull(hex))
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -300,7 +316,21 @@ class RecoveryScanService(
         val source: String,
         val done: State.Done,
     )
-    @Volatile private var lastClassify: ClassifyCache? = null
+    private val cacheLock = Any()
+    private var lastClassify: ClassifyCache? = null
+    /** How often [forgetAnswers] ran: an answer asked for before it must not be kept after it. */
+    private var forgotten = 0L
+
+    /**
+     * Drops the remembered answer, and any a scan now running would leave. To be called when coins are about to be
+     * moved and again when that has ended, however it ended: what was found before is then no longer what is there.
+     * This instance lives as long as the process, so without it every later scan of the same phrase showed the first
+     * answer again: coins already sent, which the signer refuses, with the rest out of reach behind them.
+     */
+    fun forgetAnswers() = synchronized(cacheLock) {
+        forgotten++
+        lastClassify = null
+    }
 
     /**
      * Post-derivation classification: for each profile's already-derived
@@ -313,7 +343,8 @@ class RecoveryScanService(
         derivedByProfile: Map<DerivationProfile, List<DerivedAddress>>,
     ): State.Done {
         val source = utxoSource.answerSource()
-        lastClassify?.let { cached ->
+        val (remembered, askedAfter) = synchronized(cacheLock) { lastClassify to forgotten }
+        remembered?.let { cached ->
             if (cached.key == derivedByProfile && cached.source == source) {
                 _state.value = cached.done
                 return cached.done
@@ -341,7 +372,8 @@ class RecoveryScanService(
                 // rather than backend-failure.
                 ProfileResult(profile, addrs, derived, emptyList(), emptyMap(), reachableBackend = true)
             } else {
-                val fetched = utxoSource.fetchUtxos(addrs)
+                val answer = utxoSource.fetchUtxosAnswer(addrs)
+                val fetched = answer.orNull()
                 ProfileResult(
                     profile = profile,
                     addresses = addrs,
@@ -358,6 +390,7 @@ class RecoveryScanService(
                         .filter { profile.addressFormat != DerivationProfile.P2TR || it.amountSatoshi > 0L },
                     rawTxs = fetched?.rawTxs ?: emptyMap(),
                     reachableBackend = fetched != null,
+                    tooLarge = answer == NodeAnswer.TooLarge,
                 )
             }
             results.add(result)
@@ -372,7 +405,9 @@ class RecoveryScanService(
         val allReachable = done.results.all { it.addresses.isEmpty() || it.reachableBackend }
         // A server changed while the lookups ran gives a mixed answer: not kept.
         if (allReachable && utxoSource.answerSource() == source) {
-            lastClassify = ClassifyCache(derivedByProfile, source, done)
+            synchronized(cacheLock) {
+                if (forgotten == askedAfter) lastClassify = ClassifyCache(derivedByProfile, source, done)
+            }
         }
         return done
     }
@@ -470,7 +505,7 @@ class RecoveryScanService(
         mnemonic: String,
         passphrase: ByteArray?,
         digiDollar: Boolean,
-        seedOf: (ByteArray, ByteArray?) -> ByteArray? = { phrase, pass -> NativeBridge.mnemonicToSeed(phrase, pass) },
+        seedOf: (ByteArray, ByteArray?) -> ByteArray? = { phrase, pass -> NativeBridge.recoverySecretFromPhrase(phrase, pass) },
         derive: (ByteArray, List<DerivationProfile>) -> Map<DerivationProfile, List<DerivedAddress>> = ::deriveAllProfiles,
         outputScripts: (ProfileResult) -> Set<String> = ::outputScriptsOf,
         scriptOf: (String) -> String? = ::scriptHexOf,
@@ -478,7 +513,7 @@ class RecoveryScanService(
         digiDollarLookup: suspend (List<DigiDollarAddress>) -> DigiDollarScan.Result? = ::digiDollarOfAddresses,
         digiDollarBudgetMs: Long = QUICK_DIGI_DOLLAR_BUDGET_MS,
     ): State = withContext(Dispatchers.IO) {
-        val phraseBytes = mnemonic.trim().lowercase().toByteArray(Charsets.UTF_8)
+        val phraseBytes = normalizedPhrase(mnemonic).toByteArray(Charsets.UTF_8)
         var seed: ByteArray? = null
         try {
             _state.value = State.Scanning("Deriving seed…", 0f)
@@ -599,6 +634,11 @@ internal fun mapDerived(raw: Array<String>, gapExternal: Int): List<DerivedAddre
             else -> DerivedAddress(addr, chain = 1, index = pos - gapExternal)
         }
     }
+
+/** The phrase as Recover funds reads it: lower case, words joined by one space. The phrase key hashes this
+ *  very string, so every entry point goes through here. */
+fun normalizedPhrase(entered: String): String =
+    entered.trim().split(Regex("\\s+")).joinToString(" ") { it.lowercase() }
 
 /** The first [external] addresses of chain 0, then the first [internal] of chain 1, of [all]: one
  *  round's window out of addresses derived once, in the order a derivation of that window gives. */

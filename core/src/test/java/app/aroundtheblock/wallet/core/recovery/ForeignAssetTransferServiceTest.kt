@@ -21,6 +21,7 @@ import org.junit.Test
  * the user as one that moved.
  */
 class ForeignAssetTransferServiceTest {
+    private val unsure = UnsureSends()
 
     private val dest = "dgb1qgapugthjpsqnh80jn7un0f34u2qusl8y7gg76f"
     private val assetAddr = "DAsset1111111111111111111111111111"
@@ -80,7 +81,7 @@ class ForeignAssetTransferServiceTest {
     ) = ForeignUtxoAssetClassifier(
         fetchRawTx = { txid -> if (txid == "a55e7") byteArrayOf(1) else byteArrayOf(2) },
         isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-        rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+        rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
         resolveRuleState = { ruleState },
     )
 
@@ -105,6 +106,7 @@ class ForeignAssetTransferServiceTest {
         },
         ruleStateOf: suspend (String) -> app.aroundtheblock.wallet.core.asset.rules.TransferRuleState =
             { app.aroundtheblock.wallet.core.asset.rules.TransferRuleState.NONE },
+        session: UnsureSends = unsure,
     ) = ForeignAssetTransferService(
         assetClassifier = assetClassifier,
         stackOf = stackOf,
@@ -116,10 +118,45 @@ class ForeignAssetTransferServiceTest {
         // android.util.Log is an unmocked stub on the JVM and throws when called.
         log = { _, _ -> },
         recordOutgoing = { t, s, f, to, self -> recorded += Recorded(t, s, f, to, self) },
+        unsure = session,
     )
 
-    private fun run(svc: ForeignAssetTransferService, results: List<RecoveryScanService.ProfileResult>) =
-        runBlocking { svc.moveAssets(ByteArray(64) { 7 }, results, dest) }
+    private fun run(svc: ForeignAssetTransferService, results: List<RecoveryScanService.ProfileResult>, destIsSelf: Boolean = true) =
+        runBlocking { svc.moveAssets(ByteArray(64) { 7 }, results, dest, destIsSelf) }
+
+    // ---- many coins, and a step that throws (KOMODO-PHRASE) -------------------------------------
+
+    /** A wallet can hold thousands of coins; each fee coin asked about is a request of its own. */
+    @Test fun `only the largest forty fee coins are asked about`() {
+        val asset = profileResult().utxos.first { it.txid == "a55e7" }
+        val fee = profileResult().utxos.first { it.txid != "a55e7" }
+        val many = (0 until 1600).map { fee.copy(txid = "%064x".format(it + 1), amountSatoshi = 200_000L + it) }
+        book.honest(*many.toTypedArray())
+        val asked = mutableListOf<String>()
+        val r = run(service(stackOf = { txid, _ ->
+            asked += txid
+            if (txid == "a55e7") app.aroundtheblock.wallet.core.asset.send.StackLookup.Found(listOf(app.aroundtheblock.wallet.core.asset.send.StackEntry("La-test", 1L)))
+            else app.aroundtheblock.wallet.core.asset.send.StackLookup.Found(emptyList())
+        }), listOf(profileResult(utxos = listOf(asset) + many)))
+        assertTrue("$r", r.moves.single().moved)
+        val feeAsked = asked.filter { it != "a55e7" }
+        assertEquals(ForeignAssetTransferService.FEE_COINS_CHECKED, feeAsked.size)
+        assertEquals(many.sortedByDescending { it.amountSatoshi }.take(40).map { it.txid }.toSet(), feeAsked.toSet())
+    }
+
+    @Test fun `a throw in the send is that asset's outcome, not the end of the recovery`() {
+        val m = run(service(broadcast = { error("sending") }), listOf(profileResult())).moves.single()
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON, m.failureReason)
+        assertTrue("its coins must stay out of the sweep", m.spentInputs.isNotEmpty())
+        assertEquals("and out of the next scan", m.spentInputs.toSet(), unsure.outpoints())
+        assertTrue("the next run plans nothing with them", run(service(), listOf(profileResult())).moves.isEmpty())
+        val fresh = UnsureSends().also { u ->
+            runCatching { u.sending(listOf("x:0"), walletHolds = true) { error("sending") } }
+        }
+        assertEquals(setOf("x:0"), fresh.outpoints())
+        val s = run(service(sign = { _, _, _, _ -> error("signing") }, session = UnsureSends()), listOf(profileResult())).moves.single()
+        assertEquals(LegacySweepService.NOT_BUILT_REASON, s.failureReason)
+    }
 
     // ---- the happy path -----------------------------------------------------------------------
 
@@ -301,7 +338,7 @@ class ForeignAssetTransferServiceTest {
         val unsure = run(service(outcome = { ReviewOrder.TakenBack("t", durable = false, marked = false) }),
             listOf(profileResult())).moves.single()
         assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON, unsure.failureReason)
-        val back = run(service(outcome = { ReviewOrder.TakenBack("t", durable = true) }), listOf(profileResult())).moves.single()
+        val back = run(service(outcome = { ReviewOrder.TakenBack("t", durable = true) }, session = UnsureSends()), listOf(profileResult())).moves.single()
         assertFalse(back.failureReason!!.contains("roadcast"))
         for (m in listOf(gate, unsure, back)) assertFalse(m.moved)
     }
@@ -423,6 +460,44 @@ class ForeignAssetTransferServiceTest {
         )
     }
 
+    /** An address outside this wallet: the wallet never holds the move, so the session remembers what it spent, a
+     *  second run plans nothing with it, and the record does not claim the coins came home. */
+    @Test fun `what an outside move spent is left alone, and it is not recorded as a self transfer`() {
+        val m = run(service(), listOf(profileResult()), destIsSelf = false).moves.single()
+        assertTrue(m.moved)
+        assertEquals(setOf("a55e7:0", "feeee:0"), unsure.outpoints())
+        assertFalse(recorded.single().isSelfTransfer)
+        assertTrue("a second run offered the same coins", run(service(), listOf(profileResult()), destIsSelf = false).moves.isEmpty())
+    }
+
+    @Test fun `what an own move spent is the wallet's to say`() {
+        assertTrue(run(service(), listOf(profileResult())).moves.single().moved)
+        assertTrue(unsure.outpoints().isEmpty())
+    }
+
+    /** The record of production, with a store: settled only when it certainly is not one of this wallet's sends. */
+    @Test fun `an outside move's record is settled as an outside sweep's is`() {
+        fun settled(destIsSelf: Boolean, held: Long): Boolean {
+            val store = io.mockk.mockk<app.aroundtheblock.wallet.core.OutgoingTxStore>(relaxed = true)
+            val svc = ForeignAssetTransferService(
+                assetClassifier = classifier(), outgoingTxStore = store, walletTxPersister = io.mockk.mockk(relaxed = true),
+                parents = book.binding, parseOutputs = { parentOutputs }, sign = { _, _, _, _ -> "00ff" },
+                broadcast = { relay("txid-moved") }, log = { _, _ -> },
+                stackOf = { txid, _ -> if (txid == "a55e7") stack("La-test" to 1L) else stack() },
+                ruleStateOf = { app.aroundtheblock.wallet.core.asset.rules.TransferRuleState.NONE },
+                unsure = UnsureSends(), held = { held },
+            )
+            assertTrue(run(svc, listOf(profileResult()), destIsSelf).moves.single().moved)
+            io.mockk.verify(exactly = 1) { store.record(txid = "txid-moved", sentSats = any(), feeSats = any(), toAddress = dest, isSelfTransfer = destIsSelf, isAsset = true, settled = any()) }
+            io.mockk.verify(exactly = 0) { store.markSettled(any()) }   // one commit, not two
+            return runCatching { io.mockk.verify { store.record(any(), any(), any(), any(), any(), any(), any(), settled = true) } }.isSuccess
+        }
+        val notHeld = app.aroundtheblock.wallet.core.send.HeldTx.NOT_HELD
+        assertTrue(settled(destIsSelf = false, held = notHeld))
+        assertFalse("not known is not absent", settled(destIsSelf = false, held = app.aroundtheblock.wallet.core.send.HeldTx.UNKNOWN))
+        assertFalse(settled(destIsSelf = true, held = notHeld))
+    }
+
     // ---- the fan-out: more assets than spendable outputs ---------------------------------------
 
     /**
@@ -440,7 +515,7 @@ class ForeignAssetTransferServiceTest {
             assetClassifier = ForeignUtxoAssetClassifier(
                 fetchRawTx = { txid -> if (txid.startsWith("asset")) byteArrayOf(1) else byteArrayOf(2) },
                 isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-                rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+                rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
                 // These assets MOVE. The classifier's default rule state is UNKNOWN, which the
                 // gate refuses — and a fan-out for assets that are all going to be refused is
                 // exactly the waste the movable-only count removes, so leaving it defaulted
@@ -458,9 +533,10 @@ class ForeignAssetTransferServiceTest {
             broadcast = { relay("fanout-txid") },
             log = { _, _ -> },
             recordOutgoing = { _, _, _, _, _ -> },
+            unsure = unsure,
         )
         val r = runBlocking {
-            svc.moveAssets(ByteArray(64) { 7 }, listOf(profileResult(utxos = assets + plain)), dest)
+            svc.moveAssets(ByteArray(64) { 7 }, listOf(profileResult(utxos = assets + plain)), dest, destIsSelf = true)
         }
 
         val fan = r.fanOut as? ForeignAssetTransferService.FanOut.Broadcast
@@ -487,7 +563,7 @@ class ForeignAssetTransferServiceTest {
             assetClassifier = ForeignUtxoAssetClassifier(
                 fetchRawTx = { txid -> if (txid.startsWith("asset")) byteArrayOf(1) else byteArrayOf(2) },
                 isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-                rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+                rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
                 // These assets MOVE. The classifier's default rule state is UNKNOWN, which the
                 // gate refuses — and a fan-out for assets that are all going to be refused is
                 // exactly the waste the movable-only count removes, so leaving it defaulted
@@ -505,9 +581,10 @@ class ForeignAssetTransferServiceTest {
             broadcast = { broadcasts++; relay("x") },
             log = { _, _ -> },
             recordOutgoing = { _, _, _, _, _ -> },
+            unsure = unsure,
         )
         val r = runBlocking {
-            svc.moveAssets(ByteArray(64) { 7 }, listOf(profileResult(utxos = assets + plain)), dest)
+            svc.moveAssets(ByteArray(64) { 7 }, listOf(profileResult(utxos = assets + plain)), dest, destIsSelf = true)
         }
         val no = r.fanOut as? ForeignAssetTransferService.FanOut.Refused
         assertTrue("expected a refusal, got ${r.fanOut}", no != null)
@@ -521,11 +598,16 @@ class ForeignAssetTransferServiceTest {
      *  wallet never derived it, so nothing the wallet signs may pay it. */
     private val otherAddr = "DOther333333333333333333333333333"
 
-    private fun fanOutService(signed: MutableList<ForeignAssetTransferPlan.Plan>) = ForeignAssetTransferService(
+    private fun fanOutService(
+        signed: MutableList<ForeignAssetTransferPlan.Plan>,
+        send: () -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome = { relay("fanout-txid") },
+        sign: () -> String? = { "00ff" },
+        gate: app.aroundtheblock.wallet.core.send.SendGate.State = app.aroundtheblock.wallet.core.send.SendGate.State.Open,
+    ) = ForeignAssetTransferService(
         assetClassifier = ForeignUtxoAssetClassifier(
             fetchRawTx = { txid -> if (txid.startsWith("asset")) byteArrayOf(1) else byteArrayOf(2) },
             isAssetTx = { it.contentEquals(byteArrayOf(1)) },
-            rawOutputScripts = { emptyList() },  // the fake bytes carry no DigiDollar OP_RETURN
+            rawOutputScripts = { emptyList() }, txidOf = { null },  // the fake bytes carry no DigiDollar OP_RETURN
             resolveRuleState = { app.aroundtheblock.wallet.core.asset.rules.TransferRuleState.NONE },
         ),
         stackOf = { txid, _ ->
@@ -535,10 +617,12 @@ class ForeignAssetTransferServiceTest {
         ruleStateOf = { app.aroundtheblock.wallet.core.asset.rules.TransferRuleState.NONE },
         parents = book.binding,
         parseOutputs = { parentOutputs },
-        sign = { plan, _, _, _ -> signed += plan; "00ff" },
-        broadcast = { relay("fanout-txid") },
+        sign = { plan, _, _, _ -> signed += plan; sign() },
+        gate = { gate },
+        broadcast = { send() },
         log = { _, _ -> },
         recordOutgoing = { _, _, _, _, _ -> },
+        unsure = unsure,
     )
 
     private fun derivedSet(r: RecoveryScanService.ProfileResult) = r.derivedAddresses.map { it.address }.toSet()
@@ -555,13 +639,80 @@ class ForeignAssetTransferServiceTest {
         val result = profileResult(utxos = listOf(notOurs) + assets + plain)
         val signed = mutableListOf<ForeignAssetTransferPlan.Plan>()
 
-        val r = runBlocking { fanOutService(signed).moveAssets(ByteArray(64) { 7 }, listOf(result), dest) }
+        val r = runBlocking { fanOutService(signed).moveAssets(ByteArray(64) { 7 }, listOf(result), dest, destIsSelf = true) }
 
         assertTrue("expected a split, got ${r.fanOut}", r.fanOut is ForeignAssetTransferService.FanOut.Broadcast)
         assertEquals("one split signed", 1, signed.size)
         val paid = signed.single().outputs.map { it.address }
         assertTrue("split outputs $paid must all be in ${derivedSet(result)}",
             paid.isNotEmpty() && paid.all { it in derivedSet(result) })
+    }
+
+    /** The split pays the recovered wallet itself, so this wallet never holds it: the session remembers its coins. */
+    @Test fun `the coins of a split that is out, or may be, are in no later step`() {
+        val assets = (1..3).map { utxo("asset$it", assetAddr, DA_MARKER_SATS, vout = it) }
+        val plain = utxo("plain", feeAddr, 5_000_000L)
+        val result = profileResult(utxos = assets + plain)
+        val spent = setOf("plain:${plain.vout}")
+
+        val threw = runBlocking { fanOutService(mutableListOf(), send = { error("sending") }).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true) }
+        assertEquals(ForeignAssetTransferService.FanOut.Failed(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON), threw.fanOut)
+        assertEquals(spent, unsure.outpoints())
+
+        val again = mutableListOf<ForeignAssetTransferPlan.Plan>()
+        runBlocking { fanOutService(again).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true) }
+        assertTrue("a second split took the same coin", again.isEmpty())
+    }
+
+    @Test fun `a split that went out is remembered, one that certainly did not is not`() {
+        val assets = (1..3).map { utxo("asset$it", assetAddr, DA_MARKER_SATS, vout = it) }
+        val result = profileResult(utxos = assets + utxo("plain", feeAddr, 5_000_000L))
+        runBlocking { fanOutService(mutableListOf(), send = { relay(null) }).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true) }
+        assertTrue(unsure.outpoints().isEmpty())
+        runBlocking { fanOutService(mutableListOf()).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true) }
+        assertEquals(1, unsure.outpoints().size)
+    }
+
+    /** Certainly not sent is told apart from "may be out" and from a refusal by the send gate: only the first holds the sweep. */
+    @Test fun `a split says when it certainly did not go out`() {
+        val assets = (1..3).map { utxo("asset$it", assetAddr, DA_MARKER_SATS, vout = it) }
+        val result = profileResult(utxos = assets + utxo("plain", feeAddr, 5_000_000L))
+        fun fan(
+            gate: app.aroundtheblock.wallet.core.send.SendGate.State = app.aroundtheblock.wallet.core.send.SendGate.State.Open,
+            send: () -> app.aroundtheblock.wallet.core.send.SendOrder.Outcome = { error("handed over") },
+            sign: () -> String?,
+        ) = runBlocking {
+            fanOutService(mutableListOf(), send, sign, gate).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true)
+        }.fanOut
+        val unmade = ForeignAssetTransferService.FanOut.Failed(LegacySweepService.NOT_BUILT_REASON, notSent = true)
+        assertEquals(unmade, fan { null })
+        assertEquals(unmade, fan { error("signing") })
+        assertEquals(unmade, fan { "0g" })
+        assertEquals(unmade.copy(reason = app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON),
+            fan(gate = app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete) { null })
+        assertTrue(unsure.outpoints().isEmpty())
+        fun after(outcome: app.aroundtheblock.wallet.core.send.SendOrder.Outcome?) =
+            fan(send = { outcome ?: error("sending") }) { "00ff" } as ForeignAssetTransferService.FanOut.Failed
+        assertTrue(after(ReviewOrder.NotSent).notSent)
+        assertTrue(after(ReviewOrder.TakenBack("t", durable = true)).notSent)
+        assertTrue("its coins are free again", unsure.outpoints().isEmpty())
+
+        val gate = after(ReviewOrder.GateRefused)
+        assertFalse(gate.notSent)
+        assertEquals(app.aroundtheblock.wallet.core.send.SendFailure.SEND_GATE_REASON, gate.reason)
+        assertFalse(after(ReviewOrder.TakenBack("t", durable = false, marked = false)).notSent)
+    }
+
+    @Test fun `a split that may have gone out is not certainly unsent`() {
+        for (outcome in listOf<app.aroundtheblock.wallet.core.send.SendOrder.Outcome?>(ReviewOrder.KeptHeld("t"), null)) {
+            val assets = (1..3).map { utxo("asset$it", assetAddr, DA_MARKER_SATS, vout = it) }
+            // A coin of its own: what an earlier round may have spent is in no later plan.
+            val result = profileResult(utxos = assets + utxo("plain-$outcome", feeAddr, 5_000_000L))
+            val fan = runBlocking {
+                fanOutService(mutableListOf(), send = { outcome ?: error("sending") }).moveAssets(ByteArray(64), listOf(result), dest, destIsSelf = true)
+            }.fanOut as ForeignAssetTransferService.FanOut.Failed
+            assertFalse("$outcome", fan.notSent)
+        }
     }
 
     /** The same holds when the only rows in front of the plain coin are ones the seed did not derive. */
@@ -572,7 +723,7 @@ class ForeignAssetTransferServiceTest {
         val result = profileResult(utxos = notOurs + assets + plain)
         val signed = mutableListOf<ForeignAssetTransferPlan.Plan>()
 
-        runBlocking { fanOutService(signed).moveAssets(ByteArray(64) { 7 }, listOf(result), dest) }
+        runBlocking { fanOutService(signed).moveAssets(ByteArray(64) { 7 }, listOf(result), dest, destIsSelf = true) }
 
         val paid = signed.flatMap { p -> p.outputs.map { it.address } }
         assertTrue("split outputs $paid must all be in ${derivedSet(result)}", paid.all { it in derivedSet(result) })
@@ -585,7 +736,7 @@ class ForeignAssetTransferServiceTest {
         val result = profileResult(utxos = listOf(plain) + assets)
         val signed = mutableListOf<ForeignAssetTransferPlan.Plan>()
 
-        runBlocking { fanOutService(signed).moveAssets(ByteArray(64) { 7 }, listOf(result), dest) }
+        runBlocking { fanOutService(signed).moveAssets(ByteArray(64) { 7 }, listOf(result), dest, destIsSelf = true) }
 
         assertEquals(setOf(feeAddr), signed.single().outputs.map { it.address }.toSet())
     }

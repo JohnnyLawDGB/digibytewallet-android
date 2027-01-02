@@ -36,7 +36,7 @@ import java.util.Locale
  * (dgb1q…), legacy (D…), Taproot, DigiDollar — with compact-filter sync, on the phone. Funds that
  * another app put on a different derivation path (BIP44 Coinomi/Ledger/Trezor, BIP49, old
  * BreadWallet forks) are invisible to that sync, and finding them means asking a server: the scan
- * derives every profile in [app.aroundtheblock.wallet.core.recovery.DerivationProfile.BUILT_INS]
+ * derives every profile in [app.aroundtheblock.wallet.core.recovery.DerivationProfile.RECOVERY]
  * and sends those addresses to the reconcile backend. So it runs only when the user asks, after
  * being told exactly that (owner decision 2026-10-05). The same scan stays available later in
  * Settings → Recover funds.
@@ -253,7 +253,9 @@ private fun DoneBody(
                         ScanHeadline.UNREACHABLE ->
                             stringResource(R.string.restore_unreachable_body)
                         ScanHeadline.INCOMPLETE ->
-                            if (state.unreachableProfileLabels.isNotEmpty())
+                            if (state.tooLargeProfileLabels.isNotEmpty())
+                                stringResource(R.string.rf_path_too_large, state.tooLargeProfileLabels.joinToString(", "))
+                            else if (state.unreachableProfileLabels.isNotEmpty())
                                 stringResource(R.string.rf_partial_body, state.unreachableProfileLabels.joinToString(", "))
                             else stringResource(R.string.rf_capped_body, state.cappedProfileLabels.joinToString(", "))
                         ScanHeadline.NONE ->
@@ -262,6 +264,11 @@ private fun DoneBody(
                     color = Color(0xFFB0BEC5),
                     fontSize = 13.sp,
                 )
+                // KOMODO-PHRASE: not looked at, because a passphrase was entered. Not the same as empty.
+                if (state.phraseKeySkipped) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(app.aroundtheblock.wallet.ui.recovery.komodoSkippedText(), color = Color(0xFFFFCC66), fontSize = 12.sp)
+                }
                 if (state.nonNativeWithFunds.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -404,4 +411,4 @@ internal enum class ScanHeadline { FOUND, UNREACHABLE, INCOMPLETE, NONE;
 /** A profile the scan derived addresses for and could not ask about: "could not be checked",
  *  never shown like an empty one. */
 internal fun profileUnchecked(result: RecoveryScanService.ProfileResult): Boolean =
-    result.addresses.isNotEmpty() && !result.reachableBackend
+    if (result.addresses.isEmpty()) result.profile.isPhraseKey else !result.reachableBackend

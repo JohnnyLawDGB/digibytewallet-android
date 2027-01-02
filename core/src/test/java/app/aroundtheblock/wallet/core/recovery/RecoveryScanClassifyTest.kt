@@ -235,6 +235,7 @@ class RecoveryScanClassifyTest {
         // UnsatisfiedLinkError. Getting that error is the positive observation — it can only
         // happen if the pre-JNI refusal is gone. A returned "manual recovery" outcome, or any
         // outcome at all, would mean the short-circuit is still there.
+        var reachedNative = false
         val sweeper = LegacySweepService(
             outgoingTxStore = mockk(relaxed = true),
             walletTxPersister = mockk(relaxed = true),
@@ -243,34 +244,29 @@ class RecoveryScanClassifyTest {
                 // could tell" keeps them testing what they test rather than the new guard.
                 fetchRawTx = { byteArrayOf(1) },
                 isAssetTx = { false },
-                rawOutputScripts = { null },  // not an asset path: no scripts are read
+                rawOutputScripts = { null }, txidOf = { null },  // not an asset path: no scripts are read
             ),
             parents = parents.binding,
             // The real native signer: reaching it is what this test observes.
-            signSweep = { seed, p, inputs, to, fee -> LegacySweepService.nativeSignSweep(seed, p, inputs, to, fee) },
+            // UnsatisfiedLinkError the first time in a JVM, NoClassDefFoundError ever after: both LinkageErrors.
+            // Seen here, since the sweep makes a throw that transaction's own outcome (KOMODO-PHRASE).
+            signSweep = { seed, p, inputs, to, fee ->
+                try {
+                    LegacySweepService.nativeSignSweep(seed, p, inputs, to, fee)
+                } catch (e: LinkageError) {
+                    reachedNative = true
+                    throw e
+                }
+            },
             broadcast = { relay(null) },
             log = {},
+            plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open }, unsure = UnsureSends(),
         )
-        var reachedNative = false
-        try {
-            sweeper.sweepFromSeed(
-                seedBytes = ByteArray(64),
-                nonNativeResults = done.nonNativeWithFunds,
-                destAddress = "dgb1qdummydestinationplaceholderaddr",
-            )
-        } catch (e: UnsatisfiedLinkError) {
-            reachedNative = true
-        } catch (e: NoClassDefFoundError) {
-            // Same seam, later in the JVM: once any earlier test has tripped NativeBridge's
-            // static initializer (System.loadLibrary with no library), the class is marked
-            // erroneous and every later touch throws NoClassDefFoundError with
-            // ExceptionInInitializerError as its cause — not UnsatisfiedLinkError. Test order
-            // differs between Gradle workers, which is why this passed locally and failed on
-            // CI (develop @ 01e6c9a5). Either error is the native signer being reached.
-            reachedNative = true
-        } catch (e: ExceptionInInitializerError) {
-            reachedNative = true
-        }
+        sweeper.sweepFromSeed(
+            seedBytes = ByteArray(64),
+            nonNativeResults = done.nonNativeWithFunds,
+            destAddress = "dgb1qdummydestinationplaceholderaddr",
+        )
         assertTrue(
             "BIP49 must reach the signer instead of being turned away before it is attempted",
             reachedNative,

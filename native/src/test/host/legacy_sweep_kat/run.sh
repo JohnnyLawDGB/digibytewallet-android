@@ -53,8 +53,8 @@ grep -q "^NativeBridge_buildAndSignLegacySweep(" "$BRIDGE_DIR/jni_derive.c" || g
 # caller in app/ or core/ passes another rate to them.
 SWEEP_KT="$REPO_ROOT/core/src/main/java/app/aroundtheblock/wallet/core/recovery/LegacySweepService.kt"
 [ -f "$SWEEP_KT" ] || gate_fail "no LegacySweepService.kt (moved? update this gate)"
-[ "$(grep -c 'feePerKb: Long = 100_000L' "$SWEEP_KT")" -eq 2 ] \
-    || gate_fail "LegacySweepService.kt: sweep and sweepFromSeed no longer both default feePerKb to 100_000L"
+[ "$(grep -c 'feePerKb: Long = FEE_PER_KB' "$SWEEP_KT")" -eq 2 ] && [ "$(grep -c 'const val FEE_PER_KB = 100_000L' "$SWEEP_KT")" -eq 1 ] \
+    || gate_fail "LegacySweepService.kt: sweep and sweepFromSeed no longer both default feePerKb to FEE_PER_KB, 100_000L"
 # Read into a variable, not piped to grep -q: under pipefail an early-exit reader can fail the pipe.
 SWEEP_CALLERS="$(grep -rn -A12 -E 'LegacySweepService\(.*\)\.(sweep|sweepFromSeed)\(' "$REPO_ROOT/app/src/main" "$REPO_ROOT/core/src/main" || true)"
 if [[ "$SWEEP_CALLERS" == *feePerKb* ]]; then

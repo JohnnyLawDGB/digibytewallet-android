@@ -65,6 +65,8 @@ struct JNINativeInterface {
     void         (*GetIntArrayRegion)(JNIEnv *, jintArray, jsize, jsize, jint *);
     jlong *      (*GetLongArrayElements)(JNIEnv *, jlongArray, jboolean *);
     void         (*ReleaseLongArrayElements)(JNIEnv *, jlongArray, jlong *, jint);
+    jlongArray   (*NewLongArray)(JNIEnv *, jsize);
+    void         (*SetLongArrayRegion)(JNIEnv *, jlongArray, jsize, jsize, const jlong *);
 };
 
 #endif

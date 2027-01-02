@@ -12,6 +12,10 @@ import app.aroundtheblock.wallet.core.digiid.WalletIdentityProperties
 internal fun showsCoinSearchNote(answer: PhraseSource?): Boolean =
     answer != null && WalletIdentityProperties.forRestored(answer).watchedAccounts.isNotEmpty()
 
+/** Whether the screen says where a Komodo Wallet phrase's coins are found: for the answers such a user gives. */
+internal fun showsKomodoNote(answer: PhraseSource?): Boolean =
+    answer == PhraseSource.OTHER_WALLET || answer == PhraseSource.NOT_SURE
+
 /**
  * Whether the question screen has nothing to ask about and must send the user back to phrase entry:
  * no phrase is held, and that is not because a write is running or has landed. A failed restore or
