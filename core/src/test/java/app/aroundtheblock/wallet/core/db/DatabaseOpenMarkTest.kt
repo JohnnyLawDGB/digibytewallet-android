@@ -50,11 +50,47 @@ class DatabaseOpenMarkTest {
         assertEquals(0, mark().deaths())
     }
 
+    /** A first open that fails, whose recovery probes the file ([inProbe]), goes on ([afterProbe]) and opens again ([again]). */
+    private fun recoveredOpen(inProbe: () -> Unit = {}, afterProbe: () -> Unit = {}, again: () -> Unit = {}) {
+        val inner = mockk<SupportSQLiteOpenHelper>(relaxed = true)
+        var opens = 0
+        every { inner.writableDatabase } answers {
+            if (opens++ == 0) throw SQLiteException("file is not a database (code 26)")
+            again()
+            mockk<SupportSQLiteDatabase>(relaxed = true)
+        }
+        val recover = { _: SQLiteException -> mark().aroundProbe { inProbe() }; afterProbe(); true }
+        FirstOpenRecovery({ inner }, mark(), recover).create(mockk(relaxed = true)).writableDatabase
+    }
+
+    @Test fun `a death in a probe inside the first open counts once`() {
+        var during = -1
+        recoveredOpen(inProbe = { during = mark().deaths() })
+        assertEquals(1, during)
+    }
+
+    @Test fun `what follows a probe inside the first open is still under the mark`() {
+        val during = ArrayList<Int>()
+        recoveredOpen(afterProbe = { during += mark().deaths() }, again = { during += mark().deaths() })
+        assertEquals("the re-key, then the second open", listOf(1, 1), during)
+        assertEquals(0, mark().deaths())
+    }
+
+    @Test fun `a probe that answers, or fails, keeps the deaths of earlier starts for the open that follows`() {
+        context.getSharedPreferences(DatabaseOpenMark.PREFS, 0).edit().putInt(DatabaseOpenMark.KEY, 2).commit()
+        var inProbe = -1
+        mark().aroundProbe { inProbe = mark().deaths() }
+        runCatching { mark().aroundProbe { error("probe") } }
+        var inOpen = -1
+        mark().around { inOpen = mark().deaths() }
+        assertEquals(listOf(3, 3, 0), listOf(inProbe, inOpen, mark().deaths()))
+    }
+
     /** SQLCipher does not load on a plain JVM, so that the real open and the real probe go through the mark is read here. */
     @Test fun `the wallet database is opened and probed under the mark`() {
         fun source(name: String) = listOf("", "core/", "../core/")
             .map { File("${it}src/main/java/app/aroundtheblock/wallet/core/db/$name") }.first { it.exists() }.readText()
         assertTrue(source("WalletDatabase.kt").contains("FirstOpenRecovery(cipher, DatabaseOpenMark(context), "))
-        assertTrue(source("DatabaseKeyProvisioner.kt").contains("DatabaseOpenMark(context).around { cipher.probe(password) }"))
+        assertTrue(source("DatabaseKeyProvisioner.kt").contains("DatabaseOpenMark(context).aroundProbe { cipher.probe(password) }"))
     }
 }

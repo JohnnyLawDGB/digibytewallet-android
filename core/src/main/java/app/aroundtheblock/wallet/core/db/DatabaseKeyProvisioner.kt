@@ -477,7 +477,7 @@ class DatabaseKeyProvisioner(
             val cipher = WalletDatabase.cipherFiles(path)
             // A probe opens the file too, before Room does: a process it kills counts the same.
             val marked = object : CipherFiles by cipher {
-                override fun probe(password: ByteArray) = DatabaseOpenMark(context).around { cipher.probe(password) }
+                override fun probe(password: ByteArray) = DatabaseOpenMark(context).aroundProbe { cipher.probe(password) }
             }
             val opener = WalletDatabaseOpener(keys, DatabaseFiles(dir, dbFileName), marked)
             return when (val plan = opener.plan()) {

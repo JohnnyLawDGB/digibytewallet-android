@@ -1,11 +1,12 @@
 package app.aroundtheblock.wallet.core.db
 
 import android.content.Context
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * How many starts in a row ended while the wallet database was being opened: the one sign, on every Android version,
  * that a death with no exception behind it was the database's own (BOOTGUARD-NO-EXIT-REASON). The count is on disk
- * before the open begins and is zero again as soon as the open answers, whatever it answers. The crash-loop breaker
+ * before the open begins and is zero again as soon as Room's first open answers, whatever it answers. The crash-loop breaker
  * (`BootGuard`, app), whose store this is, acts on it at [DEATHS_THAT_POINT_HERE].
  */
 class DatabaseOpenMark(context: Context) {
@@ -17,17 +18,35 @@ class DatabaseOpenMark(context: Context) {
         if (deaths() != 0) prefs.edit().putInt(KEY, 0).commit()
     }
 
-    /** Runs [open]. A process that ends inside it leaves the count one higher. */
-    fun <T> around(open: () -> T): T {
-        prefs.edit().putInt(KEY, deaths() + 1).commit()
+    /** Runs Room's first [open]: once it has answered, whatever it answered, the count is zero. */
+    fun <T> around(open: () -> T): T = marked(open) { 0 }
+
+    /** Runs a [probe] of the file. One that answers puts the earlier count back: the open itself is still to come. */
+    fun <T> aroundProbe(probe: () -> T): T = marked(probe) { earlier -> earlier }
+
+    /**
+     * A process that ends inside [work] leaves the count one higher. Within another marked call this only runs
+     * [work]: the outermost call owns the count, so a start counts once, and until that call has answered.
+     */
+    private fun <T> marked(work: () -> T, answered: (earlier: Int) -> Int): T {
+        if (!running.compareAndSet(false, true)) return work()
         try {
-            return open()
+            val earlier = deaths()
+            prefs.edit().putInt(KEY, earlier + 1).commit()
+            try {
+                return work()
+            } finally {
+                prefs.edit().putInt(KEY, answered(earlier)).commit()
+            }
         } finally {
-            clear()
+            running.set(false)
         }
     }
 
     companion object {
+        /** One for the process: every caller makes a mark of its own. */
+        private val running = AtomicBoolean(false)
+
         const val PREFS = "dgb_boot_guard"
         internal const val KEY = "database_open_deaths"
 

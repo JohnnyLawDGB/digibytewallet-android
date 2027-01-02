@@ -30,6 +30,9 @@ import java.io.File
  * again, and never for the database. The database goes only on
  *   - known crashes ([Death.CRASH]: Android's exit record, or below it the mark [noteUncaughtExceptions] leaves), or
  *   - [DatabaseOpenMark.DEATHS_THAT_POINT_HERE] starts in a row that ended inside the opening of the database itself.
+ * So below Android 11 a native crash or a hang AFTER the open has answered no longer sets the database aside, however
+ * often it comes back: it cannot be told from a kill. (SQLCipher authenticates every page it reads, so a damaged one
+ * is an exception, not a native crash.)
  * The user's notes and contacts are not in it (`UserRecordsStore`, a file of its own); nothing here touches them.
  *
  * ## Restore-crash bracket ([beginRestore]/[markRestoreHealthy]/[recoverFromCrashedRestoreIfNeeded])
@@ -42,7 +45,7 @@ import java.io.File
  * already reset `pending_boots`, so it would never trip the counter above and the
  * device would crash on every launch forever.
  *
- * This is a SEPARATE flag/counter (`restore_pending` / `restore_crash_count`),
+ * This is a SEPARATE flag/counter (`restore_pending` / `restore_known_crashes`),
  * distinct from `pending_boots`, bracketing specifically the post-unlock restore:
  *   1. [beginRestore] sets `restore_pending = true` (commit) at the START of the
  *      restore, before `restoreWalletFromBytes`/`loadSavedBlocks` run.
@@ -66,8 +69,8 @@ object BootGuard {
     /** How many of [KEY_PENDING]'s dead boots are known crashes. */
     private const val KEY_CRASHED_BOOTS = "crashed_boots"
     private const val KEY_RESTORE_PENDING = "restore_pending"
-    /** Restores that ended in a known crash, in a row. */
-    private const val KEY_RESTORE_CRASH_COUNT = "restore_crash_count"
+    /** Restores that ended in a known crash, in a row. Not `restore_crash_count`: up to 4.1.6 that counted swipes too. */
+    private const val KEY_RESTORE_CRASH_COUNT = "restore_known_crashes"
     private const val PREFS = DatabaseOpenMark.PREFS
     private const val EXCEPTION_MARK = "boot_guard_uncaught_exception"
 
@@ -235,7 +238,7 @@ object BootGuard {
      * `restoreWalletFromBytes` succeeds AND the first `loadSavedBlocks` call in
      * `SyncService.startSyncWithTor` returns (that's where a corrupt
      * `saved_blocks` blob actually crashes the native block deserializer).
-     * Clears `restore_pending` and resets `restore_crash_count` so a healthy
+     * Clears `restore_pending` and resets `restore_known_crashes` so a healthy
      * restore never accumulates toward the escalated DB wipe.
      */
     fun markRestoreHealthy(context: Context) {

@@ -211,4 +211,34 @@ class BootGuardSilentDeathTest {
         start()
         assertKept("low memory while opening")
     }
+
+    @Test fun `a silent death after known crashes does not set the next database aside`() {
+        repeat(2) { startAndDieInRestore(); uncaughtException() }
+        startAndDieInRestore()
+        assertEquals("test setup: two known crashes", 1, asides().size)
+        database.writeText("new rows")
+        assertEquals(BootGuard.RestoreRecovery.Sync, start())
+        assertEquals(1, asides().size)
+        assertEquals("new rows", database.readText())
+    }
+
+    /** Up to 4.1.6 `restore_crash_count` counted silent deaths too. */
+    @Test fun `a swipe counted by an earlier version is no known crash after the update`() {
+        context.getSharedPreferences("dgb_boot_guard", Context.MODE_PRIVATE).edit().putInt("restore_crash_count", 1).commit()
+        startAndDieInRestore(); uncaughtException()
+        start()
+        assertKept("one known crash after the update")
+    }
+
+    @Test fun `the app notes exceptions from its start, once the previous start's mark is read`() {
+        val app = File("src/main/java/app/aroundtheblock/wallet/DigiByteApp.kt").readLines()
+            .filterNot { it.trim().startsWith("//") }.joinToString("\n")
+        val onCreate = app.substring(app.indexOf("override fun onCreate()"))
+        val recovered = onCreate.indexOf("BootGuard.recoverFromCrashedRestoreIfNeeded(this)")
+        val noted = onCreate.indexOf("BootGuard.noteUncaughtExceptions(this)")
+        val created = onCreate.indexOf("super.onCreate()")
+        assertTrue("scanner is blind", recovered >= 0 && created >= 0)
+        assertTrue("the handler is not installed", noted >= 0)
+        assertTrue("the handler must go in after the recovery and before super.onCreate()", noted in recovered..created)
+    }
 }

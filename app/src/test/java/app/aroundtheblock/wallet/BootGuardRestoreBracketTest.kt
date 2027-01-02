@@ -17,7 +17,7 @@ import java.io.File
 
 /**
  * Covers [BootGuard]'s restore-crash bracket: a SEPARATE flag/counter
- * (`restore_pending` / `restore_crash_count`) from the pre-unlock
+ * (`restore_pending` / `restore_known_crashes`) from the pre-unlock
  * `pending_boots` guard, added to detect a native crash inside the
  * POST-UNLOCK wallet-restore risky window — a crash that happens AFTER
  * [BootGuard.HEALTHY_AFTER_MS] has already reset `pending_boots`, so the
