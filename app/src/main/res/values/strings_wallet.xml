@@ -533,6 +533,26 @@
     <string name="rf_notice_server_custom">Server asked: %1$s (set by you in “%2$s”)</string>
     <string name="rf_notice_sweep">Moving coins also sends their transaction IDs, and the IDs of any DigiAssets on them, to %1$s and, when needed, to %2$s, even if you set your own server.</string>
     <string name="rf_notice_sweep_rules">Checking an asset\'s transfer rules can also send the IDs of earlier transactions in that asset\'s history to those servers.</string>
+    <!-- KOMODO-PHRASE: the Komodo Wallet format, and a sweep split into several transactions. Product names stay as they are. -->
+    <string name="rf_komodo_note">From Komodo Wallet (AtomicDEX)? Enter that phrase here and leave the passphrase empty. A Komodo “custom seed” that is not a 12 or 24 word recovery phrase cannot be used here.</string>
+    <string name="rf_phrase_key_skipped">Komodo Wallet (AtomicDEX) was not checked, because it does not use a passphrase. To check it, open “%1$s” in Settings, choose “%2$s”, enter the phrase and leave the passphrase empty.</string>
+    <string name="rf_path_too_large">%1$s: more coins than the lookup server will list, so they are not shown here. This is not a network problem, trying again will not change it, and your coins are not affected.</string>
+    <string name="rf_preview">Transactions: %1$d\nNetwork fee: %2$s\nArriving: %3$s</string>
+    <string name="rf_preview_moves">DigiAssets and DigiDollar are moved first and can change these figures.</string>
+    <string name="rf_split_note">One transaction cannot hold all of these coins. The largest coins are sent first. If one transaction does not go out, run Recover funds again to move the rest.</string>
+    <string name="rf_small_left">Coins too small to move at a reasonable fee: %1$d (%2$s). They stay where they are.</string>
+    <string name="rf_part">Transaction %1$d of %2$d</string>
+    <string name="rf_sweep_partly">Only part was sent</string>
+    <string name="rf_sweep_partly_body">%1$d of %2$d transactions were sent. Run Recover funds again later to move what is left.</string>
+    <string name="rf_fail_too_small">These coins are too small to move at a reasonable fee. They stay where they are.</string>
+    <string name="rf_fail_not_tried">Not sent, because an earlier transaction did not go out. These coins have not moved.</string>
+    <string name="rf_outside_again">Sent to an address outside this wallet, so this wallet does not keep track of these coins. Wait until the transactions have confirmed before you run Recover funds again. Until then, a new scan may show the same coins.</string>
+    <string name="rf_fail_not_built">This transaction could not be made. Nothing of it was sent. Try again.</string>
+    <string name="rf_fail_sync_first">This wallet must finish syncing first. Nothing was sent. Run Recover funds again when the sync has finished.</string>
+    <string name="rf_left_alone">Coins not shown here: %1$d. A transaction from this app spends them, or may still go out. If it never arrives, close the app completely, open it again and scan once more.</string>
+    <string name="rf_fail_held_for_dd">Not swept. The DigiDollar of this phrase could not be moved, and it needs some of this DGB for its fee. Run Recover funds again.</string>
+    <string name="rf_fail_held_for_assets">Not swept. The DigiAssets of this phrase could not be moved, and they need some of this DGB for their fees. Run Recover funds again.</string>
+    <string name="restore_source_komodo_note">Phrase from Komodo Wallet (AtomicDEX)? A restore cannot see the coins it keeps. After the restore, open “%1$s” in Settings to find and move them.</string>
     <string name="recover_count_here">Count these in this wallet</string>
     <string name="recover_count_here_sub">No sweep and no fee. This wallet counts the coins here that are within its search and spends them where they are. This screen still offers to sweep any it does not count.</string>
     <string name="recover_beyond_window">Not counted by this wallet. For example: further out than it looks, older than the date you chose, or its search has not finished</string>
@@ -826,6 +846,9 @@
     <string name="rf_fanout_short">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. Your DGB was moved. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
     <string name="rf_fanout_unread">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. Your DGB was moved, except %2$d coin(s) that could not be checked, which stayed in the old wallet. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
     <string name="rf_fanout_failed">Your DigiAssets stayed in the old wallet: the step that splits DGB for their transfer fees could not be completed. Your DGB was moved. The assets are still on the old phrase; run Recover funds again and it will name the amount the old wallet needs.</string>
+    <string name="rf_fanout_short_unswept">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
+    <string name="rf_fanout_unread_unswept">Your DigiAssets stayed in the old wallet: moving them needs %1$s there for fees. Coins that could not be checked: %2$d. To move the assets, send %1$s to the old wallet in one transaction and run Recover funds again.</string>
+    <string name="rf_fanout_failed_unswept">Your DigiAssets stayed in the old wallet: the step that splits DGB for their transfer fees could not be completed. Run Recover funds again.</string>
     <string name="rf_nothing_moved">Nothing was moved</string>
     <string name="rf_dd_fee_floor">Needs %1$s for the network fee: this wallet has %2$s.</string>
     <string name="rf_dd_found">%1$s in DigiDollar found</string>
@@ -902,7 +925,7 @@
     <string name="restore_scan_title">Restore privately</string>
     <string name="restore_scan_body">After you continue, this phone finds your wallet\'s transactions itself: native (dgb1q…), legacy (D…), Taproot and DigiDollar addresses, without sending your addresses to anyone.</string>
     <string name="restore_other_title">Phrase from a different wallet app?</string>
-    <string name="restore_other_body">Securus, Coinomi, Ledger, Trezor and some older wallets keep coins on address formats this wallet does not use, so sync cannot see them. A check can find them, but it sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. Not needed for a phrase from HoldFast Wallet or the older DigiByte app. You can also run it later from Settings → Recover funds.</string>
+    <string name="restore_other_body">Securus, Coinomi, Komodo Wallet (AtomicDEX), Ledger, Trezor and some older wallets keep coins on address formats this wallet does not use, so sync cannot see them. A check can find them, but it sends the addresses your phrase derives to DigiScope (api.digiscope.me), which reports any funds on them. Not needed for a phrase from HoldFast Wallet or the older DigiByte app. You can also run it later from Settings → Recover funds.</string>
     <string name="restore_other_check">Check other formats</string>
     <!-- The wallet screen's card for a restored wallet that synced and holds nothing (RestoreNudge).
          WARNING: restore_nudge_body is a privacy disclosure, as restore_other_body is: its second
@@ -912,8 +935,8 @@
          the phone, and a DigiAsset it finds is looked up at DigiStamp and DigiScope, like any the wallet holds.
          Translate faithfully; never soften it. -->
     <string name="restore_nudge_title">Restored, but no funds found?</string>
-    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds. “%2$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
-    <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” checks more formats, including those of older DigiByte wallets: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” searches the two formats those apps use most, here on this phone. A DigiAsset it finds is looked up at DigiStamp and DigiScope, like any other this wallet holds. “%2$s” checks more formats, including those of Komodo Wallet (AtomicDEX) and older DigiByte wallets: it sends the addresses your phrase derives to %3$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
+    <string name="restore_nudge_body_on">If this phrase came from another wallet app (Securus, Coinomi, Ledger, Trezor), its coins may be on address formats a normal restore does not look at. “%1$s” checks more formats, including those of Komodo Wallet (AtomicDEX) and older DigiByte wallets: it sends the addresses your phrase derives to %2$s, which reports any funds on them. If you set a passphrase in the other app, restore again and enter it.</string>
     <string name="restore_nudge_look_here">Look in this wallet</string>
     <string name="restore_scan_deriving">Deriving addresses…</string>
     <string name="restore_scan_duration">This can take 30-90 seconds depending on the node.</string>

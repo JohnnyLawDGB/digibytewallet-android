@@ -110,7 +110,8 @@ class DigiDollarFeeWiringTest {
         val args = named(argumentsOf(moveDigiDollar, "DigiDollarFeeSelection.from("))
         assertEquals("findings", args["findings"])
         assertEquals("verdicts", args["verdicts"])
-        assertEquals("claimedOutpoints", args["excludeOutpoints"])
+        // And what a transaction of this session may be spending ([UnsureSends]).
+        assertEquals("claimedOutpoints + unsure.outpoints()", args["excludeOutpoints"])
     }
 
     @Test fun `the fee selection stops where the transfer's own sizing says the fee is covered`() {

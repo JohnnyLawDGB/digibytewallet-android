@@ -53,6 +53,10 @@ data class SendFailure(
          *  the gate's own wording for [Kind.SEND_GATE], never this text. */
         const val SEND_GATE_REASON = "The send gate held this send back: nothing was sent."
 
+        /** A recovery step was not signed because this wallet's history is not complete: nothing was sent, and it can
+         *  be when the sync has finished. */
+        const val SYNC_FIRST_REASON = "This wallet has not finished syncing: nothing was signed or sent."
+
         /**
          * TX-QUEUE (design 5.6): a send whose save did not land was taken back, but neither its "rolled back"
          * mark nor a later save landed, so the disk may still hold it. Not "nothing was sent": the screen says

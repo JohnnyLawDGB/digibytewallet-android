@@ -73,12 +73,15 @@ static void e_ReleaseIntArrayElements(JNIEnv *e, jintArray a, jint *p, jint m) {
 static void e_GetIntArrayRegion(JNIEnv *e, jintArray a, jsize s, jsize n, jint *b) { (void)e; memcpy(b, (jint *)((HObj *)a)->data + s, (size_t)n * sizeof(jint)); }
 static jlong *e_GetLongArrayElements(JNIEnv *e, jlongArray a, jboolean *c) { (void)e; if (c) *c = JNI_FALSE; return ((HObj *)a)->data; }
 static void e_ReleaseLongArrayElements(JNIEnv *e, jlongArray a, jlong *p, jint m) { (void)e; (void)a; (void)p; (void)m; }
+static jlongArray e_NewLongArray(JNIEnv *e, jsize n) { (void)e; return hnew(H_INTS, n, sizeof(jlong)); }
+static void e_SetLongArrayRegion(JNIEnv *e, jlongArray a, jsize s, jsize n, const jlong *b) { (void)e; memcpy((jlong *)((HObj *)a)->data + s, b, (size_t)n * sizeof(jlong)); }
 
 static const struct JNINativeInterface g_table = {
     e_FindClass, e_DeleteLocalRef, e_NewStringUTF, e_GetStringUTFChars, e_ReleaseStringUTFChars, e_GetArrayLength,
     e_NewObjectArray, e_GetObjectArrayElement, e_SetObjectArrayElement, e_NewByteArray, e_GetByteArrayElements,
     e_ReleaseByteArrayElements, e_GetByteArrayRegion, e_SetByteArrayRegion, e_GetIntArrayElements,
     e_ReleaseIntArrayElements, e_GetIntArrayRegion, e_GetLongArrayElements, e_ReleaseLongArrayElements,
+    e_NewLongArray, e_SetLongArrayRegion,
 };
 static JNIEnv g_envp = &g_table;
 static JNIEnv *const ENV = &g_envp;

@@ -52,6 +52,9 @@ class DigiDollarTransferService(
     private val log: (level: Char, message: String) -> Unit = { level, message ->
         if (level == 'w') android.util.Log.w(TAG, message) else android.util.Log.i(TAG, message)
     },
+    private val unsure: UnsureSends = UnsureSends.session,
+    /** The wallet's send gate, read only to say why a signature was refused. */
+    private val gate: () -> app.aroundtheblock.wallet.core.send.SendGate.State = { app.aroundtheblock.wallet.core.send.SendGate.read() },
     private val recordOutgoing: (
         txid: String, sentSats: Long, feeSats: Long, toAddress: String, isSelfTransfer: Boolean,
     ) -> Unit = { txid, sent, fee, to, self ->
@@ -165,31 +168,58 @@ class DigiDollarTransferService(
         // From here a failure still names the plan's inputs: the sweep leaves them, so the fee DGB stays
         // on the seed for a retry instead of being swept into this wallet (4.1.2 row 20).
         val planInputs = plan.ddInputs.map { "${it.txid}:${it.vout}" } + plan.feeInputs.map { "${it.txid}:${it.vout}" }
-        val signed = sign(plan, seedBytes, profileOf)
+        // An error from here on is this transfer's own outcome, and its coins stay named ([Result.spentInputs]): the
+        // steps after it must not take them, whether it was not made, may be out, or is out.
+        fun failed(reason: String) = Result(scan.cents, null, reason, spentInputs = planInputs,
+            unlocatableCents = scan.unlocatableCents, reachable = scan.reachable)
+        val signed = try {
+            sign(plan, seedBytes, profileOf)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            log('w', "the DigiDollar transfer could not be made (${t.javaClass.simpleName})")
+            return@withContext failed(LegacySweepService.NOT_BUILT_REASON)
+        }
         if (signed == null) {
             log('w', "native refused to sign the DigiDollar transfer")
             return@withContext Result(scan.cents, null,
-                "native refused to sign — see log for the reason", spentInputs = planInputs,
+                if (gate() == app.aroundtheblock.wallet.core.send.SendGate.State.HistoryIncomplete)
+                    app.aroundtheblock.wallet.core.send.SendFailure.SYNC_FIRST_REASON
+                else "native refused to sign — see log for the reason", spentInputs = planInputs,
                 unlocatableCents = scan.unlocatableCents, reachable = scan.reachable)
         }
         val bytes = runCatching { hexToBytes(signed) }.getOrNull()
             ?: return@withContext Result(scan.cents, null, "signed hex malformed", spentInputs = planInputs,
                 unlocatableCents = scan.unlocatableCents, reachable = scan.reachable)
 
-        val sent = broadcast(bytes)
+        val sent = try {
+            unsure.sending(planInputs, walletHolds = true) { broadcast(bytes) }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            log('w', "the DigiDollar send ended in ${t.javaClass.simpleName}; whether it went out is not known")
+            return@withContext failed(app.aroundtheblock.wallet.core.send.SendFailure.UNSURE_REASON)
+        }
         val txid = (sent as? app.aroundtheblock.wallet.core.send.SendOrder.Outcome.Sent)?.txid
             ?: return@withContext Result(scan.cents, null,
                 app.aroundtheblock.wallet.core.send.SendOrder.recoveryFailure(
                     sent, "broadcast failed — check peer connection",
                 ), spentInputs = planInputs,
                 unlocatableCents = scan.unlocatableCents, reachable = scan.reachable)
-        val relayed = awaitRelay(txid)
-
         // Same durability path the sweep and the asset move use. Recorded as a SELF transfer: the
         // destination is this wallet's own DigiDollar address, so the C core categorizes it as a
         // receive and the activity list must not override that into "Sent".
         runCatching {
             recordOutgoing(txid, 0L, plan.feeSat, plan.changeAddress, true)
+        }
+
+        // It is sent and on record. Not being able to tell whether a peer took it is "not yet relayed".
+        val relayed = try {
+            awaitRelay(txid)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            false
         }
 
         log('i', "DigiDollar ${if (relayed) "MOVED" else "sent, not yet relayed,"} in ${LogTag.tx(txid)}")

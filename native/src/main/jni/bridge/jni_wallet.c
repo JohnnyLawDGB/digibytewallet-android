@@ -16,6 +16,7 @@
 #include "BRDigiDollar.h"
 #include "BRWalletFilterElements.h"
 #include "BRWalletOpen.h"
+#include "BROutpointClassify.h"   /* BRWalletSpentOutpoints */
 #include "tx_details_format.h"
 #include "tx_rows_list.h"
 
@@ -1361,6 +1362,41 @@ NativeBridge_classifyOutpoints(JNIEnv *env, jobject thiz,
     jintArray result = (*env)->NewIntArray(env, count);
     if (result) (*env)->SetIntArrayRegion(env, result, 0, count, codes);
     free(codes);
+    return result;
+}
+
+/**
+ * Per "txid|vout" line, whether a transaction this wallet holds spends that output, whoever's coin it is
+ * (the core's BRWalletSpentOutpoints): 1, 0, or -3 for a line that does not read. For the coins of another
+ * wallet that a sweep from here spends: classifyOutpoints answers NOT_HELD for those, since the wallet does
+ * not hold the transaction they came from. Null with no wallet.
+ *
+ * Kotlin signature:
+ *   external fun spentOutpoints(outpoints: Array<String>): IntArray?
+ */
+jintArray JNICALL
+NativeBridge_spentOutpoints(JNIEnv *env, jobject thiz, jobjectArray outpoints)
+{
+    WALLET_READ_GUARD();   /* reads g_wallet: never while a create/restore frees it */
+    (void)thiz;
+    if (!g_wallet || !outpoints) return NULL;
+    const jsize count = (*env)->GetArrayLength(env, outpoints);
+    jint *spent = (jint *)calloc(count > 0 ? (size_t)count : 1, sizeof(jint));
+    if (!spent) return NULL;
+
+    int ok = 1;
+    for (jsize k = 0; ok && k < count; k++) {
+        jstring line = (jstring)(*env)->GetObjectArrayElement(env, outpoints, k);
+        const char *s = line ? (*env)->GetStringUTFChars(env, line, NULL) : NULL;
+        int32_t answer = 0;
+        ok = BRWalletSpentOutpoints(g_wallet, &s, 1, &answer);
+        spent[k] = (jint)answer;
+        if (s) (*env)->ReleaseStringUTFChars(env, line, s);
+        if (line) (*env)->DeleteLocalRef(env, line);
+    }
+    jintArray result = ok ? (*env)->NewIntArray(env, count) : NULL;
+    if (result) (*env)->SetIntArrayRegion(env, result, 0, count, spent);
+    free(spent);
     return result;
 }
 

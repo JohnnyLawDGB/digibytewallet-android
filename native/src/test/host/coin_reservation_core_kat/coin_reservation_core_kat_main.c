@@ -12,7 +12,7 @@
 //   recovery_spend_gate_kat rg_A..rg_E (rg_B on a wallet built as spend_guard_kat builds it: a registered send spends
 //                          the coin)
 // Added: the TTL boundary, renewal and re-claim after expiry; a backward step of now (held claims keep their expiry; a
-// renewal expires TTL after the stepped now) and a NaN now (the table is dropped); the capacity at 512/513, with
+// renewal expires TTL after the stepped now) and a NaN now (the table is dropped); the capacity at the bound and one over, with
 // expired entries and with an outpoint listed twice; double release, release of an unknown owner, release of one owner
 // only; NULL and empty input lists; clear; the gate's second spent-set check (a send registering between the first
 // check and the claim, through a recorder on the claim), including a re-check that fails on a renewal, which releases
@@ -226,7 +226,7 @@ static void cap_fill(const Impl *I, Trace *t)   // full: a fresh coin refused; t
     I->release(A);
     put(t, I->claim(B, &MANY[BR_COIN_RESERVATION_MAX], 1, T + 1));
 }
-static void cap_511_plus_1(const Impl *I, Trace *t)   // 511 + 1 = 512 fits; one more does not
+static void cap_511_plus_1(const Impl *I, Trace *t)   // one under the bound, and one: fits; one more does not
 {
     put(t, I->claim(A, MANY, BR_COIN_RESERVATION_MAX - 1, T));
     put(t, I->claim(B, &MANY[BR_COIN_RESERVATION_MAX - 1], 1, T));

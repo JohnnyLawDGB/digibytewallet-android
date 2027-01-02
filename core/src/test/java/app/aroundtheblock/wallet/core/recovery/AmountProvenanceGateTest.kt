@@ -30,7 +30,7 @@ class AmountProvenanceGateTest {
             // could tell" keeps them testing what they test rather than the new guard.
             fetchRawTx = { byteArrayOf(1) },
             isAssetTx = { false },
-            rawOutputScripts = { null },  // not an asset path: no scripts are read
+            rawOutputScripts = { null }, txidOf = { null },  // not an asset path: no scripts are read
         ))
     private val legacyProfile =
         DerivationProfile.BUILT_INS.first { it.label == "Legacy DigiByte mobile wallet" }
@@ -114,7 +114,7 @@ class AmountProvenanceGateTest {
     private fun sweeper(held: (String) -> Long = { 0L }) = LegacySweepService(
         outgoingTxStore = outgoing,
         walletTxPersister = mockk(relaxed = true),
-        assetClassifier = ForeignUtxoAssetClassifier(fetchRawTx = { byteArrayOf(1) }, isAssetTx = { false }, rawOutputScripts = { null }),
+        assetClassifier = ForeignUtxoAssetClassifier(fetchRawTx = { byteArrayOf(1) }, isAssetTx = { false }, rawOutputScripts = { null }, txidOf = { null }),
         parents = book.binding,
         signSweep = { _, _, inputs, _, _ ->
             signedWith += inputs
@@ -128,6 +128,7 @@ class AmountProvenanceGateTest {
         },
         broadcast = { relay("sweep-txid") },
         log = {},
+        plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open }, unsure = UnsureSends(),
         held = held,
     )
 
@@ -171,7 +172,9 @@ class AmountProvenanceGateTest {
                 destIsSelf = toSelf,
             ).outcomes.single()
             assertEquals("sweep-txid", out.txid)
-            io.mockk.verify(exactly = settled) { outgoing.markSettled("sweep-txid") }
+            // With the record, in its one commit: never a second write a process death could miss.
+            io.mockk.verify(exactly = 1) { outgoing.record("sweep-txid", any(), any(), any(), toSelf, false, false, settled = settled == 1) }
+            io.mockk.verify(exactly = 0) { outgoing.markSettled(any()) }
         }
     }
 
@@ -315,7 +318,7 @@ class AmountProvenanceGateTest {
         val sweeper = LegacySweepService(
             outgoingTxStore = outgoing,
             walletTxPersister = mockk(relaxed = true),
-            assetClassifier = ForeignUtxoAssetClassifier(fetchRawTx = { byteArrayOf(1) }, isAssetTx = { false }, rawOutputScripts = { null }),
+            assetClassifier = ForeignUtxoAssetClassifier(fetchRawTx = { byteArrayOf(1) }, isAssetTx = { false }, rawOutputScripts = { null }, txidOf = { null }),
             parents = book.binding,
             signSweep = { _, _, inputs, _, _ ->
                 book.add(
@@ -327,6 +330,7 @@ class AmountProvenanceGateTest {
             },
             broadcast = { sent++; relay("x") },
             log = {},
+            plan = { _, _ -> null }, gate = { app.aroundtheblock.wallet.core.send.SendGate.State.Open }, unsure = UnsureSends(),
         )
         val outcome = runBlocking {
             sweeper.sweepFromSeed(ByteArray(64), listOf(profile(listOf(a), book.rawTxs(listOf(a)))), "dgb1qdest")
